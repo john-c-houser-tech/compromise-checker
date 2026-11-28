@@ -5,7 +5,7 @@
 #
 # The plan's limit is five rules USED (a rule that matches nothing on a
 # server doesn't count), each naming its subject, none with a glob wider
-# than one directory. These are a first guess from docs/checks.md; the
+# than one directory. These are a first guess from docs/checks.md (eight); the
 # first real run (DD.2) replaces them with what the findings needed. If a
 # deploy needs more than five, that is a finding about the tool (DD.4).
 maintenance:
@@ -34,6 +34,11 @@ rules:
   - id: deploy-sudo
     match: {check: sudo.rules, account: deploy}
     reason: "The deploy tool may restart the app, nothing else."
+    owner: ops
+    expires: never
+  - id: deploy-home
+    match: {check: persistence.changes, path: /home/deploy/*}
+    reason: "The deploy user's start-up files, copied from /etc/skel."
     owner: ops
     expires: never
   - id: app-units

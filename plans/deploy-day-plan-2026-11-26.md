@@ -137,9 +137,16 @@ Cost: two Nanodes for under an hour, a few cents. John runs it, since I can't st
   explains fails the "without notice" test.
 - "Rules used" counts the notice's rules that hid a compromise finding that would otherwise have
   counted (not an informational one), and the report lists what each hid. The notice may not use
-  `broad` or `**`. `deploy-whitelist.yaml` starts with seven guesses; the run shows which were
+  `broad` or `**`. `deploy-whitelist.yaml` starts with eight guesses; the run shows which were
   needed.
 - Automatic updates are turned off (`disable --now`), so they stay off across the reboot.
+- The shared setup's test containers (Docker on Ubuntu, Podman on Rocky) are removed before the
+  baseline: they have no restart policy, so the reboot would stop them and take their firewall
+  rules with it, which isn't the deploy's doing.
+- On Rocky, dnf imports PGDG's signing key into rpm's database, which names it only by its id.
+  It counts as the deploy's only when a PGDG repository or key file shows in the same
+  assessment. No notice rule can name it without hiding every later key import, so it is
+  expected to count against Low on Rocky (a DD.4 question).
 - The deploy script runs from a file with no standard input (as `bash -s`, apt's maintainer
   scripts could read the rest of it), and every apt call goes over IPv4 with retries.
 - The golden case is the deploy's bundle against the first baseline, exported before the new

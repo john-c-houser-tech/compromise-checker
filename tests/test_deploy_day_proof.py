@@ -225,3 +225,28 @@ def test_the_host_layer_explains_ops_and_keeps_the_proofs_own_rules(tmp_path):
     rules = {r.id: r for r in deploy.read_layer(path).rules}
     assert rules["proof-ops-account"].match.account == "ops"
     assert "proof-scanner-account" in rules
+
+
+def test_the_deploy_users_home_files_are_the_deploys():
+    skel = finding("persistence.changes", "medium", "A new startup file",
+                   entities=["path:/home/deploy/.bashrc"])  # fmt: skip
+    assert deploy.step_of(skel) == "deploy user's home"
+    other = finding("persistence.changes", "medium", "x", entities=["path:/home/eve/.bashrc"])
+    assert deploy.step_of(other) is None
+
+
+def test_rpms_key_import_is_pgdgs_only_beside_a_pgdg_file():
+    key = finding("software.repository", "medium", "gpg-pubkey 08b40d20",
+                  entities=["package:gpg-pubkey"])  # fmt: skip
+    repo = finding("software.repository", "medium", "added",
+                   entities=["path:/etc/yum.repos.d/pgdg-redhat-all.repo"])  # fmt: skip
+    assert deploy.pgdg_seen([key, repo]) and not deploy.pgdg_seen([key])
+    assert deploy.step_of(key, pgdg=True) == "vendor repository"
+    assert deploy.step_of(key) is None
+    result = deploy.without_notice(assessment([key]))
+    assert result.problems  # no PGDG file: someone else's key
+
+
+def test_the_operators_reboot_is_the_deploys():
+    reboot = finding("system.reboot", "info", "by ops", "operator", entities=["account:ops"])
+    assert deploy.step_of(reboot) == "reboot"

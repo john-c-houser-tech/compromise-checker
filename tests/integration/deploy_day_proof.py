@@ -96,7 +96,9 @@ PATCH_COUNT = {
     "ubuntu24.04": "sudo -n sh -c 'apt-get -o DPkg::Lock::Timeout=900 -o Acquire::ForceIPv4=true"
     " -o Acquire::Retries=3 update -q >/dev/null"
     ' && { apt-get -s full-upgrade | grep -c "^Inst " || true; }\'',
-    "rocky9": "sudo -n sh -c 'dnf -q repoquery --upgrades --qf \"%{name}\" | sort -u | wc -l'",
+    # bash for pipefail: a failed repoquery must fail, not count 0.
+    "rocky9": 'sudo -n bash -c \'set -o pipefail; dnf -q repoquery --upgrades --qf "%{name}"'
+    " | sort -u | wc -l'",
 }
 
 
@@ -115,6 +117,13 @@ DISABLE_UPDATES = {
     " apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service 2>/dev/null; true",
     "rocky9": "systemctl disable --now dnf-makecache.timer dnf-automatic.timer 2>/dev/null; true",
 }
+
+# The shared setup starts a container (Docker on Ubuntu, Podman on Rocky) with no restart
+# policy: the deploy's reboot would stop it and take its firewall rules with it, which isn't
+# the deploy's doing. This proof has no use for them, so they go before the baseline.
+NO_CONTAINERS = (
+    "docker rm -f cc-proof-web >/dev/null 2>&1; podman rm -f cc-proof-pod >/dev/null 2>&1; true"
+)
 
 # The deploy script is written to a file and run from there with no standard input: run as
 # `bash -s`, every package tool and maintainer script it starts would read the rest of the
@@ -286,7 +295,8 @@ def _step(name: str, checks: set[str], markers=(), variants=()) -> Step:
     return Step(name, frozenset(checks), tuple(markers), frozenset(variants))
 
 
-DEPLOY_ACCOUNTS = frozenset({"deploy", "appsvc", "postgres"})
+# The accounts the deploy made, and ops, who ran it (the reboot finding names it).
+DEPLOY_ACCOUNTS = frozenset({"deploy", "appsvc", "postgres", "ops"})
 CHAIN = "new-account-escalated-used"  # the chain a deploy user completes (new, sudo, login)
 ACCOUNT_CHECKS = {"account.log_changes", "account.changes"}
 
@@ -324,6 +334,8 @@ STEPS = (
         },
         ("deploy",),
     ),  # fmt: skip
+    # useradd --create-home copies /etc/skel: new start-up files in the new home.
+    _step("deploy user's home", {"persistence.changes"}, ("/home/deploy/",)),
 )
 
 
@@ -335,8 +347,26 @@ def _named(finding: dict[str, Any], kind: str) -> list[str]:
     ]
 
 
-def step_of(finding: dict[str, Any]) -> str | None:
-    """The deploy step that explains a finding, or None."""
+def pgdg_seen(findings: list[dict[str, Any]]) -> bool:
+    """Whether the deploy's vendor repository shows in these findings (a repository or key
+    file named for PGDG)."""
+    return any(
+        f["check"] == "software.repository" and any("pgdg" in p for p in _named(f, "path"))
+        for f in findings
+    )
+
+
+def step_of(finding: dict[str, Any], pgdg: bool = False) -> str | None:
+    """The deploy step that explains a finding, or None. With `pgdg` (pgdg_seen of the same
+    assessment), a key imported into rpm's database is PGDG's: rpm names it only by its id
+    (`gpg-pubkey <id>`), and dnf imports it when the first PGDG package is installed."""
+    if (
+        pgdg
+        and finding["check"] == "software.repository"
+        and "package:gpg-pubkey" in (finding.get("entities") or [])
+        and not _named(finding, "path")
+    ):
+        return "vendor repository"
     text = " ".join(
         [finding.get("title") or "", finding.get("summary") or "", *(finding.get("entities") or [])]
     ).lower()
@@ -375,6 +405,7 @@ def _contributors(assessment: dict[str, Any]):
     """Each contributor as (its text, the deploy step explaining it or None, whether it is as
     strong as a medium finding or is a chain)."""
     findings = assessment["findings"]
+    pgdg = pgdg_seen(findings)
     for c in assessment["score"].get("contributors") or []:
         if c.get("finding") is None:  # a chain's bonus
             chain = c.get("chain") or {}
@@ -385,7 +416,7 @@ def _contributors(assessment: dict[str, Any]):
         else:
             finding = findings[c["finding"]]
             strong = c["ratio"] >= BAND_RATIO["medium"]
-            yield c, _line(finding), step_of(finding), strong
+            yield c, _line(finding), step_of(finding, pgdg), strong
 
 
 def outcome(assessment: dict[str, Any]) -> Outcome:
@@ -474,9 +505,10 @@ def notice_rules(text: str, work: Path) -> tuple[set[str], int]:
 def steps_seen(assessment: dict[str, Any]) -> dict[str, list[str]]:
     """Each step's findings, for the plan's table of what the tool said."""
     seen: dict[str, list[str]] = {}
+    pgdg = pgdg_seen(assessment["findings"])
     for f in assessment["findings"]:
         if f.get("category") == COMPROMISE:
-            seen.setdefault(step_of(f) or "not a deploy step", []).append(_line(f))
+            seen.setdefault(step_of(f, pgdg) or "not a deploy step", []).append(_line(f))
     return seen
 
 
@@ -602,6 +634,7 @@ async def prove(
             ops = OPS_SETUP.replace("{ops_key}", ops_key.export_public_key().decode().strip())
             await _run(conn, ops, "making ops")
             await _run(conn, DISABLE_UPDATES[distro], "turning automatic updates off")
+            await _run(conn, NO_CONTAINERS, "removing the setup's containers")
         # ops has logged in before the deploy, as an administrator would have.
         await _boot_id(address, ops_key, known)
 

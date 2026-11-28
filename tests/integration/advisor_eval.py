@@ -125,9 +125,16 @@ def _plant(built: dict[str, Any]) -> dict[str, Any]:
     return planted
 
 
+# The golden cases the paid eval asks about. The deploy-day cases are left
+# out: their redaction is tested offline, and each case costs a request per role.
+EVAL_CASES = ("detection-", "fresh-")
+
+
 def cases(hostile: bool = True) -> list[Case]:
     found = []
     for path in golden.cases():
+        if not path.name.startswith(EVAL_CASES):
+            continue
         case = golden.load_case(path)
         result = golden.run_case(case)
         target = case["target"]

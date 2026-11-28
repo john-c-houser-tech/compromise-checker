@@ -659,7 +659,7 @@
     "file": "tests/integration/deploy_day_proof.py",
     "layer": "host rocky9",
     "owner": "compromise-checker proofs",
-    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy.",
+    "reason": "This proof creates ops, the administrator who makes the changes.",
     "rule": "proof-ops-account"
    },
    "title": "An account or group was changed (from the logs)",
@@ -5804,7 +5804,7 @@
   "as_of": "2026-10-28",
   "disabled": [],
   "expired": [],
-  "hash": "3b0357e501bd306d7b05ed794748d49c8c3e43bd688993147a9cf1683c8d95f8",
+  "hash": "8faa2f4dee3eef8da7e2f339d7fca8ddcc191daa3517ab70857a3ce649b93de5",
   "maintenance": 0,
   "matched": {
    "host rocky9/proof-at-job-redhat": 1,
@@ -5826,7 +5826,7 @@
      "check": "account.log_changes"
     },
     "owner": "compromise-checker proofs",
-    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy."
+    "reason": "This proof creates ops, the administrator who makes the changes."
    },
    {
     "broad": false,

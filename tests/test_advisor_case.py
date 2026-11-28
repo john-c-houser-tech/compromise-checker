@@ -321,7 +321,7 @@ def test_names_from_events_and_entities():
 
 
 def test_a_large_case_is_cut_and_says_so():
-    path = GOLDEN[0]
+    path = next(p for p in GOLDEN if p.name == "detection-rocky9.json.gz")
     case = golden.load_case(path)
     result = golden.run_case(case)
     target = case["target"]

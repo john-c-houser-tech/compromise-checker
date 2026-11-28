@@ -2533,7 +2533,7 @@
     "file": "tests/integration/deploy_day_proof.py",
     "layer": "host ubuntu24.04",
     "owner": "compromise-checker proofs",
-    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy.",
+    "reason": "This proof creates ops, the administrator who makes the changes.",
     "rule": "proof-ops-account"
    },
    "title": "An account or group was changed (from the logs)",
@@ -4050,7 +4050,7 @@
   "as_of": "2026-10-28",
   "disabled": [],
   "expired": [],
-  "hash": "d82700c17447ef820462a150c57a3cb2b13433f096391d7684c5a44b25391965",
+  "hash": "70e09026f0c7dc71317c3fa81c9ef39d29342a48192f59913c732ca81a2138f5",
   "maintenance": 0,
   "matched": {
    "host ubuntu24.04/proof-at-job-debian": 1,
@@ -4073,7 +4073,7 @@
      "check": "account.log_changes"
     },
     "owner": "compromise-checker proofs",
-    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy."
+    "reason": "This proof creates ops, the administrator who makes the changes."
    },
    {
     "broad": false,

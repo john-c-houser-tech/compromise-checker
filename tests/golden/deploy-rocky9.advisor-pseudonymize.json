@@ -76,7 +76,7 @@
    "suppressed_by": null,
    "title": "A new authorized SSH key",
    "from_host": {
-    "summary": "deploy: ssh-ed25519 KEY-1-0000 in /home/USER-1-0000/.ssh/authorized_keys",
+    "summary": "USER-1-0000: ssh-ed25519 KEY-1-0000 in /home/USER-1-0000/.ssh/authorized_keys",
     "entities": [
      "account:USER-1-0000",
      "key:KEY-1-0000"
@@ -85,7 +85,7 @@
     "excerpts": [
      {
       "where": "authorized_keys, since the baseline",
-      "text": "added: deploy KEY-1-0000 /home/USER-1-0000/.ssh/authorized_keys: account=deploy fingerprint=KEY-1-0000 key_bytes=51 path=/home/USER-1-0000/.ssh/authorized_keys type=ssh-ed25519"
+      "text": "added: USER-1-0000 KEY-1-0000 /home/USER-1-0000/.ssh/authorized_keys: account=USER-1-0000 fingerprint=KEY-1-0000 key_bytes=51 path=/home/USER-1-0000/.ssh/authorized_keys type=ssh-ed25519"
      }
     ],
     "uncertain": null,
@@ -104,16 +104,16 @@
    "suppressed_by": null,
    "title": "A new sudo rule without a password (NOPASSWD)",
    "from_host": {
-    "summary": "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
+    "summary": "/etc/sudoers.d/USER-1-0000: USER-1-0000 ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
     "entities": [
-     "path:/etc/sudoers.d/deploy",
+     "path:/etc/sudoers.d/USER-1-0000",
      "account:USER-1-0000"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "sudo_rules, since the baseline",
-      "text": "added: /etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app: path=/etc/sudoers.d/deploy"
+      "text": "added: /etc/sudoers.d/USER-1-0000: USER-1-0000 ALL=(root) NOPASSWD: /usr/bin/systemctl restart app: path=/etc/sudoers.d/USER-1-0000"
      }
     ],
     "uncertain": null,
@@ -213,7 +213,7 @@
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
-    "summary": "created: deploy UID 1003",
+    "summary": "created: USER-1-0000 UID 1003",
     "entities": [
      "account:USER-1-0000"
     ],
@@ -222,7 +222,7 @@
      {
       "when": "2026-11-28T18:30:03",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:30:03 localhost useradd[34058]: new user: name=deploy, UID=1003, GID=1003, home=/home/USER-1-0000, shell=/bin/bash, from=none"
+      "text": "Nov 28 18:30:03 localhost useradd[34058]: new user: name=USER-1-0000, UID=1003, GID=1003, home=/home/USER-1-0000, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
@@ -349,7 +349,7 @@
    "suppressed_by": null,
    "title": "A new account",
    "from_host": {
-    "summary": "deploy (UID 1003, shell /bin/bash)",
+    "summary": "USER-1-0000 (UID 1003, shell /bin/bash)",
     "entities": [
      "account:USER-1-0000"
     ],
@@ -357,7 +357,7 @@
     "excerpts": [
      {
       "where": "accounts, since the baseline",
-      "text": "added: deploy: gid=1003 home=/home/USER-1-0000 password={'status': 'shadowed'} shadow_last_change=2026-11-28 shadow_last_change_days=20785 shadow_max_days=99999 shadow_min_days=0 shadow_status=no_password shadow_warn_days=7 shell=/bin/bash uid=1003"
+      "text": "added: USER-1-0000: gid=1003 home=/home/USER-1-0000 password={'status': 'shadowed'} shadow_last_change=2026-11-28 shadow_last_change_days=20785 shadow_max_days=99999 shadow_min_days=0 shadow_status=no_password shadow_warn_days=7 shell=/bin/bash uid=1003"
      }
     ],
     "uncertain": null,
@@ -944,7 +944,7 @@
     "excerpts": [
      {
       "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bash_logout: accounts=['deploy'] ctime=2026-11-28T18:30:04.165888+00:00 gid=1003 home=/home/USER-1-0000 inode=270495 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=2584c4ba8b0d2a52d94023f420b7e356a1b1a3f2291ad5eba06683d58c48570d size=18 type=- uid=1003"
+      "text": "added: /home/USER-1-0000/.bash_logout: accounts=['USER-1-0000'] ctime=2026-11-28T18:30:04.165888+00:00 gid=1003 home=/home/USER-1-0000 inode=270495 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=2584c4ba8b0d2a52d94023f420b7e356a1b1a3f2291ad5eba06683d58c48570d size=18 type=- uid=1003"
      }
     ],
     "uncertain": null,
@@ -971,7 +971,7 @@
     "excerpts": [
      {
       "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bash_profile: accounts=['deploy'] ctime=2026-11-28T18:30:04.164888+00:00 gid=1003 home=/home/USER-1-0000 inode=270494 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=28bc81aadfd6e6639675760dc11dddd4ed1fcbd08f423224a93c09802552b87e size=141 type=- uid=1003"
+      "text": "added: /home/USER-1-0000/.bash_profile: accounts=['USER-1-0000'] ctime=2026-11-28T18:30:04.164888+00:00 gid=1003 home=/home/USER-1-0000 inode=270494 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=28bc81aadfd6e6639675760dc11dddd4ed1fcbd08f423224a93c09802552b87e size=141 type=- uid=1003"
      }
     ],
     "uncertain": null,
@@ -998,7 +998,7 @@
     "excerpts": [
      {
       "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bashrc: accounts=['deploy'] ctime=2026-11-28T18:30:04.165888+00:00 gid=1003 home=/home/USER-1-0000 inode=270496 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=b152cd21940a5775052414906ab7473a62b69da2300bbf541ce8e10f00c487d5 size=492 type=- uid=1003"
+      "text": "added: /home/USER-1-0000/.bashrc: accounts=['USER-1-0000'] ctime=2026-11-28T18:30:04.165888+00:00 gid=1003 home=/home/USER-1-0000 inode=270496 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=b152cd21940a5775052414906ab7473a62b69da2300bbf541ce8e10f00c487d5 size=492 type=- uid=1003"
      }
     ],
     "uncertain": null,
@@ -3169,7 +3169,7 @@
     "check": "account.log_changes",
     "account": "USER-4-0000"
    },
-   "reason": "The deploy-day proof creates USER-4-0000, the administrator who runs the deploy.",
+   "reason": "This proof creates USER-4-0000, the administrator who makes the changes.",
    "expires": "never"
   },
   {

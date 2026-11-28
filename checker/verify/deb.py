@@ -202,7 +202,10 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                     continue
                 if member.isfile():
                     handle = tar.extractfile(member)
-                    files[path] = {"sha256": hashlib.sha256(handle.read()).hexdigest()}
+                    files[path] = {
+                        "sha256": hashlib.sha256(handle.read()).hexdigest(),
+                        "mode": f"{member.mode & 0o7777:04o}",
+                    }
                 elif member.issym():
                     files[path] = {"link": member.linkname}
                 elif member.islnk():

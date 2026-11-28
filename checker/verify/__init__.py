@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import tempfile
 import time
@@ -30,7 +31,7 @@ from checker.verify import deb, gpg, rpm
 from checker.verify.fetch import Fetcher, FetchError, HttpFetcher, RunClock
 from checker.verify.words import show
 
-CACHE_FORMAT = 2  # 2: rpm's %ghost files kept
+CACHE_FORMAT = 3  # 2: rpm's %ghost files kept; 3: each file's mode (#250)
 MISSING_FOR = 24 * 3600  # seconds a package that wasn't found is not asked about again
 
 
@@ -121,6 +122,24 @@ def compare(official: Official, path: str, sha256: str, merged: dict[str, str]) 
     if all("link" in e for e in entries):
         return "link"
     return "differs"
+
+
+def compare_mode(official: Official, path: str, sha256: str, mode: str | None,
+                 merged: dict[str, str]) -> str | None:  # fmt: skip
+    """For a file whose content matched: 'matched' when the package gives it the same mode
+    (permission bits, as the snapshot writes them: "0644"), 'mode_differs' when it doesn't,
+    None when that can't be said (no mode recorded on either side)."""
+    if not isinstance(mode, str) or not re.fullmatch(r"[0-7]{3,4}", mode):
+        return None
+    wanted = f"{int(mode, 8) & 0o7777:04o}"
+    modes = [
+        e.get("mode")
+        for p in package_paths(path, merged)
+        if (e := official.files.get(p)) and e.get("sha256") == (sha256 or "").lower()
+    ]
+    if not modes or any(m is None for m in modes):
+        return None
+    return "matched" if wanted in modes else "mode_differs"
 
 
 class Verifier:
@@ -241,7 +260,9 @@ class Verifier:
                 return None  # a key no longer pinned for this system: fetch again
             files = data["files"]
             if not isinstance(files, dict) or not all(
-                isinstance(v, dict) and set(v) in ({"sha256"}, {"link"}, {"ghost"})
+                isinstance(v, dict)
+                and set(v) in ({"sha256", "mode"}, {"link"}, {"ghost"})
+                and (v.get("mode") is None or re.fullmatch(r"[0-7]{4}", str(v["mode"])))
                 for v in files.values()
             ):
                 return None

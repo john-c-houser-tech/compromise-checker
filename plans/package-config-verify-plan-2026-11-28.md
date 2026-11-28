@@ -158,6 +158,32 @@ Generalise `checker/official.py` from PAM modules to a target list per check. Ad
 the RHEL family (the header's `FILEMODES`) and on Ubuntu (the `.deb`'s tar entry). Results keep
 one cache and one run cap (`verify.seconds_per_run`).
 
+**P.3 as built (2026-11-28):**
+
+- **Modes.** The rpm header's `FILEMODES` and the `.deb`'s tar entries now give each file's
+  mode (permission bits, `"0644"`). The verifier's cache is at format 3, so older entries are
+  fetched again. `compare_mode` says whether a file whose content matched also has the
+  package's mode.
+- **Targets.** `config_targets` lists the files to check in the sections the three checks
+  compare (`pam`, without its modules; `cron`, `systemd`, `startup`, `hooks`;
+  `network_files`): those added, or changed in content or mode, since the baseline, that a
+  package is recorded as owning now. Not included are authselect's generated files (part 2)
+  and a file cut short. The hash is `sha256` when sent, else `content_sha256`.
+- **Same rules as PAM.** Each is checked by the same rules as a PAM module (held to the
+  baseline's system, release, owner and architecture), with the owner read from
+  `live["config_owners"]`.
+- **Results.** A content match also needs the package's mode, or the outcome is
+  `mode_differs`. When the mode isn't known it's `matched` with `mode_unknown`. Results go
+  under `config_files`, kept apart from `files`, which the PAM checks read as modules
+  (`OFFICIAL_VERSION` 7). Verification runs when there are config targets even with no PAM
+  ones.
+- **Real data, offline.** On the `deploy-rocky9` case, with its owners added by hand (it
+  predates P.2a), the real verifier against Rocky's servers gives:
+  - `system.conf`, `user.conf`, tuned's drop-in and `rc.local` (mode included): matched
+  - PGDG's `/etc/pam.d/postgresql`: not checked ("isn't in rocky's repositories",
+    decision 2)
+  - the 59 PAM module results: unchanged
+
 ### P.4 Checks use the results
 
 `pam.changes` (lines in a package-owned `pam.d` file), `persistence.changes` and `net.config`

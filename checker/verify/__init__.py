@@ -62,7 +62,7 @@ class Official:
 
     lookup: Lookup
     files: dict[str, dict] | None = (
-        None  # path -> {"sha256": hex}, {"link": target}, {"ghost": True}
+        None  # path -> {"sha256": hex, "mode": "0644"}, {"link": target}, {"ghost": True}
     )
     source: str = ""
     signer: str = ""

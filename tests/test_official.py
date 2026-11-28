@@ -1901,9 +1901,13 @@ def config_check(before, after, files):
 
 
 def test_a_changed_config_file_is_checked_against_its_package_and_kept_apart():
-    before = config_snap({CONF: {"content_sha256": GOOD, "mode": "0644", "size": 1}})
-    after = config_snap({CONF: {"content_sha256": BAD, "mode": "0644", "size": 2}},
-                        version="252-79.el9")  # fmt: skip
+    before = config_snap(
+        {CONF: {"content_sha256": GOOD, "mode": "0644", "size": 9, "content_bytes": 9}}
+    )
+    after = config_snap(
+        {CONF: {"content_sha256": BAD, "mode": "0644", "size": 9, "content_bytes": 9}},
+        version="252-79.el9",
+    )
     result, verifier = config_check(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
     assert result["files"] == {}  # never among the PAM modules the PAM checks read
     found = result["config_files"][CONF]
@@ -1938,14 +1942,23 @@ def test_which_config_files_are_checked():
     owners = {CONF: owner("systemd", "x86_64"), pam_conf: owner("systemd", "x86_64"),
               auth: owner("systemd", "x86_64")}  # fmt: skip
     before = config_snap(
-        {CONF: {"content_sha256": GOOD, "mtime": "1"}},
+        {CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9, "mtime": "1"}},
         owners,
-        pam={pam_conf: {"content_sha256": GOOD}, auth: {"content_sha256": GOOD}},
+        pam={
+            pam_conf: {"content_sha256": GOOD, "size": 9, "content_bytes": 9},
+            auth: {"content_sha256": GOOD, "size": 9, "content_bytes": 9},
+        },
     )
     after = config_snap(
-        {CONF: {"content_sha256": GOOD, "mtime": "2"}, mine: {"content_sha256": BAD}},
+        {
+            CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9, "mtime": "2"},
+            mine: {"content_sha256": BAD, "size": 9, "content_bytes": 9},
+        },
         owners,
-        pam={pam_conf: {"content_sha256": BAD}, auth: {"content_sha256": BAD}},
+        pam={
+            pam_conf: {"content_sha256": BAD, "size": 9, "content_bytes": 9},
+            auth: {"content_sha256": BAD, "size": 9, "content_bytes": 9},
+        },
     )
     result, _ = config_check(before, after, {pam_conf: {"sha256": BAD, "mode": "0644"}})
     # A time alone isn't a change; a file no package owns isn't looked up; authselect's
@@ -1955,8 +1968,41 @@ def test_which_config_files_are_checked():
 
 
 def test_a_config_file_is_held_to_the_baseline_s_owner_like_a_module():
-    before = config_snap({CONF: {"content_sha256": GOOD}}, {CONF: owner("other", "x86_64")})
-    after = config_snap({CONF: {"content_sha256": BAD}})
+    before = config_snap(
+        {CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9}},
+        {CONF: owner("other", "x86_64")},
+    )
+    after = config_snap({CONF: {"content_sha256": BAD, "size": 9, "content_bytes": 9}})
     result, verifier = config_check(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
     assert result["config_files"][CONF]["outcome"] == "not_checked"
     assert verifier.asked == []
+
+
+def test_a_text_hash_counts_only_when_it_covers_the_whole_file():
+    # A file missing its last newline hashes, as text, like the package's file with one: the
+    # bytes the hash covers then differ from the file's size. Masked text differs the same way.
+    before = config_snap({CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9}})
+    short = config_snap({CONF: {"content_sha256": BAD, "size": 8, "content_bytes": 9}})
+    result, verifier = config_check(before, short, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"] == {} and verifier.asked == []
+    # The walk's hash and the text's disagreeing (masked, or swapped between reads): neither.
+    both = config_snap(
+        {CONF: {"sha256": BAD, "content_sha256": GOOD, "size": 9, "content_bytes": 9}}
+    )
+    result, _ = config_check(before, both, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"] == {}
+
+
+def test_a_config_file_given_another_owner_is_never_matched():
+    # The package's bytes and mode put back, owned by the web server's account: a cron file
+    # it can now write. Content and mode matching don't explain the owner's change.
+    cron = "/etc/cron.d/0hourly"
+    owners = {cron: owner("cronie", "x86_64")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    for snap_, uid in ((before, 0), (after, 33)):
+        snap_.sections["packages"] = Section({"cronie x86_64": {"version": "1.5.7-1.el9",
+                                                                "manager": "rpm"}})  # fmt: skip
+        snap_.sections["cron"] = Section({cron: {"sha256": GOOD, "mode": "0644", "uid": uid,
+                                                 "gid": uid, "inode": uid + 1}})  # fmt: skip
+    result, _ = config_check(before, after, {cron: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][cron]["outcome"] == "owner_differs"

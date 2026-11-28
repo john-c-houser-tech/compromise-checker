@@ -184,6 +184,26 @@ one cache and one run cap (`verify.seconds_per_run`).
     decision 2)
   - the 59 PAM module results: unchanged
 
+**P.3 review fixes:**
+
+- **The raw hash.** A text hash (`content_sha256`) counts as the raw file's hash only when the
+  bytes it covers equal the file's size. The snapshot now counts them (`content_bytes`,
+  snapshot version 20). Without this, a file missing its last newline, which disables cron's
+  last job, would match the package's file. When both a walk `sha256` and a text hash are
+  there and differ, the file isn't checked.
+- **Owner.** A file whose owner (uid or gid) changed since the baseline is never `matched`
+  but `owner_differs`, for example a package's exact cron file now owned by the web server's
+  account.
+- **Bookkeeping that read only the PAM results.** Config results now count for asking again,
+  the run's time and the out-of-reach breaker (`summary`), and the newest version seen
+  (downgrades). A mode change is recorded on the result (`mode_changed`).
+- **Release note for the version that ships this.** The verifier's cache moves to format 3,
+  so a fleet's first run after upgrading fetches every package again. On Ubuntu those are
+  whole `.deb` files, now including large ones such as `systemd`. Some servers may run out of
+  `verify.seconds_per_run` on that first run and be checked first on the next.
+- The committed `deploy-rocky9` case predates `content_bytes`, so its text-hash-only files
+  (`system.conf`, `user.conf`) can't be re-run offline now. P.6's real run shows them.
+
 ### P.4 Checks use the results
 
 `pam.changes` (lines in a package-owned `pam.d` file), `persistence.changes` and `net.config`

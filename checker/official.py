@@ -68,6 +68,9 @@ class Target:
     # its content matching is then not enough, the mode has to be the package's too.
     mode: str | None = None
     mode_changed: bool = False
+    # Its owner (uid or gid) changed since the baseline: content and mode matching don't
+    # explain that, so it is never "matched" (a cron file another account can now write).
+    owner_changed: bool = False
 
 
 def targets(
@@ -142,15 +145,36 @@ def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) ->
                 if how == "changed" and not (CHANGED_FIELDS | {"content_sha256", "mode"}) & changed:
                     continue  # times or an owner only
                 item = items.get(path) or {}
-                digest = item.get("sha256") or item.get("content_sha256")
+                digest = _raw_hash(item)
                 link = item.get("link_target")
                 mode = item.get("mode") if isinstance(item.get("mode"), str) else None
-                if isinstance(digest, str) and len(digest) == 64 and not item.get("content_cut"):
+                owner_changed = bool({"uid", "gid"} & changed)
+                if digest is not None:
                     found[path] = Target(path, how, digest, None, "config_owners", mode,
-                                         "mode" in changed)  # fmt: skip
-                elif isinstance(link, str) and link:
-                    found[path] = Target(path, how, None, link, "config_owners")
+                                         "mode" in changed, owner_changed)  # fmt: skip
+                elif item.get("type") == "l" and isinstance(link, str) and link:
+                    found[path] = Target(path, how, None, link, "config_owners",
+                                         owner_changed=owner_changed)  # fmt: skip
     return [found[p] for p in sorted(found)]
+
+
+def _raw_hash(item: dict) -> str | None:
+    """The SHA-256 of the file's raw bytes, when the collection holds it: the walk's
+    `sha256`, or the text's `content_sha256` when that covers exactly the file's size (nothing
+    masked, a final newline: without one the text's hash adds it, and a file missing its last
+    newline would match the package's). Both there and not alike (masked, or the file
+    swapped between the two reads): none, so it isn't checked. A file cut short: none."""
+    if item.get("content_cut") or item.get("truncated"):
+        return None
+    raw, text = item.get("sha256"), item.get("content_sha256")
+    raw = raw if isinstance(raw, str) and len(raw) == 64 else None
+    text = text if isinstance(text, str) and len(text) == 64 else None
+    if raw is not None:
+        return raw if text in (None, raw) else None
+    size, covered = item.get("size"), item.get("content_bytes")
+    if text is not None and isinstance(size, int) and size == covered:
+        return text
+    return None
 
 
 def _target(path: str, how: str, items: dict) -> Target | None:
@@ -216,6 +240,7 @@ def verify_pam(
                 "reason": f"couldn't check it: {type(exc).__name__}",
                 "how": target.how,
                 "sha256": target.sha256,
+                **({"link_target": target.link_target} if target.link_target else {}),
             }
     return {
         "version": OFFICIAL_VERSION,
@@ -476,6 +501,10 @@ def _against(
                 outcome = "mode_differs"
             elif mode is None:
                 result["mode_unknown"] = True
+        if target.mode_changed:
+            result["mode_changed"] = True
+    if outcome == "matched" and target.owner_changed:
+        outcome = "owner_differs"
     return dict(result, outcome=outcome, source=official.source, signer=official.signer)
 
 
@@ -528,7 +557,7 @@ def _several(target, snapshot, baseline, owner, before, not_checked, against) ->
     outcomes = [r.get("outcome") for r in results]
     # A match vouches for the file; a different file in a signed package is a
     # mismatch whatever the others say; "no such file" needs every one to say so.
-    wanted = ["matched", "differs", "link"]
+    wanted = ["matched", "mode_differs", "owner_differs", "differs", "link"]
     if results and "not_checked" not in outcomes:
         wanted += ["ghost", "absent"]  # a package that makes it on the server vouches for none
     for outcome in wanted:
@@ -579,7 +608,7 @@ def _compare_link(official, target: Target, merged: dict[str, str]) -> str:
 def _newest_seen(previous: Snapshot | None, results: dict[str, Any] | None) -> dict:
     """{(package, arch): the newest version the previous collection's results had seen}."""
     found: dict[tuple[str, str], str] = {}
-    for result in ((results or {}).get("files") or {}).values():
+    for result in _all_results(results):
         if not isinstance(result, dict):
             continue
         package, arch = result.get("package"), result.get("arch")
@@ -713,7 +742,18 @@ def stored_is_current(
         and isinstance(stored.get("files"), dict)
     ):
         return False
-    return not (retrying and any(r.get("transient") for r in stored["files"].values()))
+    return not (
+        retrying and any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+    )
+
+
+def _all_results(stored: dict[str, Any] | None) -> list[Any]:
+    """The PAM modules' results and the config files' (#250), for what counts either way:
+    asking again, the run's time and the servers being out of reach, the versions seen."""
+    stored = stored or {}
+    files = stored.get("files") if isinstance(stored.get("files"), dict) else {}
+    config = stored.get("config_files") if isinstance(stored.get("config_files"), dict) else {}
+    return [*files.values(), *config.values()]
 
 
 def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
@@ -723,6 +763,14 @@ def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
     owner_unknown = transient = offline = starved = downloaded = 0
     unchanged: dict[str, int] = {}
     unchanged_reasons: dict[str, int] = {}
+    # The config files' results count for the run's time and the servers being out of reach
+    # (#250); the counts and reasons below stay the PAM modules', as the notes word them.
+    for result in ((stored or {}).get("config_files") or {}).values():
+        if isinstance(result, dict):
+            transient += bool(result.get("transient"))
+            offline += bool(result.get("offline"))
+            starved += bool(result.get("starved"))
+            downloaded += result.get("outcome") != "not_checked" and not result.get("cached")
     for result in ((stored or {}).get("files") or {}).values():
         outcome = result.get("outcome", "not_checked")
         transient += bool(result.get("transient"))

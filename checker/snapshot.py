@@ -24,11 +24,11 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 19
+SNAPSHOT_VERSION = 20
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
-# 19: config and start-up files' owners (#250)
+# 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -998,6 +998,21 @@ def web_served(path: str, lines: list[str]) -> list[tuple[str, str]]:
 # --- Building one ----------------------------------------------------------------------------
 
 
+class _Counted:
+    """A SHA-256 that also counts the bytes it was given."""
+
+    def __init__(self) -> None:
+        self._hash = hashlib.sha256()
+        self.bytes = 0
+
+    def update(self, data: bytes) -> None:
+        self._hash.update(data)
+        self.bytes += len(data)
+
+    def hexdigest(self) -> str:
+        return self._hash.hexdigest()
+
+
 class SnapshotBuilder:
     """A bundle walk consumer (checker.bundle.Consumer) that builds the
     snapshot; `finish` returns it once the walk is done."""
@@ -1071,10 +1086,10 @@ class SnapshotBuilder:
     def source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":
             # The firewall's loaded rules (nft, iptables-legacy-save).
-            self._text[start.source_id] = ((start, hashlib.sha256()), [])
+            self._text[start.source_id] = ((start, _Counted()), [])
             return
         if start.kind == "file" and start.module == "unusual_files" and is_site_php(start.name):
-            self._text[start.source_id] = ((start, hashlib.sha256()), [])
+            self._text[start.source_id] = ((start, _Counted()), [])
             return
         wanted = start.kind == "file" and start.module in _FILE_SECTIONS
         if start.module in ("mail", "web_logs") and not start.name.startswith("/etc/"):
@@ -1086,7 +1101,7 @@ class SnapshotBuilder:
             else None
         )
         if wanted:
-            self._text[start.source_id] = ((start, hashlib.sha256()), lines)
+            self._text[start.source_id] = ((start, _Counted()), lines)
 
     def line(self, start: SourceStart, line: bytes) -> None:
         held = self._text.get(start.source_id)
@@ -1164,6 +1179,9 @@ class SnapshotBuilder:
             item.setdefault(key, value)
         _forget_boot_facts(start.name, item)  # the source's facts, not only the record's
         item["content_sha256"] = digest.hexdigest()
+        # How many bytes that hash covers: the file's size only when its text is the file's
+        # (nothing masked, a final newline), which the config files' check needs (#250).
+        item["content_bytes"] = digest.bytes
         if cut:
             item["content_cut"] = True
             # A web server's file names its section by path, as its records do.

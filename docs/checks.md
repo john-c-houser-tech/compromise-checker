@@ -99,7 +99,7 @@ reboots inside them informational ([whitelists](whitelists.md#maintenance-window
 | | removed accounts (only when both sides were fully collected) | low | yes |
 | | a service account (UID 1–999, and `nobody`) that gained a login shell (an empty shell field is `/bin/sh`), a password, or an empty password — in `/etc/shadow` or written into `/etc/passwd` | medium | yes |
 | | a new account, or an account's primary group changed, to a root-equivalent group (by GID; GID 0 always) | high (medium for log-reading groups) | yes |
-| `account.log_changes` | account and group changes in the logs (useradd, usermod, gpasswd…): seen even when undone before the scan | high for adding to a root-equivalent group, medium for new accounts and members, else low | no |
+| `account.log_changes` | account and group changes in the logs (useradd, usermod, gpasswd…): seen even when undone before the scan. A change the baseline's own logs held, read from whichever log (the same type, process and fields, within two seconds, so a journal lost at a reboot doesn't bring them back), is informational ("before the baseline"), except one to a root-equivalent group | high for adding to a root-equivalent group, medium for new accounts and members, else low | no |
 | `sudo.rules` | new sudo rules (the title says when `NOPASSWD`) | high | yes |
 | `group.privileged` | new members of root-equivalent groups (`root`, `wheel`, `sudo`, `admin`, `docker`, `lxd`, `disk`, `shadow`) | high | yes |
 | | new members of log-reading groups (`adm`, `systemd-journal`) | medium | yes |

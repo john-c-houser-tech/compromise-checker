@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -17,6 +18,7 @@ from checker.checks import (
     span,
 )
 from checker.checks.web import WEB_USERS
+from checker.events import _SOURCE_ONLY
 
 SYSTEM_UID_MAX = 999  # service accounts: 1-999 (login.defs SYS_UID_MAX)
 NO_LOGIN = ("nologin", "false", "sync", "shutdown", "halt")
@@ -322,10 +324,51 @@ def _package_account(context: Context, event, installs: list[datetime]) -> bool:
 _LOGGED = ("account.", "group.")
 
 
-def _logged(event) -> tuple[Any, ...]:
-    """An event as its log line has it, the same in every bundle that read that line (the
-    host's own time, not one corrected by that run's measured clock offset)."""
+# How far apart two logs may time one change (#253): the journal stamps it when the
+# program sent it, rsyslog when it got it, so the same line can fall either side of a second.
+_NEAR = timedelta(seconds=2)
+
+
+def _line(event) -> tuple[Any, ...]:
     return (event.source, event.type, event.time, event.line)
+
+
+def _said(event) -> str | None:
+    """What a logged change says, the same whichever log it was read from: its type and
+    every field the line gives (process, account, group, UID, shell, members, the old name…),
+    leaving out what only one kind of log carries (checker.events, as for duplicates). None
+    without a process: then only the line itself, as read, identifies it."""
+    if not event.fields.get("pid"):
+        return None
+    fields = {k: v for k, v in event.fields.items() if k not in _SOURCE_ONLY}
+    return json.dumps([event.type, fields], sort_keys=True, default=str)
+
+
+class _Logged:
+    """The account changes a bundle's own logs held: by the line as read, and by what each
+    says with when (the host's own clock, not one corrected by a run's measured offset). A
+    host whose journal doesn't survive a reboot (the RHEL family's default) has the baseline's
+    changes only in /var/log/secure afterwards, to the second and in syslog's form."""
+
+    def __init__(self, events) -> None:
+        self._lines = set()
+        self._times: dict[str, list[datetime]] = {}
+        for event in events:
+            self._lines.add(_line(event))
+            said, when = _said(event), parse_time(event.time)
+            if said is not None and when is not None:
+                self._times.setdefault(said, []).append(when)
+
+    def __contains__(self, event) -> bool:
+        if _line(event) in self._lines:
+            return True
+        said, when = _said(event), parse_time(event.time)
+        if said is None or when is None:
+            return False
+        try:
+            return any(abs(when - then) <= _NEAR for then in self._times.get(said, ()))
+        except TypeError:  # a time with no zone beside one with: not comparable, not the same
+            return False
 
 
 @check(
@@ -337,7 +380,7 @@ def log_changes(context: Context) -> list[Finding]:
     findings = []
     installs = _package_installs(context)
     # What the baseline's own result was given: an event it logged too was shown there.
-    shown = {_logged(e) for e in context.baseline_events() if e.type.startswith(_LOGGED)}
+    shown = _Logged(e for e in context.baseline_events() if e.type.startswith(_LOGGED))
     for index, event in context.of("account.", "group."):
         if event.type == "account.password_changed":
             continue  # account.password reports it
@@ -359,7 +402,7 @@ def log_changes(context: Context) -> list[Finding]:
         # groups it left are the baseline's to compare with. Still in the logs at every later
         # check, it would count again each time. A privileged change still does. One the
         # baseline didn't log (its log reading cut short, a source it lacked) still counts.
-        before_baseline = _logged(event) in shown
+        before_baseline = event in shown
         if before_baseline and not privileged:
             band = "info"
         who = f.get("user") or ""

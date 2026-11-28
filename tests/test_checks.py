@@ -281,6 +281,80 @@ def test_account_changes_the_baseline_logged_count_only_in_its_own_result():
     assert "baseline" not in summaries["account:mallory"] + summaries["account:bob"]
 
 
+def test_a_change_the_baseline_logged_is_known_from_another_log_too():
+    # #253: the baseline read the journal (to the microsecond); after a reboot a host whose
+    # journal doesn't survive it has the same change only in /var/log/secure (to the second,
+    # syslog's line). It's still the change the baseline showed.
+    journal = ev("account.created", -1, line="new user: name=ops, UID=1002", user="ops",
+                 uid="1002", pid=5237)  # fmt: skip
+    journal.time = journal.time.replace("+00:00", ".137404+00:00")
+    secure = ev("account.created", -1, source="auth_log:/var/log/secure",
+                line="Nov 28 18:22:51 h useradd[5237]: new user: name=ops, UID=1002",
+                user="ops", uid="1002", pid=5237)  # fmt: skip
+    # Another useradd in the same second (another process) is another change.
+    other = ev(
+        "account.created",
+        -1,
+        source="auth_log:/var/log/secure",
+        line="useradd[6001]: new user: name=ops2",
+        user="ops2",
+        uid="1003",
+        pid=6001,
+    )
+    [same, new] = sorted(
+        of(run([secure, other], baseline_events=[journal]), "account.log_changes"),
+        key=lambda f: f.entities[0],
+    )
+    assert same.entities[0] == "account:ops" and same.band == "info"
+    assert "before the baseline" in same.summary
+    assert new.entities[0] == "account:ops2" and new.band == "medium"
+
+
+def change(minutes, pid, uid, user="eve", seconds=0, source="auth_journal", **fields):
+    """A useradd change, logged as useradd logs it (the line carries what the fields do)."""
+    line = f"useradd[{pid}]: new user: name={user}, UID={uid}"
+    event = ev("account.created", minutes, source=source, line=line, user=user, uid=uid,
+               pid=pid, **fields)  # fmt: skip
+    if seconds:
+        moment = (T0 + timedelta(minutes=minutes, seconds=seconds)).isoformat()
+        event.time = event.corrected = moment
+    return event
+
+
+def test_a_change_with_a_different_process_time_or_field_isnt_the_baselines():
+    base = change(-1, 100, "1004", shell="/sbin/nologin")
+    for later in (
+        change(-1, 101, "1004", shell="/sbin/nologin"),  # another process
+        change(1, 100, "1004", shell="/sbin/nologin"),  # two minutes on
+        change(-1, 100, "1005", shell="/sbin/nologin"),  # another UID
+        change(-1, 100, "1004", shell="/bin/bash"),  # remade with a login shell
+    ):
+        later.source = "auth_log:/var/log/secure"  # read from another log, as after a reboot
+        [finding] = of(run([later], baseline_events=[base]), "account.log_changes")
+        assert finding.band == "medium", later
+
+
+def test_a_change_logged_either_side_of_a_second_is_the_same():
+    # The journal stamps the line when useradd sent it, rsyslog when it got it.
+    base = change(-1, 200, "1006", seconds=-0.001)
+    later = change(-1, 200, "1006", seconds=0.001, source="auth_log:/var/log/auth.log")
+    [finding] = of(run([later], baseline_events=[base]), "account.log_changes")
+    assert finding.band == "info"
+
+
+def test_group_members_set_differently_isnt_the_baselines_change():
+    def members(who, source="auth_journal"):
+        line = f"gpasswd[300]: members of group adm set by root to {who}"
+        return ev(
+            "group.members_set", -1, source=source, pid=300, group="adm", by="root",
+            members=who, line=line,
+        )  # fmt: skip
+
+    later = members("syslog,mallory", source="auth_log:/var/log/auth.log")
+    [finding] = of(run([later], baseline_events=[members("syslog")]), "account.log_changes")
+    assert finding.band != "info"
+
+
 def test_new_sudo_rules():
     before = snap(sudo_rules={"/etc/sudoers: root ALL=(ALL) ALL": {"path": "/etc/sudoers"}})
     after = snap(

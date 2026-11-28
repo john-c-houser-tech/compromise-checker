@@ -116,6 +116,25 @@ three-way judging and the table.
 
 Cost: two Nanodes for under an hour, a few cents. John runs it, since I can't start Linodes.
 
+**DD.1 as built** (2026-11-28):
+
+- The proofs' shared setup already installs nginx and PHP-FPM, so the deploy's stack step adds
+  PostgreSQL (from PGDG), and the site and pool steps add an nginx site and a PHP-FPM pool of the
+  app's own.
+- `ops` is explained in this proof's own host layer (`proof-ops-account`, added to a copy of
+  `proof-whitelist.yaml`), not in the shared file: the demo's whitelist is built from that file.
+- Automatic updates are stopped before the baseline (as in the PAM proof), so the patch step is
+  the only thing that moves packages. The count comes from the package manager just before it.
+- Every analysis gets the off-server verifier, so patched PAM modules are checked against their
+  packages; the baseline is analysed once for that reason too.
+- "The deploy's own steps" is a table in the proof (`STEPS`): each step names the checks it may
+  set off and what their findings must mention. A medium or stronger contributor, or a chain,
+  that no step explains fails the "without notice" test.
+- "Rules used" counts the notice's rules that hid at least one finding. `deploy-whitelist.yaml`
+  starts with seven guesses; the run shows which were needed.
+- The golden case is the deploy's bundle against the first baseline, exported before the new
+  baseline is accepted.
+
 ### DD.2 The run
 
 John runs the proof on both images with `--golden`. The results go into this plan: the real

@@ -1,0 +1,676 @@
+"""Deploy-day proof (plans/deploy-day-plan-2026-11-26.md, DD.1): what the tool says about an
+ordinary deploy on a clean server.
+
+For each distribution: a fresh Linode set up as the other proofs set one up, plus `ops`, an
+administrator with sudo who has logged in before; automatic updates stopped; a first collection
+(the baseline). Then, as `ops` through sudo: patching, PostgreSQL from its own repository, a
+service account, an app with a service and a backup timer, a firewall rule, a site and a PHP-FPM
+pool, a deploy user with a narrow sudo rule, and a reboot; after it, the deploy user logs in and
+restarts the app, as a deploy tool would. A second collection is then judged three ways:
+
+1. without notice: the report's medium and stronger contributors must all be the deploy's own
+   steps (any score is allowed: decision 1);
+2. with notice (tests/integration/deploy-whitelist.yaml as the global layer, its window over the
+   deploy): Low, using at most five rules (decision 2);
+3. after `baseline accept` of the deploy's bundle and a third collection, with no notice: Low,
+   and no finding about the deploy shown as new.
+
+The patch step must have moved at least ten packages, or the run is inconclusive. The servers
+are deleted afterwards. Costs Linode time: run only with John's approval.
+
+    LINODE_TOKEN=… python tests/integration/deploy_day_proof.py [--distro ubuntu24.04 rocky9]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import tempfile
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import asyncssh
+import detection_proof as detection
+import golden
+import readonly_proof as proof
+import yaml
+from pam_update_proof import STOP_UPDATES
+
+from checker.assess import analyze
+from checker.baseline import accept, usable_bundles
+from checker.checks import COMPROMISE
+from checker.evidence import Store, database_file, initialise, load_config, load_identity
+from checker.inventory import Host
+from checker.official import verifier_for
+from checker.whitelist import directory, read_layer
+from checker.whitelist import load as whitelist_load
+
+HERE = Path(__file__).resolve().parent
+NOTICE = HERE / "deploy-whitelist.yaml"
+DISTROS = ("ubuntu24.04", "rocky9")
+MIN_PATCHED = 10  # fewer, and a current image made the patch step a test of nothing
+RULE_LIMIT = 5  # rules the notice may use (decision 2)
+MARGIN = timedelta(minutes=10)  # the window's slack either side of the deploy (clock drift)
+BAND_RATIO = {"medium": 4}  # contributors this strong or stronger must be deploy steps
+
+# Before the baseline, as root: the administrator who will run the deploy.
+OPS_SETUP = r"""
+set -eu
+admin=$(getent group sudo >/dev/null && echo sudo || echo wheel)
+useradd --create-home --shell /bin/bash --comment "Operations" --groups "$admin" ops
+install -d -m 700 -o ops -g ops /home/ops/.ssh
+printf '%s\n' '{ops_key}' > /home/ops/.ssh/authorized_keys
+chown ops:ops /home/ops/.ssh/authorized_keys
+chmod 600 /home/ops/.ssh/authorized_keys
+echo 'ops ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/ops
+chmod 440 /etc/sudoers.d/ops
+visudo -cf /etc/sudoers.d/ops >/dev/null
+"""
+
+# The host layer: the proofs' own setup, and ops (made before the baseline, so explained).
+OPS_RULE = {
+    "id": "proof-ops-account",
+    "match": {"check": "account.log_changes", "account": "ops"},
+    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy.",
+    "owner": "compromise-checker proofs",
+    "expires": "never",
+}
+
+
+def host_layer(home: Path, host: str) -> Path:
+    proof.proof_whitelist(home, host)
+    path = directory(home) / "hosts" / f"{host}.yaml"
+    layer = yaml.safe_load(path.read_text(encoding="utf-8"))
+    layer.setdefault("rules", []).append(OPS_RULE)
+    path.write_text(yaml.safe_dump(layer, sort_keys=False), encoding="utf-8")
+    read_layer(path)  # still a layer the tool takes
+    return path
+
+
+# How many packages the patch step will move, counted just before it (as ops).
+PATCH_COUNT = {
+    "ubuntu24.04": "sudo -n sh -c 'apt-get -o DPkg::Lock::Timeout=900 update -q >/dev/null"
+    ' && apt-get -s full-upgrade | grep -c "^Inst " || true\'',
+    "rocky9": 'sudo -n sh -c \'dnf -q repoquery --upgrades --qf "%{name}" 2>/dev/null'
+    " | sort -u | wc -l'",
+}
+
+# The deploy, as root through ops's sudo, on standard input. Each step says when it failed.
+DEPLOY = r"""
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+fail() { echo "DEPLOY FAILED: $1" >&2; exit 1; }
+web=$(id -u www-data >/dev/null 2>&1 && echo www-data || echo nginx)
+if command -v apt-get >/dev/null 2>&1; then
+    APT="apt-get -o DPkg::Lock::Timeout=900 -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -y -q"
+    $APT update >/dev/null || fail "patch (update)"
+    $APT -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade \
+        >/dev/null || fail patch
+    $APT install postgresql-common >/dev/null || fail "vendor repository (postgresql-common)"
+    /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null \
+        || fail "vendor repository"
+    $APT install postgresql-17 >/dev/null || fail "PostgreSQL"
+    pg=postgresql
+    pg_hba=/etc/postgresql/17/main/pg_hba.conf
+    nologin=/usr/sbin/nologin
+    pool_dir=$(ls -d /etc/php/*/fpm/pool.d | head -1)
+    site=/etc/nginx/sites-available/app
+    ufw allow 443/tcp >/dev/null || fail firewall
+else
+    dnf -y -q upgrade >/dev/null || fail patch
+    pgdg=https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64
+    dnf -y -q install "$pgdg/pgdg-redhat-repo-latest.noarch.rpm" >/dev/null \
+        || fail "vendor repository"
+    dnf -y -q module disable postgresql >/dev/null || fail "vendor repository (module)"
+    dnf -y -q install postgresql17-server >/dev/null || fail "PostgreSQL"
+    /usr/pgsql-17/bin/postgresql-17-setup initdb >/dev/null || fail "PostgreSQL (initdb)"
+    pg=postgresql-17
+    pg_hba=/var/lib/pgsql/17/data/pg_hba.conf
+    nologin=/sbin/nologin
+    pool_dir=/etc/php-fpm.d
+    site=/etc/nginx/conf.d/app.conf
+    { firewall-cmd -q --permanent --add-service=https && firewall-cmd -q --reload; } \
+        || fail firewall
+fi
+systemctl enable --now "$pg" >/dev/null 2>&1 || fail "PostgreSQL (start)"
+
+# The app's service account and database.
+useradd --system --no-create-home --shell "$nologin" appsvc || fail "service account"
+runuser -u postgres -- psql -q -c "CREATE ROLE appsvc LOGIN" >/dev/null || fail "database role"
+runuser -u postgres -- createdb -O appsvc app || fail database
+echo 'local   app   appsvc   peer' >> "$pg_hba"
+systemctl reload "$pg" || fail "PostgreSQL (reload)"
+
+# The app: a small server on 127.0.0.1:8080, and a nightly backup.
+install -d /opt/app/public
+printf '<p>app</p>\n' > /opt/app/public/index.html
+cat > /opt/app/backup.sh <<'SCRIPT'
+#!/bin/sh
+set -eu
+install -d -m 700 /var/backups/app
+runuser -u postgres -- pg_dump app > /var/backups/app/app.sql
+SCRIPT
+chmod 755 /opt/app/backup.sh
+cat > /etc/systemd/system/app.service <<'UNIT'
+[Unit]
+Description=The app
+After=network.target
+
+[Service]
+User=appsvc
+ExecStart=/usr/bin/python3 -m http.server 8080 --bind 127.0.0.1 --directory /opt/app/public
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/app-backup.service <<'UNIT'
+[Unit]
+Description=The app's backup
+
+[Service]
+Type=oneshot
+ExecStart=/opt/app/backup.sh
+UNIT
+cat > /etc/systemd/system/app-backup.timer <<'UNIT'
+[Unit]
+Description=The app's nightly backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now app.service app-backup.timer >/dev/null 2>&1 || fail "app (start)"
+
+# The site in front of it, and a PHP-FPM pool of its own.
+cat > "$site" <<'SITE'
+server {
+    listen 80;
+    server_name app.example;
+    location / { proxy_pass http://127.0.0.1:8080; }
+}
+SITE
+[ -d /etc/nginx/sites-enabled ] && ln -sf "$site" /etc/nginx/sites-enabled/app
+{ nginx -t -q && systemctl reload nginx; } || fail site
+cat > "$pool_dir/app.conf" <<POOL
+[app]
+user = appsvc
+group = appsvc
+listen = /run/php-app.sock
+listen.owner = $web
+listen.group = $web
+pm = ondemand
+pm.max_children = 2
+POOL
+fpm=$(systemctl list-unit-files 'php*-fpm.service' --no-legend | awk '{print $1; exit}')
+systemctl reload "$fpm" || fail "PHP-FPM pool"
+
+# The deploy tool's user: its key, and sudo to restart the app only.
+useradd --create-home --shell /bin/bash --comment "Deploys" deploy || fail "deploy user"
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+printf '%s\n' '{deploy_key}' > /home/deploy/.ssh/authorized_keys
+chown deploy:deploy /home/deploy/.ssh/authorized_keys
+chmod 600 /home/deploy/.ssh/authorized_keys
+echo 'deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app' > /etc/sudoers.d/deploy
+chmod 440 /etc/sudoers.d/deploy
+visudo -cf /etc/sudoers.d/deploy >/dev/null || fail "deploy user (sudo rule)"
+echo "DEPLOY done"
+"""
+
+
+# --- Judging (no server needed; tests/test_deploy_day_proof.py) ----------------------------
+
+
+@dataclass(frozen=True)
+class Step:
+    """One of the deploy's steps, as the findings it may cause: a finding of one of `checks`
+    with one of `markers` in its text, or one of `variants`; with neither, any finding of the
+    checks."""
+
+    name: str
+    checks: frozenset[str]
+    markers: tuple[str, ...] = ()
+    variants: frozenset[str] = frozenset()
+
+
+def _step(name: str, checks: set[str], markers=(), variants=()) -> Step:
+    return Step(name, frozenset(checks), tuple(markers), frozenset(variants))
+
+
+STEPS = (
+    _step("packages", {"software.packages"}),
+    _step("patch", {"package.changed", "pam.changes"}, variants={"official_update"}),
+    _step("reboot", {"system.reboot"}, variants={"operator"}),
+    _step("vendor repository", {"software.repository"}, ("pgdg", "postgresql", "gpg-pubkey")),
+    _step(
+        "PostgreSQL",
+        {
+            "account.log_changes",
+            "account.changes",
+            "net.listener",
+            "files.unowned",
+            "persistence.changes",
+        },
+        ("postgres", "pgsql", "5432"),
+    ),  # fmt: skip
+    _step("service account", {"account.log_changes", "account.changes"}, ("appsvc",)),
+    _step(
+        "app",
+        {"persistence.changes", "files.unowned", "net.listener"},
+        ("/etc/systemd/system/app", "app.service", "app-backup", "/opt/app", "8080"),
+    ),
+    _step("firewall", {"net.config"}, ("ufw", "firewalld", "443", "https"), {"firewall"}),
+    _step(
+        "site and pool",
+        {"net.config", "persistence.changes", "files.web"},
+        ("/etc/nginx", "/etc/php", "php-fpm.d", "pg_hba"),
+    ),
+    _step(
+        "deploy user",
+        {
+            "account.log_changes",
+            "account.changes",
+            "ssh.authorized_keys",
+            "sudo.rules",
+            "group.privileged",
+            "ssh.login",
+            "ssh.login_hours",
+        },
+        ("deploy",),
+    ),  # fmt: skip
+)
+
+
+def step_of(finding: dict[str, Any]) -> str | None:
+    """The deploy step that explains a finding, or None."""
+    text = " ".join(
+        [finding.get("title") or "", finding.get("summary") or "", *(finding.get("entities") or [])]
+    ).lower()
+    for step in STEPS:
+        if finding["check"] not in step.checks:
+            continue
+        if not step.markers and not step.variants:
+            return step.name
+        if finding.get("variant") in step.variants or any(m in text for m in step.markers):
+            return step.name
+    return None
+
+
+@dataclass
+class Outcome:
+    probability: float | None = None
+    band: str | None = None
+    counted: list[str] = field(default_factory=list)  # each contributor, and its step
+    rules_used: list[str] = field(default_factory=list)  # notice rules that hid something
+    problems: list[str] = field(default_factory=list)
+
+
+def _line(finding: dict[str, Any]) -> str:
+    return f"{finding['band']} {finding['check']}: {finding['title']} — {finding['summary'][:90]}"
+
+
+def outcome(assessment: dict[str, Any]) -> Outcome:
+    """The score, and each contributor with the deploy step that explains it. A contributor as
+    strong as a medium finding, or a chain, that no step explains is a problem."""
+    score = assessment["score"]
+    findings = assessment["findings"]
+    result = Outcome(score.get("probability"), score.get("band"))
+    for c in score.get("contributors") or []:
+        if c.get("finding") is None:  # a chain's bonus
+            account = (c.get("chain") or {}).get("account")
+            step = "deploy user" if account == "deploy" else None
+            text = f"chain {c['check'].removeprefix('chain:')} for {account}"
+        else:
+            finding = findings[c["finding"]]
+            step = step_of(finding)
+            text = _line(finding)
+        result.counted.append(f"{c['contribution']:+.2f}  {text}  [{step or 'NOT A DEPLOY STEP'}]")
+        if step is None and (c.get("finding") is None or c["ratio"] >= BAND_RATIO["medium"]):
+            result.problems.append(f"not a deploy step: {text}")
+    return result
+
+
+def without_notice(assessment: dict[str, Any]) -> Outcome:
+    """Decision 1: any score, if what drives it is the deploy."""
+    return outcome(assessment)
+
+
+def with_notice(assessment: dict[str, Any], notice_ids: set[str]) -> Outcome:
+    """Decision 2: Low, using at most RULE_LIMIT of the notice's rules."""
+    result = outcome(assessment)
+    result.problems = []  # what still counts is judged by the band
+    used = {
+        f["suppressed_by"]["rule"]
+        for f in assessment["findings"]
+        if (f.get("suppressed_by") or {}).get("layer") == "global"
+        and f["suppressed_by"]["rule"] in notice_ids
+    }
+    result.rules_used = sorted(used)
+    if result.band != "Low":
+        result.problems.append(f"with notice it reads {result.band} ({result.probability})")
+    if len(used) > RULE_LIMIT:
+        result.problems.append(f"the notice needed {len(used)} rules (limit {RULE_LIMIT})")
+    return result
+
+
+def after_baseline(assessment: dict[str, Any]) -> Outcome:
+    """After the deploy's bundle is the baseline: Low, and nothing about the deploy new."""
+    result = outcome(assessment)
+    result.problems = []
+    if result.band != "Low":
+        result.problems.append(f"after the new baseline it reads {result.band}")
+    result.problems += [
+        f"shown as new after the new baseline: {_line(f)}"
+        for f in assessment["findings"]
+        if f.get("new") and not f.get("suppressed_by") and step_of(f)
+    ]
+    return result
+
+
+def notice_text(start: datetime, end: datetime) -> str:
+    """The notice file with its window filled in."""
+    return (
+        NOTICE.read_text(encoding="utf-8")
+        .replace("{start}", start.isoformat(timespec="seconds"))
+        .replace("{end}", end.isoformat(timespec="seconds"))
+    )
+
+
+def notice_rules(text: str, work: Path) -> tuple[set[str], int]:
+    """The notice's rule ids and how many windows it has, read as the tool reads a layer (so
+    a rule that isn't narrow, or an invalid one, fails here)."""
+    path = work / "deploy-notice.yaml"
+    path.write_text(text, encoding="utf-8")
+    layer = read_layer(path)
+    if any(r.broad for r in layer.rules):
+        raise ValueError("the notice may only use narrow rules")
+    return {r.id for r in layer.rules}, len(layer.maintenance)
+
+
+def steps_seen(assessment: dict[str, Any]) -> dict[str, list[str]]:
+    """Each step's findings, for the plan's table of what the tool said."""
+    seen: dict[str, list[str]] = {}
+    for f in assessment["findings"]:
+        if f.get("category") == COMPROMISE:
+            seen.setdefault(step_of(f) or "not a deploy step", []).append(_line(f))
+    return seen
+
+
+@dataclass
+class Result:
+    distro: str
+    passed: bool = False
+    inconclusive: str | None = None
+    patched: int | None = None
+    steps: dict[str, list[str]] = field(default_factory=dict)
+    without_notice: Outcome | None = None
+    with_notice: Outcome | None = None
+    after_baseline: Outcome | None = None
+    error: str | None = None
+
+    def problems(self) -> list[str]:
+        return [
+            p
+            for o in (self.without_notice, self.with_notice, self.after_baseline)
+            if o is not None
+            for p in o.problems
+        ]
+
+    def judge(self) -> None:
+        if self.patched is not None and self.patched < MIN_PATCHED:
+            self.inconclusive = (
+                f"the patch step moved {self.patched} packages (under {MIN_PATCHED})"
+            )
+        complete = None not in (self.without_notice, self.with_notice, self.after_baseline)
+        self.passed = complete and not self.error and not self.inconclusive and not self.problems()
+
+
+# --- The run -------------------------------------------------------------------------------
+
+
+def _connect(address: str, user: str, key, known: Path):
+    return asyncssh.connect(
+        address,
+        username=user,
+        client_keys=[key],
+        known_hosts=str(known),
+        agent_path=None,
+        gss_host=None,
+        config=None,
+        connect_timeout=30,
+    )
+
+
+async def _run(conn, command: str, what: str, **kwargs) -> str:
+    done = await conn.run(command, timeout=2400, **kwargs)
+    if done.exit_status != 0:
+        said = [ln for ln in (done.stderr or "").splitlines() if ln.startswith("DEPLOY FAILED")]
+        raise RuntimeError(f"{what} failed: {said or (done.stderr or done.stdout)[-500:]}")
+    return done.stdout.strip()
+
+
+async def _boot_id(address: str, key, known: Path) -> str:
+    async with _connect(address, "ops", key, known) as conn:
+        return await _run(conn, "cat /proc/sys/kernel/random/boot_id", "reading the boot id")
+
+
+async def _reboot(address: str, key, known: Path) -> None:
+    """Reboot as an operator does (`sudo systemctl reboot`), and wait for the new boot."""
+    before = await _boot_id(address, key, known)
+    try:
+        async with _connect(address, "ops", key, known) as conn:
+            await conn.run("sudo -n systemctl reboot", timeout=60)
+    except (TimeoutError, OSError, asyncssh.Error):
+        pass  # the connection drops as the server goes down
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        await asyncio.sleep(10)
+        try:
+            if await _boot_id(address, key, known) != before:
+                return
+        except (TimeoutError, OSError, asyncssh.Error, RuntimeError):
+            continue
+    raise TimeoutError("the server didn't come back within 10 minutes of the reboot")
+
+
+async def prove(
+    api, distro: str, region: str, keep: bool, work: Path, golden_dir: Path | None = None
+) -> Result:
+    result = Result(distro)
+    root_key = asyncssh.generate_private_key("ssh-ed25519")
+    scanner_key = asyncssh.generate_private_key("ssh-ed25519")
+    ops_key = asyncssh.generate_private_key("ssh-ed25519")
+    deploy_key = asyncssh.generate_private_key("ssh-ed25519")
+    scanner_key_file = work / f"{distro}-scanner"
+    scanner_key.write_private_key(scanner_key_file)
+    label = proof.run_label(distro)
+    try:
+        node = await proof._create_server(
+            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip()
+        )
+    except Exception as exc:
+        result.error = f"could not create the server: {type(exc).__name__}: {exc}"
+        return result
+    print(f"{distro}: created {label} (id {node['id']})")
+    try:
+        deadline = time.monotonic() + 600
+        while node["status"] != "running":
+            if time.monotonic() > deadline:
+                raise TimeoutError("server did not start within 10 minutes")
+            await asyncio.sleep(5)
+            node = await asyncio.to_thread(api.get, node["id"])
+        address = node["ipv4"][0]
+        known = work / f"{distro}-known_hosts"
+        await proof.wait_for_ssh(
+            Host(name=f"{distro}-root", address=address, user="root", sudo="root"),
+            known,
+            deadline,
+        )
+        async with _connect(address, "root", root_key, known) as conn:
+            controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
+            setup = proof.SETUP.replace("{controller}", controller.split()[0]).replace(
+                "{scanner_key}", scanner_key.export_public_key().decode().strip()
+            )
+            await proof.set_up(conn, setup, distro)
+            ops = OPS_SETUP.replace("{ops_key}", ops_key.export_public_key().decode().strip())
+            await _run(conn, ops, "making ops")
+            await _run(conn, STOP_UPDATES[distro], "stopping automatic updates")
+        # ops has logged in before the deploy, as an administrator would have.
+        await _boot_id(address, ops_key, known)
+
+        home = work / f"{distro}-home"
+        config, _ = initialise(home)
+        scanner = Host(
+            name=distro, address=address, user="scanner", auth="key",
+            key_path=str(scanner_key_file), sudo="nopasswd",
+        )  # fmt: skip
+        store = Store(database_file(home))
+        try:
+            identity = load_identity(Path(config.identity_file))
+            recipients = load_config(home).recipients
+            host_layer(home, distro)
+            notice_file = directory(home) / "global.yaml"
+
+            def analysed() -> dict[str, Any]:
+                return analyze(
+                    store, distro, identity, recipients,
+                    whitelist=whitelist_load(home, distro, None),
+                    verifier=verifier_for(load_config(home).verify, home),
+                )  # fmt: skip
+
+            await detection.collect(home, config, scanner, known)
+            analysed()  # the baseline, every PAM module checked against its package
+            print(f"{distro}: baseline collected; deploying")
+
+            start = datetime.now(UTC) - MARGIN
+            async with _connect(address, "ops", ops_key, known) as conn:
+                counted = await _run(conn, PATCH_COUNT[distro], "counting updates")
+                result.patched = int(counted.split()[-1])
+                deploy = DEPLOY.replace(
+                    "{deploy_key}", deploy_key.export_public_key().decode().strip()
+                )
+                await _run(conn, "sudo -n bash -s", "the deploy", input=deploy)
+            print(f"{distro}: deployed ({result.patched} packages patched); rebooting")
+            await _reboot(address, ops_key, known)
+            # The deploy tool: logs in as deploy and restarts the app, all its sudo allows.
+            async with _connect(address, "deploy", deploy_key, known) as conn:
+                await _run(conn, "sudo -n /usr/bin/systemctl restart app", "the deploy tool")
+            end = datetime.now(UTC) + MARGIN
+
+            await detection.collect(home, config, scanner, known)
+            deployed = analysed()
+            result.steps = steps_seen(deployed)
+            result.without_notice = without_notice(deployed)
+
+            text = notice_text(start, end)
+            ids, windows = notice_rules(text, work)
+            if windows != 1:
+                raise ValueError(f"the notice must have one window, not {windows}")
+            notice_file.parent.mkdir(parents=True, exist_ok=True)
+            notice_file.write_text(text, encoding="utf-8")
+            result.with_notice = with_notice(analysed(), ids)
+            notice_file.unlink()
+
+            bundle = usable_bundles(store, distro)[-1]["id"]
+            # Before the accept: afterwards the bundle would be its own baseline.
+            if golden_dir is not None:
+                protect = [controller.split()[0], address, *node.get("ipv6", "").split("/")[:1]]
+                path = golden.export_case(
+                    store, distro, identity, recipients, bundle, f"deploy-{distro}",
+                    [p for p in protect if p], golden_dir,
+                )  # fmt: skip
+                print(f"{distro}: golden case {path}")
+            accept(store, distro, "The deploy, reviewed (deploy-day proof).", identity,
+                   recipients, bundle)  # fmt: skip
+            await detection.collect(home, config, scanner, known)
+            result.after_baseline = after_baseline(analysed())
+
+        finally:
+            store.close()
+    except Exception as exc:
+        result.error = f"{type(exc).__name__}: {exc}"
+    finally:
+        if keep:
+            print(f"{distro}: --keep: leaving {label} running (id {node['id']})")
+        else:
+            try:
+                await asyncio.to_thread(api.delete, node["id"])
+                print(f"{distro}: deleted {label}")
+            except Exception as exc:  # the end-of-run sweep tries again
+                print(f"{distro}: could not delete {label}: {exc}")
+    result.judge()
+    return result
+
+
+def report(results: list[Result]) -> bool:
+    print()
+    for r in results:
+        verdict = "INCONCLUSIVE" if r.inconclusive else "PASS" if r.passed else "FAIL"
+        print(f"=== {r.distro}: {verdict}  (patched {r.patched})")
+        if r.error:
+            print(f"  error: {r.error}")
+        if r.inconclusive:
+            print(f"  inconclusive: {r.inconclusive}")
+        for name, o in (
+            ("without notice", r.without_notice),
+            ("with notice", r.with_notice),
+            ("after the new baseline", r.after_baseline),
+        ):
+            if o is None:
+                continue
+            print(f"  {name}: {o.band} ({o.probability})")
+            if o.rules_used:
+                print(f"    rules used ({len(o.rules_used)}): {', '.join(o.rules_used)}")
+            for line in o.counted:
+                print(f"    {line}")
+            for line in o.problems:
+                print(f"    PROBLEM  {line}")
+        if r.steps:
+            print("  compromise findings by step (without notice):")
+            for step, lines in r.steps.items():
+                print(f"    {step}:")
+                for line in lines:
+                    print(f"      {line}")
+    return all(r.passed for r in results)
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--distro", nargs="+", default=list(DISTROS), choices=DISTROS)
+    parser.add_argument("--region", default="us-sea")
+    parser.add_argument("--keep", action="store_true", help="don't delete the servers")
+    parser.add_argument("--json", type=Path, help="also write the results here (calibrate.py)")
+    parser.add_argument(
+        "--golden", metavar="DIR", type=Path,
+        help="also write each deploy's bundle as a golden case (tests/golden), addresses replaced",
+    )  # fmt: skip
+    args = parser.parse_args()
+    proof._cancel_on_sigterm()
+    api = proof.Linode(proof.linode_token())
+    await asyncio.to_thread(proof.sweep, api)
+    try:
+        with tempfile.TemporaryDirectory(prefix="cc-deploy-") as work:
+            results = await asyncio.gather(
+                *(prove(api, d, args.region, args.keep, Path(work), args.golden)
+                  for d in args.distro)
+            )  # fmt: skip
+    finally:
+        if not args.keep:
+            await asyncio.to_thread(proof.sweep_run, api)
+    if args.json:
+        args.json.write_text(json.dumps([asdict(r) for r in results], default=str, indent=1))
+    return 0 if report(list(results)) else 1
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)
+    raise SystemExit(asyncio.run(main()))

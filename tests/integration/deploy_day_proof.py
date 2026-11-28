@@ -75,7 +75,7 @@ visudo -cf /etc/sudoers.d/ops >/dev/null
 OPS_RULE = {
     "id": "proof-ops-account",
     "match": {"check": "account.log_changes", "account": "ops"},
-    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy.",
+    "reason": "This proof creates ops, the administrator who makes the changes.",
     "owner": "compromise-checker proofs",
     "expires": "never",
 }

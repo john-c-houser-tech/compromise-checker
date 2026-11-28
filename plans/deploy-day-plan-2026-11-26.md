@@ -209,6 +209,35 @@ What the run says about the tool, for DD.4 (the second run will confirm or add t
    rules removed (medium); on Rocky, `/etc/resolv.conf` rewritten (medium) and firewalld's rules
    regenerated.
 
+**Second run (2026-11-28, John), after #249:** all three judgements ran on both; the patch step
+again moved 51 (Ubuntu) and 178 (Rocky) packages. The golden cases `deploy-ubuntu24.04` and
+`deploy-rocky9` are in `tests/golden` (with their expected results, the test pack's, and the
+advisor's requests).
+
+| | Ubuntu 24.04 | Rocky 9 |
+|---|---|---|
+| Without notice | Critical; 1 contributor not the deploy's | Critical; 10 not the deploy's |
+| With notice | Critical (99.93%); 7 rules used | Critical; 7 rules used |
+| After the new baseline | **Low (2%), nothing of the deploy's counting: passes** | **Low (2%): passes** |
+
+- The audit-rules finding is gone: the first run's was the proof's doing, as thought.
+- Ubuntu's one contributor that isn't the deploy's: Docker's `ip raw` `PREROUTING` rules removed
+  at the reboot (medium; point 5 above).
+- Rocky's ten: the files the upgrade rewrote (#250), PGDG's `/etc/pam.d/postgresql`, and
+  `/etc/resolv.conf` rewritten at the reboot.
+- **Point 4 is confirmed.** On Rocky the setup's account changes from before the baseline
+  (scanner, proofuser, ops, apache, nginx, postfix) counted again in the check after the reboot,
+  and not in the check after the new baseline, with no reboot between. Ubuntu marks them "before
+  the baseline" both times.
+- What still counts **with notice**, beyond what the window and the seven rules hid: on both, the
+  service account's snapshot finding (`appsvc`, medium, though its log finding is low), the
+  `postgres` account (medium: it has a login shell), `/opt/app/backup.sh` (`files.unowned`,
+  medium), the firewall files and rules (medium), and the PostgreSQL package's own start-up
+  files (`/etc/apt/apt.conf.d/02autoremove-postgresql`, `/etc/init.d/postgresql`,
+  `/etc/ld.so.conf.d/postgresql-pgdg-libs.conf`, medium); on Rocky, #250's and PGDG's key.
+
+DD.2 is done: the deploy day's findings are pinned in CI by the two golden cases.
+
 ### DD.3 The safety test
 
 An offline test: the detection golden cases under the deploy notice, as in "What counts as

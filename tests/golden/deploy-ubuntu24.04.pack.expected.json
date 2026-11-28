@@ -1,0 +1,4272 @@
+{
+ "checks": [
+  {
+   "check": "account.changes",
+   "findings": 3,
+   "status": "ran"
+  },
+  {
+   "check": "account.log_changes",
+   "findings": 16,
+   "status": "ran"
+  },
+  {
+   "check": "account.password",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "account.uid0",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "agent.stopped",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "clock.jump",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "container.host_namespace",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "container.new",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "container.privileged",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.backdated",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.deceptive",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.dev",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.privileged",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.scratch",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.unowned",
+   "findings": 2,
+   "status": "ran"
+  },
+  {
+   "check": "files.web",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "group.privileged",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "history.disabled",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.core_dump",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.errors",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.oom_kill",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.segfault",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.taint",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "logs.cleared",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "logs.journald_config",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "logs.stopped",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mac.disabled",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mail.domains",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mail.relay",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mail.volume",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mail.web_user",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.config",
+   "findings": 4,
+   "status": "ran"
+  },
+  {
+   "check": "net.directory",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.firewall_comment",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.listener",
+   "findings": 3,
+   "status": "ran"
+  },
+  {
+   "check": "net.managed_chain",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.metadata",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.peer",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.promiscuous",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.transfer",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.tunnel",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "pack.detection",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "pack.exposure",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "package.changed",
+   "findings": 5,
+   "status": "ran"
+  },
+  {
+   "check": "pam.changes",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.at_jobs",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.changes",
+   "findings": 35,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.homes",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.ld_preload",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.executable",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.hidden",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.injected",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.miner",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.reverse_shell",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "software.global",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "software.packages",
+   "findings": 2,
+   "status": "ran"
+  },
+  {
+   "check": "software.repository",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "software.tools",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.authorized_keys",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.guessed",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.login",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.login_hours",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "sshd.config",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "sudo.rules",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "system.reboot",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "web.errors",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.exploit",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.new_script_hit",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.noise",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.worker_child",
+   "findings": 0,
+   "status": "ran"
+  }
+ ],
+ "exposures": [
+  {
+   "exposed_from": null,
+   "exposed_until": null,
+   "fix_time_exact": false,
+   "judged": true,
+   "pack": "golden-test-2026-10",
+   "share": 0.0,
+   "status": "fixed",
+   "version": 1,
+   "window_end": null,
+   "window_start": "2026-10-20T00:00:00+00:00"
+  }
+ ],
+ "findings": [
+  {
+   "band": "high",
+   "category": "compromise indicator",
+   "check": "ssh.authorized_keys",
+   "contribution": 2.9957,
+   "entities": [
+    "account:deploy",
+    "key:SHA256:kXxCd+TtbfLogIkE6DigTuY08jwn6v6Ly+QQ5/xWkwI"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "authorized_keys",
+      "deploy SHA256:kXxCd+TtbfLogIkE6DigTuY08jwn6v6Ly+QQ5/xWkwI /home/deploy/.ssh/authorized_keys",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "deploy: ssh-ed25519 SHA256:kXxCd+TtbfLogIkE6DigTuY08jwn6v6Ly+QQ5/xWkwI in /home/deploy/.ssh/authorized_keys",
+   "title": "A new authorized SSH key",
+   "uncertain": null,
+   "variant": "new_key"
+  },
+  {
+   "band": "high",
+   "category": "compromise indicator",
+   "check": "sudo.rules",
+   "contribution": 2.9957,
+   "entities": [
+    "path:/etc/sudoers.d/deploy",
+    "account:deploy"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "sudo_rules",
+      "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
+   "title": "A new sudo rule without a password (NOPASSWD)",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.changes",
+   "contribution": 1.3863,
+   "entities": [
+    "account:appsvc"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "accounts",
+      "appsvc",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "appsvc (UID 997, shell /usr/sbin/nologin)",
+   "title": "A new account",
+   "uncertain": null,
+   "variant": "new"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.changes",
+   "contribution": 0.3466,
+   "entities": [
+    "account:deploy"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "accounts",
+      "deploy",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "deploy (UID 1003, shell /bin/bash)",
+   "title": "A new account",
+   "uncertain": null,
+   "variant": "new"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.changes",
+   "contribution": 0.3466,
+   "entities": [
+    "account:postgres"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "accounts",
+      "postgres",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "postgres (UID 111, shell /bin/bash)",
+   "title": "A new account",
+   "uncertain": null,
+   "variant": "new"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 1.3863,
+   "entities": [
+    "account:deploy"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 457
+    }
+   ],
+   "first_seen": "2026-11-28T18:30:36.744415+00:00",
+   "last_seen": "2026-11-28T18:30:36.744415+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "created: deploy UID 1003",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.1512,
+   "entities": [
+    "account:postgres"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 416
+    }
+   ],
+   "first_seen": "2026-11-28T18:29:37.736609+00:00",
+   "last_seen": "2026-11-28T18:29:37.736609+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "created: postgres UID 111",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.1512,
+   "entities": [
+    "account:postgres",
+    "group:ssl-cert"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 420
+    }
+   ],
+   "first_seen": "2026-11-28T18:29:38.033785+00:00",
+   "last_seen": "2026-11-28T18:29:38.033785+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "member added: postgres group ssl-cert",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_member_added"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.1512,
+   "entities": [
+    "account:postgres",
+    "group:ssl-cert"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 421
+    }
+   ],
+   "first_seen": "2026-11-28T18:29:38.034390+00:00",
+   "last_seen": "2026-11-28T18:29:38.034390+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "member added: postgres group ssl-cert",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_member_added"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.1512,
+   "entities": [
+    "account:postgres",
+    "group:ssl-cert"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 422
+    }
+   ],
+   "first_seen": "2026-11-28T18:29:38.035167+00:00",
+   "last_seen": "2026-11-28T18:29:38.035167+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "member added: postgres group ssl-cert",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_member_added"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "files.unowned",
+   "contribution": 1.3863,
+   "entities": [
+    "path:/opt/app/backup.sh"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "unowned_executables",
+      "/opt/app/backup.sh",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/opt/app/backup.sh (SHA-256 69b50fd43283ce9a\u2026)",
+   "title": "A new executable no package installed (in /usr/local or /opt)",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "net.config",
+   "contribution": 1.3863,
+   "entities": [
+    "path:/etc/ufw/user.rules"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "network_files",
+      "/etc/ufw/user.rules",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/ufw/user.rules",
+   "title": "A network configuration file was changed",
+   "uncertain": null,
+   "variant": "file"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "net.config",
+   "contribution": 0.231,
+   "entities": [
+    "path:/etc/ufw/user6.rules"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "network_files",
+      "/etc/ufw/user6.rules",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/ufw/user6.rules",
+   "title": "A network configuration file was changed",
+   "uncertain": null,
+   "variant": "file"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "net.config",
+   "contribution": 0.231,
+   "entities": [],
+   "entities_complete": false,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft: [ip filter / chain ufw-user-input] tcp dport 443 counter accept",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft: [ip6 filter / chain ufw6-user-input] tcp dport 443 counter accept",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft-json: [ip filter / chain ufw-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]}",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft-json: [ip6 filter / chain ufw6-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]}",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "2 rule line(s) added (2 read as JSON): nft: [ip filter / chain ufw-user-input] tcp dport 443 counter accept; nft: [ip6 filter / chain ufw6-user-input] tcp dport 443 counter accept; nft-json: [ip filter / chain ufw-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]} and 1 more",
+   "title": "Firewall rules added since the baseline",
+   "uncertain": null,
+   "variant": "firewall"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "net.config",
+   "contribution": 0.231,
+   "entities": [],
+   "entities_complete": false,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft: [ip raw / chain PREROUTING] chain PREROUTING {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft: [ip raw] table ip raw {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft-json: [ip raw / chain PREROUTING] {\"hook\": \"prerouting\", \"policy\": \"accept\", \"prio\": -300, \"type\": \"filter\"}",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "firewall_rules",
+      "nft-json: [ip raw] {}",
+      "removed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "3 rule line(s) removed (2 read as JSON): nft: [ip raw / chain PREROUTING] chain PREROUTING {; nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;; nft: [ip raw] table ip raw { and 2 more",
+   "title": "Firewall rules removed since the baseline",
+   "uncertain": null,
+   "variant": "firewall"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.at_jobs",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/spool/cron/atjobs/a0000101c8b866"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "cron",
+      "/var/spool/cron/atjobs/a0000101c8b866"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/spool/cron/atjobs/a0000101c8b866 (owner UID 0)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof queues an at job for the persistence modules to find.",
+    "rule": "proof-at-job-debian"
+   },
+   "title": "A queued at job",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 1.3863,
+   "entities": [
+    "path:/etc/apt/apt.conf.d/02autoremove-postgresql"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "hooks",
+      "/etc/apt/apt.conf.d/02autoremove-postgresql",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/apt/apt.conf.d/02autoremove-postgresql",
+   "title": "A new hooks file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/init.d/postgresql"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "startup",
+      "/etc/init.d/postgresql",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/init.d/postgresql",
+   "title": "A new startup file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/systemd/system/app-backup.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/etc/systemd/system/app-backup.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/systemd/system/app-backup.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/systemd/system/app-backup.timer"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/etc/systemd/system/app-backup.timer",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/systemd/system/app-backup.timer",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/systemd/system/app.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/etc/systemd/system/app.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/systemd/system/app.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/systemd/system/multi-user.target.wants/app.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/etc/systemd/system/multi-user.target.wants/app.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/systemd/system/multi-user.target.wants/postgresql.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/etc/systemd/system/multi-user.target.wants/postgresql.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/systemd/system/multi-user.target.wants/postgresql.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/systemd/system/timers.target.wants/app-backup.timer"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/etc/systemd/system/timers.target.wants/app-backup.timer",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/home/deploy/.bash_logout"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "startup",
+      "/home/deploy/.bash_logout",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/home/deploy/.bash_logout",
+   "title": "A new startup file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/home/deploy/.bashrc"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "startup",
+      "/home/deploy/.bashrc",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/home/deploy/.bashrc",
+   "title": "A new startup file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/home/deploy/.profile"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "startup",
+      "/home/deploy/.profile",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/home/deploy/.profile",
+   "title": "A new startup file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "software.repository",
+   "contribution": 1.3863,
+   "entities": [
+    "path:/etc/apt/sources.list.d/pgdg.sources"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "software_files",
+      "/etc/apt/sources.list.d/pgdg.sources",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc/apt/sources.list.d/pgdg.sources",
+   "title": "A package repository was added",
+   "uncertain": null,
+   "variant": "repository"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "ssh.login",
+   "contribution": 0.0,
+   "entities": [
+    "account:root",
+    "address:203.0.113.5"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 124
+    }
+   ],
+   "first_seen": "2026-11-28T18:21:12.722178+00:00",
+   "last_seen": "2026-11-28T18:21:12.722178+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "root from 203.0.113.5 (publickey)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof logs in as root to set the server up.",
+    "rule": "proof-root-login"
+   },
+   "title": "A direct root login over SSH",
+   "uncertain": null,
+   "variant": "root_login"
+  },
+  {
+   "band": "medium",
+   "category": "exposure",
+   "check": "files.web",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/www/proof/.user.ini"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "web_files",
+      "/var/www/proof/.user.ini"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/www/proof/.user.ini: a web server may serve it",
+   "title": "A secrets or repository file inside a web root",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "medium",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/8.3/fpm/php.ini pool app: on (PHP's default: set in no file); /etc/php/8.3/fpm/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "variant": "mitigation_missing"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0442,
+   "entities": [
+    "account:appsvc"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 439
+    }
+   ],
+   "first_seen": "2026-11-28T18:30:31.863726+00:00",
+   "last_seen": "2026-11-28T18:30:31.863726+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "created: appsvc UID 997",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0442,
+   "entities": [
+    "group:postgres"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 415
+    }
+   ],
+   "first_seen": "2026-11-28T18:29:37.699595+00:00",
+   "last_seen": "2026-11-28T18:29:37.699595+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "created: group postgres",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.listener",
+   "contribution": 0.4055,
+   "entities": [
+    "program:postgres",
+    "address:127.0.0.1",
+    "account:postgres"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "listeners",
+      "tcp 127.0.0.1:5432 netns=net:[4026531840]",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "tcp 127.0.0.1:5432 netns=net:[4026531840]: postgres",
+   "title": "A new listening port",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.listener",
+   "contribution": 0.3466,
+   "entities": [
+    "program:python3",
+    "address:127.0.0.1",
+    "account:appsvc"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "listeners",
+      "tcp 127.0.0.1:8080 netns=net:[4026531840]",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "tcp 127.0.0.1:8080 netns=net:[4026531840]: python3",
+   "title": "A new listening port",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.listener",
+   "contribution": 0.3466,
+   "entities": [
+    "program:postgres",
+    "address:::1",
+    "account:postgres"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "listeners",
+      "tcp6 ::1:5432 netns=net:[4026531840]",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "tcp6 ::1:5432 netns=net:[4026531840]: postgres",
+   "title": "A new listening port",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "pam.changes",
+   "contribution": 0.4055,
+   "entities": [
+    "path:/usr/lib/x86_64-linux-gnu/security/pam_systemd.so",
+    "path:/usr/lib/x86_64-linux-gnu/security/pam_systemd_loadkey.so"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "pam",
+      "/usr/lib/x86_64-linux-gnu/security/pam_systemd.so",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "pam",
+      "/usr/lib/x86_64-linux-gnu/security/pam_systemd_loadkey.so",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "2 file(s), each the same as in the signed package: libpam-systemd 255.4-1ubuntu8.18 -> 255.4-1ubuntu8.19",
+   "title": "PAM modules updated by Ubuntu's own packages",
+   "uncertain": null,
+   "variant": "official_update"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/postgresql-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/postgresql-generator",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/postgresql-generator",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-cryptsetup-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-debug-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-debug-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-fstab-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-fstab-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-getty-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-getty-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-gpt-auto-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-integritysetup-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-integritysetup-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-rc-local-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-rc-local-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-run-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-run-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-system-update-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-system-update-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-sysv-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-sysv-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system-generators/systemd-veritysetup-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system-generators/systemd-veritysetup-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_basebackup@.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_basebackup@.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_basebackup@.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_basebackup@.timer"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_basebackup@.timer",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_basebackup@.timer",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_compresswal@.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_compresswal@.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_compresswal@.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_compresswal@.timer"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_compresswal@.timer",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_compresswal@.timer",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_dump@.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_dump@.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_dump@.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_dump@.timer"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_dump@.timer",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_dump@.timer",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/pg_receivewal@.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/pg_receivewal@.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/pg_receivewal@.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/postgresql.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/postgresql.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/postgresql.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/system/postgresql@.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/system/postgresql@.service",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/system/postgresql@.service",
+   "title": "A new systemd file",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0114,
+   "entities": [
+    "path:/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "systemd",
+      "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
+   "title": "A systemd file changed",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "software.packages",
+   "contribution": 0.4055,
+   "entities": [
+    "package:linux-modules-6.8.0-151-generic",
+    "package:linux-image-6.8.0-151-generic",
+    "package:linux-modules-extra-6.8.0-151-generic",
+    "package:linux-headers-6.8.0-151",
+    "package:linux-headers-6.8.0-151-generic",
+    "package:linux-tools-6.8.0-151",
+    "package:linux-tools-6.8.0-151-generic",
+    "package:libjson-perl",
+    "package:postgresql-client-common",
+    "package:postgresql-common",
+    "package:libcommon-sense-perl",
+    "package:libtypes-serialiser-perl",
+    "package:libjson-xs-perl",
+    "package:libllvm19",
+    "package:libpq5",
+    "package:postgresql-client-17",
+    "package:postgresql-17"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-modules-6.8.0-151-generic amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-image-6.8.0-151-generic amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-modules-extra-6.8.0-151-generic amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-headers-6.8.0-151 all",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-headers-6.8.0-151-generic amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-tools-6.8.0-151 amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-tools-6.8.0-151-generic amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libjson-perl all",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "postgresql-client-common all",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "postgresql-common all",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libcommon-sense-perl amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libtypes-serialiser-perl all",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libjson-xs-perl amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libllvm19 amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libpq5 amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "postgresql-client-17 amd64",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "postgresql-17 amd64",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": "2026-11-28T18:27:27.322833+00:00",
+   "last_seen": "2026-11-28T18:30:12.969112+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "17: linux-modules-6.8.0-151-generic, linux-image-6.8.0-151-generic, linux-modules-extra-6.8.0-151-generic, linux-headers-6.8.0-151, linux-headers-6.8.0-151-generic, linux-tools-6.8.0-151, linux-tools-6.8.0-151-generic, libjson-perl and 9 more",
+   "title": "Packages installed since the baseline",
+   "uncertain": null,
+   "variant": "installed"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:dnsmasq"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 157
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:23.676201+00:00",
+   "last_seen": "2026-11-28T18:22:23.676201+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: dnsmasq UID 999 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof installs Docker on Ubuntu (docker.io brings dnsmasq-base and its account).",
+    "rule": "proof-docker-dnsmasq-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:docker"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 162
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:27.156440+00:00",
+   "last_seen": "2026-11-28T18:22:27.156440+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group docker (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof installs Docker on Ubuntu, which creates the docker group.",
+    "rule": "proof-docker-group"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:postdrop"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 177
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:02.407804+00:00",
+   "last_seen": "2026-11-28T18:23:02.407804+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group postdrop (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:postfix"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 175
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:01.995955+00:00",
+   "last_seen": "2026-11-28T18:23:01.995955+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group postfix (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:ssl-cert"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 174
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:58.503809+00:00",
+   "last_seen": "2026-11-28T18:22:58.503809+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group ssl-cert (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:ops"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 225
+    }
+   ],
+   "first_seen": "2026-11-28T18:24:03.560977+00:00",
+   "last_seen": "2026-11-28T18:24:03.560977+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: ops UID 1002 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy.",
+    "rule": "proof-ops-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:postfix"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 176
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:02.150727+00:00",
+   "last_seen": "2026-11-28T18:23:02.150727+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: postfix UID 110 (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:proofuser"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 171
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:54.166183+00:00",
+   "last_seen": "2026-11-28T18:22:54.166183+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: proofuser UID 1001 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates proofuser to give the persistence modules something to find.",
+    "rule": "proof-proofuser-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:scanner"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 167
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:41.251899+00:00",
+   "last_seen": "2026-11-28T18:22:41.251899+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: scanner UID 1000 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host ubuntu24.04",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up.",
+    "rule": "proof-scanner-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.password",
+   "contribution": 0.0,
+   "entities": [
+    "account:root",
+    "account:postgres"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 417
+    }
+   ],
+   "first_seen": "2026-11-28T18:29:37.851695+00:00",
+   "last_seen": "2026-11-28T18:29:37.851695+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "root \u2192 postgres: 1 time(s)",
+   "title": "su was used",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "files.unowned",
+   "contribution": 0.0,
+   "entities": [
+    "path:/usr/lib/python3/dist-packages/twisted/plugins/dropin.cache"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "unowned_executables",
+      "/usr/lib/python3/dist-packages/twisted/plugins/dropin.cache"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/usr/lib/python3/dist-packages/twisted/plugins/dropin.cache (SHA-256 c22c46421f20ce55\u2026)",
+   "title": "An executable no package installed (made by a package after install)",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libcommon-sense-perl:amd64.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libcommon-sense-perl:amd64.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libjson-perl.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libjson-perl.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libjson-xs-perl.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libjson-xs-perl.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libllvm19:amd64.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libllvm19:amd64.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libllvm19:amd64.shlibs",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libllvm19:amd64.triggers",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libpq5:amd64.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libpq5:amd64.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libpq5:amd64.shlibs",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libpq5:amd64.symbols",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libpq5:amd64.triggers",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libtypes-serialiser-perl.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/libtypes-serialiser-perl.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/linux-headers-6.8.0-151-generic.list",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/linux-headers-6.8.0-151-generic.md5sums",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "checksum_store",
+      "/var/lib/dpkg/info/linux-headers-6.8.0-151-generic.postinst",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "265 list file(s), each for a package installed, updated or removed since the baseline, or dpkg's own directory and status file",
+   "title": "The package managers' checksum lists changed since the baseline",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "persistence.homes",
+   "contribution": 0.0,
+   "entities": [
+    "path:/home/proofuser/.config/systemd/user/proof.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "systemd",
+      "/home/proofuser/.config/systemd/user/proof.service"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/home/proofuser/.config/systemd/user/proof.service",
+   "title": "A user's own systemd unit",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "software.packages",
+   "contribution": 0.0,
+   "entities": [
+    "package:krb5-locales",
+    "package:libc-bin",
+    "package:libc-dev-bin",
+    "package:libc-devtools",
+    "package:libc6",
+    "package:libc6-dev",
+    "package:libdw1t64",
+    "package:libelf1t64",
+    "package:libexpat1",
+    "package:libgssapi-krb5-2",
+    "package:libgstreamer1.0-0",
+    "package:libheif-plugin-aomdec",
+    "package:libheif-plugin-aomenc",
+    "package:libheif1",
+    "package:libk5crypto3",
+    "package:libkrb5-3",
+    "package:libkrb5support0",
+    "package:libnss-systemd",
+    "package:libpam-systemd",
+    "package:libpcap0.8t64",
+    "package:libsqlite3-0",
+    "package:libssh-4",
+    "package:libsystemd-shared",
+    "package:libsystemd0",
+    "package:libtiff6",
+    "package:libudev1",
+    "package:linux-firmware-amd-graphics",
+    "package:linux-generic",
+    "package:linux-headers-generic",
+    "package:linux-image-generic",
+    "package:linux-libc-dev",
+    "package:linux-tools-common",
+    "package:locales",
+    "package:needrestart",
+    "package:python3-jwt",
+    "package:python3-oauthlib",
+    "package:sosreport",
+    "package:systemd",
+    "package:systemd-dev",
+    "package:systemd-resolved",
+    "package:systemd-sysv",
+    "package:systemd-timesyncd",
+    "package:tzdata",
+    "package:udev"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "krb5-locales all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libc-bin amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libc-dev-bin amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libc-devtools amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libc6 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libc6-dev amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libdw1t64 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libelf1t64 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libexpat1 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libgssapi-krb5-2 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libgstreamer1.0-0 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libheif-plugin-aomdec amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libheif-plugin-aomenc amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libheif1 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libk5crypto3 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libkrb5-3 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libkrb5support0 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libnss-systemd amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libpam-systemd amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libpcap0.8t64 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libsqlite3-0 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libssh-4 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libsystemd-shared amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libsystemd0 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libtiff6 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "libudev1 amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-firmware-amd-graphics all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-generic amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-headers-generic amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-image-generic amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-libc-dev amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "linux-tools-common all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "locales all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "needrestart all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "python3-jwt all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "python3-oauthlib all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "sosreport amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "systemd amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "systemd-dev all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "systemd-resolved amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "systemd-sysv amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "systemd-timesyncd amd64",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "tzdata all",
+      "changed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261128T182407Z-5173f472",
+      "packages",
+      "udev amd64",
+      "changed"
+     ]
+    }
+   ],
+   "first_seen": "2026-11-28T18:27:14.118841+00:00",
+   "last_seen": "2026-11-28T18:27:55.726812+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "44: krb5-locales, libc-bin, libc-dev-bin, libc-devtools, libc6, libc6-dev, libdw1t64, libelf1t64 and 36 more",
+   "title": "Packages upgraded since the baseline",
+   "uncertain": null,
+   "variant": "upgraded"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "system.reboot",
+   "contribution": 0.0,
+   "entities": [
+    "boot:3e3ddcd16fd34f8287d9e1f16c8e651a",
+    "account:ops"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 587
+    },
+    {
+     "event": 478
+    },
+    {
+     "event": 479
+    },
+    {
+     "event": 565
+    },
+    {
+     "event": 474
+    },
+    {
+     "event": 475
+    }
+   ],
+   "first_seen": "2026-11-28T18:30:43.116302+00:00",
+   "last_seen": "2026-11-28T18:33:17.033981+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "booted 2026-11-28T18:33:17.033981+00:00, after `sudo` by ops",
+   "title": "A reboot by an operator",
+   "uncertain": null,
+   "variant": "operator"
+  },
+  {
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf",
+    "package:modemmanager"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf",
+    "package:packagekit"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/init/thermald.conf",
+    "package:thermald"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/init/thermald.conf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/init/thermald.conf (thermald): missing",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/thermald/thermal-cpu-cdev-order.xml",
+    "package:thermald"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/thermald/thermal-cpu-cdev-order.xml"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": null
+  }
+ ],
+ "gaps": [
+  "login hours not judged for 2 accounts: fewer than 10 logins or 21 days of history"
+ ],
+ "score": {
+  "band": "Critical",
+  "chains": [
+   {
+    "account": "deploy",
+    "chain": "new-account-escalated-used",
+    "events": [
+     740
+    ],
+    "findings": [
+     0,
+     1
+    ],
+    "ratio": 5.0,
+    "title": "A new account or key, given privilege, then used to log in"
+   }
+  ],
+  "contributors": [
+   {
+    "capped": null,
+    "check": "ssh.authorized_keys",
+    "contribution": 2.9957,
+    "finding": 0,
+    "ratio": 20.0,
+    "share": 0.1454,
+    "title": "A new authorized SSH key"
+   },
+   {
+    "capped": null,
+    "check": "sudo.rules",
+    "contribution": 2.9957,
+    "finding": 1,
+    "ratio": 20.0,
+    "share": 0.1454,
+    "title": "A new sudo rule without a password (NOPASSWD)"
+   },
+   {
+    "capped": null,
+    "chain": {
+     "account": "deploy",
+     "chain": "new-account-escalated-used",
+     "events": [
+      740
+     ],
+     "findings": [
+      0,
+      1
+     ],
+     "ratio": 5.0,
+     "title": "A new account or key, given privilege, then used to log in"
+    },
+    "check": "chain:new-account-escalated-used",
+    "contribution": 1.6094,
+    "finding": null,
+    "ratio": 5.0,
+    "share": 0.0781,
+    "title": "A new account or key, given privilege, then used to log in"
+   },
+   {
+    "capped": null,
+    "check": "account.changes",
+    "contribution": 1.3863,
+    "finding": 2,
+    "ratio": 4.0,
+    "share": 0.0673,
+    "title": "A new account"
+   },
+   {
+    "capped": null,
+    "check": "account.log_changes",
+    "contribution": 1.3863,
+    "finding": 5,
+    "ratio": 4.0,
+    "share": 0.0673,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": null,
+    "check": "files.unowned",
+    "contribution": 1.3863,
+    "finding": 10,
+    "ratio": 4.0,
+    "share": 0.0673,
+    "title": "A new executable no package installed (in /usr/local or /opt)"
+   },
+   {
+    "capped": null,
+    "check": "net.config",
+    "contribution": 1.3863,
+    "finding": 11,
+    "ratio": 4.0,
+    "share": 0.0673,
+    "title": "A network configuration file was changed"
+   },
+   {
+    "capped": null,
+    "check": "persistence.changes",
+    "contribution": 1.3863,
+    "finding": 16,
+    "ratio": 4.0,
+    "share": 0.0673,
+    "title": "A new hooks file"
+   },
+   {
+    "capped": null,
+    "check": "software.repository",
+    "contribution": 1.3863,
+    "finding": 28,
+    "ratio": 4.0,
+    "share": 0.0673,
+    "title": "A package repository was added"
+   },
+   {
+    "capped": null,
+    "check": "net.listener",
+    "contribution": 0.4055,
+    "finding": 34,
+    "ratio": 1.5,
+    "share": 0.0197,
+    "title": "A new listening port"
+   },
+   {
+    "capped": null,
+    "check": "pam.changes",
+    "contribution": 0.4055,
+    "finding": 37,
+    "ratio": 1.5,
+    "share": 0.0197,
+    "title": "PAM modules updated by Ubuntu's own packages"
+   },
+   {
+    "capped": null,
+    "check": "software.packages",
+    "contribution": 0.4055,
+    "finding": 61,
+    "ratio": 1.5,
+    "share": 0.0197,
+    "title": "Packages installed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "account.changes",
+    "contribution": 0.3466,
+    "finding": 3,
+    "ratio": 4.0,
+    "share": 0.0168,
+    "title": "A new account"
+   },
+   {
+    "capped": "family",
+    "check": "account.changes",
+    "contribution": 0.3466,
+    "finding": 4,
+    "ratio": 4.0,
+    "share": 0.0168,
+    "title": "A new account"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.3466,
+    "finding": 35,
+    "ratio": 1.5,
+    "share": 0.0168,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.3466,
+    "finding": 36,
+    "ratio": 1.5,
+    "share": 0.0168,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
+    "check": "net.config",
+    "contribution": 0.231,
+    "finding": 12,
+    "ratio": 4.0,
+    "share": 0.0112,
+    "title": "A network configuration file was changed"
+   },
+   {
+    "capped": "family",
+    "check": "net.config",
+    "contribution": 0.231,
+    "finding": 13,
+    "ratio": 4.0,
+    "share": 0.0112,
+    "title": "Firewall rules added since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "net.config",
+    "contribution": 0.231,
+    "finding": 14,
+    "ratio": 4.0,
+    "share": 0.0112,
+    "title": "Firewall rules removed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.1512,
+    "finding": 6,
+    "ratio": 4.0,
+    "share": 0.0073,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.1512,
+    "finding": 7,
+    "ratio": 4.0,
+    "share": 0.0073,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.1512,
+    "finding": 8,
+    "ratio": 4.0,
+    "share": 0.0073,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.1512,
+    "finding": 9,
+    "ratio": 4.0,
+    "share": 0.0073,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.0442,
+    "finding": 32,
+    "ratio": 1.5,
+    "share": 0.0021,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.0442,
+    "finding": 33,
+    "ratio": 1.5,
+    "share": 0.0021,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 17,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new startup file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 18,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 19,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 20,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 21,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 22,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 23,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 24,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new startup file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 25,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new startup file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 26,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new startup file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 27,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 38,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 39,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 40,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 41,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 42,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 43,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 44,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 45,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 46,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 47,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 48,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 49,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 50,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 51,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 52,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 53,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 54,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 55,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 56,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 57,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 58,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 59,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0114,
+    "finding": 60,
+    "ratio": 1.5,
+    "share": 0.0006,
+    "title": "A systemd file changed"
+   }
+  ],
+  "hygiene_and_exposure": {
+   "band": "medium",
+   "counts": {
+    "exposure": {
+     "medium": 2
+    },
+    "hygiene": {
+     "info": 4
+    }
+   }
+  },
+  "log_odds": 16.709,
+  "prior": 0.02,
+  "prior_source": "golden",
+  "probability": 1.0,
+  "version": 5
+ },
+ "whitelist": {
+  "as_of": "2026-10-28",
+  "disabled": [],
+  "expired": [],
+  "hash": "d82700c17447ef820462a150c57a3cb2b13433f096391d7684c5a44b25391965",
+  "maintenance": 0,
+  "matched": {
+   "host ubuntu24.04/proof-at-job-debian": 1,
+   "host ubuntu24.04/proof-docker-dnsmasq-account": 1,
+   "host ubuntu24.04/proof-docker-group": 1,
+   "host ubuntu24.04/proof-ops-account": 1,
+   "host ubuntu24.04/proof-proofuser-account": 1,
+   "host ubuntu24.04/proof-root-login": 1,
+   "host ubuntu24.04/proof-scanner-account": 1
+  },
+  "rules": [
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-ops-account",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "account": "ops",
+     "check": "account.log_changes"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The deploy-day proof creates ops, the administrator who runs the deploy."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-docker-group",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "check": "account.log_changes",
+     "group": "docker",
+     "variant": "group_created"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof installs Docker on Ubuntu, which creates the docker group."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-docker-dnsmasq-account",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "account": "dnsmasq",
+     "check": "account.log_changes",
+     "variant": "created"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof installs Docker on Ubuntu (docker.io brings dnsmasq-base and its account)."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-at-job-redhat",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "check": "persistence.at_jobs",
+     "path": "/var/spool/at/*"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof queues an at job for the persistence modules to find."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-at-job-debian",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "check": "persistence.at_jobs",
+     "path": "/var/spool/cron/atjobs/*"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof queues an at job for the persistence modules to find."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-root-login",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "account": "root",
+     "check": "ssh.login",
+     "variant": "root_login"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof logs in as root to set the server up."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-proofuser-account",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "account": "proofuser",
+     "check": "account.log_changes"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates proofuser to give the persistence modules something to find."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/deploy_day_proof.py",
+    "id": "proof-scanner-account",
+    "layer": "host ubuntu24.04",
+    "match": {
+     "account": "scanner",
+     "check": "account.log_changes"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-efi-tree-mode",
+    "layer": "profile base",
+    "match": {
+     "check": "package.changed",
+     "package": "efi-filesystem",
+     "path": "/boot/efi/**"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "The same, for the directories under /boot/efi."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-efi-directory-mode",
+    "layer": "profile base",
+    "match": {
+     "check": "package.changed",
+     "package": "efi-filesystem",
+     "path": "/boot/efi"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "AlmaLinux 10 mounts /boot/efi with wider permissions than its efi-filesystem package records (0755 against 0700)."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-php-fpm-opcache",
+    "layer": "profile base",
+    "match": {
+     "check": "process.injected",
+     "exe": "/usr/sbin/php-fpm*",
+     "variant": "shared"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "PHP's opcache keeps its JIT code in shared memory, which /proc's maps show as \"/dev/zero (deleted)\". Only the shared-memory kind, only PHP-FPM as installed by the system: a memory-only file, a deleted file or a scratch file mapped into PHP-FPM still shows. Code a script maps the same way (PHP's FFI) looks the same and is let through too."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-firewalld-libffi",
+    "layer": "profile base",
+    "match": {
+     "check": "process.injected",
+     "exe": "/usr/bin/python3*",
+     "program": "firewalld",
+     "variant": "libffi"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "firewalld (RHEL, Rocky, Alma) runs on Python, whose ctypes has libffi make its closures in memory-only files. Only the libffi kind, only firewalld on the system's Python: another Python process with such a file stays a (low) finding, and code from a deleted or scratch file always does."
+   }
+  ],
+  "suppressed": 7,
+  "windows": []
+ }
+}

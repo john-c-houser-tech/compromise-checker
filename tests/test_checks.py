@@ -281,6 +281,46 @@ def test_account_changes_the_baseline_logged_count_only_in_its_own_result():
     assert "baseline" not in summaries["account:mallory"] + summaries["account:bob"]
 
 
+def test_a_change_the_baseline_logged_is_known_from_another_log_too():
+    # #253: the baseline read the journal (to the microsecond); after a reboot a host whose
+    # journal doesn't survive it has the same change only in /var/log/secure (to the second,
+    # syslog's line). It's still the change the baseline showed.
+    journal = ev("account.created", -1, line="new user: name=ops, UID=1002", user="ops",
+                 uid="1002", pid=5237)  # fmt: skip
+    journal.time = journal.time.replace("+00:00", ".137404+00:00")
+    secure = ev("account.created", -1, source="auth_log:/var/log/secure",
+                line="Nov 28 18:22:51 h useradd[5237]: new user: name=ops, UID=1002",
+                user="ops", uid="1002", pid=5237)  # fmt: skip
+    # Another useradd in the same second (another process) is another change.
+    other = ev(
+        "account.created",
+        -1,
+        source="auth_log:/var/log/secure",
+        line="useradd[6001]: new user: name=ops2",
+        user="ops2",
+        uid="1003",
+        pid=6001,
+    )
+    [same, new] = sorted(
+        of(run([secure, other], baseline_events=[journal]), "account.log_changes"),
+        key=lambda f: f.entities[0],
+    )
+    assert same.entities[0] == "account:ops" and same.band == "info"
+    assert "before the baseline" in same.summary
+    assert new.entities[0] == "account:ops2" and new.band == "medium"
+
+
+def test_a_change_with_a_different_process_or_second_isnt_the_baselines():
+    base = ev("account.created", -1, user="eve", uid="1004", pid=100)
+    for later in (
+        ev("account.created", -1, user="eve", uid="1004", pid=101),  # another process
+        ev("account.created", 1, user="eve", uid="1004", pid=100),  # another time
+        ev("account.created", -1, user="eve", uid="1005", pid=100),  # another UID
+    ):
+        [finding] = of(run([later], baseline_events=[base]), "account.log_changes")
+        assert finding.band == "medium"
+
+
 def test_new_sudo_rules():
     before = snap(sudo_rules={"/etc/sudoers: root ALL=(ALL) ALL": {"path": "/etc/sudoers"}})
     after = snap(

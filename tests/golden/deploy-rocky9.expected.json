@@ -624,39 +624,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.0,
-   "entities": [
-    "account:ops"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 528
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:24.203474+00:00",
-   "last_seen": "2026-11-28T18:23:24.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "created: ops UID 1002",
-   "suppressed_by": {
-    "file": "tests/integration/deploy_day_proof.py",
-    "layer": "host rocky9",
-    "owner": "compromise-checker proofs",
-    "reason": "This proof creates ops, the administrator who makes the changes.",
-    "rule": "proof-ops-account"
-   },
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "created"
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.1537,
+   "contribution": 0.3692,
    "entities": [
     "account:postgres"
    ],
@@ -673,70 +641,6 @@
    "raised_by_pack": null,
    "ratio": 4.0,
    "summary": "created: postgres UID 26",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "created"
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.0,
-   "entities": [
-    "account:proofuser"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 495
-    }
-   ],
-   "first_seen": "2026-11-28T18:22:59.203474+00:00",
-   "last_seen": "2026-11-28T18:22:59.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "created: proofuser UID 1001",
-   "suppressed_by": {
-    "file": "tests/integration/deploy_day_proof.py",
-    "layer": "host rocky9",
-    "owner": "compromise-checker proofs",
-    "reason": "The proof creates proofuser to give the persistence modules something to find.",
-    "rule": "proof-proofuser-account"
-   },
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "created"
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.0,
-   "entities": [
-    "account:scanner"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 493
-    }
-   ],
-   "first_seen": "2026-11-28T18:22:51.203474+00:00",
-   "last_seen": "2026-11-28T18:22:51.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "created: scanner UID 1000",
-   "suppressed_by": {
-    "file": "tests/integration/deploy_day_proof.py",
-    "layer": "host rocky9",
-    "owner": "compromise-checker proofs",
-    "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up.",
-    "rule": "proof-scanner-account"
-   },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
    "variant": "created"
@@ -2017,32 +1921,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "account:apache"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 520
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:21.203474+00:00",
-   "last_seen": "2026-11-28T18:23:21.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: apache UID 48",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
+   "contribution": 0.108,
    "entities": [
     "account:appsvc"
    ],
@@ -2067,107 +1946,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "group:apache"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 519
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:21.203474+00:00",
-   "last_seen": "2026-11-28T18:23:21.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: group apache",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "group:nginx"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 510
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:20.203474+00:00",
-   "last_seen": "2026-11-28T18:23:20.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: group nginx",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "group:postdrop"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 500
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:04.203474+00:00",
-   "last_seen": "2026-11-28T18:23:04.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: group postdrop",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "group:postfix"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 498
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:04.203474+00:00",
-   "last_seen": "2026-11-28T18:23:04.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: group postfix",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
+   "contribution": 0.108,
    "entities": [
     "group:postgres"
    ],
@@ -2192,7 +1971,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.045,
+   "contribution": 0.108,
    "entities": [
     "group:printadmin"
    ],
@@ -2212,108 +1991,6 @@
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
    "variant": "group_created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "account:nginx"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 511
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:20.203474+00:00",
-   "last_seen": "2026-11-28T18:23:20.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: nginx UID 995",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "account:postfix"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 499
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:04.203474+00:00",
-   "last_seen": "2026-11-28T18:23:04.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "created: postfix UID 89",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "created"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "account:postfix",
-    "group:mail"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 501
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:04.203474+00:00",
-   "last_seen": "2026-11-28T18:23:04.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "member added: postfix group mail",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_member_added"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.045,
-   "entities": [
-    "account:postfix",
-    "group:mail"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 502
-    }
-   ],
-   "first_seen": "2026-11-28T18:23:04.203474+00:00",
-   "last_seen": "2026-11-28T18:23:04.203474+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "member added: postfix group mail",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_member_added"
   },
   {
    "band": "low",
@@ -4051,6 +3728,329 @@
   {
    "band": "info",
    "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:apache"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 520
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:21.203474+00:00",
+   "last_seen": "2026-11-28T18:23:21.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: apache UID 48 (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:apache"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 519
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:21.203474+00:00",
+   "last_seen": "2026-11-28T18:23:21.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group apache (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:nginx"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 510
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:20.203474+00:00",
+   "last_seen": "2026-11-28T18:23:20.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group nginx (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:postdrop"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 500
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:04.203474+00:00",
+   "last_seen": "2026-11-28T18:23:04.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group postdrop (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "group:postfix"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 498
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:04.203474+00:00",
+   "last_seen": "2026-11-28T18:23:04.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: group postfix (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:nginx"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 511
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:20.203474+00:00",
+   "last_seen": "2026-11-28T18:23:20.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: nginx UID 995 (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:ops"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 528
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:24.203474+00:00",
+   "last_seen": "2026-11-28T18:23:24.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: ops UID 1002 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host rocky9",
+    "owner": "compromise-checker proofs",
+    "reason": "This proof creates ops, the administrator who makes the changes.",
+    "rule": "proof-ops-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:postfix"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 499
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:04.203474+00:00",
+   "last_seen": "2026-11-28T18:23:04.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: postfix UID 89 (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:proofuser"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 495
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:59.203474+00:00",
+   "last_seen": "2026-11-28T18:22:59.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: proofuser UID 1001 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host rocky9",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates proofuser to give the persistence modules something to find.",
+    "rule": "proof-proofuser-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:scanner"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 493
+    }
+   ],
+   "first_seen": "2026-11-28T18:22:51.203474+00:00",
+   "last_seen": "2026-11-28T18:22:51.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "created: scanner UID 1000 (before the baseline)",
+   "suppressed_by": {
+    "file": "tests/integration/deploy_day_proof.py",
+    "layer": "host rocky9",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up.",
+    "rule": "proof-scanner-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:postfix",
+    "group:mail"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 501
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:04.203474+00:00",
+   "last_seen": "2026-11-28T18:23:04.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "member added: postfix group mail (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_member_added"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:postfix",
+    "group:mail"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 502
+    }
+   ],
+   "first_seen": "2026-11-28T18:23:04.203474+00:00",
+   "last_seen": "2026-11-28T18:23:04.203474+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "member added: postfix group mail (before the baseline)",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_member_added"
+  },
+  {
+   "band": "info",
+   "category": "compromise indicator",
    "check": "persistence.homes",
    "contribution": 0.0,
    "entities": [
@@ -5054,7 +5054,7 @@
     "capped": null,
     "check": "files.unowned",
     "contribution": 1.3863,
-    "finding": 13,
+    "finding": 10,
     "ratio": 4.0,
     "share": 0.0532,
     "title": "A new executable no package installed (in /usr/local or /opt)"
@@ -5063,7 +5063,7 @@
     "capped": null,
     "check": "net.config",
     "contribution": 1.3863,
-    "finding": 14,
+    "finding": 11,
     "ratio": 4.0,
     "share": 0.0532,
     "title": "A network configuration file was changed"
@@ -5072,7 +5072,7 @@
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 22,
+    "finding": 19,
     "ratio": 4.0,
     "share": 0.0532,
     "title": "A new startup file"
@@ -5081,7 +5081,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 37,
+    "finding": 34,
     "ratio": 4.0,
     "share": 0.0532,
     "title": "A package signing key was added"
@@ -5108,7 +5108,7 @@
     "capped": null,
     "check": "net.listener",
     "contribution": 0.4055,
-    "finding": 54,
+    "finding": 42,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "A new listening port"
@@ -5117,7 +5117,7 @@
     "capped": null,
     "check": "package.changed",
     "contribution": 0.4055,
-    "finding": 57,
+    "finding": 45,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "The package managers' checksum lists changed since the baseline"
@@ -5126,7 +5126,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 87,
+    "finding": 75,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "Packages installed since the baseline"
@@ -5135,10 +5135,19 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 88,
+    "finding": 76,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "Packages removed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.3692,
+    "finding": 9,
+    "ratio": 4.0,
+    "share": 0.0142,
+    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
@@ -5162,7 +5171,7 @@
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.3466,
-    "finding": 38,
+    "finding": 35,
     "ratio": 4.0,
     "share": 0.0133,
     "title": "A package repository was added"
@@ -5171,7 +5180,7 @@
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.3466,
-    "finding": 39,
+    "finding": 36,
     "ratio": 4.0,
     "share": 0.0133,
     "title": "A signing key was imported into rpm's database"
@@ -5180,7 +5189,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 55,
+    "finding": 43,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "A new listening port"
@@ -5189,19 +5198,37 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 56,
+    "finding": 44,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "A new listening port"
    },
    {
     "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.1537,
-    "finding": 10,
+    "check": "net.config",
+    "contribution": 0.1155,
+    "finding": 12,
     "ratio": 4.0,
-    "share": 0.0059,
-    "title": "An account or group was changed (from the logs)"
+    "share": 0.0044,
+    "title": "A network configuration file was changed"
+   },
+   {
+    "capped": "family",
+    "check": "net.config",
+    "contribution": 0.1155,
+    "finding": 13,
+    "ratio": 4.0,
+    "share": 0.0044,
+    "title": "A network configuration file was added"
+   },
+   {
+    "capped": "family",
+    "check": "net.config",
+    "contribution": 0.1155,
+    "finding": 14,
+    "ratio": 4.0,
+    "share": 0.0044,
+    "title": "A network configuration file was changed"
    },
    {
     "capped": "family",
@@ -5219,7 +5246,7 @@
     "finding": 16,
     "ratio": 4.0,
     "share": 0.0044,
-    "title": "A network configuration file was added"
+    "title": "Firewall rules added since the baseline"
    },
    {
     "capped": "family",
@@ -5228,151 +5255,70 @@
     "finding": 17,
     "ratio": 4.0,
     "share": 0.0044,
-    "title": "A network configuration file was changed"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.1155,
-    "finding": 18,
-    "ratio": 4.0,
-    "share": 0.0044,
-    "title": "A network configuration file was changed"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.1155,
-    "finding": 19,
-    "ratio": 4.0,
-    "share": 0.0044,
-    "title": "Firewall rules added since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.1155,
-    "finding": 20,
-    "ratio": 4.0,
-    "share": 0.0044,
     "title": "Firewall rules removed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.108,
+    "finding": 39,
+    "ratio": 1.5,
+    "share": 0.0041,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.108,
+    "finding": 40,
+    "ratio": 1.5,
+    "share": 0.0041,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.108,
+    "finding": 41,
+    "ratio": 1.5,
+    "share": 0.0041,
+    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.0826,
-    "finding": 58,
+    "finding": 46,
     "ratio": 1.5,
     "share": 0.0032,
     "title": "PAM modules updated by Rocky Linux's own packages"
    },
    {
     "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 42,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
+    "check": "persistence.changes",
+    "contribution": 0.0317,
+    "finding": 20,
+    "ratio": 4.0,
+    "share": 0.0012,
+    "title": "A startup file changed"
    },
    {
     "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 43,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
+    "check": "persistence.changes",
+    "contribution": 0.0317,
+    "finding": 21,
+    "ratio": 4.0,
+    "share": 0.0012,
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 44,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 45,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 46,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 47,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 48,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 49,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 50,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 51,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 52,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.045,
-    "finding": 53,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "An account or group was changed (from the logs)"
+    "check": "persistence.changes",
+    "contribution": 0.0317,
+    "finding": 22,
+    "ratio": 4.0,
+    "share": 0.0012,
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5381,7 +5327,7 @@
     "finding": 23,
     "ratio": 4.0,
     "share": 0.0012,
-    "title": "A startup file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -5399,7 +5345,7 @@
     "finding": 25,
     "ratio": 4.0,
     "share": 0.0012,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -5435,7 +5381,7 @@
     "finding": 29,
     "ratio": 4.0,
     "share": 0.0012,
-    "title": "A new systemd file"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5444,7 +5390,7 @@
     "finding": 30,
     "ratio": 4.0,
     "share": 0.0012,
-    "title": "A new systemd file"
+    "title": "A new startup file"
    },
    {
     "capped": "family",
@@ -5453,7 +5399,7 @@
     "finding": 31,
     "ratio": 4.0,
     "share": 0.0012,
-    "title": "A new systemd file"
+    "title": "A new startup file"
    },
    {
     "capped": "family",
@@ -5462,7 +5408,7 @@
     "finding": 32,
     "ratio": 4.0,
     "share": 0.0012,
-    "title": "A systemd file changed"
+    "title": "A new startup file"
    },
    {
     "capped": "family",
@@ -5476,29 +5422,110 @@
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0317,
-    "finding": 34,
-    "ratio": 4.0,
-    "share": 0.0012,
-    "title": "A new startup file"
+    "contribution": 0.0093,
+    "finding": 47,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0317,
-    "finding": 35,
-    "ratio": 4.0,
-    "share": 0.0012,
-    "title": "A new startup file"
+    "contribution": 0.0093,
+    "finding": 48,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0317,
-    "finding": 36,
-    "ratio": 4.0,
-    "share": 0.0012,
-    "title": "A new startup file"
+    "contribution": 0.0093,
+    "finding": 49,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 50,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 51,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 52,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 53,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 54,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 55,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 56,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 57,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0093,
+    "finding": 58,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5507,7 +5534,7 @@
     "finding": 59,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5516,7 +5543,7 @@
     "finding": 60,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5525,7 +5552,7 @@
     "finding": 61,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5534,7 +5561,7 @@
     "finding": 62,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5543,7 +5570,7 @@
     "finding": 63,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5552,7 +5579,7 @@
     "finding": 64,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5561,7 +5588,7 @@
     "finding": 65,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5570,7 +5597,7 @@
     "finding": 66,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5579,7 +5606,7 @@
     "finding": 67,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5597,7 +5624,7 @@
     "finding": 69,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -5615,7 +5642,7 @@
     "finding": 71,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A systemd file changed"
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
@@ -5624,121 +5651,13 @@
     "finding": 72,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A systemd file changed"
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.0093,
     "finding": 73,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 74,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 75,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 76,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 77,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 78,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 79,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 80,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 81,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A new systemd file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 82,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 83,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A hooks file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 84,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A hooks file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0093,
-    "finding": 85,
     "ratio": 1.5,
     "share": 0.0004,
     "title": "A new hooks file"

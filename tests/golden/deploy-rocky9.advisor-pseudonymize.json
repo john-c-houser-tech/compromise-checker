@@ -30,10 +30,10 @@
    "chain:new-account-escalated-used",
    "F-6",
    "F-9",
-   "F-14",
-   "F-15",
-   "F-23",
-   "F-38"
+   "F-11",
+   "F-12",
+   "F-20",
+   "F-35"
   ]
  },
  "findings": [
@@ -231,7 +231,7 @@
    }
   },
   {
-   "id": "F-14",
+   "id": "F-11",
    "check": "files.unowned",
    "variant": null,
    "band": "medium",
@@ -258,7 +258,7 @@
    }
   },
   {
-   "id": "F-15",
+   "id": "F-12",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -285,7 +285,7 @@
    }
   },
   {
-   "id": "F-23",
+   "id": "F-20",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -312,7 +312,7 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-35",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -336,6 +336,34 @@
     "uncertain": null,
     "first_seen": null,
     "last_seen": null
+   }
+  },
+  {
+   "id": "F-10",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3692,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: postgres UID 26",
+    "entities": [
+     "account:postgres"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:29:54",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:29:54 localhost useradd[33696]: new user: name=postgres, UID=26, GID=26, home=/var/lib/pgsql, shell=/bin/bash, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:29:54.203474+00:00",
+    "last_seen": "2026-11-28T18:29:54.203474+00:00"
    }
   },
   {
@@ -393,7 +421,7 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-36",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -420,7 +448,7 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-37",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -447,35 +475,7 @@
    }
   },
   {
-   "id": "F-11",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.1537,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: postgres UID 26",
-    "entities": [
-     "account:postgres"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:29:54",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:29:54 localhost useradd[33696]: new user: name=postgres, UID=26, GID=26, home=/var/lib/pgsql, shell=/bin/bash, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:29:54.203474+00:00",
-    "last_seen": "2026-11-28T18:29:54.203474+00:00"
-   }
-  },
-  {
-   "id": "F-16",
+   "id": "F-13",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -502,7 +502,7 @@
    }
   },
   {
-   "id": "F-17",
+   "id": "F-14",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -529,7 +529,7 @@
    }
   },
   {
-   "id": "F-18",
+   "id": "F-15",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -556,7 +556,7 @@
    }
   },
   {
-   "id": "F-19",
+   "id": "F-16",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -583,7 +583,7 @@
    }
   },
   {
-   "id": "F-20",
+   "id": "F-17",
    "check": "net.config",
    "variant": "firewall",
    "band": "medium",
@@ -612,7 +612,7 @@
    }
   },
   {
-   "id": "F-21",
+   "id": "F-18",
    "check": "net.config",
    "variant": "firewall",
    "band": "medium",
@@ -656,7 +656,7 @@
    }
   },
   {
-   "id": "F-24",
+   "id": "F-21",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -683,7 +683,7 @@
    }
   },
   {
-   "id": "F-25",
+   "id": "F-22",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -710,7 +710,7 @@
    }
   },
   {
-   "id": "F-26",
+   "id": "F-23",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -737,7 +737,7 @@
    }
   },
   {
-   "id": "F-27",
+   "id": "F-24",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -764,7 +764,7 @@
    }
   },
   {
-   "id": "F-28",
+   "id": "F-25",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -791,7 +791,7 @@
    }
   },
   {
-   "id": "F-29",
+   "id": "F-26",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -818,7 +818,7 @@
    }
   },
   {
-   "id": "F-30",
+   "id": "F-27",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -845,7 +845,7 @@
    }
   },
   {
-   "id": "F-31",
+   "id": "F-28",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -872,7 +872,7 @@
    }
   },
   {
-   "id": "F-32",
+   "id": "F-29",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -899,7 +899,7 @@
    }
   },
   {
-   "id": "F-33",
+   "id": "F-30",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -926,7 +926,7 @@
    }
   },
   {
-   "id": "F-34",
+   "id": "F-31",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -953,7 +953,7 @@
    }
   },
   {
-   "id": "F-35",
+   "id": "F-32",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -980,7 +980,7 @@
    }
   },
   {
-   "id": "F-36",
+   "id": "F-33",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -1007,7 +1007,7 @@
    }
   },
   {
-   "id": "F-37",
+   "id": "F-34",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -1034,7 +1034,7 @@
    }
   },
   {
-   "id": "F-42",
+   "id": "F-39",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -1061,7 +1061,7 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-43",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1090,7 +1090,7 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-46",
    "check": "package.changed",
    "variant": null,
    "band": "low",
@@ -1127,7 +1127,7 @@
    }
   },
   {
-   "id": "F-88",
+   "id": "F-76",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -1190,7 +1190,7 @@
    }
   },
   {
-   "id": "F-89",
+   "id": "F-77",
    "check": "software.packages",
    "variant": "removed",
    "band": "low",
@@ -1217,7 +1217,7 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-44",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1246,7 +1246,7 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-45",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1275,7 +1275,91 @@
    }
   },
   {
-   "id": "F-59",
+   "id": "F-40",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.108,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-2-0000 UID 994",
+    "entities": [
+     "account:USER-2-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:29:59",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:29:59 localhost useradd[33919]: new user: name=USER-2-0000, UID=994, GID=993, home=/home/USER-2-0000, shell=/sbin/nologin, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:29:59.203474+00:00",
+    "last_seen": "2026-11-28T18:29:59.203474+00:00"
+   }
+  },
+  {
+   "id": "F-41",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.108,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group postgres",
+    "entities": [
+     "group:postgres"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:29:54",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:29:54 localhost groupadd[33690]: new group: name=postgres, GID=26"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:29:54.203474+00:00",
+    "last_seen": "2026-11-28T18:29:54.203474+00:00"
+   }
+  },
+  {
+   "id": "F-42",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.108,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group printadmin",
+    "entities": [
+     "group:printadmin"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:27:09",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:27:09 localhost groupadd[17489]: new group: name=printadmin, GID=994"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:27:09.203474+00:00",
+    "last_seen": "2026-11-28T18:27:09.203474+00:00"
+   }
+  },
+  {
+   "id": "F-47",
    "check": "pam.changes",
    "variant": "official_update",
    "band": "low",
@@ -1376,345 +1460,7 @@
    }
   },
   {
-   "id": "F-43",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: apache UID 48",
-    "entities": [
-     "account:apache"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:21",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:21 localhost useradd[15756]: new user: name=apache, UID=48, GID=48, home=/usr/share/httpd, shell=/sbin/nologin, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:21.203474+00:00",
-    "last_seen": "2026-11-28T18:23:21.203474+00:00"
-   }
-  },
-  {
-   "id": "F-44",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: USER-2-0000 UID 994",
-    "entities": [
-     "account:USER-2-0000"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:29:59",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:29:59 localhost useradd[33919]: new user: name=USER-2-0000, UID=994, GID=993, home=/home/USER-2-0000, shell=/sbin/nologin, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:29:59.203474+00:00",
-    "last_seen": "2026-11-28T18:29:59.203474+00:00"
-   }
-  },
-  {
-   "id": "F-45",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: group apache",
-    "entities": [
-     "group:apache"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:21",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:21 localhost groupadd[15747]: new group: name=apache, GID=48"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:21.203474+00:00",
-    "last_seen": "2026-11-28T18:23:21.203474+00:00"
-   }
-  },
-  {
-   "id": "F-46",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: group nginx",
-    "entities": [
-     "group:nginx"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:20",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:20 localhost groupadd[15730]: new group: name=nginx, GID=995"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:20.203474+00:00",
-    "last_seen": "2026-11-28T18:23:20.203474+00:00"
-   }
-  },
-  {
-   "id": "F-47",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: group postdrop",
-    "entities": [
-     "group:postdrop"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost groupadd[11872]: new group: name=postdrop, GID=90"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
    "id": "F-48",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: group postfix",
-    "entities": [
-     "group:postfix"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost groupadd[11731]: new group: name=postfix, GID=89"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
-   "id": "F-49",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: group postgres",
-    "entities": [
-     "group:postgres"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:29:54",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:29:54 localhost groupadd[33690]: new group: name=postgres, GID=26"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:29:54.203474+00:00",
-    "last_seen": "2026-11-28T18:29:54.203474+00:00"
-   }
-  },
-  {
-   "id": "F-50",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: group printadmin",
-    "entities": [
-     "group:printadmin"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:27:09",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:27:09 localhost groupadd[17489]: new group: name=printadmin, GID=994"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:27:09.203474+00:00",
-    "last_seen": "2026-11-28T18:27:09.203474+00:00"
-   }
-  },
-  {
-   "id": "F-51",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: nginx UID 995",
-    "entities": [
-     "account:nginx"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:20",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:20 localhost useradd[15738]: new user: name=nginx, UID=995, GID=995, home=/var/lib/nginx, shell=/sbin/nologin, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:20.203474+00:00",
-    "last_seen": "2026-11-28T18:23:20.203474+00:00"
-   }
-  },
-  {
-   "id": "F-52",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: postfix UID 89",
-    "entities": [
-     "account:postfix"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost useradd[11799]: new user: name=postfix, UID=89, GID=89, home=/var/spool/postfix, shell=/sbin/nologin, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
-   "id": "F-53",
-   "check": "account.log_changes",
-   "variant": "group_member_added",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "member added: postfix group mail",
-    "entities": [
-     "account:postfix",
-     "group:mail"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost usermod[11947]: add 'postfix' to group 'mail'"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
-   "id": "F-54",
-   "check": "account.log_changes",
-   "variant": "group_member_added",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.045,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "member added: postfix group mail",
-    "entities": [
-     "account:postfix",
-     "group:mail"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost usermod[11947]: add 'postfix' to shadow group 'mail'"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
-   "id": "F-60",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1741,7 +1487,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-49",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1768,7 +1514,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-50",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1795,7 +1541,7 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-51",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1822,7 +1568,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-52",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1849,7 +1595,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-53",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1876,7 +1622,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-54",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1903,7 +1649,7 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-55",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1930,7 +1676,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-56",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1957,7 +1703,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-57",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1984,7 +1730,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-58",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2011,7 +1757,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-59",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2038,7 +1784,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-60",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2065,7 +1811,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-61",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2092,7 +1838,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-62",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2119,7 +1865,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-63",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2146,7 +1892,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-64",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2173,7 +1919,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-65",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2200,7 +1946,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-66",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2227,7 +1973,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-67",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2254,7 +2000,7 @@
    }
   },
   {
-   "id": "F-80",
+   "id": "F-68",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2281,7 +2027,7 @@
    }
   },
   {
-   "id": "F-81",
+   "id": "F-69",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2308,7 +2054,7 @@
    }
   },
   {
-   "id": "F-82",
+   "id": "F-70",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2335,7 +2081,7 @@
    }
   },
   {
-   "id": "F-83",
+   "id": "F-71",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2362,7 +2108,7 @@
    }
   },
   {
-   "id": "F-84",
+   "id": "F-72",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2389,7 +2135,7 @@
    }
   },
   {
-   "id": "F-85",
+   "id": "F-73",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2416,7 +2162,7 @@
    }
   },
   {
-   "id": "F-86",
+   "id": "F-74",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2440,6 +2186,260 @@
     "uncertain": null,
     "first_seen": null,
     "last_seen": null
+   }
+  },
+  {
+   "id": "F-78",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: apache UID 48 (before the baseline)",
+    "entities": [
+     "account:apache"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:21",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:21 localhost useradd[15756]: new user: name=apache, UID=48, GID=48, home=/usr/share/httpd, shell=/sbin/nologin, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:21.203474+00:00",
+    "last_seen": "2026-11-28T18:23:21.203474+00:00"
+   }
+  },
+  {
+   "id": "F-79",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group apache (before the baseline)",
+    "entities": [
+     "group:apache"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:21",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:21 localhost groupadd[15747]: new group: name=apache, GID=48"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:21.203474+00:00",
+    "last_seen": "2026-11-28T18:23:21.203474+00:00"
+   }
+  },
+  {
+   "id": "F-80",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group nginx (before the baseline)",
+    "entities": [
+     "group:nginx"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:20",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:20 localhost groupadd[15730]: new group: name=nginx, GID=995"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:20.203474+00:00",
+    "last_seen": "2026-11-28T18:23:20.203474+00:00"
+   }
+  },
+  {
+   "id": "F-81",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group postdrop (before the baseline)",
+    "entities": [
+     "group:postdrop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:04",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:04 localhost groupadd[11872]: new group: name=postdrop, GID=90"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:04.203474+00:00",
+    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+   }
+  },
+  {
+   "id": "F-82",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group postfix (before the baseline)",
+    "entities": [
+     "group:postfix"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:04",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:04 localhost groupadd[11731]: new group: name=postfix, GID=89"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:04.203474+00:00",
+    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+   }
+  },
+  {
+   "id": "F-83",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: nginx UID 995 (before the baseline)",
+    "entities": [
+     "account:nginx"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:20",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:20 localhost useradd[15738]: new user: name=nginx, UID=995, GID=995, home=/var/lib/nginx, shell=/sbin/nologin, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:20.203474+00:00",
+    "last_seen": "2026-11-28T18:23:20.203474+00:00"
+   }
+  },
+  {
+   "id": "F-85",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: postfix UID 89 (before the baseline)",
+    "entities": [
+     "account:postfix"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:04",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:04 localhost useradd[11799]: new user: name=postfix, UID=89, GID=89, home=/var/spool/postfix, shell=/sbin/nologin, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:04.203474+00:00",
+    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+   }
+  },
+  {
+   "id": "F-88",
+   "check": "account.log_changes",
+   "variant": "group_member_added",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "member added: postfix group mail (before the baseline)",
+    "entities": [
+     "account:postfix",
+     "group:mail"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:04",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:04 localhost usermod[11947]: add 'postfix' to group 'mail'"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:04.203474+00:00",
+    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+   }
+  },
+  {
+   "id": "F-89",
+   "check": "account.log_changes",
+   "variant": "group_member_added",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "member added: postfix group mail (before the baseline)",
+    "entities": [
+     "account:postfix",
+     "group:mail"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:04",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:04 localhost usermod[11947]: add 'postfix' to shadow group 'mail'"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:04.203474+00:00",
+    "last_seen": "2026-11-28T18:23:04.203474+00:00"
    }
   },
   {
@@ -2980,91 +2980,7 @@
    }
   },
   {
-   "id": "F-10",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed_by": "proof-USER-4-0000-account",
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: USER-4-0000 UID 1002",
-    "entities": [
-     "account:USER-4-0000"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:24",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:24 localhost useradd[16021]: new user: name=USER-4-0000, UID=1002, GID=1002, home=/home/USER-4-0000, shell=/bin/bash, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:24.203474+00:00",
-    "last_seen": "2026-11-28T18:23:24.203474+00:00"
-   }
-  },
-  {
-   "id": "F-12",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed_by": "proof-USER-3-0000-account",
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: USER-3-0000 UID 1001",
-    "entities": [
-     "account:USER-3-0000"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:22:59",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:22:59 localhost useradd[9087]: new user: name=USER-3-0000, UID=1001, GID=1001, home=/home/USER-3-0000, shell=/bin/bash, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:22:59.203474+00:00",
-    "last_seen": "2026-11-28T18:22:59.203474+00:00"
-   }
-  },
-  {
-   "id": "F-13",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed_by": "proof-USER-6-0000-account",
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "created: USER-6-0000 UID 1000",
-    "entities": [
-     "account:USER-6-0000"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:22:51",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:22:51 localhost useradd[5237]: new user: name=USER-6-0000, UID=1000, GID=1000, home=/home/USER-6-0000, shell=/bin/sh, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:22:51.203474+00:00",
-    "last_seen": "2026-11-28T18:22:51.203474+00:00"
-   }
-  },
-  {
-   "id": "F-22",
+   "id": "F-19",
    "check": "persistence.at_jobs",
    "variant": null,
    "band": "medium",
@@ -3091,7 +3007,7 @@
    }
   },
   {
-   "id": "F-41",
+   "id": "F-38",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -3120,7 +3036,7 @@
    }
   },
   {
-   "id": "F-87",
+   "id": "F-75",
    "check": "process.injected",
    "variant": "libffi",
    "band": "low",
@@ -3146,6 +3062,90 @@
     "uncertain": null,
     "first_seen": "2026-11-28T18:31:33.430000+00:00",
     "last_seen": "2026-11-28T18:31:33.430000+00:00"
+   }
+  },
+  {
+   "id": "F-84",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": "proof-USER-4-0000-account",
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-4-0000 UID 1002 (before the baseline)",
+    "entities": [
+     "account:USER-4-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:23:24",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:23:24 localhost useradd[16021]: new user: name=USER-4-0000, UID=1002, GID=1002, home=/home/USER-4-0000, shell=/bin/bash, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:23:24.203474+00:00",
+    "last_seen": "2026-11-28T18:23:24.203474+00:00"
+   }
+  },
+  {
+   "id": "F-86",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": "proof-USER-3-0000-account",
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-3-0000 UID 1001 (before the baseline)",
+    "entities": [
+     "account:USER-3-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:22:59",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:22:59 localhost useradd[9087]: new user: name=USER-3-0000, UID=1001, GID=1001, home=/home/USER-3-0000, shell=/bin/bash, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:22:59.203474+00:00",
+    "last_seen": "2026-11-28T18:22:59.203474+00:00"
+   }
+  },
+  {
+   "id": "F-87",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": "proof-USER-6-0000-account",
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-6-0000 UID 1000 (before the baseline)",
+    "entities": [
+     "account:USER-6-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-28T18:22:51",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 28 18:22:51 localhost useradd[5237]: new user: name=USER-6-0000, UID=1000, GID=1000, home=/home/USER-6-0000, shell=/bin/sh, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-28T18:22:51.203474+00:00",
+    "last_seen": "2026-11-28T18:22:51.203474+00:00"
    }
   }
  ],

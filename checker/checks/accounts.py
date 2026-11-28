@@ -322,10 +322,22 @@ def _package_account(context: Context, event, installs: list[datetime]) -> bool:
 _LOGGED = ("account.", "group.")
 
 
+# What identifies one logged account change whichever log it was read from (#253).
+_SAME_CHANGE = ("pid", "user", "group", "uid", "gid")
+
+
 def _logged(event) -> tuple[Any, ...]:
-    """An event as its log line has it, the same in every bundle that read that line (the
-    host's own time, not one corrected by that run's measured clock offset)."""
-    return (event.source, event.type, event.time, event.line)
+    """One account change, the same in every bundle that read it: by what it says (its type,
+    the process that made it, the account and group, and the second it happened, on the host's
+    own clock, not one corrected by a run's measured clock offset), not by the log it was read
+    from. A host whose journal doesn't survive a reboot (the RHEL family's default) has the
+    baseline's changes only in /var/log/secure afterwards, to the second and in syslog's form.
+    Without a process or a time, the line itself, as read."""
+    when = parse_time(event.time)
+    if when is None or not event.fields.get("pid"):
+        return (event.source, event.type, event.time, event.line)
+    said = tuple(str(event.fields.get(name) or "") for name in _SAME_CHANGE)
+    return (event.type, when.replace(microsecond=0).astimezone(UTC).isoformat(), *said)
 
 
 @check(

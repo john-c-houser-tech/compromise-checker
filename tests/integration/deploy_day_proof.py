@@ -125,6 +125,16 @@ NO_CONTAINERS = (
     "docker rm -f cc-proof-web >/dev/null 2>&1; podman rm -f cc-proof-pod >/dev/null 2>&1; true"
 )
 
+# The shared setup adds its audit rules with auditctl, which lasts until auditd next loads
+# its rules (an update's restart of it, or a boot): then they are removed and not loaded
+# again (high), the proof's doing and not the deploy's. A real server keeps them in rules.d.
+# As demo_story.KEEP does: its own rules only (a rule loaded twice stops the load partway),
+# and audit.rules rebuilt now, so the baseline already has it as it will be.
+PERSIST_AUDIT = (
+    "set -e; auditctl -l | grep -E 'key=cc-' > /etc/audit/rules.d/50-cc-proof.rules;"
+    " augenrules >/dev/null 2>&1 || true"
+)
+
 # The deploy script is written to a file and run from there with no standard input: run as
 # `bash -s`, every package tool and maintainer script it starts would read the rest of the
 # script as its own input.
@@ -523,6 +533,7 @@ class Result:
     with_notice: Outcome | None = None
     after_baseline: Outcome | None = None
     error: str | None = None
+    golden_error: str | None = None  # the case couldn't be written (it doesn't fail the proof)
 
     def problems(self) -> list[str]:
         return [
@@ -635,6 +646,7 @@ async def prove(
             await _run(conn, ops, "making ops")
             await _run(conn, DISABLE_UPDATES[distro], "turning automatic updates off")
             await _run(conn, NO_CONTAINERS, "removing the setup's containers")
+            await _run(conn, PERSIST_AUDIT, "keeping the setup's audit rules")
         # ops has logged in before the deploy, as an administrator would have.
         await _boot_id(address, ops_key, known)
 
@@ -697,13 +709,18 @@ async def prove(
             # Before the accept: afterwards the bundle would be its own baseline.
             if golden_dir is not None:
                 protect = [controller.split()[0], address, *node.get("ipv6", "").split("/")[:1]]
-                path = golden.export_case(
-                    store, distro, identity, recipients, bundle, f"deploy-{distro}",
-                    [p for p in protect if p], golden_dir,
-                    layers=[[f"host {distro}", "tests/integration/deploy_day_proof.py",
-                             yaml.safe_load(layer.read_text(encoding="utf-8"))]],
-                )  # fmt: skip
-                print(f"{distro}: golden case {path}")
+                try:
+                    path = golden.export_case(
+                        store, distro, identity, recipients, bundle, f"deploy-{distro}",
+                        [p for p in protect if p], golden_dir,
+                        layers=[[f"host {distro}", "tests/integration/deploy_day_proof.py",
+                                 yaml.safe_load(layer.read_text(encoding="utf-8"))]],
+                    )  # fmt: skip
+                    print(f"{distro}: golden case {path}")
+                except Exception as exc:  # noqa: BLE001 - a by-product, whatever stopped it
+                    # The case is a by-product: the three judgements still run without it.
+                    result.golden_error = str(exc)
+                    print(f"{distro}: no golden case: {exc}")
             accept(store, distro, "The deploy, reviewed (deploy-day proof).", identity,
                    recipients, bundle)  # fmt: skip
             await detection.collect(home, config, scanner, known)
@@ -733,6 +750,8 @@ def report(results: list[Result]) -> bool:
         print(f"=== {r.distro}: {verdict}  (patched {r.patched})")
         if r.error:
             print(f"  error: {r.error}")
+        if r.golden_error:
+            print(f"  no golden case: {r.golden_error}")
         if r.inconclusive:
             print(f"  inconclusive: {r.inconclusive}")
         for name, o in (

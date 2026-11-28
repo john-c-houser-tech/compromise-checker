@@ -253,4 +253,4 @@ def test_the_operators_reboot_is_the_deploys():
 
 
 def test_the_setups_audit_rules_are_kept_for_the_boot():
-    assert "/etc/audit/rules.d/" in deploy.PERSIST_AUDIT and "auditctl -l" in deploy.PERSIST_AUDIT
+    assert "/etc/audit/rules.d/" in deploy.PERSIST_AUDIT and "augenrules" in deploy.PERSIST_AUDIT

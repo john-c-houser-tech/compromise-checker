@@ -172,12 +172,18 @@ packages on Ubuntu 24.04 and 178 on Rocky 9. Neither got as far as the third jud
 Two of the failures were the proof's own doing, fixed before the second run:
 
 - **The golden case failed** ("a protected address survived scrubbing") on both, and that ended
-  the run before the new baseline. The case is now a by-product (a failure is reported, the run
-  goes on), and the error says which form of the address survived and where, with the address
-  masked.
+  the run before the new baseline. The cause: snapshots keep the raw `/proc/net` route tables,
+  which write the server's own IPv6 address (and its gateway and networks) in hex, and `scrub`
+  replaced only plain and dashed forms. No check reads the route tables, so cases now leave
+  their lines out, and `scrub` also replaces the hex forms of every address it finds. The four
+  committed cases held the same lines (a deleted throwaway Linode's address, exported before the
+  check knew IPv6 hex); they are re-cleaned, with the same expected results. A failed case is
+  also now a by-product: reported, with the run going on, and its error says where without
+  saying the address.
 - **"Audit rules were removed and not loaded again" (high)** on both: the shared setup adds its
-  audit rules with `auditctl`, which lasts only until the reboot. The proof now writes them to
-  `/etc/audit/rules.d`, as a real server keeps them.
+  audit rules with `auditctl`, which lasts only until auditd next loads its rules (the patch
+  step's restart of it, or the boot). The proof now writes them to `/etc/audit/rules.d` and
+  rebuilds `audit.rules` before the baseline, as the demo does and a real server keeps them.
 
 What the run says about the tool, for DD.4 (the second run will confirm or add to it):
 

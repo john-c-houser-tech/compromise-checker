@@ -125,13 +125,14 @@ NO_CONTAINERS = (
     "docker rm -f cc-proof-web >/dev/null 2>&1; podman rm -f cc-proof-pod >/dev/null 2>&1; true"
 )
 
-# The shared setup adds its audit rules with auditctl, which lasts until the next boot. A
-# real server's rules are in /etc/audit/rules.d and load again at boot; without that, the
-# deploy's reboot reads as "audit rules removed and not loaded again" (high), which is the
-# proof's doing, not the deploy's.
+# The shared setup adds its audit rules with auditctl, which lasts until auditd next loads
+# its rules (an update's restart of it, or a boot): then they are removed and not loaded
+# again (high), the proof's doing and not the deploy's. A real server keeps them in rules.d.
+# As demo_story.KEEP does: its own rules only (a rule loaded twice stops the load partway),
+# and audit.rules rebuilt now, so the baseline already has it as it will be.
 PERSIST_AUDIT = (
-    "set -e; auditctl -l | grep -v '^No rules' > /etc/audit/rules.d/cc-proof.rules;"
-    " test -s /etc/audit/rules.d/cc-proof.rules"
+    "set -e; auditctl -l | grep -E 'key=cc-' > /etc/audit/rules.d/50-cc-proof.rules;"
+    " augenrules >/dev/null 2>&1 || true"
 )
 
 # The deploy script is written to a file and run from there with no standard input: run as
@@ -716,7 +717,7 @@ async def prove(
                                  yaml.safe_load(layer.read_text(encoding="utf-8"))]],
                     )  # fmt: skip
                     print(f"{distro}: golden case {path}")
-                except ValueError as exc:
+                except Exception as exc:  # noqa: BLE001 - a by-product, whatever stopped it
                     # The case is a by-product: the three judgements still run without it.
                     result.golden_error = str(exc)
                     print(f"{distro}: no golden case: {exc}")

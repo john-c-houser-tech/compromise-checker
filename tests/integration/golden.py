@@ -104,9 +104,9 @@ def export_case(
         case["started"][row["id"]] = row["started_at"]
         case["events"][row["id"]] = [e.as_dict() for e in _events(store, row, identity, recipients)]
     for wanted in {bundle_id, found.baseline_id, *([previous] if previous else [])}:
-        case["snapshots"][wanted] = snapshot_of(
-            store, store.bundle(wanted), identity, recipients
-        ).as_dict()
+        case["snapshots"][wanted] = without_routes(
+            snapshot_of(store, store.bundle(wanted), identity, recipients).as_dict()
+        )
     real = json.dumps(case, sort_keys=True)
     text = scrub(real, protect)
     check_scrubbed(text, protect)
@@ -217,27 +217,63 @@ def scrub(text: str, protect: list[str]) -> str:
         )
         dashed = _dashed(token)
         text = re.sub(rf"(?<![\d])(?<!\d-){re.escape(dashed)}(?![\d])(?!-\d)", _dashed(fake), text)
+        # As /proc/net writes it (either byte order), in either letter case, kept as found.
+        for real, fake_hex in zip(_hex_forms(token), _hex_forms(fake), strict=True):
+            text = re.sub(
+                rf"(?<![0-9A-Fa-f]){real}(?![0-9A-Fa-f])",
+                lambda m, f=fake_hex: f.upper() if m.group(0).isupper() else f,
+                text,
+                flags=re.I,
+            )
     return text
+
+
+def without_routes(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """A snapshot without its route tables' lines: no check reads them, and they hold the
+    server's own addresses, its gateway and its networks in /proc/net hex."""
+    for table in (snapshot.get("live") or {}).get("routes") or []:
+        table["lines"] = []
+    return snapshot
+
+
+def _forms(address: str) -> list[str]:
+    return [f for f in (address, _dashed(address), *_hex_forms(address)) if f]
+
+
+def _masked(text: str, addresses: list[str]) -> str:
+    """The text with every form of these addresses, in any case, replaced."""
+    forms = sorted({f for a in addresses for f in _forms(a)}, key=len, reverse=True)
+    if not forms:
+        return text
+    return re.compile("|".join(map(re.escape, forms)), re.I).sub("<protected>", text)
+
+
+def _where(text: str, addresses: list[str]) -> str:
+    """The text around the first surviving address, with every form of every address masked
+    first (so a window's edge can't cut one in half), to say where it is without saying it."""
+    masked = _masked(text, addresses)
+    at = masked.find("<protected>")
+    return repr(masked[max(0, at - 80) : at + 60])
 
 
 def check_scrubbed(text: str, protect: list[str]) -> None:
     """The post-condition: no public address in any form we know of, and
-    no protected one, plain, dashed or in /proc/net hex."""
+    no protected one, plain, dashed or in /proc/net hex. What it raises says where, never the
+    address: it may be printed and kept."""
     left = sorted({t for t in _IPV4.findall(text) + _IPV6.findall(text) if _public(t) is not None})
     if left:
-        raise ValueError(f"public addresses survived scrubbing: {left[:5]}")
+        raise ValueError(
+            f"{len(left)} public address(es) survived scrubbing, the first in:"
+            f" {_where(text, [*protect, *left])}"
+        )
     upper = text.upper()
     for address in protect:
-        forms = [("plain", address), ("dashed", _dashed(address))]
-        forms += [("/proc/net hex", form) for form in _hex_forms(address)]
-        for kind, form in forms:
-            at = upper.find(form.upper()) if form else -1
-            if at >= 0:
-                # Where, so it can be fixed: the text around it, the address itself masked.
-                around = text[max(0, at - 80) : at + len(form) + 40]
-                shown = around.replace(text[at : at + len(form)], "<protected>")
+        for kind, form in zip(("plain", "dashed", "/proc/net hex", "/proc/net hex"),
+                              _forms(address), strict=False):  # fmt: skip
+            if form.upper() in upper:
                 raise ValueError(
-                    f"a protected address survived scrubbing ({kind} form) in: {shown!r}"
+                    f"a protected address survived scrubbing ({kind} form) in:"
+                    f" {_where(text, protect)}"
                 )
 
 

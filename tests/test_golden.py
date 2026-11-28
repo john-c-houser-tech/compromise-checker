@@ -228,7 +228,42 @@ def test_a_cases_stored_pam_results_reach_the_checks(monkeypatch):
 
 
 def test_a_surviving_address_is_reported_with_where_but_not_itself():
-    text = '{"line": "host li1-2.example: 198.51.100.7 seen", "x": "ip-198-51-100-7 here"}'
+    ip = "198.51.100.7"
+    other = "203.0.113.9"
+    hexed = golden._hex_forms(ip)[1].upper()  # another form of the same address, other case
+    text = f'{{"line": "ip-198-51-100-7 near {hexed} and {other.replace(".", "-")}"}}'
     with pytest.raises(ValueError, match="dashed form") as caught:
-        golden.check_scrubbed(text.replace("198.51.100.7", "192.0.2.1"), ["198.51.100.7"])
-    assert "198-51-100-7" not in str(caught.value) and "<protected>" in str(caught.value)
+        golden.check_scrubbed(text, [ip, other])
+    said = str(caught.value)
+    assert "<protected>" in said
+    for address in (ip, other):
+        for form in golden._forms(address):
+            assert form.lower() not in said.lower()
+
+
+def test_a_surviving_public_address_is_counted_not_shown():
+    with pytest.raises(ValueError, match="1 public address") as caught:
+        golden.check_scrubbed('{"line": "from 8.8.8.8 port 22"}', [])
+    assert "8.8.8.8" not in str(caught.value)
+
+
+def test_hex_forms_of_a_found_address_are_scrubbed_too():
+    v6 = "2600:3c0a::f03c:95ff:fe12:3456"  # a public address, as Linode's are
+    packed = golden._hex_forms(v6)[0]
+    text = f'{{"a": "from {v6}", "route": "{packed} 80 {packed.upper()} lo"}}'
+    clean = golden.scrub(text, [v6])
+    assert packed not in clean.lower()
+    golden.check_scrubbed(clean, [v6])  # nothing left, in any form
+
+
+def test_route_tables_are_left_out_of_cases():
+    snapshot = {"live": {"routes": [{"table": "ipv6_route", "lines": ["x"], "truncated": False}]}}
+    assert golden.without_routes(snapshot)["live"]["routes"][0]["lines"] == []
+
+
+@pytest.mark.parametrize("path", golden.cases(), ids=lambda p: p.name)
+def test_no_committed_case_holds_route_tables(path):
+    # They hold the throwaway server's own addresses, gateway and networks in /proc/net hex,
+    # which scrubbing can't tell from other hex; no check reads them.
+    for snapshot in golden.load_case(path)["snapshots"].values():
+        assert all(not t["lines"] for t in (snapshot.get("live") or {}).get("routes") or [])

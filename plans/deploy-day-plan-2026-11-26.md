@@ -244,6 +244,19 @@ DD.2 is done: the deploy day's findings are pinned in CI by the two golden cases
 An offline test: the detection golden cases under the deploy notice, as in "What counts as
 passing". It runs in CI. Its own PR, now that DD.2's golden cases are in.
 
+**DD.3 as built** (2026-11-28): `test_the_deploy_notice_hides_no_attack` in
+`tests/test_deploy_day_proof.py`, for both detection cases. The notice is
+`deploy-whitelist.yaml` as the global layer, its one-off window from the baseline's collection
+to the compromised one's (with the proof's ten-minute margin), so it covers every attack. The
+test first checks the case finds every behaviour without notice, then that with notice it still
+finds all 30, completes both chains, and reads High or Critical, and that the window did take
+effect on some finding (or the test would prove nothing). Planting a notice rule that hides
+root's new key, or the new account's sudo rule, fails it on both systems.
+
+Writing it showed the detection proof's "a new authorized key for root" was satisfied on Rocky
+by the same key reported for `operator` (whose home is `/root` on the RHEL family); the
+expectation now requires root's own finding.
+
 ### DD.4 Fixes
 
 Only what DD.2's numbers call for, one PR each, each with its reason under "Tuning" in

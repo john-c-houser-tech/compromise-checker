@@ -1,6 +1,7 @@
 """The deploy-day proof's judging and its notice file (the servers are only in the real run)."""
 
 import importlib.util
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -254,3 +255,55 @@ def test_the_operators_reboot_is_the_deploys():
 
 def test_the_setups_audit_rules_are_kept_for_the_boot():
     assert "/etc/audit/rules.d/" in deploy.PERSIST_AUDIT and "augenrules" in deploy.PERSIST_AUDIT
+
+
+# --- DD.3: the deploy notice hides no attack ---------------------------------------------------
+
+DETECTION_CASES = [p for p in deploy.golden.cases() if p.name.startswith("detection-")]
+
+
+def under_notice(case):
+    """The case with the deploy notice as its global layer: the deploy's rules, and its window
+    over the whole time the attacks were done (from the baseline's collection to the next)."""
+    started = case["started"]
+    start = datetime.fromisoformat(started[case["baseline"]]) - deploy.MARGIN
+    end = datetime.fromisoformat(started[case["target"]]) + deploy.MARGIN
+    notice = deploy.yaml.safe_load(deploy.notice_text(start, end))
+    noticed = dict(case)
+    noticed["whitelist"] = [["global", "tests/integration/deploy-whitelist.yaml", notice]]
+    noticed["whitelist"] += case["whitelist"]
+    return noticed
+
+
+def root_keys(findings):
+    """The new keys the plain run reports for root (the detection proof's backdoor among them)."""
+    return [
+        re.search(r"SHA256:[A-Za-z0-9+/]{43}", f["summary"]).group(0)
+        for f in findings
+        if f["check"] == "ssh.authorized_keys" and f["summary"].startswith("root:")
+    ]
+
+
+@pytest.mark.parametrize("path", DETECTION_CASES, ids=lambda p: p.name.removesuffix(".json.gz"))
+def test_the_deploy_notice_hides_no_attack(path):
+    # Plan, "What counts as passing", safety: an operator's notice for a deploy, with its
+    # window over the very time the attacks were done, must leave every one of them found,
+    # both chains complete, and the server High or Critical.
+    detection = deploy.detection
+    case = deploy.golden.load_case(path)
+    plain = deploy.golden.run_case(case)
+    # The behaviours as the plain run finds them all (one of root's new keys is the backdoor).
+    [expected] = [
+        e
+        for key in root_keys(plain["findings"])
+        if not detection.judge(plain["findings"], e := detection.expectations(key))[1]
+    ][:1]
+    noticed = deploy.golden.run_case(under_notice(case))
+    found, missing, _ = detection.judge(noticed["findings"], expected)
+    assert missing == [] and len(found) == len(expected)
+    chains = {c["chain"] for c in noticed["score"].get("chains") or []}
+    assert set(detection.EXPECTED_CHAINS) <= chains
+    assert noticed["score"]["band"] in ("High", "Critical")
+    # Not a test of nothing: the notice's window did cover what the attacks left (the attack
+    # tool's package group, at least), so it was in force over them.
+    assert any(f.get("maintenance") for f in noticed["findings"])

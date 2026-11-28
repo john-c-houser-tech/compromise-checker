@@ -141,10 +141,14 @@ lines), so part 1 (P.2a → P.3 → P.4) can ship first.
 **P.2a as built:** the collector sends `config_file_owner` records and a
 `config_owners_summary` from the same package-ownership map as the PAM owners (one read of
 dpkg's lists or rpm's database). The owner emitter is shared (`send_owners`), and PAM's is
-unchanged. The places covered are `/etc/pam.conf`, the cron, start-up and network files the
-modules name, and anything below `/etc/pam.d`, `/etc/systemd`, `/etc/rc.d`, `/etc/init.d`,
-`/etc/udev`, `/etc/security`, the cron and start-up directories and the firewall
-directories. Only files that are there and aren't directories are sent, at most 4,000. The
+unchanged. The places covered are those the PAM, persistence and network modules read under
+`/etc`, built from the modules' own lists: `/etc/pam.conf`, the cron, start-up, hook and
+network files, and anything below `/etc/pam.d`, `/etc/systemd`, `/etc/udev`, `/etc/security`
+and the cron, start-up, hook and firewall directories. Only files that are there and aren't
+directories are sent, at most 4,000. A planted list line with a NUL is skipped, never an
+error. **Not under `/usr/lib`** (systemd units, udev rules, dnf plugins): those are already
+low when their package changed, and are a thousand or more files; a change with no package
+change there stays medium (a tamper case), for later. The
 snapshot keeps them in `live["config_owners"]`, never compared, and believed complete only
 when the count adds up (snapshot version 19).
 

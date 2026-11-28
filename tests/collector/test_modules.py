@@ -3608,6 +3608,19 @@ class SystemFilesTests(FixtureRoot):
             records_named(records, "pam_owners_summary"), [{"complete": True, "count": 0}]
         )
 
+    def test_a_planted_list_line_with_a_nul_is_skipped_not_an_error(self):
+        self.fixture()
+        self.write(
+            "var/lib/dpkg/info/evil.list",
+            b"/etc/systemd/a\x00b\n/etc/apt/apt.conf.d/50x\n",
+        )
+        self.present("/etc/apt/apt.conf.d/50x")
+        records = self.run_with(caps={})
+        owners = {r["path"] for r in records_named(records, "config_file_owner")}
+        self.assertEqual(owners, {"/etc/apt/apt.conf.d/50x"})  # a hook file's owner too
+        self.assertEqual(len(records_named(records, "config_owners_summary")), 1)
+        self.assertEqual(records[-1]["modules"]["system_files"]["status"], "ok")
+
     def test_a_diverted_pam_module_is_owned_by_the_diverter_without_an_architecture(self):
         self.fixture()
         unix = "/usr/lib/x86_64-linux-gnu/security/pam_unix.so"

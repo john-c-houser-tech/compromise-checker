@@ -600,10 +600,11 @@ evidence.
 
 In the same way, a `config_file_owner` record names the owner of each config and
 start-up file a package installed in the places the PAM, persistence and network
-modules read: `/etc/pam.conf`, the cron, start-up and network files they name,
-and anything below `/etc/pam.d`, `/etc/systemd`, `/etc/rc.d`, `/etc/init.d`,
-`/etc/udev`, `/etc/security`, the cron and start-up directories and the firewall
-directories (at most 4,000; directories themselves aren't sent). A
+modules read under `/etc`: `/etc/pam.conf`, the cron, start-up, package-manager
+hook and network files they name, and anything below `/etc/pam.d`,
+`/etc/systemd`, `/etc/udev`, `/etc/security`, and their cron, start-up, hook and
+firewall directories (at most 4,000; directories themselves aren't sent, nor a
+name no file can have). A
 `config_owners_summary` always follows. They serve the same purpose for changed
 config files (#250).
 

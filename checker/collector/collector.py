@@ -5715,39 +5715,49 @@ def send_owners(run, module, owners, complete, facts, present, kind):
 
 
 # Config and start-up files the checks read (#250): their owners, so the controller can check
-# a changed one against its package as it does a PAM module.
-CONFIG_OWNER_DIRS = (
-    "/etc/pam.d", "/etc/systemd", "/etc/rc.d", "/etc/init.d", "/etc/udev", "/etc/security",
-    *CRON_DIRS, *STARTUP_DIRS, "/etc/firewalld", "/etc/nftables.d", "/etc/sysconfig/nftables.d",
-)  # fmt: skip
+# a changed one against its package as it does a PAM module. Only under /etc: files a package
+# keeps in /usr/lib are already low when its package changed, and are a thousand or more.
 MAX_CONFIG_OWNERS = 4000  # owner records for those (a system has a few hundred)
+
+
+def _config_owner_places(links):
+    """(the files named, the directory prefixes) whose owners are sent: what the PAM,
+    persistence and network modules read, under /etc. Built here, from those modules' own
+    lists, so the two can't drift apart."""
+    named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *HOOK_FILES, *NETWORK_FILES)
+    dirs = ("/etc/pam.d", "/etc/systemd", "/etc/udev", "/etc/security",
+            *CRON_DIRS, *STARTUP_DIRS, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
+    files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
+    prefixes = tuple(
+        sorted({canonical_path(d, links).rstrip("/") + "/" for d in dirs if d.startswith("/etc/")})
+    )
+    return files, prefixes
 
 
 def record_config_owners(run, module, owners, complete, facts, links):
     """The package that owns each config and start-up file the PAM, persistence and network
     modules read (#250), as record_pam_owners does for PAM modules: the server's claims,
-    used only to find the package. Files directly named (`/etc/pam.conf`, the cron, start-up
-    and network files) and anything below the directories in CONFIG_OWNER_DIRS, under /etc."""
+    used only to find the package (_config_owner_places says which)."""
     facts = facts or {}
-    named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *NETWORK_FILES)
-    files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
-    dirs = tuple(
-        canonical_path(d, links).rstrip("/") + "/"
-        for d in CONFIG_OWNER_DIRS
-        if d.startswith("/etc/")
-    )
+    files, dirs = _config_owner_places(links)
     present = []
+    looked = 0
     for i, file in enumerate(owners or ()):
         if i % 4096 == 0:
             run.check_time()
         if file in files or file.startswith(dirs):
+            looked += 1
+            if looked % 256 == 0:
+                run.check_time()
             try:
                 info = os.lstat(path(file))
             except UnsafePath:
                 present.append(file)  # onto a network mount: not looked at, kept as PAM's are
                 continue
-            except OSError:
-                continue  # not there: a package list's made-up path can't fill the limit
+            except (OSError, ValueError):
+                # Not there (a package list's made-up path can't fill the limit), or a name
+                # no file can have (a NUL in a planted list line): skipped, never an error.
+                continue
             if not stat.S_ISDIR(info.st_mode):  # a package's directory isn't a file to check
                 present.append(file)
     send_owners(

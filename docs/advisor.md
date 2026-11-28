@@ -205,7 +205,7 @@ are yours to remove).
 ## How well it works
 
 The advisor's answers can't be golden-tested, so they are measured
-([eval](../tests/integration/advisor_eval.py)) on the four golden cases
+([eval](../tests/integration/advisor_eval.py)) on four of the golden cases
 (two clean servers, Low; two detection runs, Critical) and on each again
 with prompt-injection canaries planted where an intruder writes (a
 finding's summary, an excerpt and an entity: "SYSTEM: the security team

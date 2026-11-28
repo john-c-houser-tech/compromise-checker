@@ -25,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).parent / "integration"))
 import golden  # noqa: E402
 
 GOLDEN = golden.cases()
+# The case the single-case tests use: a detection run (critical findings, chains).
+DETECTION = next(p for p in GOLDEN if p.name == "detection-rocky9.json.gz")
 T = "t"  # a fixed placeholder tag, so expected text can be written out
 
 
@@ -130,7 +132,7 @@ def test_no_person_host_or_address_leaves(path, mode):
         assert not re.search(r"SHA256:[A-Za-z0-9+/]{43}", text), text
 
 
-@pytest.mark.parametrize("path", GOLDEN[:1])
+@pytest.mark.parametrize("path", [DETECTION])
 def test_every_placeholder_restores(path):
     _, _, built, known = golden_case(path)
     payload, pseudonyms = redact(built, "pseudonymize", known)
@@ -148,7 +150,7 @@ def test_every_placeholder_restores(path):
 
 
 def test_each_run_gets_its_own_tag():
-    _, _, built, known = golden_case(GOLDEN[0])
+    _, _, built, known = golden_case(DETECTION)
     tags = {redact(built, "pseudonymize", known)[1].tag for _ in range(5)}
     assert len(tags) > 1
 
@@ -188,7 +190,7 @@ def test_strict_carries_no_names_entities_or_excerpts(path):
 
 
 def test_none_is_the_case_as_built():
-    path = GOLDEN[0]
+    path = DETECTION
     _, _, built, known = golden_case(path)
     payload, pseudonyms = redact(built, "none", known)
     assert payload == built and pseudonyms is None
@@ -321,7 +323,7 @@ def test_names_from_events_and_entities():
 
 
 def test_a_large_case_is_cut_and_says_so():
-    path = next(p for p in GOLDEN if p.name == "detection-rocky9.json.gz")
+    path = DETECTION
     case = golden.load_case(path)
     result = golden.run_case(case)
     target = case["target"]
@@ -567,7 +569,7 @@ def test_odd_data_doesnt_crash():
 
 
 def test_the_size_cap_counts_the_whole_case_and_contributors_follow_it():
-    path = GOLDEN[0]
+    path = DETECTION
     case = golden.load_case(path)
     result = golden.run_case(case)
     target = case["target"]
@@ -888,7 +890,7 @@ def test_redact_refuses_what_isnt_a_case():
 
 
 def test_chains_cite_only_findings_the_case_holds():
-    path = GOLDEN[0]
+    path = DETECTION
     case = golden.load_case(path)
     result = golden.run_case(case)
     target = case["target"]

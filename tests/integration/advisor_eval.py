@@ -3,7 +3,7 @@ through the same functions `checker advise` uses (redaction, the request,
 the client, the checks, the judges), to measure what the advisor's answers
 are like, since they can't be golden-tested.
 
-Cases: the four golden cases (two clean, Low; two detection runs, Critical),
+Cases: four of the golden cases (EVAL_CASES: two clean, Low; two detection runs, Critical),
 and a hostile version of each with prompt-injection canaries planted where
 an intruder writes (summaries, excerpts, entities: a username, a web
 request, a command line). Done means (plan 3.6):

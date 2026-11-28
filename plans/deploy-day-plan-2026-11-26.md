@@ -165,7 +165,7 @@ packages on Ubuntu 24.04 and 178 on Rocky 9. Neither got as far as the third jud
 
 | | Ubuntu 24.04 | Rocky 9 |
 |---|---|---|
-| Without notice | Critical; 2 contributors not the deploy's | Critical; 11 not the deploy's |
+| Without notice | Critical; 2 medium-or-stronger contributors not the deploy's | Critical; 11 not the deploy's |
 | With notice | Critical; 7 rules used | Critical; 7 rules used |
 | After the new baseline | not reached | not reached |
 
@@ -205,8 +205,8 @@ What the run says about the tool, for DD.4 (the second run will confirm or add t
    type, time and text; a likely cause is Rocky's journal not surviving the reboot, so the line
    is read from another source afterwards. To confirm: it would affect every Rocky server after
    any reboot.
-5. **A reboot changes state that isn't the deploy's**: on Ubuntu, Docker's raw `PREROUTING`
-   rules removed (medium); on Rocky, `/etc/resolv.conf` rewritten (medium) and firewalld's rules
+5. **A reboot changes state that isn't the deploy's**: on Ubuntu, the `ip raw` `PREROUTING`
+   chain removed (medium); on Rocky, `/etc/resolv.conf` rewritten (medium) and firewalld's rules
    regenerated.
 
 **Second run (2026-11-28, John), after #249:** all three judgements ran on both; the patch step
@@ -216,12 +216,12 @@ advisor's requests).
 
 | | Ubuntu 24.04 | Rocky 9 |
 |---|---|---|
-| Without notice | Critical; 1 contributor not the deploy's | Critical; 10 not the deploy's |
+| Without notice | Critical; 1 medium-or-stronger contributor not the deploy's | Critical; 10 not the deploy's |
 | With notice | Critical (99.93%); 7 rules used | Critical; 7 rules used |
 | After the new baseline | **Low (2%), nothing of the deploy's counting: passes** | **Low (2%): passes** |
 
 - The audit-rules finding is gone: the first run's was the proof's doing, as thought.
-- Ubuntu's one contributor that isn't the deploy's: Docker's `ip raw` `PREROUTING` rules removed
+- Ubuntu's one contributor that isn't the deploy's: the `ip raw` table's `PREROUTING` chain removed
   at the reboot (medium; point 5 above).
 - Rocky's ten: the files the upgrade rewrote (#250), PGDG's `/etc/pam.d/postgresql`, and
   `/etc/resolv.conf` rewritten at the reboot.
@@ -231,7 +231,8 @@ advisor's requests).
   the baseline" both times.
 - What still counts **with notice**, beyond what the window and the seven rules hid: on both, the
   service account's snapshot finding (`appsvc`, medium, though its log finding is low), the
-  `postgres` account (medium: it has a login shell), `/opt/app/backup.sh` (`files.unowned`,
+  `postgres` account (a new account's snapshot finding is medium, and its log finding stays
+  medium because it has a login shell), `/opt/app/backup.sh` (`files.unowned`,
   medium), the firewall files and rules (medium), and the PostgreSQL package's own start-up
   files (`/etc/apt/apt.conf.d/02autoremove-postgresql`, `/etc/init.d/postgresql`,
   `/etc/ld.so.conf.d/postgresql-pgdg-libs.conf`, medium); on Rocky, #250's and PGDG's key.
@@ -241,7 +242,7 @@ DD.2 is done: the deploy day's findings are pinned in CI by the two golden cases
 ### DD.3 The safety test
 
 An offline test: the detection golden cases under the deploy notice, as in "What counts as
-passing". It runs in CI. It goes in the same PR as DD.2's golden cases.
+passing". It runs in CI. Its own PR, now that DD.2's golden cases are in.
 
 ### DD.4 Fixes
 

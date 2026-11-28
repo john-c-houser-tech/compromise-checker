@@ -42,17 +42,18 @@ def test_the_test_pack_does_what_it_is_there_for():
     for path in golden.cases():
         result = json.loads(golden.pack_expected_path(path).read_text())
         plain = json.loads(golden.expected_path(path).read_text())
+        mine = {f["variant"] for f in result["findings"] if f["check"] == "pack.detection"}
+        raised = [f for f in result["findings"] if f.get("raised_by_pack")]
         if path.name.startswith("deploy-"):
-            # The deploy patched the server past the pack's fix: fixed, and nothing raised.
+            # These servers' PHP was already at or past the pack's fix: fixed, and the
+            # pack adds nothing (log-odds, since both probabilities are saturated).
             [exposure] = result["exposures"]
             assert exposure["status"] == "fixed" and exposure["share"] == 0.0, path.name
-            assert "raised_by" not in result["score"]
-            assert result["score"]["probability"] == plain["score"]["probability"]
+            assert "raised_by" not in result["score"] and not mine and not raised
+            assert result["score"]["log_odds"] == plain["score"]["log_odds"]
             continue
         assert result["score"]["raised_by"][0]["pack"] == "golden-test-2026-10", path.name
         assert result["score"]["raised_prior"] > plain["score"]["prior"]
-        mine = {f["variant"] for f in result["findings"] if f["check"] == "pack.detection"}
-        raised = [f for f in result["findings"] if f.get("raised_by_pack")]
         if path.name.startswith("detection-"):
             assert mine == {"golden-test-2026-10/shell-probe", "golden-test-2026-10/shell-script"}
             assert raised and all(f["check"] == "web.worker_child" for f in raised)

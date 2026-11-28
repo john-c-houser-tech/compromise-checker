@@ -360,7 +360,13 @@ coverage, and advise on remediation. It works fully without it.
     in free text (another company's domain in a log line, a person's name in a
     comment) aren't recognised, and common system accounts such as `root` are
     kept as they are, and so are the host's own group names (`wheel`, or ones
-    your organization made);
+    your organization made). An account on the host named with an ordinary
+    word (`deploy`, `git`) is replaced wherever it stands alone; one named
+    like a directory (`dev`, `log`) is kept where it is part of a path such as
+    `/var/log`, and one named like the tool's own words (`web`, as in the
+    check `web.exploit`) only where it stands as a name. A name that appears
+    only in a log line, such as a login someone outside tried, is replaced
+    only where it stands as a name if it is also an ordinary word;
   - *strict* — only the kinds of finding, counts, scores and kinds of coverage
     gap are sent;
   - *none* — excerpts are sent as collected (after secret masking).

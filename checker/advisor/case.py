@@ -34,9 +34,17 @@ Redaction (DESIGN.md §3.5, policy §9):
 - *none*: as built (after the collector's secret masking).
 
 Limits: names a host mentions only in free text (another company's domain
-in a log line, a person's name in a comment) are not recognised; an
+in a log line, a person's name in a comment) are not recognised. An
 account whose name is also an ordinary word or path part (ORDINARY_WORDS:
-`log`, `git`, `admin`…) is replaced only where it stands as a name (a
+`deploy`, `git`, `log`…) is replaced everywhere it stands alone when it is
+a person's or a tool's account on the host (in its account list: UID 1000
+and up, another UID 0, a home under /home), as policy §9 says; except
+that one named like a directory (PATH_WORDS: `dev`, `log`, `data`…) is
+kept where it is part of a path or a dotted name, and one named like the
+payload's own words (the checks' names, `web` in web.exploit, and
+OWN_WORDS) is replaced only where it stands as a name. Any other
+ordinary-word name (one only a log line gives, such as a login tried by
+someone outside) is replaced only where it stands as a name (a
 whole value, after "account:", "/home/", "user=", "USER=", "user ",
 "for ", "by ", "sudo: ", "su: ", "(to ", "owner ", or before "@"), so that
 `log` doesn't turn /var/log into a placeholder (hosts and groups named
@@ -58,7 +66,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from checker.assess import LOG_SOURCES, REACH_ONLY
-from checker.checks import BANDS
+from checker.checks import BANDS, load_checks
 from checker.report import excerpts, visible
 from checker.snapshot import FULL, SECTIONS, Snapshot
 
@@ -321,6 +329,10 @@ class Known:
     fingerprints and home directories are found by their shape)."""
 
     accounts: set[str] = field(default_factory=set)
+    # Of those, the ones in the host's own account list (a person's or a
+    # tool's: UID 1000 and up, another UID 0, a home under /home), not only
+    # named in a log line: an ordinary word among them is still replaced.
+    local: set[str] = field(default_factory=set)
     system: set[str] = field(default_factory=lambda: set(SYSTEM_ACCOUNTS))
     hosts: set[str] = field(default_factory=set)
     domains: set[str] = field(default_factory=set)
@@ -382,6 +394,7 @@ def known_identifiers(
             known.system.add(name)
         elif uid is None or (uid >= 1000 and uid != 65534) or uid == 0 or home.startswith("/home/"):
             known.accounts.add(name)
+            known.local.add(name)
         else:
             known.system.add(name)
 
@@ -520,6 +533,22 @@ ORDINARY_WORDS = {
     "user", "test", "deploy", "backup", "mail", "home", "root", "admin", "guest", "build",
     "proxy", "share", "local", "cache", "spool", "service", "system", "www",
 }  # fmt: skip
+# Of those, directory names: a host account so named is kept as part of a
+# path (/dev/null, /var/log) or a dotted name, replaced elsewhere.
+PATH_WORDS = {
+    "bin", "boot", "cache", "data", "dev", "etc", "lib", "local", "log", "mail", "opt",
+    "run", "share", "spool", "srv", "sys", "tmp", "usr", "var", "www",
+}  # fmt: skip
+# Words the payload itself is made of, besides the checks' names: a host
+# account so named is replaced only where it stands as a name.
+OWN_WORDS = {"user", "root", "home", "system", "service", "key", "new", "id", "pid", "tty", "pts"}
+
+
+def _own_words() -> set[str]:
+    """OWN_WORDS and the first part of every check's name (web, ssh, mail…)."""
+    return OWN_WORDS | {name.split(".", 1)[0] for name in load_checks()}
+
+
 TOKEN_KINDS = ("HOST", "DOMAIN", "GROUP", "USER", "EMAIL", "IP", "KEY")
 # Anything shaped like a placeholder, tagged or not: host text like this is
 # defanged before redaction, so it can't pass for one.
@@ -585,6 +614,14 @@ class Pseudonyms:
                 self._accounts[form] = name
                 self._accounts.setdefault(form.lower(), name)
         anywhere = {n for n in accounts if n.lower() not in ORDINARY_WORDS}
+        # A host account named with an ordinary word (deploy, git) is still a
+        # person's or a tool's name (policy §9): replaced wherever it stands
+        # alone, unless it is one of the payload's own words.
+        own = _own_words()
+        local = {a for a in known.local if a} & accounts
+        self._mine = {n for n in local - anywhere if n.lower() not in own}
+        pathwords = {n for n in self._mine if n.lower() in PATH_WORDS}
+        anywhere |= self._mine - pathwords
         placed = accounts - anywhere
         self._placed = {form for n in placed for form in (n, str(visible(n, 10_000)))}
         self._identifiers = {n.lower() for n in accounts} | self._hosts | self._domains
@@ -611,6 +648,12 @@ class Pseudonyms:
         names.append(_HOME)
         if anywhere:
             names.append(f"(?P<user>(?i:(?<!{ALNUM})(?:{_alternation(anywhere)})(?!{ALNUM})))")
+        if pathwords:
+            # Not as part of a path or a dotted name: /dev/null, /var/log, log.txt.
+            names.append(
+                f"(?P<pathword>(?i:(?<!{ALNUM})(?<![/.])(?:{_alternation(pathwords)})"
+                f"(?!{ALNUM})(?![/.])))"
+            )
         if placed:
             alternation = _alternation(placed)
             names.append(
@@ -751,9 +794,9 @@ class Pseudonyms:
             return self._token("EMAIL", text, text.lower())
         if match.lastgroup == "atip":
             ordinary = text in self._system or text.lower() in ORDINARY_WORDS | GENERIC_ACCOUNTS
-            return text if ordinary else self._user(text)
+            return text if ordinary and text not in self._mine else self._user(text)
         user, machine = match.group("at_user"), match.group("at_host")
-        if user not in self._system and user.lower() not in ORDINARY_WORDS:
+        if user not in self._system and (user.lower() not in ORDINARY_WORDS or user in self._mine):
             user = self._user(user)
         if machine.lower() not in GENERIC_HOSTNAMES:
             machine = self._host(machine)
@@ -780,7 +823,7 @@ class Pseudonyms:
             if text in self._system or text in SPOOL_DIRS or self._is_token(text):
                 return text
             return self._user(text)
-        if match.lastgroup in ("user", "placed"):
+        if match.lastgroup in ("user", "placed", "pathword"):
             return self._user(text)
         return self._token("GROUP", text)  # group, groupplaced
 

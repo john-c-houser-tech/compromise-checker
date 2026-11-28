@@ -898,3 +898,54 @@ def test_chains_cite_only_findings_the_case_holds():
     included = {f["id"] for f in built["findings"]}
     for chain in built["chains"]:
         assert set(chain["findings"]) <= included
+
+
+# --- Accounts named with ordinary words (policy §9) --------------------------------------------
+
+
+def host_account(text, name, **kwargs):
+    """`text` with `name` as an account in the host's own list (a person's or a tool's)."""
+    known = Known(accounts={name}, local={name})
+    for key, value in kwargs.items():
+        setattr(known, key, value)
+    return untag(Pseudonyms(known, tag=T).apply(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "deploy: ssh-ed25519 KEY in /home/deploy/.ssh/authorized_keys",
+        "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
+        "authorized_keys: account=deploy fingerprint=x",
+        "new user: name=deploy, UID=1003, GID=1003",
+        "created: deploy UID 1003",
+        "A new account — deploy (UID 1003, shell /bin/bash)",
+        "accounts=['deploy'] ctime=2026-11-28",
+        "deploy@web01 ran it",
+    ],
+)
+def test_a_host_account_named_with_an_ordinary_word_is_replaced_wherever_it_stands(text):
+    assert "deploy" not in host_account(text, "deploy").lower()
+
+
+def test_the_same_word_only_a_log_line_gives_stays_where_it_isnt_a_name():
+    # A login someone outside tried: not an account on the host.
+    text = "invalid user test from 192.0.2.1; the test suite ran"
+    known = Known(accounts={"test"})
+    out = untag(Pseudonyms(known, tag=T).apply(text))
+    assert "user USER-" in out and "the test suite" in out
+
+
+def test_a_host_account_named_like_a_directory_keeps_paths_whole():
+    out = host_account("dev ALL=(root) ALL; wrote /dev/null and /srv/dev/log.txt", "dev")
+    assert out.startswith("USER-") and "/dev/null" in out and "/srv/dev/log.txt" in out
+
+
+def test_a_host_account_named_like_the_payloads_own_words_keeps_them():
+    out = host_account("web.exploit answered; user=web; the web server", "web")
+    assert out.startswith("web.exploit") and "user=USER-" in out and "the web server" in out
+
+
+def test_the_host_list_marks_its_people_as_local():
+    known = known_identifiers("web01", snapshot_with((("deploy", 1003), ("www-data", 33))), [], [])
+    assert "deploy" in known.local and "www-data" not in known.local

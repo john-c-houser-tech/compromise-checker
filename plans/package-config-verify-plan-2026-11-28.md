@@ -1,6 +1,6 @@
 # Checking changed config files against the distribution's own packages (2026-11-28)
 
-Issue #250. Draft 1, four decisions open.
+Issue #250. Draft 1; decision 1 settled by John on 2026-11-28.
 
 ## The problem
 
@@ -110,7 +110,7 @@ the golden cases if the snapshot version moved.
 
 ## Decisions
 
-1. **Which checks get this?** Recommended: the three that fired (`pam.changes` for package-owned
+1. **Which checks get this?** DECIDED (John, 2026-11-28), as recommended: the three that fired (`pam.changes` for package-owned
    `pam.d` files, `persistence.changes`, `net.config`). Others, such as `sshd.config`, sudoers and
    `mail.relay`, can follow when a run shows them moving on a routine update.
 2. **A vendor repository's packages** (PGDG's `/etc/pam.d/postgresql`). Recommended: not

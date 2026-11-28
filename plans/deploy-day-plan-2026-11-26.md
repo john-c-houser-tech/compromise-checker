@@ -247,11 +247,15 @@ passing". It runs in CI. Its own PR, now that DD.2's golden cases are in.
 **DD.3 as built** (2026-11-28): `test_the_deploy_notice_hides_no_attack` in
 `tests/test_deploy_day_proof.py`, for both detection cases. The notice is
 `deploy-whitelist.yaml` as the global layer, its one-off window from the baseline's collection
-to the compromised one's (with the proof's ten-minute margin), so it covers every attack. The
-test first checks the case finds every behaviour without notice, then that with notice it still
-finds all 30, completes both chains, and reads High or Critical, and that the window did take
-effect on some finding (or the test would prove nothing). Planting a notice rule that hides
-root's new key, or the new account's sudo rule, fails it on both systems.
+to the compromised one's (with the proof's ten-minute margin), so it covers every attack. With
+the notice, the test requires that its rules hide no finding at all and that no finding loses
+its band except where the window explains it (a package group, a reboot); then that every one
+of the 30 behaviours is still found for each of root's new keys, both chains complete, the
+server reads High or Critical, and the window did take effect on some finding. The first
+check is the strong one: a behaviour seen by several findings would still count as found with
+one of them hidden. Fourteen planted notice rules (on each system: the new account's key, its
+creation record, its sudo rule, each of root's two new keys, a broad `logs.stopped` rule, and
+`nmap`) all fail it.
 
 Writing it showed the detection proof's "a new authorized key for root" was satisfied on Rocky
 by the same key reported for `operator` (whose home is `/root` on the RHEL family); the

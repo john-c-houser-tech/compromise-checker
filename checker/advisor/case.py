@@ -43,12 +43,15 @@ inside a longer name (`.git`, `python3-git`, `deploy.service`,
 `www-data`), and one named like a directory (`dev`, `data`, `www`) not as
 part of a path (`/dev/null`). Any other account whose name is also an
 ordinary word or path part (ORDINARY_WORDS: `log`, `web`, `user`…), and a
-well-known system name such as `admin` or `backup`, is replaced only where
+tool's word when the account list wasn't collected, is replaced only where
 it stands as a name (a
 whole value, after "account:", "account=", "name=", "/home/", "~",
 "sudoers.d/", "user=", "USER=", "user ", "for ", "by ", "sudo: ", "su: ",
-"(to ", "owner ", "-u ", "created: ", "added: ", "removed: ", in a quoted
-list, or before "@", " ALL=", " (UID " or a key such as ": ssh-"), so that
+"(to ", "owner ", "crontab -u ", "sudo -u ", a UID's "(", usermod's quotes,
+in a quoted list, after "created: " or "added: " before " UID", or before
+"@", " ALL=", sudo's " : TTY=", " (UID ", ":x:" or a key such as ": ssh-",
+never inside a longer name such as web.exploit); well-known system names
+(SYSTEM_ACCOUNTS: `root`, `admin`, `backup`…) are kept everywhere; so that
 `log` doesn't turn /var/log into a placeholder (hosts and groups named
 like ordinary words likewise, in their own name places, and a one-label
 domain such as `corp` only at the end of a longer name); and the whitelist's
@@ -508,11 +511,20 @@ _HOME = (
 _NAME_PLACES = (
     "(?:(?<=account:)|(?<=account=)|(?<=name=)|(?<=/home/)|(?<=~)|(?<=sudoers\\.d/)"
     "|(?<=user=)|(?<=USER=)|(?<=user )|(?<=for )|(?<=by )|(?<=sudo: )|(?<=su: )"
-    "|(?<=\\(to )|(?<=owner )|(?<=-u )|(?<=created: )|(?<=added: )|(?<=removed: )"
-    "|(?<=\\[')|(?<=, '))"
+    "|(?<=\\(to )|(?<=owner )|(?<=crontab -u )|(?<=sudo -u )|(?<=\\d\\()"
+    "|(?<=user ')|(?<=add ')|(?<=delete ')|(?<=to ')"  # usermod, userdel, groupmems
+    "|(?<=\\[')|(?<=, ')|(?<=\\[\")|(?<=, \"))"  # a quoted list
 )
-# And before these: a sudoers line's user, an account's summary, a key's.
-_NAME_BEFORE = "(?=\\s+ALL\\s*=| \\(UID |: (?:ssh|ecdsa|sk)-)"
+# After these, only before what an account's line puts next ("created: web
+# UID 1003", "added: web: gid=…"), so "created: home directory" stays.
+_NAME_LOGGED = "(?:(?<=created: )|(?<=added: )|(?<=removed: ))"
+_NAME_LOGGED_NEXT = "(?=\\s+UID\\b|:\\s*gid=|,|\\s*$)"
+# And before these: a sudoers line's user (not a %group), sudo's own log line
+# ("   web : TTY=…"), an account's summary, a key's, a passwd line.
+_NAME_BEFORE = (
+    "(?=\\s+ALL\\s*=|\\s+:\\s+(?:TTY=|user NOT|command not|\\d+ incorrect)| \\(UID "
+    "|: (?:ssh|ecdsa|sk)-|:x:)"
+)
 # Where a host name stands as a name: a host whose name is also an
 # ordinary word is replaced only here.
 _HOST_PLACES = (
@@ -657,9 +669,10 @@ class Pseudonyms:
         if placed:
             alternation = _alternation(placed)
             names.append(
-                f"(?P<placed>{_NAME_PLACES}(?:{alternation})(?!{ALNUM})"
+                f"(?P<placed>{_NAME_PLACES}(?:{alternation}){inside}"
+                f"|{_NAME_LOGGED}(?:{alternation}){_NAME_LOGGED_NEXT}"
                 f"|(?<!{ALNUM})(?:{alternation})(?=@)|(?<=sudo: )(?:{alternation})"
-                f"|(?<!{ALNUM})(?<![.\\-_])(?:{alternation}){_NAME_BEFORE})"
+                f"|(?<!{ALNUM})(?<![.\\-_%])(?:{alternation}){_NAME_BEFORE})"
             )
         groups_anywhere = {g for g in self._groups if g.lower() not in ordinary}
         groups_placed = self._groups - groups_anywhere

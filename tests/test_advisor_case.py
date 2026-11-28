@@ -972,11 +972,15 @@ def test_a_tools_word_inside_a_longer_name_stays():
     assert "/srv/www/x" in host_account("/srv/www/x", "www")
 
 
-def test_a_tools_word_is_matched_as_written():
+def test_a_tools_word_is_matched_as_written_and_restores_so():
     # Account names are case-sensitive: Deploy isn't the account deploy, and a
     # placeholder for it would restore in the wrong case.
-    out = host_account("/srv/Deploy/ and Deploy keys; deploy ALL=(root) ALL", "deploy")
-    assert "/srv/Deploy/ and Deploy keys;" in out and "; USER-" in out
+    known = Known(accounts={"deploy"}, local={"deploy"})
+    p = Pseudonyms(known, tag=T)
+    text = "/srv/Deploy/ and Deploy keys; deploy ALL=(root) ALL"
+    sent = p.apply(text)
+    assert "/srv/Deploy/ and Deploy keys;" in sent and "deploy" not in sent
+    assert p.restore(sent) == text
 
 
 def test_an_account_named_with_a_short_word_leaves_sentences_alone():
@@ -987,3 +991,45 @@ def test_an_account_named_with_a_short_word_leaves_sentences_alone():
 def test_the_host_list_marks_its_people_as_local():
     known = known_identifiers("web01", snapshot_with((("deploy", 1003), ("www-data", 33))), [], [])
     assert "deploy" in known.local and "www-data" not in known.local
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "   web : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/bin/sh",
+        "sudo:  web : 3 incorrect password attempts ; TTY=pts/0",
+        "delete user 'web'",
+        "add 'web' to group 'sudo'",
+        "lock user 'web' password",
+        "change user name 'x' to 'web'",
+        "session opened for user web(uid=1003) by (uid=0)",
+        "uid=1003(web) gid=1003(web)",
+        "web:x:1003:1003::/home/web:/bin/bash",
+        'accounts=["web"]',
+        "created: web UID 1003",
+        "added: web: gid=1003 home=/home/web",
+    ],
+)
+def test_an_ordinary_word_account_in_log_lines_is_replaced(text):
+    out = host_account(text, "web")
+    assert not re.search(r"(?<![A-Za-z])web(?![A-Za-z])", out), out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "checks=['web.exploit', 'ssh.login']",
+        "journalctl -u log; sort -u log",
+        "created: home directory; removed: log rotation",
+        "%web ALL=(ALL:ALL) ALL",  # a group's sudoers line
+    ],
+)
+def test_name_places_dont_take_what_isnt_an_account(text):
+    for name in ("web", "log", "home"):
+        assert host_account(text, name) == text
+
+
+def test_without_the_account_list_a_tools_word_keeps_to_name_places():
+    known = Known(accounts={"deploy"})  # named in a log line only
+    out = untag(Pseudonyms(known, tag=T).apply("the deploy ran; user=deploy"))
+    assert out == "the deploy ran; user=USER-1"

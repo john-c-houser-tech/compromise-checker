@@ -95,9 +95,11 @@ With a 2% prior, two highs, four mediums and the chain go past 99%: Critical, wi
   names its subject (an account, a path, a port, a repository file), and none uses a glob wider than
   one directory. The rules are kept as `tests/integration/deploy-whitelist.yaml`, so they also serve
   as the example of how an operator gives notice.
-- **After the new baseline:** Low with no deploy rules, and no finding about the deploy shown as new.
+- **After the new baseline:** Low with no deploy rules, and nothing the deploy did still counting.
   This is the expected way to live with a deploy, and it is untested today. It tests whether
-  log-based findings from before the new baseline count again.
+  log-based findings from before the new baseline count again. (Draft 1 said "no finding shown as
+  new": nothing happens between the deploy's collection and this one, so nothing could be new, and
+  one medium finding still leaves a 2% prior Low. Changed in DD.1 review.)
 - **Safety:** the detection proof's golden cases (`tests/golden/detection-*.json.gz`), analysed with
   the deploy window (a one-off window over the cases' attack times) and the deploy rules, still find
   all their behaviours and both chains, and stay High or Critical. This test is offline and runs in
@@ -115,6 +117,41 @@ fixture `deploy-whitelist.yaml`. Unit tests cover the parts that run without a s
 three-way judging and the table.
 
 Cost: two Nanodes for under an hour, a few cents. John runs it, since I can't start Linodes.
+
+**DD.1 as built** (2026-11-28):
+
+- The proofs' shared setup already installs nginx and PHP-FPM, so the deploy's stack step adds
+  PostgreSQL (from PGDG), and the site and pool steps add an nginx site and a PHP-FPM pool of the
+  app's own.
+- `ops` is explained in this proof's own host layer (`proof-ops-account`, added to a copy of
+  `proof-whitelist.yaml`), not in the shared file: the demo's whitelist is built from that file.
+- Automatic updates are off before the baseline, so the patch step is the only thing that moves
+  packages. The count comes from the package manager just before it.
+- Every analysis gets the off-server verifier, so patched PAM modules are checked against their
+  packages; the baseline is analysed once for that reason too.
+- "The deploy's own steps" is a table in the proof (`STEPS`): each step names the checks it may
+  set off, and what their findings must mention (and, where given, their variant). Every account
+  a finding names must be one the deploy made, and every path must hold the step's marker, so a
+  finding about the deploy user and someone else isn't the deploy's. A medium or stronger
+  contributor, or a chain other than `new-account-escalated-used` for `deploy`, that no step
+  explains fails the "without notice" test.
+- "Rules used" counts the notice's rules that hid a compromise finding that would otherwise have
+  counted (not an informational one), and the report lists what each hid. The notice may not use
+  `broad` or `**`. `deploy-whitelist.yaml` starts with eight guesses; the run shows which were
+  needed.
+- Automatic updates are turned off (`disable --now`), so they stay off across the reboot.
+- The shared setup's test containers (Docker on Ubuntu, Podman on Rocky) are removed before the
+  baseline: they have no restart policy, so the reboot would stop them and take their firewall
+  rules with it, which isn't the deploy's doing.
+- On Rocky, dnf imports PGDG's signing key into rpm's database, which names it only by its id.
+  It counts as the deploy's only when a PGDG repository or key file shows in the same
+  assessment. No notice rule can name it without hiding every later key import, so it is
+  expected to count against Low on Rocky (a DD.4 question).
+- The deploy script runs from a file with no standard input (as `bash -s`, apt's maintainer
+  scripts could read the rest of it), and every apt call goes over IPv4 with retries.
+- The golden case is the deploy's bundle against the first baseline, exported before the new
+  baseline is accepted. It carries this proof's host layer (`ops` included) and the bundle's
+  stored PAM results (`golden.export_case` gained both), so it scores what the proof judged.
 
 ### DD.2 The run
 

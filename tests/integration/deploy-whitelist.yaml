@@ -1,0 +1,58 @@
+# The notice an operator gives for the deploy in deploy_day_proof.py
+# (plans/deploy-day-plan-2026-11-26.md): one maintenance window over the
+# deploy, and rules naming what it added. The proof fills in {start} and
+# {end} with the deploy's own times and installs this as the global layer.
+#
+# The plan's limit is five rules USED (a rule that matches nothing on a
+# server doesn't count), each naming its subject, none with a glob wider
+# than one directory. These are a first guess from docs/checks.md (eight); the
+# first real run (DD.2) replaces them with what the findings needed. If a
+# deploy needs more than five, that is a finding about the tool (DD.4).
+maintenance:
+  - id: deploy-day
+    start: {start}
+    end: {end}
+    reason: "Deploy of the app, with PostgreSQL from PGDG."
+    owner: ops
+    expires: never
+rules:
+  - id: deploy-account
+    match: {check: account.log_changes, account: deploy}
+    reason: "The deploy user, made for the deploy tool."
+    owner: ops
+    expires: never
+  - id: deploy-account-new
+    match: {check: account.changes, account: deploy}
+    reason: "The deploy user, made for the deploy tool."
+    owner: ops
+    expires: never
+  - id: deploy-key
+    match: {check: ssh.authorized_keys, account: deploy}
+    reason: "The deploy tool's key."
+    owner: ops
+    expires: never
+  - id: deploy-sudo
+    match: {check: sudo.rules, account: deploy}
+    reason: "The deploy tool may restart the app, nothing else."
+    owner: ops
+    expires: never
+  - id: deploy-home
+    match: {check: persistence.changes, path: /home/deploy/*}
+    reason: "The deploy user's start-up files, copied from /etc/skel."
+    owner: ops
+    expires: never
+  - id: app-units
+    match: {check: persistence.changes, path: /etc/systemd/system/app*}
+    reason: "The app's service, and its backup timer."
+    owner: ops
+    expires: never
+  - id: pgdg-repository-apt
+    match: {check: software.repository, path: /etc/apt/sources.list.d/pgdg*}
+    reason: "PostgreSQL's own repository (PGDG)."
+    owner: ops
+    expires: never
+  - id: pgdg-repository-dnf
+    match: {check: software.repository, path: /etc/yum.repos.d/pgdg*}
+    reason: "PostgreSQL's own repository (PGDG)."
+    owner: ops
+    expires: never

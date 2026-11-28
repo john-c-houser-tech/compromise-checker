@@ -946,6 +946,44 @@ def test_a_host_account_named_like_the_payloads_own_words_keeps_them():
     assert out.startswith("web.exploit") and "user=USER-" in out and "the web server" in out
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/etc/sudoers.d/user: user ALL=(root) ALL",
+        "new user: name=user, UID=1003",
+        "created: user UID 1003",
+        "accounts=['proofuser', 'user'] ctime=x",
+        "A new account — user (UID 1003, shell /bin/bash)",
+        "crontab -u user -l",
+        "~user/.ssh/authorized_keys",
+        "user: ssh-ed25519 KEY in /home/user/.ssh/authorized_keys",
+        "authorized_keys: account=user fingerprint=x",
+    ],
+)
+def test_an_ordinary_word_account_is_replaced_where_it_stands_as_a_name(text):
+    out = host_account(text, "user").replace("proofuser", "")
+    assert not re.search(r"(?<![A-Za-z])user(?![A-Za-z])", out.replace("new user:", "")), out
+
+
+def test_a_tools_word_inside_a_longer_name_stays():
+    out = host_account("/.git/config python3-git git-core git.service; git ALL=(root) ALL", "git")
+    assert "/.git/config python3-git git-core git.service;" in out and "; USER-" in out
+    assert "www-data" in host_account("www-data owns /srv/www/x; www ALL=(root) ALL", "www")
+    assert "/srv/www/x" in host_account("/srv/www/x", "www")
+
+
+def test_a_tools_word_is_matched_as_written():
+    # Account names are case-sensitive: Deploy isn't the account deploy, and a
+    # placeholder for it would restore in the wrong case.
+    out = host_account("/srv/Deploy/ and Deploy keys; deploy ALL=(root) ALL", "deploy")
+    assert "/srv/Deploy/ and Deploy keys;" in out and "; USER-" in out
+
+
+def test_an_account_named_with_a_short_word_leaves_sentences_alone():
+    out = host_account("it is root under another name; it ALL=(root) ALL", "it")
+    assert out.startswith("it is root under another name;") and "; USER-" in out
+
+
 def test_the_host_list_marks_its_people_as_local():
     known = known_identifiers("web01", snapshot_with((("deploy", 1003), ("www-data", 33))), [], [])
     assert "deploy" in known.local and "www-data" not in known.local

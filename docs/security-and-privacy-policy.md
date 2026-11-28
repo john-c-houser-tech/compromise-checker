@@ -360,13 +360,16 @@ coverage, and advise on remediation. It works fully without it.
     in free text (another company's domain in a log line, a person's name in a
     comment) aren't recognised, and common system accounts such as `root` are
     kept as they are, and so are the host's own group names (`wheel`, or ones
-    your organization made). An account on the host named with an ordinary
-    word (`deploy`, `git`) is replaced wherever it stands alone; one named
-    like a directory (`dev`, `log`) is kept where it is part of a path such as
-    `/var/log`, and one named like the tool's own words (`web`, as in the
-    check `web.exploit`) only where it stands as a name. A name that appears
-    only in a log line, such as a login someone outside tried, is replaced
-    only where it stands as a name if it is also an ordinary word;
+    your organization made). Account names that are also ordinary words
+    are replaced only where they stand as a name (after `user=`, in a
+    sudoers line, before `@`, and the like), so that an account named `log`
+    or `web` doesn't take `/var/log` or the check `web.exploit` with it;
+    except that an account on the host (UID 1000 and up, or a home under
+    `/home`) named with a word often given to a tool's account (`deploy`,
+    `git`, `app`, `test`, `dev`) is replaced wherever it stands alone, though
+    not inside a longer name (`python3-git`, `deploy.service`) or as part of
+    a path (`/dev/null`). Well-known system names such as `admin` and
+    `backup` are kept wherever they appear outside those name places;
   - *strict* — only the kinds of finding, counts, scores and kinds of coverage
     gap are sent;
   - *none* — excerpts are sent as collected (after secret masking).

@@ -898,3 +898,138 @@ def test_chains_cite_only_findings_the_case_holds():
     included = {f["id"] for f in built["findings"]}
     for chain in built["chains"]:
         assert set(chain["findings"]) <= included
+
+
+# --- Accounts named with ordinary words (policy §9) --------------------------------------------
+
+
+def host_account(text, name, **kwargs):
+    """`text` with `name` as an account in the host's own list (a person's or a tool's)."""
+    known = Known(accounts={name}, local={name})
+    for key, value in kwargs.items():
+        setattr(known, key, value)
+    return untag(Pseudonyms(known, tag=T).apply(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "deploy: ssh-ed25519 KEY in /home/deploy/.ssh/authorized_keys",
+        "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
+        "authorized_keys: account=deploy fingerprint=x",
+        "new user: name=deploy, UID=1003, GID=1003",
+        "created: deploy UID 1003",
+        "A new account — deploy (UID 1003, shell /bin/bash)",
+        "accounts=['deploy'] ctime=2026-11-28",
+        "deploy@web01 ran it",
+    ],
+)
+def test_a_host_account_named_with_an_ordinary_word_is_replaced_wherever_it_stands(text):
+    assert "deploy" not in host_account(text, "deploy").lower()
+
+
+def test_the_same_word_only_a_log_line_gives_stays_where_it_isnt_a_name():
+    # A login someone outside tried: not an account on the host.
+    text = "invalid user test from 192.0.2.1; the test suite ran"
+    known = Known(accounts={"test"})
+    out = untag(Pseudonyms(known, tag=T).apply(text))
+    assert "user USER-" in out and "the test suite" in out
+
+
+def test_a_host_account_named_like_a_directory_keeps_paths_whole():
+    out = host_account("dev ALL=(root) ALL; wrote /dev/null and /srv/dev/log.txt", "dev")
+    assert out.startswith("USER-") and "/dev/null" in out and "/srv/dev/log.txt" in out
+
+
+def test_a_host_account_named_like_the_payloads_own_words_keeps_them():
+    out = host_account("web.exploit answered; user=web; the web server", "web")
+    assert out.startswith("web.exploit") and "user=USER-" in out and "the web server" in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/etc/sudoers.d/user: user ALL=(root) ALL",
+        "new user: name=user, UID=1003",
+        "created: user UID 1003",
+        "accounts=['proofuser', 'user'] ctime=x",
+        "A new account — user (UID 1003, shell /bin/bash)",
+        "crontab -u user -l",
+        "~user/.ssh/authorized_keys",
+        "user: ssh-ed25519 KEY in /home/user/.ssh/authorized_keys",
+        "authorized_keys: account=user fingerprint=x",
+    ],
+)
+def test_an_ordinary_word_account_is_replaced_where_it_stands_as_a_name(text):
+    out = host_account(text, "user").replace("proofuser", "")
+    assert not re.search(r"(?<![A-Za-z])user(?![A-Za-z])", out.replace("new user:", "")), out
+
+
+def test_a_tools_word_inside_a_longer_name_stays():
+    out = host_account("/.git/config python3-git git-core git.service; git ALL=(root) ALL", "git")
+    assert "/.git/config python3-git git-core git.service;" in out and "; USER-" in out
+    assert "www-data" in host_account("www-data owns /srv/www/x; www ALL=(root) ALL", "www")
+    assert "/srv/www/x" in host_account("/srv/www/x", "www")
+
+
+def test_a_tools_word_is_matched_as_written_and_restores_so():
+    # Account names are case-sensitive: Deploy isn't the account deploy, and a
+    # placeholder for it would restore in the wrong case.
+    known = Known(accounts={"deploy"}, local={"deploy"})
+    p = Pseudonyms(known, tag=T)
+    text = "/srv/Deploy/ and Deploy keys; deploy ALL=(root) ALL"
+    sent = p.apply(text)
+    assert "/srv/Deploy/ and Deploy keys;" in sent and "deploy" not in sent
+    assert p.restore(sent) == text
+
+
+def test_an_account_named_with_a_short_word_leaves_sentences_alone():
+    out = host_account("it is root under another name; it ALL=(root) ALL", "it")
+    assert out.startswith("it is root under another name;") and "; USER-" in out
+
+
+def test_the_host_list_marks_its_people_as_local():
+    known = known_identifiers("web01", snapshot_with((("deploy", 1003), ("www-data", 33))), [], [])
+    assert "deploy" in known.local and "www-data" not in known.local
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "   web : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/bin/sh",
+        "sudo:  web : 3 incorrect password attempts ; TTY=pts/0",
+        "delete user 'web'",
+        "add 'web' to group 'sudo'",
+        "lock user 'web' password",
+        "change user name 'x' to 'web'",
+        "session opened for user web(uid=1003) by (uid=0)",
+        "uid=1003(web) gid=1003(web)",
+        "web:x:1003:1003::/home/web:/bin/bash",
+        'accounts=["web"]',
+        "created: web UID 1003",
+        "added: web: gid=1003 home=/home/web",
+    ],
+)
+def test_an_ordinary_word_account_in_log_lines_is_replaced(text):
+    out = host_account(text, "web")
+    assert not re.search(r"(?<![A-Za-z])web(?![A-Za-z])", out), out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "checks=['web.exploit', 'ssh.login']",
+        "journalctl -u log; sort -u log",
+        "created: home directory; removed: log rotation",
+        "%web ALL=(ALL:ALL) ALL",  # a group's sudoers line
+    ],
+)
+def test_name_places_dont_take_what_isnt_an_account(text):
+    for name in ("web", "log", "home"):
+        assert host_account(text, name) == text
+
+
+def test_without_the_account_list_a_tools_word_keeps_to_name_places():
+    known = Known(accounts={"deploy"})  # named in a log line only
+    out = untag(Pseudonyms(known, tag=T).apply("the deploy ran; user=deploy"))
+    assert out == "the deploy ran; user=USER-1"

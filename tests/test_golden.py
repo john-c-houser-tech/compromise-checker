@@ -209,3 +209,19 @@ def test_a_chains_account_is_shown_as_the_servers(capsys):
     out = capsys.readouterr().out
     assert "the server's account name: deploy) \u2014 reviewed, benign (\\u202e" in out
     assert "\u202e" not in out
+
+
+def test_a_cases_stored_pam_results_reach_the_checks(monkeypatch):
+    # A proof that verified PAM modules off the server stores the results with the bundle
+    # (checker.official); its case carries them, or the case would judge them unverified.
+    case = golden.load_case(golden.cases()[0])
+    case["official"] = {"files": {}, "marker": "from the case"}
+    seen = {}
+
+    def evaluate(context, *args):
+        seen["official"] = context.official
+        return [], [], {}, []
+
+    monkeypatch.setattr(golden, "evaluate", evaluate)
+    golden.run_case(case)
+    assert seen["official"] == case["official"]

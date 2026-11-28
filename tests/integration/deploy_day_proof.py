@@ -39,7 +39,6 @@ import detection_proof as detection
 import golden
 import readonly_proof as proof
 import yaml
-from pam_update_proof import STOP_UPDATES
 
 from checker.assess import analyze
 from checker.baseline import accept, usable_bundles
@@ -94,20 +93,53 @@ def host_layer(home: Path, host: str) -> Path:
 
 # How many packages the patch step will move, counted just before it (as ops).
 PATCH_COUNT = {
-    "ubuntu24.04": "sudo -n sh -c 'apt-get -o DPkg::Lock::Timeout=900 update -q >/dev/null"
-    ' && apt-get -s full-upgrade | grep -c "^Inst " || true\'',
-    "rocky9": 'sudo -n sh -c \'dnf -q repoquery --upgrades --qf "%{name}" 2>/dev/null'
-    " | sort -u | wc -l'",
+    "ubuntu24.04": "sudo -n sh -c 'apt-get -o DPkg::Lock::Timeout=900 -o Acquire::ForceIPv4=true"
+    " -o Acquire::Retries=3 update -q >/dev/null"
+    ' && { apt-get -s full-upgrade | grep -c "^Inst " || true; }\'',
+    "rocky9": "sudo -n sh -c 'dnf -q repoquery --upgrades --qf \"%{name}\" | sort -u | wc -l'",
 }
+
+
+def patch_count(output: str) -> int:
+    """The count PATCH_COUNT printed (its last line), or why there is none."""
+    last = output.split()[-1] if output.split() else ""
+    if not last.isdigit():
+        raise RuntimeError(f"counting the updates printed no number: {output[-300:]!r}")
+    return int(last)
+
+
+# Automatic updates off for the whole run, the reboot included (stopped timers come back at
+# boot), so the patch step is the only thing that moves packages.
+DISABLE_UPDATES = {
+    "ubuntu24.04": "systemctl disable --now unattended-upgrades apt-daily.timer"
+    " apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service 2>/dev/null; true",
+    "rocky9": "systemctl disable --now dnf-makecache.timer dnf-automatic.timer 2>/dev/null; true",
+}
+
+# The deploy script is written to a file and run from there with no standard input: run as
+# `bash -s`, every package tool and maintainer script it starts would read the rest of the
+# script as its own input.
+RUN_DEPLOY = (
+    'sudo -n sh -c \'f=$(mktemp); cat >"$f"; bash "$f" </dev/null; s=$?; rm -f "$f"; exit $s\''
+)
 
 # The deploy, as root through ops's sudo, on standard input. Each step says when it failed.
 DEPLOY = r"""
 set -eu
-export DEBIAN_FRONTEND=noninteractive
+cd /
+export DEBIAN_FRONTEND=noninteractive UCF_FORCE_CONFFOLD=1 NEEDRESTART_MODE=a
 fail() { echo "DEPLOY FAILED: $1" >&2; exit 1; }
 web=$(id -u www-data >/dev/null 2>&1 && echo www-data || echo nginx)
 if command -v apt-get >/dev/null 2>&1; then
-    APT="apt-get -o DPkg::Lock::Timeout=900 -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -y -q"
+    # Over IPv4, tried again, for every apt call (PGDG's script's own too): Linode's mirror has
+    # timed out over IPv6 from a new server (readonly_proof.SETUP). In /run: gone at the reboot.
+    printf 'Acquire::ForceIPv4 "true";\nAcquire::Retries "3";\n' > /run/cc-apt.conf
+    export APT_CONFIG=/run/cc-apt.conf
+    APT="apt-get -o DPkg::Lock::Timeout=900 -y -q"
+    # A boot loader update must not stop on a disk the image no longer names.
+    if dpkg -s grub-pc >/dev/null 2>&1; then
+        echo 'grub-pc grub-pc/install_devices_empty boolean true' | debconf-set-selections
+    fi
     $APT update >/dev/null || fail "patch (update)"
     $APT -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade \
         >/dev/null || fail patch
@@ -116,6 +148,7 @@ if command -v apt-get >/dev/null 2>&1; then
         || fail "vendor repository"
     $APT install postgresql-17 >/dev/null || fail "PostgreSQL"
     pg=postgresql
+    pgbin=/usr/bin
     pg_hba=/etc/postgresql/17/main/pg_hba.conf
     nologin=/usr/sbin/nologin
     pool_dir=$(ls -d /etc/php/*/fpm/pool.d | head -1)
@@ -130,6 +163,7 @@ else
     dnf -y -q install postgresql17-server >/dev/null || fail "PostgreSQL"
     /usr/pgsql-17/bin/postgresql-17-setup initdb >/dev/null || fail "PostgreSQL (initdb)"
     pg=postgresql-17
+    pgbin=/usr/pgsql-17/bin
     pg_hba=/var/lib/pgsql/17/data/pg_hba.conf
     nologin=/sbin/nologin
     pool_dir=/etc/php-fpm.d
@@ -141,19 +175,20 @@ systemctl enable --now "$pg" >/dev/null 2>&1 || fail "PostgreSQL (start)"
 
 # The app's service account and database.
 useradd --system --no-create-home --shell "$nologin" appsvc || fail "service account"
-runuser -u postgres -- psql -q -c "CREATE ROLE appsvc LOGIN" >/dev/null || fail "database role"
-runuser -u postgres -- createdb -O appsvc app || fail database
+runuser -u postgres -- "$pgbin/psql" -q -c "CREATE ROLE appsvc LOGIN" >/dev/null \
+    || fail "database role"
+runuser -u postgres -- "$pgbin/createdb" -O appsvc app || fail database
 echo 'local   app   appsvc   peer' >> "$pg_hba"
 systemctl reload "$pg" || fail "PostgreSQL (reload)"
 
 # The app: a small server on 127.0.0.1:8080, and a nightly backup.
 install -d /opt/app/public
 printf '<p>app</p>\n' > /opt/app/public/index.html
-cat > /opt/app/backup.sh <<'SCRIPT'
+cat > /opt/app/backup.sh <<SCRIPT
 #!/bin/sh
 set -eu
 install -d -m 700 /var/backups/app
-runuser -u postgres -- pg_dump app > /var/backups/app/app.sql
+runuser -u postgres -- $pgbin/pg_dump app > /var/backups/app/app.sql
 SCRIPT
 chmod 755 /opt/app/backup.sh
 cat > /etc/systemd/system/app.service <<'UNIT'
@@ -212,7 +247,10 @@ pm = ondemand
 pm.max_children = 2
 POOL
 fpm=$(systemctl list-unit-files 'php*-fpm.service' --no-legend | awk '{print $1; exit}')
-systemctl reload "$fpm" || fail "PHP-FPM pool"
+fpm_bin=$(ls /usr/sbin/php-fpm* | head -1)
+"$fpm_bin" -t >/dev/null 2>&1 || fail "PHP-FPM pool (its settings)"
+# Reloading only signals the master: a bad pool would stop it with the reload still "done".
+systemctl reload "$fpm" && sleep 2 && systemctl is-active --quiet "$fpm" || fail "PHP-FPM pool"
 
 # The deploy tool's user: its key, and sudo to restart the app only.
 useradd --create-home --shell /bin/bash --comment "Deploys" deploy || fail "deploy user"
@@ -232,9 +270,11 @@ echo "DEPLOY done"
 
 @dataclass(frozen=True)
 class Step:
-    """One of the deploy's steps, as the findings it may cause: a finding of one of `checks`
-    with one of `markers` in its text, or one of `variants`; with neither, any finding of the
-    checks."""
+    """One of the deploy's steps, as the findings it may cause. A finding is the step's when
+    its check is one of `checks`, its variant one of `variants` (if any are given), and one of
+    `markers` is in its text (if any are given); and every account it names is one the deploy
+    made, and every path it names holds one of the markers. A finding about the deploy's user
+    and someone else's is not the deploy's."""
 
     name: str
     checks: frozenset[str]
@@ -246,29 +286,27 @@ def _step(name: str, checks: set[str], markers=(), variants=()) -> Step:
     return Step(name, frozenset(checks), tuple(markers), frozenset(variants))
 
 
+DEPLOY_ACCOUNTS = frozenset({"deploy", "appsvc", "postgres"})
+CHAIN = "new-account-escalated-used"  # the chain a deploy user completes (new, sudo, login)
+ACCOUNT_CHECKS = {"account.log_changes", "account.changes"}
+
 STEPS = (
     _step("packages", {"software.packages"}),
-    _step("patch", {"package.changed", "pam.changes"}, variants={"official_update"}),
+    _step("patch", {"pam.changes"}, variants={"official_update"}),
     _step("reboot", {"system.reboot"}, variants={"operator"}),
-    _step("vendor repository", {"software.repository"}, ("pgdg", "postgresql", "gpg-pubkey")),
+    _step("vendor repository", {"software.repository"}, ("pgdg", "postgresql")),
     _step(
         "PostgreSQL",
-        {
-            "account.log_changes",
-            "account.changes",
-            "net.listener",
-            "files.unowned",
-            "persistence.changes",
-        },
+        {*ACCOUNT_CHECKS, "net.listener", "files.unowned", "persistence.changes"},
         ("postgres", "pgsql", "5432"),
-    ),  # fmt: skip
-    _step("service account", {"account.log_changes", "account.changes"}, ("appsvc",)),
+    ),
+    _step("service account", ACCOUNT_CHECKS, ("appsvc",)),
     _step(
         "app",
         {"persistence.changes", "files.unowned", "net.listener"},
         ("/etc/systemd/system/app", "app.service", "app-backup", "/opt/app", "8080"),
     ),
-    _step("firewall", {"net.config"}, ("ufw", "firewalld", "443", "https"), {"firewall"}),
+    _step("firewall", {"net.config"}, ("ufw", "firewalld", "443", "https")),
     _step(
         "site and pool",
         {"net.config", "persistence.changes", "files.web"},
@@ -277,8 +315,7 @@ STEPS = (
     _step(
         "deploy user",
         {
-            "account.log_changes",
-            "account.changes",
+            *ACCOUNT_CHECKS,
             "ssh.authorized_keys",
             "sudo.rules",
             "group.privileged",
@@ -290,18 +327,33 @@ STEPS = (
 )
 
 
+def _named(finding: dict[str, Any], kind: str) -> list[str]:
+    return [
+        e.split(":", 1)[1].lower()
+        for e in finding.get("entities") or []
+        if e.startswith(f"{kind}:")
+    ]
+
+
 def step_of(finding: dict[str, Any]) -> str | None:
     """The deploy step that explains a finding, or None."""
     text = " ".join(
         [finding.get("title") or "", finding.get("summary") or "", *(finding.get("entities") or [])]
     ).lower()
+    if not set(_named(finding, "account")) <= DEPLOY_ACCOUNTS:
+        return None
     for step in STEPS:
         if finding["check"] not in step.checks:
             continue
-        if not step.markers and not step.variants:
-            return step.name
-        if finding.get("variant") in step.variants or any(m in text for m in step.markers):
-            return step.name
+        if step.variants and finding.get("variant") not in step.variants:
+            continue
+        if step.markers and not any(m in text for m in step.markers):
+            continue
+        if step.markers and not all(
+            any(m in path for m in step.markers) for path in _named(finding, "path")
+        ):
+            continue
+        return step.name
     return None
 
 
@@ -310,7 +362,8 @@ class Outcome:
     probability: float | None = None
     band: str | None = None
     counted: list[str] = field(default_factory=list)  # each contributor, and its step
-    rules_used: list[str] = field(default_factory=list)  # notice rules that hid something
+    rules_used: list[str] = field(default_factory=list)  # notice rules that hid what counted
+    hidden: list[str] = field(default_factory=list)  # what each of them hid
     problems: list[str] = field(default_factory=list)
 
 
@@ -318,60 +371,79 @@ def _line(finding: dict[str, Any]) -> str:
     return f"{finding['band']} {finding['check']}: {finding['title']} — {finding['summary'][:90]}"
 
 
-def outcome(assessment: dict[str, Any]) -> Outcome:
-    """The score, and each contributor with the deploy step that explains it. A contributor as
-    strong as a medium finding, or a chain, that no step explains is a problem."""
-    score = assessment["score"]
+def _contributors(assessment: dict[str, Any]):
+    """Each contributor as (its text, the deploy step explaining it or None, whether it is as
+    strong as a medium finding or is a chain)."""
     findings = assessment["findings"]
-    result = Outcome(score.get("probability"), score.get("band"))
-    for c in score.get("contributors") or []:
+    for c in assessment["score"].get("contributors") or []:
         if c.get("finding") is None:  # a chain's bonus
-            account = (c.get("chain") or {}).get("account")
-            step = "deploy user" if account == "deploy" else None
-            text = f"chain {c['check'].removeprefix('chain:')} for {account}"
+            chain = c.get("chain") or {}
+            name = chain.get("chain") or c["check"].removeprefix("chain:")
+            account = chain.get("account")
+            step = "deploy user" if name == CHAIN and account == "deploy" else None
+            yield c, f"chain {name} for {account}", step, True
         else:
             finding = findings[c["finding"]]
-            step = step_of(finding)
-            text = _line(finding)
+            strong = c["ratio"] >= BAND_RATIO["medium"]
+            yield c, _line(finding), step_of(finding), strong
+
+
+def outcome(assessment: dict[str, Any]) -> Outcome:
+    """The score, and each contributor with the deploy step that explains it."""
+    score = assessment["score"]
+    result = Outcome(score.get("probability"), score.get("band"))
+    for c, text, step, _ in _contributors(assessment):
         result.counted.append(f"{c['contribution']:+.2f}  {text}  [{step or 'NOT A DEPLOY STEP'}]")
-        if step is None and (c.get("finding") is None or c["ratio"] >= BAND_RATIO["medium"]):
-            result.problems.append(f"not a deploy step: {text}")
     return result
 
 
 def without_notice(assessment: dict[str, Any]) -> Outcome:
-    """Decision 1: any score, if what drives it is the deploy."""
-    return outcome(assessment)
+    """Decision 1: any score, if what drives it is the deploy: a contributor as strong as a
+    medium finding, or a chain, that no step explains is a problem."""
+    result = outcome(assessment)
+    result.problems = [
+        f"not a deploy step: {text}"
+        for _, text, step, strong in _contributors(assessment)
+        if step is None and strong
+    ]
+    return result
 
 
 def with_notice(assessment: dict[str, Any], notice_ids: set[str]) -> Outcome:
-    """Decision 2: Low, using at most RULE_LIMIT of the notice's rules."""
+    """Decision 2: Low, using at most RULE_LIMIT of the notice's rules. A rule is used when it
+    hid a compromise finding that would otherwise have counted (not one an informational band,
+    hygiene or a maintenance window already left out)."""
     result = outcome(assessment)
-    result.problems = []  # what still counts is judged by the band
-    used = {
-        f["suppressed_by"]["rule"]
-        for f in assessment["findings"]
-        if (f.get("suppressed_by") or {}).get("layer") == "global"
-        and f["suppressed_by"]["rule"] in notice_ids
-    }
-    result.rules_used = sorted(used)
+    hid: dict[str, list[str]] = {}
+    for f in assessment["findings"]:
+        by = f.get("suppressed_by") or {}
+        if (
+            by.get("layer") == "global"
+            and by.get("rule") in notice_ids
+            and f.get("category") == COMPROMISE
+            and f.get("band") != "info"
+        ):
+            hid.setdefault(by["rule"], []).append(_line(f))
+    result.rules_used = sorted(hid)
+    result.hidden = [f"{rule}: {line}" for rule in result.rules_used for line in hid[rule]]
     if result.band != "Low":
         result.problems.append(f"with notice it reads {result.band} ({result.probability})")
-    if len(used) > RULE_LIMIT:
-        result.problems.append(f"the notice needed {len(used)} rules (limit {RULE_LIMIT})")
+    if len(hid) > RULE_LIMIT:
+        result.problems.append(f"the notice needed {len(hid)} rules (limit {RULE_LIMIT})")
     return result
 
 
 def after_baseline(assessment: dict[str, Any]) -> Outcome:
-    """After the deploy's bundle is the baseline: Low, and nothing about the deploy new."""
+    """After the deploy's bundle is the baseline, with no notice: Low, and nothing the deploy
+    did counts any more. (Nothing happens between the deploy's collection and this one, so
+    "new" can't tell; what still counts can.)"""
     result = outcome(assessment)
-    result.problems = []
     if result.band != "Low":
         result.problems.append(f"after the new baseline it reads {result.band}")
     result.problems += [
-        f"shown as new after the new baseline: {_line(f)}"
-        for f in assessment["findings"]
-        if f.get("new") and not f.get("suppressed_by") and step_of(f)
+        f"still counts after the new baseline: {text}"
+        for _, text, step, _ in _contributors(assessment)
+        if step is not None
     ]
     return result
 
@@ -391,8 +463,11 @@ def notice_rules(text: str, work: Path) -> tuple[set[str], int]:
     path = work / "deploy-notice.yaml"
     path.write_text(text, encoding="utf-8")
     layer = read_layer(path)
-    if any(r.broad for r in layer.rules):
-        raise ValueError("the notice may only use narrow rules")
+    for rule in layer.rules:
+        # Decision 2: each rule names its subject, no glob wider than one directory.
+        wide = [v for v in (rule.match.path, rule.match.exe) if v and "**" in v]
+        if rule.broad or wide:
+            raise ValueError(f"the notice may only use narrow rules ({rule.id})")
     return {r.id for r in layer.rules}, len(layer.maintenance)
 
 
@@ -466,9 +541,12 @@ async def _boot_id(address: str, key, known: Path) -> str:
 async def _reboot(address: str, key, known: Path) -> None:
     """Reboot as an operator does (`sudo systemctl reboot`), and wait for the new boot."""
     before = await _boot_id(address, key, known)
+    said = "the connection dropped"
     try:
         async with _connect(address, "ops", key, known) as conn:
-            await conn.run("sudo -n systemctl reboot", timeout=60)
+            done = await conn.run("sudo -n systemctl reboot", timeout=60)
+            # Not raised on: a reboot that cuts its own session short may say anything.
+            said = f"exit status {done.exit_status}: {(done.stderr or '').strip()[-300:]}"
     except (TimeoutError, OSError, asyncssh.Error):
         pass  # the connection drops as the server goes down
     deadline = time.monotonic() + 600
@@ -479,7 +557,7 @@ async def _reboot(address: str, key, known: Path) -> None:
                 return
         except (TimeoutError, OSError, asyncssh.Error, RuntimeError):
             continue
-    raise TimeoutError("the server didn't come back within 10 minutes of the reboot")
+    raise TimeoutError(f"no new boot within 10 minutes of the reboot ({said})")
 
 
 async def prove(
@@ -523,7 +601,7 @@ async def prove(
             await proof.set_up(conn, setup, distro)
             ops = OPS_SETUP.replace("{ops_key}", ops_key.export_public_key().decode().strip())
             await _run(conn, ops, "making ops")
-            await _run(conn, STOP_UPDATES[distro], "stopping automatic updates")
+            await _run(conn, DISABLE_UPDATES[distro], "turning automatic updates off")
         # ops has logged in before the deploy, as an administrator would have.
         await _boot_id(address, ops_key, known)
 
@@ -537,7 +615,7 @@ async def prove(
         try:
             identity = load_identity(Path(config.identity_file))
             recipients = load_config(home).recipients
-            host_layer(home, distro)
+            layer = host_layer(home, distro)
             notice_file = directory(home) / "global.yaml"
 
             def analysed() -> dict[str, Any]:
@@ -554,11 +632,11 @@ async def prove(
             start = datetime.now(UTC) - MARGIN
             async with _connect(address, "ops", ops_key, known) as conn:
                 counted = await _run(conn, PATCH_COUNT[distro], "counting updates")
-                result.patched = int(counted.split()[-1])
+                result.patched = patch_count(counted)
                 deploy = DEPLOY.replace(
                     "{deploy_key}", deploy_key.export_public_key().decode().strip()
                 )
-                await _run(conn, "sudo -n bash -s", "the deploy", input=deploy)
+                await _run(conn, RUN_DEPLOY, "the deploy", input=deploy)
             print(f"{distro}: deployed ({result.patched} packages patched); rebooting")
             await _reboot(address, ops_key, known)
             # The deploy tool: logs in as deploy and restarts the app, all its sudo allows.
@@ -577,8 +655,10 @@ async def prove(
                 raise ValueError(f"the notice must have one window, not {windows}")
             notice_file.parent.mkdir(parents=True, exist_ok=True)
             notice_file.write_text(text, encoding="utf-8")
-            result.with_notice = with_notice(analysed(), ids)
-            notice_file.unlink()
+            try:
+                result.with_notice = with_notice(analysed(), ids)
+            finally:
+                notice_file.unlink()
 
             bundle = usable_bundles(store, distro)[-1]["id"]
             # Before the accept: afterwards the bundle would be its own baseline.
@@ -587,6 +667,8 @@ async def prove(
                 path = golden.export_case(
                     store, distro, identity, recipients, bundle, f"deploy-{distro}",
                     [p for p in protect if p], golden_dir,
+                    layers=[[f"host {distro}", "tests/integration/deploy_day_proof.py",
+                             yaml.safe_load(layer.read_text(encoding="utf-8"))]],
                 )  # fmt: skip
                 print(f"{distro}: golden case {path}")
             accept(store, distro, "The deploy, reviewed (deploy-day proof).", identity,
@@ -630,6 +712,8 @@ def report(results: list[Result]) -> bool:
             print(f"  {name}: {o.band} ({o.probability})")
             if o.rules_used:
                 print(f"    rules used ({len(o.rules_used)}): {', '.join(o.rules_used)}")
+                for line in o.hidden:
+                    print(f"      hid {line}")
             for line in o.counted:
                 print(f"    {line}")
             for line in o.problems:

@@ -26,7 +26,7 @@ from typing import Any
 
 import yaml
 
-from checker.analysis import load_events, parse_bundle, snapshot_of, store_parsed
+from checker.analysis import load_events, load_official, parse_bundle, snapshot_of, store_parsed
 from checker.assess import evaluate, exposure_records
 from checker.baseline import changes, usable_bundles
 from checker.checks import Context
@@ -63,12 +63,15 @@ def export_case(
     name: str,
     protect: list[str],
     directory: Path = CASES,
+    layers: list[list[Any]] | None = None,
 ) -> Path:
     """Write one case: the inputs `analyze` uses for this bundle, chosen the
     way `analyze` chooses them (baseline.changes), with every public
     address replaced. Fails if a protected address (the controller's, the
     server's) or any public address survives in any form, or if replacing
-    them changed what the checks find."""
+    them changed what the checks find. `layers` replaces the proofs' own whitelist as the
+    case's whitelist (a proof that explains more of its setup); the bundle's stored PAM
+    results (checker.official) go with it, as `analyze` would read them."""
     found = changes(store, host, identity, recipients, bundle_id)
     if any(c.newer for c in found.comparisons):
         raise ValueError(f"{name}: the baseline is newer than the bundle; not a useful case")
@@ -89,11 +92,14 @@ def export_case(
         "baseline": found.baseline_id,
         "no_baseline": no_baseline,
         "earlier": [r["id"] for r in earlier],
-        "whitelist": proof_layers(host),
+        "whitelist": layers if layers is not None else proof_layers(host),
         "started": {},
         "snapshots": {},
         "events": {},
     }
+    official = load_official(store, target, identity)
+    if official is not None:
+        case["official"] = official
     for row in [*earlier, target]:
         case["started"][row["id"]] = row["started_at"]
         case["events"][row["id"]] = [e.as_dict() for e in _events(store, row, identity, recipients)]
@@ -277,6 +283,7 @@ def run_case(case: dict[str, Any], packs: list[Any] = ()) -> dict[str, Any]:
         baseline_snapshot=snapshots[baseline] if since_baseline is not None else None,
         packs=list(packs),
         collected_at=case["started"][target],
+        official=case.get("official"),
     )
     whitelist = build(
         [

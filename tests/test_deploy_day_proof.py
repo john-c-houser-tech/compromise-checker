@@ -54,7 +54,7 @@ def test_each_deploy_step_explains_its_findings():
         finding("persistence.changes", "medium", "/etc/systemd/system/app.service")
     )
     assert deploy.step_of(finding("software.repository", "medium", "/etc/yum.repos.d/pgdg.repo"))
-    assert deploy.step_of(finding("net.config", "medium", "rules", variant="firewall"))
+    assert deploy.step_of(finding("net.config", "medium", "tcp dport 443 accept", "firewall"))
     assert deploy.step_of(finding("software.packages", "low", "41 installed")) == "packages"
 
 
@@ -66,6 +66,21 @@ def test_what_the_deploy_didnt_do_is_not_explained():
     assert deploy.step_of(finding("sudo.rules", "high", "mallory: NOPASSWD ALL")) is None
     assert deploy.step_of(finding("pam.changes", "high", "pam_unix.so", variant="differs")) is None
     assert deploy.step_of(finding("system.reboot", "low", "boot", variant="unexplained")) is None
+
+
+def test_a_finding_about_the_deploy_and_someone_else_is_not_the_deploys():
+    accounts = ["account:deploy", "account:mallory"]
+    both = finding("ssh.login", "medium", "as deploy, mallory", entities=accounts)
+    assert deploy.step_of(both) is None
+    # The right word in the summary, but a path the deploy didn't touch.
+    cron = finding(
+        "persistence.changes", "medium", "runs app.service", entities=["path:/etc/cron.d/x"]
+    )
+    assert deploy.step_of(cron) is None
+    # Another signing key on Rocky isn't PGDG's.
+    assert deploy.step_of(finding("software.repository", "medium", "gpg-pubkey-1234 added")) is None
+    # A firewall change that isn't the deploy's port.
+    assert deploy.step_of(finding("net.config", "medium", "tcp dport 4444", "firewall")) is None
 
 
 def test_without_notice_any_score_passes_if_the_deploy_drives_it():
@@ -88,6 +103,8 @@ def test_without_notice_a_strong_finding_from_elsewhere_fails():
 def test_a_chain_for_another_account_is_not_the_deploy():
     result = deploy.without_notice(assessment([], chains=[("new-account-escalated-used", "eve")]))
     assert result.problems == ["not a deploy step: chain new-account-escalated-used for eve"]
+    other = deploy.without_notice(assessment([], chains=[("guessed-then-entrenched", "deploy")]))
+    assert other.problems == ["not a deploy step: chain guessed-then-entrenched for deploy"]
 
 
 def suppressed(f, rule, layer="global"):
@@ -104,6 +121,17 @@ def test_with_notice_must_be_low_and_use_at_most_five_rules():
     assert still.problems == ["with notice it reads Elevated (0.99)"]
 
 
+def test_a_rule_that_hid_only_what_wouldnt_count_isnt_used():
+    found = [
+        suppressed(finding("system.reboot", "info", "operator reboot"), "r1"),
+        suppressed(finding("sudo.rules", "high", "deploy") | {"category": "hygiene"}, "r2"),
+        suppressed(finding("sudo.rules", "high", "deploy"), "r3"),
+    ]
+    result = deploy.with_notice(assessment(found, band="Low"), {"r1", "r2", "r3"})
+    assert result.rules_used == ["r3"]
+    assert result.hidden == ["r3: high sudo.rules: t — deploy"]
+
+
 def test_only_the_notices_own_rules_count_as_used():
     found = [
         suppressed(finding("account.log_changes", "medium", "scanner"), "proof-scanner-account",
@@ -114,14 +142,16 @@ def test_only_the_notices_own_rules_count_as_used():
     assert result.rules_used == ["deploy-sudo"] and result.problems == []
 
 
-def test_after_the_new_baseline_nothing_about_the_deploy_is_new():
+def test_after_the_new_baseline_nothing_the_deploy_did_still_counts():
+    # One medium keeps a 2% prior Low (7.5%): Low alone can't tell.
     found = [
-        finding("sudo.rules", "high", "deploy: x", new=True),
-        finding("net.listener", "low", "port 9999", new=True),  # new, but not the deploy
+        finding("persistence.changes", "medium", "/etc/systemd/system/app.service"),
+        finding("net.listener", "low", "port 9999"),  # not the deploy: allowed
     ]
     result = deploy.after_baseline(assessment(found, band="Low"))
     assert result.problems == [
-        "shown as new after the new baseline: high sudo.rules: t — deploy: x"
+        "still counts after the new baseline: medium persistence.changes: t"
+        " — /etc/systemd/system/app.service"
     ]
     assert deploy.after_baseline(assessment([], band="Elevated")).problems == [
         "after the new baseline it reads Elevated"
@@ -146,6 +176,23 @@ def test_a_broad_rule_in_the_notice_is_refused(tmp_path):
         deploy.notice_rules(text, tmp_path)
 
 
+def test_a_rule_wider_than_one_directory_is_refused(tmp_path):
+    start = datetime(2026, 11, 28, 18, 0, tzinfo=UTC)
+    text = deploy.notice_text(start, start + timedelta(hours=1)) + (
+        "  - id: all-of-etc\n    match: {check: persistence.changes, path: /etc/**}\n"
+        "    reason: x\n    owner: ops\n    expires: never\n"
+    )
+    with pytest.raises(ValueError, match="all-of-etc"):
+        deploy.notice_rules(text, tmp_path)
+
+
+def test_the_update_count_must_be_a_number():
+    assert deploy.patch_count("Reading lists...\n42\n") == 42
+    for said in ("", "E: could not reach the mirror"):
+        with pytest.raises(RuntimeError, match="no number"):
+            deploy.patch_count(said)
+
+
 def test_too_few_updates_make_the_run_inconclusive():
     o = deploy.Outcome(0.01, "Low")
     r = deploy.Result("rocky9", patched=3, without_notice=o, with_notice=o, after_baseline=o)
@@ -167,7 +214,10 @@ def test_a_missing_part_never_passes():
 def test_the_scripts_take_their_keys_and_say_which_step_failed():
     assert "{ops_key}" in deploy.OPS_SETUP and "{deploy_key}" in deploy.DEPLOY
     assert deploy.DEPLOY.count("|| fail ") >= 15
-    assert set(deploy.PATCH_COUNT) == set(deploy.DISTROS)
+    assert set(deploy.PATCH_COUNT) == set(deploy.DISTROS) == set(deploy.DISABLE_UPDATES)
+    # The script runs from a file with no standard input, so package tools can't eat it.
+    assert "</dev/null" in deploy.RUN_DEPLOY and "bash -s" not in deploy.RUN_DEPLOY
+    assert all("disable --now" in c for c in deploy.DISABLE_UPDATES.values())
 
 
 def test_the_host_layer_explains_ops_and_keeps_the_proofs_own_rules(tmp_path):

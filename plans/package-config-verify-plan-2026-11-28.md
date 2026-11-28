@@ -1,6 +1,6 @@
 # Checking changed config files against the distribution's own packages (2026-11-28)
 
-Issue #250. Draft 1; decisions 1–3 settled by John on 2026-11-28.
+Issue #250. Draft 1; all four decisions settled by John on 2026-11-28.
 
 ## The problem
 
@@ -121,7 +121,7 @@ the golden cases if the snapshot version moved.
 3. **authselect.** DECIDED (John, 2026-11-28), as recommended: render from the signed package (P.5), if P.1 shows it can be
    exact. If it can't, keep today's band and say in the finding that authselect regenerated the
    file, which the operator can check with `authselect check`.
-4. **What a verified match becomes.** Recommended: low, as for PAM modules. The file did change,
+4. **What a verified match becomes.** DECIDED (John, 2026-11-28), as recommended: low, as for PAM modules. The file did change,
    and an operator may want to see an update came through, but it is no sign of a break-in.
 
 ## Not in this plan

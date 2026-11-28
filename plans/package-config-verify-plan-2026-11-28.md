@@ -1,0 +1,132 @@
+# Checking changed config files against the distribution's own packages (2026-11-28)
+
+Issue #250. Draft 1; all four decisions settled by John on 2026-11-28.
+
+## The problem
+
+On Rocky 9, a routine `dnf upgrade` (178 packages, the deploy-day proof's patch step) raised:
+
+| Finding | Band | File | What rewrote it |
+|---|---|---|---|
+| `pam.changes` "A PAM line was added" (a `pam_debug.so` line) | **high** | `/etc/authselect/switchable-auth` | authselect regenerating its files |
+| `net.config` "A network configuration file was changed" | medium | `/etc/authselect/nsswitch.conf`, `/etc/nsswitch.conf` | authselect |
+| `persistence.changes` "A systemd file changed" | medium | `/etc/systemd/system.conf`, `/etc/systemd/user.conf` | the systemd package |
+| `persistence.changes` "A new systemd file" | medium | `/etc/systemd/system.conf.d/00-tuned.conf` | the tuned package |
+| `persistence.changes` "A startup file changed" (mode) | medium | `/etc/rc.d/rc.local` | a package update |
+
+A package from a vendor repository did the same: PGDG's `postgresql17-server` ships
+`/etc/pam.d/postgresql`, read as two more high "PAM line added" findings.
+
+Servers patch every week, so every Rocky, Alma and RHEL server can move this way after ordinary
+patching. Ubuntu showed only low findings for the same kind of change.
+
+#189 solved this for PAM modules. When a module changed, the checker's own machine fetched the
+distribution's signed package for the version the server reports and compared the file. A match
+became a low "updated by the distribution's own packages". These are the same kind of files,
+config and start-up files rather than modules, so the same idea should carry over. The one
+exception is authselect's output, because no package ships those files as written.
+
+## The idea
+
+Two parts:
+
+1. **Package-owned files.** When a changed or new file in one of the three checks above belongs
+   to a package, verify it the way #189 verifies a PAM module: same keys, same trust rules, same
+   cache, and the same "held to the baseline" rules. On the RHEL family the signed rpm header
+   lists every file's SHA-256 and mode, so only a ranged download of the header is needed. On
+   Ubuntu, as for PAM, the `.deb` itself is needed. A match is the distribution's own file. A
+   mismatch, an unknown owner or no package found leaves the finding as it is today.
+2. **authselect's files.** `/etc/authselect/*` (and `/etc/pam.d/*-auth` and
+   `/etc/nsswitch.conf`, which are links to them) are generated from a profile in the
+   `authselect-libs` package, with the features named in `/etc/authselect/authselect.conf`. To
+   verify them, the checker would render the profile from the **signed** package with those
+   features and compare. The server's own templates are never used, since root can rewrite them
+   (the lesson of #186 and #188). The features come from the server, but they can only choose
+   among the vendor's own template text, not add lines. A change of features is itself worth a
+   finding (`authselect.conf` changed), and that stays.
+
+Nothing the server says is ever trusted as evidence. As in #189, the server's claims (owner,
+version, architecture, features) are only used to **find** what to compare against.
+
+## What is trusted
+
+The same as #189: the distribution keys shipped inside the checker (Ubuntu's archive key;
+Rocky's and Alma's release keys, each checked against two sources). RHEL itself stays "can't
+check" (its packages need an entitlement), as for PAM. A vendor repository's packages (PGDG,
+Docker, NodeSource…) are signed with keys the checker doesn't ship: see decision 2.
+
+## Steps (one pull request each)
+
+### P.1 By hand, offline, from the laptop (no product code)
+
+The committed golden case `tests/golden/deploy-rocky9.json.gz` holds the changed files' hashes
+and every package's installed version. It doesn't yet say which package owns which of these
+files (that is P.2), so P.1 takes the owner from the distribution's own file lists. For each
+file in the table:
+
+- Confirm the snapshot keeps the hash of the file's **raw** bytes, not only of its masked text.
+  The verifier needs the raw hash.
+- Fetch the package's signed header for that version (as V.1 did for `pam`), check its
+  signature, and compare the header's digest and mode with the case's.
+- For authselect: fetch `authselect-libs` at its version, read its profile's templates, render
+  them with the case's features by authselect's own rules, and compare with the case's hashes
+  for `/etc/authselect/*`. Write down the template syntax met (conditions, includes) and whether
+  a small renderer can follow it exactly.
+
+The results go into this plan. If the authselect render can't be made exact, part 2 changes
+(decision 3).
+
+### P.2 Collector: owners for more paths
+
+The collector already sends PAM module owners (`pam_module_owner`, V.3). It will also send
+owners for the files these checks read in a fixed list of places: `/etc/pam.d`,
+`/etc/systemd`, `/usr/lib/systemd`, `/etc/rc.d`, `/etc/udev`, `/usr/lib/udev`,
+`/etc/nsswitch.conf`, and the other network files `net.config` reads. They use the same rules as
+V.3: bounded, merged-`/usr` form, and "complete" only when the counts agree. This is a
+snapshot-version bump.
+
+### P.3 Verifier: any file, and its mode
+
+Generalise `checker/official.py` from PAM modules to a target list per check. Add mode checks on
+the RHEL family (the header's `FILEMODES`) and on Ubuntu (the `.deb`'s tar entry). Results keep
+one cache and one run cap (`verify.seconds_per_run`).
+
+### P.4 Checks use the results
+
+`pam.changes` (lines in a package-owned `pam.d` file), `persistence.changes` and `net.config`
+read the stored results. A match becomes low "updated by the distribution's own package" (as for
+PAM modules, decision 4). Everything else is as today.
+
+### P.5 authselect (after decision 3)
+
+Render the profile from the signed `authselect-libs` and compare, as P.1 proved. A match is low.
+A mismatch, or features the profile doesn't have, keeps today's band.
+
+### P.6 Proof and docs
+
+Rerun the deploy-day proof (John, two Nanodes). Rocky's #250 findings should become low, and
+Ubuntu's should be unchanged. Record the results here and in `docs/checks.md`. Then regenerate
+the golden cases if the snapshot version moved.
+
+## Decisions
+
+1. **Which checks get this?** DECIDED (John, 2026-11-28), as recommended: the three that fired (`pam.changes` for package-owned
+   `pam.d` files, `persistence.changes`, `net.config`). Others, such as `sshd.config`, sudoers and
+   `mail.relay`, can follow when a run shows them moving on a routine update.
+2. **A vendor repository's packages** (PGDG's `/etc/pam.d/postgresql`). DECIDED (John, 2026-11-28), as recommended: not
+   verified for now. The finding stays, and its summary says the file is a vendor package's and
+   wasn't checked. Letting an operator pin a vendor's key in config, with its fingerprint, is
+   possible later. Trusting keys found on the server is never an option, since root can import
+   any key.
+3. **authselect.** DECIDED (John, 2026-11-28), as recommended: render from the signed package (P.5), if P.1 shows it can be
+   exact. If it can't, keep today's band and say in the finding that authselect regenerated the
+   file, which the operator can check with `authselect check`.
+4. **What a verified match becomes.** DECIDED (John, 2026-11-28), as recommended: low, as for PAM modules. The file did change,
+   and an operator may want to see an update came through, but it is no sign of a break-in.
+
+## Not in this plan
+
+- `/etc/resolv.conf` rewritten at a reboot, and the empty `ip raw` chain on Ubuntu. Those are
+  reboot churn, not packages (deploy-day plan, DD.4).
+- Files an operator edited (a `%config(noreplace)` file that no longer matches its package).
+  They stay as today, since that is a real change.

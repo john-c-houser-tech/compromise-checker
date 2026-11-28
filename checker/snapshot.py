@@ -24,12 +24,20 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 18
+SNAPSHOT_VERSION = 19
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
-# inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked
+# inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
+# 19: config and start-up files' owners (#250)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
+MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
+# Owner records, by record name: where they're kept in live, and how many.
+_OWNER_RECORDS = {
+    "pam_module_owner": ("pam_owners", MAX_PAM_OWNERS),
+    "config_file_owner": ("config_owners", MAX_CONFIG_OWNERS),
+}
+_OWNER_SUMMARIES = {"pam_owners_summary": "pam_owners", "config_owners_summary": "config_owners"}
 MAX_CLAIMS = 8  # packages listing one PAM module path, when several do
 
 # Section: (what it holds, the collector modules it comes from).
@@ -1300,17 +1308,15 @@ class SnapshotBuilder:
             self.section("unowned_executables").items[data["path"]] = _meta(data)
         elif name == "system_files_summary":
             self.live["system_files_summary"] = data
-        elif name == "pam_module_owner" and isinstance(data.get("path"), str):
-            # Who the server says owns each PAM module (#189): only used to find the
-            # distribution's package, so kept in live and never compared. An older
-            # collector sends no summary, and then the owners count as unknown.
-            owners = self.live.setdefault("pam_owners", {"complete": False, "owners": {}})
+        elif name in _OWNER_RECORDS and isinstance(data.get("path"), str):
+            # Who the server says owns each PAM module (#189), or each config and start-up
+            # file the checks read (#250): only used to find the distribution's package, so
+            # kept in live and never compared. An older collector sends no summary, and then
+            # the owners count as unknown.
+            key, limit = _OWNER_RECORDS[name]
+            owners = self.live.setdefault(key, {"complete": False, "owners": {}})
             listed = owners["owners"]
-            if (
-                data.get("odd_owner") is True
-                and len(listed) < MAX_PAM_OWNERS
-                and data["path"] not in listed
-            ):
+            if data.get("odd_owner") is True and len(listed) < limit and data["path"] not in listed:
                 # Listed only under names dpkg and rpm never make (collector 0.1.5).
                 listed[data["path"]] = {
                     "package": None,
@@ -1320,7 +1326,7 @@ class SnapshotBuilder:
                 }
             elif (
                 isinstance(data.get("package"), str)
-                and len(listed) < MAX_PAM_OWNERS
+                and len(listed) < limit
                 and data["path"] not in listed
             ):
                 listed[data["path"]] = {
@@ -1342,8 +1348,8 @@ class SnapshotBuilder:
                         listed[data["path"]]["claims_cut"] = True
             else:
                 owners["dropped"] = owners.get("dropped", 0) + 1
-        elif name == "pam_owners_summary":
-            owners = self.live.setdefault("pam_owners", {"complete": False, "owners": {}})
+        elif name in _OWNER_SUMMARIES:
+            owners = self.live.setdefault(_OWNER_SUMMARIES[name], {"complete": False, "owners": {}})
             # Complete only as the collector says, and only if every record it counted came.
             owners["complete"] = (
                 data.get("complete") is True
@@ -1351,7 +1357,7 @@ class SnapshotBuilder:
                 and not owners.get("dropped")
             )
             if data.get("cut") == "limit":
-                owners["cut"] = "limit"  # more PAM module files than any system has
+                owners["cut"] = "limit"  # more files than any system has
             problems = data.get("problems")
             if isinstance(problems, list):
                 owners["problems"] = [str(p)[:200] for p in problems[:5]]

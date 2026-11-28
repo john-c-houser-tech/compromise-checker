@@ -3584,6 +3584,30 @@ class SystemFilesTests(FixtureRoot):
             records_named(records, "pam_owners_summary"), [{"complete": True, "count": 2}]
         )
 
+    def test_config_file_owners_for_the_files_the_checks_read(self):
+        # #250: owners of config and start-up files in the places the PAM, persistence and
+        # network modules read, so the controller can check a changed one against its package.
+        self.fixture()
+        self.write(
+            "var/lib/dpkg/info/systemd:amd64.list",
+            b"/etc/systemd\n/etc/systemd/system.conf\n/etc/other.conf\n/etc/pam.d/sshd\n"
+            b"/etc/hosts\n/etc/systemd/gone.conf\n/etc/systemd/system\n",
+        )
+        os.makedirs(Path(self.root, "etc/systemd/system"), exist_ok=True)
+        self.present("/etc/systemd/system.conf", "/etc/other.conf", "/etc/pam.d/sshd", "/etc/hosts")
+        records = self.run_with(caps={})
+        owners = {r["path"]: r for r in records_named(records, "config_file_owner")}
+        # Only files that are there, in the places named; a directory isn't a file to check.
+        self.assertEqual(set(owners), {"/etc/systemd/system.conf", "/etc/pam.d/sshd", "/etc/hosts"})
+        sshd = {"path": "/etc/pam.d/sshd", "package": "systemd", "arch": "amd64"}
+        self.assertEqual(owners["/etc/pam.d/sshd"], sshd)
+        self.assertEqual(
+            records_named(records, "config_owners_summary"), [{"complete": True, "count": 3}]
+        )
+        self.assertEqual(
+            records_named(records, "pam_owners_summary"), [{"complete": True, "count": 0}]
+        )
+
     def test_a_diverted_pam_module_is_owned_by_the_diverter_without_an_architecture(self):
         self.fixture()
         unix = "/usr/lib/x86_64-linux-gnu/security/pam_unix.so"

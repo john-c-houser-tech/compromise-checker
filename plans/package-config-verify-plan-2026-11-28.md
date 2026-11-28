@@ -134,6 +134,20 @@ owners for the files these checks read in a fixed list of places: `/etc/pam.d`,
 V.3: bounded, merged-`/usr` form, and "complete" only when the counts agree. This is a
 snapshot-version bump.
 
+**Split (2026-11-28):** P.2a is the owners, which is all part 1 needs. P.2b is authselect's
+pieces (`authselect.conf` watched, with its own finding, and the generated files as ordered
+lines), so part 1 (P.2a → P.3 → P.4) can ship first.
+
+**P.2a as built:** the collector sends `config_file_owner` records and a
+`config_owners_summary` from the same package-ownership map as the PAM owners (one read of
+dpkg's lists or rpm's database). The owner emitter is shared (`send_owners`), and PAM's is
+unchanged. The places covered are `/etc/pam.conf`, the cron, start-up and network files the
+modules name, and anything below `/etc/pam.d`, `/etc/systemd`, `/etc/rc.d`, `/etc/init.d`,
+`/etc/udev`, `/etc/security`, the cron and start-up directories and the firewall
+directories. Only files that are there and aren't directories are sent, at most 4,000. The
+snapshot keeps them in `live["config_owners"]`, never compared, and believed complete only
+when the count adds up (snapshot version 19).
+
 ### P.3 Verifier: any file, and its mode
 
 Generalise `checker/official.py` from PAM modules to a target list per check. Add mode checks on

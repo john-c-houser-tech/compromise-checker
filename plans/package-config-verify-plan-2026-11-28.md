@@ -1,6 +1,6 @@
 # Checking changed config files against the distribution's own packages (2026-11-28)
 
-Issue #250. Draft 1; decision 1 settled by John on 2026-11-28.
+Issue #250. Draft 1; decisions 1 and 2 settled by John on 2026-11-28.
 
 ## The problem
 
@@ -113,7 +113,7 @@ the golden cases if the snapshot version moved.
 1. **Which checks get this?** DECIDED (John, 2026-11-28), as recommended: the three that fired (`pam.changes` for package-owned
    `pam.d` files, `persistence.changes`, `net.config`). Others, such as `sshd.config`, sudoers and
    `mail.relay`, can follow when a run shows them moving on a routine update.
-2. **A vendor repository's packages** (PGDG's `/etc/pam.d/postgresql`). Recommended: not
+2. **A vendor repository's packages** (PGDG's `/etc/pam.d/postgresql`). DECIDED (John, 2026-11-28), as recommended: not
    verified for now. The finding stays, and its summary says the file is a vendor package's and
    wasn't checked. Letting an operator pin a vendor's key in config, with its fingerprint, is
    possible later. Trusting keys found on the server is never an option, since root can import

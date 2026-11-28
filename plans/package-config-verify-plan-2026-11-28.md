@@ -1,6 +1,6 @@
 # Checking changed config files against the distribution's own packages (2026-11-28)
 
-Issue #250. Draft 1; decisions 1 and 2 settled by John on 2026-11-28.
+Issue #250. Draft 1; decisions 1–3 settled by John on 2026-11-28.
 
 ## The problem
 
@@ -118,7 +118,7 @@ the golden cases if the snapshot version moved.
    wasn't checked. Letting an operator pin a vendor's key in config, with its fingerprint, is
    possible later. Trusting keys found on the server is never an option, since root can import
    any key.
-3. **authselect.** Recommended: render from the signed package (P.5), if P.1 shows it can be
+3. **authselect.** DECIDED (John, 2026-11-28), as recommended: render from the signed package (P.5), if P.1 shows it can be
    exact. If it can't, keep today's band and say in the finding that authselect regenerated the
    file, which the operator can check with `authselect check`.
 4. **What a verified match becomes.** Recommended: low, as for PAM modules. The file did change,

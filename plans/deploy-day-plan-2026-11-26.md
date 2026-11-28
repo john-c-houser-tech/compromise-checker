@@ -160,6 +160,49 @@ findings table, the three scores, and every finding that went against the predic
 cases `deploy-ubuntu24.04` and `deploy-rocky9` join `tests/golden`, so CI pins the deploy day's
 scores from then on.
 
+**First run (2026-11-28, John):** both servers deployed and rebooted; the patch step moved 51
+packages on Ubuntu 24.04 and 178 on Rocky 9. Neither got as far as the third judgement.
+
+| | Ubuntu 24.04 | Rocky 9 |
+|---|---|---|
+| Without notice | Critical; 2 contributors not the deploy's | Critical; 11 not the deploy's |
+| With notice | Critical; 7 rules used | Critical; 7 rules used |
+| After the new baseline | not reached | not reached |
+
+Two of the failures were the proof's own doing, fixed before the second run:
+
+- **The golden case failed** ("a protected address survived scrubbing") on both, and that ended
+  the run before the new baseline. The case is now a by-product (a failure is reported, the run
+  goes on), and the error says which form of the address survived and where, with the address
+  masked.
+- **"Audit rules were removed and not loaded again" (high)** on both: the shared setup adds its
+  audit rules with `auditctl`, which lasts only until the reboot. The proof now writes them to
+  `/etc/audit/rules.d`, as a real server keeps them.
+
+What the run says about the tool, for DD.4 (the second run will confirm or add to it):
+
+1. **On Rocky, the upgrade rewrites files the tool reads as hand-made changes.** authselect
+   regenerates `/etc/authselect/switchable-auth` ("A PAM line was added", high, a `pam_debug`
+   line), `/etc/authselect/nsswitch.conf` and `/etc/nsswitch.conf`; systemd's `system.conf` and
+   `user.conf`, tuned's `system.conf.d` drop-in and `rc.local`'s mode change (medium). PGDG's
+   server package ships `/etc/pam.d/postgresql` (two high "PAM line added"). The PAM modules
+   themselves were verified as Rocky's own (low), as #189 does.
+2. **One new account counts several times.** `account.changes` (snapshot, medium) counts beside
+   `account.log_changes`; the "install nearby" rule lowers only the log finding (`appsvc`: log
+   low, snapshot medium). The new home's three `/etc/skel` files are three more mediums.
+3. **Notice can't reach Low.** Windows cover reboots and package groups only, and a rule names
+   one check: the deploy user alone took five rules (account, log, key, sudo, home). Seven were
+   used on each; both still read Critical with them.
+4. **On Rocky, account changes from before the baseline count again after the reboot** (scanner,
+   proofuser, ops, and the package accounts apache, nginx, postfix); Ubuntu marks the same ones
+   "before the baseline". `account.log_changes` matches a line to the baseline's by its source,
+   type, time and text; a likely cause is Rocky's journal not surviving the reboot, so the line
+   is read from another source afterwards. To confirm: it would affect every Rocky server after
+   any reboot.
+5. **A reboot changes state that isn't the deploy's**: on Ubuntu, Docker's raw `PREROUTING`
+   rules removed (medium); on Rocky, `/etc/resolv.conf` rewritten (medium) and firewalld's rules
+   regenerated.
+
 ### DD.3 The safety test
 
 An offline test: the detection golden cases under the deploy notice, as in "What counts as

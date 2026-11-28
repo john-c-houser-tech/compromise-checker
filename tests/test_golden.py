@@ -225,3 +225,10 @@ def test_a_cases_stored_pam_results_reach_the_checks(monkeypatch):
     monkeypatch.setattr(golden, "evaluate", evaluate)
     golden.run_case(case)
     assert seen["official"] == case["official"]
+
+
+def test_a_surviving_address_is_reported_with_where_but_not_itself():
+    text = '{"line": "host li1-2.example: 198.51.100.7 seen", "x": "ip-198-51-100-7 here"}'
+    with pytest.raises(ValueError, match="dashed form") as caught:
+        golden.check_scrubbed(text.replace("198.51.100.7", "192.0.2.1"), ["198.51.100.7"])
+    assert "198-51-100-7" not in str(caught.value) and "<protected>" in str(caught.value)

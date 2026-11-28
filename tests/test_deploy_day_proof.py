@@ -250,3 +250,7 @@ def test_rpms_key_import_is_pgdgs_only_beside_a_pgdg_file():
 def test_the_operators_reboot_is_the_deploys():
     reboot = finding("system.reboot", "info", "by ops", "operator", entities=["account:ops"])
     assert deploy.step_of(reboot) == "reboot"
+
+
+def test_the_setups_audit_rules_are_kept_for_the_boot():
+    assert "/etc/audit/rules.d/" in deploy.PERSIST_AUDIT and "auditctl -l" in deploy.PERSIST_AUDIT

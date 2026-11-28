@@ -228,9 +228,17 @@ def check_scrubbed(text: str, protect: list[str]) -> None:
         raise ValueError(f"public addresses survived scrubbing: {left[:5]}")
     upper = text.upper()
     for address in protect:
-        forms = [address, _dashed(address), *_hex_forms(address)]
-        if any(form.upper() in upper for form in forms if form):
-            raise ValueError("a protected address survived scrubbing")
+        forms = [("plain", address), ("dashed", _dashed(address))]
+        forms += [("/proc/net hex", form) for form in _hex_forms(address)]
+        for kind, form in forms:
+            at = upper.find(form.upper()) if form else -1
+            if at >= 0:
+                # Where, so it can be fixed: the text around it, the address itself masked.
+                around = text[max(0, at - 80) : at + len(form) + 40]
+                shown = around.replace(text[at : at + len(form)], "<protected>")
+                raise ValueError(
+                    f"a protected address survived scrubbing ({kind} form) in: {shown!r}"
+                )
 
 
 # --- Running -----------------------------------------------------------------------------

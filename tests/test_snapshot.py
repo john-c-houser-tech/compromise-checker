@@ -1655,3 +1655,28 @@ def test_pam_owners_complete_only_when_the_count_adds_up(tmp_path):
         ]
         is False
     )
+
+
+def test_config_owners_are_kept_like_pam_owners(tmp_path):
+    """#250: owners of the config and start-up files the checks read, kept apart from the
+    PAM modules' and believed complete only when the count adds up."""
+    conf = "/etc/systemd/system.conf"
+    told = [
+        rec("system_files", "config_file_owner", path=conf, package="systemd", arch="x86_64"),
+        rec("system_files", "config_owners_summary", complete=True, count=1),
+        rec("system_files", "pam_owners_summary", complete=True, count=0),
+    ]
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert snap.live["config_owners"] == {
+        "complete": True,
+        "owners": {conf: {"package": "systemd", "arch": "x86_64", "several": False}},
+    }
+    assert snap.live["pam_owners"] == {"complete": True, "owners": {}}
+    (tmp_path / "short").mkdir()
+    short = [told[0], rec("system_files", "config_owners_summary", complete=True, count=2)]
+    assert (
+        snapshot_of_records(host_records(extra=short), tmp_path / "short").live["config_owners"][
+            "complete"
+        ]
+        is False
+    )

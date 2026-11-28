@@ -5615,6 +5615,7 @@ def module_system_files(run):
             else f"the package records couldn't be read: {owners_problem}"[:200]
         ]  # fmt: skip
     record_pam_owners(run, module, owners, owners_complete, facts, links)
+    record_config_owners(run, module, owners, owners_complete, facts, links)
     run.check_time()
 
 
@@ -5629,7 +5630,6 @@ def record_pam_owners(run, module, owners, complete, facts, links):
     left out and the owners called incomplete. The summary always comes, so "no owner
     recorded" is never mistaken for "owned by nothing"."""
     facts = facts or {}
-    arches, claims, cut = facts.get("arches") or {}, facts.get("claims") or {}, None
     dirs = sorted({tuple(canonical_path(p, links).split("/")) for p in PAM_MODULE_DIRS})
     prefixes = tuple(
         "/".join(parts[: next((i for i, x in enumerate(parts) if "*" in x), len(parts))])
@@ -5653,6 +5653,18 @@ def record_pam_owners(run, module, owners, complete, facts, links):
             there = True  # onto a network mount: not looked at, so kept, as before
         if there:
             present.append(file)
+    send_owners(
+        run, module, owners, complete, facts, present,
+        ("pam_module_owner", "pam_owners_summary", MAX_PAM_OWNERS, "a PAM module path"),
+    )  # fmt: skip
+
+
+def send_owners(run, module, owners, complete, facts, present, kind):
+    """The owner records for the files in `present` (each there, and each a
+    package's), then always a summary. `kind`: (record name, summary name,
+    limit, what a file is, for a problem's text)."""
+    record, summary, limit, what = kind
+    arches, claims, cut = facts.get("arches") or {}, facts.get("claims") or {}, None
     problems = list(facts.get("problems") or [])
     count = 0
     for file in sorted(present):
@@ -5662,9 +5674,9 @@ def record_pam_owners(run, module, owners, complete, facts, links):
         if not _sendable_path(file):
             complete = False
             if len(problems) < 5:
-                problems.append("a PAM module path that can't be sent")
+                problems.append(f"{what} that can't be sent")
             continue
-        if count >= MAX_PAM_OWNERS:
+        if count >= limit:
             complete, cut = False, "limit"
             break
         named = [(package, arch)] + [c for c in claims.get(file, ()) if c != (package, arch)]
@@ -5688,11 +5700,11 @@ def record_pam_owners(run, module, owners, complete, facts, links):
                     entry["claims_cut"] = True
             if len(valid) < len(named):
                 entry["odd_claims"] = len(named) - len(valid)
-        run.stream.record(module, "pam_module_owner", entry)
+        run.stream.record(module, record, entry)
         count += 1
     run.stream.record(
         module,
-        "pam_owners_summary",
+        summary,
         {
             "complete": bool(complete) and owners is not None,
             "count": count,
@@ -5700,6 +5712,58 @@ def record_pam_owners(run, module, owners, complete, facts, links):
             **({"problems": problems[:5]} if problems else {}),
         },  # fmt: skip
     )
+
+
+# Config and start-up files the checks read (#250): their owners, so the controller can check
+# a changed one against its package as it does a PAM module. Only under /etc: files a package
+# keeps in /usr/lib are already low when its package changed, and are a thousand or more.
+MAX_CONFIG_OWNERS = 4000  # owner records for those (a system has a few hundred)
+
+
+def _config_owner_places(links):
+    """(the files named, the directory prefixes) whose owners are sent: what the PAM,
+    persistence and network modules read, under /etc. Built here, from those modules' own
+    lists, so the two can't drift apart."""
+    named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *HOOK_FILES, *NETWORK_FILES)
+    dirs = ("/etc/pam.d", "/etc/systemd", "/etc/udev", "/etc/security",
+            *CRON_DIRS, *STARTUP_DIRS, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
+    files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
+    prefixes = tuple(
+        sorted({canonical_path(d, links).rstrip("/") + "/" for d in dirs if d.startswith("/etc/")})
+    )
+    return files, prefixes
+
+
+def record_config_owners(run, module, owners, complete, facts, links):
+    """The package that owns each config and start-up file the PAM, persistence and network
+    modules read (#250), as record_pam_owners does for PAM modules: the server's claims,
+    used only to find the package (_config_owner_places says which)."""
+    facts = facts or {}
+    files, dirs = _config_owner_places(links)
+    present = []
+    looked = 0
+    for i, file in enumerate(owners or ()):
+        if i % 4096 == 0:
+            run.check_time()
+        if file in files or file.startswith(dirs):
+            looked += 1
+            if looked % 256 == 0:
+                run.check_time()
+            try:
+                info = os.lstat(path(file))
+            except UnsafePath:
+                present.append(file)  # onto a network mount: not looked at, kept as PAM's are
+                continue
+            except (OSError, ValueError):
+                # Not there (a package list's made-up path can't fill the limit), or a name
+                # no file can have (a NUL in a planted list line): skipped, never an error.
+                continue
+            if not stat.S_ISDIR(info.st_mode):  # a package's directory isn't a file to check
+                present.append(file)
+    send_owners(
+        run, module, owners, complete, facts, present,
+        ("config_file_owner", "config_owners_summary", MAX_CONFIG_OWNERS, "a config file path"),
+    )  # fmt: skip
 
 
 # A package or architecture name as dpkg and rpm make them.

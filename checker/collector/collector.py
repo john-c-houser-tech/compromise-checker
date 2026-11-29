@@ -2556,6 +2556,11 @@ def send_config_file(run, module, absolute, text_only=False, transform=None):
         facts["resolved"] = resolved
         run.stream.record(module, "config_link", facts)
     absolute = resolved
+    only_for = getattr(transform, "only_for", None)
+    if only_for is not None and absolute not in only_for:
+        # A transform for certain files (nsswitch_line), held to the file actually read: a
+        # link from its name to another file gets the plain masking (#265's review).
+        transform = None
     return absolute if send_file(run, module, absolute, text_only, transform=transform) else None
 
 
@@ -6903,6 +6908,9 @@ def nsswitch_line(line, masker):
         return masker.line(line)
     head, comment, end = match.groups()
     return head + (masker.line(comment + end) if comment else end)
+
+
+nsswitch_line.only_for = frozenset({NSSWITCH, "/etc/authselect/nsswitch.conf"})
 
 
 NETWORK_FILES = (

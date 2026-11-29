@@ -5054,6 +5054,14 @@ class NetworkTests(FixtureRoot):
         )
         self.assertEqual(sent["/etc/hosts.allow"][1], b"passwd: [MASKED:password]\n")
 
+    def test_nsswitch_conf_linked_to_another_file_gets_the_plain_masking(self):
+        # Only the file actually read counts: a link from the name to an app's secrets
+        # must not send them unmasked.
+        self.write("etc/myapp/secrets.yml", b"db:\n  passwd: hunter2\n")
+        Path(self.root, "etc/nsswitch.conf").symlink_to("myapp/secrets.yml")
+        sent = sources(collect(self.root, ["network"]))
+        self.assertEqual(sent["/etc/myapp/secrets.yml"][1], b"db:\n  passwd: [MASKED:password]\n")
+
     def test_no_firewall_command_runs_unless_the_firewall_is_loaded(self):
         self.write("usr/sbin/nft", FAKE_NFT).chmod(0o755)
         records = collect(self.root, ["network"])

@@ -314,10 +314,12 @@ STEPS = (
     _step("packages", {"software.packages"}),
     _step("patch", {"pam.changes"}, variants={"official_update"}),
     # Config and start-up files the distribution's own packages explain (#250).
-    _step("patch", {"pam.changes", "persistence.changes", "net.config"},
-          variants={"package_update"}),  # fmt: skip
-    _step("packages", {"pam.changes", "persistence.changes", "net.config"},
-          variants={"package_new"}),  # fmt: skip
+    _step(
+        "patch", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_update"}
+    ),  # fmt: skip
+    _step(
+        "packages", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_new"}
+    ),  # fmt: skip
     _step("reboot", {"system.reboot"}, variants={"operator"}),
     _step("vendor repository", {"software.repository"}, ("pgdg", "postgresql")),
     _step(

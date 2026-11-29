@@ -237,6 +237,8 @@ def mark_since_previous(context: Context, found: list[dict[str, Any]]) -> None:
     if apart:
         if context.previous_snapshot is None or context.baseline_snapshot is None:
             return
+        # compare() names only sections with a difference or a note (one in only one of the
+        # two is named, not comparable): a section it leaves out is the same in both.
         between = compare(context.baseline_snapshot, context.previous_snapshot)
         for section, diff in between.items():
             same_as_baseline[section] = bool(diff.get("comparable", False)) and not any(
@@ -251,7 +253,7 @@ def mark_since_previous(context: Context, found: list[dict[str, Any]]) -> None:
             if len(ref) != 4:
                 return False
             _, section, key, how = ref
-            if apart and not same_as_baseline.get(section, False):
+            if apart and not same_as_baseline.get(section, True):
                 return False
             diff = diffs.get(section) or {}
             if not diff.get("comparable", False) or diff.get("nft_json"):

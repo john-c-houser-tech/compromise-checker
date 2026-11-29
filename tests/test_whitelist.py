@@ -1095,6 +1095,7 @@ def test_a_window_over_the_previous_collection_and_this_one_makes_the_work_infor
     ("the host's state now", None, _work(evidence=[{"item": ["startup", "/etc/x"]}])),
     ("a threat pack's", None, _work(raised_by_pack="p", likelihood_ratio=20)),
     ("the clock set by hand", None, _work(check="clock.jump")),
+    ("a comparison that may be wrong", None, _work(uncertain="earlier incomplete: cap")),
 ])  # fmt: skip
 def test_a_window_over_work_leaves_what_it_shouldnt_touch(why, merged, finding):
     from checker.whitelist import Layer, build
@@ -1134,6 +1135,10 @@ def test_logged_work_needs_times_the_host_vouches_for():
     findings = [logged(n) for n in range(4)]
     _windowed().apply(findings, events=events, span=SPAN)
     assert [f["band"] for f in findings] == ["info", "medium", "medium", "medium"]
+    # Fifty events cited, each vouched for: maybe the first of more, whose times aren't checked.
+    many = dict(logged(0), evidence=[{"event": 0}] * 50)
+    _windowed().apply([many], events=events, span=SPAN)
+    assert many["band"] == "medium"
 
 
 def test_a_chain_through_the_works_findings_is_still_a_chain():
@@ -1144,3 +1149,31 @@ def test_a_chain_through_the_works_findings_is_still_a_chain():
     assert lowered["band"] == "info" and _counted(lowered)
     plain_info = dict(_work(), band="info")
     assert not _counted(plain_info)
+
+
+def test_since_previous_with_real_snapshots_a_collection_before_the_deploy_will_do():
+    # The intended flow: a baseline weeks old, a collection just before the deploy, one after.
+    from types import SimpleNamespace
+
+    from checker.assess import mark_since_previous
+    from checker.snapshot import Section, Snapshot, compare
+
+    def snap(startup, groups):
+        return Snapshot({"masking_version": 8, "full": True},
+                        {"startup": Section(startup), "groups": Section(groups)})  # fmt: skip
+
+    unit = {"sha256": "a" * 64, "mode": "0644"}
+    baseline = snap({"/etc/a": unit}, {"adm": {"members": ["root"]}})
+    previous = snap({"/etc/a": unit}, {"adm": {"members": ["eve", "root"]}})  # eve: before
+    current = snap({"/etc/a": unit, "/etc/cron.d/app": unit},
+                   {"adm": {"members": ["appsvc", "eve", "root"]}})  # fmt: skip
+    context = SimpleNamespace(
+        since_previous=compare(previous, current), previous_time="2026-11-29T05:00:00+00:00",
+        baseline_time="2026-10-01T00:00:00+00:00", previous_snapshot=previous,
+        baseline_snapshot=baseline,
+    )  # fmt: skip
+    cron = {"evidence": [{"change": ["b", "startup", "/etc/cron.d/app", "added"]}]}
+    group = {"evidence": [{"change": ["b", "groups", "adm", "changed"]}]}
+    mark_since_previous(context, [cron, group])
+    assert cron.get("since_previous") is True  # its section as at the baseline before
+    assert "since_previous" not in group  # eve joined before the previous collection

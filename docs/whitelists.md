@@ -215,8 +215,12 @@ isn't needed. Left as they are, so an intruder working in the window still shows
 - what a threat pack weighs as its exploited threat;
 - chains: a finding the window made informational still counts as a chain's step.
 
-What the work's own mediums and lows show counts for nothing, so an intruder who does only
-that inside the window isn't scored: keep the window to the work, in the one host's file. A
+Nor a finding whose comparison may be wrong (a section the baseline didn't read whole), nor
+one from the logs citing too many events to check them all. What the work's own mediums and
+lows show counts for nothing, so an intruder who does only that inside the window isn't
+scored, and one with root who sets the clock back and right again before the next collection
+can move earlier logged work into it (as root can rewrite the logs): keep the window to the
+work, in the one host's file, and don't lay windows end to end. A
 weekly window, or one in the global or a group file, never lowers work this way.
 
 Times are the window's wall clock in its `tz`. On the day clocks go

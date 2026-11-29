@@ -387,6 +387,9 @@ SPAN_WINDOW_LIMIT = timedelta(days=1)
 LARGE_CLOCK_OFFSET = timedelta(seconds=120)
 # Never made informational by a window over work: how its times would be moved.
 _SPAN_NEVER = frozenset({"clock.jump"})
+# A log finding citing this many events may cite only the first of more, whose times its
+# first_seen and last_seen cover unchecked (web.py, mail.py: MAX_EVIDENCE).
+_CITED_EVENTS_CAP = 50
 _ACCOUNT_UNDONE = ("deleted", "renamed")  # logged after its making: not the account made then
 
 
@@ -674,6 +677,9 @@ class Whitelist:
                 # A threat pack weighs it as its exploited threat: not the work's.
                 or finding.get("raised_by_pack")
                 or finding.get("likelihood_ratio") is not None
+                # A comparison that may be wrong (an incomplete baseline makes an older file
+                # read as added): not known to be the work's (#283's re-review).
+                or finding.get("uncertain")
             ):
                 continue
             evidence = [e for e in finding.get("evidence") or [] if isinstance(e, dict)]
@@ -690,6 +696,8 @@ class Whitelist:
                     continue
                 moments += [since, collected]
             if logged:
+                if len(logged) >= _CITED_EVENTS_CAP:
+                    continue  # its uncited events' times can't be vouched for
                 start, end = _moment(finding.get("first_seen")), _moment(finding.get("last_seen"))
                 if start is None or end is None or events is None:
                     continue

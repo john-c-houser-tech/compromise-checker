@@ -201,8 +201,15 @@ the proof's whitelist and the `base` profile) and 3 (every behaviour and
 chain found at its band), and the deploy day (each deploy passes its
 proof without notice, with the operator's notice and after a new baseline,
 `plans/deploy-day-plan-2026-11-26.md`). It writes the tables below with
-`--write-docs`: the deploy's shows its three scores, the compromise findings
-each leaves by band, and how many of the notice's rules it used.
+`--write-docs`.
+
+The deploy table shows each image's three scores, each with the compromise
+findings it leaves by band, and how many of the notice's rules hid a finding
+that would otherwise have counted. What passes (the plan's Decisions 1 and 2):
+without notice, any band, High and Critical included, as long as what drives it
+is the deploy's own steps; with the notice, Low, using at most five rules; after
+a new baseline, Low. A deploy that fails, or whose run is inconclusive, is
+listed as a `FAIL:` line under the tables.
 
 ### Tuning (2.10)
 

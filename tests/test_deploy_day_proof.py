@@ -333,3 +333,15 @@ def test_the_deploy_notice_hides_no_attack(path):
     # Not a test of nothing: the window did cover what the attacks left (the attack tool's
     # package group, at least).
     assert any(f.get("maintenance") for f in noticed["findings"])
+
+
+def test_each_score_counts_its_compromise_findings_by_band():
+    # As the read-only proof counts them (calibrate.py's tables): not hidden, compromise only.
+    def found(band, category=deploy.COMPROMISE, hidden=False):
+        f = {"check": "x", "title": "t", "summary": "s", "band": band, "category": category}
+        return dict(f, suppressed_by={"rule": "r"}) if hidden else f
+
+    findings = [found("medium"), found("medium"), found("low"), found("high", hidden=True),
+                found("medium", category="hygiene")]  # fmt: skip
+    result = deploy.outcome({"findings": findings, "score": {"band": "Low", "contributors": []}})
+    assert result.findings_by_band == {"medium": 2, "low": 1}

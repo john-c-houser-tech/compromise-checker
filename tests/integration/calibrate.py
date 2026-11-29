@@ -46,11 +46,17 @@ def _score(outcome: dict | None) -> str:
     return f"{outcome.get('band') or '?'} ({shown})"
 
 
+SEVERITY = ("critical", "high", "medium", "low", "info")
+
+
 def _bands(counts: dict | None) -> str:
-    return ", ".join(f"{n} {b}" for b, n in sorted((counts or {}).items())) or "none"
+    """The findings left, by band, most severe first."""
+    order = {band: i for i, band in enumerate(SEVERITY)}
+    ranked = sorted((counts or {}).items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))
+    return ", ".join(f"{n} {b}" for b, n in ranked) or "none"
 
 
-def deploy_table(deploy: list[dict]) -> tuple[list[str], list[str]]:
+def deploy_table(deploy: list[dict], golden: bool = False) -> tuple[list[str], list[str]]:
     """The deploy day's rows (plan DD.5): its three scores and, for each, the compromise
     findings left by band; and what fails its proof."""
     problems = []
@@ -61,15 +67,20 @@ def deploy_table(deploy: list[dict]) -> tuple[list[str], list[str]]:
     ]
     for r in sorted(deploy, key=lambda r: r["distro"]):
         outcomes = [r.get(k) for k in ("without_notice", "with_notice", "after_baseline")]
-        cells = [f"{_score(o)}: {_bands((o or {}).get('findings_by_band'))}" for o in outcomes]
-        used = len((r.get("with_notice") or {}).get("rules_used") or [])
+        cells = [
+            f"{_score(o)}; left: {_bands((o or {}).get('findings_by_band'))}" for o in outcomes
+        ]
+        noticed = r.get("with_notice")
+        used = len(noticed.get("rules_used") or []) if noticed else "?"
         lines.append(f"| {r['distro']} | {' | '.join(cells)} | {used} |")
         if r.get("inconclusive"):
             problems.append(f"{r['distro']} (deploy): inconclusive, {r['inconclusive']}")
+        elif r.get("error"):
+            problems.append(f"{r['distro']} (deploy): {r['error']}")
         elif not r.get("passed"):
             problems.append(f"{r['distro']}: the deploy-day proof failed")
-        if r.get("error"):
-            problems.append(f"{r['distro']} (deploy): {r['error']}")
+        if golden and r.get("golden_error"):  # the deploy proof itself passes without its case
+            problems.append(f"{r['distro']} (deploy): its golden case: {r['golden_error']}")
         names = ("without notice", "with notice", "after a new baseline")
         for name, o in zip(names, outcomes, strict=True):
             for problem in (o or {}).get("problems") or []:
@@ -78,7 +89,7 @@ def deploy_table(deploy: list[dict]) -> tuple[list[str], list[str]]:
 
 
 def table(
-    clean: list[dict], detection: list[dict], deploy: list[dict] | None = None
+    clean: list[dict], detection: list[dict], deploy: list[dict] | None = None, golden: bool = False
 ) -> tuple[str, list[str]]:
     """The results as Markdown, and what breaks done-means 2 or 3 or the deploy day."""
     problems = []
@@ -115,7 +126,7 @@ def table(
         if r.get("band") not in ("High", "Critical"):
             problems.append(f"{r['distro']} (compromised) scored {r.get('band')} ({shown})")
     if deploy is not None:
-        rows, more = deploy_table(deploy)
+        rows, more = deploy_table(deploy, golden)
         lines += rows
         problems += more
     return "\n".join(lines), problems
@@ -136,6 +147,8 @@ def main() -> int:
     parser.add_argument("--write-docs", action="store_true", help="update docs/scoring.md")
     parser.add_argument("--golden", help="also re-export the golden cases into this directory")
     args = parser.parse_args()
+    if args.golden:
+        args.golden = str(Path(args.golden).resolve())  # the proofs run in tests/integration
     if not os.environ.get("LINODE_TOKEN"):
         os.environ["LINODE_TOKEN"] = proof.linode_token()  # one 1Password prompt
     with tempfile.TemporaryDirectory(prefix="cc-calibrate-") as work:
@@ -150,7 +163,7 @@ def main() -> int:
             Path(work) / "deploy.json",
             *(("--golden", args.golden) if args.golden else ()),
         )
-    text, problems = table(clean, detection, deploy)
+    text, problems = table(clean, detection, deploy, golden=bool(args.golden))
     for name, results, status in (
         ("read-only proof", clean, clean_status),
         ("detection proof", detection, detection_status),

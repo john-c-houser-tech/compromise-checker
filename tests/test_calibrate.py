@@ -59,3 +59,37 @@ def test_the_table_goes_between_its_markers(tmp_path, monkeypatch):
     calibrate.write_docs("second")
     text = doc.read_text()
     assert text.count(calibrate.START) == 1 and "second" in text and "first" not in text
+
+
+def test_the_deploy_day_gets_its_own_table_and_is_judged():
+    def outcome(band, probability, counts, problems=(), used=()):
+        return {"band": band, "probability": probability, "findings_by_band": counts,
+                "problems": list(problems), "rules_used": list(used)}  # fmt: skip
+
+    deploy = [
+        {"distro": "rocky9", "passed": True,
+         "without_notice": outcome("High", 0.9, {"medium": 4, "low": 2}),
+         "with_notice": outcome("Low", 0.05, {"low": 2}, used=["a", "b", "c", "d", "e"]),
+         "after_baseline": outcome("Low", 0.03, {})},
+        {"distro": "ubuntu24.04", "passed": False,
+         "without_notice": outcome("High", 0.9, {"medium": 4}),
+         "with_notice": outcome("Elevated", 0.2, {"medium": 1},
+                                ["with notice it reads Elevated (0.2)"]),
+         "after_baseline": None},
+    ]  # fmt: skip
+    text, problems = calibrate.table([], [], deploy)
+    assert (
+        "| rocky9 | High (90.0%): 2 low, 4 medium | Low (5.0%): 2 low | Low (3.0%): none | 5 |"
+        in text
+    )
+    assert (
+        "| ubuntu24.04 | High (90.0%): 4 medium | Elevated (20.0%): 1 medium | ? (?): none | 0 |"
+        in text
+    )
+    assert problems == [
+        "ubuntu24.04: the deploy-day proof failed",
+        "ubuntu24.04 (deploy, with notice): with notice it reads Elevated (0.2)",
+    ]
+    inconclusive = [{"distro": "rocky9", "inconclusive": "only 3 packages patched"}]
+    assert calibrate.table([], [], inconclusive)[1] == [
+        "rocky9 (deploy): inconclusive, only 3 packages patched"]  # fmt: skip

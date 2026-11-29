@@ -7,7 +7,7 @@
   },
   {
    "check": "account.log_changes",
-   "findings": 16,
+   "findings": 15,
    "status": "ran"
   },
   {
@@ -322,7 +322,7 @@
   },
   {
    "check": "system.reboot",
-   "findings": 1,
+   "findings": 0,
    "status": "ran"
   },
   {
@@ -359,15 +359,15 @@
    "contribution": 2.9957,
    "entities": [
     "account:deploy",
-    "key:SHA256:kXxCd+TtbfLogIkE6DigTuY08jwn6v6Ly+QQ5/xWkwI"
+    "key:SHA256:qE6hBU4TZ9O+bo0HINsrmsU73Wjrnloxi6WBSp4oAP4"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "authorized_keys",
-      "deploy SHA256:kXxCd+TtbfLogIkE6DigTuY08jwn6v6Ly+QQ5/xWkwI /home/deploy/.ssh/authorized_keys",
+      "deploy SHA256:qE6hBU4TZ9O+bo0HINsrmsU73Wjrnloxi6WBSp4oAP4 /home/deploy/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -378,7 +378,7 @@
    "new": true,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "deploy: ssh-ed25519 SHA256:kXxCd+TtbfLogIkE6DigTuY08jwn6v6Ly+QQ5/xWkwI in /home/deploy/.ssh/authorized_keys",
+   "summary": "deploy: ssh-ed25519 SHA256:qE6hBU4TZ9O+bo0HINsrmsU73Wjrnloxi6WBSp4oAP4 in /home/deploy/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -396,7 +396,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "sudo_rules",
       "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
       "added"
@@ -426,7 +426,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "accounts",
       "appsvc",
       "added"
@@ -456,7 +456,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "accounts",
       "deploy",
       "added"
@@ -486,7 +486,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "accounts",
       "postgres",
       "added"
@@ -518,8 +518,8 @@
      "event": 457
     }
    ],
-   "first_seen": "2026-11-28T18:30:36.744415+00:00",
-   "last_seen": "2026-11-28T18:30:36.744415+00:00",
+   "first_seen": "2026-11-29T01:40:18.240558+00:00",
+   "last_seen": "2026-11-29T01:40:18.240558+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -533,18 +533,18 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.1512,
+   "contribution": 0.1933,
    "entities": [
     "account:postgres"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 416
+     "event": 419
     }
    ],
-   "first_seen": "2026-11-28T18:29:37.736609+00:00",
-   "last_seen": "2026-11-28T18:29:37.736609+00:00",
+   "first_seen": "2026-11-29T01:39:41.530286+00:00",
+   "last_seen": "2026-11-29T01:39:41.530286+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -558,7 +558,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.1512,
+   "contribution": 0.1933,
    "entities": [
     "account:postgres",
     "group:ssl-cert"
@@ -566,11 +566,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 420
+     "event": 423
     }
    ],
-   "first_seen": "2026-11-28T18:29:38.033785+00:00",
-   "last_seen": "2026-11-28T18:29:38.033785+00:00",
+   "first_seen": "2026-11-29T01:39:41.686280+00:00",
+   "last_seen": "2026-11-29T01:39:41.686280+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -584,7 +584,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.1512,
+   "contribution": 0.1933,
    "entities": [
     "account:postgres",
     "group:ssl-cert"
@@ -592,37 +592,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 421
+     "event": 424
     }
    ],
-   "first_seen": "2026-11-28T18:29:38.034390+00:00",
-   "last_seen": "2026-11-28T18:29:38.034390+00:00",
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "member added: postgres group ssl-cert",
-   "title": "An account or group was changed (from the logs)",
-   "uncertain": null,
-   "variant": "group_member_added"
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "account.log_changes",
-   "contribution": 0.1512,
-   "entities": [
-    "account:postgres",
-    "group:ssl-cert"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 422
-    }
-   ],
-   "first_seen": "2026-11-28T18:29:38.035167+00:00",
-   "last_seen": "2026-11-28T18:29:38.035167+00:00",
+   "first_seen": "2026-11-29T01:39:41.686798+00:00",
+   "last_seen": "2026-11-29T01:39:41.686798+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -644,7 +618,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "unowned_executables",
       "/opt/app/backup.sh",
       "added"
@@ -674,7 +648,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "network_files",
       "/etc/ufw/user.rules",
       "changed"
@@ -704,7 +678,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "network_files",
       "/etc/ufw/user6.rules",
       "changed"
@@ -732,7 +706,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft: [ip filter / chain ufw-user-input] tcp dport 443 counter accept",
       "added"
@@ -740,7 +714,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft: [ip6 filter / chain ufw6-user-input] tcp dport 443 counter accept",
       "added"
@@ -748,7 +722,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft-json: [ip filter / chain ufw-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]}",
       "added"
@@ -756,7 +730,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft-json: [ip6 filter / chain ufw6-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]}",
       "added"
@@ -784,7 +758,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft: [ip raw / chain PREROUTING] chain PREROUTING {",
       "removed"
@@ -792,7 +766,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;",
       "removed"
@@ -800,7 +774,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft: [ip raw] table ip raw {",
       "removed"
@@ -808,7 +782,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft-json: [ip raw / chain PREROUTING] {\"hook\": \"prerouting\", \"policy\": \"accept\", \"prio\": -300, \"type\": \"filter\"}",
       "removed"
@@ -816,7 +790,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "firewall_rules",
       "nft-json: [ip raw] {}",
       "removed"
@@ -840,14 +814,14 @@
    "check": "persistence.at_jobs",
    "contribution": 0.0,
    "entities": [
-    "path:/var/spool/cron/atjobs/a0000101c8b866"
+    "path:/var/spool/cron/atjobs/a0000101c8ba17"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "item": [
       "cron",
-      "/var/spool/cron/atjobs/a0000101c8b866"
+      "/var/spool/cron/atjobs/a0000101c8ba17"
      ]
     }
    ],
@@ -857,7 +831,7 @@
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "/var/spool/cron/atjobs/a0000101c8b866 (owner UID 0)",
+   "summary": "/var/spool/cron/atjobs/a0000101c8ba17 (owner UID 0)",
    "suppressed_by": {
     "file": "tests/integration/deploy_day_proof.py",
     "layer": "host ubuntu24.04",
@@ -881,7 +855,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "hooks",
       "/etc/apt/apt.conf.d/02autoremove-postgresql",
       "added"
@@ -905,43 +879,13 @@
    "check": "persistence.changes",
    "contribution": 0.0391,
    "entities": [
-    "path:/etc/init.d/postgresql"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
-      "startup",
-      "/etc/init.d/postgresql",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/etc/init.d/postgresql",
-   "title": "A new startup file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0391,
-   "entities": [
     "path:/etc/systemd/system/app-backup.service"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/etc/systemd/system/app-backup.service",
       "added"
@@ -971,7 +915,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/etc/systemd/system/app-backup.timer",
       "added"
@@ -1001,7 +945,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/etc/systemd/system/app.service",
       "added"
@@ -1031,7 +975,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/etc/systemd/system/multi-user.target.wants/app.service",
       "added"
@@ -1061,7 +1005,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/etc/systemd/system/multi-user.target.wants/postgresql.service",
       "added"
@@ -1091,7 +1035,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/etc/systemd/system/timers.target.wants/app-backup.timer",
       "added"
@@ -1121,7 +1065,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "startup",
       "/home/deploy/.bash_logout",
       "added"
@@ -1151,7 +1095,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "startup",
       "/home/deploy/.bashrc",
       "added"
@@ -1181,7 +1125,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "startup",
       "/home/deploy/.profile",
       "added"
@@ -1211,7 +1155,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service",
       "added"
@@ -1232,6 +1176,36 @@
   {
    "band": "medium",
    "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0391,
+   "entities": [
+    "path:/etc/init.d/postgresql"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
+      "startup",
+      "/etc/init.d/postgresql",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "1 file(s), each the same as in the signed package: postgresql-common 257build1.1",
+   "title": "Cron, systemd, start-up and hook files from Ubuntu packages installed since the baseline",
+   "uncertain": null,
+   "variant": "package_new"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
    "check": "software.repository",
    "contribution": 1.3863,
    "entities": [
@@ -1241,7 +1215,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "software_files",
       "/etc/apt/sources.list.d/pgdg.sources",
       "added"
@@ -1266,21 +1240,21 @@
    "contribution": 0.0,
    "entities": [
     "account:root",
-    "address:203.0.113.5"
+    "address:203.0.113.3"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 124
+     "event": 127
     }
    ],
-   "first_seen": "2026-11-28T18:21:12.722178+00:00",
-   "last_seen": "2026-11-28T18:21:12.722178+00:00",
+   "first_seen": "2026-11-29T01:34:25.135071+00:00",
+   "last_seen": "2026-11-29T01:34:25.135071+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "root from 203.0.113.5 (publickey)",
+   "summary": "root from 203.0.113.3 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/deploy_day_proof.py",
     "layer": "host ubuntu24.04",
@@ -1324,7 +1298,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.0442,
+   "contribution": 0.0566,
    "entities": [
     "account:appsvc"
    ],
@@ -1334,8 +1308,8 @@
      "event": 439
     }
    ],
-   "first_seen": "2026-11-28T18:30:31.863726+00:00",
-   "last_seen": "2026-11-28T18:30:31.863726+00:00",
+   "first_seen": "2026-11-29T01:40:14.427079+00:00",
+   "last_seen": "2026-11-29T01:40:14.427079+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1349,18 +1323,18 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.0442,
+   "contribution": 0.0566,
    "entities": [
     "group:postgres"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 415
+     "event": 418
     }
    ],
-   "first_seen": "2026-11-28T18:29:37.699595+00:00",
-   "last_seen": "2026-11-28T18:29:37.699595+00:00",
+   "first_seen": "2026-11-29T01:39:41.509822+00:00",
+   "last_seen": "2026-11-29T01:39:41.509822+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1384,7 +1358,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "listeners",
       "tcp 127.0.0.1:5432 netns=net:[4026531840]",
       "added"
@@ -1416,7 +1390,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "listeners",
       "tcp 127.0.0.1:8080 netns=net:[4026531840]",
       "added"
@@ -1448,7 +1422,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "listeners",
       "tcp6 ::1:5432 netns=net:[4026531840]",
       "added"
@@ -1479,7 +1453,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "pam",
       "/usr/lib/x86_64-linux-gnu/security/pam_systemd.so",
       "changed"
@@ -1487,7 +1461,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "pam",
       "/usr/lib/x86_64-linux-gnu/security/pam_systemd_loadkey.so",
       "changed"
@@ -1517,7 +1491,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/postgresql-generator",
       "added"
@@ -1547,7 +1521,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator",
       "changed"
@@ -1577,7 +1551,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-debug-generator",
       "changed"
@@ -1607,7 +1581,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-fstab-generator",
       "changed"
@@ -1637,7 +1611,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-getty-generator",
       "changed"
@@ -1667,7 +1641,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator",
       "changed"
@@ -1697,7 +1671,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator",
       "changed"
@@ -1727,7 +1701,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-integritysetup-generator",
       "changed"
@@ -1757,7 +1731,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-rc-local-generator",
       "changed"
@@ -1787,7 +1761,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-run-generator",
       "changed"
@@ -1817,7 +1791,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-system-update-generator",
       "changed"
@@ -1847,7 +1821,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-sysv-generator",
       "changed"
@@ -1877,7 +1851,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-veritysetup-generator",
       "changed"
@@ -1907,7 +1881,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_basebackup@.service",
       "added"
@@ -1937,7 +1911,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_basebackup@.timer",
       "added"
@@ -1967,7 +1941,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_compresswal@.service",
       "added"
@@ -1997,7 +1971,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_compresswal@.timer",
       "added"
@@ -2027,7 +2001,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_dump@.service",
       "added"
@@ -2057,7 +2031,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_dump@.timer",
       "added"
@@ -2087,7 +2061,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/pg_receivewal@.service",
       "added"
@@ -2117,7 +2091,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/postgresql.service",
       "added"
@@ -2147,7 +2121,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/system/postgresql@.service",
       "added"
@@ -2177,7 +2151,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "systemd",
       "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
       "changed"
@@ -2223,7 +2197,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-modules-6.8.0-151-generic amd64",
       "added"
@@ -2231,7 +2205,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-image-6.8.0-151-generic amd64",
       "added"
@@ -2239,7 +2213,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-modules-extra-6.8.0-151-generic amd64",
       "added"
@@ -2247,7 +2221,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-headers-6.8.0-151 all",
       "added"
@@ -2255,7 +2229,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-headers-6.8.0-151-generic amd64",
       "added"
@@ -2263,7 +2237,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-tools-6.8.0-151 amd64",
       "added"
@@ -2271,7 +2245,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-tools-6.8.0-151-generic amd64",
       "added"
@@ -2279,7 +2253,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libjson-perl all",
       "added"
@@ -2287,7 +2261,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "postgresql-client-common all",
       "added"
@@ -2295,7 +2269,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "postgresql-common all",
       "added"
@@ -2303,7 +2277,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libcommon-sense-perl amd64",
       "added"
@@ -2311,7 +2285,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libtypes-serialiser-perl all",
       "added"
@@ -2319,7 +2293,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libjson-xs-perl amd64",
       "added"
@@ -2327,7 +2301,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libllvm19 amd64",
       "added"
@@ -2335,7 +2309,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libpq5 amd64",
       "added"
@@ -2343,7 +2317,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "postgresql-client-17 amd64",
       "added"
@@ -2351,15 +2325,15 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "postgresql-17 amd64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-11-28T18:27:27.322833+00:00",
-   "last_seen": "2026-11-28T18:30:12.969112+00:00",
+   "first_seen": "2026-11-29T01:38:21.526321+00:00",
+   "last_seen": "2026-11-29T01:40:02.077431+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2380,11 +2354,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 157
+     "event": 159
     }
    ],
-   "first_seen": "2026-11-28T18:22:23.676201+00:00",
-   "last_seen": "2026-11-28T18:22:23.676201+00:00",
+   "first_seen": "2026-11-29T01:35:17.450568+00:00",
+   "last_seen": "2026-11-29T01:35:17.450568+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2412,11 +2386,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 162
+     "event": 164
     }
    ],
-   "first_seen": "2026-11-28T18:22:27.156440+00:00",
-   "last_seen": "2026-11-28T18:22:27.156440+00:00",
+   "first_seen": "2026-11-29T01:35:19.372676+00:00",
+   "last_seen": "2026-11-29T01:35:19.372676+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2444,11 +2418,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 177
+     "event": 179
     }
    ],
-   "first_seen": "2026-11-28T18:23:02.407804+00:00",
-   "last_seen": "2026-11-28T18:23:02.407804+00:00",
+   "first_seen": "2026-11-29T01:35:42.702417+00:00",
+   "last_seen": "2026-11-29T01:35:42.702417+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2469,11 +2443,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 175
+     "event": 177
     }
    ],
-   "first_seen": "2026-11-28T18:23:01.995955+00:00",
-   "last_seen": "2026-11-28T18:23:01.995955+00:00",
+   "first_seen": "2026-11-29T01:35:42.446539+00:00",
+   "last_seen": "2026-11-29T01:35:42.446539+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2494,11 +2468,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 174
+     "event": 176
     }
    ],
-   "first_seen": "2026-11-28T18:22:58.503809+00:00",
-   "last_seen": "2026-11-28T18:22:58.503809+00:00",
+   "first_seen": "2026-11-29T01:35:40.037569+00:00",
+   "last_seen": "2026-11-29T01:35:40.037569+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2519,11 +2493,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 225
+     "event": 227
     }
    ],
-   "first_seen": "2026-11-28T18:24:03.560977+00:00",
-   "last_seen": "2026-11-28T18:24:03.560977+00:00",
+   "first_seen": "2026-11-29T01:36:27.591094+00:00",
+   "last_seen": "2026-11-29T01:36:27.591094+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2551,11 +2525,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 176
+     "event": 178
     }
    ],
-   "first_seen": "2026-11-28T18:23:02.150727+00:00",
-   "last_seen": "2026-11-28T18:23:02.150727+00:00",
+   "first_seen": "2026-11-29T01:35:42.542921+00:00",
+   "last_seen": "2026-11-29T01:35:42.542921+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2576,11 +2550,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 171
+     "event": 173
     }
    ],
-   "first_seen": "2026-11-28T18:22:54.166183+00:00",
-   "last_seen": "2026-11-28T18:22:54.166183+00:00",
+   "first_seen": "2026-11-29T01:35:37.057778+00:00",
+   "last_seen": "2026-11-29T01:35:37.057778+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2608,11 +2582,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 167
+     "event": 169
     }
    ],
-   "first_seen": "2026-11-28T18:22:41.251899+00:00",
-   "last_seen": "2026-11-28T18:22:41.251899+00:00",
+   "first_seen": "2026-11-29T01:35:29.123175+00:00",
+   "last_seen": "2026-11-29T01:35:29.123175+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -2641,11 +2615,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 417
+     "event": 420
     }
    ],
-   "first_seen": "2026-11-28T18:29:37.851695+00:00",
-   "last_seen": "2026-11-28T18:29:37.851695+00:00",
+   "first_seen": "2026-11-29T01:39:41.593300+00:00",
+   "last_seen": "2026-11-29T01:39:41.593300+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2693,7 +2667,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libcommon-sense-perl:amd64.list",
       "added"
@@ -2701,7 +2675,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libcommon-sense-perl:amd64.md5sums",
       "added"
@@ -2709,7 +2683,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libjson-perl.list",
       "added"
@@ -2717,7 +2691,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libjson-perl.md5sums",
       "added"
@@ -2725,7 +2699,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libjson-xs-perl.list",
       "added"
@@ -2733,7 +2707,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libjson-xs-perl.md5sums",
       "added"
@@ -2741,7 +2715,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libllvm19:amd64.list",
       "added"
@@ -2749,7 +2723,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libllvm19:amd64.md5sums",
       "added"
@@ -2757,7 +2731,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libllvm19:amd64.shlibs",
       "added"
@@ -2765,7 +2739,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libllvm19:amd64.triggers",
       "added"
@@ -2773,7 +2747,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libpq5:amd64.list",
       "added"
@@ -2781,7 +2755,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libpq5:amd64.md5sums",
       "added"
@@ -2789,7 +2763,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libpq5:amd64.shlibs",
       "added"
@@ -2797,7 +2771,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libpq5:amd64.symbols",
       "added"
@@ -2805,7 +2779,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libpq5:amd64.triggers",
       "added"
@@ -2813,7 +2787,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libtypes-serialiser-perl.list",
       "added"
@@ -2821,7 +2795,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/libtypes-serialiser-perl.md5sums",
       "added"
@@ -2829,7 +2803,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/linux-headers-6.8.0-151-generic.list",
       "added"
@@ -2837,7 +2811,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/linux-headers-6.8.0-151-generic.md5sums",
       "added"
@@ -2845,7 +2819,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "checksum_store",
       "/var/lib/dpkg/info/linux-headers-6.8.0-151-generic.postinst",
       "added"
@@ -2946,7 +2920,7 @@
    "evidence": [
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "krb5-locales all",
       "changed"
@@ -2954,7 +2928,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libc-bin amd64",
       "changed"
@@ -2962,7 +2936,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libc-dev-bin amd64",
       "changed"
@@ -2970,7 +2944,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libc-devtools amd64",
       "changed"
@@ -2978,7 +2952,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libc6 amd64",
       "changed"
@@ -2986,7 +2960,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libc6-dev amd64",
       "changed"
@@ -2994,7 +2968,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libdw1t64 amd64",
       "changed"
@@ -3002,7 +2976,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libelf1t64 amd64",
       "changed"
@@ -3010,7 +2984,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libexpat1 amd64",
       "changed"
@@ -3018,7 +2992,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libgssapi-krb5-2 amd64",
       "changed"
@@ -3026,7 +3000,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libgstreamer1.0-0 amd64",
       "changed"
@@ -3034,7 +3008,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libheif-plugin-aomdec amd64",
       "changed"
@@ -3042,7 +3016,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libheif-plugin-aomenc amd64",
       "changed"
@@ -3050,7 +3024,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libheif1 amd64",
       "changed"
@@ -3058,7 +3032,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libk5crypto3 amd64",
       "changed"
@@ -3066,7 +3040,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libkrb5-3 amd64",
       "changed"
@@ -3074,7 +3048,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libkrb5support0 amd64",
       "changed"
@@ -3082,7 +3056,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libnss-systemd amd64",
       "changed"
@@ -3090,7 +3064,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libpam-systemd amd64",
       "changed"
@@ -3098,7 +3072,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libpcap0.8t64 amd64",
       "changed"
@@ -3106,7 +3080,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libsqlite3-0 amd64",
       "changed"
@@ -3114,7 +3088,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libssh-4 amd64",
       "changed"
@@ -3122,7 +3096,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libsystemd-shared amd64",
       "changed"
@@ -3130,7 +3104,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libsystemd0 amd64",
       "changed"
@@ -3138,7 +3112,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libtiff6 amd64",
       "changed"
@@ -3146,7 +3120,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "libudev1 amd64",
       "changed"
@@ -3154,7 +3128,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-firmware-amd-graphics all",
       "changed"
@@ -3162,7 +3136,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-generic amd64",
       "changed"
@@ -3170,7 +3144,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-headers-generic amd64",
       "changed"
@@ -3178,7 +3152,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-image-generic amd64",
       "changed"
@@ -3186,7 +3160,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-libc-dev amd64",
       "changed"
@@ -3194,7 +3168,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "linux-tools-common all",
       "changed"
@@ -3202,7 +3176,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "locales all",
       "changed"
@@ -3210,7 +3184,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "needrestart all",
       "changed"
@@ -3218,7 +3192,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "python3-jwt all",
       "changed"
@@ -3226,7 +3200,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "python3-oauthlib all",
       "changed"
@@ -3234,7 +3208,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "sosreport amd64",
       "changed"
@@ -3242,7 +3216,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "systemd amd64",
       "changed"
@@ -3250,7 +3224,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "systemd-dev all",
       "changed"
@@ -3258,7 +3232,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "systemd-resolved amd64",
       "changed"
@@ -3266,7 +3240,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "systemd-sysv amd64",
       "changed"
@@ -3274,7 +3248,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "systemd-timesyncd amd64",
       "changed"
@@ -3282,7 +3256,7 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "tzdata all",
       "changed"
@@ -3290,15 +3264,15 @@
     },
     {
      "change": [
-      "ubuntu24.04-20261128T182407Z-5173f472",
+      "ubuntu24.04-20261129T013630Z-5d9700dc",
       "packages",
       "udev amd64",
       "changed"
      ]
     }
    ],
-   "first_seen": "2026-11-28T18:27:14.118841+00:00",
-   "last_seen": "2026-11-28T18:27:55.726812+00:00",
+   "first_seen": "2026-11-29T01:38:14.247306+00:00",
+   "last_seen": "2026-11-29T01:38:40.383356+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3307,47 +3281,6 @@
    "title": "Packages upgraded since the baseline",
    "uncertain": null,
    "variant": "upgraded"
-  },
-  {
-   "band": "info",
-   "category": "compromise indicator",
-   "check": "system.reboot",
-   "contribution": 0.0,
-   "entities": [
-    "boot:3e3ddcd16fd34f8287d9e1f16c8e651a",
-    "account:ops"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 587
-    },
-    {
-     "event": 478
-    },
-    {
-     "event": 479
-    },
-    {
-     "event": 565
-    },
-    {
-     "event": 474
-    },
-    {
-     "event": 475
-    }
-   ],
-   "first_seen": "2026-11-28T18:30:43.116302+00:00",
-   "last_seen": "2026-11-28T18:33:17.033981+00:00",
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 1.0,
-   "summary": "booted 2026-11-28T18:33:17.033981+00:00, after `sudo` by ops",
-   "title": "A reboot by an operator",
-   "uncertain": null,
-   "variant": "operator"
   },
   {
    "band": "info",
@@ -3473,7 +3406,7 @@
     "account": "deploy",
     "chain": "new-account-escalated-used",
     "events": [
-     740
+     727
     ],
     "findings": [
      0,
@@ -3508,7 +3441,7 @@
      "account": "deploy",
      "chain": "new-account-escalated-used",
      "events": [
-      740
+      727
      ],
      "findings": [
       0,
@@ -3546,7 +3479,7 @@
     "capped": null,
     "check": "files.unowned",
     "contribution": 1.3863,
-    "finding": 10,
+    "finding": 9,
     "ratio": 4.0,
     "share": 0.0673,
     "title": "A new executable no package installed (in /usr/local or /opt)"
@@ -3555,7 +3488,7 @@
     "capped": null,
     "check": "net.config",
     "contribution": 1.3863,
-    "finding": 11,
+    "finding": 10,
     "ratio": 4.0,
     "share": 0.0673,
     "title": "A network configuration file was changed"
@@ -3564,7 +3497,7 @@
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 16,
+    "finding": 15,
     "ratio": 4.0,
     "share": 0.0673,
     "title": "A new hooks file"
@@ -3573,7 +3506,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 28,
+    "finding": 27,
     "ratio": 4.0,
     "share": 0.0673,
     "title": "A package repository was added"
@@ -3582,7 +3515,7 @@
     "capped": null,
     "check": "net.listener",
     "contribution": 0.4055,
-    "finding": 33,
+    "finding": 32,
     "ratio": 1.5,
     "share": 0.0197,
     "title": "A new listening port"
@@ -3591,7 +3524,7 @@
     "capped": null,
     "check": "pam.changes",
     "contribution": 0.4055,
-    "finding": 36,
+    "finding": 35,
     "ratio": 1.5,
     "share": 0.0197,
     "title": "PAM modules updated by Ubuntu's own packages"
@@ -3600,7 +3533,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 60,
+    "finding": 59,
     "ratio": 1.5,
     "share": 0.0197,
     "title": "Packages installed since the baseline"
@@ -3627,7 +3560,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 34,
+    "finding": 33,
     "ratio": 1.5,
     "share": 0.0168,
     "title": "A new listening port"
@@ -3636,7 +3569,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 35,
+    "finding": 34,
     "ratio": 1.5,
     "share": 0.0168,
     "title": "A new listening port"
@@ -3645,7 +3578,7 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.231,
-    "finding": 12,
+    "finding": 11,
     "ratio": 4.0,
     "share": 0.0112,
     "title": "A network configuration file was changed"
@@ -3654,7 +3587,7 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.231,
-    "finding": 13,
+    "finding": 12,
     "ratio": 4.0,
     "share": 0.0112,
     "title": "Firewall rules added since the baseline"
@@ -3663,7 +3596,7 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.231,
-    "finding": 14,
+    "finding": 13,
     "ratio": 4.0,
     "share": 0.0112,
     "title": "Firewall rules removed since the baseline"
@@ -3671,56 +3604,56 @@
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.1512,
+    "contribution": 0.1933,
     "finding": 6,
     "ratio": 4.0,
-    "share": 0.0073,
+    "share": 0.0094,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.1512,
+    "contribution": 0.1933,
     "finding": 7,
     "ratio": 4.0,
-    "share": 0.0073,
+    "share": 0.0094,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.1512,
+    "contribution": 0.1933,
     "finding": 8,
     "ratio": 4.0,
-    "share": 0.0073,
+    "share": 0.0094,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.1512,
-    "finding": 9,
-    "ratio": 4.0,
-    "share": 0.0073,
+    "contribution": 0.0566,
+    "finding": 30,
+    "ratio": 1.5,
+    "share": 0.0027,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.0442,
+    "contribution": 0.0566,
     "finding": 31,
     "ratio": 1.5,
-    "share": 0.0021,
+    "share": 0.0027,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.0442,
-    "finding": 32,
-    "ratio": 1.5,
-    "share": 0.0021,
-    "title": "An account or group was changed (from the logs)"
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 16,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -3729,7 +3662,7 @@
     "finding": 17,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new startup file"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -3774,7 +3707,7 @@
     "finding": 22,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new systemd file"
+    "title": "A new startup file"
    },
    {
     "capped": "family",
@@ -3783,7 +3716,7 @@
     "finding": 23,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new systemd file"
+    "title": "A new startup file"
    },
    {
     "capped": "family",
@@ -3801,7 +3734,7 @@
     "finding": 25,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new startup file"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -3810,15 +3743,15 @@
     "finding": 26,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new startup file"
+    "title": "Cron, systemd, start-up and hook files from Ubuntu packages installed since the baseline"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0391,
-    "finding": 27,
-    "ratio": 4.0,
-    "share": 0.0019,
+    "contribution": 0.0114,
+    "finding": 36,
+    "ratio": 1.5,
+    "share": 0.0006,
     "title": "A new systemd file"
    },
    {
@@ -3828,7 +3761,7 @@
     "finding": 37,
     "ratio": 1.5,
     "share": 0.0006,
-    "title": "A new systemd file"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -3936,7 +3869,7 @@
     "finding": 49,
     "ratio": 1.5,
     "share": 0.0006,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -4015,15 +3948,6 @@
     "check": "persistence.changes",
     "contribution": 0.0114,
     "finding": 58,
-    "ratio": 1.5,
-    "share": 0.0006,
-    "title": "A new systemd file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0114,
-    "finding": 59,
     "ratio": 1.5,
     "share": 0.0006,
     "title": "A systemd file changed"

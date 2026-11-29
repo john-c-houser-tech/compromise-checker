@@ -35,7 +35,7 @@ from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
 from checker.scoring import DEFAULT_PRIOR, SCORING_VERSION, score
-from checker.snapshot import FULL, SNAPSHOT_VERSION, Snapshot
+from checker.snapshot import FULL, SNAPSHOT_VERSION, Snapshot, compare
 from checker.whitelist import Whitelist
 
 # Logs whose reach (how far back they go) the coverage reports.
@@ -222,13 +222,26 @@ def span_of(context: Context) -> dict[str, Any]:
 
 
 def mark_since_previous(context: Context, found: list[dict[str, Any]]) -> None:
-    """`since_previous` on a finding every change of which is in the comparison with the
-    previous collection, read whole: made between that collection and this one, for certain
-    (a finding's `new` also holds when that can't be told). A window over a deploy then needs
-    only a collection just before it, not a new baseline (#283's review)."""
+    """`since_previous` on a finding made, for certain, between the previous collection and
+    this one, so a window over a deploy needs only a collection just before it, not a new
+    baseline. Every section it rests on is as it was at the baseline in the previous
+    collection (both read whole), and every change it cites is in the comparison with that
+    collection: whatever it holds came after. Not judged key by key: a key changed field by
+    field, or an evidence list cut short, could hide an older change (#283's reviews). A
+    finding's `new` also holds when that can't be told, so it isn't used."""
     diffs = context.since_previous
     if diffs is None or context.previous_time is None:
         return
+    same_as_baseline: dict[str, bool] = {}
+    apart = context.previous_time != context.baseline_time  # the previous isn't the baseline
+    if apart:
+        if context.previous_snapshot is None or context.baseline_snapshot is None:
+            return
+        between = compare(context.baseline_snapshot, context.previous_snapshot)
+        for section, diff in between.items():
+            same_as_baseline[section] = bool(diff.get("comparable", False)) and not any(
+                diff.get(kind) for kind in ("added", "removed", "changed")
+            )
     for finding in found:
         changes = [e["change"] for e in finding.get("evidence") or [] if "change" in e]
         if not changes:
@@ -238,11 +251,13 @@ def mark_since_previous(context: Context, found: list[dict[str, Any]]) -> None:
             if len(ref) != 4:
                 return False
             _, section, key, how = ref
+            if apart and not same_as_baseline.get(section, False):
+                return False
             diff = diffs.get(section) or {}
             if not diff.get("comparable", False) or diff.get("nft_json"):
                 return False
-            kinds = {"added": "added", "removed": "removed"}.get(how, "changed")
-            return key in (diff.get(kinds) or {})
+            kind = {"added": "added", "removed": "removed"}.get(how, "changed")
+            return key in (diff.get(kind) or {})
 
         if all(made_since(ref) for ref in changes):
             finding["since_previous"] = True

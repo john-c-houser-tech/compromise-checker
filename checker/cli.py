@@ -2238,6 +2238,11 @@ def _print_assessment(assessment: dict, args: argparse.Namespace) -> None:
                 f"           {applied['maintenance']} reboot(s) in maintenance windows,"
                 " lowered (unexplained to info, unclean one step)"
             )
+        if applied.get("work"):
+            print(
+                f"           {applied['work']} finding(s) from planned work in a maintenance"
+                " window, made informational"
+            )
     order = {band: i for i, band in enumerate(BANDS)}
     findings = sorted(findings, key=lambda f: order[f["band"]])  # a window moves a band
     by_band = {band: sum(f["band"] == band for f in findings) for band in BANDS}

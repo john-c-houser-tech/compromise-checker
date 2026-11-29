@@ -1,7 +1,8 @@
 # The notice an operator gives for the deploy in deploy_day_proof.py
 # (plans/deploy-day-plan-2026-11-26.md): one maintenance window over the
 # deploy, and rules naming what it added. The proof fills in {start} and
-# {end} with the deploy's own times and installs this as the global layer.
+# {end} with the deploy's own times and adds this to the host's own layer (a
+# window over planned work counts only from there).
 #
 # The plan's limit is five rules USED (a rule that matches nothing on a
 # server doesn't count), each naming its subject, none with a glob wider

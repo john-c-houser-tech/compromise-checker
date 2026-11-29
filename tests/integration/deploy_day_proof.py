@@ -10,8 +10,8 @@ restarts the app, as a deploy tool would. A second collection is then judged thr
 
 1. without notice: the report's medium and stronger contributors must all be the deploy's own
    steps (any score is allowed: decision 1);
-2. with notice (tests/integration/deploy-whitelist.yaml as the global layer, its window over the
-   deploy): Low, using at most five rules (decision 2);
+2. with notice (tests/integration/deploy-whitelist.yaml added to the host's own layer, its window
+   over the deploy): Low, using at most five rules (decision 2);
 3. after `baseline accept` of the deploy's bundle and a third collection, with no notice: Low,
    and no finding about the deploy shown as new.
 
@@ -470,7 +470,7 @@ def with_notice(assessment: dict[str, Any], notice_ids: set[str]) -> Outcome:
     for f in assessment["findings"]:
         by = f.get("suppressed_by") or {}
         if (
-            by.get("layer") == "global"
+            str(by.get("layer", "")).startswith("host ")
             and by.get("rule") in notice_ids
             and f.get("category") == COMPROMISE
             and f.get("band") != "info"
@@ -498,6 +498,31 @@ def after_baseline(assessment: dict[str, Any]) -> Outcome:
         if step is not None
     ]
     return result
+
+
+def merged_notice(layer: dict[str, Any], notice: dict[str, Any]) -> dict[str, Any]:
+    """The host's own layer with the notice in it: a window over planned work lowers it only
+    from the host's own file (#283), so an operator writes it there."""
+    merged = dict(layer)
+    for key in ("maintenance", "accounts", "rules"):
+        if notice.get(key):
+            merged[key] = [*(layer.get(key) or []), *notice[key]]
+    return merged
+
+
+def under_notice_layers(layers: list, notice: dict[str, Any], host: str) -> list:
+    """A case's whitelist layers ([label, file, layer]) with the notice in its host layer."""
+    label = f"host {host}"
+    out, placed = [], False
+    for entry in layers:
+        if entry[0] == label:
+            out.append([entry[0], entry[1], merged_notice(entry[2], notice)])
+            placed = True
+        else:
+            out.append(entry)
+    if not placed:
+        out.append([label, f"hosts/{host}.yaml", merged_notice({}, notice)])
+    return out
 
 
 def notice_text(start: datetime, end: datetime) -> str:
@@ -672,7 +697,6 @@ async def prove(
             identity = load_identity(Path(config.identity_file))
             recipients = load_config(home).recipients
             layer = host_layer(home, distro)
-            notice_file = directory(home) / "global.yaml"
 
             def analysed() -> dict[str, Any]:
                 return analyze(
@@ -709,12 +733,13 @@ async def prove(
             ids, windows = notice_rules(text, work)
             if windows != 1:
                 raise ValueError(f"the notice must have one window, not {windows}")
-            notice_file.parent.mkdir(parents=True, exist_ok=True)
-            notice_file.write_text(text, encoding="utf-8")
+            own = layer.read_text(encoding="utf-8")
+            merged = merged_notice(yaml.safe_load(own) or {}, yaml.safe_load(text))
+            layer.write_text(yaml.safe_dump(merged, sort_keys=False), encoding="utf-8")
             try:
                 result.with_notice = with_notice(analysed(), ids)
             finally:
-                notice_file.unlink()
+                layer.write_text(own, encoding="utf-8")  # the host's own rules, as they were
 
             bundle = usable_bundles(store, distro)[-1]["id"]
             # Before the accept: afterwards the bundle would be its own baseline.

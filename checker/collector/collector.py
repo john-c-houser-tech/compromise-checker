@@ -3759,7 +3759,9 @@ def module_pam(run):
         # Whether authselect.conf was looked for (and found): a baseline from a collector
         # that never looked can't say it was absent then (#262's review).
         {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut,
-         "authselect_conf": authselect, "user_nsswitch": user_nsswitch},
+         "authselect_conf": authselect, "user_nsswitch": user_nsswitch,
+         # Where the folder really is, when it's a link: the files are read there.
+         **({"resolved": pam_dir} if pam_dir and pam_dir != "/etc/pam.d" else {})},
     )  # fmt: skip
     for absolute in names:
         run.check_time()

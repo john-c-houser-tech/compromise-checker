@@ -1791,6 +1791,19 @@ def test_pam_files_the_collector_couldnt_read_are_kept(tmp_path):
             reason="not a regular file"),
     ]  # fmt: skip
     snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    linked = [
+        # /etc/pam.d a link to another folder: its files are read there.
+        rec("pam", "config_dir", path="/etc/pam.d", entries=1, truncated=False,
+            authselect_conf=False, user_nsswitch=False, resolved="/etc/pam.real"),
+        rec("pam", "unreadable_file", path="/etc/pam.real/sshd", file_type="-",
+            reason="is hard-linked (2 links)"),
+        # A missing folder (only /etc/pam.conf): not unread.
+        rec("pam", "unreadable_file", path="/etc/pam.d",
+            reason="[Errno 2] No such file or directory: '/etc/pam.d'"),
+    ]  # fmt: skip
+    (tmp_path / "linked").mkdir()
+    other = snapshot_of_records(host_records(extra=linked), tmp_path / "linked")
+    assert other.live["pam_unexamined"] == {"/etc/pam.d/sshd": "is hard-linked (2 links)"}
     assert snap.live["pam_unexamined"] == {
         "/etc/pam.d": "more entries than the collector lists",
         "/etc/pam.d/sshd": "too many symbolic links",

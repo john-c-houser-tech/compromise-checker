@@ -1987,6 +1987,16 @@ class PamTests(FixtureRoot):
         self.assertTrue({"/etc/pam.d/sshd", "/etc/pam.d/login"} <= unread, unread)
         self.assertNotIn("/etc/pam.d/sshd", sources(records))
 
+    def test_a_linked_pam_d_folder_says_where_it_really_is(self):
+        self.write("etc/pam.real/sshd", b"auth sufficient pam_permit.so\n")
+        os.link(Path(self.root, "etc/pam.real/sshd"), Path(self.root, "etc/sshd-copy"))
+        os.symlink("pam.real", Path(self.root, "etc/pam.d"))
+        records = collect(self.root, ["pam"])
+        [listing] = [r for r in named(records, "config_dir") if r["data"]["path"] == "/etc/pam.d"]
+        self.assertEqual(listing["data"]["resolved"], "/etc/pam.real")
+        unread = {r["data"]["path"] for r in named(records, "unreadable_file")}
+        self.assertIn("/etc/pam.real/sshd", unread)
+
     def test_the_operators_user_nsswitch_conf_is_sent_with_its_maps(self):
         # P.5b: authselect merges it into nsswitch.conf; its database lines, a commented-out
         # one too, are sent as they are, and PAM's record says whether it was there.

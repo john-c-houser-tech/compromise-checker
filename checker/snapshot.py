@@ -1046,6 +1046,7 @@ class SnapshotBuilder:
         # stack too, whatever else it is read as (#269's reviews).
         self._pam_linked: set[str] = set()
         self._pam_link_names: dict[str, list[str]] = {}  # where a /etc/pam.d link leads -> it
+        self._pam_dir_real: str | None = None  # where /etc/pam.d really is, when it's a link
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1119,12 +1120,24 @@ class SnapshotBuilder:
         couldn't read whole: what PAM reads there is unseen (pam.changes' unexamined). Not a
         file that isn't there (a dangling link: PAM uses /etc/pam.d/other) or a directory."""
         where = str(data.get("path") or "")
+        if name == "config_dir" and where == "/etc/pam.d":
+            real = data.get("resolved")
+            self._pam_dir_real = real if isinstance(real, str) and real.startswith("/") else None
+        real_dir = self._pam_dir_real
+        if real_dir and where.startswith(real_dir + "/"):
+            where = "/etc/pam.d/" + where[len(real_dir) + 1 :]  # read in the folder it links to
+        reason = str(data.get("reason") or "")
         if name == "config_dir" and where == "/etc/pam.d" and data.get("truncated"):
             reason = "more entries than the collector lists"
         elif name == "not_examined":
-            reason = str(data.get("reason") or "")
-        elif name == "unreadable_file" and not data.get("error") and data.get("file_type") != "d":
-            reason = str(data.get("reason") or "")
+            pass
+        elif (
+            name == "unreadable_file"
+            and not data.get("error")
+            and data.get("file_type") != "d"
+            and "[Errno 2]" not in reason  # not there: PAM uses /etc/pam.conf or .../other
+        ):
+            pass
         else:
             return
         names = [where] if where == "/etc/pam.d" or where.startswith("/etc/pam.d/") else []

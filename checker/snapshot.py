@@ -1937,21 +1937,21 @@ def read_without_json(snapshot: Snapshot | None) -> bool:
 # doesn't blind every masked section (removed PAM or sshd lines go unreported in a section
 # that isn't comparable) until a new baseline. A version not listed: all of _MASKED.
 MASKING_TOUCHED: dict[int, frozenset[str]] = {
-    7: frozenset({"network_files"}),  # nsswitch.conf's database lines no longer masked
+    7: frozenset({"network_files"}),  # /etc/nsswitch.conf's database lines no longer masked
 }
 
 
-def masking_touched(old: Any, new: Any) -> frozenset[str] | set[str]:
+def masking_touched(old: Any, new: Any) -> frozenset[str]:
     """The sections whose masked text may differ between two masking versions."""
     if old == new:
         return frozenset()
     if not (isinstance(old, int) and isinstance(new, int)):
-        return _MASKED
+        return frozenset(_MASKED)
     low, high = sorted((old, new))
     steps = range(low + 1, high + 1)
     if all(v in MASKING_TOUCHED for v in steps):
         return frozenset().union(*(MASKING_TOUCHED[v] for v in steps))
-    return _MASKED
+    return frozenset(_MASKED)
 
 
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:

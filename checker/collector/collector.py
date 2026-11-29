@@ -405,23 +405,6 @@ MASKING_RULES = UNKNOWN_USER_RULES + [
     _rule("password_hash", rb"", _CRYPT_HASH),
 ]
 
-# nsswitch.conf's database lines ("passwd:     files sss systemd") say where accounts, groups
-# and hosts come from: no secret is in them, and masking "passwd:" there would hide a change
-# of where accounts come from (#250's P.5 check). Only a line made wholly of a database name,
-# known source names and [STATUS=action] items is left as it is; any other word on it, and
-# the line is masked as usual.
-_NSS_SOURCE = (
-    rb"(?:files|sss|systemd|ldap|nis|nisplus|compat|dns|db|winbind|wins|altfiles|hesiod"
-    rb"|mymachines|myhostname|resolve|mdns[46]?(?:_minimal)?|cache|usrfiles|extrausers)"
-)
-_NSS_STATUS = rb"!?(?i:success|notfound|unavail|tryagain)=(?i:return|continue|merge)"
-_NSS_ACTION = rb"\[\s*" + _NSS_STATUS + rb"(?:\s+" + _NSS_STATUS + rb")*\s*\]"
-_NSS_LINE = re.compile(
-    rb"[ \t]*(?:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols"
-    rb"|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
-    rb"[ \t]*:(?:[ \t]+(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb"))*[ \t]*\r?\n?"
-)
-
 _PEM_BEGIN = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _PEM_END = re.compile(rb"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 # Inside a key block, only lines that look like key material stay in it: a
@@ -533,8 +516,6 @@ class Masker:
                 rest = b"\n" if data.endswith(b"\n") else b""
             # The text before the key still goes through every rule below.
             data = data[: begin.start()] + MASK % b"private_key" + rest
-        if _NSS_LINE.fullmatch(data):
-            return data  # an nsswitch database line: only source names, nothing to mask
         rule_start = _SUDO_RULE.match(data)
         if not rule_start:
             return self._apply_rules(data)
@@ -6890,6 +6871,40 @@ def module_processes(run):
 # Collection modules, by name, in their default order.
 # --- Network (DESIGN.md §8.8) ----------------------------------------------------------
 
+# nsswitch.conf's database lines ("passwd:     files sss systemd") say where accounts, groups
+# and hosts come from. The password rule took "passwd:" for a password and masked the first
+# source, so a change of where accounts come from could pass unseen (#250's P.5 check). In
+# nsswitch.conf only (never elsewhere, where "passwd: db" may be a password), a database line
+# of source names and [STATUS=action] items is sent as it is, whatever the names (Google's
+# oslogin, or one an intruder made up, must show); a comment after it, and any other line,
+# is masked as usual.
+_NSS_STATUS = rb"!?(?i:success|notfound|unavail|tryagain)=(?i:return|continue|merge)"
+_NSS_ACTION = rb"\[[ \t]*" + _NSS_STATUS + rb"(?:[ \t]+" + _NSS_STATUS + rb")*[ \t]*\]"
+_NSS_SOURCE = rb"[A-Za-z0-9_.-]+"
+# Each way through is the only one (a source after a space, an action after optional space;
+# no two runs of blanks side by side), so a hostile line can't make it backtrack badly.
+_NSS_ITEMS = (
+    rb"(?:[ \t]*(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb")"
+    rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_SOURCE + rb")*)?"
+)
+_NSS_LINE = re.compile(
+    rb"([ \t]*(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols"
+    rb"|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+    rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+)
+NSSWITCH = "/etc/nsswitch.conf"
+
+
+def nsswitch_line(line, masker):
+    """A line of nsswitch.conf (a send_file transform): a database line as it is, a comment
+    after it masked; any other line masked as usual."""
+    match = _NSS_LINE.fullmatch(line)
+    if match is None:
+        return masker.line(line)
+    head, comment, end = match.groups()
+    return head + (masker.line(comment + end) if comment else end)
+
+
 NETWORK_FILES = (
     "/etc/hosts",
     "/etc/resolv.conf",
@@ -7166,7 +7181,9 @@ def module_network(run):
     make the kernel load its module."""
     module = "network"
     seen = set()
-    send_config_files(run, module, NETWORK_FILES, seen)
+    for name in NETWORK_FILES:
+        transform = nsswitch_line if name == NSSWITCH else None
+        send_config_files(run, module, (name,), seen, transform=transform)
     for directory in NETWORK_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
     try:

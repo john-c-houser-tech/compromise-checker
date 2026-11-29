@@ -22,11 +22,11 @@
    "chain:new-account-escalated-used",
    "F-3",
    "F-6",
+   "F-10",
    "F-11",
-   "F-12",
-   "F-17",
-   "F-29",
-   "F-34"
+   "F-16",
+   "F-28",
+   "F-33"
   ]
  },
  "findings": [
@@ -71,7 +71,7 @@
    "suppressed": false
   },
   {
-   "id": "F-11",
+   "id": "F-10",
    "check": "files.unowned",
    "variant": null,
    "band": "medium",
@@ -81,7 +81,7 @@
    "suppressed": false
   },
   {
-   "id": "F-12",
+   "id": "F-11",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -91,7 +91,7 @@
    "suppressed": false
   },
   {
-   "id": "F-17",
+   "id": "F-16",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -101,7 +101,7 @@
    "suppressed": false
   },
   {
-   "id": "F-29",
+   "id": "F-28",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -131,9 +131,19 @@
    "suppressed": false
   },
   {
-   "id": "F-13",
+   "id": "F-12",
    "check": "net.config",
    "variant": "file",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-13",
+   "check": "net.config",
+   "variant": "firewall",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -151,23 +161,13 @@
    "suppressed": false
   },
   {
-   "id": "F-15",
-   "check": "net.config",
-   "variant": "firewall",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.231,
-   "suppressed": false
-  },
-  {
    "id": "F-7",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1512,
+   "contribution": 0.1933,
    "suppressed": false
   },
   {
@@ -177,7 +177,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1512,
+   "contribution": 0.1933,
    "suppressed": false
   },
   {
@@ -187,17 +187,17 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1512,
+   "contribution": 0.1933,
    "suppressed": false
   },
   {
-   "id": "F-10",
-   "check": "account.log_changes",
-   "variant": "group_member_added",
+   "id": "F-17",
+   "check": "persistence.changes",
+   "variant": null,
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1512,
+   "contribution": 0.0391,
    "suppressed": false
   },
   {
@@ -293,7 +293,7 @@
   {
    "id": "F-27",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "package_new",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -301,17 +301,7 @@
    "suppressed": false
   },
   {
-   "id": "F-28",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0391,
-   "suppressed": false
-  },
-  {
-   "id": "F-31",
+   "id": "F-30",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -321,7 +311,7 @@
    "suppressed": false
   },
   {
-   "id": "F-34",
+   "id": "F-33",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -331,7 +321,7 @@
    "suppressed": false
   },
   {
-   "id": "F-37",
+   "id": "F-36",
    "check": "pam.changes",
    "variant": "official_update",
    "band": "low",
@@ -341,13 +331,23 @@
    "suppressed": false
   },
   {
-   "id": "F-61",
+   "id": "F-60",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
    "contribution": 0.4055,
+   "suppressed": false
+  },
+  {
+   "id": "F-34",
+   "check": "net.listener",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3466,
    "suppressed": false
   },
   {
@@ -361,33 +361,33 @@
    "suppressed": false
   },
   {
-   "id": "F-36",
-   "check": "net.listener",
-   "variant": null,
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.3466,
-   "suppressed": false
-  },
-  {
-   "id": "F-32",
+   "id": "F-31",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0442,
+   "contribution": 0.0566,
    "suppressed": false
   },
   {
-   "id": "F-33",
+   "id": "F-32",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0442,
+   "contribution": 0.0566,
+   "suppressed": false
+  },
+  {
+   "id": "F-37",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0114,
    "suppressed": false
   },
   {
@@ -611,13 +611,13 @@
    "suppressed": false
   },
   {
-   "id": "F-60",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "low",
+   "id": "F-63",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "info",
    "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0114,
+   "new": false,
+   "contribution": 0.0,
    "suppressed": false
   },
   {
@@ -641,17 +641,7 @@
    "suppressed": false
   },
   {
-   "id": "F-66",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "info",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-68",
+   "id": "F-67",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -661,7 +651,7 @@
    "suppressed": false
   },
   {
-   "id": "F-71",
+   "id": "F-70",
    "check": "account.password",
    "variant": null,
    "band": "info",
@@ -671,7 +661,7 @@
    "suppressed": false
   },
   {
-   "id": "F-72",
+   "id": "F-71",
    "check": "files.unowned",
    "variant": null,
    "band": "info",
@@ -681,7 +671,7 @@
    "suppressed": false
   },
   {
-   "id": "F-73",
+   "id": "F-72",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -691,7 +681,7 @@
    "suppressed": false
   },
   {
-   "id": "F-74",
+   "id": "F-73",
    "check": "persistence.homes",
    "variant": null,
    "band": "info",
@@ -701,7 +691,7 @@
    "suppressed": false
   },
   {
-   "id": "F-75",
+   "id": "F-74",
    "check": "software.packages",
    "variant": "upgraded",
    "band": "info",
@@ -711,12 +701,22 @@
    "suppressed": false
   },
   {
-   "id": "F-76",
-   "check": "system.reboot",
-   "variant": "operator",
+   "id": "F-75",
+   "check": "package.changed",
+   "variant": null,
    "band": "info",
-   "category": "compromise indicator",
-   "new": true,
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-76",
+   "check": "package.changed",
+   "variant": null,
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
    "contribution": 0.0,
    "suppressed": false
   },
@@ -741,27 +741,7 @@
    "suppressed": false
   },
   {
-   "id": "F-79",
-   "check": "package.changed",
-   "variant": null,
-   "band": "info",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-80",
-   "check": "package.changed",
-   "variant": null,
-   "band": "info",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-16",
+   "id": "F-15",
    "check": "persistence.at_jobs",
    "variant": null,
    "band": "medium",
@@ -771,7 +751,7 @@
    "suppressed": true
   },
   {
-   "id": "F-30",
+   "id": "F-29",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -781,7 +761,7 @@
    "suppressed": true
   },
   {
-   "id": "F-62",
+   "id": "F-61",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -791,7 +771,7 @@
    "suppressed": true
   },
   {
-   "id": "F-63",
+   "id": "F-62",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -801,7 +781,17 @@
    "suppressed": true
   },
   {
-   "id": "F-67",
+   "id": "F-66",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": true
+  },
+  {
+   "id": "F-68",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -812,16 +802,6 @@
   },
   {
    "id": "F-69",
-   "check": "account.log_changes",
-   "variant": "created",
-   "band": "info",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": true
-  },
-  {
-   "id": "F-70",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",

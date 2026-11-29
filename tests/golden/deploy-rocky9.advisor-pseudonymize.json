@@ -33,7 +33,7 @@
    "F-11",
    "F-12",
    "F-20",
-   "F-35"
+   "F-32"
   ]
  },
  "findings": [
@@ -132,7 +132,7 @@
    "suppressed_by": null,
    "title": "A PAM line was added",
    "from_host": {
-    "summary": "/etc/pam.d/postgresql: auth include password-auth",
+    "summary": "/etc/pam.d/postgresql: auth include password-auth (from postgresql17-server, which isn't the distribution's: not checked)",
     "entities": [
      "path:/etc/pam.d/postgresql"
     ],
@@ -159,7 +159,7 @@
    "suppressed_by": null,
    "title": "A PAM line was added",
    "from_host": {
-    "summary": "/etc/pam.d/postgresql: account include password-auth",
+    "summary": "/etc/pam.d/postgresql: account include password-auth (from postgresql17-server, which isn't the distribution's: not checked)",
     "entities": [
      "path:/etc/pam.d/postgresql"
     ],
@@ -194,7 +194,7 @@
     "excerpts": [
      {
       "where": "accounts, since the baseline",
-      "text": "added: USER-2-0000: gid=993 home=/home/USER-2-0000 password={'status': 'shadowed'} shadow_last_change=2026-11-28 shadow_last_change_days=20785 shadow_status=no_password shell=/sbin/nologin uid=994"
+      "text": "added: USER-2-0000: gid=993 home=/home/USER-2-0000 password={'status': 'shadowed'} shadow_last_change=2026-11-29 shadow_last_change_days=20786 shadow_status=no_password shell=/sbin/nologin uid=994"
      }
     ],
     "uncertain": null,
@@ -220,14 +220,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:30:03",
+      "when": "2026-11-29T01:40:47",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:30:03 localhost useradd[34058]: new user: name=USER-1-0000, UID=1003, GID=1003, home=/home/USER-1-0000, shell=/bin/bash, from=none"
+      "text": "Nov 29 01:40:47 localhost useradd[34016]: new user: name=USER-1-0000, UID=1003, GID=1003, home=/home/USER-1-0000, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:30:03.203474+00:00",
-    "last_seen": "2026-11-28T18:30:03.203474+00:00"
+    "first_seen": "2026-11-29T01:40:47.096704+00:00",
+    "last_seen": "2026-11-29T01:40:47.096704+00:00"
    }
   },
   {
@@ -249,7 +249,7 @@
     "excerpts": [
      {
       "where": "unowned_executables, since the baseline",
-      "text": "added: /opt/app/backup.sh: ctime=2026-11-28T18:30:00.215846+00:00 gid=0 inode=270490 local=True mode=0755 mtime=2026-11-28T18:30:00.213846+00:00 nlink=1 setgid=False setuid=False sha256=54f22f77c6c0664c25a7e318d7218c67f37a712c9c7715e75d185d5cf9c7ffbe size=133 type=- uid=0"
+      "text": "added: /opt/app/backup.sh: ctime=2026-11-29T01:40:44.122448+00:00 gid=0 inode=270490 local=True mode=0755 mtime=2026-11-29T01:40:44.120448+00:00 nlink=1 setgid=False setuid=False sha256=54f22f77c6c0664c25a7e318d7218c67f37a712c9c7715e75d185d5cf9c7ffbe size=133 type=- uid=0"
      }
     ],
     "uncertain": null,
@@ -276,7 +276,7 @@
     "excerpts": [
      {
       "where": "network_files, since the baseline",
-      "text": "changed: /etc/authselect/nsswitch.conf: content_sha256: e225ef4b299aaa31c82092b0c4cf5c3e4ace8403d324b52fa5491b9ca8759c31 → 0aa345d50e706b08a8d38507811947cb06f12aef6fcdc6f4ffbfdeca83db360e; ctime: 2026-10-28T11:07:28.805153+00:00 → 2026-11-28T18:28:04.416633+00:00; inode: 169146 → 134628; mtime: 2026-10-28T11:06:12.067615+00:00 → 2026-11-28T18:28:04.413633+00:00; size: 3012 → 2980"
+      "text": "changed: /etc/authselect/nsswitch.conf: content_bytes: 3079 → 3047; content_sha256: e225ef4b299aaa31c82092b0c4cf5c3e4ace8403d324b52fa5491b9ca8759c31 → 77fd46ecc77c460905a2c8a7d2fecaac81d80c9f81a3e3d4b5163a0746613435; ctime: 2026-10-28T11:07:28.805153+00:00 → 2026-11-29T01:39:06.608466+00:00; inode: 169146 → 134628; mtime: 2026-10-28T11:06:12.067615+00:00 → 2026-11-29T01:39:06.606466+00:00; size: 3012 → 2980"
      }
     ],
     "uncertain": null,
@@ -303,7 +303,7 @@
     "excerpts": [
      {
       "where": "startup, since the baseline",
-      "text": "added: /etc/ld.so.conf.d/postgresql-pgdg-libs.conf: ctime=2026-11-28T18:29:53.663776+00:00 gid=0 inode=134720 link_target=/etc/alternatives/pgsql-ld-conf mode=0777 mtime=2026-11-28T18:29:53.663776+00:00 nlink=1 record=file size=31 type=l uid=0"
+      "text": "added: /etc/ld.so.conf.d/postgresql-pgdg-libs.conf: ctime=2026-11-29T01:40:38.627288+00:00 gid=0 inode=134720 link_target=/etc/alternatives/pgsql-ld-conf mode=0777 mtime=2026-11-29T01:40:38.627288+00:00 nlink=1 record=file size=31 type=l uid=0"
      }
     ],
     "uncertain": null,
@@ -312,7 +312,7 @@
    }
   },
   {
-   "id": "F-35",
+   "id": "F-32",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -330,7 +330,7 @@
     "excerpts": [
      {
       "where": "software_files, since the baseline",
-      "text": "added: /etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL: ctime=2026-11-28T18:29:44.927683+00:00 gid=0 inode=134704 mode=0644 mtime=2026-11-12T23:41:58+00:00 record=signing_key sha256=a70c9527426017d00fa4e6f9d2941d515357a27a7be82e155248ece53bbe5453 size=2484 type=- uid=0"
+      "text": "added: /etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL: ctime=2026-11-29T01:40:31.520067+00:00 gid=0 inode=134704 mode=0644 mtime=2026-11-12T23:41:58+00:00 record=signing_key sha256=a70c9527426017d00fa4e6f9d2941d515357a27a7be82e155248ece53bbe5453 size=2484 type=- uid=0"
      }
     ],
     "uncertain": null,
@@ -356,14 +356,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:29:54",
+      "when": "2026-11-29T01:40:39",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:29:54 localhost useradd[33696]: new user: name=postgres, UID=26, GID=26, home=/var/lib/pgsql, shell=/bin/bash, from=none"
+      "text": "Nov 29 01:40:39 localhost useradd[33674]: new user: name=postgres, UID=26, GID=26, home=/var/lib/pgsql, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:29:54.203474+00:00",
-    "last_seen": "2026-11-28T18:29:54.203474+00:00"
+    "first_seen": "2026-11-29T01:40:39.096704+00:00",
+    "last_seen": "2026-11-29T01:40:39.096704+00:00"
    }
   },
   {
@@ -385,7 +385,7 @@
     "excerpts": [
      {
       "where": "accounts, since the baseline",
-      "text": "added: USER-1-0000: gid=1003 home=/home/USER-1-0000 password={'status': 'shadowed'} shadow_last_change=2026-11-28 shadow_last_change_days=20785 shadow_max_days=99999 shadow_min_days=0 shadow_status=no_password shadow_warn_days=7 shell=/bin/bash uid=1003"
+      "text": "added: USER-1-0000: gid=1003 home=/home/USER-1-0000 password={'status': 'shadowed'} shadow_last_change=2026-11-29 shadow_last_change_days=20786 shadow_max_days=99999 shadow_min_days=0 shadow_status=no_password shadow_warn_days=7 shell=/bin/bash uid=1003"
      }
     ],
     "uncertain": null,
@@ -412,7 +412,7 @@
     "excerpts": [
      {
       "where": "accounts, since the baseline",
-      "text": "added: postgres: gid=26 home=/var/lib/pgsql password={'status': 'shadowed'} shadow_last_change=2026-11-28 shadow_last_change_days=20785 shadow_status=no_password shell=/bin/bash uid=26"
+      "text": "added: postgres: gid=26 home=/var/lib/pgsql password={'status': 'shadowed'} shadow_last_change=2026-11-29 shadow_last_change_days=20786 shadow_status=no_password shell=/bin/bash uid=26"
      }
     ],
     "uncertain": null,
@@ -421,7 +421,7 @@
    }
   },
   {
-   "id": "F-36",
+   "id": "F-33",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -439,7 +439,7 @@
     "excerpts": [
      {
       "where": "software_files, since the baseline",
-      "text": "added: /etc/yum.repos.d/pgdg-redhat-all.repo: content_sha256=4dea27e831b00cdaecef9e575430d178f80b01234fb936de7b3b1d124f59686d ctime=2026-11-28T18:29:44.927683+00:00 gid=0 inode=134706 mode=0644 mtime=2026-11-19T12:36:42+00:00 nlink=1 record=file sha256=4dea27e831b00cdaecef9e575430d178f80b01234fb936de7b3b1d124f59686d size=18717 type=- uid=0"
+      "text": "added: /etc/yum.repos.d/pgdg-redhat-all.repo: content_bytes=18717 content_sha256=4dea27e831b00cdaecef9e575430d178f80b01234fb936de7b3b1d124f59686d ctime=2026-11-29T01:40:31.520067+00:00 gid=0 inode=134706 mode=0644 mtime=2026-11-19T12:36:42+00:00 nlink=1 record=file sha256=4dea27e831b00cdaecef9e575430d178f80b01234fb936de7b3b1d124f59686d size=[cut]…"
      }
     ],
     "uncertain": null,
@@ -448,7 +448,7 @@
    }
   },
   {
-   "id": "F-37",
+   "id": "F-34",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -466,7 +466,7 @@
     "excerpts": [
      {
       "where": "packages, since the baseline",
-      "text": "added: gpg-pubkey 08b40d20-6581afc1: installed=1795890593 manager=rpm version=08b40d20-6581afc1"
+      "text": "added: gpg-pubkey 08b40d20-6581afc1: installed=1795916438 manager=rpm version=08b40d20-6581afc1"
      }
     ],
     "uncertain": null,
@@ -493,7 +493,7 @@
     "excerpts": [
      {
       "where": "network_files, since the baseline",
-      "text": "changed: /etc/firewalld/zones: ctime: 2026-10-28T11:07:28.685151+00:00 → 2026-11-28T18:29:58.564828+00:00; mtime: 2026-09-11T17:05:30+00:00 → 2026-11-28T18:29:58.564828+00:00"
+      "text": "changed: /etc/firewalld/zones: ctime: 2026-10-28T11:07:28.685151+00:00 → 2026-11-29T01:40:42.763409+00:00; mtime: 2026-09-11T17:05:30+00:00 → 2026-11-29T01:40:42.763409+00:00"
      }
     ],
     "uncertain": null,
@@ -520,7 +520,7 @@
     "excerpts": [
      {
       "where": "network_files, since the baseline",
-      "text": "added: /etc/firewalld/zones/public.xml: content_sha256=bb662e7a455e4b6cec1c6858db3280b1046ec77843a9e60568fd26cb7b4a3da0 ctime=2026-11-28T18:29:58.564828+00:00 gid=0 inode=131250 mode=0644 mtime=2026-11-28T18:29:58.564828+00:00 nlink=1 record=file sha256=bb662e7a455e4b6cec1c6858db3280b1046ec77843a9e60568fd26cb7b4a3da0 size=382 type=- uid=0"
+      "text": "added: /etc/firewalld/zones/public.xml: content_bytes=382 content_sha256=bb662e7a455e4b6cec1c6858db3280b1046ec77843a9e60568fd26cb7b4a3da0 ctime=2026-11-29T01:40:42.763409+00:00 gid=0 inode=131145 mode=0644 mtime=2026-11-29T01:40:42.763409+00:00 nlink=1 record=file sha256=bb662e7a455e4b6cec1c6858db3280b1046ec77843a9e60568fd26cb7b4a3da0 siz…"
      }
     ],
     "uncertain": null,
@@ -547,7 +547,7 @@
     "excerpts": [
      {
       "where": "network_files, since the baseline",
-      "text": "changed: /etc/nsswitch.conf: ctime: 2026-10-28T11:07:28.685151+00:00 → 2026-11-28T18:28:04.417633+00:00; inode: 140905 → 134646; mtime: 2026-10-28T11:06:12.067615+00:00 → 2026-11-28T18:28:04.417633+00:00"
+      "text": "changed: /etc/nsswitch.conf: ctime: 2026-10-28T11:07:28.685151+00:00 → 2026-11-29T01:39:06.615466+00:00; inode: 140905 → 134646; mtime: 2026-10-28T11:06:12.067615+00:00 → 2026-11-29T01:39:06.615466+00:00"
      }
     ],
     "uncertain": null,
@@ -574,7 +574,7 @@
     "excerpts": [
      {
       "where": "network_files, since the baseline",
-      "text": "changed: /etc/resolv.conf: content_sha256: 9158968e87f25e42c28610241d5bc483977bcf720472f8300f2de2c5fa8311b3 → 239c49ac9402f6f8b92ae6048552f006079e8210dcd188c254c33bbb1c9633ce; ctime: 2026-11-28T18:21:11.208000+00:00 → 2026-11-28T18:31:37.363029+00:00; inode: 131194 → 131148; mtime: 2026-11-28T18:21:11.205000+00:00 → 2026-11-28T18:31:37.359029+00:00"
+      "text": "changed: /etc/resolv.conf: content_bytes: 133 → 134; content_sha256: f4b0541c6e9e25e1f1f2a83e1becb157bdcd79de7c4f0250d3f09bfbc7f0964a → d0f57cba0a779cb872ec54ef91cf5d665574893bc6416cfb3a3610f01936f0cc; ctime: 2026-11-29T01:33:57.454000+00:00 → 2026-11-29T01:42:26.612045+00:00; inode: 131194 → 131148; mtime: 2026-11-29T01:33:57.452000+00:00 → 2026-11-29T01:42:26.584044+00:00; size: 133 → 134"
      }
     ],
     "uncertain": null,
@@ -662,7 +662,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A startup file changed",
    "from_host": {
@@ -674,7 +674,7 @@
     "excerpts": [
      {
       "where": "startup, since the baseline",
-      "text": "changed: /etc/rc.d/rc.local: ctime: 2026-10-28T11:07:28.677151+00:00 → 2026-11-28T18:26:34.182705+00:00; mode: 0755 → 0644; mtime: 2026-09-16T04:40:40+00:00 → 2026-11-20T12:02:30+00:00"
+      "text": "changed: /etc/rc.d/rc.local: ctime: 2026-10-28T11:07:28.677151+00:00 → 2026-11-29T01:37:58.046464+00:00; mode: 0755 → 0644; mtime: 2026-09-16T04:40:40+00:00 → 2026-11-20T12:02:30+00:00"
      }
     ],
     "uncertain": null,
@@ -689,19 +689,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
-    "summary": "/etc/systemd/system.conf.d/00-tuned.conf",
+    "summary": "/etc/systemd/system/app-backup.service",
     "entities": [
-     "path:/etc/systemd/system.conf.d/00-tuned.conf"
+     "path:/etc/systemd/system/app-backup.service"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system.conf.d/00-tuned.conf: content_sha256=9e6585d2d1d394bad176b40830ee4d2f0d8030865627e8589b92f23886a19d21 ctime=2026-11-28T18:27:33.472315+00:00 gid=0 inode=268236 mode=0644 mtime=2026-08-22T09:36:19+00:00 nlink=1 record=file sha256=9e6585d2d1d394bad176b40830ee4d2f0d8030865627e8589b92f23886a19d21 size=83 type=- uid=0"
+      "text": "added: /etc/systemd/system/app-backup.service: content_bytes=89 content_sha256=15d2ae4e113ea9df338e1408d1d0397b6ff5ab0deec0c4399c5fac5209cc6e1a ctime=2026-11-29T01:40:44.125448+00:00 gid=0 inode=134992 mode=0644 mtime=2026-11-29T01:40:44.125448+00:00 nlink=1 record=file sha256=15d2ae4e113ea9df338e1408d1d0397b6ff5ab0deec0c4399c5fac5209cc6e1a size…"
      }
     ],
     "uncertain": null,
@@ -716,19 +716,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
-   "title": "A systemd file changed",
+   "title": "A new systemd file",
    "from_host": {
-    "summary": "/etc/systemd/system.conf: content_sha256, size",
+    "summary": "/etc/systemd/system/app-backup.timer",
     "entities": [
-     "path:/etc/systemd/system.conf"
+     "path:/etc/systemd/system/app-backup.timer"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /etc/systemd/system.conf: content_sha256: f2d2c7899671b6fee6a2f7e36e16bc5887101b7febbd48350b3e6043c9abd5a4 → 67d4615e51eb1bed411df55b3d3b4f168364801a75ec892e2e779041ba55960a; ctime: 2026-10-28T11:07:28.701151+00:00 → 2026-11-28T18:26:34.881712+00:00; inode: 145354 → 144977; mtime: 2026-09-16T04:40:10+00:00 → 2026-11-20T12:01:54+00:00; size: 2082 → 2147"
+      "text": "added: /etc/systemd/system/app-backup.timer: content_bytes=120 content_sha256=55834c1a961982e3bab06a3abb7ea29b84e7f19b6543ae8915f9987189c18a24 ctime=2026-11-29T01:40:44.127448+00:00 gid=0 inode=134994 mode=0644 mtime=2026-11-29T01:40:44.127448+00:00 nlink=1 record=file sha256=55834c1a961982e3bab06a3abb7ea29b84e7f19b6543ae8915f9987189c18a24 siz…"
      }
     ],
     "uncertain": null,
@@ -743,19 +743,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
-    "summary": "/etc/systemd/system/app-backup.service",
+    "summary": "/etc/systemd/system/app.service",
     "entities": [
-     "path:/etc/systemd/system/app-backup.service"
+     "path:/etc/systemd/system/app.service"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/app-backup.service: content_sha256=15d2ae4e113ea9df338e1408d1d0397b6ff5ab0deec0c4399c5fac5209cc6e1a ctime=2026-11-28T18:30:00.219846+00:00 gid=0 inode=134992 mode=0644 mtime=2026-11-28T18:30:00.219846+00:00 nlink=1 record=file sha256=15d2ae4e113ea9df338e1408d1d0397b6ff5ab0deec0c4399c5fac5209cc6e1a size=89 type=- uid=0"
+      "text": "added: /etc/systemd/system/app.service: content_bytes=220 content_sha256=4349e992195e85569566c83271397d71a678bfca398338520896daf9f3a96950 ctime=2026-11-29T01:40:44.124448+00:00 gid=0 inode=134698 mode=0644 mtime=2026-11-29T01:40:44.124448+00:00 nlink=1 record=file sha256=4349e992195e85569566c83271397d71a678bfca398338520896daf9f3a96950 siz…"
      }
     ],
     "uncertain": null,
@@ -770,19 +770,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
-    "summary": "/etc/systemd/system/app-backup.timer",
+    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
     "entities": [
-     "path:/etc/systemd/system/app-backup.timer"
+     "path:/etc/systemd/system/multi-user.target.wants/app.service"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/app-backup.timer: content_sha256=55834c1a961982e3bab06a3abb7ea29b84e7f19b6543ae8915f9987189c18a24 ctime=2026-11-28T18:30:00.222846+00:00 gid=0 inode=134994 mode=0644 mtime=2026-11-28T18:30:00.222846+00:00 nlink=1 record=file sha256=55834c1a961982e3bab06a3abb7ea29b84e7f19b6543ae8915f9987189c18a24 size=120 type=- uid=0"
+      "text": "added: /etc/systemd/system/multi-user.target.wants/app.service: ctime=2026-11-29T01:40:44.500459+00:00 gid=0 inode=134996 link_target=/etc/systemd/system/app.service mode=0777 mtime=2026-11-29T01:40:44.500459+00:00 nlink=1 record=file size=31 type=l uid=0"
      }
     ],
     "uncertain": null,
@@ -797,19 +797,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
-    "summary": "/etc/systemd/system/app.service",
+    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql-17.service",
     "entities": [
-     "path:/etc/systemd/system/app.service"
+     "path:/etc/systemd/system/multi-user.target.wants/postgresql-17.service"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/app.service: content_sha256=4349e992195e85569566c83271397d71a678bfca398338520896daf9f3a96950 ctime=2026-11-28T18:30:00.217846+00:00 gid=0 inode=134698 mode=0644 mtime=2026-11-28T18:30:00.217846+00:00 nlink=1 record=file sha256=4349e992195e85569566c83271397d71a678bfca398338520896daf9f3a96950 size=220 type=- uid=0"
+      "text": "added: /etc/systemd/system/multi-user.target.wants/postgresql-17.service: ctime=2026-11-29T01:40:43.432428+00:00 gid=0 inode=131250 link_target=/usr/lib/systemd/system/postgresql-17.service mode=0777 mtime=2026-11-29T01:40:43.432428+00:00 nlink=1 record=file size=45 type=l uid=0"
      }
     ],
     "uncertain": null,
@@ -824,19 +824,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
-    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
+    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
     "entities": [
-     "path:/etc/systemd/system/multi-user.target.wants/app.service"
+     "path:/etc/systemd/system/timers.target.wants/app-backup.timer"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/multi-user.target.wants/app.service: ctime=2026-11-28T18:30:00.764852+00:00 gid=0 inode=134996 link_target=/etc/systemd/system/app.service mode=0777 mtime=2026-11-28T18:30:00.764852+00:00 nlink=1 record=file size=31 type=l uid=0"
+      "text": "added: /etc/systemd/system/timers.target.wants/app-backup.timer: ctime=2026-11-29T01:40:44.500459+00:00 gid=0 inode=134997 link_target=/etc/systemd/system/app-backup.timer mode=0777 mtime=2026-11-29T01:40:44.500459+00:00 nlink=1 record=file size=36 type=l uid=0"
      }
     ],
     "uncertain": null,
@@ -851,19 +851,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
-   "title": "A new systemd file",
+   "title": "A new startup file",
    "from_host": {
-    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql-17.service",
+    "summary": "/home/USER-1-0000/.bash_logout",
     "entities": [
-     "path:/etc/systemd/system/multi-user.target.wants/postgresql-17.service"
+     "path:/home/USER-1-0000/.bash_logout"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/multi-user.target.wants/postgresql-17.service: ctime=2026-11-28T18:29:59.349837+00:00 gid=0 inode=132071 link_target=/usr/lib/systemd/system/postgresql-17.service mode=0777 mtime=2026-11-28T18:29:59.349837+00:00 nlink=1 record=file size=45 type=l uid=0"
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-1-0000/.bash_logout: accounts=['USER-1-0000'] ctime=2026-11-29T01:40:47.265540+00:00 gid=1003 home=/home/USER-1-0000 inode=270495 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=2584c4ba8b0d2a52d94023f420b7e356a1b1a3f2291ad5eba06683d58c48570d size=18 type=- uid=1003"
      }
     ],
     "uncertain": null,
@@ -878,19 +878,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
-   "title": "A new systemd file",
+   "title": "A new startup file",
    "from_host": {
-    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
+    "summary": "/home/USER-1-0000/.bash_profile",
     "entities": [
-     "path:/etc/systemd/system/timers.target.wants/app-backup.timer"
+     "path:/home/USER-1-0000/.bash_profile"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/timers.target.wants/app-backup.timer: ctime=2026-11-28T18:30:00.765852+00:00 gid=0 inode=134997 link_target=/etc/systemd/system/app-backup.timer mode=0777 mtime=2026-11-28T18:30:00.765852+00:00 nlink=1 record=file size=36 type=l uid=0"
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-1-0000/.bash_profile: accounts=['USER-1-0000'] ctime=2026-11-29T01:40:47.264540+00:00 gid=1003 home=/home/USER-1-0000 inode=270494 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=28bc81aadfd6e6639675760dc11dddd4ed1fcbd08f423224a93c09802552b87e size=141 type=- uid=1003"
      }
     ],
     "uncertain": null,
@@ -905,19 +905,19 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
-   "title": "A systemd file changed",
+   "title": "A new startup file",
    "from_host": {
-    "summary": "/etc/systemd/user.conf: content_sha256, size",
+    "summary": "/home/USER-1-0000/.bashrc",
     "entities": [
-     "path:/etc/systemd/user.conf"
+     "path:/home/USER-1-0000/.bashrc"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "systemd, since the baseline",
-      "text": "changed: /etc/systemd/user.conf: content_sha256: cd660de86cff4710fd82a7ef35d76da7179cee3414c076352d72c77eaf75111f → 752d6303d3cf05ddc795004f514dcc8dd4eb6022a48ddd7675950554ca8cd017; ctime: 2026-10-28T11:07:28.705151+00:00 → 2026-11-28T18:26:34.881712+00:00; inode: 145356 → 144978; mtime: 2026-09-16T04:40:10+00:00 → 2026-11-20T12:01:54+00:00; size: 1418 → 1483"
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-1-0000/.bashrc: accounts=['USER-1-0000'] ctime=2026-11-29T01:40:47.265540+00:00 gid=1003 home=/home/USER-1-0000 inode=270496 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=b152cd21940a5775052414906ab7473a62b69da2300bbf541ce8e10f00c487d5 size=492 type=- uid=1003"
      }
     ],
     "uncertain": null,
@@ -932,88 +932,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0317,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-1-0000/.bash_logout",
-    "entities": [
-     "path:/home/USER-1-0000/.bash_logout"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bash_logout: accounts=['USER-1-0000'] ctime=2026-11-28T18:30:04.165888+00:00 gid=1003 home=/home/USER-1-0000 inode=270495 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=2584c4ba8b0d2a52d94023f420b7e356a1b1a3f2291ad5eba06683d58c48570d size=18 type=- uid=1003"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-32",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0317,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-1-0000/.bash_profile",
-    "entities": [
-     "path:/home/USER-1-0000/.bash_profile"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bash_profile: accounts=['USER-1-0000'] ctime=2026-11-28T18:30:04.164888+00:00 gid=1003 home=/home/USER-1-0000 inode=270494 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=28bc81aadfd6e6639675760dc11dddd4ed1fcbd08f423224a93c09802552b87e size=141 type=- uid=1003"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-33",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0317,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-1-0000/.bashrc",
-    "entities": [
-     "path:/home/USER-1-0000/.bashrc"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bashrc: accounts=['USER-1-0000'] ctime=2026-11-28T18:30:04.165888+00:00 gid=1003 home=/home/USER-1-0000 inode=270496 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=b152cd21940a5775052414906ab7473a62b69da2300bbf541ce8e10f00c487d5 size=492 type=- uid=1003"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-34",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0317,
+   "contribution": 0.0361,
    "suppressed_by": null,
    "title": "A new startup file",
    "from_host": {
@@ -1025,7 +944,7 @@
     "excerpts": [
      {
       "where": "startup, since the baseline",
-      "text": "added: /var/lib/pgsql/.bash_profile: accounts=['postgres'] ctime=2026-11-28T18:29:55.341794+00:00 gid=26 home=/var/lib/pgsql inode=265023 mode=0700 mtime=2026-11-28T18:29:55.335794+00:00 record=home_startup_file sha256=2beac3c8facce689daaebac7cd11df79822d4d894c3d8649d3bc659ead6ed6a2 size=266 type=- uid=26"
+      "text": "added: /var/lib/pgsql/.bash_profile: accounts=['postgres'] ctime=2026-11-29T01:40:40.060330+00:00 gid=26 home=/var/lib/pgsql inode=265023 mode=0700 mtime=2026-11-29T01:40:40.054330+00:00 record=home_startup_file sha256=2beac3c8facce689daaebac7cd11df79822d4d894c3d8649d3bc659ead6ed6a2 size=266 type=- uid=26"
      }
     ],
     "uncertain": null,
@@ -1034,7 +953,7 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-36",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -1052,7 +971,7 @@
     "excerpts": [
      {
       "where": "web_files",
-      "text": "/var/www/proof/.user.ini: ctime=2026-11-28T18:23:24.000430+00:00 gid=0 inode=263688 mode=0644 mtime=2026-11-28T18:23:24.000430+00:00 name_flags=['hidden'] nlink=1 place=/var/www setgid=False setuid=False size=56 type=- uid=0"
+      "text": "/var/www/proof/.user.ini: ctime=2026-11-29T01:35:36.813225+00:00 gid=0 inode=263688 mode=0644 mtime=2026-11-29T01:35:36.813225+00:00 name_flags=['hidden'] nlink=1 place=/var/www setgid=False setuid=False size=56 type=- uid=0"
      }
     ],
     "uncertain": null,
@@ -1061,7 +980,7 @@
    }
   },
   {
-   "id": "F-43",
+   "id": "F-40",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1090,7 +1009,7 @@
    }
   },
   {
-   "id": "F-46",
+   "id": "F-43",
    "check": "package.changed",
    "variant": null,
    "band": "low",
@@ -1106,19 +1025,19 @@
     "excerpts": [
      {
       "where": "checksum_store, since the baseline",
-      "text": "changed: /var/lib/rpm: ctime: 2026-10-28T11:07:28.853154+00:00 → 2026-11-28T18:26:32.718692+00:00; mtime: 2025-12-28T17:59:35+00:00 → 2026-11-12T16:46:45+00:00"
+      "text": "changed: /var/lib/rpm: ctime: 2026-10-28T11:07:28.853154+00:00 → 2026-11-29T01:37:56.840452+00:00; mtime: 2025-12-28T17:59:35+00:00 → 2026-11-12T16:46:45+00:00"
      },
      {
       "where": "checksum_store, since the baseline",
-      "text": "changed: /var/lib/rpm/rpmdb.sqlite: ctime: 2026-11-28T18:23:22.784419+00:00 → 2026-11-28T18:29:56.329804+00:00; mtime: 2026-11-28T18:23:22.784419+00:00 → 2026-11-28T18:29:56.329804+00:00; size: 32432128 → 55468032"
+      "text": "changed: /var/lib/rpm/rpmdb.sqlite: ctime: 2026-11-29T01:35:35.831197+00:00 → 2026-11-29T01:40:40.917355+00:00; mtime: 2026-11-29T01:35:35.831197+00:00 → 2026-11-29T01:40:40.917355+00:00; size: 32432128 → 55468032"
      },
      {
       "where": "checksum_store, since the baseline",
-      "text": "changed: /var/lib/rpm/rpmdb.sqlite-shm: ctime: 2026-11-28T18:23:22.782419+00:00 → 2026-11-28T18:29:56.326804+00:00; mtime: 2026-11-28T18:23:22.782419+00:00 → 2026-11-28T18:29:56.326804+00:00"
+      "text": "changed: /var/lib/rpm/rpmdb.sqlite-shm: ctime: 2026-11-29T01:35:35.829197+00:00 → 2026-11-29T01:40:40.915355+00:00; mtime: 2026-11-29T01:35:35.829197+00:00 → 2026-11-29T01:40:40.915355+00:00"
      },
      {
       "where": "checksum_store, since the baseline",
-      "text": "changed: /var/lib/rpm/rpmdb.sqlite-wal: ctime: 2026-11-28T18:23:22.791419+00:00 → 2026-11-28T18:29:56.334805+00:00; mtime: 2026-11-28T18:23:22.791419+00:00 → 2026-11-28T18:29:56.334805+00:00"
+      "text": "changed: /var/lib/rpm/rpmdb.sqlite-wal: ctime: 2026-11-29T01:35:35.835197+00:00 → 2026-11-29T01:40:40.922355+00:00; mtime: 2026-11-29T01:35:35.835197+00:00 → 2026-11-29T01:40:40.922355+00:00"
      }
     ],
     "uncertain": null,
@@ -1127,7 +1046,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-74",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -1162,35 +1081,35 @@
     "excerpts": [
      {
       "where": "packages, since the baseline",
-      "text": "added: graphite2 x86_64: installed=1795890375 manager=rpm version=1.3.14-9.el9"
+      "text": "added: graphite2 x86_64: installed=1795916260 manager=rpm version=1.3.14-9.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "added: iw x86_64: installed=1795890375 manager=rpm version=6.17-1.el9"
+      "text": "added: iw x86_64: installed=1795916260 manager=rpm version=6.17-1.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "added: libpng x86_64: installed=1795890375 manager=rpm version=2:1.6.37-17.el9"
+      "text": "added: libpng x86_64: installed=1795916260 manager=rpm version=2:1.6.37-17.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "added: freetype x86_64: installed=1795890392 manager=rpm version=2.10.4-10.el9_5"
+      "text": "added: freetype x86_64: installed=1795916276 manager=rpm version=2.10.4-10.el9_5"
      },
      {
       "where": "packages, since the baseline",
-      "text": "added: harfbuzz x86_64: installed=1795890392 manager=rpm version=2.7.4-10.el9"
+      "text": "added: harfbuzz x86_64: installed=1795916276 manager=rpm version=2.7.4-10.el9"
      },
      {
       "text": "… and 13 more"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:26:15+00:00",
-    "last_seen": "2026-11-28T18:29:54+00:00"
+    "first_seen": "2026-11-29T01:37:40+00:00",
+    "last_seen": "2026-11-29T01:40:39+00:00"
    }
   },
   {
-   "id": "F-77",
+   "id": "F-75",
    "check": "software.packages",
    "variant": "removed",
    "band": "low",
@@ -1217,7 +1136,7 @@
    }
   },
   {
-   "id": "F-44",
+   "id": "F-41",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1246,7 +1165,7 @@
    }
   },
   {
-   "id": "F-45",
+   "id": "F-42",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1275,7 +1194,7 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-37",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -1292,18 +1211,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:29:59",
+      "when": "2026-11-29T01:40:43",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:29:59 localhost useradd[33919]: new user: name=USER-2-0000, UID=994, GID=993, home=/home/USER-2-0000, shell=/sbin/nologin, from=none"
+      "text": "Nov 29 01:40:43 localhost useradd[33896]: new user: name=USER-2-0000, UID=994, GID=993, home=/home/USER-2-0000, shell=/sbin/nologin, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:29:59.203474+00:00",
-    "last_seen": "2026-11-28T18:29:59.203474+00:00"
+    "first_seen": "2026-11-29T01:40:43.096704+00:00",
+    "last_seen": "2026-11-29T01:40:43.096704+00:00"
    }
   },
   {
-   "id": "F-41",
+   "id": "F-38",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -1320,18 +1239,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:29:54",
+      "when": "2026-11-29T01:40:39",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:29:54 localhost groupadd[33690]: new group: name=postgres, GID=26"
+      "text": "Nov 29 01:40:39 localhost groupadd[33668]: new group: name=postgres, GID=26"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:29:54.203474+00:00",
-    "last_seen": "2026-11-28T18:29:54.203474+00:00"
+    "first_seen": "2026-11-29T01:40:39.096704+00:00",
+    "last_seen": "2026-11-29T01:40:39.096704+00:00"
    }
   },
   {
-   "id": "F-42",
+   "id": "F-39",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -1348,18 +1267,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:27:09",
+      "when": "2026-11-29T01:38:26",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:27:09 localhost groupadd[17489]: new group: name=printadmin, GID=994"
+      "text": "Nov 29 01:38:26 localhost groupadd[17455]: new group: name=printadmin, GID=994"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:27:09.203474+00:00",
-    "last_seen": "2026-11-28T18:27:09.203474+00:00"
+    "first_seen": "2026-11-29T01:38:26.096704+00:00",
+    "last_seen": "2026-11-29T01:38:26.096704+00:00"
    }
   },
   {
-   "id": "F-47",
+   "id": "F-44",
    "check": "pam.changes",
    "variant": "official_update",
    "band": "low",
@@ -1432,26 +1351,107 @@
     "excerpts": [
      {
       "where": "pam, since the baseline",
-      "text": "changed: /usr/lib64/security/pam_access.so: ctime: 2026-10-28T11:07:21.761012+00:00 → 2026-11-28T18:26:33.522699+00:00; inode: 144736 → 144277; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: 6b5a5f3b0a36322f5f84fcd08576143aae5b463d59c8fd716417fb051f4a4a4e → b8708a2cec97d70d6c6a1e5dfc05b99ddb051d8e12065845bb8ce02323c611ef; size: 27672 → 27664"
+      "text": "changed: /usr/lib64/security/pam_access.so: ctime: 2026-10-28T11:07:21.761012+00:00 → 2026-11-29T01:37:57.520459+00:00; inode: 144736 → 144277; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: 6b5a5f3b0a36322f5f84fcd08576143aae5b463d59c8fd716417fb051f4a4a4e → b8708a2cec97d70d6c6a1e5dfc05b99ddb051d8e12065845bb8ce02323c611ef; size: 27672 → 27664"
      },
      {
       "where": "pam, since the baseline",
-      "text": "changed: /usr/lib64/security/pam_chroot.so: ctime: 2026-10-28T11:07:21.757012+00:00 → 2026-11-28T18:26:33.523699+00:00; inode: 144737 → 144278; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: 2bddee1f8ddf141aa3564b56b13df343ae7e7eaa68d2efb7da5f96991adc8415 → 6c1a12d6e7bd3fdf846da2d7502f88dcf65378522ae27d25bd702e0438834100"
+      "text": "changed: /usr/lib64/security/pam_chroot.so: ctime: 2026-10-28T11:07:21.757012+00:00 → 2026-11-29T01:37:57.520459+00:00; inode: 144737 → 144278; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: 2bddee1f8ddf141aa3564b56b13df343ae7e7eaa68d2efb7da5f96991adc8415 → 6c1a12d6e7bd3fdf846da2d7502f88dcf65378522ae27d25bd702e0438834100"
      },
      {
       "where": "pam, since the baseline",
-      "text": "changed: /usr/lib64/security/pam_console.so: ctime: 2026-10-28T11:07:21.777013+00:00 → 2026-11-28T18:26:33.523699+00:00; inode: 144738 → 144279; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: af01a50727bd1f1972794c3da5ac8428fd7017957b60bc556614490a0cfe8986 → e8ca0e2f65d344c4776056a6c87f80fd97e902f51403adc90974562bf020a916"
+      "text": "changed: /usr/lib64/security/pam_console.so: ctime: 2026-10-28T11:07:21.777013+00:00 → 2026-11-29T01:37:57.520459+00:00; inode: 144738 → 144279; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: af01a50727bd1f1972794c3da5ac8428fd7017957b60bc556614490a0cfe8986 → e8ca0e2f65d344c4776056a6c87f80fd97e902f51403adc90974562bf020a916"
      },
      {
       "where": "pam, since the baseline",
-      "text": "changed: /usr/lib64/security/pam_debug.so: ctime: 2026-10-28T11:07:21.757012+00:00 → 2026-11-28T18:26:33.523699+00:00; inode: 144739 → 144280; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: 2e71ab1eee5822b4c96b64ce5e3c0e20566b9dc793485d0fc162f9a701348dbb → f2ee35a2447cee21f7722adafb3543c6e8f1fc61f812a43847f04131a8b48290; size: 15240 → 15232"
+      "text": "changed: /usr/lib64/security/pam_debug.so: ctime: 2026-10-28T11:07:21.757012+00:00 → 2026-11-29T01:37:57.520459+00:00; inode: 144739 → 144280; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: 2e71ab1eee5822b4c96b64ce5e3c0e20566b9dc793485d0fc162f9a701348dbb → f2ee35a2447cee21f7722adafb3543c6e8f1fc61f812a43847f04131a8b48290; size: 15240 → 15232"
      },
      {
       "where": "pam, since the baseline",
-      "text": "changed: /usr/lib64/security/pam_deny.so: ctime: 2026-10-28T11:07:21.749012+00:00 → 2026-11-28T18:26:33.523699+00:00; inode: 144740 → 144281; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: e47e596f7639a819b128f54758d79c99667a5900a927177aa7663d9fa2cf5331 → a9f29ad00822a66433145cb21716278b43ccea781d9ef872d640f4e330d59f9d; size: 14928 → 14920"
+      "text": "changed: /usr/lib64/security/pam_deny.so: ctime: 2026-10-28T11:07:21.749012+00:00 → 2026-11-29T01:37:57.521459+00:00; inode: 144740 → 144281; mtime: 2026-09-08T09:40:11+00:00 → 2026-09-12T16:03:55+00:00; sha256: e47e596f7639a819b128f54758d79c99667a5900a927177aa7663d9fa2cf5331 → a9f29ad00822a66433145cb21716278b43ccea781d9ef872d640f4e330d59f9d; size: 14928 → 14920"
      },
      {
       "text": "… and 51 more"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-45",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0106,
+   "suppressed_by": null,
+   "title": "A hooks file changed",
+   "from_host": {
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc: sha256",
+    "entities": [
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "hooks, since the baseline",
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-29T01:38:44.029074+00:00; inode: 149489 → 149196; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: f238650564788c3a9c93b718928ef6b23ade7c7b2968827db8b1eb042e32f9fe → a98f67fe425eb78262a20f1ef383c8900e73b2a2309486f05ceadb4682e71092"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-46",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0106,
+   "suppressed_by": null,
+   "title": "A hooks file changed",
+   "from_host": {
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc: sha256",
+    "entities": [
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "hooks, since the baseline",
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-29T01:38:44.029074+00:00; inode: 149489 → 149196; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: f238650564788c3a9c93b718928ef6b23ade7c7b2968827db8b1eb042e32f9fe → a98f67fe425eb78262a20f1ef383c8900e73b2a2309486f05ceadb4682e71092"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-47",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0106,
+   "suppressed_by": null,
+   "title": "A hooks file changed",
+   "from_host": {
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc: sha256",
+    "entities": [
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "hooks, since the baseline",
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-29T01:38:44.029074+00:00; inode: 149495 → 149202; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: c01948347143b08aa35f3cb482b92a54302947c1a7bf6361a3e17f210c2b57c3 → c0f8a20c1080cc795c60be6752aabc4d5e2c9fce872b5ad439b6c972e0aed71e"
      }
     ],
     "uncertain": null,
@@ -1466,19 +1466,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc: sha256",
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc: sha256",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc"
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-28T18:27:32.583306+00:00; inode: 149489 → 149196; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: f238650564788c3a9c93b718928ef6b23ade7c7b2968827db8b1eb042e32f9fe → a98f67fe425eb78262a20f1ef383c8900e73b2a2309486f05ceadb4682e71092"
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-29T01:38:44.029074+00:00; inode: 149495 → 149202; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: c01948347143b08aa35f3cb482b92a54302947c1a7bf6361a3e17f210c2b57c3 → c0f8a20c1080cc795c60be6752aabc4d5e2c9fce872b5ad439b6c972e0aed71e"
      }
     ],
     "uncertain": null,
@@ -1493,19 +1493,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc: sha256",
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc: sha256, size",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc"
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-28T18:27:32.583306+00:00; inode: 149489 → 149196; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: f238650564788c3a9c93b718928ef6b23ade7c7b2968827db8b1eb042e32f9fe → a98f67fe425eb78262a20f1ef383c8900e73b2a2309486f05ceadb4682e71092"
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-29T01:38:44.030074+00:00; inode: 149500 → 149207; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 4efb6a6f3e603a4ac27c73a49adc1bd63de3b1b39a254fbf5dc5fee61c65ba00 → 2afa95790766825ac724177bb2289c4f89909c76e02a14b9b9ef6b90b17030e7; size: 10639 → 11230"
      }
     ],
     "uncertain": null,
@@ -1520,19 +1520,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc: sha256",
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc: sha256, size",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc"
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-28T18:27:32.584306+00:00; inode: 149495 → 149202; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: c01948347143b08aa35f3cb482b92a54302947c1a7bf6361a3e17f210c2b57c3 → c0f8a20c1080cc795c60be6752aabc4d5e2c9fce872b5ad439b6c972e0aed71e"
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-29T01:38:44.030074+00:00; inode: 149500 → 149207; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 4efb6a6f3e603a4ac27c73a49adc1bd63de3b1b39a254fbf5dc5fee61c65ba00 → 2afa95790766825ac724177bb2289c4f89909c76e02a14b9b9ef6b90b17030e7; size: 10639 → 11230"
      }
     ],
     "uncertain": null,
@@ -1547,19 +1547,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc: sha256",
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc: sha256",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc"
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-28T18:27:32.584306+00:00; inode: 149495 → 149202; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: c01948347143b08aa35f3cb482b92a54302947c1a7bf6361a3e17f210c2b57c3 → c0f8a20c1080cc795c60be6752aabc4d5e2c9fce872b5ad439b6c972e0aed71e"
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.484967+00:00 → 2026-11-29T01:38:44.030074+00:00; inode: 149501 → 149208; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 1e89fea3a985c1d31e12544c4ebc8eeffc3286d0f28857c0533f57326b3a38ea → f81c64a58cc1e13d64b8ed616094a6c60de86514f7851e74c976d4b218d0ee2d"
      }
     ],
     "uncertain": null,
@@ -1574,19 +1574,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc: sha256, size",
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc: sha256",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc"
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-28T18:27:32.585306+00:00; inode: 149500 → 149207; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 4efb6a6f3e603a4ac27c73a49adc1bd63de3b1b39a254fbf5dc5fee61c65ba00 → 2afa95790766825ac724177bb2289c4f89909c76e02a14b9b9ef6b90b17030e7; size: 10639 → 11230"
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc: ctime: 2026-10-28T11:07:19.484967+00:00 → 2026-11-29T01:38:44.030074+00:00; inode: 149501 → 149208; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 1e89fea3a985c1d31e12544c4ebc8eeffc3286d0f28857c0533f57326b3a38ea → f81c64a58cc1e13d64b8ed616094a6c60de86514f7851e74c976d4b218d0ee2d"
      }
     ],
     "uncertain": null,
@@ -1601,19 +1601,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc: sha256, size",
+    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py: content_sha256, sha256, size",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc"
+     "path:/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc: ctime: 2026-10-28T11:07:19.480967+00:00 → 2026-11-28T18:27:32.585306+00:00; inode: 149500 → 149207; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 4efb6a6f3e603a4ac27c73a49adc1bd63de3b1b39a254fbf5dc5fee61c65ba00 → 2afa95790766825ac724177bb2289c4f89909c76e02a14b9b9ef6b90b17030e7; size: 10639 → 11230"
+      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/reposync.py: content_bytes: 15023 → 15687; content_sha256: c0aa7f77dc3ee28eb086bb28a9a0ad7fc6983addb4f72e26fda6945d11fd3a6e → a5d9ea23424aa0671923a0bee1e07ac6392a9319d4f873a8695382bc5fb4e4d2; ctime: 2026-10-28T11:07:19.472966+00:00 → 2026-11-29T01:38:44.032074+00:00; inode: 149441 → 148503; mtime: 2026-02-16T06:13:24+00:00 → 2026-09-12T13:09:57+00:00; sha256: c0aa7f77dc3ee28eb086bb28a9a0ad7fc6983addb4f72e26fda6945d11fd3a6e → a5d9ea23424aa0671923a0bee1e07ac6392a9319d4f873a8695382bc5fb4e4d2; size: 15023 → 15687"
      }
     ],
     "uncertain": null,
@@ -1628,19 +1628,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
-   "title": "A hooks file changed",
+   "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-bless-boot-generator: sha256, size",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc"
+     "path:/usr/lib/systemd/system-generators/systemd-bless-boot-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc: ctime: 2026-10-28T11:07:19.484967+00:00 → 2026-11-28T18:27:32.585306+00:00; inode: 149501 → 149208; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 1e89fea3a985c1d31e12544c4ebc8eeffc3286d0f28857c0533f57326b3a38ea → f81c64a58cc1e13d64b8ed616094a6c60de86514f7851e74c976d4b218d0ee2d"
+      "where": "systemd, since the baseline",
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-bless-boot-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:38:27.313784+00:00; inode: 147219 → 146363; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 4e1d092513afdde5f65248072d51c6d8b6e0b4eb803e1109cf7004ddfdd440a0 → 0424087b3d46f4c8da7aa3197b67bff24baf27c608f7dbac50ae8f3ab71103e9; size: 15456 → 15448"
      }
     ],
     "uncertain": null,
@@ -1655,19 +1655,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
-   "title": "A hooks file changed",
+   "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc"
+     "path:/usr/lib/systemd/system-generators/systemd-cryptsetup-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc: ctime: 2026-10-28T11:07:19.484967+00:00 → 2026-11-28T18:27:32.585306+00:00; inode: 149501 → 149208; mtime: 2026-02-16T06:13:27+00:00 → 2026-09-12T13:10:00+00:00; sha256: 1e89fea3a985c1d31e12544c4ebc8eeffc3286d0f28857c0533f57326b3a38ea → f81c64a58cc1e13d64b8ed616094a6c60de86514f7851e74c976d4b218d0ee2d"
+      "where": "systemd, since the baseline",
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-cryptsetup-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:38:27.313784+00:00; inode: 147220 → 146365; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 77e4d5d558ebd93e7ed0506e79fa7330262d52370b145d6131297c1f4760e463 → f25e0edd1fb84d66f934caaa3098b699fc34f959fdb7947c11d953bc03d0acc2"
      }
     ],
     "uncertain": null,
@@ -1682,19 +1682,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
-   "title": "A hooks file changed",
+   "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py: content_sha256, sha256, size",
+    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
     "entities": [
-     "path:/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py"
+     "path:/usr/lib/systemd/system-generators/systemd-debug-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/python3.9/site-packages/dnf-plugins/reposync.py: content_sha256: c0aa7f77dc3ee28eb086bb28a9a0ad7fc6983addb4f72e26fda6945d11fd3a6e → a5d9ea23424aa0671923a0bee1e07ac6392a9319d4f873a8695382bc5fb4e4d2; ctime: 2026-10-28T11:07:19.472966+00:00 → 2026-11-28T18:27:32.588306+00:00; inode: 149441 → 148503; mtime: 2026-02-16T06:13:24+00:00 → 2026-09-12T13:09:57+00:00; sha256: c0aa7f77dc3ee28eb086bb28a9a0ad7fc6983addb4f72e26fda6945d11fd3a6e → a5d9ea23424aa0671923a0bee1e07ac6392a9319d4f873a8695382bc5fb4e4d2; size: 15023 → 15687"
+      "where": "systemd, since the baseline",
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-debug-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:37:58.627470+00:00; inode: 145478 → 145169; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: fe556db40fc0076beb1f0d7048432e91bf784b9cb6d61254c83d2b35dda3f310 → 3075d906491915dcd05ec0531ad45b9fb656e833c0fd9056fc2beb356ca8b04b"
      }
     ],
     "uncertain": null,
@@ -1709,19 +1709,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-bless-boot-generator: sha256, size",
+    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-bless-boot-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-fstab-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-bless-boot-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:27:10.843080+00:00; inode: 147219 → 146369; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 4e1d092513afdde5f65248072d51c6d8b6e0b4eb803e1109cf7004ddfdd440a0 → 0424087b3d46f4c8da7aa3197b67bff24baf27c608f7dbac50ae8f3ab71103e9; size: 15456 → 15448"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-fstab-generator: ctime: 2026-10-28T11:07:13.956856+00:00 → 2026-11-29T01:37:58.627470+00:00; inode: 145479 → 145170; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 8f9b1c5f9ac5e6171795bcc8df4aa59a797d78910449ecc99566231b5f22e7ca → 34e9f37b86dc04b77aa80fe261106a511f08973cda1597723b53893e93beaf9a"
      }
     ],
     "uncertain": null,
@@ -1736,19 +1736,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-cryptsetup-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-getty-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-cryptsetup-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:27:10.843080+00:00; inode: 147220 → 146370; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 77e4d5d558ebd93e7ed0506e79fa7330262d52370b145d6131297c1f4760e463 → f25e0edd1fb84d66f934caaa3098b699fc34f959fdb7947c11d953bc03d0acc2"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-getty-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:37:58.627470+00:00; inode: 145480 → 145171; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: dbbe16ab00e248a48453dd1bc93e3615ef186cdb292a1ed0073cab84ea810dd4 → fbbbca462fb7923a53f3aba7cc7f6948df2ccf9c6571341321a7989ab867243b"
      }
     ],
     "uncertain": null,
@@ -1763,19 +1763,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256, size",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-debug-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-gpt-auto-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-debug-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:26:34.896712+00:00; inode: 145478 → 145169; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: fe556db40fc0076beb1f0d7048432e91bf784b9cb6d61254c83d2b35dda3f310 → 3075d906491915dcd05ec0531ad45b9fb656e833c0fd9056fc2beb356ca8b04b"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-gpt-auto-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:38:27.313784+00:00; inode: 147221 → 146366; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 4341f5da1f717612cb3cc8a0d0000b79c4f544e9ae29208aa6446e631a7ae77b → 3c5a5ee65edf8d163a31c240ff7fae0c8ffd7aa71bafbc83d59a3538482eeb37; size: 36320 → 40416"
      }
     ],
     "uncertain": null,
@@ -1790,19 +1790,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256, size",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-fstab-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-fstab-generator: ctime: 2026-10-28T11:07:13.956856+00:00 → 2026-11-28T18:26:34.896712+00:00; inode: 145479 → 145170; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 8f9b1c5f9ac5e6171795bcc8df4aa59a797d78910449ecc99566231b5f22e7ca → 34e9f37b86dc04b77aa80fe261106a511f08973cda1597723b53893e93beaf9a"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:38:27.313784+00:00; inode: 147222 → 146367; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: af432599c655ccdaa3626dfe96657a77e7b6128fa5bb8a40ef3a64903d2fc426 → 77fd89b6f68326ad1b35037ac9557428b0fdcf02c27130cae10d3e04e66e008d; size: 15928 → 15920"
      }
     ],
     "uncertain": null,
@@ -1817,19 +1817,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-getty-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-integritysetup-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-getty-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:26:34.897712+00:00; inode: 145480 → 145171; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: dbbe16ab00e248a48453dd1bc93e3615ef186cdb292a1ed0073cab84ea810dd4 → fbbbca462fb7923a53f3aba7cc7f6948df2ccf9c6571341321a7989ab867243b"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-integritysetup-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:38:27.313784+00:00; inode: 147223 → 146368; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 789eb6907ba732dead044e5a35eab41c90288ac8c92a45799718eab337703bd9 → 29ad4c3c224115015fd86bfd3f539e78e55807c2d7cc89982960d08aeb3ba358"
      }
     ],
     "uncertain": null,
@@ -1844,19 +1844,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256, size",
+    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-gpt-auto-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-rc-local-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-gpt-auto-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:27:10.843080+00:00; inode: 147221 → 146371; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 4341f5da1f717612cb3cc8a0d0000b79c4f544e9ae29208aa6446e631a7ae77b → 3c5a5ee65edf8d163a31c240ff7fae0c8ffd7aa71bafbc83d59a3538482eeb37; size: 36320 → 40416"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-rc-local-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:37:58.628470+00:00; inode: 145481 → 145172; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: f9893a9dfaab9326b600a96c577bcdeef29063897e4240a34b0ce7650a6cfb14 → 1546d278be1f5b68acc1f44576fa205154b18a465250db71e1bc362fc3bc2d69"
      }
     ],
     "uncertain": null,
@@ -1871,19 +1871,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256, size",
+    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-run-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:27:10.843080+00:00; inode: 147222 → 146372; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: af432599c655ccdaa3626dfe96657a77e7b6128fa5bb8a40ef3a64903d2fc426 → 77fd89b6f68326ad1b35037ac9557428b0fdcf02c27130cae10d3e04e66e008d; size: 15928 → 15920"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-run-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:37:58.628470+00:00; inode: 145482 → 145173; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 8555de9cdf01e96eb47c92dfec78ec971b21c7c6cf3f567ec4fce7149589e0e3 → fcefc8ed2baeedcebf10dcb402d664a9d35f28b19d3a23f512932c050578b0ce"
      }
     ],
     "uncertain": null,
@@ -1898,19 +1898,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-integritysetup-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-system-update-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-integritysetup-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:27:10.844080+00:00; inode: 147223 → 146373; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 789eb6907ba732dead044e5a35eab41c90288ac8c92a45799718eab337703bd9 → 29ad4c3c224115015fd86bfd3f539e78e55807c2d7cc89982960d08aeb3ba358"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-system-update-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:37:58.628470+00:00; inode: 145483 → 145174; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 341a982ae548a8586b7a9766a56c547ae0787e5468402d0de81de0f4e9647081 → ade602e1edf1d50baa6bdfdbf741e7daff5aafee095cbde9d5f16accf6d67a92"
      }
     ],
     "uncertain": null,
@@ -1925,19 +1925,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-rc-local-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-sysv-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-rc-local-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:26:34.897712+00:00; inode: 145481 → 145172; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: f9893a9dfaab9326b600a96c577bcdeef29063897e4240a34b0ce7650a6cfb14 → 1546d278be1f5b68acc1f44576fa205154b18a465250db71e1bc362fc3bc2d69"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-sysv-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:37:58.628470+00:00; inode: 145484 → 145175; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: cc748d82158b150e8d37a85af92ea25df52e9b03a5e0955b0578971bcfa52670 → 51162c807e1625d05d24641359c19b5e6458dcf177d3369ed757d27ff3508910"
      }
     ],
     "uncertain": null,
@@ -1952,19 +1952,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
+    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-run-generator"
+     "path:/usr/lib/systemd/system-generators/systemd-veritysetup-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-run-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:26:34.897712+00:00; inode: 145482 → 145173; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 8555de9cdf01e96eb47c92dfec78ec971b21c7c6cf3f567ec4fce7149589e0e3 → fcefc8ed2baeedcebf10dcb402d664a9d35f28b19d3a23f512932c050578b0ce"
+      "text": "changed: /usr/lib/systemd/system-generators/systemd-veritysetup-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-29T01:38:27.313784+00:00; inode: 147224 → 146369; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 2d2ccaaeb8339bbc76293976890f0d7c7ec67c0e5f84e0bd1c1278687a615262 → 1ff1e35ba14e59483cd6fe08f285641285dba89c59629ed66de38008dba359e5"
      }
     ],
     "uncertain": null,
@@ -1979,19 +1979,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
-   "title": "A systemd file changed",
+   "title": "A new systemd file",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
+    "summary": "/usr/lib/systemd/system/postgresql-17.service",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-system-update-generator"
+     "path:/usr/lib/systemd/system/postgresql-17.service"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-system-update-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:26:34.897712+00:00; inode: 145483 → 145174; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 341a982ae548a8586b7a9766a56c547ae0787e5468402d0de81de0f4e9647081 → ade602e1edf1d50baa6bdfdbf741e7daff5aafee095cbde9d5f16accf6d67a92"
+      "text": "added: /usr/lib/systemd/system/postgresql-17.service: content_bytes=1896 content_sha256=53d1940e573f7b828f990f996b84f0879dc210a69914625176e0634196ede31c ctime=2026-11-29T01:40:39.591316+00:00 gid=0 inode=134985 mode=0644 mtime=2026-11-13T13:21:00+00:00 nlink=1 record=file sha256=53d1940e573f7b828f990f996b84f0879dc210a69914625176e0634196ede31c size=[cut]…"
      }
     ],
     "uncertain": null,
@@ -2006,19 +2006,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
+    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-sysv-generator"
+     "path:/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-sysv-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:26:34.897712+00:00; inode: 145484 → 145175; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: cc748d82158b150e8d37a85af92ea25df52e9b03a5e0955b0578971bcfa52670 → 51162c807e1625d05d24641359c19b5e6458dcf177d3369ed757d27ff3508910"
+      "text": "changed: /usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: ctime: 2026-10-28T11:07:13.944856+00:00 → 2026-11-29T01:37:58.647471+00:00; inode: 145694 → 156886; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: abb1a85a4cf769a6d9b3c01c5cc612e6614093ee85fc4a023d952450fef6a419 → b844e3252e2d32f9aa1c504ab9de4739d4f7c7c79b19ec9e63060b6f6b3db7b9"
      }
     ],
     "uncertain": null,
@@ -2033,19 +2033,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
-   "title": "A systemd file changed",
+   "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
+    "summary": "/usr/lib/udev/rules.d/60-block.rules: content_sha256, sha256, size",
     "entities": [
-     "path:/usr/lib/systemd/system-generators/systemd-veritysetup-generator"
+     "path:/usr/lib/udev/rules.d/60-block.rules"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/system-generators/systemd-veritysetup-generator: ctime: 2026-10-28T11:07:13.960856+00:00 → 2026-11-28T18:27:10.844080+00:00; inode: 147224 → 146374; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: 2d2ccaaeb8339bbc76293976890f0d7c7ec67c0e5f84e0bd1c1278687a615262 → 1ff1e35ba14e59483cd6fe08f285641285dba89c59629ed66de38008dba359e5"
+      "where": "hooks, since the baseline",
+      "text": "changed: /usr/lib/udev/rules.d/60-block.rules: content_bytes: 703 → 708; content_sha256: bd9988b957ba416bfdd72f6cc94a7d0e3c0b4d793fe85141ce4920bd1a747c1d → aa7018418e89937ee2b04a56302e316d6df4a5e982885c751474c7594970d529; ctime: 2026-10-28T11:07:17.876934+00:00 → 2026-11-29T01:38:27.335785+00:00; inode: 147390 → 149016; mtime: 2022-10-31T18:59:18+00:00 → 2026-11-20T12:01:26+00:00; sha256: bd9988b957ba416bfdd72f6cc94a7d0e3c0b4d793fe85141ce4920bd1a747c1d → aa7018418e89937ee2b04a56302e316d6df4a5e982885c751474c7594970d529; size: 703 → 708"
      }
     ],
     "uncertain": null,
@@ -2060,19 +2060,19 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
-   "title": "A new systemd file",
+   "title": "A hooks file changed",
    "from_host": {
-    "summary": "/usr/lib/systemd/system/postgresql-17.service",
+    "summary": "/usr/lib/udev/rules.d/60-persistent-storage.rules: content_sha256, sha256, size",
     "entities": [
-     "path:/usr/lib/systemd/system/postgresql-17.service"
+     "path:/usr/lib/udev/rules.d/60-persistent-storage.rules"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "where": "systemd, since the baseline",
-      "text": "added: /usr/lib/systemd/system/postgresql-17.service: content_sha256=53d1940e573f7b828f990f996b84f0879dc210a69914625176e0634196ede31c ctime=2026-11-28T18:29:54.809788+00:00 gid=0 inode=134985 mode=0644 mtime=2026-11-13T13:21:00+00:00 nlink=1 record=file sha256=53d1940e573f7b828f990f996b84f0879dc210a69914625176e0634196ede31c size=1896 type=- uid=0"
+      "where": "hooks, since the baseline",
+      "text": "changed: /usr/lib/udev/rules.d/60-persistent-storage.rules: content_bytes: 10901 → 10906; content_sha256: e0b474eaf20060e1fd7a4f7819efe7a4c16f05d0ba494ec29a4906facef10fb7 → 29d32ffcc6ed720460e3409869b81cf98d100c7b05ad83631f830c22ae68d688; ctime: 2026-10-28T11:07:17.876934+00:00 → 2026-11-29T01:38:27.336785+00:00; inode: 147399 → 149025; mtime: 2026-09-16T04:37:37+00:00 → 2026-11-20T12:01:26+00:00; sha256: e0b474eaf20060e1fd7a4f7819efe7a4c16f05d0ba494ec29a4906facef10fb7 → 29d32ffcc6ed720460e3409869b81cf98d100c7b05ad83631f830c22ae68d688; size: 10901 → 10906"
      }
     ],
     "uncertain": null,
@@ -2087,88 +2087,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0093,
-   "suppressed_by": null,
-   "title": "A systemd file changed",
-   "from_host": {
-    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
-    "entities": [
-     "path:/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "systemd, since the baseline",
-      "text": "changed: /usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: ctime: 2026-10-28T11:07:13.944856+00:00 → 2026-11-28T18:26:34.927712+00:00; inode: 145694 → 156886; mtime: 2026-09-16T04:40:44+00:00 → 2026-11-20T12:02:36+00:00; sha256: abb1a85a4cf769a6d9b3c01c5cc612e6614093ee85fc4a023d952450fef6a419 → b844e3252e2d32f9aa1c504ab9de4739d4f7c7c79b19ec9e63060b6f6b3db7b9"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-72",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0093,
-   "suppressed_by": null,
-   "title": "A hooks file changed",
-   "from_host": {
-    "summary": "/usr/lib/udev/rules.d/60-block.rules: content_sha256, sha256, size",
-    "entities": [
-     "path:/usr/lib/udev/rules.d/60-block.rules"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/udev/rules.d/60-block.rules: content_sha256: bd9988b957ba416bfdd72f6cc94a7d0e3c0b4d793fe85141ce4920bd1a747c1d → aa7018418e89937ee2b04a56302e316d6df4a5e982885c751474c7594970d529; ctime: 2026-10-28T11:07:17.876934+00:00 → 2026-11-28T18:27:10.866080+00:00; inode: 147390 → 149021; mtime: 2022-10-31T18:59:18+00:00 → 2026-11-20T12:01:26+00:00; sha256: bd9988b957ba416bfdd72f6cc94a7d0e3c0b4d793fe85141ce4920bd1a747c1d → aa7018418e89937ee2b04a56302e316d6df4a5e982885c751474c7594970d529; size: 703 → 708"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-73",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0093,
-   "suppressed_by": null,
-   "title": "A hooks file changed",
-   "from_host": {
-    "summary": "/usr/lib/udev/rules.d/60-persistent-storage.rules: content_sha256, sha256, size",
-    "entities": [
-     "path:/usr/lib/udev/rules.d/60-persistent-storage.rules"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "hooks, since the baseline",
-      "text": "changed: /usr/lib/udev/rules.d/60-persistent-storage.rules: content_sha256: e0b474eaf20060e1fd7a4f7819efe7a4c16f05d0ba494ec29a4906facef10fb7 → 29d32ffcc6ed720460e3409869b81cf98d100c7b05ad83631f830c22ae68d688; ctime: 2026-10-28T11:07:17.876934+00:00 → 2026-11-28T18:27:10.867080+00:00; inode: 147399 → 149030; mtime: 2026-09-16T04:37:37+00:00 → 2026-11-20T12:01:26+00:00; sha256: e0b474eaf20060e1fd7a4f7819efe7a4c16f05d0ba494ec29a4906facef10fb7 → 29d32ffcc6ed720460e3409869b81cf98d100c7b05ad83631f830c22ae68d688; size: 10901 → 10906"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-74",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0093,
+   "contribution": 0.0106,
    "suppressed_by": null,
    "title": "A new hooks file",
    "from_host": {
@@ -2180,7 +2099,7 @@
     "excerpts": [
      {
       "where": "hooks, since the baseline",
-      "text": "added: /usr/lib/udev/rules.d/82-net-auto-link-local.rules: content_sha256=26835bb0c01dd6ae2054cb235afc44dce8f25cbb4acef21ffc03af7921c92bac ctime=2026-11-28T18:27:10.868080+00:00 gid=0 inode=149050 mode=0644 mtime=2026-11-20T11:59:47+00:00 nlink=1 record=file sha256=26835bb0c01dd6ae2054cb235afc44dce8f25cbb4acef21ffc03af7921c92bac size=538 type=- uid=0"
+      "text": "added: /usr/lib/udev/rules.d/82-net-auto-link-local.rules: content_bytes=538 content_sha256=26835bb0c01dd6ae2054cb235afc44dce8f25cbb4acef21ffc03af7921c92bac ctime=2026-11-29T01:38:27.338785+00:00 gid=0 inode=149045 mode=0644 mtime=2026-11-20T11:59:47+00:00 nlink=1 record=file sha256=26835bb0c01dd6ae2054cb235afc44dce8f25cbb4acef21ffc03af7921c92bac size=538 t…"
      }
     ],
     "uncertain": null,
@@ -2189,7 +2108,44 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-72",
+   "check": "persistence.changes",
+   "variant": "package_update",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0106,
+   "suppressed_by": null,
+   "title": "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages",
+   "from_host": {
+    "summary": "3 file(s), each the same as in the signed package: systemd 252-67.el9_8.6.rocky.0.1 -> 252-79.el9_9.1.rocky.0.1, tuned 2.27.0-2.el9_8 -> 2.28.0-1.el9",
+    "entities": [
+     "path:/etc/systemd/system.conf",
+     "path:/etc/systemd/system.conf.d/00-tuned.conf",
+     "path:/etc/systemd/user.conf"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "systemd, since the baseline",
+      "text": "added: /etc/systemd/system.conf.d/00-tuned.conf: content_bytes=83 content_sha256=9e6585d2d1d394bad176b40830ee4d2f0d8030865627e8589b92f23886a19d21 ctime=2026-11-29T01:38:44.722086+00:00 gid=0 inode=268236 mode=0644 mtime=2026-08-22T09:36:19+00:00 nlink=1 record=file sha256=9e6585d2d1d394bad176b40830ee4d2f0d8030865627e8589b92f23886a19d21 size=83 typ…"
+     },
+     {
+      "where": "systemd, since the baseline",
+      "text": "changed: /etc/systemd/system.conf: content_bytes: 2082 → 2147; content_sha256: f2d2c7899671b6fee6a2f7e36e16bc5887101b7febbd48350b3e6043c9abd5a4 → 67d4615e51eb1bed411df55b3d3b4f168364801a75ec892e2e779041ba55960a; ctime: 2026-10-28T11:07:28.701151+00:00 → 2026-11-29T01:37:58.614470+00:00; inode: 145354 → 144977; mtime: 2026-09-16T04:40:10+00:00 → 2026-11-20T12:01:54+00:00; size: 2082 → 2147"
+     },
+     {
+      "where": "systemd, since the baseline",
+      "text": "changed: /etc/systemd/user.conf: content_bytes: 1418 → 1483; content_sha256: cd660de86cff4710fd82a7ef35d76da7179cee3414c076352d72c77eaf75111f → 752d6303d3cf05ddc795004f514dcc8dd4eb6022a48ddd7675950554ca8cd017; ctime: 2026-10-28T11:07:28.705151+00:00 → 2026-11-29T01:37:58.614470+00:00; inode: 145356 → 144978; mtime: 2026-09-16T04:40:10+00:00 → 2026-11-20T12:01:54+00:00; size: 1418 → 1483"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-76",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2206,18 +2162,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:21",
+      "when": "2026-11-29T01:35:34",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:21 localhost useradd[15756]: new user: name=apache, UID=48, GID=48, home=/usr/share/httpd, shell=/sbin/nologin, from=none"
+      "text": "Nov 29 01:35:34 localhost useradd[15309]: new user: name=apache, UID=48, GID=48, home=/usr/share/httpd, shell=/sbin/nologin, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:21.203474+00:00",
-    "last_seen": "2026-11-28T18:23:21.203474+00:00"
+    "first_seen": "2026-11-29T01:35:34.096704+00:00",
+    "last_seen": "2026-11-29T01:35:34.096704+00:00"
    }
   },
   {
-   "id": "F-79",
+   "id": "F-77",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2234,18 +2190,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:21",
+      "when": "2026-11-29T01:35:34",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:21 localhost groupadd[15747]: new group: name=apache, GID=48"
+      "text": "Nov 29 01:35:34 localhost groupadd[15300]: new group: name=apache, GID=48"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:21.203474+00:00",
-    "last_seen": "2026-11-28T18:23:21.203474+00:00"
+    "first_seen": "2026-11-29T01:35:34.096704+00:00",
+    "last_seen": "2026-11-29T01:35:34.096704+00:00"
    }
   },
   {
-   "id": "F-80",
+   "id": "F-78",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2262,18 +2218,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:20",
+      "when": "2026-11-29T01:35:34",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:20 localhost groupadd[15730]: new group: name=nginx, GID=995"
+      "text": "Nov 29 01:35:34 localhost groupadd[15283]: new group: name=nginx, GID=995"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:20.203474+00:00",
-    "last_seen": "2026-11-28T18:23:20.203474+00:00"
+    "first_seen": "2026-11-29T01:35:34.096704+00:00",
+    "last_seen": "2026-11-29T01:35:34.096704+00:00"
    }
   },
   {
-   "id": "F-81",
+   "id": "F-79",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2290,18 +2246,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:04",
+      "when": "2026-11-29T01:35:20",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost groupadd[11872]: new group: name=postdrop, GID=90"
+      "text": "Nov 29 01:35:20 localhost groupadd[10590]: new group: name=postdrop, GID=90"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+    "first_seen": "2026-11-29T01:35:20.096704+00:00",
+    "last_seen": "2026-11-29T01:35:20.096704+00:00"
    }
   },
   {
-   "id": "F-82",
+   "id": "F-80",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2318,18 +2274,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:04",
+      "when": "2026-11-29T01:35:20",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost groupadd[11731]: new group: name=postfix, GID=89"
+      "text": "Nov 29 01:35:20 localhost groupadd[10478]: new group: name=postfix, GID=89"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+    "first_seen": "2026-11-29T01:35:20.096704+00:00",
+    "last_seen": "2026-11-29T01:35:20.096704+00:00"
    }
   },
   {
-   "id": "F-83",
+   "id": "F-81",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2346,18 +2302,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:20",
+      "when": "2026-11-29T01:35:34",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:20 localhost useradd[15738]: new user: name=nginx, UID=995, GID=995, home=/var/lib/nginx, shell=/sbin/nologin, from=none"
+      "text": "Nov 29 01:35:34 localhost useradd[15291]: new user: name=nginx, UID=995, GID=995, home=/var/lib/nginx, shell=/sbin/nologin, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:20.203474+00:00",
-    "last_seen": "2026-11-28T18:23:20.203474+00:00"
+    "first_seen": "2026-11-29T01:35:34.096704+00:00",
+    "last_seen": "2026-11-29T01:35:34.096704+00:00"
    }
   },
   {
-   "id": "F-85",
+   "id": "F-83",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2374,76 +2330,76 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:04",
+      "when": "2026-11-29T01:35:20",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost useradd[11799]: new user: name=postfix, UID=89, GID=89, home=/var/spool/postfix, shell=/sbin/nologin, from=none"
+      "text": "Nov 29 01:35:20 localhost useradd[10534]: new user: name=postfix, UID=89, GID=89, home=/var/spool/postfix, shell=/sbin/nologin, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
+    "first_seen": "2026-11-29T01:35:20.096704+00:00",
+    "last_seen": "2026-11-29T01:35:20.096704+00:00"
+   }
+  },
+  {
+   "id": "F-86",
+   "check": "account.log_changes",
+   "variant": "group_member_added",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "member added: postfix group mail (before the baseline)",
+    "entities": [
+     "account:postfix",
+     "group:mail"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-29T01:35:20",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 29 01:35:20 localhost usermod[10657]: add 'postfix' to group 'mail'"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-29T01:35:20.096704+00:00",
+    "last_seen": "2026-11-29T01:35:20.096704+00:00"
+   }
+  },
+  {
+   "id": "F-87",
+   "check": "account.log_changes",
+   "variant": "group_member_added",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "member added: postfix group mail (before the baseline)",
+    "entities": [
+     "account:postfix",
+     "group:mail"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-29T01:35:20",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 29 01:35:20 localhost usermod[10657]: add 'postfix' to shadow group 'mail'"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-29T01:35:20.096704+00:00",
+    "last_seen": "2026-11-29T01:35:20.096704+00:00"
    }
   },
   {
    "id": "F-88",
-   "check": "account.log_changes",
-   "variant": "group_member_added",
-   "band": "info",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "member added: postfix group mail (before the baseline)",
-    "entities": [
-     "account:postfix",
-     "group:mail"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost usermod[11947]: add 'postfix' to group 'mail'"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
-   "id": "F-89",
-   "check": "account.log_changes",
-   "variant": "group_member_added",
-   "band": "info",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "member added: postfix group mail (before the baseline)",
-    "entities": [
-     "account:postfix",
-     "group:mail"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-28T18:23:04",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:04 localhost usermod[11947]: add 'postfix' to shadow group 'mail'"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-28T18:23:04.203474+00:00",
-    "last_seen": "2026-11-28T18:23:04.203474+00:00"
-   }
-  },
-  {
-   "id": "F-90",
    "check": "persistence.homes",
    "variant": null,
    "band": "info",
@@ -2461,7 +2417,7 @@
     "excerpts": [
      {
       "where": "systemd",
-      "text": "/home/USER-3-0000/.config/systemd/user/proof.service: accounts=['USER-3-0000'] ctime=2026-11-28T18:22:59.339207+00:00 gid=0 home=/home/USER-3-0000 inode=263202 mode=0644 mtime=2026-11-28T18:22:59.339207+00:00 nlink=1 record=file sha256=e60d856a4702104ded06244a7ff06f71e2cc2aacc378e7fbba20762a507d56fd size=34 type=- uid=0"
+      "text": "/home/USER-3-0000/.config/systemd/user/proof.service: accounts=['USER-3-0000'] ctime=2026-11-29T01:35:17.155666+00:00 gid=0 home=/home/USER-3-0000 inode=263202 mode=0644 mtime=2026-11-29T01:35:17.155666+00:00 nlink=1 record=file sha256=e60d856a4702104ded06244a7ff06f71e2cc2aacc378e7fbba20762a507d56fd size=34 type=- uid=0"
      }
     ],
     "uncertain": null,
@@ -2470,7 +2426,7 @@
    }
   },
   {
-   "id": "F-91",
+   "id": "F-89",
    "check": "software.packages",
    "variant": "upgraded",
    "band": "info",
@@ -2661,35 +2617,35 @@
     "excerpts": [
      {
       "where": "packages, since the baseline",
-      "text": "changed: NetworkManager x86_64: installed: 1793185473 → 1795890431; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
+      "text": "changed: NetworkManager x86_64: installed: 1793185473 → 1795916308; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "changed: NetworkManager-libnm x86_64: installed: 1793185470 → 1795890392; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
+      "text": "changed: NetworkManager-libnm x86_64: installed: 1793185470 → 1795916276; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "changed: NetworkManager-team x86_64: installed: 1793185485 → 1795890454; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
+      "text": "changed: NetworkManager-team x86_64: installed: 1793185485 → 1795916325; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "changed: NetworkManager-tui x86_64: installed: 1793185485 → 1795890454; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
+      "text": "changed: NetworkManager-tui x86_64: installed: 1793185485 → 1795916325; version: 1:1.54.3-5.el9_8 → 1:1.54.4-3.el9"
      },
      {
       "where": "packages, since the baseline",
-      "text": "changed: acl x86_64: installed: 1793185468 → 1795890375; version: 2.4.0-1.el9_8 → 2.4.0-2.el9"
+      "text": "changed: acl x86_64: installed: 1793185468 → 1795916260; version: 2.4.0-1.el9_8 → 2.4.0-2.el9"
      },
      {
       "text": "… and 45 more"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:26:11+00:00",
-    "last_seen": "2026-11-28T18:27:59+00:00"
+    "first_seen": "2026-11-29T01:37:37+00:00",
+    "last_seen": "2026-11-29T01:39:02+00:00"
    }
   },
   {
-   "id": "F-92",
+   "id": "F-90",
    "check": "system.reboot",
    "variant": "operator",
    "band": "info",
@@ -2699,36 +2655,36 @@
    "suppressed_by": null,
    "title": "A reboot by an operator",
    "from_host": {
-    "summary": "booted 2026-11-28T18:31:30.405280+00:00, after `sudo` by USER-4-0000",
+    "summary": "booted 2026-11-29T01:42:19.900295+00:00, after `sudo` by USER-4-0000",
     "entities": [
-     "boot:2026-11-28T18:31:30.405280+00:00",
+     "boot:2026-11-29T01:42:19.900295+00:00",
      "account:USER-4-0000"
     ],
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:31:30",
+      "when": "2026-11-29T01:42:19",
       "where": "login_records:/var/log/wtmp",
       "text": "system.boot host=HOST-2-0000 line=~ pid=0 user=USER-5-0000"
      },
      {
-      "when": "2026-11-28T18:30:08",
+      "when": "2026-11-29T01:40:49",
       "where": "login_records:/var/log/wtmp",
       "text": "system.shutdown_record host=HOST-3-0000 line=~ pid=0 user=shutdown"
      },
      {
-      "when": "2026-11-28T18:30:06",
+      "when": "2026-11-29T01:40:48",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:30:06 localhost sudo[34102]:     USER-4-0000 : PWD=/home/USER-4-0000 ; USER=root ; COMMAND=/bin/systemctl USER-5-0000"
+      "text": "Nov 29 01:40:48 localhost sudo[34060]:     USER-4-0000 : PWD=/home/USER-4-0000 ; USER=root ; COMMAND=/bin/systemctl USER-5-0000"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:30:08.437065+00:00",
-    "last_seen": "2026-11-28T18:31:30.405280+00:00"
+    "first_seen": "2026-11-29T01:40:49.548597+00:00",
+    "last_seen": "2026-11-29T01:42:19.900295+00:00"
    }
   },
   {
-   "id": "F-93",
+   "id": "F-91",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2756,7 +2712,7 @@
    }
   },
   {
-   "id": "F-94",
+   "id": "F-92",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2784,7 +2740,7 @@
    }
   },
   {
-   "id": "F-95",
+   "id": "F-93",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2812,7 +2768,7 @@
    }
   },
   {
-   "id": "F-96",
+   "id": "F-94",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2840,7 +2796,7 @@
    }
   },
   {
-   "id": "F-97",
+   "id": "F-95",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2868,7 +2824,7 @@
    }
   },
   {
-   "id": "F-98",
+   "id": "F-96",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2896,7 +2852,7 @@
    }
   },
   {
-   "id": "F-99",
+   "id": "F-97",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2924,7 +2880,7 @@
    }
   },
   {
-   "id": "F-100",
+   "id": "F-98",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2952,7 +2908,7 @@
    }
   },
   {
-   "id": "F-101",
+   "id": "F-99",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2990,15 +2946,15 @@
    "suppressed_by": "proof-at-job-redhat",
    "title": "A queued at job",
    "from_host": {
-    "summary": "/var/spool/at/a0000101c8b866 (owner UID 0)",
+    "summary": "/var/spool/at/a0000101c8ba17 (owner UID 0)",
     "entities": [
-     "path:/var/spool/at/a0000101c8b866"
+     "path:/var/spool/at/a0000101c8ba17"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "cron",
-      "text": "/var/spool/at/a0000101c8b866: content_sha256=4a082ec6bfc9309daa679dc1beb940573a975c26f40b665c9122a70b30e02bef ctime=2026-11-28T18:22:59.320207+00:00 gid=0 inode=263198 mode=0700 mtime=2026-11-28T18:22:59.320207+00:00 nlink=1 record=file sha256=45a63f4ee3eabd6242aa1d5c8339f1c30eecd125ccf7e618b385741a7802c8b6 size=1436 type=- uid=…"
+      "text": "/var/spool/at/a0000101c8ba17: content_bytes=601 content_sha256=edfbec487b99722dc42201cb2c2fa0b9f76090f2dec71e65e714a8a07587d69a ctime=2026-11-29T01:35:17.149666+00:00 gid=0 inode=263198 mode=0700 mtime=2026-11-29T01:35:17.149666+00:00 nlink=1 record=file sha256=234b23f9b74dac52f78affcef12995a12e8c02ca413999d48dc3a0ca7f075955 siz…"
      }
     ],
     "uncertain": null,
@@ -3007,7 +2963,7 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-35",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -3025,18 +2981,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:21:18",
+      "when": "2026-11-29T01:34:07",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:21:18 localhost sshd-session[1064]: Accepted publickey for root from IP-2-0000 port 49938 ssh2: ED25519 KEY-2-0000"
+      "text": "Nov 29 01:34:07 localhost sshd-session[1069]: Accepted publickey for root from IP-2-0000 port 26908 ssh2: ED25519 KEY-2-0000"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:21:18.203474+00:00",
-    "last_seen": "2026-11-28T18:21:18.203474+00:00"
+    "first_seen": "2026-11-29T01:34:07.096704+00:00",
+    "last_seen": "2026-11-29T01:34:07.096704+00:00"
    }
   },
   {
-   "id": "F-75",
+   "id": "F-73",
    "check": "process.injected",
    "variant": "libffi",
    "band": "low",
@@ -3056,16 +3012,16 @@
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=603 ppid=1 comm=firewalld exe=/usr/bin/python3.9 cmdline=/usr/bin/python3 -s /usr/sbin/firewalld --nofork --nopid uids=[0, 0, 0, 0] start_time=2026-11-28T18:31:33.430000+00:00 cwd=/"
+      "text": "pid=603 ppid=1 comm=firewalld exe=/usr/bin/python3.9 cmdline=/usr/bin/python3 -s /usr/sbin/firewalld --nofork --nopid uids=[0, 0, 0, 0] start_time=2026-11-29T01:42:22.210000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:31:33.430000+00:00",
-    "last_seen": "2026-11-28T18:31:33.430000+00:00"
+    "first_seen": "2026-11-29T01:42:22.210000+00:00",
+    "last_seen": "2026-11-29T01:42:22.210000+00:00"
    }
   },
   {
-   "id": "F-84",
+   "id": "F-82",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3082,18 +3038,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:23:24",
+      "when": "2026-11-29T01:35:37",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:23:24 localhost useradd[16021]: new user: name=USER-4-0000, UID=1002, GID=1002, home=/home/USER-4-0000, shell=/bin/bash, from=none"
+      "text": "Nov 29 01:35:37 localhost useradd[15976]: new user: name=USER-4-0000, UID=1002, GID=1002, home=/home/USER-4-0000, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:23:24.203474+00:00",
-    "last_seen": "2026-11-28T18:23:24.203474+00:00"
+    "first_seen": "2026-11-29T01:35:37.096704+00:00",
+    "last_seen": "2026-11-29T01:35:37.096704+00:00"
    }
   },
   {
-   "id": "F-86",
+   "id": "F-84",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3110,18 +3066,18 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:22:59",
+      "when": "2026-11-29T01:35:17",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:22:59 localhost useradd[9087]: new user: name=USER-3-0000, UID=1001, GID=1001, home=/home/USER-3-0000, shell=/bin/bash, from=none"
+      "text": "Nov 29 01:35:17 localhost useradd[8159]: new user: name=USER-3-0000, UID=1001, GID=1001, home=/home/USER-3-0000, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:22:59.203474+00:00",
-    "last_seen": "2026-11-28T18:22:59.203474+00:00"
+    "first_seen": "2026-11-29T01:35:17.096704+00:00",
+    "last_seen": "2026-11-29T01:35:17.096704+00:00"
    }
   },
   {
-   "id": "F-87",
+   "id": "F-85",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3138,14 +3094,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-11-28T18:22:51",
+      "when": "2026-11-29T01:35:12",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 28 18:22:51 localhost useradd[5237]: new user: name=USER-6-0000, UID=1000, GID=1000, home=/home/USER-6-0000, shell=/bin/sh, from=none"
+      "text": "Nov 29 01:35:12 localhost useradd[5111]: new user: name=USER-6-0000, UID=1000, GID=1000, home=/home/USER-6-0000, shell=/bin/sh, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-11-28T18:22:51.203474+00:00",
-    "last_seen": "2026-11-28T18:22:51.203474+00:00"
+    "first_seen": "2026-11-29T01:35:12.096704+00:00",
+    "last_seen": "2026-11-29T01:35:12.096704+00:00"
    }
   }
  ],

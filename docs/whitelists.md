@@ -193,9 +193,9 @@ and planned (automatic updater) reboots are already informational and are
 left alone.
 
 **Planned work between two collections.** A one-off window at most a day long also covers
-the work done inside it, a deploy say. A medium compromise finding drops one band, to low,
-marked with the window and its own band, when the window holds the whole stretch it comes
-from:
+the work done inside it, a deploy say. A medium or low compromise finding becomes
+informational, still listed and marked with the window and its own band, when the window
+holds the whole stretch it comes from:
 
 - a change since the previous collection (every change it rests on is in the comparison with
   that collection, read whole): the window holds that collection and this one;

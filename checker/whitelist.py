@@ -616,8 +616,9 @@ class Whitelist:
         span: dict[str, Any] | None,
     ) -> int:
         """Planned work done between two collections (a deploy, DD.4: John 2026-11-29): when
-        a one-off window, at most a day long, holds the whole stretch a medium compromise
-        finding comes from, it drops a band, to low, marked as maintenance. Its stretch is the
+        a one-off window, at most a day long, holds the whole stretch a medium or low
+        compromise finding comes from, it becomes informational (John, 2026-11-29: the work's
+        own findings count for nothing), marked as maintenance with its own band. Its stretch is the
         baseline's collection to this one for a change since the baseline (the previous
         collection's, when every change is made since it: `since_previous`, so a collection
         just before the deploy will do), and its logged times (vouched for by the host) for an
@@ -640,7 +641,7 @@ class Whitelist:
         for finding in findings:
             if (
                 finding.get("maintenance")
-                or finding.get("band") != "medium"
+                or finding.get("band") not in ("medium", "low")
                 or finding.get("category") != "compromise indicator"
                 or (finding.get("check"), finding.get("variant")) in NAMED_ONLY
             ):
@@ -675,7 +676,7 @@ class Whitelist:
                 "band": finding["band"],
                 "span": True,
             }
-            finding["band"] = "low"
+            finding["band"] = "info"
             changed += 1
         return changed
 

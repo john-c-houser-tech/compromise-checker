@@ -1045,8 +1045,9 @@ def test_a_window_over_the_previous_collection_and_this_one_lowers_whats_made_si
 
     since, older = finding(since_previous=True), finding()
     merged.apply([since, older], events=[], span=span)
-    assert since["band"] == "low" and since["maintenance"]["band"] == "medium"
+    assert since["band"] == "info" and since["maintenance"]["band"] == "medium"
     assert older["band"] == "medium"  # since the baseline, two months before the window
     high = dict(finding(since_previous=True), band="high")
-    merged.apply([high], events=[], span=span)
-    assert high["band"] == "high"
+    low = dict(finding(since_previous=True), band="low")
+    merged.apply([high, low], events=[], span=span)
+    assert high["band"] == "high" and low["band"] == "info"

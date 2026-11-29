@@ -618,8 +618,10 @@ class Whitelist:
         """Planned work done between two collections (a deploy, DD.4: John 2026-11-29): when
         a one-off window, at most a day long, holds the whole stretch a medium compromise
         finding comes from, it drops a band, to low, marked as maintenance. Its stretch is the
-        baseline's collection to this one for a change since the baseline, and its logged
-        times (vouched for by the host) for an event. Highs, the strongest kinds (NAMED_ONLY),
+        baseline's collection to this one for a change since the baseline (the previous
+        collection's, when every change is made since it: `since_previous`, so a collection
+        just before the deploy will do), and its logged times (vouched for by the host) for an
+        event. Highs, the strongest kinds (NAMED_ONLY),
         a finding resting on neither, and chains are left as they are: an intruder working
         in the window still shows."""
         once = [
@@ -633,6 +635,7 @@ class Whitelist:
             return 0
         span = span or {}
         baseline, collected = _moment(span.get("baseline")), _moment(span.get("collected"))
+        previous = _moment(span.get("previous"))
         changed = 0
         for finding in findings:
             if (
@@ -649,9 +652,12 @@ class Whitelist:
                 continue  # rests on something else (the host's state now): not the work's
             moments = []
             if changes:
-                if baseline is None or collected is None:
+                # The work's stretch: from the baseline, or from the previous collection when
+                # every change is in the comparison with it (assess.mark_since_previous).
+                since = previous if finding.get("since_previous") else baseline
+                if since is None or collected is None:
                     continue
-                moments += [baseline, collected]
+                moments += [since, collected]
             if logged:
                 start, end = _moment(finding.get("first_seen")), _moment(finding.get("last_seen"))
                 if start is None or end is None or events is None:

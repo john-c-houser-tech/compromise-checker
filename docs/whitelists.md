@@ -192,6 +192,22 @@ Windows can be switched off with `disable`. Operator reboots, power-button
 and planned (automatic updater) reboots are already informational and are
 left alone.
 
+**Planned work between two collections.** A one-off window at most a day long also covers
+the work done inside it, a deploy say. A medium compromise finding drops one band, to low,
+marked with the window and its own band, when the window holds the whole stretch it comes
+from:
+
+- a change since the previous collection (every change it rests on is in the comparison with
+  that collection, read whole): the window holds that collection and this one;
+- any other change since the baseline: the window holds the baseline's collection and this one;
+- an event from the logs: the window holds its times, which the host's clock and zone vouch
+  for.
+
+So for a deploy, collect just before it and just after it, inside one window: a new baseline
+isn't needed. Highs, the strongest kinds of finding (those only a rule naming them can hide),
+findings about the host's state now and chains are left as they are, so an intruder working
+in the window still shows. A weekly window never lowers work this way.
+
 Times are the window's wall clock in its `tz`. On the day clocks go
 forward, a window inside the skipped hour covers nothing; on the day they
 go back, the repeated hour is covered twice. One-off windows carry their

@@ -191,6 +191,7 @@ def evaluate(
     raised, raised_by = _exposures(context)
     findings, ran = run_checks(context)
     found = [f.as_dict() for f in findings]
+    mark_since_previous(context, found)
     # Core findings a pack names weigh as it says while its detection counts.
     try:
         raise_referenced(context, found, ran)
@@ -210,9 +211,41 @@ def evaluate(
 
 
 def span_of(context: Context) -> dict[str, Any]:
-    """The collections the findings compare: the baseline's and this one (controller clock),
-    for a maintenance window over the work done between them (Whitelist._span)."""
-    return {"baseline": context.baseline_time, "collected": context.collected_at}
+    """The collections the findings compare: the baseline's, the previous one and this one
+    (controller clock), for a maintenance window over the work done between them
+    (Whitelist._span)."""
+    return {
+        "baseline": context.baseline_time,
+        "previous": context.previous_time,
+        "collected": context.collected_at,
+    }
+
+
+def mark_since_previous(context: Context, found: list[dict[str, Any]]) -> None:
+    """`since_previous` on a finding every change of which is in the comparison with the
+    previous collection, read whole: made between that collection and this one, for certain
+    (a finding's `new` also holds when that can't be told). A window over a deploy then needs
+    only a collection just before it, not a new baseline (#283's review)."""
+    diffs = context.since_previous
+    if diffs is None or context.previous_time is None:
+        return
+    for finding in found:
+        changes = [e["change"] for e in finding.get("evidence") or [] if "change" in e]
+        if not changes:
+            continue
+
+        def made_since(ref: list) -> bool:
+            if len(ref) != 4:
+                return False
+            _, section, key, how = ref
+            diff = diffs.get(section) or {}
+            if not diff.get("comparable", False) or diff.get("nft_json"):
+                return False
+            kinds = {"added": "added", "removed": "removed"}.get(how, "changed")
+            return key in (diff.get(kinds) or {})
+
+        if all(made_since(ref) for ref in changes):
+            finding["since_previous"] = True
 
 
 def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:

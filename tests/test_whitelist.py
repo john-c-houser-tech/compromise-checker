@@ -1006,3 +1006,47 @@ def test_an_expected_account_isnt_root():
     with pytest.raises(ValueError):
         ExpectedAccount(id="x", account="root", during="w", reason="r", owner="o",
                         expires="never")  # fmt: skip
+
+
+def test_a_change_is_marked_made_since_the_previous_collection_only_for_certain():
+    from types import SimpleNamespace
+
+    from checker.assess import mark_since_previous
+
+    diffs = {"startup": {"comparable": True, "added": {"/etc/cron.d/app": {}}},
+             "network": {"comparable": False, "added": {"/etc/x": {}}}}  # fmt: skip
+    context = SimpleNamespace(since_previous=diffs, previous_time="2026-11-29T05:00:00+00:00")
+
+    def found(*refs):
+        return {"evidence": [{"change": ["base", section, key, how]} for section, key, how in refs]}
+
+    made = found(("startup", "/etc/cron.d/app", "added"))
+    older = found(("startup", "/etc/cron.d/old", "added"))  # since the baseline, not the previous
+    unsure = found(("network", "/etc/x", "added"))  # the previous comparison wasn't whole
+    mixed = found(("startup", "/etc/cron.d/app", "added"), ("startup", "/etc/cron.d/old", "added"))
+    mark_since_previous(context, [made, older, unsure, mixed])
+    assert made.get("since_previous") is True
+    assert not any(f.get("since_previous") for f in (older, unsure, mixed))
+
+
+def test_a_window_over_the_previous_collection_and_this_one_lowers_whats_made_since():
+    window = {"maintenance": [{"id": "deploy", "start": "2026-11-29T04:55:00+00:00",
+                               "end": "2026-11-29T06:00:00+00:00", "reason": "the deploy",
+                               "owner": "ops", "expires": "never"}]}  # fmt: skip
+    merged = _merged(window)
+    span = {"baseline": "2026-10-01T00:00:00+00:00", "previous": "2026-11-29T05:00:00+00:00",
+            "collected": "2026-11-29T05:30:00+00:00"}  # fmt: skip
+
+    def finding(**more):
+        return {"check": "persistence.changes", "variant": None, "band": "medium",
+                "category": "compromise indicator",
+                "evidence": [{"change": ["base", "startup", "/etc/cron.d/app", "added"]}],
+                **more}  # fmt: skip
+
+    since, older = finding(since_previous=True), finding()
+    merged.apply([since, older], events=[], span=span)
+    assert since["band"] == "low" and since["maintenance"]["band"] == "medium"
+    assert older["band"] == "medium"  # since the baseline, two months before the window
+    high = dict(finding(since_previous=True), band="high")
+    merged.apply([high], events=[], span=span)
+    assert high["band"] == "high"

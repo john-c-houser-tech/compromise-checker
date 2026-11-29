@@ -1767,3 +1767,23 @@ def test_authselect_text_isn_t_kept_when_it_can_t_be_trusted_whole(tmp_path):
     kept = snapshot_of_records(host_records(extra=two), tmp_path).live["authselect_text"]
     assert kept["/etc/authselect/system-auth"] is None  # read twice, differently
     assert kept["/etc/authselect/password-auth"] is None  # past the limit
+
+
+def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
+    # Masking 6 -> 7 only stopped masking nsswitch.conf's database lines: comparing across
+    # it must leave PAM, sudoers and sshd comparable, or their removed lines go unreported.
+    from checker.snapshot import _MASKED, Section, Snapshot, masking_touched
+
+    assert masking_touched(6, 7) == {"network_files"} == masking_touched(7, 6)
+    assert masking_touched(7, 7) == frozenset()
+    assert masking_touched(5, 7) == _MASKED  # a step the table doesn't vouch for: all
+    assert masking_touched(None, 7) == _MASKED
+    old = Snapshot(
+        {"masking_version": 6},
+        {"pam_rules": Section({"a": {}}), "network_files": Section({"/etc/x": {}})},
+    )
+    new = Snapshot(
+        {"masking_version": 7}, {"pam_rules": Section({}), "network_files": Section({"/etc/x": {}})}
+    )
+    diff = compare(old, new)
+    assert diff["pam_rules"]["comparable"] and diff["pam_rules"]["removed"] == {"a": {}}

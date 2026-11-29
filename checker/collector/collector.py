@@ -63,7 +63,7 @@ except ImportError:
 
 COLLECTOR_VERSION = "0.1.7"
 PROTOCOL = 1
-MASKING_VERSION = 6
+MASKING_VERSION = 7
 
 # Every path the collector reads goes through path(). Only the test suite
 # changes ROOT, to point the collector at a directory of fixture files; the
@@ -2556,6 +2556,11 @@ def send_config_file(run, module, absolute, text_only=False, transform=None):
         facts["resolved"] = resolved
         run.stream.record(module, "config_link", facts)
     absolute = resolved
+    only_for = getattr(transform, "only_for", None)
+    if only_for is not None and absolute not in only_for:
+        # A transform for certain files (nsswitch_line), held to the file actually read: a
+        # link from its name to another file gets the plain masking (#265's review).
+        transform = None
     return absolute if send_file(run, module, absolute, text_only, transform=transform) else None
 
 
@@ -6871,6 +6876,43 @@ def module_processes(run):
 # Collection modules, by name, in their default order.
 # --- Network (DESIGN.md §8.8) ----------------------------------------------------------
 
+# nsswitch.conf's database lines ("passwd:     files sss systemd") say where accounts, groups
+# and hosts come from. The password rule took "passwd:" for a password and masked the first
+# source, so a change of where accounts come from could pass unseen (#250's P.5 check). In
+# nsswitch.conf only (never elsewhere, where "passwd: db" may be a password), a database line
+# of source names and [STATUS=action] items is sent as it is, whatever the names (Google's
+# oslogin, or one an intruder made up, must show); a comment after it, and any other line,
+# is masked as usual.
+_NSS_STATUS = rb"!?(?i:success|notfound|unavail|tryagain)=(?i:return|continue|merge)"
+_NSS_ACTION = rb"\[[ \t]*" + _NSS_STATUS + rb"(?:[ \t]+" + _NSS_STATUS + rb")*[ \t]*\]"
+_NSS_SOURCE = rb"[A-Za-z0-9_.-]+"
+# Each way through is the only one (a source after a space, an action after optional space;
+# no two runs of blanks side by side), so a hostile line can't make it backtrack badly.
+_NSS_ITEMS = (
+    rb"(?:[ \t]*(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb")"
+    rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_SOURCE + rb")*)?"
+)
+_NSS_LINE = re.compile(
+    rb"([ \t]*(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols"
+    rb"|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+    rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+)
+NSSWITCH = "/etc/nsswitch.conf"
+
+
+def nsswitch_line(line, masker):
+    """A line of nsswitch.conf (a send_file transform): a database line as it is, a comment
+    after it masked; any other line masked as usual."""
+    match = _NSS_LINE.fullmatch(line)
+    if match is None:
+        return masker.line(line)
+    head, comment, end = match.groups()
+    return head + (masker.line(comment + end) if comment else end)
+
+
+nsswitch_line.only_for = frozenset({NSSWITCH, "/etc/authselect/nsswitch.conf"})
+
+
 NETWORK_FILES = (
     "/etc/hosts",
     "/etc/resolv.conf",
@@ -7147,7 +7189,9 @@ def module_network(run):
     make the kernel load its module."""
     module = "network"
     seen = set()
-    send_config_files(run, module, NETWORK_FILES, seen)
+    for name in NETWORK_FILES:
+        transform = nsswitch_line if name == NSSWITCH else None
+        send_config_files(run, module, (name,), seen, transform=transform)
     for directory in NETWORK_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
     try:

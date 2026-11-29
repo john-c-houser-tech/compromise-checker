@@ -400,6 +400,41 @@ class MaskingTests(unittest.TestCase):
         for line, expected in cases.items():
             self.assertEqual(self.mask(line)[0], expected, line)
 
+    def test_nsswitch_lines_are_kept_only_in_nsswitch_conf(self):
+        # Anywhere else, "passwd: db" may be a password: masked as before.
+        self.assertEqual(self.mask(b"passwd: files\n")[0], b"passwd: [MASKED:password]\n")
+        line = self.collector.nsswitch_line
+        masker = self.collector.Masker()
+        # In nsswitch.conf, a database line's sources show, whatever they're called.
+        for kept in (
+            b"passwd:     files sss systemd\n",
+            b"passwd: evil files sss\n",
+            b"passwd:evil files\n",
+            b"passwd: files cache_oslogin oslogin\r\n",
+            b"group:      files sss [SUCCESS=merge] systemd\n",
+            b"hosts: files [!UNAVAIL=return][NOTFOUND=return] dns\n",
+            b"passwd:\n",
+        ):
+            self.assertEqual(line(kept, masker), kept)
+        # A comment after it, and any line that isn't one, are masked as usual.
+        self.assertEqual(
+            line(b"passwd: files # password=hunter2\n", masker),
+            b"passwd: files # password=[MASKED:password]\n",
+        )
+        for masked in (b"passwd: $6$salt$hash\n", b"passwd: files\rpassword=x\n"):
+            self.assertIn(b"[MASKED:password]", line(masked, masker))
+
+    def test_an_nsswitch_line_cannot_make_masking_slow(self):
+        line, masker = self.collector.nsswitch_line, self.collector.Masker()
+        for hostile in (
+            b"passwd: " + b"[SUCCESS=return] " * 40000 + b"!",
+            b"passwd:" + b" " * 500000 + b"$",
+            b"passwd: a" + b" " * 500000 + b"$",
+        ):
+            started = time.monotonic()
+            line(hostile, masker)
+            self.assertLess(time.monotonic() - started, 5)
+
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name
         # up to its message's boundary is masked, never just a first word.
@@ -793,7 +828,7 @@ class PriorityTests(unittest.TestCase):
         self.assertIn(manifest["priority"]["io"], ("idle", "unchanged"))
         if os.uname().machine == "x86_64":
             self.assertEqual(manifest["priority"]["io"], "idle")
-        self.assertEqual(manifest["masking_version"], 6)
+        self.assertEqual(manifest["masking_version"], 7)
 
 
 # --- PR 1.1 groundwork: walks, commands, the journal, resource use ------------------
@@ -5006,6 +5041,26 @@ class NetworkTests(FixtureRoot):
         self.assertFalse(interfaces["lo"]["promiscuous"])
         self.assertEqual(interfaces["eth0"]["tx_bytes"], 2000)
         self.assertEqual(named(records, "routes")[0]["data"]["table"], "/proc/net/route")
+
+    def test_nsswitch_conf_is_sent_with_its_sources_and_other_files_masked(self):
+        # Through authselect's link, as on RHEL: the sources show (#250's P.5 check), and
+        # the same line in another network file is still masked.
+        self.write("etc/authselect/nsswitch.conf", b"passwd:     files sss systemd\n")
+        Path(self.root, "etc/nsswitch.conf").symlink_to("authselect/nsswitch.conf")
+        self.write("etc/hosts.allow", b"passwd: files\n")
+        sent = sources(collect(self.root, ["network"]))
+        self.assertEqual(
+            sent["/etc/authselect/nsswitch.conf"][1], b"passwd:     files sss systemd\n"
+        )
+        self.assertEqual(sent["/etc/hosts.allow"][1], b"passwd: [MASKED:password]\n")
+
+    def test_nsswitch_conf_linked_to_another_file_gets_the_plain_masking(self):
+        # Only the file actually read counts: a link from the name to an app's secrets
+        # must not send them unmasked.
+        self.write("etc/myapp/secrets.yml", b"db:\n  passwd: hunter2\n")
+        Path(self.root, "etc/nsswitch.conf").symlink_to("myapp/secrets.yml")
+        sent = sources(collect(self.root, ["network"]))
+        self.assertEqual(sent["/etc/myapp/secrets.yml"][1], b"db:\n  passwd: [MASKED:password]\n")
 
     def test_no_firewall_command_runs_unless_the_firewall_is_loaded(self):
         self.write("usr/sbin/nft", FAKE_NFT).chmod(0o755)

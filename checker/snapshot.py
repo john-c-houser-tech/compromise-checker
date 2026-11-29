@@ -1113,7 +1113,8 @@ class SnapshotBuilder:
             lines.append(line.decode("utf-8", "replace"))
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
-        self._close_text(start, cut=end.truncated)
+        masked = getattr(end, "masked", None) or {}
+        self._close_text(start, cut=end.truncated, masked=any(masked.values()))
 
     def source_cut(self, start: SourceStart) -> None:
         self._close_text(start, cut=True)
@@ -1126,7 +1127,7 @@ class SnapshotBuilder:
         self.trailer_data = trailer
 
     # Text sources
-    def _close_text(self, start: SourceStart, cut: bool) -> None:
+    def _close_text(self, start: SourceStart, cut: bool, masked: bool = False) -> None:
         held = self._text.pop(start.source_id, None)
         if held is None:
             return
@@ -1182,6 +1183,8 @@ class SnapshotBuilder:
         # How many bytes that hash covers: the file's size only when its text is the file's
         # (nothing masked, a final newline), which the config files' check needs (#250).
         item["content_bytes"] = digest.bytes
+        if masked:
+            item["content_masked"] = True  # its text isn't the file's, whatever its length
         if cut:
             item["content_cut"] = True
             # A web server's file names its section by path, as its records do.

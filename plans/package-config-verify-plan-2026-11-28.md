@@ -191,9 +191,14 @@ one cache and one run cap (`verify.seconds_per_run`).
   snapshot version 20). Without this, a file missing its last newline, which disables cron's
   last job, would match the package's file. When both a walk `sha256` and a text hash are
   there and differ, the file isn't checked.
-- **Owner.** A file whose owner (uid or gid) changed since the baseline is never `matched`
-  but `owner_differs`, for example a package's exact cron file now owned by the web server's
-  account.
+- **Owner.** A file whose owner (uid or gid) changed since the baseline, or that isn't owned
+  by root at all (an added file has no baseline to compare with), is never `matched` but
+  `owner_differs`, as for PAM modules. For example, a package's exact cron file owned by the
+  web server's account.
+- **Masked text.** A text hash with anything masked in it isn't taken as the raw file's,
+  whatever its length (`content_masked`). A walked file whose walk hash and text hash
+  disagree is checked by the walk's hash, so a mismatch still shows, but it is never
+  `matched` on it.
 - **Bookkeeping that read only the PAM results.** Config results now count for asking again,
   the run's time and the out-of-reach breaker (`summary`), and the newest version seen
   (downgrades). A mode change is recorded on the result (`mode_changed`).

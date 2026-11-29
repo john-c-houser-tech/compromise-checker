@@ -68,9 +68,13 @@ class Target:
     # its content matching is then not enough, the mode has to be the package's too.
     mode: str | None = None
     mode_changed: bool = False
-    # Its owner (uid or gid) changed since the baseline: content and mode matching don't
-    # explain that, so it is never "matched" (a cron file another account can now write).
+    # Its owner (uid or gid) changed since the baseline, or isn't root: content and mode
+    # matching don't explain that, so it is never "matched" (a cron file another account can
+    # now write), as for PAM modules (checks.accounts._unsafe).
     owner_changed: bool = False
+    # Its walk's hash and its text's disagree (masked, or the file swapped between the two
+    # reads): checked by the walk's hash, but never "matched" on it.
+    doubtful: bool = False
 
 
 def targets(
@@ -145,36 +149,39 @@ def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) ->
                 if how == "changed" and not (CHANGED_FIELDS | {"content_sha256", "mode"}) & changed:
                     continue  # times or an owner only
                 item = items.get(path) or {}
-                digest = _raw_hash(item)
+                digest, doubtful = _raw_hash(item)
                 link = item.get("link_target")
                 mode = item.get("mode") if isinstance(item.get("mode"), str) else None
-                owner_changed = bool({"uid", "gid"} & changed)
+                not_root = any(
+                    isinstance(item.get(f), int) and item[f] != 0 for f in ("uid", "gid")
+                )
+                owner_changed = bool({"uid", "gid"} & changed) or not_root
                 if digest is not None:
                     found[path] = Target(path, how, digest, None, "config_owners", mode,
-                                         "mode" in changed, owner_changed)  # fmt: skip
+                                         "mode" in changed, owner_changed, doubtful)  # fmt: skip
                 elif item.get("type") == "l" and isinstance(link, str) and link:
                     found[path] = Target(path, how, None, link, "config_owners",
                                          owner_changed=owner_changed)  # fmt: skip
     return [found[p] for p in sorted(found)]
 
 
-def _raw_hash(item: dict) -> str | None:
-    """The SHA-256 of the file's raw bytes, when the collection holds it: the walk's
-    `sha256`, or the text's `content_sha256` when that covers exactly the file's size (nothing
-    masked, a final newline: without one the text's hash adds it, and a file missing its last
-    newline would match the package's). Both there and not alike (masked, or the file
-    swapped between the two reads): none, so it isn't checked. A file cut short: none."""
+def _raw_hash(item: dict) -> tuple[str | None, bool]:
+    """(the SHA-256 of the file's raw bytes, when the collection holds it; whether it is in
+    doubt). The walk's `sha256`, in doubt when the text's hash differs (masked, or the file
+    swapped between the two reads); else the text's `content_sha256`, only when nothing in it
+    was masked and it covers exactly the file's size (a final newline: without one the text's
+    hash adds it, and a file missing its last newline would match the package's). A file
+    cut short: none."""
     if item.get("content_cut") or item.get("truncated"):
-        return None
+        return None, False
     raw, text = item.get("sha256"), item.get("content_sha256")
     raw = raw if isinstance(raw, str) and len(raw) == 64 else None
     text = text if isinstance(text, str) and len(text) == 64 else None
     if raw is not None:
-        return raw if text in (None, raw) else None
+        return raw, text not in (None, raw)
     size, covered = item.get("size"), item.get("content_bytes")
-    if text is not None and isinstance(size, int) and size == covered:
-        return text
-    return None
+    whole = isinstance(size, int) and size == covered and not item.get("content_masked")
+    return (text, False) if text is not None and whole else (None, False)
 
 
 def _target(path: str, how: str, items: dict) -> Target | None:
@@ -505,6 +512,9 @@ def _against(
             result["mode_changed"] = True
     if outcome == "matched" and target.owner_changed:
         outcome = "owner_differs"
+    if outcome == "matched" and target.doubtful:
+        return dict(result, outcome="not_checked", reason="its text and its hash were read "
+                    "differently (masked, or changed while it was read)")  # fmt: skip
     return dict(result, outcome=outcome, source=official.source, signer=official.signer)
 
 

@@ -1985,12 +1985,21 @@ def test_a_text_hash_counts_only_when_it_covers_the_whole_file():
     short = config_snap({CONF: {"content_sha256": BAD, "size": 8, "content_bytes": 9}})
     result, verifier = config_check(before, short, {CONF: {"sha256": BAD, "mode": "0644"}})
     assert result["config_files"] == {} and verifier.asked == []
-    # The walk's hash and the text's disagreeing (masked, or swapped between reads): neither.
+    # Masked text, whatever its length: not the file's.
+    masked = config_snap(
+        {CONF: {"content_sha256": BAD, "size": 9, "content_bytes": 9, "content_masked": True}}
+    )
+    result, _ = config_check(before, masked, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"] == {}
+    # The walk's hash and the text's disagreeing (masked, or swapped between reads): checked
+    # by the walk's hash, so a mismatch still shows, but never matched on it.
     both = config_snap(
         {CONF: {"sha256": BAD, "content_sha256": GOOD, "size": 9, "content_bytes": 9}}
     )
     result, _ = config_check(before, both, {CONF: {"sha256": BAD, "mode": "0644"}})
-    assert result["config_files"] == {}
+    assert result["config_files"][CONF]["outcome"] == "not_checked"
+    result, _ = config_check(before, both, {CONF: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][CONF]["outcome"] == "differs"
 
 
 def test_a_config_file_given_another_owner_is_never_matched():
@@ -2006,3 +2015,18 @@ def test_a_config_file_given_another_owner_is_never_matched():
                                                  "gid": uid, "inode": uid + 1}})  # fmt: skip
     result, _ = config_check(before, after, {cron: {"sha256": GOOD, "mode": "0644"}})
     assert result["config_files"][cron]["outcome"] == "owner_differs"
+
+
+def test_an_added_config_file_not_owned_by_root_is_never_matched():
+    # No baseline to compare its owner with: a file owned by another account than root isn't
+    # vouched for by its package's content, as for PAM modules.
+    new = "/etc/cron.d/x"
+    owners = {new: owner("systemd", "x86_64")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    before.sections["cron"] = Section({})
+    after.sections["cron"] = Section({new: {"sha256": GOOD, "mode": "0644", "uid": 33, "gid": 0}})
+    result, _ = config_check(before, after, {new: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][new]["outcome"] == "owner_differs"
+    after.sections["cron"] = Section({new: {"sha256": GOOD, "mode": "0644", "uid": 0, "gid": 0}})
+    result, _ = config_check(before, after, {new: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][new]["outcome"] == "matched"

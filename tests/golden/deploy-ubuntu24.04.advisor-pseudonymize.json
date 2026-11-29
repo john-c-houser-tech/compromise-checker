@@ -31,8 +31,8 @@
    "F-6",
    "F-10",
    "F-11",
-   "F-16",
-   "F-28",
+   "F-15",
+   "F-27",
    "F-33"
   ]
  },
@@ -203,7 +203,7 @@
    }
   },
   {
-   "id": "F-16",
+   "id": "F-15",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -230,7 +230,7 @@
    }
   },
   {
-   "id": "F-28",
+   "id": "F-27",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -317,7 +317,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.3024,
    "suppressed_by": null,
    "title": "A network configuration file was changed",
    "from_host": {
@@ -344,7 +344,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.3024,
    "suppressed_by": null,
    "title": "Firewall rules added since the baseline",
    "from_host": {
@@ -367,47 +367,6 @@
      {
       "where": "firewall_rules, since the baseline",
       "text": "added: nft-json: [ip6 filter / chain ufw6-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]}: program=nft-json"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-14",
-   "check": "net.config",
-   "variant": "firewall",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.231,
-   "suppressed_by": null,
-   "title": "Firewall rules removed since the baseline",
-   "from_host": {
-    "summary": "3 rule line(s) removed (2 read as JSON): nft: [ip raw / chain PREROUTING] chain PREROUTING {; nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;; nft: [ip raw] table ip raw { and 2 more",
-    "entities": [],
-    "entities_complete": false,
-    "excerpts": [
-     {
-      "where": "firewall_rules, since the baseline",
-      "text": "removed: nft: [ip raw / chain PREROUTING] chain PREROUTING {: program=nft"
-     },
-     {
-      "where": "firewall_rules, since the baseline",
-      "text": "removed: nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;: program=nft"
-     },
-     {
-      "where": "firewall_rules, since the baseline",
-      "text": "removed: nft: [ip raw] table ip raw {: program=nft"
-     },
-     {
-      "where": "firewall_rules, since the baseline",
-      "text": "removed: nft-json: [ip raw / chain PREROUTING] {\"hook\": \"prerouting\", \"policy\": \"accept\", \"prio\": -300, \"type\": \"filter\"}: program=nft-json"
-     },
-     {
-      "where": "firewall_rules, since the baseline",
-      "text": "removed: nft-json: [ip raw] {}: program=nft-json"
      }
     ],
     "uncertain": null,
@@ -502,7 +461,7 @@
    }
   },
   {
-   "id": "F-17",
+   "id": "F-16",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -529,7 +488,7 @@
    }
   },
   {
-   "id": "F-18",
+   "id": "F-17",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -556,7 +515,7 @@
    }
   },
   {
-   "id": "F-19",
+   "id": "F-18",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -583,7 +542,7 @@
    }
   },
   {
-   "id": "F-20",
+   "id": "F-19",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -610,7 +569,7 @@
    }
   },
   {
-   "id": "F-21",
+   "id": "F-20",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -637,7 +596,7 @@
    }
   },
   {
-   "id": "F-22",
+   "id": "F-21",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -664,7 +623,7 @@
    }
   },
   {
-   "id": "F-23",
+   "id": "F-22",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -691,7 +650,7 @@
    }
   },
   {
-   "id": "F-24",
+   "id": "F-23",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -718,7 +677,7 @@
    }
   },
   {
-   "id": "F-25",
+   "id": "F-24",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -745,7 +704,7 @@
    }
   },
   {
-   "id": "F-26",
+   "id": "F-25",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -772,7 +731,7 @@
    }
   },
   {
-   "id": "F-27",
+   "id": "F-26",
    "check": "persistence.changes",
    "variant": "package_new",
    "band": "medium",
@@ -799,7 +758,7 @@
    }
   },
   {
-   "id": "F-30",
+   "id": "F-29",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -1007,7 +966,48 @@
    }
   },
   {
-   "id": "F-31",
+   "id": "F-32",
+   "check": "net.config",
+   "variant": "empty_chain",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0884,
+   "suppressed_by": null,
+   "title": "Empty firewall chains or tables removed since the baseline",
+   "from_host": {
+    "summary": "ip raw, ip raw / chain PREROUTING: no rule in them and every packet accepted, so no traffic is let through or stopped by their being removed",
+    "entities": [],
+    "entities_complete": false,
+    "excerpts": [
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [ip raw / chain PREROUTING] chain PREROUTING {: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [ip raw] table ip raw {: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft-json: [ip raw / chain PREROUTING] {\"hook\": \"prerouting\", \"policy\": \"accept\", \"prio\": -300, \"type\": \"filter\"}: program=nft-json"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft-json: [ip raw] {}: program=nft-json"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-30",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -1035,7 +1035,7 @@
    }
   },
   {
-   "id": "F-32",
+   "id": "F-31",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -2176,7 +2176,7 @@
    }
   },
   {
-   "id": "F-15",
+   "id": "F-14",
    "check": "persistence.at_jobs",
    "variant": null,
    "band": "medium",
@@ -2203,7 +2203,7 @@
    }
   },
   {
-   "id": "F-29",
+   "id": "F-28",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",

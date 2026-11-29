@@ -275,6 +275,18 @@ numbers are in, not before:
 - **A finding band that calibration shows is wrong**, through an `OVERRIDES` entry, the first one.
 - **Report wording**, if the deploy's findings are right but hard to read as a deploy.
 
+**DD.4 as built so far (2026-11-29):**
+
+- **#250** (the Rocky upgrade's rewritten files): done, #264–#270.
+- **Point 4** (Rocky's old account changes counting again after a reboot): fixed by #255.
+- **Point 5, Ubuntu's `ip raw` chain** (John, 2026-11-29: low): an nftables table or chain with
+  no rule in it, accepting every packet at the baseline and now, added or removed, is its own
+  low finding (`empty_chain`), since it lets no traffic through and stops none. A drop policy, a
+  rule, a set or another program's chain in it keeps today's medium. On the golden cases,
+  Ubuntu's raw table and firewalld's empty trusted-zone chains on Rocky move to it; the rest of
+  firewalld's 67 removed lines stay medium.
+- **Point 5, Rocky's `/etc/resolv.conf`:** next.
+
 ### DD.5 Calibration
 
 `calibrate.py` runs the deploy proof as well and writes a third table into `docs/scoring.md`

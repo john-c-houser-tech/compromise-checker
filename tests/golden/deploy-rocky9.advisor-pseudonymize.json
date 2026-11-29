@@ -453,7 +453,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1615,
+   "contribution": 0.1512,
    "suppressed_by": null,
    "title": "A network configuration file was added",
    "from_host": {
@@ -480,7 +480,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1615,
+   "contribution": 0.1512,
    "suppressed_by": null,
    "title": "A network configuration file was changed",
    "from_host": {
@@ -507,7 +507,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1615,
+   "contribution": 0.1512,
    "suppressed_by": null,
    "title": "Firewall rules added since the baseline",
    "from_host": {
@@ -536,11 +536,11 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1615,
+   "contribution": 0.1512,
    "suppressed_by": null,
    "title": "Firewall rules removed since the baseline",
    "from_host": {
-    "summary": "95 rule line(s) removed (90 read as JSON): nft: [inet firewalld / chain filter_FWD_trusted] accept; nft: [inet firewalld / chain filter_FWD_trusted] chain filter_FWD_trusted {; nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_post and 182 more",
+    "summary": "67 rule line(s) removed (62 read as JSON): nft: [inet firewalld / chain filter_FWD_trusted] accept; nft: [inet firewalld / chain filter_FWD_trusted] chain filter_FWD_trusted {; nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_post and 126 more",
     "entities": [],
     "entities_complete": false,
     "excerpts": [
@@ -898,7 +898,7 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-39",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -927,7 +927,7 @@
    }
   },
   {
-   "id": "F-41",
+   "id": "F-42",
    "check": "package.changed",
    "variant": null,
    "band": "low",
@@ -964,7 +964,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-74",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -1027,7 +1027,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-75",
    "check": "software.packages",
    "variant": "removed",
    "band": "low",
@@ -1054,7 +1054,7 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-40",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1083,7 +1083,7 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-41",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1112,7 +1112,7 @@
    }
   },
   {
-   "id": "F-42",
+   "id": "F-43",
    "check": "pam.changes",
    "variant": "package_update",
    "band": "low",
@@ -1139,7 +1139,7 @@
    }
   },
   {
-   "id": "F-43",
+   "id": "F-44",
    "check": "pam.changes",
    "variant": "official_update",
    "band": "low",
@@ -1330,7 +1330,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0472,
+   "contribution": 0.0442,
    "suppressed_by": null,
    "title": "Network configuration files updated by Rocky Linux's own packages",
    "from_host": {
@@ -1356,7 +1356,51 @@
    }
   },
   {
-   "id": "F-44",
+   "id": "F-38",
+   "check": "net.config",
+   "variant": "empty_chain",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0442,
+   "suppressed_by": null,
+   "title": "Empty firewall chains or tables removed since the baseline",
+   "from_host": {
+    "summary": "inet firewalld / chain filter_FWD_trusted_allow, inet firewalld / chain filter_FWD_trusted_deny, inet firewalld / chain filter_FWD_trusted_log, inet firewalld / chain filter_FWD_trusted_post, inet firewalld / chain filter_FWD_trusted_pre, inet firewalld / chain filter_IN_trusted_allow, inet firewalld / chain filter_IN_trusted_deny, inet firewalld / chain filter_IN_trusted_log, inet firewalld / cha",
+    "entities": [],
+    "entities_complete": false,
+    "excerpts": [
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [inet firewalld / chain filter_FWD_trusted_allow] chain filter_FWD_trusted_allow {: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [inet firewalld / chain filter_FWD_trusted_deny] chain filter_FWD_trusted_deny {: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [inet firewalld / chain filter_FWD_trusted_log] chain filter_FWD_trusted_log {: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [inet firewalld / chain filter_FWD_trusted_post] chain filter_FWD_trusted_post {: program=nft"
+     },
+     {
+      "where": "firewall_rules, since the baseline",
+      "text": "removed: nft: [inet firewalld / chain filter_FWD_trusted_pre] chain filter_FWD_trusted_pre {: program=nft"
+     },
+     {
+      "text": "… and 45 more"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-45",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1383,7 +1427,7 @@
    }
   },
   {
-   "id": "F-45",
+   "id": "F-46",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1410,7 +1454,7 @@
    }
   },
   {
-   "id": "F-46",
+   "id": "F-47",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1437,7 +1481,7 @@
    }
   },
   {
-   "id": "F-47",
+   "id": "F-48",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1464,7 +1508,7 @@
    }
   },
   {
-   "id": "F-48",
+   "id": "F-49",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1491,7 +1535,7 @@
    }
   },
   {
-   "id": "F-49",
+   "id": "F-50",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1518,7 +1562,7 @@
    }
   },
   {
-   "id": "F-50",
+   "id": "F-51",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1545,7 +1589,7 @@
    }
   },
   {
-   "id": "F-51",
+   "id": "F-52",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1572,7 +1616,7 @@
    }
   },
   {
-   "id": "F-52",
+   "id": "F-53",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1599,7 +1643,7 @@
    }
   },
   {
-   "id": "F-53",
+   "id": "F-54",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1626,7 +1670,7 @@
    }
   },
   {
-   "id": "F-54",
+   "id": "F-55",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1653,7 +1697,7 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-56",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1680,7 +1724,7 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-57",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1707,7 +1751,7 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-58",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1734,7 +1778,7 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-59",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1761,7 +1805,7 @@
    }
   },
   {
-   "id": "F-59",
+   "id": "F-60",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1788,7 +1832,7 @@
    }
   },
   {
-   "id": "F-60",
+   "id": "F-61",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1815,7 +1859,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-62",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1842,7 +1886,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-63",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1869,7 +1913,7 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-64",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1896,7 +1940,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-65",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1923,7 +1967,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-66",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1950,7 +1994,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-67",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1977,7 +2021,7 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-68",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2004,7 +2048,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-69",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2031,7 +2075,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-70",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2058,7 +2102,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-71",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2085,7 +2129,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-72",
    "check": "persistence.changes",
    "variant": "package_update",
    "band": "low",
@@ -2122,7 +2166,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-76",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2150,7 +2194,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-77",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2178,7 +2222,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-78",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2206,7 +2250,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-79",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2234,7 +2278,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-80",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2262,7 +2306,7 @@
    }
   },
   {
-   "id": "F-80",
+   "id": "F-81",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2290,7 +2334,7 @@
    }
   },
   {
-   "id": "F-82",
+   "id": "F-83",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2310,35 +2354,6 @@
       "when": "2026-11-29T04:58:29",
       "where": "auth_log:/var/log/secure",
       "text": "Nov 29 04:58:30 localhost useradd[12140]: new user: name=postfix, UID=89, GID=89, home=/var/spool/postfix, shell=/sbin/nologin, from=none"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": "2026-11-29T04:58:29.982897+00:00",
-    "last_seen": "2026-11-29T04:58:29.982897+00:00"
-   }
-  },
-  {
-   "id": "F-85",
-   "check": "account.log_changes",
-   "variant": "group_member_added",
-   "band": "info",
-   "category": "compromise indicator",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed_by": null,
-   "title": "An account or group was changed (from the logs)",
-   "from_host": {
-    "summary": "member added: postfix group mail (before the baseline)",
-    "entities": [
-     "account:postfix",
-     "group:mail"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "when": "2026-11-29T04:58:29",
-      "where": "auth_log:/var/log/secure",
-      "text": "Nov 29 04:58:30 localhost usermod[12267]: add 'postfix' to group 'mail'"
      }
     ],
     "uncertain": null,
@@ -2367,7 +2382,7 @@
      {
       "when": "2026-11-29T04:58:29",
       "where": "auth_log:/var/log/secure",
-      "text": "Nov 29 04:58:30 localhost usermod[12267]: add 'postfix' to shadow group 'mail'"
+      "text": "Nov 29 04:58:30 localhost usermod[12267]: add 'postfix' to group 'mail'"
      }
     ],
     "uncertain": null,
@@ -2377,6 +2392,35 @@
   },
   {
    "id": "F-87",
+   "check": "account.log_changes",
+   "variant": "group_member_added",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "member added: postfix group mail (before the baseline)",
+    "entities": [
+     "account:postfix",
+     "group:mail"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-11-29T04:58:29",
+      "where": "auth_log:/var/log/secure",
+      "text": "Nov 29 04:58:30 localhost usermod[12267]: add 'postfix' to shadow group 'mail'"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-11-29T04:58:29.982897+00:00",
+    "last_seen": "2026-11-29T04:58:29.982897+00:00"
+   }
+  },
+  {
+   "id": "F-88",
    "check": "persistence.homes",
    "variant": null,
    "band": "info",
@@ -2403,7 +2447,7 @@
    }
   },
   {
-   "id": "F-88",
+   "id": "F-89",
    "check": "software.packages",
    "variant": "upgraded",
    "band": "info",
@@ -2622,7 +2666,7 @@
    }
   },
   {
-   "id": "F-89",
+   "id": "F-90",
    "check": "system.reboot",
    "variant": "operator",
    "band": "info",
@@ -2661,7 +2705,7 @@
    }
   },
   {
-   "id": "F-90",
+   "id": "F-91",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2689,7 +2733,7 @@
    }
   },
   {
-   "id": "F-91",
+   "id": "F-92",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2717,7 +2761,7 @@
    }
   },
   {
-   "id": "F-92",
+   "id": "F-93",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2745,7 +2789,7 @@
    }
   },
   {
-   "id": "F-93",
+   "id": "F-94",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2773,7 +2817,7 @@
    }
   },
   {
-   "id": "F-94",
+   "id": "F-95",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2801,7 +2845,7 @@
    }
   },
   {
-   "id": "F-95",
+   "id": "F-96",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2829,7 +2873,7 @@
    }
   },
   {
-   "id": "F-96",
+   "id": "F-97",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2857,7 +2901,7 @@
    }
   },
   {
-   "id": "F-97",
+   "id": "F-98",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2885,7 +2929,7 @@
    }
   },
   {
-   "id": "F-98",
+   "id": "F-99",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2969,7 +3013,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-73",
    "check": "process.injected",
    "variant": "libffi",
    "band": "low",
@@ -2998,7 +3042,7 @@
    }
   },
   {
-   "id": "F-81",
+   "id": "F-82",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3026,7 +3070,7 @@
    }
   },
   {
-   "id": "F-83",
+   "id": "F-84",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3054,7 +3098,7 @@
    }
   },
   {
-   "id": "F-84",
+   "id": "F-85",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",

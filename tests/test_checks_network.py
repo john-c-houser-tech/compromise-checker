@@ -468,3 +468,39 @@ def test_new_since_previous_cant_rule_out_a_json_line_when_json_came_or_went():
     assert not context.new_since_previous("firewall_rules", "nft: a")  # the text still compares
     context.since_previous = {"firewall_rules": {"added": {}}}
     assert not context.new_since_previous("firewall_rules", "nft-json: a")
+
+
+def test_an_empty_accepting_chain_or_table_is_low_anything_else_medium():
+    from checker.checks import Context, run_checks
+    from checker.snapshot import Section, Snapshot, compare
+
+    def found(before, after):
+        old = Snapshot({"masking_version": 8}, {"firewall_rules": Section(before)})
+        new = Snapshot({"masking_version": 8}, {"firewall_rules": Section(after)})
+        context = Context(host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+                          since_baseline=compare(old, new), baseline_snapshot=old)  # fmt: skip
+        findings, _ = run_checks(context)
+        return sorted((f.band, f.variant) for f in findings if f.check == "net.config")
+
+    item = {"program": "nft"}
+    raw = {  # Ubuntu's, gone at the reboot: an empty raw table with an accepting PREROUTING
+        'nft-json: [ip raw / chain PREROUTING] {"hook": "prerouting", "policy": "accept", '
+        '"prio": -300, "type": "filter"}': item,
+        "nft-json: [ip raw] {}": item,
+        "nft: [ip raw / chain PREROUTING] chain PREROUTING {": item,
+        "nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; "
+        "policy accept;": item,
+        "nft: [ip raw] table ip raw {": item,
+    }  # fmt: skip
+    assert found(raw, {}) == [("low", "empty_chain")]
+    assert found({}, raw) == [("low", "empty_chain")]
+    # A drop policy, or a rule in it, does stop traffic: medium as before.
+    dropping = {k.replace("accept", "drop"): v for k, v in raw.items()}
+    assert found(dropping, {}) == [("medium", "firewall")]
+    ruled = dict(raw, **{"nft: [ip raw / chain PREROUTING] tcp dport 22 notrack": item})
+    assert found(ruled, {}) == [("medium", "firewall")]
+    # A table with another chain that holds a rule, kept: the table's removal isn't empty.
+    other = {"nft: [ip raw / chain OUTPUT] udp dport 53 notrack": item}
+    assert ("medium", "firewall") in found(dict(raw, **other), other)
+    # A set's definition isn't counted as empty (a rule may use what it holds).
+    assert found({"nft: [ip raw / set banned] set banned {": item}, {}) == [("medium", "firewall")]

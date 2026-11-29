@@ -13,6 +13,7 @@ script it was given)."""
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 from typing import Any
 
@@ -521,11 +522,81 @@ def tunnels(context: Context) -> list[Finding]:
     return findings
 
 
+# A line that only defines an nftables table or chain, accepting all (nft's text: "table ip
+# raw {", "chain PREROUTING {", "type filter hook prerouting priority raw; policy accept;";
+# its JSON: the table, or a chain object with no rule and no drop policy).
+_FIREWALL_LINE = re.compile(r"(nft|nft-json): \[([^\]]*)\] (.*)")
+_NFT_HEAD = re.compile(
+    r"table \S+(?: \S+)? \{|chain \S+ \{"
+    r"|type \w+ hook \w+(?: device \S+)? priority \S+; policy accept;"
+)
+
+
+def _definition(key: str) -> str | None:
+    """The table or chain ("ip raw", "ip raw / chain PREROUTING") a line only defines, without
+    a rule or a drop policy; None for anything else."""
+    match = _FIREWALL_LINE.fullmatch(key)
+    if match is None:
+        return None
+    program, where, body = match.groups()
+    chain = " / chain " in where
+    if " / " in where and not chain:
+        return None  # a set, a map: what it holds may be what a rule uses
+    if program == "nft":
+        if _NFT_HEAD.fullmatch(body) is None or (chain != body.startswith(("chain ", "type "))):
+            return None
+        return where
+    try:
+        value = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or "expr" in value:
+        return None
+    if chain:
+        return where if value.get("policy", "accept") == "accept" else None
+    return where if value == {} else None
+
+
+def _no_effect(key: str, everywhere: set[str]) -> bool:
+    """A line defining a table or chain that holds no rule and accepts everything, at the
+    baseline and now: its coming or going lets no traffic through or stops none."""
+    where = _definition(key)
+    if where is None:
+        return False
+    for other in everywhere:
+        match = _FIREWALL_LINE.fullmatch(other)
+        if match is None:
+            continue
+        place = match.group(2)
+        inside = place == where or (" / " not in where and place.startswith(where + " / "))
+        if inside and _definition(other) is None:
+            return False  # a rule, a drop policy, a set or a managed chain in it
+    return True
+
+
+def _empty_chains(context: Context, how: str, lines: list[str]) -> Finding:
+    places = sorted({_definition(k) for k in lines} - {None})
+    return Finding(
+        "net.config",
+        f"Empty firewall chains or tables {how} since the baseline",
+        COMPROMISE,
+        "low",
+        f"{', '.join(places)}: no rule in them and every packet accepted, so no traffic is "
+        f"let through or stopped by their being {how}"[:400],
+        [],
+        [context.change_ref("firewall_rules", key, how) for key in lines[:50]],
+        new=any(context.new_since_previous("firewall_rules", k) for k in lines),
+        uncertain=context.uncertain("firewall_rules"),
+        variant="empty_chain",
+        entities_complete=False,
+    )
+
+
 @check(
     "net.config",
     "Changes to hosts, resolver, TCP wrappers and the firewall",
     needs_baseline=True,
-    variants=("file", "firewall", "json_lost", VARIANT, NEW_VARIANT),
+    variants=("file", "firewall", "empty_chain", "json_lost", VARIANT, NEW_VARIANT),
 )
 def config(context: Context) -> list[Finding]:
     findings = []
@@ -584,9 +655,18 @@ def config(context: Context) -> list[Finding]:
                 variant="json_lost",
             )
         )
+    everywhere = set(context.items("firewall_rules")) | set(
+        context.baseline_snapshot.sections["firewall_rules"].items
+        if context.baseline_snapshot and "firewall_rules" in context.baseline_snapshot.sections
+        else ()
+    )
     for how in ("added", "removed"):
         # The text first: it has what JSON leaves out (iptables-nft's arguments).
         lines = sorted(rules[how], key=lambda k: (k.startswith(f"{NFT_JSON}: "), k))
+        empty = [k for k in lines if _no_effect(k, everywhere)]
+        lines = [k for k in lines if k not in set(empty)]
+        if empty:
+            findings.append(_empty_chains(context, how, empty))
         if not lines:
             continue
         as_json = sum(k.startswith(f"{NFT_JSON}: ") for k in lines)

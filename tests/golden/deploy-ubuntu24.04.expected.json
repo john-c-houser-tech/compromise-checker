@@ -670,7 +670,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.231,
+   "contribution": 0.3024,
    "entities": [
     "path:/etc/ufw/user6.rules"
    ],
@@ -700,7 +700,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.231,
+   "contribution": 0.3024,
    "entities": [],
    "entities_complete": false,
    "evidence": [
@@ -745,66 +745,6 @@
    "ratio": 4.0,
    "summary": "2 rule line(s) added (2 read as JSON): nft: [ip filter / chain ufw-user-input] tcp dport 443 counter accept; nft: [ip6 filter / chain ufw6-user-input] tcp dport 443 counter accept; nft-json: [ip filter / chain ufw-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]} and 1 more",
    "title": "Firewall rules added since the baseline",
-   "uncertain": null,
-   "variant": "firewall"
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "net.config",
-   "contribution": 0.231,
-   "entities": [],
-   "entities_complete": false,
-   "evidence": [
-    {
-     "change": [
-      "ubuntu24.04-20261129T050046Z-c47464c0",
-      "firewall_rules",
-      "nft: [ip raw / chain PREROUTING] chain PREROUTING {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "ubuntu24.04-20261129T050046Z-c47464c0",
-      "firewall_rules",
-      "nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "ubuntu24.04-20261129T050046Z-c47464c0",
-      "firewall_rules",
-      "nft: [ip raw] table ip raw {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "ubuntu24.04-20261129T050046Z-c47464c0",
-      "firewall_rules",
-      "nft-json: [ip raw / chain PREROUTING] {\"hook\": \"prerouting\", \"policy\": \"accept\", \"prio\": -300, \"type\": \"filter\"}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "ubuntu24.04-20261129T050046Z-c47464c0",
-      "firewall_rules",
-      "nft-json: [ip raw] {}",
-      "removed"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "3 rule line(s) removed (2 read as JSON): nft: [ip raw / chain PREROUTING] chain PREROUTING {; nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;; nft: [ip raw] table ip raw { and 2 more",
-   "title": "Firewall rules removed since the baseline",
    "uncertain": null,
    "variant": "firewall"
   },
@@ -1343,6 +1283,66 @@
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
    "variant": "group_created"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.config",
+   "contribution": 0.0884,
+   "entities": [],
+   "entities_complete": false,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261129T050046Z-c47464c0",
+      "firewall_rules",
+      "nft: [ip raw / chain PREROUTING] chain PREROUTING {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261129T050046Z-c47464c0",
+      "firewall_rules",
+      "nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261129T050046Z-c47464c0",
+      "firewall_rules",
+      "nft: [ip raw] table ip raw {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261129T050046Z-c47464c0",
+      "firewall_rules",
+      "nft-json: [ip raw / chain PREROUTING] {\"hook\": \"prerouting\", \"policy\": \"accept\", \"prio\": -300, \"type\": \"filter\"}",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261129T050046Z-c47464c0",
+      "firewall_rules",
+      "nft-json: [ip raw] {}",
+      "removed"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "ip raw, ip raw / chain PREROUTING: no rule in them and every packet accepted, so no traffic is let through or stopped by their being removed",
+   "title": "Empty firewall chains or tables removed since the baseline",
+   "uncertain": null,
+   "variant": "empty_chain"
   },
   {
    "band": "low",
@@ -3538,7 +3538,7 @@
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 15,
+    "finding": 14,
     "ratio": 4.0,
     "share": 0.0673,
     "title": "A new hooks file"
@@ -3547,7 +3547,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 27,
+    "finding": 26,
     "ratio": 4.0,
     "share": 0.0673,
     "title": "A package repository was added"
@@ -3618,29 +3618,20 @@
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.231,
+    "contribution": 0.3024,
     "finding": 11,
     "ratio": 4.0,
-    "share": 0.0112,
+    "share": 0.0147,
     "title": "A network configuration file was changed"
    },
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.231,
+    "contribution": 0.3024,
     "finding": 12,
     "ratio": 4.0,
-    "share": 0.0112,
+    "share": 0.0147,
     "title": "Firewall rules added since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.231,
-    "finding": 13,
-    "ratio": 4.0,
-    "share": 0.0112,
-    "title": "Firewall rules removed since the baseline"
    },
    {
     "capped": "family",
@@ -3671,6 +3662,24 @@
    },
    {
     "capped": "family",
+    "check": "net.config",
+    "contribution": 0.0884,
+    "finding": 31,
+    "ratio": 1.5,
+    "share": 0.0043,
+    "title": "Empty firewall chains or tables removed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.0566,
+    "finding": 29,
+    "ratio": 1.5,
+    "share": 0.0027,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
     "check": "account.log_changes",
     "contribution": 0.0566,
     "finding": 30,
@@ -3680,12 +3689,12 @@
    },
    {
     "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.0566,
-    "finding": 31,
-    "ratio": 1.5,
-    "share": 0.0027,
-    "title": "An account or group was changed (from the logs)"
+    "check": "persistence.changes",
+    "contribution": 0.0391,
+    "finding": 15,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -3739,7 +3748,7 @@
     "finding": 21,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new systemd file"
+    "title": "A new startup file"
    },
    {
     "capped": "family",
@@ -3766,22 +3775,13 @@
     "finding": 24,
     "ratio": 4.0,
     "share": 0.0019,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0391,
-    "finding": 25,
-    "ratio": 4.0,
-    "share": 0.0019,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.0391,
-    "finding": 26,
+    "finding": 25,
     "ratio": 4.0,
     "share": 0.0019,
     "title": "Cron, systemd, start-up and hook files from Ubuntu packages installed since the baseline"

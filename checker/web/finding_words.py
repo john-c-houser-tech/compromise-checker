@@ -291,6 +291,10 @@ BY_VARIANT = {
         "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
         "Check that someone you know changed these settings on purpose.",
     ),
+    ("net.config", "empty_chain"): (
+        "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and stops none: often a program that made them stopped or wasn't started again after a restart.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
     ("pam.changes", "unexamined"): (
         "A file that says how a service checks logins, or the folder they're in, couldn't be read: a link that loops or leads onto a network or automounted drive, a file with a second name elsewhere (a hard link), a pipe or a device, or too many files to list. The login rules there can't be seen, and could be anything.",
         "Find out why the file is like that, and make it an ordinary file in /etc/pam.d.",

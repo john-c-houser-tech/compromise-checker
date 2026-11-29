@@ -195,10 +195,21 @@ scoring, not the parsers or the collector.
 The ratios are expert estimates. Plan 2.10 tunes them against fresh
 servers on all seven images (false alarms) and the detection proof's
 compromised servers (detections), and records the results here.
-`tests/integration/calibrate.py` runs both proofs (on throwaway servers,
-with John's approval), judges done-means 2 (every clean image Low, with
+`tests/integration/calibrate.py` runs three proofs (on throwaway servers,
+with John's approval). It judges done-means 2 (every clean image Low, with
 the proof's whitelist and the `base` profile) and 3 (every behaviour and
-chain found at its band), and writes the table below with `--write-docs`.
+chain found at its band), and the deploy day (each deploy passes its
+proof without notice, with the operator's notice and after a new baseline,
+`plans/deploy-day-plan-2026-11-26.md`). It writes the tables below with
+`--write-docs`.
+
+The deploy table shows each image's three scores, each with the compromise
+findings it leaves by band, and how many of the notice's rules hid a finding
+that would otherwise have counted. What passes (the plan's Decisions 1 and 2):
+without notice, any band, High and Critical included, as long as what drives it
+is the deploy's own steps; with the notice, Low, using at most five rules; after
+a new baseline, Low. A deploy that fails, or whose run is inconclusive, is
+listed as a `FAIL:` line under the tables.
 
 ### Tuning (2.10)
 

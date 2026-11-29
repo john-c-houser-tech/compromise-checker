@@ -410,6 +410,7 @@ class Outcome:
     band: str | None = None
     counted: list[str] = field(default_factory=list)  # each contributor, and its step
     rules_used: list[str] = field(default_factory=list)  # notice rules that hid what counted
+    findings_by_band: dict[str, int] = field(default_factory=dict)  # compromise, not hidden
     hidden: list[str] = field(default_factory=list)  # what each of them hid
     problems: list[str] = field(default_factory=list)
 
@@ -440,6 +441,9 @@ def outcome(assessment: dict[str, Any]) -> Outcome:
     """The score, and each contributor with the deploy step that explains it."""
     score = assessment["score"]
     result = Outcome(score.get("probability"), score.get("band"))
+    for f in assessment["findings"]:  # counted as the read-only proof counts them (calibrate.py)
+        if not f.get("suppressed_by") and f.get("category") == COMPROMISE:
+            result.findings_by_band[f["band"]] = result.findings_by_band.get(f["band"], 0) + 1
     for c, text, step, _ in _contributors(assessment):
         result.counted.append(f"{c['contribution']:+.2f}  {text}  [{step or 'NOT A DEPLOY STEP'}]")
     return result

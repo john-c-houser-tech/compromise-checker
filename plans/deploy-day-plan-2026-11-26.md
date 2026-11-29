@@ -313,6 +313,10 @@ numbers are in, not before:
 `calibrate.py` runs the deploy proof as well and writes a third table into `docs/scoring.md`
 (image, the three scores, findings by band), so every later calibration covers a deploy day.
 
+Built (2026-11-29): the deploy proof records each score's compromise findings by band, and
+`calibrate.py` runs it after the other two, writes its table (the three scores with their
+findings, and the notice rules used) and fails the run when a deploy fails its proof.
+
 ## Decisions
 
 1. **What may a deploy without notice score?** DECIDED (John, 2026-11-26), as recommended: anything, High and Critical included,

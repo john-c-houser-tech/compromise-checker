@@ -14,6 +14,8 @@ import importlib.util
 import io
 import json
 import os
+import random
+import re
 import shutil
 import socket
 import struct
@@ -434,6 +436,57 @@ class MaskingTests(unittest.TestCase):
             started = time.monotonic()
             line(hostile, masker)
             self.assertLess(time.monotonic() - started, 5)
+
+    # The pattern sudo_rule_end replaces (quadratic on a word and a long run of blanks).
+    OLD_SUDO_RULE = re.compile(
+        rb"^\s*!?[%+]?(?:#[0-9]+|:?[\w.@$\\-]+)(?:\s*,\s*!?[%+]?(?:#[0-9]+|:?[\w.@$\\-]+))*"
+        rb"\s+[\w.@!*,/\s-]+?="
+    )
+
+    def test_sudo_rule_end_agrees_with_the_pattern_it_replaces(self):
+        end = self.collector.sudo_rule_end
+        lines = [
+            b"root ALL=(ALL:ALL) ALL\n",
+            b"%wheel  ALL=(ALL)  NOPASSWD: ALL\n",
+            b"alice, bob ,%admin host1,host2 = (root) /bin/ls\n",
+            b"#1000 ALL=ALL\n",
+            b"!%#12 ALL=ALL\n",
+            b"a ,b=x\n",
+            b"Defaults env_reset\n",
+            b"password = hunter2\n",
+            b"key=value\n",
+            b"   \n",
+            b"=\n",
+        ]
+        rng = random.Random(250)  # noqa: S311 - a repeatable test, not a secret
+        alphabet = b"ab1_.@$\\-!%+#:, \t=*/()x"
+        for _ in range(30000):
+            lines.append(bytes(rng.choice(alphabet) for _ in range(rng.randint(0, 14))))
+        for line in lines:
+            old = self.OLD_SUDO_RULE.match(line)
+            self.assertEqual(end(line), old.end() if old else None, line)
+
+    def test_sudo_lines_cannot_make_masking_slow(self):
+        for hostile in (
+            b"passwd" + b" " * 500000 + b"!\n",
+            b"a ," * 200000 + b"$=\n",
+            b"root ALL=" + b"NOPASSWD:" * 100000 + b"\n",
+        ):
+            started = time.monotonic()
+            self.mask(hostile)
+            self.assertLess(time.monotonic() - started, 5)
+
+    def test_text_like_a_held_tag_is_left_alone(self):
+        # A huge number in it once raised (and ended the module); "01" isn't tag 1.
+        for line in (
+            b"root ALL=x \x00sudo-tag-" + b"9" * 4301 + b"\x00\n",
+            b"root ALL=\x00sudo-tag-00\x00, NOPASSWD: y\n",
+        ):
+            self.assertEqual(self.mask(line)[0], line)
+
+    def test_many_sudo_tags_are_all_put_back(self):
+        line = b"root ALL=" + b"NOPASSWD: /bin/a, PASSWD: /bin/b, " * 50 + b"/bin/c\n"
+        self.assertEqual(self.mask(line)[0], line)
 
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name

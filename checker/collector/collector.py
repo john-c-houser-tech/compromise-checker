@@ -223,7 +223,7 @@ _QUOTED = rb'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\''
 
 # Fixed vocabularies that look like key=value secrets but never hold one: sudo's
 # NOPASSWD:/PASSWD: tags in a sudo rule (what follows is the command; see
-# _SUDO_RULE), and PAM's control
+# sudo_rule_end), and PAM's control
 # flags and pam_debug arguments, where both the key and the value come from
 # PAM's own word list. Masking them would hide exactly what the sudo and PAM
 # checks compare — `auth_err=die` changed to `auth_err=ignore` would look the
@@ -425,9 +425,37 @@ MAX_KEY_LINES = 256
 # match; inside a rule, a tag counts only right after ")", "=", "," or another
 # tag. Anywhere else "PASSWD: x" is masked like any password label.
 _SUDO_USER = rb"!?[%+]?(?:#[0-9]+|:?[\w.@$\\-]+)"  # name, #uid, %#gid, %:group
-_SUDO_RULE = re.compile(
-    rb"^\s*" + _SUDO_USER + rb"(?:\s*,\s*" + _SUDO_USER + rb")*\s+[\w.@!*,/\s-]+?="
-)
+# A sudo rule starts: users ("root", "%wheel, alice"), a blank, then hosts and the like up to
+# its first "=" (rb"^\s*U(?:\s*,\s*U)*\s+[\w.@!*,/\s-]+?=" with U a user). That pattern
+# backtracks quadratically (a word and 1 MiB of blanks took hours), so sudo_rule_end finds
+# the same "=" in one pass (#265's review).
+_SUDO_FIRST_USER = re.compile(rb"\s*" + _SUDO_USER)
+_SUDO_NEXT_USER = re.compile(rb"\s*,\s*" + _SUDO_USER)
+_SUDO_HOST_CHARS = re.compile(rb"[\w.@!*,/\s-]*")
+_SUDO_BLANK = frozenset(b" \t\n\r\f\v")
+
+
+def sudo_rule_end(data):
+    """Where a sudo rule's first "=" ends (just after it), or None if the line isn't one.
+
+    Each user name in the list is the longest it can be (a name's characters can't start
+    the separator), so the list's possible ends are just the ends of its names. The rule
+    holds when, after one of them, comes a blank and then only host characters up to the
+    line's first "=", at least one of them, which is one look at where that run begins."""
+    equals = data.find(b"=")
+    if equals < 0:
+        return None
+    # Where the run of host characters that ends at the "=" begins.
+    run_start = equals - _SUDO_HOST_CHARS.match(data[:equals][::-1]).end()
+    match = _SUDO_FIRST_USER.match(data, 0, equals)
+    while match:
+        end = match.end()
+        if end >= run_start and end + 1 < equals and data[end] in _SUDO_BLANK:
+            return equals + 1
+        match = _SUDO_NEXT_USER.match(data, end, equals)
+    return None
+
+
 # A command spec starts right after the rule's "=" and after each unescaped
 # ",": an optional "(runas)", then tags ("NOPASSWD:", "SETENV:" …) right
 # before the command. Only tags there are held; text in a command (where a
@@ -438,6 +466,7 @@ _SUDO_TAG = re.compile(rb"(?:NO)?PASSWD:")
 # A comment: "#" not starting a numeric uid ("#1000") or an include.
 _SUDO_COMMENT = re.compile(rb"#(?![0-9]|include)")
 _TAG_HOLD = b"\x00sudo-tag-%d\x00"
+_TAG_HELD = re.compile(b"\x00sudo-tag-[0-9]+\x00")
 
 
 class Masker:
@@ -516,8 +545,8 @@ class Masker:
                 rest = b"\n" if data.endswith(b"\n") else b""
             # The text before the key still goes through every rule below.
             data = data[: begin.start()] + MASK % b"private_key" + rest
-        rule_start = _SUDO_RULE.match(data)
-        if not rule_start:
+        rule_end = sudo_rule_end(data)
+        if rule_end is None:
             return self._apply_rules(data)
         # A sudo rule: hold the tags of its command specs aside (never in the
         # comment) so the rules can't take them for password labels, then put
@@ -530,8 +559,8 @@ class Masker:
             tags.append(match.group(0))
             return _TAG_HOLD % (len(tags) - 1)
 
-        starts = [rule_start.end()]
-        starts += [m.end() for m in _SUDO_SPEC_SEPARATOR.finditer(rule, rule_start.end())]
+        starts = [rule_end]
+        starts += [m.end() for m in _SUDO_SPEC_SEPARATOR.finditer(rule, rule_end)]
         pieces, last = [], 0
         for start in starts:
             spec = _SUDO_SPEC.match(rule, start)
@@ -541,9 +570,16 @@ class Masker:
                 last = spec.end(1)
         pieces.append(rule[last:])
         data = self._apply_rules(b"".join(pieces) + rest)
-        for index, tag in enumerate(tags):
-            data = data.replace(_TAG_HOLD % index, tag, 1)
-        return data
+        # Each held tag back where it was, in one pass (one search from the start per tag
+        # was quadratic in a line of many tags).
+        # Looked up by the marker's exact bytes, each used once: no number is parsed (a
+        # 4,301-digit one raised, ending the module; #266's reviews), and "01" isn't 1.
+        held = {_TAG_HOLD % index: tag for index, tag in enumerate(tags)}
+
+        def put_back(match):
+            return held.pop(match.group(0), match.group(0))
+
+        return _TAG_HELD.sub(put_back, data)
 
     def _apply_rules(self, data):
         for kind, pattern in MASKING_RULES:

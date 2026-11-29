@@ -384,13 +384,19 @@ class ExpectedAccount(BaseModel):
     it shows, its "A new account" (account.changes), its creation in the logs
     (account.log_changes) and its home's copies of /etc/skel (persistence.changes' skel_copy,
     every path in its home). Never its keys, its sudo rules or anything else it does: those
-    are what an intruder would add, and need rules of their own (DD.4, John 2026-11-29)."""
+    are what an intruder would add, and need rules of their own (DD.4, John 2026-11-29).
+
+    Only when it was made in the one-off maintenance window it names (`during`): its creation
+    in the logs inside it, and none outside it. The snapshot's findings carry no time, so the
+    logs vouch for them: with no creation logged, or one outside the window, nothing is
+    hidden (a `deploy` account made months later, by anyone, is reported: #281's review)."""
 
     model_config = ConfigDict(extra="forbid")
 
     id: str
     account: str = Field(min_length=1)
     home: str | None = None  # its home, when not /home/<account>
+    during: str  # the id of the one-off maintenance window it is made in
     reason: str = Field(min_length=1)
     owner: str = Field(min_length=1)
     expires: date | Literal["never"]
@@ -424,13 +430,29 @@ class ExpectedAccount(BaseModel):
             raise ValueError("must say something")
         return value.strip()
 
-    def covers(self, finding: dict[str, Any]) -> bool:
+    def _created(self, finding: dict[str, Any]) -> bool:
+        return (
+            finding.get("check") == "account.log_changes"
+            and finding.get("variant") == "created"
+            and (finding.get("entities") or []) == [f"account:{self.account}"]
+        )
+
+    def made_in(self, window: Window | None, findings: list[dict[str, Any]]) -> bool:
+        """Whether the logs show it made inside the window, and never outside it."""
+        if window is None:
+            return False
+        times = [_moment(f.get("first_seen")) for f in findings if self._created(f)]
+        return bool(times) and all(t is not None and window.covers(t) for t in times)
+
+    def covers(self, finding: dict[str, Any], made_in_window: bool = False) -> bool:
+        if not made_in_window:
+            return False
         check, variant = finding.get("check"), finding.get("variant")
         entities = finding.get("entities") or []
         if check == "account.changes" and variant == "new":
             return entities == [f"account:{self.account}"]
-        if check == "account.log_changes" and variant == "created":
-            return entities == [f"account:{self.account}"]
+        if self._created(finding):
+            return True
         if check == "persistence.changes" and variant == "skel_copy":
             home = (self.home or f"/home/{self.account}") + "/"
             return bool(entities) and all(
@@ -556,12 +578,18 @@ class Whitelist:
         live = [p for p in self.rules if p.live(today)]
         matched: dict[str, int] = {}
         partners: dict = {}  # each condition's partners, worked out once
+        windows = {p.rule.id: p.rule for p in self.windows}
+        made = {  # expected accounts the logs show made in their window
+            p.rule.id: p.rule.made_in(windows.get(p.rule.during), findings)
+            for p in live
+            if isinstance(p.rule, ExpectedAccount)
+        }
         for finding in findings:
             finding.pop("suppressed_by", None)
             for placed in live:
                 rule = placed.rule
                 if (
-                    rule.covers(finding)
+                    rule.covers(finding, made[rule.id])
                     if isinstance(rule, ExpectedAccount)
                     else matches(rule.match, finding, events, partners)
                 ):
@@ -916,6 +944,13 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
     placed.reverse()  # narrowest first: its rule is the one named when several match
     rules = [p for p in placed if isinstance(p.rule, (Rule, ExpectedAccount))]
     windows = [p for p in placed if isinstance(p.rule, Window)]
+    once = {p.rule.id for p in windows if p.rule.start is not None}
+    for p in rules:
+        if isinstance(p.rule, ExpectedAccount) and p.rule.during not in once:
+            raise WhitelistError(
+                f"{p.file}: account {p.rule.id!r}: during {p.rule.during!r} must name a one-off "
+                "maintenance window (start, end) in the set"
+            )
     return Whitelist(rules, disabled, windows)
 
 

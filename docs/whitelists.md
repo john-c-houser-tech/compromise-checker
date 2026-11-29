@@ -206,6 +206,7 @@ rule per finding:
 accounts:
   - id: deploy-user            # ids are shared with rules and windows
     account: deploy
+    during: deploy-day         # a one-off maintenance window in the set
     # home: /srv/deploy        # when it isn't /home/<account>
     reason: "The deploy user, made for the deploy tool."
     owner: ops
@@ -218,6 +219,12 @@ copies of `/etc/skel` (`persistence.changes`, `skel_copy`, every path in its hom
 SSH keys, its sudo rules, a change to it, a group it joins, or anything else it does: those
 are what an intruder would add, and need rules of their own. It can be switched off with
 `disable`, and is listed with the rules.
+
+It covers them only when the account was made in the window it names: its creation logged
+inside the window, and never outside it. The snapshot's findings don't say when an account
+appeared, so the logs vouch for them. With no creation logged (logs lost or out of reach), or
+one outside the window, nothing is hidden: an account of that name made later, by anyone, is
+reported as any new account is.
 
 ## What a rule can't be tricked into
 

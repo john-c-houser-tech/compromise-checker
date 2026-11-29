@@ -858,16 +858,18 @@ def test_stale_counts_shared_rules_once_skips_expired_and_windows_and_sees_orpha
 def test_an_expected_account_covers_only_its_making():
     from checker.whitelist import ExpectedAccount
 
-    expected = ExpectedAccount(id="deploy-user", account="deploy", reason="the deploy user",
-                               owner="ops", expires="never")  # fmt: skip
+    expected = ExpectedAccount(id="deploy-user", account="deploy", during="deploy-day",
+                               reason="the deploy user", owner="ops", expires="never")  # fmt: skip
 
     def finding(check, variant, *entities):
         return {"check": check, "variant": variant, "entities": list(entities)}
 
-    assert expected.covers(finding("account.changes", "new", "account:deploy"))
-    assert expected.covers(finding("account.log_changes", "created", "account:deploy"))
+    made = finding("account.changes", "new", "account:deploy")
+    assert expected.covers(made, True)
+    assert not expected.covers(made, False)  # not shown made in its window: nothing
+    assert expected.covers(finding("account.log_changes", "created", "account:deploy"), True)
     copies = ("path:/home/deploy/.bashrc", "path:/home/deploy/.profile")
-    assert expected.covers(finding("persistence.changes", "skel_copy", *copies))
+    assert expected.covers(finding("persistence.changes", "skel_copy", *copies), True)
     # Not another account's, nor anything else the account does or gets.
     for other in (
         finding("account.changes", "new", "account:eve"),
@@ -879,24 +881,63 @@ def test_an_expected_account_covers_only_its_making():
                 "path:/home/eve/.bashrc"),
         finding("persistence.changes", None, "path:/home/deploy/.bashrc"),
     ):  # fmt: skip
-        assert not expected.covers(other), other
+        assert not expected.covers(other, True), other
     with pytest.raises(ValueError):
-        ExpectedAccount(id="x", account="deploy", home="/root", reason="r", owner="o",
-                        expires="never")  # fmt: skip
+        ExpectedAccount(id="x", account="deploy", during="w", home="/root", reason="r",
+                        owner="o", expires="never")  # fmt: skip
 
 
-def test_an_expected_account_is_applied_and_counted_as_a_rule(tmp_path):
+DEPLOY_LAYER = {
+    "maintenance": [{"id": "deploy-day", "start": "2026-11-29T05:00:00+00:00",
+                     "end": "2026-11-29T06:00:00+00:00", "reason": "the deploy", "owner": "ops",
+                     "expires": "never"}],
+    "accounts": [{"id": "deploy-user", "account": "deploy", "during": "deploy-day",
+                  "reason": "the deploy user", "owner": "ops", "expires": "never"}],
+}  # fmt: skip
+
+
+def _account_findings(*created_at):
+    found = [{"check": "account.changes", "variant": "new", "entities": ["account:deploy"],
+              "band": "medium"},
+             {"check": "sudo.rules", "variant": None, "entities": ["account:deploy"],
+              "band": "high"}]  # fmt: skip
+    found += [{"check": "account.log_changes", "variant": "created", "band": "medium",
+               "entities": ["account:deploy"], "first_seen": at, "last_seen": at}
+              for at in created_at]  # fmt: skip
+    return found
+
+
+def test_an_expected_account_made_in_its_window_is_applied_and_counted_as_a_rule():
     from checker.whitelist import Layer, build
 
-    layer = Layer.model_validate({"accounts": [{"id": "deploy-user", "account": "deploy",
-                                                "reason": "the deploy user", "owner": "ops",
-                                                "expires": "never"}]})  # fmt: skip
-    merged = build([("global", "global.yaml", layer)])
-    findings = [{"check": "account.changes", "variant": "new", "entities": ["account:deploy"],
-                 "band": "medium"},
-                {"check": "sudo.rules", "variant": None, "entities": ["account:deploy"],
-                 "band": "high"}]  # fmt: skip
+    merged = build([("global", "global.yaml", Layer.model_validate(DEPLOY_LAYER))])
+    findings = _account_findings("2026-11-29T05:07:18+00:00")
     applied = merged.apply(findings)
     assert findings[0]["suppressed_by"]["rule"] == "deploy-user"
-    assert "suppressed_by" not in findings[1]
-    assert applied["matched"] == {"global/deploy-user": 1}
+    assert findings[2]["suppressed_by"]["rule"] == "deploy-user"
+    assert "suppressed_by" not in findings[1]  # its sudo rule: a rule of its own
+    assert applied["matched"] == {"global/deploy-user": 2}
+
+
+def test_an_expected_account_made_outside_its_window_or_unlogged_hides_nothing():
+    from checker.whitelist import Layer, build
+
+    merged = build([("global", "global.yaml", Layer.model_validate(DEPLOY_LAYER))])
+    for created in (
+        (),  # no creation logged (logs lost or out of reach)
+        ("2027-03-01T12:00:00+00:00",),  # made months later
+        ("2026-11-29T05:07:18+00:00", "2027-03-01T12:00:00+00:00"),  # made again later
+    ):
+        findings = _account_findings(*created)
+        merged.apply(findings)
+        assert not any(f.get("suppressed_by") for f in findings), created
+
+
+def test_an_expected_account_must_name_a_one_off_window():
+    from checker.whitelist import Layer, WhitelistError, build
+
+    for windows in ([], [{"id": "deploy-day", "every": ["sun"], "from": "02:00", "to": "04:00",
+                          "reason": "weekly", "owner": "ops", "expires": "never"}]):  # fmt: skip
+        layer = Layer.model_validate(dict(DEPLOY_LAYER, maintenance=windows))
+        with pytest.raises(WhitelistError, match="one-off"):
+            build([("global", "global.yaml", layer)])

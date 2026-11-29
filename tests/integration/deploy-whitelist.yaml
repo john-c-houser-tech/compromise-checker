@@ -19,6 +19,7 @@ accounts:
   # One expected account (DD.4): its creation and its home's /etc/skel copies, nothing else.
   - id: deploy-user
     account: deploy
+    during: deploy-day   # made in the deploy's window, or nothing is hidden
     reason: "The deploy user, made for the deploy tool."
     owner: ops
     expires: never

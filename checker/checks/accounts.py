@@ -915,7 +915,8 @@ def includes_only_a_stock_stack(key: str) -> bool:
         return False
     line = line.strip(" \t\n")
     if line.startswith("@include"):
-        return line[len("@include") :].strip(" \t") in STOCK_PAM_STACKS
+        parts = line.split(None, 1)
+        return parts[0] == "@include" and len(parts) == 2 and parts[1] in STOCK_PAM_STACKS
     fields = _pam_fields(key)
     if fields is None:
         return False
@@ -1883,14 +1884,23 @@ def _pam_unexamined(context: Context) -> list[Finding]:
     return findings
 
 
-def _include_only_files(rules: dict, diff: dict) -> dict[str, list[str]]:
-    """Files in /etc/pam.d new since the baseline (every line of each added, none removed, the
-    comparison read whole) whose every line only includes one of the system's own stacks, as a
-    package's service file does (PGDG's /etc/pam.d/postgresql: John, 2026-11-29): one medium
-    finding each, not a high per line. Medium, not lower: a service that had no file of its
-    own fell back to /etc/pam.d/other, which may refuse everyone."""
+def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, list[str]]:
+    """Files in /etc/pam.d new since the baseline (the file added, every line of it added, none
+    removed, the comparisons read whole) whose every line only includes one of the system's
+    own stacks, as a vendor package's service file does (PGDG's /etc/pam.d/postgresql: John,
+    2026-11-29): one medium finding each, not a high per line. Medium, not lower: the service
+    took whatever applied to it before (/etc/pam.d/other, which may refuse everyone).
+
+    Only a stack whose own file is in /etc/pam.d now, with lines: Linux-PAM reads a name not
+    there from /usr/lib/pam.d, which isn't collected (#284's review). Never /etc/pam.d/other,
+    which every service without its own file takes. And never a file whose package explains
+    it (an update, or a package new since the baseline): that verdict is the package's."""
     if not diff.get("comparable"):
         return {}
+    files = context.changes("pam")
+    if not files or not files.get("comparable"):
+        return {}
+    files_added = files.get("added") or {}
     removed_paths = {item.get("path") for item in (diff.get("removed") or {}).values()}
     by_path: dict[str, list[str]] = {}
     for key, item in rules.items():
@@ -1898,15 +1908,33 @@ def _include_only_files(rules: dict, diff: dict) -> dict[str, list[str]]:
         if isinstance(path, str):
             by_path.setdefault(path, []).append(key)
     added = diff.get("added") or {}
+    # A stack is here when /etc/pam.d has it (a file, or a link: authselect's lead to
+    # /etc/authselect) and its lines were read, under the file it really is.
+    entries = context.items("pam")
+    stacks_here = set()
+    for name in STOCK_PAM_STACKS:
+        entry = entries.get(f"/etc/pam.d/{name}")
+        if entry is None:
+            continue
+        where = _leads(entry) or f"/etc/pam.d/{name}"
+        if by_path.get(where) or by_path.get(f"/etc/pam.d/{name}"):
+            stacks_here.add(name)
     found = {}
     for path, keys in by_path.items():
         if (
-            path.startswith("/etc/pam.d/")
-            and path not in removed_paths
-            and all(key in added for key in keys)
-            and all(includes_only_a_stock_stack(key) for key in keys)
+            not path.startswith("/etc/pam.d/")
+            or path == "/etc/pam.d/other"
+            or path not in files_added
+            or path in removed_paths
+            or not all(key in added for key in keys)
+            or not all(includes_only_a_stock_stack(key) for key in keys)
+            or not all(key.rsplit(" ", 1)[-1] in stacks_here for key in keys)
         ):
-            found[path] = sorted(keys)
+            continue
+        result = config_result(context, "pam", path)
+        if explains(result, (result or {}).get("how") or "added") or from_new_package(result):
+            continue  # the package's own file: its verdict stands
+        found[path] = sorted(keys)
     return found
 
 
@@ -1962,7 +1990,7 @@ def pam_changes(context: Context) -> list[Finding]:
             hows.append(("removed", diff["removed"]))
         lines_explained: list[tuple[str, str, str, str, dict]] = []
         lines_new: list[tuple[str, str, str, str, dict]] = []
-        include_only = _include_only_files(rules, diff)
+        include_only = _include_only_files(context, rules, diff)
         for path in sorted(include_only):
             keys = include_only[path]
             stacks = sorted({key.rsplit(" ", 1)[-1] for key in keys})

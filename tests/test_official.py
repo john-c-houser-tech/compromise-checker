@@ -2140,13 +2140,17 @@ def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
         },
     }
 
-    def found(*lines):
-        before = config_snap({}, owners, pam={})
-        after = config_snap({}, owners, pam={pam_file: item(BAD)})
-        after.sections["pam_rules"] = Section({f"{pam_file}: {line}": {"path": pam_file}
-                                               for line in lines})  # fmt: skip
-        before.sections["pam_rules"] = Section({})
-        return [f for f in config_findings(before, after, results=results)
+    stack = "/etc/pam.d/password-auth"
+    stack_lines = {f"{stack}: auth required pam_unix.so": {"path": stack}}
+
+    def found(*lines, name=pam_file, stacks=stack_lines, result=None):
+        before = config_snap({}, owners, pam={stack: item(GOOD)})
+        after = config_snap({}, owners, pam={stack: item(GOOD), name: item(BAD)})
+        after.sections["pam_rules"] = Section(
+            {**stacks, **{f"{name}: {line}": {"path": name} for line in lines}})  # fmt: skip
+        before.sections["pam_rules"] = Section(dict(stacks))
+        given = results if result is None else result
+        return [f for f in config_findings(before, after, results=given)
                 if f.check == "pam.changes"]  # fmt: skip
 
     # A line that does more than include the system's stack: high, and why it wasn't checked.
@@ -2158,6 +2162,14 @@ def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
                     "session include password-auth")  # fmt: skip
     assert (whole.band, whole.variant) == ("medium", "include_only")
     assert "3 line(s)" in whole.summary and "isn't the distribution's" in whole.summary
+    # A stack with no file in /etc/pam.d: Linux-PAM would read it from /usr/lib/pam.d, which
+    # isn't collected. Each line keeps its high.
+    lines = found("auth include password-auth", stacks={})
+    assert [f.band for f in lines] == ["high"]
+    # /etc/pam.d/other, which every service without its own file takes: never one medium.
+    other = {"files": {}, "config_files": {}}
+    lines = found("auth include password-auth", name="/etc/pam.d/other", result=other)
+    assert lines and not any(f.variant == "include_only" for f in lines)
 
 
 @pytest.mark.parametrize("line, only", [
@@ -2170,6 +2182,7 @@ def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
     ("auth sufficient pam_permit.so", False),
     ("auth [success=done] include password-auth", False),
     ("@include common-auth-backdoor", False),
+    ("@includecommon-auth", False),
 ])  # fmt: skip
 def test_which_lines_only_include_a_stock_stack(line, only):
     from checker.checks.accounts import includes_only_a_stock_stack
@@ -2418,3 +2431,49 @@ def test_no_authselect_finding_against_an_older_collector_s_baseline():
     )
     found = config_findings(before, after, results={"files": {}})
     assert not [f for f in found if f.variant == "authselect_config"]
+
+
+def test_a_new_include_only_file_its_package_explains_keeps_the_package_s_verdict():
+    # An update adds /etc/pam.d/sshd, the signed package's own file, of only an include: the
+    # package's low update, not include_only's medium (#284's review).
+    pam_file, stack = "/etc/pam.d/sshd", "/etc/pam.d/password-auth"
+    owners = {pam_file: owner("openssh-server", "x86_64")}
+    before = config_snap({}, owners, pam={stack: item(GOOD)})
+    after = config_snap({}, owners, pam={stack: item(GOOD), pam_file: item(BAD)})
+    for s, ver in ((before, "8.7p1-1.el9"), (after, "8.7p1-2.el9")):
+        s.sections["packages"] = Section(
+            {"openssh-server x86_64": {"version": ver, "manager": "rpm"}}
+        )
+    stack_lines = {f"{stack}: auth required pam_unix.so": {"path": stack}}
+    before.sections["pam_rules"] = Section(dict(stack_lines))
+    after.sections["pam_rules"] = Section(
+        {**stack_lines, f"{pam_file}: auth substack password-auth": {"path": pam_file}}
+    )
+    both = VersionsVerifier(
+        {"8.7p1-1.el9": {}, "8.7p1-2.el9": {pam_file: {"sha256": BAD, "mode": "0644"}}}
+    )
+    found = [f for f in config_findings(before, after, both) if f.check == "pam.changes"]
+    assert not any(f.variant == "include_only" for f in found)
+    assert not any(f.band == "high" for f in found), [(f.band, f.title) for f in found]
+
+
+def test_a_stack_linked_into_authselect_counts_as_here():
+    # Rocky: /etc/pam.d/password-auth leads to /etc/authselect/password-auth, whose lines are
+    # kept under that file.
+    pam_file, stack = "/etc/pam.d/postgresql", "/etc/pam.d/password-auth"
+    real = "/etc/authselect/password-auth"
+    owners = {pam_file: owner("postgresql17-server", "x86_64")}
+    link = dict(item(GOOD), type="l", link_target=real, resolved=real)
+    before = config_snap({}, owners, pam={stack: link})
+    after = config_snap({}, owners, pam={stack: link, pam_file: item(BAD)})
+    lines = {f"{real}: auth required pam_unix.so": {"path": real}}
+    before.sections["pam_rules"] = Section(dict(lines))
+    after.sections["pam_rules"] = Section(
+        {**lines, f"{pam_file}: auth include password-auth": {"path": pam_file}}
+    )
+    results = {"files": {}, "config_files": {pam_file: {
+        "outcome": "not_checked", "how": "added", "sha256": BAD, "unverified": "package",
+        "package": "postgresql17-server"}}}  # fmt: skip
+    found = [f for f in config_findings(before, after, results=results)
+             if f.check == "pam.changes" and f.variant == "include_only"]  # fmt: skip
+    assert [f.band for f in found] == ["medium"]

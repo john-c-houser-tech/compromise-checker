@@ -381,6 +381,8 @@ class Window(BaseModel):
 
 
 ACCOUNT_WINDOW_LIMIT = timedelta(days=1)  # the longest window an expected account may name
+# The longest one-off window that lowers a deploy's own changes (DD.4, John 2026-11-29).
+SPAN_WINDOW_LIMIT = timedelta(days=1)
 _ACCOUNT_UNDONE = ("deleted", "renamed")  # logged after its making: not the account made then
 
 
@@ -607,6 +609,70 @@ class Whitelist:
         today = today or datetime.now(UTC).date()
         return [f"{p.layer}/{p.rule.id}" for p in [*self.rules, *self.windows] if not p.live(today)]
 
+    def _span(
+        self,
+        findings: list[dict[str, Any]],
+        events: list | None,
+        span: dict[str, Any] | None,
+    ) -> int:
+        """Planned work done between two collections (a deploy, DD.4: John 2026-11-29): when
+        a one-off window, at most a day long, holds the whole stretch a medium compromise
+        finding comes from, it drops a band, to low, marked as maintenance. Its stretch is the
+        baseline's collection to this one for a change since the baseline, and its logged
+        times (vouched for by the host) for an event. Highs, the strongest kinds (NAMED_ONLY),
+        a finding resting on neither, and chains are left as they are: an intruder working
+        in the window still shows."""
+        once = [
+            p
+            for p in self.windows
+            if p.rule.start is not None
+            and p.rule.end is not None
+            and p.rule.end - p.rule.start <= SPAN_WINDOW_LIMIT
+        ]
+        if not once:
+            return 0
+        span = span or {}
+        baseline, collected = _moment(span.get("baseline")), _moment(span.get("collected"))
+        changed = 0
+        for finding in findings:
+            if (
+                finding.get("maintenance")
+                or finding.get("band") != "medium"
+                or finding.get("category") != "compromise indicator"
+                or (finding.get("check"), finding.get("variant")) in NAMED_ONLY
+            ):
+                continue
+            evidence = [e for e in finding.get("evidence") or [] if isinstance(e, dict)]
+            changes = [e for e in evidence if "change" in e]
+            logged = [e for e in evidence if "event" in e]
+            if not changes and not logged or len(changes) + len(logged) != len(evidence):
+                continue  # rests on something else (the host's state now): not the work's
+            moments = []
+            if changes:
+                if baseline is None or collected is None:
+                    continue
+                moments += [baseline, collected]
+            if logged:
+                start, end = _moment(finding.get("first_seen")), _moment(finding.get("last_seen"))
+                if start is None or end is None or events is None:
+                    continue
+                if not _times_vouched({"evidence": logged}, events):
+                    continue
+                moments += [start, end]
+            window = next((p for p in once if all(p.rule.covers(m) for m in moments)), None)
+            if window is None:
+                continue
+            finding["maintenance"] = {
+                "window": window.rule.id,
+                "layer": window.layer,
+                "reason": window.rule.reason,
+                "band": finding["band"],
+                "span": True,
+            }
+            finding["band"] = "low"
+            changed += 1
+        return changed
+
     def _maintenance(self, findings: list[dict[str, Any]], today: date) -> int:
         """Planned work: a finding a window covers, of a kind planned work
         explains, is lowered (MAINTENANCE), keeping its band to show."""
@@ -658,12 +724,14 @@ class Whitelist:
         findings: list[dict[str, Any]],
         today: date | None = None,
         events: list | None = None,
+        span: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Mark each finding a live rule matches with `suppressed_by` (the
         first match, narrowest layer first); returns what the assessment
         records: the set's hash, its rules, the expired ones, and counts."""
         today = today or datetime.now(UTC).date()
         maintenance = self._maintenance(findings, today)
+        maintenance += self._span(findings, events, span)
         live = [p for p in self.rules if p.live(today)]
         matched: dict[str, int] = {}
         partners: dict = {}  # each condition's partners, worked out once
@@ -715,11 +783,13 @@ def reapply(
     whitelist: Whitelist | None,
     today: date | None = None,
     events: list | None = None,
+    span: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Stored findings under another whitelist (or none): earlier
-    suppressions and maintenance undone, then this one applied."""
+    suppressions and maintenance undone, then this one applied. `span`: the
+    collections the findings compare (an assessment's "span")."""
     if whitelist is not None:
-        return whitelist.apply(findings, today, events)
+        return whitelist.apply(findings, today, events, span)
     for finding in findings:
         finding.pop("suppressed_by", None)
         earlier = finding.pop("maintenance", None)

@@ -196,13 +196,23 @@ def evaluate(
         raise_referenced(context, found, ran)
     except Exception as exc:  # a broken pack must not stop the analysis
         context.gaps.append(f"threat packs' references to checks failed: {type(exc).__name__}")
-    applied = whitelist.apply(found, today, context.events) if whitelist is not None else None
+    applied = (
+        whitelist.apply(found, today, context.events, span_of(context))
+        if whitelist is not None
+        else None
+    )
     chains = find_chains(found, context.events, context.previous_time)
     scored = score(found, prior[0], chains, raised, raised_by) | {
         "prior_source": prior[1],
         "chains": chains,
     }
     return found, ran, scored, applied
+
+
+def span_of(context: Context) -> dict[str, Any]:
+    """The collections the findings compare: the baseline's and this one (controller clock),
+    for a maintenance window over the work done between them (Whitelist._span)."""
+    return {"baseline": context.baseline_time, "collected": context.collected_at}
 
 
 def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
@@ -587,6 +597,7 @@ def analyze(
         "baseline_id": found.baseline_id,
         "baseline_set_now": found.baseline_set_now,
         "previous_time": previous_time,
+        "span": span_of(context),
         "notes": notes,
         "counts": counts,
         "score": scored,

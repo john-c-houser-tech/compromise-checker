@@ -18,10 +18,11 @@ import math
 from collections import defaultdict
 from typing import Any
 
-SCORING_VERSION = 6  # 2: chains; 3: threat packs' ratios (plan 4.5); 4: no account in a
+SCORING_VERSION = 7  # 2: chains; 3: threat packs' ratios (plan 4.5); 4: no account in a
 # chain's title (the server names accounts: it's in the chain, shown as the server's); 5: the
 # finding for an update's PAM modules joins no group (#189); 6: nor those for config
-# files an update or a new package explains (#250)
+# files an update or a new package explains (#250); 7: a one-off window over the work between two
+# collections lowers its medium findings (DD.4), so stored analyses are scored again
 
 DEFAULT_PRIOR = 0.02  # DESIGN.md §11.2
 

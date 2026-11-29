@@ -319,13 +319,22 @@ def test_the_deploy_notice_hides_no_attack(path):
         if bands.get(_same(f)) != f["band"] and not f.get("maintenance")
     ]
     assert lowered == [], lowered
-    # Every behaviour found, for each of root's new keys (one of them is the backdoor).
+    # The window over the work between the two collections (DD.4, John 2026-11-29) lowers
+    # mediums only, by one band, each marked with its own: never a high, never hidden.
+    spanned = [f for f in noticed["findings"] if (f.get("maintenance") or {}).get("span")]
+    assert all(f["maintenance"]["band"] == "medium" and f["band"] == "low" for f in spanned)
+    # Every behaviour found, for each of root's new keys (one of them is the backdoor): one the
+    # window lowered is still in the report, shown with its own band, and counts at it.
+    shown = [
+        dict(f, band=f["maintenance"]["band"]) if (f.get("maintenance") or {}).get("span") else f
+        for f in noticed["findings"]
+    ]
     keys = root_keys(plain["findings"])
     assert keys, "the case has no new key for root"
     for key in keys:
         expected = detection.expectations(key)
         assert detection.judge(plain["findings"], expected)[1] == [], key  # the case itself
-        found, missing, _ = detection.judge(noticed["findings"], expected)
+        found, missing, _ = detection.judge(shown, expected)
         assert missing == [] and len(found) == len(expected), (key, missing)
     chains = {c["chain"] for c in noticed["score"].get("chains") or []}
     assert set(detection.EXPECTED_CHAINS) <= chains

@@ -77,8 +77,8 @@ def compare_loaded(
         prior = stored["score"]["prior"]
         before = json.loads(json.dumps(stored["findings"]))
         after = json.loads(json.dumps(stored["findings"]))
-        reapply(before, current, events=events)
-        reapply(after, proposed, events=events)
+        reapply(before, current, events=events, span=stored.get("span"))
+        reapply(after, proposed, events=events, span=stored.get("span"))
         previous = stored.get("previous_time")
         chains = find_chains(before, events, previous)
         was = score(before, prior, chains)
@@ -152,7 +152,7 @@ def stale(
                 continue  # its event numbers belong to an older parse
             findings = json.loads(json.dumps(stored["findings"]))
             parsed = load_events(store, row, identity)
-            reapply(findings, merged, today, parsed.events if parsed else [])
+            reapply(findings, merged, today, parsed.events if parsed else [], stored.get("span"))
             for finding in findings:
                 rule = finding.get("suppressed_by")
                 if rule:

@@ -6,12 +6,21 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import importlib.util
+import sys
 from pathlib import Path
 
 from checker.official import verify_pam
 from checker.snapshot import Snapshot, compare
 from checker.verify import Contents, Official
-from tests.integration.golden import load_case, run_case
+
+HERE = Path(__file__).parent / "integration"
+sys.path.insert(0, str(HERE))
+if "golden" not in sys.modules:  # loaded as tests/test_golden.py loads it
+    _spec = importlib.util.spec_from_file_location("golden", HERE / "golden.py")
+    sys.modules["golden"] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(sys.modules["golden"])
+load_case, run_case = sys.modules["golden"].load_case, sys.modules["golden"].run_case
 
 DATA = Path(__file__).parent / "data" / "authselect"
 CASE = Path(__file__).parent / "golden" / "deploy-rocky9.json.gz"

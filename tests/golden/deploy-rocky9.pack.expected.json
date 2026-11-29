@@ -222,7 +222,7 @@
   },
   {
    "check": "pam.changes",
-   "findings": 4,
+   "findings": 3,
    "status": "ran"
   },
   {
@@ -366,68 +366,6 @@
   }
  ],
  "findings": [
-  {
-   "band": "high",
-   "category": "compromise indicator",
-   "check": "pam.changes",
-   "contribution": 2.9957,
-   "entities": [
-    "path:/etc/pam.d/postgresql"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "pam_rules",
-      "/etc/pam.d/postgresql: account include password-auth",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 20.0,
-   "since_previous": true,
-   "summary": "/etc/pam.d/postgresql: account include password-auth (from postgresql17-server, which isn't the distribution's: not checked)",
-   "title": "A PAM line was added",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "high",
-   "category": "compromise indicator",
-   "check": "pam.changes",
-   "contribution": 0.6931,
-   "entities": [
-    "path:/etc/pam.d/postgresql"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "pam_rules",
-      "/etc/pam.d/postgresql: auth include password-auth",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 20.0,
-   "since_previous": true,
-   "summary": "/etc/pam.d/postgresql: auth include password-auth (from postgresql17-server, which isn't the distribution's: not checked)",
-   "title": "A PAM line was added",
-   "uncertain": null,
-   "variant": null
-  },
   {
    "band": "high",
    "category": "compromise indicator",
@@ -1216,6 +1154,45 @@
    "title": "Firewall rules removed since the baseline",
    "uncertain": null,
    "variant": "firewall"
+  },
+  {
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "pam.changes",
+   "contribution": 1.3863,
+   "entities": [
+    "path:/etc/pam.d/postgresql"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "pam_rules",
+      "/etc/pam.d/postgresql: account include password-auth",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "pam_rules",
+      "/etc/pam.d/postgresql: auth include password-auth",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "since_previous": true,
+   "summary": "/etc/pam.d/postgresql: 2 line(s), each including one of the system's own stacks (password-auth) (from postgresql17-server, which isn't the distribution's: not checked)",
+   "title": "A new PAM file that only uses the system's usual login checks",
+   "uncertain": null,
+   "variant": "include_only"
   },
   {
    "band": "medium",
@@ -4972,8 +4949,8 @@
      954
     ],
     "findings": [
-     2,
-     3
+     0,
+     1
     ],
     "ratio": 5.0,
     "title": "A new account or key, given privilege, then used to log in"
@@ -4982,29 +4959,20 @@
   "contributors": [
    {
     "capped": null,
-    "check": "pam.changes",
+    "check": "ssh.authorized_keys",
     "contribution": 2.9957,
     "finding": 0,
     "ratio": 20.0,
-    "share": 0.1149,
-    "title": "A PAM line was added"
-   },
-   {
-    "capped": null,
-    "check": "ssh.authorized_keys",
-    "contribution": 2.9957,
-    "finding": 2,
-    "ratio": 20.0,
-    "share": 0.1149,
+    "share": 0.126,
     "title": "A new authorized SSH key"
    },
    {
     "capped": null,
     "check": "sudo.rules",
     "contribution": 2.9957,
-    "finding": 3,
+    "finding": 1,
     "ratio": 20.0,
-    "share": 0.1149,
+    "share": 0.126,
     "title": "A new sudo rule without a password (NOPASSWD)"
    },
    {
@@ -5016,8 +4984,8 @@
       954
      ],
      "findings": [
-      2,
-      3
+      0,
+      1
      ],
      "ratio": 5.0,
      "title": "A new account or key, given privilege, then used to log in"
@@ -5026,89 +4994,98 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.0617,
+    "share": 0.0677,
     "title": "A new account or key, given privilege, then used to log in"
    },
    {
     "capped": null,
     "check": "account.changes",
     "contribution": 1.3863,
-    "finding": 4,
+    "finding": 2,
     "ratio": 4.0,
-    "share": 0.0532,
+    "share": 0.0583,
     "title": "A new account"
    },
    {
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 7,
+    "finding": 5,
     "ratio": 4.0,
-    "share": 0.0532,
+    "share": 0.0583,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": null,
     "check": "files.unowned",
     "contribution": 1.3863,
-    "finding": 9,
+    "finding": 7,
     "ratio": 4.0,
-    "share": 0.0532,
+    "share": 0.0583,
     "title": "A new executable no package installed (in /usr/local or /opt)"
    },
    {
     "capped": null,
     "check": "net.config",
     "contribution": 1.3863,
-    "finding": 10,
+    "finding": 8,
     "ratio": 4.0,
-    "share": 0.0532,
+    "share": 0.0583,
     "title": "A network configuration file was changed"
+   },
+   {
+    "capped": null,
+    "check": "pam.changes",
+    "contribution": 1.3863,
+    "finding": 13,
+    "ratio": 4.0,
+    "share": 0.0583,
+    "title": "A new PAM file that only uses the system's usual login checks"
    },
    {
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 16,
+    "finding": 15,
     "ratio": 4.0,
-    "share": 0.0532,
+    "share": 0.0583,
     "title": "A new startup file"
    },
    {
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 25,
+    "finding": 24,
     "ratio": 4.0,
-    "share": 0.0532,
+    "share": 0.0583,
     "title": "A package signing key was added"
-   },
-   {
-    "capped": "group",
-    "check": "pam.changes",
-    "contribution": 0.6931,
-    "finding": 1,
-    "ratio": 20.0,
-    "share": 0.0266,
-    "title": "A PAM line was added"
    },
    {
     "capped": null,
     "check": "net.listener",
     "contribution": 0.4055,
-    "finding": 35,
+    "finding": 34,
     "ratio": 1.5,
-    "share": 0.0155,
+    "share": 0.0171,
     "title": "A new listening port"
    },
    {
     "capped": null,
     "check": "package.changed",
     "contribution": 0.4055,
-    "finding": 38,
+    "finding": 37,
     "ratio": 1.5,
-    "share": 0.0155,
+    "share": 0.0171,
     "title": "The package managers' checksum lists changed since the baseline"
+   },
+   {
+    "capped": null,
+    "check": "software.packages",
+    "contribution": 0.4055,
+    "finding": 70,
+    "ratio": 1.5,
+    "share": 0.0171,
+    "title": "Packages installed since the baseline"
    },
    {
     "capped": null,
@@ -5116,44 +5093,44 @@
     "contribution": 0.4055,
     "finding": 71,
     "ratio": 1.5,
-    "share": 0.0155,
-    "title": "Packages installed since the baseline"
-   },
-   {
-    "capped": null,
-    "check": "software.packages",
-    "contribution": 0.4055,
-    "finding": 72,
-    "ratio": 1.5,
-    "share": 0.0155,
+    "share": 0.0171,
     "title": "Packages removed since the baseline"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
     "contribution": 0.3692,
-    "finding": 8,
+    "finding": 6,
     "ratio": 4.0,
-    "share": 0.0142,
+    "share": 0.0155,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "account.changes",
     "contribution": 0.3466,
-    "finding": 5,
+    "finding": 3,
     "ratio": 4.0,
-    "share": 0.0133,
+    "share": 0.0146,
     "title": "A new account"
    },
    {
     "capped": "family",
     "check": "account.changes",
     "contribution": 0.3466,
-    "finding": 6,
+    "finding": 4,
     "ratio": 4.0,
-    "share": 0.0133,
+    "share": 0.0146,
     "title": "A new account"
+   },
+   {
+    "capped": "family",
+    "check": "software.repository",
+    "contribution": 0.3466,
+    "finding": 25,
+    "ratio": 4.0,
+    "share": 0.0146,
+    "title": "A package repository was added"
    },
    {
     "capped": "family",
@@ -5161,17 +5138,17 @@
     "contribution": 0.3466,
     "finding": 26,
     "ratio": 4.0,
-    "share": 0.0133,
-    "title": "A package repository was added"
+    "share": 0.0146,
+    "title": "A signing key was imported into rpm's database"
    },
    {
     "capped": "family",
-    "check": "software.repository",
+    "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 27,
-    "ratio": 4.0,
-    "share": 0.0133,
-    "title": "A signing key was imported into rpm's database"
+    "finding": 35,
+    "ratio": 1.5,
+    "share": 0.0146,
+    "title": "A new listening port"
    },
    {
     "capped": "family",
@@ -5179,17 +5156,17 @@
     "contribution": 0.3466,
     "finding": 36,
     "ratio": 1.5,
-    "share": 0.0133,
+    "share": 0.0146,
     "title": "A new listening port"
    },
    {
     "capped": "family",
-    "check": "net.listener",
+    "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 37,
+    "finding": 38,
     "ratio": 1.5,
-    "share": 0.0133,
-    "title": "A new listening port"
+    "share": 0.0146,
+    "title": "PAM configuration files updated by Rocky Linux's own packages"
    },
    {
     "capped": "family",
@@ -5197,17 +5174,26 @@
     "contribution": 0.3466,
     "finding": 39,
     "ratio": 1.5,
-    "share": 0.0133,
-    "title": "PAM configuration files updated by Rocky Linux's own packages"
+    "share": 0.0146,
+    "title": "PAM modules updated by Rocky Linux's own packages"
    },
    {
     "capped": "family",
-    "check": "pam.changes",
-    "contribution": 0.3466,
-    "finding": 40,
-    "ratio": 1.5,
-    "share": 0.0133,
-    "title": "PAM modules updated by Rocky Linux's own packages"
+    "check": "net.config",
+    "contribution": 0.1615,
+    "finding": 9,
+    "ratio": 4.0,
+    "share": 0.0068,
+    "title": "A network configuration file was added"
+   },
+   {
+    "capped": "family",
+    "check": "net.config",
+    "contribution": 0.1615,
+    "finding": 10,
+    "ratio": 4.0,
+    "share": 0.0068,
+    "title": "A network configuration file was changed"
    },
    {
     "capped": "family",
@@ -5215,8 +5201,8 @@
     "contribution": 0.1615,
     "finding": 11,
     "ratio": 4.0,
-    "share": 0.0062,
-    "title": "A network configuration file was added"
+    "share": 0.0068,
+    "title": "Firewall rules added since the baseline"
    },
    {
     "capped": "family",
@@ -5224,26 +5210,17 @@
     "contribution": 0.1615,
     "finding": 12,
     "ratio": 4.0,
-    "share": 0.0062,
-    "title": "A network configuration file was changed"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.1615,
-    "finding": 13,
-    "ratio": 4.0,
-    "share": 0.0062,
-    "title": "Firewall rules added since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.1615,
-    "finding": 14,
-    "ratio": 4.0,
-    "share": 0.0062,
+    "share": 0.0068,
     "title": "Firewall rules removed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.108,
+    "finding": 30,
+    "ratio": 1.5,
+    "share": 0.0045,
+    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
@@ -5251,7 +5228,7 @@
     "contribution": 0.108,
     "finding": 31,
     "ratio": 1.5,
-    "share": 0.0041,
+    "share": 0.0045,
     "title": "An account or group was changed (from the logs)"
    },
    {
@@ -5260,26 +5237,26 @@
     "contribution": 0.108,
     "finding": 32,
     "ratio": 1.5,
-    "share": 0.0041,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.108,
-    "finding": 33,
-    "ratio": 1.5,
-    "share": 0.0041,
+    "share": 0.0045,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "net.config",
     "contribution": 0.0472,
-    "finding": 34,
+    "finding": 33,
     "ratio": 1.5,
-    "share": 0.0018,
+    "share": 0.002,
     "title": "Network configuration files updated by Rocky Linux's own packages"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0421,
+    "finding": 16,
+    "ratio": 4.0,
+    "share": 0.0018,
+    "title": "A startup file changed"
    },
    {
     "capped": "family",
@@ -5287,8 +5264,8 @@
     "contribution": 0.0421,
     "finding": 17,
     "ratio": 4.0,
-    "share": 0.0016,
-    "title": "A startup file changed"
+    "share": 0.0018,
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -5296,7 +5273,7 @@
     "contribution": 0.0421,
     "finding": 18,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0018,
     "title": "A new systemd file"
    },
    {
@@ -5305,7 +5282,7 @@
     "contribution": 0.0421,
     "finding": 19,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0018,
     "title": "A new systemd file"
    },
    {
@@ -5314,7 +5291,7 @@
     "contribution": 0.0421,
     "finding": 20,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0018,
     "title": "A new systemd file"
    },
    {
@@ -5323,7 +5300,7 @@
     "contribution": 0.0421,
     "finding": 21,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0018,
     "title": "A new systemd file"
    },
    {
@@ -5332,7 +5309,7 @@
     "contribution": 0.0421,
     "finding": 22,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0018,
     "title": "A new systemd file"
    },
    {
@@ -5341,17 +5318,17 @@
     "contribution": 0.0421,
     "finding": 23,
     "ratio": 4.0,
-    "share": 0.0016,
-    "title": "A new systemd file"
+    "share": 0.0018,
+    "title": "A new startup file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0421,
-    "finding": 24,
-    "ratio": 4.0,
-    "share": 0.0016,
-    "title": "A new startup file"
+    "contribution": 0.0123,
+    "finding": 40,
+    "ratio": 1.5,
+    "share": 0.0005,
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
@@ -5432,7 +5409,7 @@
     "finding": 49,
     "ratio": 1.5,
     "share": 0.0005,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5549,7 +5526,7 @@
     "finding": 62,
     "ratio": 1.5,
     "share": 0.0005,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -5558,7 +5535,7 @@
     "finding": 63,
     "ratio": 1.5,
     "share": 0.0005,
-    "title": "A new systemd file"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5567,7 +5544,7 @@
     "finding": 64,
     "ratio": 1.5,
     "share": 0.0005,
-    "title": "A systemd file changed"
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
@@ -5585,7 +5562,7 @@
     "finding": 66,
     "ratio": 1.5,
     "share": 0.0005,
-    "title": "A hooks file changed"
+    "title": "A new hooks file"
    },
    {
     "capped": "family",
@@ -5594,22 +5571,13 @@
     "finding": 67,
     "ratio": 1.5,
     "share": 0.0005,
-    "title": "A new hooks file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0123,
-    "finding": 68,
-    "ratio": 1.5,
-    "share": 0.0005,
     "title": "Start-up files copied from /etc/skel into new homes"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.0123,
-    "finding": 69,
+    "finding": 68,
     "ratio": 1.5,
     "share": 0.0005,
     "title": "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages"
@@ -5626,7 +5594,7 @@
     }
    }
   },
-  "log_odds": 22.1896,
+  "log_odds": 19.887,
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 1.0,

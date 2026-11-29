@@ -328,7 +328,7 @@ BY_VARIANT = {
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
     ("pam.changes", "first_look"): (
-        "The checker looked in another folder of the part of the system that checks passwords for the first time, one the system reads when its usual folder has no file for a program. Its files are listed here; they weren't checked against the last known-good check, which didn't look there.",
+        "The checker looked in another folder of the part of the system that checks passwords, one the system reads when its usual folder has no file for a program, and the last known-good check didn't (or the other way round, after an older checker ran). Its files are listed here, not compared with the last known-good check; anything added to them since the previous check is still reported.",
         "Look through the list, then accept a new known-good check so changes to them show from now on.",
     ),
     ("pam.changes", "include_only"): (

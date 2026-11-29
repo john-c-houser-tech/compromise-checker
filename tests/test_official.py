@@ -2551,3 +2551,80 @@ def test_a_vendor_pam_file_an_update_adds_is_checked_against_its_package():
     found = [f for f in config_findings(before, after, both) if f.check == "pam.changes"]
     assert not any(f.band == "high" for f in found), [(f.band, f.title) for f in found]
     assert any(f.band == "low" for f in found)
+
+
+def _pam_snap(files, lines, dirs=("/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d")):
+    """A snapshot with PAM files ({path: item}) and lines ({path: [line]}); `dirs` the PAM
+    folders its collector looked in (None: a collector before snapshot 24)."""
+    snapshot = config_snap({}, {}, pam=dict(files))
+    snapshot.sections["pam_rules"] = Section(
+        {f"{p}: {line}": {"path": p} for p, ls in lines.items() for line in ls})  # fmt: skip
+    if dirs is not None:
+        snapshot.live["pam_dirs"] = list(dirs)
+    return snapshot
+
+
+def test_lines_an_older_baseline_compared_are_still_compared():
+    # An older collector read /usr/lib/pam.d/login through /etc/pam.d's link to it: a line
+    # added there since is a high, not hidden in the first-look list (#285's review).
+    login = "/usr/lib/pam.d/login"
+    link = {"/etc/pam.d/login": dict(item(GOOD), type="l", link_target=login, resolved=login)}
+    before = _pam_snap({**link, login: item(GOOD)}, {login: ["auth required pam_unix.so"]},
+                       dirs=None)  # fmt: skip
+    after = _pam_snap(
+        {**link, login: item(BAD)},
+        {login: ["auth required pam_unix.so", "auth sufficient pam_permit.so"]},
+    )
+    diff = compare(before, after)
+    assert f"{login}: auth sufficient pam_permit.so" in diff["pam_rules"]["added"]
+    assert login not in (diff["pam_rules"].get("first_looked") or [])
+    found = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert any(f.band == "high" and "pam_permit" in f.summary for f in found)
+
+
+def test_a_folder_no_longer_looked_at_says_so():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    before = _pam_snap({vendor: item(GOOD)}, {vendor: ["account include system-auth"]})
+    after = _pam_snap({}, {}, dirs=None)  # a collector rolled back
+    found = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert [(f.band, f.variant) for f in found] == [("info", "first_look")]
+    assert "no longer looked at" in found[0].title
+
+
+def test_while_the_baseline_is_older_a_vendor_line_is_judged_against_the_previous():
+    from checker.checks import Context, run_checks
+
+    vendor = "/usr/lib/pam.d/systemd-user"
+    baseline = _pam_snap({}, {}, dirs=None)
+    previous = _pam_snap({vendor: item(GOOD)}, {vendor: ["account include system-auth"]})
+    now = _pam_snap(
+        {vendor: item(BAD)},
+        {vendor: ["account include system-auth", "auth sufficient pam_permit.so"]},
+    )
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
+        since_baseline=compare(baseline, now), baseline_snapshot=baseline,
+        since_previous=compare(previous, now), previous_snapshot=previous,
+        previous_time="2026-11-29T05:00:00+00:00", official={"files": {}, "config_files": {}},
+    )  # fmt: skip
+    found, _ = run_checks(context)
+    pam = [(f.band, f.title) for f in found if f.check == "pam.changes"]
+    assert ("high", "A PAM line was added since the previous collection") in pam
+    assert any(band == "info" for band, _ in pam)
+
+
+def test_a_vendor_service_link_added_or_retargeted_shows():
+    vendor = "/usr/lib/pam.d"
+    permit, su = f"{vendor}/permit", f"{vendor}/su"
+    lines = {permit: ["auth sufficient pam_permit.so"], su: ["auth required pam_unix.so"]}
+    files = {permit: item(GOOD), su: item(GOOD)}
+    before = _pam_snap(files, lines)
+    link = dict(item(GOOD), type="l", link_target="permit", resolved=permit)
+    after = _pam_snap({**files, f"{vendor}/runuser": link}, lines)
+    found = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert [f.title for f in found] == ["A PAM service file was added as a link"]
+    moved = dict(link, link_target="su", resolved=su)
+    later = _pam_snap({**files, f"{vendor}/runuser": moved}, lines)
+    found = [f for f in config_findings(after, later) if f.check == "pam.changes"]
+    assert [(f.band, f.title) for f in found] == [
+        ("high", "A PAM service file now leads to another file's login rules")]  # fmt: skip

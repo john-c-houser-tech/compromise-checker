@@ -609,7 +609,7 @@ start-up file a package installed in the places the PAM, persistence and network
 modules read under `/etc`: `/etc/pam.conf`, the cron, start-up, package-manager
 hook and network files they name, and anything below `/etc/pam.d`,
 `/etc/systemd`, `/etc/udev`, `/etc/security`, and their cron, start-up, hook and
-firewall directories (at most 4,000; directories themselves aren't sent, nor a
+firewall directories, and PAM's vendor folders `/usr/lib/pam.d` and `/usr/etc/pam.d` (at most 4,000; directories themselves aren't sent, nor a
 name no file can have). A
 `config_owners_summary` always follows. They serve the same purpose for changed
 config files (#250).

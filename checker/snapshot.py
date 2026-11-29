@@ -1119,7 +1119,7 @@ class SnapshotBuilder:
             module == "pam"
             and name == "config_link"
             and isinstance(data.get("resolved"), str)
-            and str(data.get("path") or "").startswith("/etc/pam.d/")
+            and str(data.get("path") or "").startswith(PAM_SERVICE_PREFIXES)
         ):
             self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
             self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
@@ -1175,8 +1175,14 @@ class SnapshotBuilder:
         if real_dir and where.startswith(real_dir + "/"):
             where = "/etc/pam.d/" + where[len(real_dir) + 1 :]  # read in the folder it links to
         reason = str(data.get("reason") or "")
-        if name == "config_dir" and where == "/etc/pam.d" and data.get("truncated"):
+        if (
+            name in ("config_dir", "vendor_dir")
+            and where in PAM_SERVICE_DIRS
+            and data.get("truncated")
+        ):
             reason = "more entries than the collector lists"
+        elif name == "vendor_dir" and data.get("present") is None:
+            reason = reason or "not read"
         elif name == "not_examined":
             pass
         elif (
@@ -1188,7 +1194,9 @@ class SnapshotBuilder:
             pass
         else:
             return
-        names = [where] if where == "/etc/pam.d" or where.startswith("/etc/pam.d/") else []
+        names = (
+            [where] if where in PAM_SERVICE_DIRS or where.startswith(PAM_SERVICE_PREFIXES) else []
+        )
         names += self._pam_link_names.get(where, [])
         refused = self.live.setdefault("pam_unexamined", {}) if names else {}
         for service in names:
@@ -2090,6 +2098,9 @@ def masking_touched(old: Any, new: Any) -> frozenset[str]:
 
 
 PAM_SCOPED = ("pam", "pam_rules")  # sections holding PAM files' facts and their lines
+# Where Linux-PAM reads a service's file: /etc/pam.d, then its vendor folders.
+PAM_SERVICE_DIRS = ("/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d")
+PAM_SERVICE_PREFIXES = tuple(d + "/" for d in PAM_SERVICE_DIRS)
 
 
 def _pam_dirs(snapshot: Snapshot) -> list[str]:
@@ -2099,27 +2110,48 @@ def _pam_dirs(snapshot: Snapshot) -> list[str]:
 
 def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict):
     """A PAM folder only one of the two collections looked in (a collector before 24 never
-    looked in /usr/lib/pam.d): its files are neither added nor removed, but named, first
-    looked at (or no longer looked at), for the check to show. Not hidden: listed."""
+    looked in /usr/lib/pam.d): what only that one holds there is neither added nor removed but
+    named, first looked at (or no longer looked at), for the check to show. What both hold
+    (one an older collector read through an /etc/pam.d link) is still compared (#285's
+    review). A file there that is a link counts with the file it leads to."""
     only_new = [d for d in _pam_dirs(new) if d not in _pam_dirs(old)]
     only_old = [d for d in _pam_dirs(old) if d not in _pam_dirs(new)]
     if not only_new and not only_old:
-        return a, b, None
+        return a, b, None, None
+
+    def scoped(side: Snapshot, dirs: list[str]) -> set[str]:
+        """The paths under those folders, and where a link there leads."""
+        files = (side.sections.get("pam") or Section({})).items
+        found = set()
+        for key, item in files.items():
+            if any(key.startswith(d + "/") for d in dirs):
+                found.add(key)
+                if isinstance(item.get("resolved"), str):
+                    found.add(item["resolved"])
+        return found
 
     def where(key: str, item: dict) -> str:
         found = item.get("path") if name == "pam_rules" else key
         return found if isinstance(found, str) else key
 
-    def under(key: str, item: dict, dirs: list[str]) -> bool:
-        return any(where(key, item).startswith(d + "/") for d in dirs)
-
-    named = sorted(
-        {where(k, v) for k, v in b.items() if under(k, v, only_new)}
-        | {where(k, v) for k, v in a.items() if under(k, v, only_old)}
-    )
-    a = {k: v for k, v in a.items() if not under(k, v, only_old + only_new)}
-    b = {k: v for k, v in b.items() if not under(k, v, only_new + only_old)}
-    return a, b, named
+    new_scope, old_scope = scoped(new, only_new), scoped(old, only_old)
+    # By file: a file the other side read at all (an older collector through a link) is
+    # compared whole, its new lines added.
+    held_old = {where(k, v) for k, v in a.items()}
+    held_new = {where(k, v) for k, v in b.items()}
+    first = {
+        k for k, v in b.items()
+        if k not in a and where(k, v) in new_scope and where(k, v) not in held_old
+    }  # fmt: skip
+    gone = {
+        k for k, v in a.items()
+        if k not in b and where(k, v) in old_scope and where(k, v) not in held_new
+    }  # fmt: skip
+    first_named = sorted({where(k, b[k]) for k in first})
+    gone_named = sorted({where(k, a[k]) for k in gone})
+    a = {k: v for k, v in a.items() if k not in gone}
+    b = {k: v for k, v in b.items() if k not in first}
+    return a, b, first_named or None, gone_named or None
 
 
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
@@ -2162,9 +2194,9 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
             if json_change:
                 a = {k: v for k, v in a.items() if not k.startswith(f"{NFT_JSON}: ")}
                 b = {k: v for k, v in b.items() if not k.startswith(f"{NFT_JSON}: ")}
-        first_looked = None
+        first_looked = no_longer_looked = None
         if name in PAM_SCOPED:
-            a, b, first_looked = _pam_first_looked(old, new, name, a, b)
+            a, b, first_looked, no_longer_looked = _pam_first_looked(old, new, name, a, b)
         changed = {}
         for key in sorted(set(a) & set(b)):
             fields = {
@@ -2185,6 +2217,8 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
             result["nft_json"] = json_change
         if first_looked:
             result["first_looked"] = first_looked
+        if no_longer_looked:
+            result["no_longer_looked"] = no_longer_looked
         if (
             result["added"]
             or result["removed"]
@@ -2192,6 +2226,7 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
             or notes
             or json_change
             or first_looked
+            or no_longer_looked
         ):
             out[name] = result
     return out

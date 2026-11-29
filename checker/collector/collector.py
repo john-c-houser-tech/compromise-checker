@@ -3818,11 +3818,18 @@ def record_pam_vendor_dir(run, module, folder):
     read as /etc/pam.d's are, and a record that it was looked in (whether there or not), so
     the controller can tell a file first looked at from one added."""
     real, risk = resolve_links(folder)
+    if not risk and real is not None and real != folder:
+        risk = "a link to " + real  # PAM reads it there: not followed, so it shows (#285)
     if risk:
         run.stream.record(module, "not_examined", {"path": folder, "reason": risk})
         run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
         return
-    if real is None or not os.path.isdir(path(real)):
+    try:
+        there = real is not None and os.path.isdir(path(real))
+    except OSError:  # a mount changed under it (UnsafePath)
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    if not there:
         run.stream.record(module, "vendor_dir", {"path": folder, "present": False})
         return
     try:

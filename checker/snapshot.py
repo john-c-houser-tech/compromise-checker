@@ -1120,6 +1120,13 @@ class SnapshotBuilder:
         ):
             self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
             self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
+        if module == "startup" and name == "system_commands":
+            names = data.get("names")
+            if isinstance(names, list):
+                self.live["system_commands"] = {
+                    "names": sorted({n for n in names if isinstance(n, str)}),
+                    "truncated": bool(data.get("truncated")),
+                }
         if module == "startup" and name == "home_startup_scope":
             files, dirs = data.get("files"), data.get("dirs")
             if isinstance(files, list) and isinstance(dirs, list):

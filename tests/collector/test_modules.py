@@ -2831,6 +2831,40 @@ class PersistenceTests(FixtureRoot):
         self.assertIn(".bash_aliases", scope["files"])
         self.assertIn(".bashrc.d", scope["dirs"])
 
+    def test_homes_bin_folders_are_listed_and_the_system_commands_named(self):
+        self.write("home/jch/.local/bin/sudo", b"#!/bin/sh\n").chmod(0o755)
+        self.write("home/jch/bin/mytool", b"#!/bin/sh\n").chmod(0o755)
+        self.write("home/jch/bin/old/x", b"#!/bin/sh\n")  # a folder in it: not on PATH
+        self.write("usr/bin/sudo", b"\x7fELF").chmod(0o755)
+        records = collect(self.root, ["startup"])
+        home = {f["path"]: f for f in records_named(records, "home_startup_file")}
+        for path in ("/home/jch/.local/bin/sudo", "/home/jch/bin/mytool"):
+            self.assertTrue(home[path]["home_bin"], path)
+            self.assertIn("sha256", home[path])
+        self.assertNotIn("/home/jch/bin/old/x", home)
+        self.assertNotIn("/home/jch/.local/bin/sudo", sources(records))  # never read
+        [commands] = records_named(records, "system_commands")
+        self.assertIn("sudo", commands["names"])
+        self.assertFalse(commands["truncated"])
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn(".local/bin", scope["dirs"])
+        # No walk of a subfolder, so no "not entered" gap for the section.
+        walks = [r for r in records_named(records, "walk_summary") if "/bin" in r.get("path", "")]
+        self.assertEqual(walks, [])
+
+    def test_a_home_of_slash_or_a_bin_folder_leading_to_the_systems_isnt_walked(self):
+        # System accounts' home is "/", whose bin is /usr/bin; a ~/bin linked there is the
+        # system's too.
+        self.write("usr/bin/sudo", b"\x7fELF").chmod(0o755)
+        users = (b"root:x:0:0::/root:/bin/sh\n", b"nobody:x:65534:65534::/:/sbin/nologin\n",
+                 b"amy:x:1001:1001::/home/amy:/bin/bash\n")  # fmt: skip
+        self.write("etc/passwd", b"".join(users))
+        Path(self.root, "home/amy").mkdir(parents=True)
+        os.symlink("/usr/bin", Path(self.root, "home/amy/bin"))
+        records = collect(self.root, ["startup"])
+        bins = [f["path"] for f in records_named(records, "home_startup_file") if f.get("home_bin")]
+        self.assertEqual(bins, [])
+
     def test_linked_home_startup_file_hashes_its_target(self):
         target = self.write("home/jch/.dotfiles/bashrc", b"export X=1\n")
         os.symlink(".dotfiles/bashrc", Path(self.root, "home/jch/.bashrc"))

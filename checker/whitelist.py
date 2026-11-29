@@ -568,6 +568,10 @@ NAMED_ONLY = {
     ("pam.changes", "unhashed"),
     ("pam.changes", "elsewhere"),
     ("pam.changes", "unexamined"),  # couldn't be read: how a change would go unseen
+    # A home's bin file named like a system command: a rule for a home's churn mustn't hide it.
+    ("persistence.homes", "home_bin_shadow"),
+    ("persistence.changes", "home_bin_system"),
+    ("persistence.changes", "home_bin_unchecked"),
     # One finding for many files (#250): only a rule that names it hides it.
     *(
         (check, variant)

@@ -35,8 +35,9 @@ from checker.snapshot import Snapshot
 # file in it, the collector wouldn't follow (unexamined); 25: an empty firewall chain or table
 # that accepts all is low (empty_chain); 26: resolv.conf rewritten with the same settings, no
 # change; 27: a new home's start-up files copied from /etc/skel are one low finding
-# (skel_copy); 28: home files the baseline's collector didn't look for aren't new.
-CHECKS_VERSION = 28
+# (skel_copy); 28: home files the baseline's collector didn't look for aren't new; 29: homes'
+# bin folders (home_bin, home_bin_shadow).
+CHECKS_VERSION = 29
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

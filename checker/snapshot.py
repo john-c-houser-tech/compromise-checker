@@ -1042,6 +1042,9 @@ class SnapshotBuilder:
         # The pam module's listing came without saying whether authselect.conf is there (an
         # older collector); None: no listing came.
         self._authselect_unsaid: bool | None = None
+        # Where /etc/pam.d's links lead: a file of authselect's that one leads to is a PAM
+        # stack too, whatever else it is read as (#269's reviews).
+        self._pam_linked: set[str] = set()
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1083,6 +1086,8 @@ class SnapshotBuilder:
             "config_dir",
         ):
             self._module_gap(module, f"{name} cut short: {data.get('path')}", name, data)
+        if module == "pam" and name == "config_link" and isinstance(data.get("resolved"), str):
+            self._pam_linked.add(data["resolved"])
         if module == "pam" and name == "config_dir":
             self._authselect_unsaid = "authselect_conf" not in data
             if isinstance(data.get("user_nsswitch"), bool):
@@ -1276,7 +1281,10 @@ class SnapshotBuilder:
                 section.items["config"] = config
         elif start.module == "pam" and start.name == AUTHSELECT_USER_NSSWITCH:
             pass  # nsswitch maps, not PAM lines: kept as authselect's text only (P.5b)
-        elif start.module == "pam":
+        if start.module == "pam" and (
+            start.name not in (AUTHSELECT_CONF, AUTHSELECT_USER_NSSWITCH)
+            or start.name in self._pam_linked  # a pam.d link reads it as a stack
+        ):
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
@@ -1948,6 +1956,9 @@ MASKING_TOUCHED: dict[int, frozenset[str]] = {
     # overlap (a runas list such as "(www-data,ALL:ALL)") no longer have text copied and the
     # command masked.
     7: frozenset({"network_files", "sudo_rules", "sudo_files"}),
+    # nsswitch.conf's (and authselect's copies') commented-out database lines of known sources
+    # no longer masked (P.5b).
+    8: frozenset({"network_files"}),
 }
 
 

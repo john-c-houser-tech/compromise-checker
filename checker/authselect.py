@@ -176,42 +176,41 @@ def _trim_right(line: str) -> str:
     return trimmed if trimmed or not line else line[0]
 
 
+# RE_NSS from a line's start: its "^\\s*" may run over blank lines first, but the name it
+# finds is always on its own line, found once and in order; removing a line never changes how
+# the lines after it read. So authselect's repeated searches come to one pass over the lines
+# (a search per map from the place before was quadratic on a long user file: #269's review).
+_MAP_LINE = re.compile(r"[ \t\r\f\v]*([^ \t\n\r\f\v:]+):")
+
+
 def _maps(generated: str) -> list[str]:
     """authselect_system_nsswitch_find_maps: each map the render sets, once."""
     maps: list[str] = []
-    position = 0
-    while True:
-        # A fresh string each time: "^" matches where regexec starts, as it does.
-        match = _MAP.search(generated[position:])
-        if match is None:
-            return maps
-        if match.group(1) not in maps:
+    for line in generated.split("\n"):
+        match = _MAP_LINE.match(line)
+        if match and match.group(1) not in maps:
             maps.append(match.group(1))
-        position += match.end()
+    return maps
 
 
 def _without_maps(maps: list[str], content: str) -> str:
     """authselect_system_nsswitch_delete_maps: each line whose map name begins one of `maps`
-    (C's strncmp to the user line's name length) removed, the gaps squeezed out."""
+    (C's strncmp to the user line's name length) removed, its newline with it."""
     if not content:
         return content
-    buf = list(content)
-    length = len(buf)
-    position = 0
-    while True:
-        end = position
-        while end < length and buf[end] != "\0":
-            end += 1
-        match = _MAP.search("".join(buf[position:end]))
-        if match is None:
-            break
-        name = match.group(1)
-        if any(m.startswith(name) for m in maps):
-            _remove_line(buf, position, position + match.start(1))
-        position += match.end()
-        while position < length and buf[position] == "\0":
-            position += 1
-    return "".join(c for c in buf if c != "\0")
+    kept = []
+    for line in content.split("\n"):
+        match = _MAP_LINE.match(line)
+        if match and any(m.startswith(match.group(1)) for m in maps):
+            kept.append(None)  # gone, with the newline after it
+        else:
+            kept.append(line)
+    out = []
+    for index, line in enumerate(kept):
+        if line is None:
+            continue
+        out.append(line + ("\n" if index < len(kept) - 1 else ""))
+    return "".join(out)
 
 
 def nsswitch(template: str, features: list[str], user: str | None) -> str:

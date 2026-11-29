@@ -223,7 +223,7 @@ def with_new_collector(case, user_then=USER_TEXT, user_now=USER_TEXT):
     for which, version, user in (("baseline", "1.2.6-3", user_then),
                                  ("target", "1.2.7-1", user_now)):  # fmt: skip
         snapshot = case["snapshots"][case[which]]
-        raw = nsswitch_text(case, which, version).encode()
+        raw = nsswitch_text(case, which, version, user).encode()
         _whole(snapshot["sections"]["network_files"]["items"][NSSWITCH], raw)
         kept = snapshot["live"]["authselect_text"]
         kept[NSSWITCH] = raw.decode().split("\n")[:-1]
@@ -288,3 +288,28 @@ def test_the_profiles_maps_leave_the_user_file_as_authselect_does():
     assert (
         only == authselect.NSSWITCH_PREAMBLE + template == authselect.nsswitch(template, [], None)
     )
+
+
+def test_the_collector_sends_authselects_nsswitch_files_whole():
+    # Else the text isn't kept and the check can't run: no masking rule may touch them.
+    spec = importlib.util.spec_from_file_location(
+        "collector", Path(__file__).parents[1] / "checker" / "collector" / "collector.py"
+    )
+    collector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(collector)
+    case = load_case(CASE)
+    for which, version in (("baseline", "1.2.6-3"), ("target", "1.2.7-1")):
+        for data in (nsswitch_text(case, which, version), USER_TEXT):
+            masker = collector.Masker()
+            for line in data.encode().splitlines(keepends=True):
+                assert collector.nsswitch_line(line, masker) == line, line
+            assert masker.counts == {}
+
+
+def test_a_user_file_with_undecodable_bytes_is_not_vouched_for():
+    case = with_new_collector(load_case(CASE))
+    for which in ("baseline", "target"):
+        kept = case["snapshots"][case[which]]["live"]["authselect_text"][USER]
+        kept.append("hosts: files \ufffd")
+    result = check(case)[NSSWITCH]
+    assert result["outcome"] == "not_checked"

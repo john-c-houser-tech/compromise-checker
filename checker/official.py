@@ -34,9 +34,9 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 9  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 10  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
-# rebuilt from the signed templates (#250's P.5)
+# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg and rpm make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -240,7 +240,11 @@ def _authselect_config(snapshot: Snapshot) -> dict[str, Any] | None:
 def _authselect_text(snapshot: Snapshot, path: str) -> list[str] | None:
     """The generated file's lines as collected, when they can be trusted whole (P.2b)."""
     lines = (snapshot.live.get("authselect_text") or {}).get(path)
-    return lines if isinstance(lines, list) and all(isinstance(x, str) for x in lines) else None
+    if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
+        return None
+    # Bytes that weren't UTF-8 read as U+FFFD, so two different ones would look the same:
+    # not vouched for (#269's review).
+    return None if any("\ufffd" in x for x in lines) else lines
 
 
 def _as_written(item: dict[str, Any]) -> bool:
@@ -288,11 +292,11 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
     if name == authselect.NSSWITCH:
         # authselect merged the operator's user-nsswitch.conf into it: that file has to be
         # the baseline's (an edit there is a real change), and known whole at both ends.
-        user, why = _user_nsswitch(snapshot)
-        then_user, then_why = _user_nsswitch(baseline)
+        user, digest, why = _user_nsswitch(snapshot)
+        then_user, then_digest, then_why = _user_nsswitch(baseline)
         if why or then_why:
             return not_checked(why or then_why)
-        if user != then_user:
+        if (user, digest) != (then_user, then_digest):  # as text, and as bytes
             return not_checked(f"{authselect.USER_NSSWITCH} changed since the baseline")
     if not _complete(snapshot, "packages"):
         return not_checked("the package list wasn't collected whole")
@@ -388,21 +392,21 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
     return dict(result, outcome=outcome, source=contents.source, signer=contents.signer)
 
 
-def _user_nsswitch(snapshot: Snapshot) -> tuple[str | None, str | None]:
-    """(the operator's user-nsswitch.conf as authselect read it, None if there was none; why
-    it can't be said, or None)."""
+def _user_nsswitch(snapshot: Snapshot) -> tuple[str | None, str | None, str | None]:
+    """(the operator's user-nsswitch.conf as authselect read it, None if there was none; its
+    hash; why it can't be said, or None)."""
     present = snapshot.live.get("authselect_user_nsswitch")
     if not isinstance(present, bool):
-        return None, f"{authselect.USER_NSSWITCH} wasn't looked for (an older collector)"
+        return None, None, f"{authselect.USER_NSSWITCH} wasn't looked for (an older collector)"
     if not present:
-        return None, None
+        return None, None, None
     item = _items(snapshot, "pam").get(authselect.USER_NSSWITCH) or {}
     digest, doubtful = raw_hash(item)
     lines = _authselect_text(snapshot, authselect.USER_NSSWITCH)
     if digest is None or doubtful or lines is None:
-        return None, f"{authselect.USER_NSSWITCH} wasn't kept whole and unmasked"
+        return None, None, f"{authselect.USER_NSSWITCH} wasn't kept whole and unmasked"
     # Kept as lines; the file ended in a newline (raw_hash holds that), or was empty.
-    return ("\n".join(lines) + "\n" if lines else ""), None
+    return ("\n".join(lines) + "\n" if lines else ""), digest, None
 
 
 def _check_authselect_link(target, snapshot, baseline, config) -> dict:

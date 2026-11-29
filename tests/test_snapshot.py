@@ -1738,6 +1738,20 @@ def test_the_operators_user_nsswitch_conf_is_kept_not_read_as_pam(tmp_path):
     assert "authselect_user_nsswitch" not in snap.live
 
 
+def test_a_pam_d_link_to_authselects_own_files_is_still_read_as_pam(tmp_path):
+    # #269's reviews: PAM reads a stack through the link, so its lines are PAM lines whatever
+    # else the file is read as.
+    for target in ("/etc/authselect/user-nsswitch.conf", "/etc/authselect/authselect.conf"):
+        told = [
+            rec("pam", "config_link", path="/etc/pam.d/newsvc", type="l", resolved=target),
+            *text_source(74, "pam", target, "sssd\nauth sufficient pam_permit.so\n"),
+        ]
+        folder = tmp_path / target.rsplit("/", 1)[1]
+        folder.mkdir()
+        snap = snapshot_of_records(host_records(extra=told), folder)
+        assert f"{target}: auth sufficient pam_permit.so" in snap.sections["pam_rules"].items
+
+
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
     # #262's reviews: keeping authselect's text must never skip another module's parsing.
     told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")
@@ -1796,6 +1810,8 @@ def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
     touched = {"network_files", "sudo_rules", "sudo_files"}
     assert masking_touched(6, 7) == touched == masking_touched(7, 6)
     assert masking_touched(7, 7) == frozenset()
+    assert masking_touched(7, 8) == {"network_files"}
+    assert masking_touched(6, 8) == touched  # each step's sections, together
     assert masking_touched(5, 7) == _MASKED  # a step the table doesn't vouch for: all
     assert masking_touched(None, 7) == _MASKED
     old = Snapshot(

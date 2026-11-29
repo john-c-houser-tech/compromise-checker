@@ -115,7 +115,8 @@ incomplete collection is not evidence it was removed from the host. A
 masking version records which sections its change can alter
 (`MASKING_TOUCHED`: version 7, nsswitch.conf's database lines and sudo
 rules with overlapping command specs, so `network_files`, `sudo_rules` and
-`sudo_files`); across such versions only those sections are marked,
+`sudo_files`; version 8, nsswitch.conf's commented-out database lines, so
+`network_files`); across such versions only those sections are marked,
 and across any other change of version, every section with masked text. A
 section present on only one side is not compared at all (and says so).
 Sections with no change and nothing to note are left out. Comparisons

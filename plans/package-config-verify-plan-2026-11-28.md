@@ -375,19 +375,32 @@ Masked as that collector masked it, it also has exactly the collected hash, at b
 
 - **Collector.** The PAM module sends `/etc/authselect/user-nsswitch.conf` when it exists, and
   its `config_dir` record says whether it did (`user_nsswitch`).
-- **Masking.** The nsswitch handling (#265) covers that file too. In those three files it also
-  keeps a commented-out database line as it is: glibc's own file has `# passwd:    db files`,
-  whose `db` would otherwise be masked. Without that, neither the user file nor the generated
-  file could be kept whole. This is still masking version 7, which is unreleased.
-- **Snapshot.** The user file is kept as authselect's text, and not read as PAM lines. The
-  marker goes to `live["authselect_user_nsswitch"]`, and is absent for older collectors.
+- **Masking (version 8).** The nsswitch handling (#265) covers that file too. In those three
+  files it also keeps a commented-out database line, but only when every word on it is a known
+  source name: glibc's own file has `# passwd:    db files`, whose `db` would otherwise be
+  masked, and authselect's own comment has `#     passwd: sss files # from profile`. Without
+  that, neither file could be kept whole. A comment is free text, so any other word on it
+  (`# passwd: Winter2026`, a pasted token) is masked as usual. `MASKING_TOUCHED[8]` is
+  `network_files`.
+- **Snapshot.** The user file is kept as authselect's text. It isn't read as PAM lines,
+  **unless** a `/etc/pam.d` link leads to it (PAM then reads it as a stack), and the same now
+  goes for `authselect.conf`. The marker goes to `live["authselect_user_nsswitch"]`, and is
+  absent for older collectors.
 - **The check.** `/etc/authselect/nsswitch.conf` (in `network_files`) is rebuilt with
   `authselect.nsswitch` and held to the baseline as the PAM files are. The user file must be
   known whole at both ends and **unchanged since the baseline**, because an edit there is the
   operator's (or an intruder's) change. An older collector's baseline leaves it unexplained.
-  The `/etc/nsswitch.conf` link counts as authselect's only when it points at that file, as it
-  did at the baseline, is root's, and that file is an explained update. `config_targets`
-  skips it then, though glibc owns the path.
+  The user file is compared as text and by its hash, and text that wasn't UTF-8 isn't vouched
+  for. The `/etc/nsswitch.conf` link counts as authselect's only when it points at that file,
+  as it did at the baseline, is root's, and that file is an explained update. When it is a
+  changed link, `config_targets` leaves it to this check, though glibc owns the path (glibc
+  ships a regular file there, so nothing is lost). `OFFICIAL_VERSION` is 10.
+- **Review fixes.**
+  - A `/etc/pam.d` link to `user-nsswitch.conf` had its PAM lines dropped (both reviews).
+  - Removing the profile's maps from the user file was quadratic on a large one. It is one pass
+    now, checked against the old code on 200,000 random cases.
+  - Commented lines are restricted to known sources, as above.
+  - The user file is compared by hash as well as text.
 - **Result.** `net.config` folds both into its low "Network configuration files updated by
   Rocky Linux's own packages … each as authselect builds it from the signed package".
 

@@ -8,7 +8,7 @@ Every file is opened read-only, without following a final symbolic link,
 without blocking on pipes or devices, and without updating its access time
 where the kernel allows. Anything that is not a regular file is described
 (type, owner, link target) instead of read. Text is masked for secrets before
-it leaves the server (masking rules version 7, listed in the policy §7).
+it leaves the server (masking rules version 8, listed in the policy §7).
 Masking works on whole lines, so a secret can never be split across two
 reads. Password hashes in the standard crypt formats (`$1$`, `$2b$`, `$5$`,
 `$6$`, `$7$`, `$y$`, `$gy$`…) are masked wherever they appear, salt

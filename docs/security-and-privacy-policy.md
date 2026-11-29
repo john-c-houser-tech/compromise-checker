@@ -221,8 +221,9 @@ that may include access tokens, and sometimes secrets typed into commands.
 
   One exception: in `/etc/nsswitch.conf` and authselect's copies of it
   (`/etc/authselect/nsswitch.conf`, `/etc/authselect/user-nsswitch.conf`) only,
-  a database line such as `passwd:     files sss systemd`, or one commented
-  out (`# passwd:    db files`), is sent as it is. It names where accounts,
+  a database line such as `passwd:     files sss systemd` is sent as it is,
+  and so is a commented-out one (`# passwd:    db files`) when every word on it
+  is a known source name. It names where accounts,
   groups and hosts come from, not a password, and masking it would hide a
   change of where accounts come from. A comment after it is still masked.
 

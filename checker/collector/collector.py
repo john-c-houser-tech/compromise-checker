@@ -64,7 +64,7 @@ except ImportError:
 
 COLLECTOR_VERSION = "0.1.7"
 PROTOCOL = 1
-MASKING_VERSION = 7
+MASKING_VERSION = 8
 
 # Every path the collector reads goes through path(). Only the test suite
 # changes ROOT, to point the collector at a directory of fixture files; the
@@ -7124,11 +7124,29 @@ _NSS_ITEMS = (
     rb"(?:[ \t]*(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb")"
     rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_SOURCE + rb")*)?"
 )
+_NSS_DATABASES = (
+    rb"(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols|rpc|ethers"
+    rb"|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+)
 _NSS_LINE = re.compile(
-    # (A commented-out one too, "# passwd:    db files" in glibc's own nsswitch.conf: P.5b.)
-    rb"([ \t]*(?:#[ \t]*)?(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services"
-    rb"|protocols|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
-    rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+    rb"([ \t]*" + _NSS_DATABASES + rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+)
+# A commented-out database line ("# passwd:    db files", in glibc's own nsswitch.conf) is kept
+# too (P.5b), but only with known source names: a comment is free text, where a password or a
+# token can be pasted ("# passwd: Winter2026"), so anything else on it is masked as usual
+# (masking 8: #269's reviews).
+_NSS_KNOWN = (
+    rb"(?:files|db|dns|nis|nisplus|compat|ldap|sss|systemd|winbind|wins|hesiod|altfiles|cache"
+    rb"|usrfiles|extrausers|myhostname|mymachines|resolve|mdns[46]?(?:_minimal)?|oslogin"
+    rb"|cache_oslogin|libvirt|libvirt_guest)"
+)
+_NSS_KNOWN_ITEMS = (
+    rb"(?:[ \t]*(?:" + _NSS_KNOWN + rb"|" + _NSS_ACTION + rb")(?![A-Za-z0-9_.-])"
+    rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_KNOWN + rb"(?![A-Za-z0-9_.-]))*)?"
+)
+_NSS_COMMENTED = re.compile(
+    rb"([ \t]*#[ \t]*" + _NSS_DATABASES + rb"[ \t]*:" + _NSS_KNOWN_ITEMS + rb"[ \t]*)"
+    rb"(#[^\r\n]*)?(\r?\n?)"
 )
 NSSWITCH = "/etc/nsswitch.conf"
 
@@ -7136,7 +7154,7 @@ NSSWITCH = "/etc/nsswitch.conf"
 def nsswitch_line(line, masker):
     """A line of nsswitch.conf (a send_file transform): a database line as it is, a comment
     after it masked; any other line masked as usual."""
-    match = _NSS_LINE.fullmatch(line)
+    match = _NSS_COMMENTED.fullmatch(line) or _NSS_LINE.fullmatch(line)
     if match is None:
         return masker.line(line)
     head, comment, end = match.groups()

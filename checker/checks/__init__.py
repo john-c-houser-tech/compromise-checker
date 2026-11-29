@@ -33,8 +33,9 @@ from checker.snapshot import Snapshot
 # line naming a module outside the module directories, a module directory leading elsewhere;
 # 23: a /etc/pam.d link added, leading elsewhere, or removed (service_link); 24: /etc/pam.d, or a
 # file in it, the collector wouldn't follow (unexamined); 25: an empty firewall chain or table
-# that accepts all is low (empty_chain).
-CHECKS_VERSION = 25
+# that accepts all is low (empty_chain); 26: resolv.conf rewritten with the same settings, no
+# change.
+CHECKS_VERSION = 26
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

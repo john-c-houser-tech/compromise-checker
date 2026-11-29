@@ -43,6 +43,7 @@ added.
 | `unusual_files` | path: unusual files in writable and web directories | `unusual_files` |
 | `web_files` | path: executable and script files in web roots | `unusual_files` |
 | `network_files` | path: resolver, hosts, TCP-wrapper and firewall configuration files, and the SHA-256 of their (masked) text | `network` |
+| `resolver` | path: `/etc/resolv.conf` (or the file its link leads to), its settings in order as glibc reads them (comments and blank lines left out), and whether its text was read whole and unmasked | `network` |
 | `interfaces` | interface name: promiscuous, state, type, bridge, bridge port (byte counters, and containers' `veth` interfaces, which are renamed at every restart, are in the uncompared `live` part) | `network` |
 | `firewall_rules` | program, table and chain (or set), and line: the loaded rules from `nft` (as text, and as JSON under `nft-json:`, each compared with itself; the text literally if it shows anything JSON says isn't there) or `iptables-legacy-save`, with what changes by itself left out (counters, quotas used, expiry timers, last-used times, a large set's elements, and the rules of chains Docker, Kubernetes, CNI plugins, fail2ban, libvirt and Tailscale rewrite, which become one line per chain, except `DOCKER-USER`), comments dropped, spaces collapsed, a line repeated in one place numbered | `network` |
 | `log_config` | path: journald, rsyslog, audit and SELinux configuration files, and the SHA-256 of their (masked) text | `logging_state` |

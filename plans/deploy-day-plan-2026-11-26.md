@@ -286,7 +286,11 @@ numbers are in, not before:
   chain without a hook keeps today's medium. (Going to an empty chain without a hook ends the
   caller's rules there, so its coming is not without effect: #273's review.) On the golden
   cases, Ubuntu's raw table moves to it; Rocky's firewalld findings are unchanged.
-- **Point 5, Rocky's `/etc/resolv.conf`:** next.
+- **Point 5, Rocky's `/etc/resolv.conf`** (John, 2026-11-29: keep the directives): the snapshot
+  keeps its settings in order, as glibc reads them (a `resolver` section, version 23), and a
+  rewrite that leaves them as they were, both read whole, is no change; a change of its servers,
+  their order, its search domains, its mode or owner stays medium. The next proof run shows what
+  Rocky's rewrite changes (the golden case is from before).
 
 ### DD.5 Calibration
 

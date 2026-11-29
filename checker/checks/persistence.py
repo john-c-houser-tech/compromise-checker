@@ -4,6 +4,8 @@ rules; ★ /etc/ld.so.preload and the loader variables in any process."""
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from checker.checks import COMPROMISE, Context, Finding, check
 from checker.checks.packaged import (
     NEW_VARIANT,
@@ -111,23 +113,39 @@ def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
 
 # Home files a collector looks for since it began saying what it looks for (a baseline that
 # doesn't say looked for everything else in a home).
-FIRST_LOOKED_FOR = {"files": (".bash_aliases",), "dirs": (".bashrc.d",)}
+FIRST_LOOKED_FOR = {"files": [".bash_aliases"], "dirs": [".bashrc.d"]}
 
 
-def _looked_for_then(context: Context, path: str, item: dict) -> bool:
-    """Whether the baseline's collector looked for this home file: if not, its being there now
-    says nothing about its being new."""
+def _in_scope(scope: dict, rest: str) -> bool:
+    files, dirs = scope.get("files") or [], scope.get("dirs") or []
+    return rest in files or any(rest.startswith(d + "/") for d in dirs)
+
+
+def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
+    """For a new home file the baseline's collector didn't look for, though this one does
+    (~/.bash_aliases, ~/.bashrc.d before they were collected): "unseen", it says nothing about
+    being new; "since", it was changed after the baseline all the same (its ctime), so it is
+    judged, as uncertain. None: judged as any (a path reached through a link, say, which no
+    scope names: #276's reviews)."""
     home = _home_of(path, item)
     baseline = context.baseline_snapshot
-    if home is None or baseline is None:
-        return True
+    now = context.snapshot.live.get("home_startup_scope")
+    if home is None or baseline is None or not isinstance(now, dict):
+        return None
     rest = path[len(home) + 1 :]
-    scope = baseline.live.get("home_startup_scope")
-    if isinstance(scope, dict):
-        files, dirs = scope.get("files") or [], scope.get("dirs") or []
-        return rest in files or any(rest.startswith(d + "/") for d in dirs)
-    new_files, new_dirs = FIRST_LOOKED_FOR["files"], FIRST_LOOKED_FOR["dirs"]
-    return rest not in new_files and not any(rest.startswith(d + "/") for d in new_dirs)
+    then = baseline.live.get("home_startup_scope")
+    if not _in_scope(now, rest):
+        return None
+    if isinstance(then, dict) and _in_scope(then, rest):
+        return None  # looked for then too: new is new
+    if not isinstance(then, dict) and not _in_scope(FIRST_LOOKED_FOR, rest):
+        return None  # a baseline that didn't say looked for all the rest
+    changed, since = item.get("ctime"), context.baseline_time
+    try:
+        late = datetime.fromisoformat(str(changed)) > datetime.fromisoformat(str(since))
+    except (TypeError, ValueError):
+        late = True  # not known: judged
+    return "since" if late else "unseen"
 
 
 def _transient_scope(path: str) -> bool:
@@ -205,9 +223,12 @@ def changes(context: Context) -> list[Finding]:
             if _from_skel(context, section, path, context.items(section).get(path) or item):
                 copied.append((section, path))
                 continue
-            if section == "startup" and not _looked_for_then(context, path, item):
+            unseen = _newly_looked_for(context, path, item) if section == "startup" else None
+            if unseen == "unseen":
                 unlooked.append(path)
                 continue
+            if unseen == "since":
+                note = "the baseline's collector didn't look for it; it changed after the baseline"
             findings.append(
                 Finding(
                     "persistence.changes",
@@ -218,7 +239,7 @@ def changes(context: Context) -> list[Finding]:
                     [f"path:{path}"],
                     [context.change_ref(section, path, "added")],
                     new=context.new_since_previous(section, path),
-                    uncertain=uncertain,
+                    uncertain=note if unseen == "since" else uncertain,
                 )
             )
         for path, fields in diff["changed"].items():
@@ -247,8 +268,10 @@ def changes(context: Context) -> list[Finding]:
             )
     if unlooked:
         context.gaps.append(
-            f"{len(unlooked)} home start-up file(s) the baseline's collector didn't look for "
-            f"(such as {sorted(unlooked)[0]}) aren't judged new: a new baseline compares them"
+            f"{len(unlooked)} home start-up file(s) the baseline's collector didn't look for, "
+            f"unchanged since the baseline (such as {sorted(unlooked)[0]}), aren't judged new: "
+            "one that was there before isn't told apart from one added since; a new baseline "
+            "compares them"
         )
     if copied:
         paths = sorted(p for _, p in copied)

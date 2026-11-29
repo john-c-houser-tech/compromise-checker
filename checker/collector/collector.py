@@ -4361,7 +4361,7 @@ def module_startup(run):
                 module,
                 _join(home["home"], relative),
                 seen,
-                max_depth=2,
+                max_depth=1 if relative == ".bashrc.d" else 2,  # bash reads its top only
                 choose=_text if home["text"] else _no_text,
                 extra=fields,
                 home=home["text"],

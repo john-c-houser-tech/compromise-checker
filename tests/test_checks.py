@@ -925,12 +925,16 @@ def test_a_new_accounts_copies_of_etc_skel_are_one_low_finding():
 def test_a_home_file_the_baselines_collector_didnt_look_for_isnt_new():
     from checker.checks import Context, run_checks
 
-    def found(baseline_scope):
+    full = {"files": [".bashrc", ".bash_aliases"], "dirs": [".config/autostart", ".bashrc.d"]}
+
+    def found(baseline_scope, path="/home/amy/.bash_aliases", ctime="2026-11-01T00:00:00+00:00"):
         before = snap(startup={})
         if baseline_scope is not None:
             before.live["home_startup_scope"] = baseline_scope
-        aliases = {"sha256": "a" * 64, "mode": "0644", "type": "-", "home": "/home/amy"}
-        after = snap(startup={"/home/amy/.bash_aliases": aliases})
+        item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "home": "/home/amy",
+                "ctime": ctime}  # fmt: skip
+        after = snap(startup={path: item})
+        after.live["home_startup_scope"] = full
         context = Context(
             host="h",
             bundle_id="b",
@@ -939,13 +943,21 @@ def test_a_home_file_the_baselines_collector_didnt_look_for_isnt_new():
             baseline_id="a",
             since_baseline=compare(before, after),
             baseline_snapshot=before,
+            baseline_time="2026-11-20T00:00:00+00:00",
         )
         findings, _ = run_checks(context)
-        return [f.band for f in findings if f.check == "persistence.changes"], context.gaps
+        hits = [f for f in findings if f.check == "persistence.changes"]
+        return [(f.band, bool(f.uncertain)) for f in hits], context.gaps
 
-    bands, gaps = found(None)  # a collector from before it said, or looked for .bash_aliases
-    assert bands == [] and any("didn't look for" in g for g in gaps)
-    bands, _ = found({"files": [".profile"], "dirs": []})  # one that said, without it
-    assert bands == []
-    bands, gaps = found({"files": [".bash_aliases"], "dirs": [".bashrc.d"]})  # one that did
-    assert bands == ["medium"] and not any("didn't look for" in g for g in gaps)
+    # A baseline whose collector didn't say, or didn't look for it: not judged new, said so.
+    for then in (None, {"files": [".bashrc"], "dirs": [".config/autostart"]}):
+        bands, gaps = found(then)
+        assert bands == [] and any("didn't look for" in g for g in gaps)
+    # Changed after the baseline all the same: judged, as uncertain.
+    assert found(None, ctime="2026-11-25T00:00:00+00:00")[0] == [("medium", True)]
+    # One whose collector looked: judged.
+    assert found(full)[0] == [("medium", False)]
+    # Reached through a link (stow's ~/.bashrc.d -> ~/dotfiles/bashrc.d): no scope names it, so
+    # judged as any new file, never skipped.
+    assert found(full, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]
+    assert found(None, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]

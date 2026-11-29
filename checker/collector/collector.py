@@ -3504,7 +3504,8 @@ def module_pam(run):
         names.append("/etc/pam.conf")
     # authselect's profile and features (#250): what its generated PAM and nsswitch files are
     # made from, so a change of features shows, and the files can be rebuilt from its package.
-    if path_facts(AUTHSELECT_CONF) is not None:
+    authselect = path_facts(AUTHSELECT_CONF) is not None
+    if authselect:
         names.append(AUTHSELECT_CONF)
     pam_dir, risk = resolve_links("/etc/pam.d")
     listing_cut = False
@@ -3522,8 +3523,11 @@ def module_pam(run):
     run.stream.record(
         module,
         "config_dir",
-        {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut},
-    )
+        # Whether authselect.conf was looked for (and found): a baseline from a collector
+        # that never looked can't say it was absent then (#262's review).
+        {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut,
+         "authselect_conf": authselect},
+    )  # fmt: skip
     for absolute in names:
         run.check_time()
         send_config_file(run, module, absolute)

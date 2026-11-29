@@ -1699,11 +1699,13 @@ def test_authselect_s_settings_and_generated_files(tmp_path):
         *text_source(72, "network", "/etc/authselect/nsswitch.conf", "passwd: sss files\n"),
     ]
     snap = snapshot_of_records(host_records(extra=told), tmp_path)
-    assert snap.sections["authselect"].items["config"] == {
+    config = snap.sections["authselect"].items["config"]
+    assert {k: v for k, v in config.items() if k != "sha256"} == {
         "path": "/etc/authselect/authselect.conf",
         "profile": "sssd",
         "features": ["with-faillock", "with-mdns4"],
     }
+    assert len(config["sha256"]) == 64  # any change of the file is a change of the item
     assert not [k for k in snap.sections["pam_rules"].items if "authselect.conf" in k]
     kept = snap.live["authselect_text"]
     assert kept["/etc/authselect/system-auth"] == [
@@ -1715,3 +1717,53 @@ def test_authselect_s_settings_and_generated_files(tmp_path):
     assert "authselect.conf" not in str(kept)
     sshd = snap.sections.get("sshd_config")
     assert sshd is None or not [k for k in sshd.items if "nsswitch" in k]
+
+
+def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
+    # #262's reviews: keeping authselect's text must never skip another module's parsing.
+    told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert any("evil ALL=(ALL) NOPASSWD: ALL" in k for k in snap.sections["sudo_rules"].items)
+    assert "/etc/authselect/zz" not in (snap.live.get("authselect_text") or {})
+
+
+def test_authselect_conf_is_read_as_authselect_reads_it(tmp_path):
+    # A C string: up to the first NUL; only C's whitespace trimmed.
+    text = "sssd\n#\x00\nwith-faillock\nwith-mdns4\x1f\n"
+    told = text_source(81, "pam", "/etc/authselect/authselect.conf", text)
+    config = (
+        snapshot_of_records(host_records(extra=told), tmp_path)
+        .sections["authselect"]
+        .items["config"]
+    )
+    assert config["profile"] == "sssd" and config["features"] == []
+
+
+def test_an_older_collector_s_baseline_can_t_say_authselect_conf_was_absent(tmp_path):
+    older = [rec("pam", "config_dir", path="/etc/pam.d", entries=1, truncated=False)]
+    snap = snapshot_of_records(host_records(extra=older), tmp_path)
+    assert snap.sections["authselect"].complete is False
+    (tmp_path / "new").mkdir()
+    newer = [
+        rec(
+            "pam",
+            "config_dir",
+            path="/etc/pam.d",
+            entries=1,
+            truncated=False,
+            authselect_conf=False,
+        )
+    ]
+    snap = snapshot_of_records(host_records(extra=newer), tmp_path / "new")
+    assert snap.sections["authselect"].complete is True
+
+
+def test_authselect_text_isn_t_kept_when_it_can_t_be_trusted_whole(tmp_path):
+    two = [
+        *text_source(82, "pam", "/etc/authselect/system-auth", "auth required pam_env.so\n"),
+        *text_source(83, "pam", "/etc/authselect/system-auth", "auth sufficient pam_permit.so\n"),
+        *text_source(84, "pam", "/etc/authselect/password-auth", "x\n" * 2001),
+    ]
+    kept = snapshot_of_records(host_records(extra=two), tmp_path).live["authselect_text"]
+    assert kept["/etc/authselect/system-auth"] is None  # read twice, differently
+    assert kept["/etc/authselect/password-auth"] is None  # past the limit

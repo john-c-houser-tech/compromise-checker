@@ -1635,6 +1635,8 @@ def _authselect_changes(context: Context) -> list[Finding]:
         return []
     then = (context.baseline_snapshot.sections.get("authselect") if context.baseline_snapshot
             else None)  # fmt: skip
+    if then is not None and any("older collector" in g for g in then.gaps):
+        return []  # the baseline's collector never looked: absent then says nothing
     before = (then.items.get("config") if then is not None else None) or {}
     now = context.items("authselect").get("config") or {}
     parts = []

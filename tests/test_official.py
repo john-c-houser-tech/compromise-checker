@@ -2359,3 +2359,16 @@ def test_a_change_of_authselect_s_features_is_its_own_finding():
         with_config(["with-mdns4"]), with_config(["with-mdns4"]), results={"files": {}}
     )
     assert not [f for f in found if f.variant == "authselect_config"]
+
+
+def test_no_authselect_finding_against_an_older_collector_s_baseline():
+    before = config_snap({})
+    before.sections["authselect"] = Section(
+        {}, complete=False, gaps=["authselect.conf wasn't looked for (an older collector)"]
+    )
+    after = config_snap({})
+    after.sections["authselect"] = Section(
+        {"config": {"path": "/etc/authselect/authselect.conf", "profile": "sssd", "features": []}}
+    )
+    found = config_findings(before, after, results={"files": {}})
+    assert not [f for f in found if f.variant == "authselect_config"]

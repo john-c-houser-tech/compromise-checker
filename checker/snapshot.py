@@ -1038,6 +1038,9 @@ class SnapshotBuilder:
         self._names: dict[str, dict[str, int]] = {}
         self._unread: list[tuple[str, dict[str, Any]]] = []
         self._site_php_read = False  # the collector said every web root's sites were read
+        # The pam module's listing came without saying whether authselect.conf is there (an
+        # older collector); None: no listing came.
+        self._authselect_unsaid: bool | None = None
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1079,6 +1082,8 @@ class SnapshotBuilder:
             "config_dir",
         ):
             self._module_gap(module, f"{name} cut short: {data.get('path')}", name, data)
+        if module == "pam" and name == "config_dir":
+            self._authselect_unsaid = "authselect_conf" not in data
         handler = getattr(self, f"_on_{module}", None)
         if handler is not None:
             handler(name, data)
@@ -1106,7 +1111,7 @@ class SnapshotBuilder:
             if start.module
             in ("sudoers", "ssh", "pam", "startup", "logging_state", "mail", "web_logs")
             # authselect's generated files, nsswitch.conf among them (#250): kept in order
-            or start.name.startswith(AUTHSELECT_DIR)
+            or (start.module == "network" and start.name.startswith(AUTHSELECT_DIR))
             else None
         )
         if wanted:
@@ -1201,14 +1206,23 @@ class SnapshotBuilder:
             self._module_gap(start.module, f"{start.name} cut short", "source", where)
         if lines is None:
             return
-        if start.name.startswith(AUTHSELECT_DIR) and start.name != AUTHSELECT_CONF:
+        if (
+            start.module in ("pam", "network")
+            and start.name.startswith(AUTHSELECT_DIR)
+            and start.name != AUTHSELECT_CONF
+        ):
             # A file authselect generated (#250), in order, so it can be compared with the
-            # one its profile in the signed package makes: never compared itself (live).
-            if not cut:
-                kept = self.live.setdefault("authselect_text", {})
-                kept[start.name] = lines[:MAX_AUTHSELECT_LINES]
-            if start.module != "pam":
-                return  # nsswitch.conf, by the network module: its lines were only for this
+            # one its profile in the signed package makes: never compared itself (live). Not
+            # kept (None) when it can't be trusted whole: cut, masked, past the limit, or read
+            # twice with different text (a file swapped between two reads).
+            kept = self.live.setdefault("authselect_text", {})
+            whole = not cut and not masked and len(lines) <= MAX_AUTHSELECT_LINES
+            text = list(lines) if whole else None
+            if start.name in kept and kept[start.name] != text:
+                text = None
+            kept[start.name] = text
+            if start.module == "network":
+                return  # nsswitch.conf: the network module's lines were only for this
         if start.module == "startup":
             if SHELL_STARTUP.match(start.name) and any(HISTORY_OFF.search(x) for x in lines):
                 item["disables_history"] = True
@@ -1238,14 +1252,23 @@ class SnapshotBuilder:
             for text in sudoers_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
         elif start.module == "pam" and start.name == AUTHSELECT_CONF:
-            # Not PAM lines: the profile, then one feature a line (#250).
-            words = [w for w in (line.strip() for line in lines) if w and not w.startswith("#")]
-            if words:
-                self.section("authselect").items["config"] = {
-                    "path": start.name,
-                    "profile": words[0],
-                    "features": sorted(set(words[1:])),
-                }
+            # Not PAM lines: the profile, then one feature a line (#250), read as authselect
+            # reads it (a C string: to the first NUL; C's whitespace trimmed; blank and "#"
+            # lines skipped). Its hash too, so any change of the file is a change here.
+            text = "\n".join(lines).split("\x00", 1)[0]
+            words = [w for w in (x.strip(" \t\n\v\f\r") for x in text.split("\n"))
+                     if w and not w.startswith("#")]  # fmt: skip
+            section = self.section("authselect")
+            config = {
+                "path": start.name,
+                "profile": words[0] if words else None,
+                "features": sorted(set(words[1:])),
+                "sha256": item.get("content_sha256"),
+            }
+            if "config" in section.items and section.items["config"] != config:
+                config["read_twice"] = True  # two reads, different: neither believed
+            if words or "config" in section.items:
+                section.items["config"] = config
         elif start.module == "pam":
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
@@ -1779,6 +1802,9 @@ class SnapshotBuilder:
             # An older collector: no site's .user.ini or .htaccess was read.
             why = "sites' .user.ini and .htaccess weren't read (an older collector)"
             self._module_gap("unusual_files", why, "site_php_missing", {})
+        if self._authselect_unsaid:
+            # An older collector never looked for authselect.conf: absent here says nothing.
+            self.section("authselect").gap("authselect.conf wasn't looked for (an older collector)")
         self._listeners()
         self._peers()
         self._logging()

@@ -246,7 +246,9 @@ def reassess(
     now). Stored as a new assessment; the earlier one is kept."""
     again = json.loads(json.dumps(assessment))
     again["analysed_at"] = datetime.now(UTC).isoformat()
-    again["whitelist"] = reapply(again["findings"], whitelist, events=events)
+    again["whitelist"] = reapply(
+        again["findings"], whitelist, events=events, span=assessment.get("span")
+    )
     chains = find_chains(again["findings"], events, assessment.get("previous_time"))
     # Exposure to the packs' threats raised the prior when it was analysed:
     # the same raise, whatever the prior is now.

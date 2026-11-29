@@ -103,7 +103,9 @@ With a 2% prior, two highs, four mediums and the chain go past 99%: Critical, wi
 - **Safety:** the detection proof's golden cases (`tests/golden/detection-*.json.gz`), analysed with
   the deploy window (a one-off window over the cases' attack times) and the deploy rules, still find
   all their behaviours and both chains, and stay High or Critical. This test is offline and runs in
-  CI from then on.
+  CI from then on. (Since DD.4's window over work, John 2026-11-29: a behaviour the window made
+  informational is still listed, judged at its own band; nothing is hidden by a rule, no chain
+  the plain analysis finds is lost, and the band holds through the highs.)
 
 ## Steps
 
@@ -307,6 +309,14 @@ numbers are in, not before:
   creation, in the snapshot and the logs, and its home's `/etc/skel` copies; its key and its
   sudo rule keep rules of their own. On the golden cases the notice uses five rules on both
   images (seven before).
+- **Windows covering more** (John, 2026-11-29: a window that covers more, then its mediums and
+  lows informational): a one-off window of at most a day in the host's own file, holding the
+  whole stretch a medium or low compromise finding comes from (the previous collection, or the
+  baseline's, to this one; vouched log times), makes it informational, marked. Highs, the
+  strongest kinds, pack-weighted findings, the clock check and chains are untouched (a step
+  the window lowered still counts for a chain). With notice on the golden cases: Ubuntu Low
+  (7.5%, two rules used), Rocky High (73%) from the PGDG package's PAM file alone. This
+  answers "the chain inside a window": the chain stays as it is.
 
 ### DD.5 Calibration
 

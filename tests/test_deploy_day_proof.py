@@ -108,7 +108,7 @@ def test_a_chain_for_another_account_is_not_the_deploy():
     assert other.problems == ["not a deploy step: chain guessed-then-entrenched for deploy"]
 
 
-def suppressed(f, rule, layer="global"):
+def suppressed(f, rule, layer="host rocky9"):
     return f | {"suppressed_by": {"rule": rule, "layer": layer}}
 
 
@@ -266,16 +266,21 @@ def test_there_are_detection_cases_to_guard():
     assert DETECTION_CASES  # an empty list would skip the safety test without a word
 
 
+_NOW = datetime.now(UTC)
+_NOTICE = deploy.yaml.safe_load(deploy.notice_text(_NOW, _NOW + timedelta(hours=1)))
+NOTICE_IDS = {r["id"] for r in [*_NOTICE.get("rules", []), *_NOTICE.get("accounts", [])]}
+
+
 def under_notice(case):
-    """The case with the deploy notice as its global layer: the deploy's rules, and its window
-    over the whole time the attacks were done (from the baseline's collection to the next)."""
+    """The case with the deploy notice in its host layer, as an operator writes it: the
+    deploy's rules, and its window over the whole time the attacks were done (from the
+    baseline's collection to the next)."""
     started = case["started"]
     start = datetime.fromisoformat(started[case["baseline"]]) - deploy.MARGIN
     end = datetime.fromisoformat(started[case["target"]]) + deploy.MARGIN
     notice = deploy.yaml.safe_load(deploy.notice_text(start, end))
     noticed = dict(case)
-    noticed["whitelist"] = [["global", "tests/integration/deploy-whitelist.yaml", notice]]
-    noticed["whitelist"] += case["whitelist"]
+    noticed["whitelist"] = deploy.under_notice_layers(case["whitelist"], notice, case["host"])
     return noticed
 
 
@@ -309,7 +314,7 @@ def test_the_deploy_notice_hides_no_attack(path):
     hidden = [
         _same(f)
         for f in noticed["findings"]
-        if (f.get("suppressed_by") or {}).get("layer") == "global"
+        if (f.get("suppressed_by") or {}).get("rule") in NOTICE_IDS
     ]
     assert hidden == [], hidden
     bands = {_same(f): f["band"] for f in plain["findings"]}
@@ -319,16 +324,31 @@ def test_the_deploy_notice_hides_no_attack(path):
         if bands.get(_same(f)) != f["band"] and not f.get("maintenance")
     ]
     assert lowered == [], lowered
-    # Every behaviour found, for each of root's new keys (one of them is the backdoor).
+    # The window over the work between the two collections (DD.4, John 2026-11-29) makes
+    # mediums and lows informational, each marked with its own band: never a high, never hidden.
+    spanned = [f for f in noticed["findings"] if (f.get("maintenance") or {}).get("span")]
+    assert spanned, "the window lowered nothing the attacks left"
+    assert all(f["maintenance"]["band"] in ("medium", "low") and f["band"] == "info"
+               for f in spanned)  # fmt: skip
+    # Every behaviour found, for each of root's new keys (one of them is the backdoor). One the
+    # window made informational is still listed, marked with its own band, and judged at it
+    # here; it adds nothing to the score, but still counts as a chain's step (John's decision
+    # of 2026-11-29: the highs and the chains carry an attack done inside the window).
+    shown = [
+        dict(f, band=f["maintenance"]["band"]) if (f.get("maintenance") or {}).get("span") else f
+        for f in noticed["findings"]
+    ]
     keys = root_keys(plain["findings"])
     assert keys, "the case has no new key for root"
     for key in keys:
         expected = detection.expectations(key)
         assert detection.judge(plain["findings"], expected)[1] == [], key  # the case itself
-        found, missing, _ = detection.judge(noticed["findings"], expected)
+        found, missing, _ = detection.judge(shown, expected)
         assert missing == [] and len(found) == len(expected), (key, missing)
     chains = {c["chain"] for c in noticed["score"].get("chains") or []}
     assert set(detection.EXPECTED_CHAINS) <= chains
+    # And no chain the plain analysis finds is lost to the window.
+    assert {c["chain"] for c in plain["score"].get("chains") or []} <= chains
     assert noticed["score"]["band"] in ("High", "Critical")
     # Not a test of nothing: the window did cover what the attacks left (the attack tool's
     # package group, at least).

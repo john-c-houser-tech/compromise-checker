@@ -215,6 +215,13 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A one-off window over the work between two collections makes its mediums and lows
+  informational** (DD.4, John 2026-11-29; `docs/whitelists.md`). A deploy touches about eight
+  checks, and each check's lows count on their own: on the golden deploy cases the notice
+  still read Critical with every medium lowered one band. With the work's mediums and lows
+  informational, Ubuntu 24.04 reads Low (7.5%); the detection cases under the same notice stay
+  Critical, both chains found, carried by their highs.
+
 - **Accounts a package creates are low, not medium** (`account.log_changes`).
   Installing Postfix, nginx or PHP-FPM creates accounts and groups and adds
   them to groups; on clean servers these were the largest contributors

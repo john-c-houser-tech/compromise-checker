@@ -1006,3 +1006,174 @@ def test_an_expected_account_isnt_root():
     with pytest.raises(ValueError):
         ExpectedAccount(id="x", account="root", during="w", reason="r", owner="o",
                         expires="never")  # fmt: skip
+
+
+def test_a_change_is_marked_made_since_the_previous_collection_only_for_certain(monkeypatch):
+    from types import SimpleNamespace
+
+    import checker.assess as assess
+
+    diffs = {"startup": {"comparable": True, "added": {"/etc/cron.d/app": {}},
+                         "changed": {"/etc/rc.local": {}}},
+             "network": {"comparable": False, "added": {"/etc/x": {}}},
+             "groups": {"comparable": True, "changed": {"adm": {}}}}  # fmt: skip
+    # Between the baseline and the previous collection, only the groups section changed.
+    between = {"startup": {"comparable": True}, "network": {"comparable": True},
+               "groups": {"comparable": True, "changed": {"adm": {}}}}  # fmt: skip
+    monkeypatch.setattr(assess, "compare", lambda old, new: between)
+    context = SimpleNamespace(
+        since_previous=diffs, previous_time="2026-11-29T05:00:00+00:00",
+        baseline_time="2026-10-01T00:00:00+00:00", previous_snapshot=object(),
+        baseline_snapshot=object(),
+    )  # fmt: skip
+
+    def found(*refs):
+        return {"evidence": [{"change": ["base", section, key, how]} for section, key, how in refs]}
+
+    made = found(("startup", "/etc/cron.d/app", "added"))
+    edited = found(("startup", "/etc/rc.local", "changed"))  # the section was as at the baseline
+    older = found(("startup", "/etc/cron.d/old", "added"))  # since the baseline, not the previous
+    unsure = found(("network", "/etc/x", "added"))  # the previous comparison wasn't whole
+    mixed = found(("startup", "/etc/cron.d/app", "added"), ("startup", "/etc/cron.d/old", "added"))
+    # adm gained eve before the previous collection, appsvc since: not the work's alone.
+    group = found(("groups", "adm", "changed"))
+    assess.mark_since_previous(context, [made, edited, older, unsure, mixed, group])
+    assert made.get("since_previous") is True and edited.get("since_previous") is True
+    assert not any(f.get("since_previous") for f in (older, unsure, mixed, group))
+    # Without the two snapshots to compare, nothing is marked.
+    context.previous_snapshot = None
+    again = found(("startup", "/etc/cron.d/app", "added"))
+    assess.mark_since_previous(context, [again])
+    assert "since_previous" not in again
+
+
+SPAN = {"baseline": "2026-10-01T00:00:00+00:00", "previous": "2026-11-29T05:00:00+00:00",
+        "collected": "2026-11-29T05:30:00+00:00"}  # fmt: skip
+
+
+def _work(**more):
+    return {"check": "persistence.changes", "variant": None, "band": "medium",
+            "category": "compromise indicator",
+            "evidence": [{"change": ["base", "startup", "/etc/cron.d/app", "added"]}],
+            "since_previous": True, **more}  # fmt: skip
+
+
+def _windowed(label="host h", **window):
+    from checker.whitelist import Layer, build
+
+    base = {"id": "deploy", "start": "2026-11-29T04:55:00+00:00",
+            "end": "2026-11-29T06:00:00+00:00", "reason": "the deploy", "owner": "ops",
+            "expires": "never"}  # fmt: skip
+    layer = Layer.model_validate({"maintenance": [dict(base, **window)]})
+    return build([(label, "h.yaml", layer)])
+
+
+def test_a_window_over_the_previous_collection_and_this_one_makes_the_work_informational():
+    merged = _windowed()
+    since, older = _work(), _work(since_previous=False)
+    low, high = _work(band="low"), _work(band="high")
+    applied = merged.apply([since, older, low, high], events=[], span=SPAN)
+    assert since["band"] == "info" and since["maintenance"]["band"] == "medium"
+    assert low["band"] == "info"
+    assert older["band"] == "medium"  # since the baseline, two months before the window
+    assert high["band"] == "high"
+    assert applied["work"] == 2 and applied["maintenance"] == 0
+    # Undone when another set (or none) is applied.
+    from checker.whitelist import reapply
+
+    reapply([since], None)
+    assert since["band"] == "medium" and "maintenance" not in since
+
+
+@pytest.mark.parametrize("why, merged, finding", [
+    ("a weekly window", "weekly", _work()),
+    ("longer than a day", {"end": "2026-12-01T06:00:00+00:00"}, _work()),
+    ("in a wider layer", "global", _work()),
+    ("expired", {"expires": "2026-11-01"}, _work()),
+    ("the strongest kind", None, _work(variant="package_new")),
+    ("not a compromise indicator", None, _work(category="hygiene")),
+    ("the host's state now", None, _work(evidence=[{"item": ["startup", "/etc/x"]}])),
+    ("a threat pack's", None, _work(raised_by_pack="p", likelihood_ratio=20)),
+    ("the clock set by hand", None, _work(check="clock.jump")),
+    ("a comparison that may be wrong", None, _work(uncertain="earlier incomplete: cap")),
+])  # fmt: skip
+def test_a_window_over_work_leaves_what_it_shouldnt_touch(why, merged, finding):
+    from checker.whitelist import Layer, build
+
+    if merged == "weekly":
+        layer = Layer.model_validate({"maintenance": [{
+            "id": "w", "every": ["sun"], "from": "00:00", "to": "23:59", "reason": "r",
+            "owner": "o", "expires": "never"}]})  # fmt: skip
+        merged = build([("host h", "h.yaml", layer)])
+    elif merged == "global":
+        merged = _windowed("global")
+    else:
+        merged = _windowed(**(merged or {}))
+    merged.apply([finding], events=[], span=SPAN)
+    assert finding["band"] == "medium", why
+
+
+def test_logged_work_needs_times_the_host_vouches_for():
+    from checker.events import Event
+
+    def event(time, corrected, **fields):
+        return Event(time=time, corrected=corrected, source="journal", type="x", fields=fields)
+
+    def logged(n):
+        return {"check": "account.log_changes", "variant": "created", "band": "medium",
+                "category": "compromise indicator", "evidence": [{"event": n}],
+                "first_seen": "2026-11-29T05:10:00+00:00",
+                "last_seen": "2026-11-29T05:10:00+00:00"}  # fmt: skip
+
+    at = "2026-11-29T05:10:00+00:00"
+    events = [
+        event(at, at),  # vouched
+        event(at, at, zone_assumed=True),  # a syslog date in an assumed zone
+        event("2026-11-29T01:10:00+00:00", at),  # the host's clock four hours off
+        event(at, None),  # no corrected time
+    ]
+    findings = [logged(n) for n in range(4)]
+    _windowed().apply(findings, events=events, span=SPAN)
+    assert [f["band"] for f in findings] == ["info", "medium", "medium", "medium"]
+    # Fifty events cited, each vouched for: maybe the first of more, whose times aren't checked.
+    many = dict(logged(0), evidence=[{"event": 0}] * 50)
+    _windowed().apply([many], events=events, span=SPAN)
+    assert many["band"] == "medium"
+
+
+def test_a_chain_through_the_works_findings_is_still_a_chain():
+    from checker.correlate import _counted
+
+    lowered = _work()
+    _windowed().apply([lowered], events=[], span=SPAN)
+    assert lowered["band"] == "info" and _counted(lowered)
+    plain_info = dict(_work(), band="info")
+    assert not _counted(plain_info)
+
+
+def test_since_previous_with_real_snapshots_a_collection_before_the_deploy_will_do():
+    # The intended flow: a baseline weeks old, a collection just before the deploy, one after.
+    from types import SimpleNamespace
+
+    from checker.assess import mark_since_previous
+    from checker.snapshot import Section, Snapshot, compare
+
+    def snap(startup, groups):
+        return Snapshot({"masking_version": 8, "full": True},
+                        {"startup": Section(startup), "groups": Section(groups)})  # fmt: skip
+
+    unit = {"sha256": "a" * 64, "mode": "0644"}
+    baseline = snap({"/etc/a": unit}, {"adm": {"members": ["root"]}})
+    previous = snap({"/etc/a": unit}, {"adm": {"members": ["eve", "root"]}})  # eve: before
+    current = snap({"/etc/a": unit, "/etc/cron.d/app": unit},
+                   {"adm": {"members": ["appsvc", "eve", "root"]}})  # fmt: skip
+    context = SimpleNamespace(
+        since_previous=compare(previous, current), previous_time="2026-11-29T05:00:00+00:00",
+        baseline_time="2026-10-01T00:00:00+00:00", previous_snapshot=previous,
+        baseline_snapshot=baseline,
+    )  # fmt: skip
+    cron = {"evidence": [{"change": ["b", "startup", "/etc/cron.d/app", "added"]}]}
+    group = {"evidence": [{"change": ["b", "groups", "adm", "changed"]}]}
+    mark_since_previous(context, [cron, group])
+    assert cron.get("since_previous") is True  # its section as at the baseline before
+    assert "since_previous" not in group  # eve joined before the previous collection

@@ -381,6 +381,15 @@ class Window(BaseModel):
 
 
 ACCOUNT_WINDOW_LIMIT = timedelta(days=1)  # the longest window an expected account may name
+# The longest one-off window that lowers a deploy's own changes (DD.4, John 2026-11-29).
+SPAN_WINDOW_LIMIT = timedelta(days=1)
+# A host clock this far off the controller's moves every logged time: none is judged by it.
+LARGE_CLOCK_OFFSET = timedelta(seconds=120)
+# Never made informational by a window over work: how its times would be moved.
+_SPAN_NEVER = frozenset({"clock.jump"})
+# A log finding citing this many events may cite only the first of more, whose times its
+# first_seen and last_seen cover unchecked (web.py, mail.py: MAX_EVIDENCE).
+_CITED_EVENTS_CAP = 50
 _ACCOUNT_UNDONE = ("deleted", "renamed")  # logged after its making: not the account made then
 
 
@@ -509,9 +518,11 @@ class ExpectedAccount(BaseModel):
         return False
 
 
-def _times_vouched(finding: dict[str, Any], events: list) -> bool:
+def _times_vouched(finding: dict[str, Any], events: list, corrected: bool = False) -> bool:
     """Every event behind a log finding has a time the host's clock and zone vouch for (not a
-    syslog date read in an assumed zone, nor one marked uncertain)."""
+    syslog date read in an assumed zone, nor one marked uncertain). With `corrected`, each also
+    has a time corrected by the host's measured offset, and that offset is small: a clock set
+    back by hours moves every logged time, earlier work into a window too."""
     refs = [e.get("event") for e in finding.get("evidence") or [] if isinstance(e, dict)]
     refs = [r for r in refs if r is not None]
     if not refs:
@@ -529,7 +540,18 @@ def _times_vouched(finding: dict[str, Any], events: list) -> bool:
             or fields.get("zone_assumed")
         ):
             return False
+        if corrected:
+            at, fixed = _event_time(event, "time"), _event_time(event, "corrected")
+            if at is None or fixed is None or abs(fixed - at) > LARGE_CLOCK_OFFSET:
+                return False
     return True
+
+
+def _event_time(event: Any, name: str) -> datetime | None:
+    value = getattr(event, name, None)
+    if value is None and isinstance(event, dict):
+        value = event.get(name)
+    return _moment(value) if isinstance(value, str) else None
 
 
 class Layer(BaseModel):
@@ -607,6 +629,95 @@ class Whitelist:
         today = today or datetime.now(UTC).date()
         return [f"{p.layer}/{p.rule.id}" for p in [*self.rules, *self.windows] if not p.live(today)]
 
+    def _span(
+        self,
+        findings: list[dict[str, Any]],
+        events: list | None,
+        span: dict[str, Any] | None,
+    ) -> int:
+        """Planned work done between two collections (a deploy, DD.4: John 2026-11-29): when
+        a one-off window, at most a day long, holds the whole stretch a medium or low
+        compromise finding comes from, it becomes informational (John, 2026-11-29: the work's
+        own findings count for nothing), marked as maintenance with its own band. Its stretch is the
+        baseline's collection to this one for a change since the baseline (the previous
+        collection's, when every change is made since it: `since_previous`, so a collection
+        just before the deploy will do), and its logged times (vouched for by the host) for an
+        event. Highs, the strongest kinds (NAMED_ONLY),
+        a finding resting on neither, and chains are left as they are: an intruder working
+        in the window still shows."""
+        span = span or {}
+        baseline, collected = _moment(span.get("baseline")), _moment(span.get("collected"))
+        previous = _moment(span.get("previous"))
+        once = [
+            p
+            for p in self.windows
+            if p.rule.start is not None
+            and p.rule.end is not None
+            and p.rule.end - p.rule.start <= SPAN_WINDOW_LIMIT
+            # The host's own file: a window in a wider layer would cover every host collected
+            # in it, the ones the work never touched too (#283's review).
+            and p.layer.startswith("host ")
+            # Live when this collection was made: an expired notice is switched off.
+            and (
+                p.rule.expires == "never"
+                or (collected is not None and p.rule.expires >= collected.date())
+            )
+        ]
+        if not once:
+            return 0
+        changed = 0
+        for finding in findings:
+            if (
+                finding.get("maintenance")
+                or finding.get("band") not in ("medium", "low")
+                or finding.get("category") != "compromise indicator"
+                or (finding.get("check"), finding.get("variant")) in NAMED_ONLY
+                or finding.get("check") in _SPAN_NEVER
+                or str(finding.get("check", "")).startswith("pack.")
+                # A threat pack weighs it as its exploited threat: not the work's.
+                or finding.get("raised_by_pack")
+                or finding.get("likelihood_ratio") is not None
+                # A comparison that may be wrong (an incomplete baseline makes an older file
+                # read as added): not known to be the work's (#283's re-review).
+                or finding.get("uncertain")
+            ):
+                continue
+            evidence = [e for e in finding.get("evidence") or [] if isinstance(e, dict)]
+            changes = [e for e in evidence if "change" in e]
+            logged = [e for e in evidence if "event" in e]
+            if not changes and not logged or len(changes) + len(logged) != len(evidence):
+                continue  # rests on something else (the host's state now): not the work's
+            moments = []
+            if changes:
+                # The work's stretch: from the baseline, or from the previous collection when
+                # every change is in the comparison with it (assess.mark_since_previous).
+                since = previous if finding.get("since_previous") else baseline
+                if since is None or collected is None:
+                    continue
+                moments += [since, collected]
+            if logged:
+                if len(logged) >= _CITED_EVENTS_CAP:
+                    continue  # its uncited events' times can't be vouched for
+                start, end = _moment(finding.get("first_seen")), _moment(finding.get("last_seen"))
+                if start is None or end is None or events is None:
+                    continue
+                if not _times_vouched({"evidence": logged}, events, corrected=True):
+                    continue
+                moments += [start, end]
+            window = next((p for p in once if all(p.rule.covers(m) for m in moments)), None)
+            if window is None:
+                continue
+            finding["maintenance"] = {
+                "window": window.rule.id,
+                "layer": window.layer,
+                "reason": window.rule.reason,
+                "band": finding["band"],
+                "span": True,
+            }
+            finding["band"] = "info"
+            changed += 1
+        return changed
+
     def _maintenance(self, findings: list[dict[str, Any]], today: date) -> int:
         """Planned work: a finding a window covers, of a kind planned work
         explains, is lowered (MAINTENANCE), keeping its band to show."""
@@ -658,12 +769,14 @@ class Whitelist:
         findings: list[dict[str, Any]],
         today: date | None = None,
         events: list | None = None,
+        span: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Mark each finding a live rule matches with `suppressed_by` (the
         first match, narrowest layer first); returns what the assessment
         records: the set's hash, its rules, the expired ones, and counts."""
         today = today or datetime.now(UTC).date()
         maintenance = self._maintenance(findings, today)
+        work = self._span(findings, events, span)
         live = [p for p in self.rules if p.live(today)]
         matched: dict[str, int] = {}
         partners: dict = {}  # each condition's partners, worked out once
@@ -707,6 +820,7 @@ class Whitelist:
             "suppressed": sum(1 for f in findings if f.get("suppressed_by")),
             "windows": [p.as_dict() for p in self.windows],
             "maintenance": maintenance,
+            "work": work,  # findings a window over planned work made informational
         }
 
 
@@ -715,11 +829,13 @@ def reapply(
     whitelist: Whitelist | None,
     today: date | None = None,
     events: list | None = None,
+    span: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Stored findings under another whitelist (or none): earlier
-    suppressions and maintenance undone, then this one applied."""
+    suppressions and maintenance undone, then this one applied. `span`: the
+    collections the findings compare (an assessment's "span")."""
     if whitelist is not None:
-        return whitelist.apply(findings, today, events)
+        return whitelist.apply(findings, today, events, span)
     for finding in findings:
         finding.pop("suppressed_by", None)
         earlier = finding.pop("maintenance", None)

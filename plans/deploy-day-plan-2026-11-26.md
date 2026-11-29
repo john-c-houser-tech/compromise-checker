@@ -301,6 +301,12 @@ numbers are in, not before:
   home, which bash reads before a hardened `.profile`, would have read low.) On the golden cases
   the `deploy` user's three mediums become one low; the account's own two findings are as they
   were.
+- **Home bin folders** (John, 2026-11-29: three tiers): #276 and #280.
+- **The notice's rule count** (John, 2026-11-29: an expected new account): a notice can name
+  an account it is about to make (`accounts:` in a layer). It covers only that account's
+  creation, in the snapshot and the logs, and its home's `/etc/skel` copies; its key and its
+  sudo rule keep rules of their own. On the golden cases the notice uses five rules on both
+  images (seven before).
 
 ### DD.5 Calibration
 

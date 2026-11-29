@@ -84,7 +84,7 @@ from checker.settings import (
 from checker.settings import change as change_setting
 from checker.settings import message as setting_message
 from checker.transport import TransportError, fetch_host_key, trust_host_key
-from checker.whitelist import WhitelistError, check_all
+from checker.whitelist import ExpectedAccount, WhitelistError, check_all
 from checker.whitelist import for_host as whitelist_for_host
 from checker.whitelist import load_with as whitelist_load_with
 from checker.whitelist import other_sets as whitelist_other_sets
@@ -487,6 +487,14 @@ def cmd_whitelist_check(args: argparse.Namespace) -> int:
     for placed in merged.rules:
         rule = placed.rule
         expired = rule.expires != "never" and rule.expires < today
+        if isinstance(rule, ExpectedAccount):
+            folder = rule.home or f"/home/{rule.account}"
+            print(
+                f"{placed.layer:20} {rule.id:30} expected new account {rule.account} ({folder})"
+                + (f" EXPIRED {rule.expires}" if expired else f" until {rule.expires}")
+            )
+            print(f"{'':20} {rule.reason}  ({rule.owner})")
+            continue
         fields = ", ".join(f"{k}={v}" for k, v in rule.match.entity_fields().items())
         print(
             f"{placed.layer:20} {rule.id:30} {rule.match.check}"

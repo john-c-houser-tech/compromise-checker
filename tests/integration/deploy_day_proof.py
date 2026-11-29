@@ -516,7 +516,7 @@ def notice_rules(text: str, work: Path) -> tuple[set[str], int]:
         wide = [v for v in (rule.match.path, rule.match.exe) if v and "**" in v]
         if rule.broad or wide:
             raise ValueError(f"the notice may only use narrow rules ({rule.id})")
-    return {r.id for r in layer.rules}, len(layer.maintenance)
+    return {r.id for r in [*layer.rules, *layer.accounts]}, len(layer.maintenance)
 
 
 def steps_seen(assessment: dict[str, Any]) -> dict[str, list[str]]:

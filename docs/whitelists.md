@@ -197,6 +197,28 @@ forward, a window inside the skipped hour covers nothing; on the day they
 go back, the repeated hour is covered twice. One-off windows carry their
 offsets and take no `tz`.
 
+## Expected new accounts
+
+An account an operator is about to make, for a deploy say, can be named once instead of in a
+rule per finding:
+
+```yaml
+accounts:
+  - id: deploy-user            # ids are shared with rules and windows
+    account: deploy
+    # home: /srv/deploy        # when it isn't /home/<account>
+    reason: "The deploy user, made for the deploy tool."
+    owner: ops
+    expires: never
+```
+
+It covers only what making the account shows: its "A new account" (`account.changes`, the
+`new` kind), its creation in the logs (`account.log_changes`, `created`), and its home's
+copies of `/etc/skel` (`persistence.changes`, `skel_copy`, every path in its home). Never its
+SSH keys, its sudo rules, a change to it, a group it joins, or anything else it does: those
+are what an intruder would add, and need rules of their own. It can be switched off with
+`disable`, and is listed with the rules.
+
 ## What a rule can't be tricked into
 
 Rules read typed fields the checks set, never text from the host, so a log

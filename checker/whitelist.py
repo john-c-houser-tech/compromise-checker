@@ -379,6 +379,66 @@ class Window(BaseModel):
         )
 
 
+class ExpectedAccount(BaseModel):
+    """An account the operator is about to make (a deploy's user): it covers only what making
+    it shows, its "A new account" (account.changes), its creation in the logs
+    (account.log_changes) and its home's copies of /etc/skel (persistence.changes' skel_copy,
+    every path in its home). Never its keys, its sudo rules or anything else it does: those
+    are what an intruder would add, and need rules of their own (DD.4, John 2026-11-29)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    account: str = Field(min_length=1)
+    home: str | None = None  # its home, when not /home/<account>
+    reason: str = Field(min_length=1)
+    owner: str = Field(min_length=1)
+    expires: date | Literal["never"]
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        if not _ID.fullmatch(value):
+            raise ValueError("lower-case letters, digits, '.', '_' and '-'; at most 63")
+        return value
+
+    @field_validator("account")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z_][a-z0-9_.-]{0,31}\$?", value):
+            raise ValueError("an account name")
+        return value
+
+    @field_validator("home")
+    @classmethod
+    def _home(cls, value: str | None) -> str | None:
+        if value is not None and (not value.startswith("/") or value.rstrip("/") in ("", "/root")
+                                  or ".." in value.split("/") or "*" in value):  # fmt: skip
+            raise ValueError("an absolute home folder, not / or /root, without patterns")
+        return value.rstrip("/") if value else value
+
+    @field_validator("reason", "owner")
+    @classmethod
+    def _said(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must say something")
+        return value.strip()
+
+    def covers(self, finding: dict[str, Any]) -> bool:
+        check, variant = finding.get("check"), finding.get("variant")
+        entities = finding.get("entities") or []
+        if check == "account.changes" and variant == "new":
+            return entities == [f"account:{self.account}"]
+        if check == "account.log_changes" and variant == "created":
+            return entities == [f"account:{self.account}"]
+        if check == "persistence.changes" and variant == "skel_copy":
+            home = (self.home or f"/home/{self.account}") + "/"
+            return bool(entities) and all(
+                isinstance(e, str) and e.startswith("path:" + home) for e in entities
+            )
+        return False
+
+
 class Layer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -386,13 +446,14 @@ class Layer(BaseModel):
     rules: list[Rule] = []
     disable: list[Disable] = []
     maintenance: list[Window] = []
+    accounts: list[ExpectedAccount] = []  # expected new accounts (counted as rules)
 
 
 @dataclass
 class Placed:
     """A rule, or a maintenance window, and where it came from."""
 
-    rule: Rule | Window
+    rule: Rule | Window | ExpectedAccount
     layer: str  # "profile base", "global", "group web", "host web01"
     file: str
 
@@ -498,7 +559,12 @@ class Whitelist:
         for finding in findings:
             finding.pop("suppressed_by", None)
             for placed in live:
-                if matches(placed.rule.match, finding, events, partners):
+                rule = placed.rule
+                if (
+                    rule.covers(finding)
+                    if isinstance(rule, ExpectedAccount)
+                    else matches(rule.match, finding, events, partners)
+                ):
                     finding["suppressed_by"] = {
                         "rule": placed.rule.id,
                         "layer": placed.layer,
@@ -815,7 +881,7 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
     disabled: list[dict[str, Any]] = []
     switched_off: dict[str, str] = {}
 
-    def add(rule: Rule | Window, label: str, file: str) -> None:
+    def add(rule: Rule | Window | ExpectedAccount, label: str, file: str) -> None:
         if rule.id in switched_off:
             raise WhitelistError(
                 f"{file}: rule {rule.id!r} was switched off by {switched_off[rule.id]}"
@@ -834,7 +900,7 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
             profile = read_layer(path)
             # Named by its place in the package, not where it is installed:
             # the set's hash is the same on every machine.
-            for rule in [*profile.rules, *profile.maintenance]:
+            for rule in [*profile.rules, *profile.accounts, *profile.maintenance]:
                 add(rule, f"profile {name}", f"checker/profiles/{name}.yaml")
         for item in layer.disable:
             before = len(placed)
@@ -845,10 +911,10 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
             disabled.append(
                 {"id": item.id, "by": label, "reason": item.reason, "owner": item.owner}
             )
-        for rule in [*layer.rules, *layer.maintenance]:
+        for rule in [*layer.rules, *layer.accounts, *layer.maintenance]:
             add(rule, label, file)
     placed.reverse()  # narrowest first: its rule is the one named when several match
-    rules = [p for p in placed if isinstance(p.rule, Rule)]
+    rules = [p for p in placed if isinstance(p.rule, (Rule, ExpectedAccount))]
     windows = [p for p in placed if isinstance(p.rule, Window)]
     return Whitelist(rules, disabled, windows)
 

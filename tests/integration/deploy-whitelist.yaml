@@ -15,17 +15,14 @@ maintenance:
     reason: "Deploy of the app, with PostgreSQL from PGDG."
     owner: ops
     expires: never
+accounts:
+  # One expected account (DD.4): its creation and its home's /etc/skel copies, nothing else.
+  - id: deploy-user
+    account: deploy
+    reason: "The deploy user, made for the deploy tool."
+    owner: ops
+    expires: never
 rules:
-  - id: deploy-account
-    match: {check: account.log_changes, account: deploy}
-    reason: "The deploy user, made for the deploy tool."
-    owner: ops
-    expires: never
-  - id: deploy-account-new
-    match: {check: account.changes, account: deploy}
-    reason: "The deploy user, made for the deploy tool."
-    owner: ops
-    expires: never
   - id: deploy-key
     match: {check: ssh.authorized_keys, account: deploy}
     reason: "The deploy tool's key."
@@ -34,11 +31,6 @@ rules:
   - id: deploy-sudo
     match: {check: sudo.rules, account: deploy}
     reason: "The deploy tool may restart the app, nothing else."
-    owner: ops
-    expires: never
-  - id: deploy-home
-    match: {check: persistence.changes, path: /home/deploy/*}
-    reason: "The deploy user's start-up files, copied from /etc/skel."
     owner: ops
     expires: never
   - id: app-units

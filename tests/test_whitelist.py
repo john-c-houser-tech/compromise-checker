@@ -853,3 +853,50 @@ def test_stale_counts_shared_rules_once_skips_expired_and_windows_and_sees_orpha
     assert ids == {"soon", "nobody-uses"}
     assert any(e.startswith("gone") for e in found["expired"])
     assert any(e.startswith("soon") for e in found["expiring"])
+
+
+def test_an_expected_account_covers_only_its_making():
+    from checker.whitelist import ExpectedAccount
+
+    expected = ExpectedAccount(id="deploy-user", account="deploy", reason="the deploy user",
+                               owner="ops", expires="never")  # fmt: skip
+
+    def finding(check, variant, *entities):
+        return {"check": check, "variant": variant, "entities": list(entities)}
+
+    assert expected.covers(finding("account.changes", "new", "account:deploy"))
+    assert expected.covers(finding("account.log_changes", "created", "account:deploy"))
+    copies = ("path:/home/deploy/.bashrc", "path:/home/deploy/.profile")
+    assert expected.covers(finding("persistence.changes", "skel_copy", *copies))
+    # Not another account's, nor anything else the account does or gets.
+    for other in (
+        finding("account.changes", "new", "account:eve"),
+        finding("account.changes", "changed", "account:deploy"),
+        finding("account.log_changes", "group_member_added", "account:deploy", "group:sudo"),
+        finding("ssh.authorized_keys", None, "account:deploy"),
+        finding("sudo.rules", None, "account:deploy"),
+        finding("persistence.changes", "skel_copy", "path:/home/deploy/.bashrc",
+                "path:/home/eve/.bashrc"),
+        finding("persistence.changes", None, "path:/home/deploy/.bashrc"),
+    ):  # fmt: skip
+        assert not expected.covers(other), other
+    with pytest.raises(ValueError):
+        ExpectedAccount(id="x", account="deploy", home="/root", reason="r", owner="o",
+                        expires="never")  # fmt: skip
+
+
+def test_an_expected_account_is_applied_and_counted_as_a_rule(tmp_path):
+    from checker.whitelist import Layer, build
+
+    layer = Layer.model_validate({"accounts": [{"id": "deploy-user", "account": "deploy",
+                                                "reason": "the deploy user", "owner": "ops",
+                                                "expires": "never"}]})  # fmt: skip
+    merged = build([("global", "global.yaml", layer)])
+    findings = [{"check": "account.changes", "variant": "new", "entities": ["account:deploy"],
+                 "band": "medium"},
+                {"check": "sudo.rules", "variant": None, "entities": ["account:deploy"],
+                 "band": "high"}]  # fmt: skip
+    applied = merged.apply(findings)
+    assert findings[0]["suppressed_by"]["rule"] == "deploy-user"
+    assert "suppressed_by" not in findings[1]
+    assert applied["matched"] == {"global/deploy-user": 1}

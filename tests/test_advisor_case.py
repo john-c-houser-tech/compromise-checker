@@ -1035,3 +1035,11 @@ def test_without_the_account_list_a_tools_word_keeps_to_name_places():
     known = Known(accounts={"deploy"})  # named in a log line only
     out = untag(Pseudonyms(known, tag=T).apply("the deploy ran; user=deploy"))
     assert out == "the deploy ran; user=USER-1"
+
+
+def test_an_expected_account_is_described_in_its_rules_place():
+    from checker.advisor.case import _expected_account
+
+    rule = {"id": "deploy-user", "layer": "global", "account": "deploy", "reason": "r"}
+    assert _expected_account(rule)["expected_new_account"] == "deploy"
+    assert _expected_account({"id": "x", "match": {"check": "sudo.rules"}}) is None

@@ -292,6 +292,16 @@ numbers are in, not before:
   their order, its search domains, its mode or owner stays medium. The next proof run shows what
   Rocky's rewrite changes (the golden case is from before).
 
+- **Point 2, one new account counted several times** (John, 2026-11-29: the home's copies of
+  `/etc/skel` are part of making the account): a new account's start-up file, in the home of an
+  account added since the baseline, owned by it, in a home whose start-up files are all new (not
+  root's), the same bytes as `/etc/skel`'s at its place, with `/etc/skel`'s unchanged since the
+  baseline and no one else able to write it, counts into one low finding (`skel_copy`). (#275's
+  review: without the account and home conditions, a stock `.bash_profile` added to an existing
+  home, which bash reads before a hardened `.profile`, would have read low.) On the golden cases
+  the `deploy` user's three mediums become one low; the account's own two findings are as they
+  were.
+
 ### DD.5 Calibration
 
 `calibrate.py` runs the deploy proof as well and writes a third table into `docs/scoring.md`

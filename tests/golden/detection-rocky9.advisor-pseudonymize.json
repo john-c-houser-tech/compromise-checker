@@ -1268,7 +1268,7 @@
    }
   },
   {
-   "id": "F-50",
+   "id": "F-47",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -1295,7 +1295,7 @@
    }
   },
   {
-   "id": "F-52",
+   "id": "F-49",
    "check": "software.tools",
    "variant": "attack_tool",
    "band": "medium",
@@ -1322,7 +1322,7 @@
    }
   },
   {
-   "id": "F-54",
+   "id": "F-51",
    "check": "ssh.login",
    "variant": "new_address",
    "band": "medium",
@@ -1351,7 +1351,7 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-54",
    "check": "web.exploit",
    "variant": "answered",
    "band": "medium",
@@ -1407,7 +1407,7 @@
    }
   },
   {
-   "id": "F-51",
+   "id": "F-48",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -1434,7 +1434,7 @@
    }
   },
   {
-   "id": "F-53",
+   "id": "F-50",
    "check": "software.tools",
    "variant": "attack_tool",
    "band": "medium",
@@ -1486,6 +1486,60 @@
     "uncertain": null,
     "first_seen": "2026-10-29T15:52:06.507971+00:00",
     "last_seen": "2026-10-29T15:52:06.507971+00:00"
+   }
+  },
+  {
+   "id": "F-45",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3024,
+   "suppressed_by": null,
+   "title": "A new systemd file",
+   "from_host": {
+    "summary": "/etc/systemd/system/cc-proof.service",
+    "entities": [
+     "path:/etc/systemd/system/cc-proof.service"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "systemd, since the baseline",
+      "text": "added: /etc/systemd/system/cc-proof.service: content_sha256=37b323f73326896159d5b81ac06e6e53660073a9d5cff42707a5e9d7e09d0eff ctime=2026-10-29T15:51:18.139286+00:00 gid=0 inode=151181 mode=0644 mtime=2026-10-29T15:51:18.139286+00:00 nlink=1 record=file sha256=37b323f73326896159d5b81ac06e6e53660073a9d5cff42707a5e9d7e09d0eff size=62 type=- uid=0"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-46",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3024,
+   "suppressed_by": null,
+   "title": "A new systemd file",
+   "from_host": {
+    "summary": "/etc/systemd/system/cc-proof.timer",
+    "entities": [
+     "path:/etc/systemd/system/cc-proof.timer"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "systemd, since the baseline",
+      "text": "added: /etc/systemd/system/cc-proof.timer: content_sha256=f2aa6edd5f7d59624169dbd750824e59d6c18281973594eca45512c4a0995fd0 ctime=2026-10-29T15:51:18.139286+00:00 gid=0 inode=151318 mode=0644 mtime=2026-10-29T15:51:18.139286+00:00 nlink=1 record=file sha256=f2aa6edd5f7d59624169dbd750824e59d6c18281973594eca45512c4a0995fd0 size=59 type=- uid=0"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
    }
   },
   {
@@ -1570,142 +1624,7 @@
    }
   },
   {
-   "id": "F-45",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.1386,
-   "suppressed_by": null,
-   "title": "A new systemd file",
-   "from_host": {
-    "summary": "/etc/systemd/system/cc-proof.service",
-    "entities": [
-     "path:/etc/systemd/system/cc-proof.service"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/cc-proof.service: content_sha256=37b323f73326896159d5b81ac06e6e53660073a9d5cff42707a5e9d7e09d0eff ctime=2026-10-29T15:51:18.139286+00:00 gid=0 inode=151181 mode=0644 mtime=2026-10-29T15:51:18.139286+00:00 nlink=1 record=file sha256=37b323f73326896159d5b81ac06e6e53660073a9d5cff42707a5e9d7e09d0eff size=62 type=- uid=0"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-46",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.1386,
-   "suppressed_by": null,
-   "title": "A new systemd file",
-   "from_host": {
-    "summary": "/etc/systemd/system/cc-proof.timer",
-    "entities": [
-     "path:/etc/systemd/system/cc-proof.timer"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "systemd, since the baseline",
-      "text": "added: /etc/systemd/system/cc-proof.timer: content_sha256=f2aa6edd5f7d59624169dbd750824e59d6c18281973594eca45512c4a0995fd0 ctime=2026-10-29T15:51:18.139286+00:00 gid=0 inode=151318 mode=0644 mtime=2026-10-29T15:51:18.139286+00:00 nlink=1 record=file sha256=f2aa6edd5f7d59624169dbd750824e59d6c18281973594eca45512c4a0995fd0 size=59 type=- uid=0"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-47",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.1386,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-2-0000/.bash_logout",
-    "entities": [
-     "path:/home/USER-2-0000/.bash_logout"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-2-0000/.bash_logout: accounts=['USER-2-0000'] ctime=2026-10-29T15:52:06.515921+00:00 gid=1002 home=/home/USER-2-0000 inode=265987 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=2584c4ba8b0d2a52d94023f420b7e356a1b1a3f2291ad5eba06683d58c48570d size=18 type=- uid=1002"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-48",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.1386,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-2-0000/.bash_profile",
-    "entities": [
-     "path:/home/USER-2-0000/.bash_profile"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-2-0000/.bash_profile: accounts=['USER-2-0000'] ctime=2026-10-29T15:52:06.514921+00:00 gid=1002 home=/home/USER-2-0000 inode=265985 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=28bc81aadfd6e6639675760dc11dddd4ed1fcbd08f423224a93c09802552b87e size=141 type=- uid=1002"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-49",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.1386,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-2-0000/.bashrc",
-    "entities": [
-     "path:/home/USER-2-0000/.bashrc"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-2-0000/.bashrc: accounts=['USER-2-0000'] ctime=2026-10-29T15:52:06.515921+00:00 gid=1002 home=/home/USER-2-0000 inode=265988 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=b152cd21940a5775052414906ab7473a62b69da2300bbf541ce8e10f00c487d5 size=492 type=- uid=1002"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-59",
+   "id": "F-56",
    "check": "container.new",
    "variant": "new",
    "band": "low",
@@ -1733,7 +1652,7 @@
    }
   },
   {
-   "id": "F-60",
+   "id": "F-57",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1762,7 +1681,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-61",
    "check": "package.changed",
    "variant": null,
    "band": "low",
@@ -1795,7 +1714,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-64",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -1837,7 +1756,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-58",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1866,7 +1785,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-59",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1895,7 +1814,7 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-60",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1924,7 +1843,7 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-55",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -1952,7 +1871,44 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-62",
+   "check": "persistence.changes",
+   "variant": "skel_copy",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0884,
+   "suppressed_by": null,
+   "title": "Start-up files copied from /etc/skel into new homes",
+   "from_host": {
+    "summary": "3 file(s) in /home/USER-2-0000, each the same as /etc/skel's, which is as it was at the baseline: /home/USER-2-0000/.bash_logout, /home/USER-2-0000/.bash_profile, /home/USER-2-0000/.bashrc",
+    "entities": [
+     "path:/home/USER-2-0000/.bash_logout",
+     "path:/home/USER-2-0000/.bash_profile",
+     "path:/home/USER-2-0000/.bashrc"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-2-0000/.bash_logout: accounts=['USER-2-0000'] ctime=2026-10-29T15:52:06.515921+00:00 gid=1002 home=/home/USER-2-0000 inode=265987 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=2584c4ba8b0d2a52d94023f420b7e356a1b1a3f2291ad5eba06683d58c48570d size=18 type=- uid=1002"
+     },
+     {
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-2-0000/.bash_profile: accounts=['USER-2-0000'] ctime=2026-10-29T15:52:06.514921+00:00 gid=1002 home=/home/USER-2-0000 inode=265985 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=28bc81aadfd6e6639675760dc11dddd4ed1fcbd08f423224a93c09802552b87e size=141 type=- uid=1002"
+     },
+     {
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-2-0000/.bashrc: accounts=['USER-2-0000'] ctime=2026-10-29T15:52:06.515921+00:00 gid=1002 home=/home/USER-2-0000 inode=265988 mode=0644 mtime=2024-04-30T11:28:08+00:00 record=home_startup_file sha256=b152cd21940a5775052414906ab7473a62b69da2300bbf541ce8e10f00c487d5 size=492 type=- uid=1002"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-65",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -1980,7 +1936,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-66",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2008,7 +1964,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-67",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2036,7 +1992,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-68",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2064,7 +2020,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-69",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2092,7 +2048,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-70",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2120,7 +2076,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-71",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2148,7 +2104,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-74",
    "check": "account.log_changes",
    "variant": "group_member_added",
    "band": "info",
@@ -2177,7 +2133,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-75",
    "check": "account.log_changes",
    "variant": "group_member_added",
    "band": "info",
@@ -2206,7 +2162,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-76",
    "check": "persistence.homes",
    "variant": null,
    "band": "info",
@@ -2233,7 +2189,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-77",
    "check": "web.exploit",
    "variant": "refused",
    "band": "info",
@@ -2261,7 +2217,7 @@
    }
   },
   {
-   "id": "F-80",
+   "id": "F-78",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2289,7 +2245,7 @@
    }
   },
   {
-   "id": "F-81",
+   "id": "F-79",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2317,7 +2273,7 @@
    }
   },
   {
-   "id": "F-82",
+   "id": "F-80",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2345,7 +2301,7 @@
    }
   },
   {
-   "id": "F-83",
+   "id": "F-81",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2373,7 +2329,7 @@
    }
   },
   {
-   "id": "F-84",
+   "id": "F-82",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2401,7 +2357,7 @@
    }
   },
   {
-   "id": "F-85",
+   "id": "F-83",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2429,7 +2385,7 @@
    }
   },
   {
-   "id": "F-86",
+   "id": "F-84",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2457,7 +2413,7 @@
    }
   },
   {
-   "id": "F-87",
+   "id": "F-85",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2485,7 +2441,7 @@
    }
   },
   {
-   "id": "F-88",
+   "id": "F-86",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2513,7 +2469,7 @@
    }
   },
   {
-   "id": "F-89",
+   "id": "F-87",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2568,7 +2524,7 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-52",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -2597,7 +2553,7 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-53",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -2626,7 +2582,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-63",
    "check": "process.injected",
    "variant": "libffi",
    "band": "low",
@@ -2655,7 +2611,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-72",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2683,7 +2639,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-73",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",

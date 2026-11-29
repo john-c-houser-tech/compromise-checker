@@ -51,6 +51,64 @@ def _is_file(item: dict) -> bool:
     return item.get("type") != "d"
 
 
+SKEL = "/etc/skel/"
+
+
+def _home_of(path: str, item: dict) -> str | None:
+    """The home directory a file was collected from."""
+    home = item.get("home")
+    if isinstance(home, str) and home and path.startswith(home.rstrip("/") + "/"):
+        return home.rstrip("/")
+    if path.startswith("/root/"):
+        return "/root"
+    if path.startswith("/home/") and path.count("/") >= 3:
+        return "/" + "/".join(path.split("/")[1:3])
+    return None
+
+
+def _raw_hash(item: dict | None) -> str | None:
+    """The SHA-256 of the file's own bytes (never the sent text's, which may be masked)."""
+    value = (item or {}).get("sha256")
+    return value if isinstance(value, str) and len(value) == 64 else None
+
+
+def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
+    """A new account's start-up file, copied from /etc/skel as useradd -m does (DD.4):
+    - in the home of an account added since the baseline, and owned by that account;
+    - a home whose start-up files are all new since the baseline (not an existing home, where
+      a stock .bash_profile could quietly stand in front of a hardened .profile), and not
+      root's or "/";
+    - a regular file, the same bytes as /etc/skel's at its place, which is the same at the
+      baseline and now, and which no one else can write.
+    Anything else is how a planted start-up file would show: not this (#275's reviews)."""
+    home = _home_of(path, item)
+    if section != "startup" or home in (None, "", "/", "/root"):
+        return False
+    rest = path[len(home) + 1 :]
+    if not rest or ".." in rest.split("/") or item.get("type") != "-":
+        return False
+    diff = context.changes(section) or {}
+    if diff.get("comparable") is not True:
+        return False
+    added = diff.get("added") or {}
+    if any(p.startswith(home + "/") and p not in added for p in context.items(section)):
+        return False  # a start-up file there from before: not a new home
+    accounts = (context.changes("accounts") or {}).get("added") or {}
+    owner = item.get("uid")
+    if not any(
+        isinstance(a, dict) and a.get("home") == home and a.get("uid") == owner
+        for a in accounts.values()
+    ):
+        return False
+    skel = SKEL + rest
+    if skel in added or skel in (diff.get("changed") or {}):
+        return False
+    mode = item.get("mode")
+    writable = not isinstance(mode, str) or not mode.isdigit() or int(mode, 8) & 0o022
+    now = context.items(section).get(skel)
+    return bool(not writable and _raw_hash(item) is not None and _raw_hash(item) == _raw_hash(now))
+
+
 def _transient_scope(path: str) -> bool:
     # Every login and `systemd-run --scope` makes one: only services and
     # timers made at run time are a way to keep something running.
@@ -101,10 +159,11 @@ def ld_preload(context: Context) -> list[Finding]:
     "persistence.changes",
     "New and changed cron, systemd, start-up and hook files",
     needs_baseline=True,
-    variants=(VARIANT, NEW_VARIANT),
+    variants=(VARIANT, NEW_VARIANT, "skel_copy"),
 )
 def changes(context: Context) -> list[Finding]:
     findings = []
+    copied: list[tuple[str, str]] = []  # (section, path): a new home's copies of /etc/skel
     explained: list[tuple[str, str, str, str, dict]] = []
     newly: list[tuple[str, str, str, str, dict]] = []
     installing = _installing(context)
@@ -120,6 +179,9 @@ def changes(context: Context) -> list[Finding]:
                 continue
             if from_new_package(result):  # its own, from a package new since the baseline
                 newly.append((section, path, "added", path, result))
+                continue
+            if _from_skel(context, section, path, context.items(section).get(path) or item):
+                copied.append((section, path))
                 continue
             findings.append(
                 Finding(
@@ -158,6 +220,25 @@ def changes(context: Context) -> list[Finding]:
                     uncertain=uncertain,
                 )
             )
+    if copied:
+        paths = sorted(p for _, p in copied)
+        homes = sorted({_home_of(p, context.items(s).get(p) or {}) or "?" for s, p in copied})
+        findings.append(
+            Finding(
+                "persistence.changes",
+                "Start-up files copied from /etc/skel into new homes",
+                COMPROMISE,
+                "low",
+                f"{len(paths)} file(s) in {', '.join(homes)}, each the same as /etc/skel's, which "
+                f"is as it was at the baseline: {', '.join(paths[:6])}"
+                + (f" and {len(paths) - 6} more" if len(paths) > 6 else ""),
+                [f"path:{p}" for p in paths],
+                [context.change_ref(s, p, "added") for s, p in copied],
+                new=any(context.new_since_previous(s, p) for s, p in copied),
+                uncertain=context.uncertain("startup"),
+                variant="skel_copy",
+            )
+        )
     what = "Cron, systemd, start-up and hook files"
     if explained:
         findings.append(updated(context, "persistence.changes", what, explained))

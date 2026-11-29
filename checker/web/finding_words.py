@@ -292,8 +292,8 @@ BY_VARIANT = {
         "Check that someone you know changed these settings on purpose.",
     ),
     ("pam.changes", "unexamined"): (
-        "A file (or the folder) that says how a service checks logins is a link the checker wouldn't follow: a link that loops, or one into a network or automounted drive. The login rules there can't be seen, and could be anything.",
-        "Find out why the file is a link there, and replace it with a normal file.",
+        "A file that says how a service checks logins, or the folder they're in, couldn't be read: a link that loops or leads onto a network or automounted drive, a file with a second name elsewhere (a hard link), a pipe or a device, or too many files to list. The login rules there can't be seen, and could be anything.",
+        "Find out why the file is like that, and make it an ordinary file in /etc/pam.d.",
     ),
     ("pam.changes", "service_link"): (
         "A file in /etc/pam.d, which says how a service checks logins, was added as a link, now leads to another file, or was removed. The service now uses other login rules, which can be weaker ones: with its link removed, a service uses the rules in /etc/pam.d/other.",

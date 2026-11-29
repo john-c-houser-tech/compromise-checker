@@ -1978,6 +1978,15 @@ class PamTests(FixtureRoot):
         refused = {r["data"]["path"] for r in named(records, "not_examined")}
         self.assertTrue({"/etc/pam.d/loop-a", "/etc/pam.d/loop-b"} <= refused, refused)
 
+    def test_a_hard_linked_or_fifo_pam_d_file_is_recorded_unread(self):
+        self.write("etc/pam.d/sshd", b"auth sufficient pam_permit.so\n")
+        os.link(Path(self.root, "etc/pam.d/sshd"), Path(self.root, "etc/sshd-copy"))
+        os.mkfifo(Path(self.root, "etc/pam.d/login"))
+        records = collect(self.root, ["pam"])
+        unread = {r["data"]["path"] for r in named(records, "unreadable_file")}
+        self.assertTrue({"/etc/pam.d/sshd", "/etc/pam.d/login"} <= unread, unread)
+        self.assertNotIn("/etc/pam.d/sshd", sources(records))
+
     def test_the_operators_user_nsswitch_conf_is_sent_with_its_maps(self):
         # P.5b: authselect merges it into nsswitch.conf; its database lines, a commented-out
         # one too, are sent as they are, and PAM's record says whether it was there.

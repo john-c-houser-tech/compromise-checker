@@ -32,6 +32,7 @@ from checker.verify.fetch import Fetcher, FetchError, HttpFetcher, RunClock
 from checker.verify.words import show
 
 CACHE_FORMAT = 3  # 2: rpm's %ghost files kept; 3: each file's mode (#250)
+CONTENTS_FORMAT = 1  # cached file contents (authselect's templates, #250)
 MISSING_FOR = 24 * 3600  # seconds a package that wasn't found is not asked about again
 
 
@@ -81,6 +82,26 @@ class Official:
     # vendor's, or a name the server made up); "version", the package but not
     # that version, architecture or file (an old one, ESM, or a made-up one).
     unlisted: str = field(default="", compare=False)
+
+    @property
+    def found(self) -> bool:
+        return self.files is not None
+
+
+@dataclass
+class Contents:
+    """Some of a package's files as the distribution signed them (text), or why not."""
+
+    lookup: Lookup
+    prefix: str
+    files: dict[str, str] | None = None  # path -> its text
+    source: str = ""
+    signer: str = ""
+    reason: str = ""
+    cached: bool = field(default=False, compare=False)
+    transient: bool = field(default=False, compare=False)
+    offline: bool = field(default=False, compare=False)
+    starved: bool = field(default=False, compare=False)
 
     @property
     def found(self) -> bool:
@@ -220,6 +241,119 @@ class Verifier:
         official = Official(lookup, files, source, signer)
         self._keep(official)
         return official
+
+    def contents(self, lookup: Lookup, prefix: str) -> Contents:
+        """The text of the package's files under `prefix` (rpm systems: the whole package,
+        each file held to its signed header). Never raises: a failure is a reason."""
+        try:
+            return self._contents(lookup, prefix)
+        except Exception as exc:  # noqa: BLE001 - the contract: a reason, never an error
+            return Contents(
+                lookup,
+                prefix,
+                reason=f"couldn't check it: {type(exc).__name__}: {exc}"[:300],
+                transient=True,
+            )
+
+    def _contents(self, lookup: Lookup, prefix: str) -> Contents:
+        if lookup.system not in rpm.SYSTEMS:
+            return Contents(lookup, prefix, reason=f"{show(lookup.system)} isn't covered")
+        cached = self._cached_contents(lookup, prefix)
+        if cached is not None:
+            return cached
+        if gpg.gpgv_path() is None:
+            return Contents(
+                lookup, prefix, reason="gpgv isn't installed on the checker's machine",
+                transient=True,
+            )  # fmt: skip
+        try:
+            found, source, signer = self.rpm.contents(
+                lookup.system, lookup.release, lookup.package, lookup.version, lookup.arch,
+                prefix,
+            )  # fmt: skip
+            texts = {path: body.decode("utf-8") for path, body in found.items()}
+        except UnicodeDecodeError:
+            return Contents(lookup, prefix, reason="the package's files there aren't text")
+        except rpm.PackageError as exc:
+            return Contents(
+                lookup, prefix, reason=str(exc), transient=getattr(exc, "transient", False)
+            )
+        except FetchError as exc:
+            return Contents(
+                lookup,
+                prefix,
+                reason=f"couldn't download: {exc}",
+                transient=True,
+                offline=getattr(exc, "offline", False),
+                starved=getattr(exc, "starved", False),
+            )
+        contents = Contents(lookup, prefix, texts, source, signer)
+        self._keep_contents(contents)
+        return contents
+
+    def _contents_path(self, lookup: Lookup, prefix: str) -> Path | None:
+        if self.cache_dir is None:
+            return None
+        key = json.dumps([asdict(lookup), prefix, "contents"], sort_keys=True).encode()
+        return self.cache_dir / f"{hashlib.sha256(key).hexdigest()}.contents.json"
+
+    def _cached_contents(self, lookup: Lookup, prefix: str) -> Contents | None:
+        path = self._contents_path(lookup, prefix)
+        if path is None or not self._safe_folder():
+            return None
+        try:
+            if not os.path.isfile(path):
+                return None
+            data = json.loads(path.read_text())
+            if (
+                data.get("format") != CONTENTS_FORMAT
+                or data.get("lookup") != asdict(lookup)
+                or data.get("prefix") != prefix
+            ):
+                return None
+            signer = str(data["signer"])
+            if signer not in pinned_for(lookup.system, lookup.release):
+                return None
+            files = data["files"]
+            if not isinstance(files, dict) or not all(
+                isinstance(k, str) and k.startswith(prefix) and isinstance(v, str)
+                for k, v in files.items()
+            ):
+                return None
+            return Contents(lookup, prefix, files, str(data["source"]), signer, cached=True)
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            return None
+
+    def _keep_contents(self, contents: Contents) -> None:
+        path = self._contents_path(contents.lookup, contents.prefix)
+        if path is None:
+            return
+        data = {
+            "format": CONTENTS_FORMAT,
+            "lookup": asdict(contents.lookup),
+            "prefix": contents.prefix,
+            "files": contents.files,
+            "source": contents.source,
+            "signer": contents.signer,
+        }
+        temporary = None
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if not self._safe_folder():
+                return
+            handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".part-")
+            with os.fdopen(handle, "w") as out:
+                json.dump(data, out)
+            os.replace(temporary, path)
+            temporary = None
+        except OSError:
+            pass  # a cache that can't be written only costs a download next time
+        finally:
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    pass
 
     # --- The cache: verified results only, by system, release, package, version, arch
 

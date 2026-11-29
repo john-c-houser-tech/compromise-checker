@@ -77,6 +77,17 @@ def unverified_note(result: dict[str, Any] | None) -> str:
     return ""
 
 
+def _how_matched(explained: list[tuple[str, str, str, str, dict]]) -> str:
+    """How the files matched: as shipped, or as authselect builds them from the package's
+    templates (P.5), or some of each."""
+    built = {r.get("generated_by") == "authselect" for *_, r in explained}
+    if built == {True}:
+        return "as authselect builds it from the signed package"
+    if built == {False}:
+        return "the same as in the signed package"
+    return "the same as in, or as authselect builds it from, the signed package"
+
+
 def updated(
     context: Context,
     check_id: str,
@@ -114,7 +125,7 @@ def updated(
         title,
         COMPROMISE,
         "medium" if new else "low",
-        f"{len(paths)} file(s), each the same as in the signed package: {', '.join(packages)}",
+        f"{len(paths)} file(s), each {_how_matched(explained)}: {', '.join(packages)}",
         [f"path:{p}" for p in paths],
         [context.change_ref(section, key, how) for section, key, how, _, _ in explained],
         new=any(context.new_since_previous(section, key) for section, key, *_ in explained),

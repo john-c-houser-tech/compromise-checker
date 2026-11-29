@@ -316,6 +316,58 @@ A mismatch, or features the profile doesn't have, keeps today's band.
   space) leaves the masked text, its hash and the size the same. Fix: masking must not treat
   nsswitch.conf's database lines as secrets (its own issue, before P.5 covers nsswitch.conf).
 
+**nsswitch.conf after the masking fix (#265).** Its database lines are now sent unmasked,
+but it still can't be checked by the render alone: authselect builds it from the profile's
+template **and the server's own `/etc/authselect/user-nsswitch.conf`** (the maps the profile
+doesn't set, with a fixed preamble; authselect's `authselect_system_generate_nsswitch`). That
+file is the operator's, isn't collected, and isn't in any package. So nsswitch.conf is its own
+step, P.5b, below.
+
+**P.5 as built (2026-11-29): authselect's PAM files.**
+
+- **The templates come from the signed package.** The checker's own machine downloads the
+  whole `authselect-libs` rpm (about 290 KB; `checker/verify/rpm.py`, `Rpm.contents`). Its
+  header's signature is checked with the pinned key, as for any header. Its payload's SHA-256
+  must be the one that signed header gives (`PAYLOADDIGEST`), and every file taken from it must
+  have the SHA-256 the header lists for its path. `Verifier.contents` keeps the verified
+  templates in the same owner-only cache.
+- **Rendering follows authselect 1.2.7's `template.c`** (`checker/authselect.py`). It is one
+  pass, with text removed in place and the gaps squeezed out. An `imply` counts only from where
+  it stands. Lines are trimmed on the right as `string_trim_right` does, never losing a line's
+  first character. Conditions are followed only in the two forms every profile in both
+  versions uses (`"feature"`, `not "feature"`), and anything else is refused. authselect's own
+  template tests pass for those forms. The real templates (kept in `tests/data/authselect`,
+  each one's SHA-256 as its header lists) give exactly the golden case's 11 files.
+- **The check** (`official._check_authselect`). It covers an added or changed
+  `/etc/authselect/{system,password,smartcard,fingerprint,switchable}-auth` or `postlogin`.
+  - **A match.** The kept text must be authselect's preamble, then exactly the render: the
+    installed version's templates, with the baseline's features. The file must be root's,
+    mode 0644.
+  - **Held to the baseline as in P.4.** A changed file's baseline copy must have been that
+    version's output too (`baseline_was_package`). An added file must not have been made by
+    that version (`baseline_lacked`). The version must be neither older than the baseline's
+    nor older than one seen since.
+  - **Refused** (left as today): no baseline; not Rocky or Alma; profile or features changed
+    (the `authselect_config` finding reports that); a profile that isn't a plain name
+    (`custom/`); settings read twice; text not kept whole; a template authselect-libs doesn't
+    have; a condition not followed.
+  - The results go in `config_files` with `generated_by: authselect`. `pam.changes` folds a
+    matched file's lines into its low "PAM configuration files updated by Rocky Linux's own
+    packages", worded "each as authselect builds it from the signed package".
+    `OFFICIAL_VERSION` is 9.
+- **On the golden case,** offline with the kept templates, `switchable-auth`'s `pam_debug`
+  line moves from high into that low finding. The other four files changed only in
+  authselect's dated first line and match at both ends.
+
+### P.5b nsswitch.conf (to decide)
+
+authselect makes it from the profile's template plus the operator's `user-nsswitch.conf`. To
+check it, the collector would send `/etc/authselect/user-nsswitch.conf`, and the check would
+rebuild the file as authselect does: its fixed preamble, the render, then the user file with
+the profile's maps taken out. The user file would be held to the baseline's copy, so an
+operator's change there stays a change. Until then, Rocky's medium "nsswitch.conf changed"
+after routine patching stays.
+
 ### P.6 Proof and docs
 
 Rerun the deploy-day proof (John, two Nanodes). Rocky's #250 findings should become low, and

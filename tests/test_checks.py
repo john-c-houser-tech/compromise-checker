@@ -843,3 +843,18 @@ def test_a_pam_d_link_is_reported_by_where_it_leads_not_authselects_own():
     # A baseline that didn't say where its links end: their own targets compared.
     old = {"type": "l", "link_target": "/etc/alternatives/mta-pam"}
     assert bands({"/etc/pam.d/smtp": old}, {"/etc/pam.d/smtp": smtp}) == []
+
+
+def test_a_pam_file_the_collector_wouldnt_follow_is_reported_every_time():
+    # Its login rules can't be seen: reported in every collection, baseline or not.
+    snapshot = snap(pam={})
+    snapshot.live["pam_unexamined"] = {
+        "/etc/pam.d/sshd": "a link loop",
+        "/etc/pam.d": "on a network file system",
+    }
+    found = [f for f in of(run([], snapshot), "pam.changes") if f.variant == "unexamined"]
+    assert [(f.band, f.summary, f.entities) for f in found] == [
+        ("high", "/etc/pam.d: on a network file system", ["path:/etc/pam.d"]),
+        ("medium", "/etc/pam.d/sshd: a link loop", ["path:/etc/pam.d/sshd"]),
+    ]
+    assert not [f for f in of(run([], snap(pam={})), "pam.changes") if f.variant == "unexamined"]

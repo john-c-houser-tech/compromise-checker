@@ -31,8 +31,9 @@ from checker.snapshot import Snapshot
 # limit, or left incomplete; a module whose package isn't installed or signed; 21: a PAM
 # module of any name with no owner, a file in a PAM module directory with no hash; 22: a PAM
 # line naming a module outside the module directories, a module directory leading elsewhere;
-# 23: a /etc/pam.d link added, leading elsewhere, or removed (service_link).
-CHECKS_VERSION = 23
+# 23: a /etc/pam.d link added, leading elsewhere, or removed (service_link); 24: /etc/pam.d, or a
+# file in it, the collector wouldn't follow (unexamined).
+CHECKS_VERSION = 24
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

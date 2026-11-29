@@ -1093,6 +1093,12 @@ class SnapshotBuilder:
             and str(data.get("path") or "").startswith("/etc/pam.d/")
         ):
             self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
+        if module == "pam" and name == "not_examined":
+            where = str(data.get("path") or "")
+            if where == "/etc/pam.d" or where.startswith("/etc/pam.d/"):
+                # A service's file (or the folder) the collector wouldn't follow: a link loop,
+                # or into a network or automounted file system. What PAM reads there is unseen.
+                self.live.setdefault("pam_unexamined", {})[where] = str(data.get("reason") or "")
         if module == "pam" and name == "config_dir":
             self._authselect_unsaid = "authselect_conf" not in data
             if isinstance(data.get("user_nsswitch"), bool):

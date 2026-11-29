@@ -1771,6 +1771,15 @@ def test_a_pam_d_link_to_authselects_own_files_is_still_read_as_pam(tmp_path):
         assert f"{target}: auth sufficient pam_permit.so" in snap.sections["pam_rules"].items
 
 
+def test_pam_files_the_collector_wouldnt_follow_are_kept(tmp_path):
+    told = [
+        rec("pam", "not_examined", path="/etc/pam.d/sshd", reason="too many symbolic links"),
+        rec("pam", "not_examined", path="/usr/lib64/security/x", reason="a network file system"),
+    ]
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert snap.live["pam_unexamined"] == {"/etc/pam.d/sshd": "too many symbolic links"}
+
+
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
     # #262's reviews: keeping authselect's text must never skip another module's parsing.
     told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")

@@ -1813,6 +1813,34 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
     )
 
 
+def _pam_unexamined(context: Context) -> list[Finding]:
+    """/etc/pam.d, or a service's file in it, that the collector wouldn't follow (a link loop, or
+    into a network or automounted file system): the login rules PAM reads there can't be seen,
+    in any collection. The folder: high, every service's rules; one file: medium."""
+    refused = context.snapshot.live.get("pam_unexamined")
+    if not isinstance(refused, dict):
+        return []
+    findings = []
+    for path, reason in sorted(refused.items()):
+        if not isinstance(path, str):
+            continue
+        whole = path == "/etc/pam.d"
+        findings.append(
+            Finding(
+                "pam.changes",
+                "The PAM folder couldn't be examined" if whole
+                else "A PAM service file couldn't be examined",
+                COMPROMISE,
+                "high" if whole else "medium",
+                f"{path}: {reason}" if reason else path,
+                [f"path:{path}"],
+                [],
+                variant="unexamined",
+            )
+        )  # fmt: skip
+    return findings
+
+
 @check(
     "pam.changes",
     "PAM: pam_exec lines, configuration changes, unknown modules",
@@ -1822,6 +1850,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
         NEW_VARIANT,
         "authselect_config",
         "service_link",
+        "unexamined",
         "downgrade",
         "new_package",
         "version_unknown",
@@ -1839,7 +1868,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
-    findings = []
+    findings = _pam_unexamined(context)
     rules = context.items("pam_rules")
     diff = context.changes("pam_rules")
     added = diff["added"] if diff else {}

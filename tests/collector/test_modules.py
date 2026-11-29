@@ -613,6 +613,16 @@ class MaskingTests(unittest.TestCase):
             self.mask(hostile + b"\n")
             self.assertLess(time.monotonic() - started, SLOW, hostile[:20])
 
+    def test_a_commented_nsswitch_line_is_kept_only_with_known_sources(self):
+        line, masker = self.collector.nsswitch_line, self.collector.Masker()
+        for kept in (b"# passwd:    db files\n", b"#hosts: files mdns4_minimal [NOTFOUND=return]\n",
+                     b"# passwd: files cache_oslogin oslogin\n"):  # fmt: skip
+            self.assertEqual(line(kept, masker), kept)
+        # A comment is free text: anything else on it is masked as usual.
+        for masked in (b"# passwd: Winter2026 temp root password\n",
+                       b"# passwd: files AKIAIOSFODNN7EXAMPLE\n"):  # fmt: skip
+            self.assertNotEqual(line(masked, masker), masked)
+
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name
         # up to its message's boundary is masked, never just a first word.
@@ -1006,7 +1016,7 @@ class PriorityTests(unittest.TestCase):
         self.assertIn(manifest["priority"]["io"], ("idle", "unchanged"))
         if os.uname().machine == "x86_64":
             self.assertEqual(manifest["priority"]["io"], "idle")
-        self.assertEqual(manifest["masking_version"], 7)
+        self.assertEqual(manifest["masking_version"], 8)
 
 
 # --- PR 1.1 groundwork: walks, commands, the journal, resource use ------------------
@@ -1959,6 +1969,23 @@ class PamTests(FixtureRoot):
         records = collect(self.root, ["pam"])
         self.assertIn("/etc/authselect/authselect.conf", sources(records))
         self.assertEqual(records[-1]["modules"]["pam"]["status"], "ok")
+
+    def test_the_operators_user_nsswitch_conf_is_sent_with_its_maps(self):
+        # P.5b: authselect merges it into nsswitch.conf; its database lines, a commented-out
+        # one too, are sent as they are, and PAM's record says whether it was there.
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("etc/authselect/authselect.conf", b"sssd\n")
+        text = b"# passwd:    db files\npasswd: files\nhosts: files dns # password=x\n"
+        self.write("etc/authselect/user-nsswitch.conf", text)
+        records = collect(self.root, ["pam"])
+        sent = sources(records)["/etc/authselect/user-nsswitch.conf"][1]
+        self.assertEqual(sent, text.replace(b"password=x", b"password=[MASKED:password]"))
+        [listing] = [r for r in named(records, "config_dir") if r["data"]["path"] == "/etc/pam.d"]
+        self.assertIs(listing["data"]["user_nsswitch"], True)
+        os.unlink(Path(self.root, "etc/authselect/user-nsswitch.conf"))
+        records = collect(self.root, ["pam"])
+        [listing] = [r for r in named(records, "config_dir") if r["data"]["path"] == "/etc/pam.d"]
+        self.assertIs(listing["data"]["user_nsswitch"], False)
 
     def test_a_module_whose_name_isnt_utf8_is_reported_not_a_crash(self):
         # Root could otherwise stop the PAM listing (and hide what comes after) with one file.

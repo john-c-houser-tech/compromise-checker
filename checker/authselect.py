@@ -13,7 +13,9 @@ the right as its string_trim_right does. Conditions are evaluated as its evaluat
 the two forms every profile in authselect-libs uses ("feature" and not "feature"); anything
 else is refused (RenderError), so the file is left unexplained rather than misread.
 
-nsswitch.conf isn't covered: authselect merges the server's own user-nsswitch.conf into it.
+nsswitch.conf (P.5b) is built as authselect_system_generate_nsswitch builds it: a fixed
+comment, the profile's render, then the operator's user-nsswitch.conf without the maps the
+profile sets. The user file is the server's, so the check holds it to the baseline's copy.
 """
 
 from __future__ import annotations
@@ -47,6 +49,30 @@ PAM_FILES = (
     "postlogin",
 )
 GENERATED_DIR = "/etc/authselect/"
+NSSWITCH = "nsswitch.conf"
+USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
+# authselect_system_generate_nsswitch's fixed comment.
+NSSWITCH_PREAMBLE = (
+    "# If you want to make changes to nsswitch.conf please modify\n"
+    "# /etc/authselect/user-nsswitch.conf and run 'authselect apply-changes'.\n"
+    "#\n"
+    "# Note that your changes may not be applied as they may be\n"
+    "# overwritten by selected profile. Maps set in the authselect\n"
+    "# profile takes always precedence and overwrites the same maps\n"
+    "# set in the user file. Only maps that are not set by the profile\n"
+    "# are applied from the user file.\n"
+    "#\n"
+    "# For example, if the profile sets:\n"
+    "#     passwd: sss files\n"
+    "# and /etc/authselect/user-nsswitch.conf contains:\n"
+    "#     passwd: files\n"
+    "#     hosts: files dns\n"
+    "# the resulting generated nsswitch.conf will be:\n"
+    "#     passwd: sss files # from profile\n"
+    "#     hosts: files dns  # from user file\n\n"
+)
+# RE_NSS, "^\\s*([^[:space:]:]+):.*$" with REG_NEWLINE ([[:space:]] does match a newline).
+_MAP = re.compile(r"^[ \t\n\r\f\v]*([^ \t\n\r\f\v:]+):[^\n]*$", re.M)
 TEMPLATES = "/usr/share/authselect/default/"  # in authselect-libs
 PROFILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")  # a default profile's name
 # What authselect writes before the template's text (template_generate_preamble).
@@ -148,6 +174,57 @@ def _trim_right(line: str) -> str:
     """string_trim_right: trailing whitespace off, but never the first character."""
     trimmed = line.rstrip(_SPACE)
     return trimmed if trimmed or not line else line[0]
+
+
+# RE_NSS from a line's start: its "^\\s*" may run over blank lines first, but the name it
+# finds is always on its own line, found once and in order; removing a line never changes how
+# the lines after it read. So authselect's repeated searches come to one pass over the lines
+# (a search per map from the place before was quadratic on a long user file: #269's review).
+_MAP_LINE = re.compile(r"[ \t\r\f\v]*([^ \t\n\r\f\v:]+):")
+
+
+def _maps(generated: str) -> list[str]:
+    """authselect_system_nsswitch_find_maps: each map the render sets, once."""
+    maps: list[str] = []
+    for line in generated.split("\n"):
+        match = _MAP_LINE.match(line)
+        if match and match.group(1) not in maps:
+            maps.append(match.group(1))
+    return maps
+
+
+def _without_maps(maps: list[str], content: str) -> str:
+    """authselect_system_nsswitch_delete_maps: each line whose map name begins one of `maps`
+    (C's strncmp to the user line's name length) removed, its newline with it."""
+    if not content:
+        return content
+    kept = []
+    for line in content.split("\n"):
+        match = _MAP_LINE.match(line)
+        if match and any(m.startswith(match.group(1)) for m in maps):
+            kept.append(None)  # gone, with the newline after it
+        else:
+            kept.append(line)
+    out = []
+    for index, line in enumerate(kept):
+        if line is None:
+            continue
+        out.append(line + ("\n" if index < len(kept) - 1 else ""))
+    return "".join(out)
+
+
+def nsswitch(template: str, features: list[str], user: str | None) -> str:
+    """The text authselect writes to nsswitch.conf (without its dated preamble), from the
+    profile's template and the operator's user-nsswitch.conf (None: there is none)."""
+    if user is not None and "\0" in user:
+        raise RenderError("a user-nsswitch.conf holding a NUL")
+    generated = render(template, features)
+    if user is None:
+        return NSSWITCH_PREAMBLE + generated
+    rest = _without_maps(_maps(generated), user)
+    if not rest:
+        return NSSWITCH_PREAMBLE + generated
+    return f"{NSSWITCH_PREAMBLE}{generated}\n# Included from {USER_NSSWITCH}\n\n{rest}"
 
 
 def body(lines: list[str] | None) -> list[str] | None:

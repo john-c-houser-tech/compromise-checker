@@ -36,6 +36,7 @@ MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files 
 # authselect (#250): its settings, and the directory of the files it generates from them.
 AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
 AUTHSELECT_DIR = "/etc/authselect/"
+AUTHSELECT_USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
 MAX_AUTHSELECT_LINES = 2000  # lines kept of one generated file (a few dozen, really)
 # Owner records, by record name: where they're kept in live, and how many.
 _OWNER_RECORDS = {
@@ -1041,6 +1042,9 @@ class SnapshotBuilder:
         # The pam module's listing came without saying whether authselect.conf is there (an
         # older collector); None: no listing came.
         self._authselect_unsaid: bool | None = None
+        # Where /etc/pam.d's links lead: a file of authselect's that one leads to is a PAM
+        # stack too, whatever else it is read as (#269's reviews).
+        self._pam_linked: set[str] = set()
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1082,8 +1086,19 @@ class SnapshotBuilder:
             "config_dir",
         ):
             self._module_gap(module, f"{name} cut short: {data.get('path')}", name, data)
+        if (
+            module == "pam"
+            and name == "config_link"
+            and isinstance(data.get("resolved"), str)
+            and str(data.get("path") or "").startswith("/etc/pam.d/")
+        ):
+            self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
         if module == "pam" and name == "config_dir":
             self._authselect_unsaid = "authselect_conf" not in data
+            if isinstance(data.get("user_nsswitch"), bool):
+                # Whether the operator's user-nsswitch.conf was there (P.5b); missing: an
+                # older collector, which never looked.
+                self.live["authselect_user_nsswitch"] = data["user_nsswitch"]
         handler = getattr(self, f"_on_{module}", None)
         if handler is not None:
             handler(name, data)
@@ -1269,10 +1284,17 @@ class SnapshotBuilder:
                 config["read_twice"] = True  # two reads, different: neither believed
             if words or "config" in section.items:
                 section.items["config"] = config
-        elif start.module == "pam":
+        if start.module == "pam" and (
+            start.name not in (AUTHSELECT_CONF, AUTHSELECT_USER_NSSWITCH)
+            or start.name in self._pam_linked  # a pam.d link reads it as a stack
+        ):
+            # PAM lines; authselect's two files (its settings; nsswitch maps, P.5b) only when
+            # a pam.d link leads to one, for PAM then reads it (#269's reviews).
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
+        elif start.module in ("sudoers", "pam"):
+            pass  # read above
         else:
             config = self.section("sshd_config")
             for block, key, value in sshd_lines(lines):
@@ -1941,6 +1963,9 @@ MASKING_TOUCHED: dict[int, frozenset[str]] = {
     # overlap (a runas list such as "(www-data,ALL:ALL)") no longer have text copied and the
     # command masked.
     7: frozenset({"network_files", "sudo_rules", "sudo_files"}),
+    # nsswitch.conf's (and authselect's copies') commented-out database lines of known sources
+    # no longer masked (P.5b).
+    8: frozenset({"network_files"}),
 }
 
 

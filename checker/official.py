@@ -34,9 +34,9 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 9  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 10  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
-# rebuilt from the signed templates (#250's P.5)
+# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg and rpm make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -83,6 +83,8 @@ class Target:
     # edit, hardening say, was undone: #261's review).
     baseline_sha256: str | None = None
     baseline_mode: str | None = None
+    # The section its item is in, for authselect's files (P.5, P.5b): pam or network_files.
+    section: str = "pam"
 
 
 def targets(
@@ -187,26 +189,39 @@ AUTHSELECT_PACKAGE = "authselect-libs"
 AUTHSELECT_MODE = "0644"  # authselect writes its files so (AUTHSELECT_FILE_MODE)
 
 
+AUTHSELECT_NSSWITCH = authselect.GENERATED_DIR + authselect.NSSWITCH
+NSSWITCH_LINK = "/etc/nsswitch.conf"  # authselect makes it a link to AUTHSELECT_NSSWITCH
+
+
 def authselect_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) -> list[Target]:
-    """authselect's generated PAM files added or changed (in content, mode or owner) since the
-    baseline (#250's P.5), by the hash of the text collected."""
+    """authselect's generated files added or changed (in content, mode or owner) since the
+    baseline: its PAM files (P.5) and nsswitch.conf (P.5b), by the hash of the text collected;
+    then the /etc/nsswitch.conf link to it, by its target."""
     if since_baseline is None:
         return []
-    items = _items(snapshot, "pam")
-    diff = since_baseline.get("pam") or {}
-    found = []
-    for how, entries in (("added", diff.get("added") or {}),
-                         ("changed", diff.get("changed") or {})):  # fmt: skip
-        for path, fields in entries.items():
-            name = path[len(authselect.GENERATED_DIR) :]
-            if not path.startswith(authselect.GENERATED_DIR) or name not in authselect.PAM_FILES:
-                continue
-            changed = set(fields or {}) if how == "changed" else set()
-            if how == "changed" and not (CHANGED_FIELDS | {"mode", "uid", "gid"}) & changed:
-                continue  # times only
-            digest, doubtful = raw_hash(items.get(path) or {})
-            found.append(Target(path, how, digest, None, "", doubtful=doubtful))
-    return sorted(found, key=lambda t: t.path)
+    found, links = [], []
+    for section in ("pam", "network_files"):
+        items = _items(snapshot, section)
+        diff = since_baseline.get(section) or {}
+        for how, entries in (("added", diff.get("added") or {}),
+                             ("changed", diff.get("changed") or {})):  # fmt: skip
+            for path, fields in entries.items():
+                changed = set(fields or {}) if how == "changed" else set()
+                if how == "changed" and not (CHANGED_FIELDS | {"mode", "uid", "gid"}) & changed:
+                    continue  # times only
+                item = items.get(path) or {}
+                name = path[len(authselect.GENERATED_DIR) :]
+                wanted = authselect.PAM_FILES if section == "pam" else (authselect.NSSWITCH,)
+                generated = path.startswith(authselect.GENERATED_DIR) and name in wanted
+                if generated:
+                    digest, doubtful = raw_hash(item)
+                    found.append(Target(path, how, digest, None, "", doubtful=doubtful,
+                                        section=section))  # fmt: skip
+                elif section == "network_files" and path == NSSWITCH_LINK and how == "changed":
+                    link = item.get("link_target") if item.get("type") == "l" else None
+                    if isinstance(link, str) and link:
+                        links.append(Target(path, how, None, link, "", section=section))
+    return sorted(found, key=lambda t: t.path) + links
 
 
 def _authselect_config(snapshot: Snapshot) -> dict[str, Any] | None:
@@ -225,7 +240,11 @@ def _authselect_config(snapshot: Snapshot) -> dict[str, Any] | None:
 def _authselect_text(snapshot: Snapshot, path: str) -> list[str] | None:
     """The generated file's lines as collected, when they can be trusted whole (P.2b)."""
     lines = (snapshot.live.get("authselect_text") or {}).get(path)
-    return lines if isinstance(lines, list) and all(isinstance(x, str) for x in lines) else None
+    if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
+        return None
+    # Bytes that weren't UTF-8 read as U+FFFD, so two different ones would look the same:
+    # not vouched for (#269's review).
+    return None if any("\ufffd" in x for x in lines) else lines
 
 
 def _as_written(item: dict[str, Any]) -> bool:
@@ -268,6 +287,17 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
     lines = _authselect_text(snapshot, target.path)
     if lines is None:
         return not_checked("its text wasn't kept whole (cut, masked, or read twice differently)")
+    name = target.path[len(authselect.GENERATED_DIR) :]
+    user: str | None = None
+    if name == authselect.NSSWITCH:
+        # authselect merged the operator's user-nsswitch.conf into it: that file has to be
+        # the baseline's (an edit there is a real change), and known whole at both ends.
+        user, digest, why = _user_nsswitch(snapshot)
+        then_user, then_digest, then_why = _user_nsswitch(baseline)
+        if why or then_why:
+            return not_checked(why or then_why)
+        if (user, digest) != (then_user, then_digest):  # as text, and as bytes
+            return not_checked(f"{authselect.USER_NSSWITCH} changed since the baseline")
     if not _complete(snapshot, "packages"):
         return not_checked("the package list wasn't collected whole")
     owner = {"package": AUTHSELECT_PACKAGE}
@@ -305,7 +335,6 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
     if not all(LOOKUP_FIELD.fullmatch(x) for x in (version, arch)):
         return dict(result, outcome="not_checked", reason="an odd version or architecture")
     prefix = f"{authselect.TEMPLATES}{profile}/"
-    name = target.path[len(authselect.GENERATED_DIR) :]
 
     def outcome_for(lookup_version: str, text: list[str] | None) -> tuple[str | None, Contents]:
         """("matched", "differs", "absent" (the profile doesn't make it) or None (couldn't
@@ -318,7 +347,10 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
         if template is None:
             return "absent", contents
         try:
-            rendered = authselect.render(template, then["features"])
+            if name == authselect.NSSWITCH:
+                rendered = authselect.nsswitch(template, then["features"], user)
+            else:
+                rendered = authselect.render(template, then["features"])
         except authselect.RenderError:
             return None, contents
         return ("matched" if authselect.matches(text, rendered) else "differs"), contents
@@ -333,7 +365,7 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
     if outcome is None:
         return dict(result, outcome="not_checked",
                     reason="its template uses what isn't followed here")  # fmt: skip
-    item = _items(snapshot, "pam").get(target.path) or {}
+    item = _items(snapshot, target.section).get(target.path) or {}
     if outcome == "matched" and not _as_written(item):
         outcome = "owner_differs" if item.get("mode") == AUTHSELECT_MODE else "mode_differs"
     if outcome == "matched" and earlier is not None:
@@ -345,7 +377,7 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
             then_outcome, asked = outcome_for(earlier[1], None)
             result["baseline_lacked"] = None if then_outcome is None else then_outcome == "absent"
         else:
-            before = _items(baseline, "pam").get(target.path) or {}
+            before = _items(baseline, target.section).get(target.path) or {}
             then_lines = _authselect_text(baseline, target.path)
             then_outcome, asked = outcome_for(earlier[1], then_lines)
             result["baseline_was_package"] = (
@@ -358,6 +390,53 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
                 if getattr(asked, flag):
                     result[flag] = True
     return dict(result, outcome=outcome, source=contents.source, signer=contents.signer)
+
+
+def _user_nsswitch(snapshot: Snapshot) -> tuple[str | None, str | None, str | None]:
+    """(the operator's user-nsswitch.conf as authselect read it, None if there was none; its
+    hash; why it can't be said, or None)."""
+    present = snapshot.live.get("authselect_user_nsswitch")
+    if not isinstance(present, bool):
+        return None, None, f"{authselect.USER_NSSWITCH} wasn't looked for (an older collector)"
+    if not present:
+        return None, None, None
+    item = _items(snapshot, "pam").get(authselect.USER_NSSWITCH) or {}
+    digest, doubtful = raw_hash(item)
+    lines = _authselect_text(snapshot, authselect.USER_NSSWITCH)
+    if digest is None or doubtful or lines is None:
+        return None, None, f"{authselect.USER_NSSWITCH} wasn't kept whole and unmasked"
+    # Kept as lines; the file ended in a newline (raw_hash holds that), or was empty.
+    return ("\n".join(lines) + "\n" if lines else ""), digest, None
+
+
+def _check_authselect_link(target, snapshot, baseline, config) -> dict:
+    """/etc/nsswitch.conf, authselect's link to its nsswitch.conf, re-made by it: explained
+    when it points there as it did at the baseline, root's, and that file's change is an
+    update (P.5b). Anything else is left as it was."""
+    from checker.checks.packaged import explains
+
+    base = {"how": target.how, "sha256": None, "link_target": target.link_target,
+            "generated_by": "authselect"}  # fmt: skip
+    before = _items(baseline, "network_files").get(target.path) if baseline else None
+    item = _items(snapshot, "network_files").get(target.path) or {}
+    if (
+        target.link_target != AUTHSELECT_NSSWITCH
+        or not isinstance(before, dict)
+        or before.get("type") != "l"
+        or before.get("link_target") != AUTHSELECT_NSSWITCH
+        or item.get("uid") != 0
+        or item.get("gid") != 0
+    ):
+        return dict(base, outcome="not_checked",
+                    reason="it isn't authselect's link as it was at the baseline")  # fmt: skip
+    made = config.get(AUTHSELECT_NSSWITCH)
+    if not isinstance(made, dict) or not explains(made, made.get("how") or "changed"):
+        return dict(base, outcome="not_checked",
+                    reason=f"{AUTHSELECT_NSSWITCH} isn't explained as an update")  # fmt: skip
+    copied = {k: made[k] for k in ("package", "version", "arch", "baseline_version",
+              "older_than_baseline", "newest_seen", "older_than_seen", "source", "signer")
+              if k in made}  # fmt: skip
+    return dict(base, **copied, outcome="matched", baseline_was_package=True)
 
 
 def raw_hash(item: dict) -> tuple[str | None, bool]:
@@ -447,6 +526,9 @@ def verify_pam(
 
     for target in authselect_targets(snapshot, since_baseline):
         try:
+            if target.link_target is not None:
+                config[target.path] = _check_authselect_link(target, snapshot, baseline, config)
+                continue
             config[target.path] = _check_authselect(target, snapshot, baseline, templates,
                                                     seen, previous)  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - nothing the server sends may stop the step
@@ -457,6 +539,8 @@ def verify_pam(
                 "sha256": target.sha256,
             }
     for target in config_targets(snapshot, since_baseline, baseline):
+        if target.path in config:
+            continue  # authselect's link (/etc/nsswitch.conf): answered above
         try:
             config[target.path] = _check(target, snapshot, baseline, package, seen, previous)
         except Exception as exc:  # noqa: BLE001 - nothing the server sends may stop the step

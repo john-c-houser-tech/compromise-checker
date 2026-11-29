@@ -64,7 +64,7 @@ except ImportError:
 
 COLLECTOR_VERSION = "0.1.7"
 PROTOCOL = 1
-MASKING_VERSION = 7
+MASKING_VERSION = 8
 
 # Every path the collector reads goes through path(). Only the test suite
 # changes ROOT, to point the collector at a directory of fixture files; the
@@ -3723,6 +3723,8 @@ PAM_MODULE_DIRS = (
 
 
 AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+# The operator's own maps, which authselect merges into the nsswitch.conf it writes (P.5b).
+AUTHSELECT_USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
 
 
 def module_pam(run):
@@ -3737,6 +3739,7 @@ def module_pam(run):
     authselect = path_facts(AUTHSELECT_CONF) is not None
     if authselect:
         names.append(AUTHSELECT_CONF)
+    user_nsswitch = path_facts(AUTHSELECT_USER_NSSWITCH) is not None
     pam_dir, risk = resolve_links("/etc/pam.d")
     listing_cut = False
     try:
@@ -3756,11 +3759,15 @@ def module_pam(run):
         # Whether authselect.conf was looked for (and found): a baseline from a collector
         # that never looked can't say it was absent then (#262's review).
         {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut,
-         "authselect_conf": authselect},
+         "authselect_conf": authselect, "user_nsswitch": user_nsswitch},
     )  # fmt: skip
     for absolute in names:
         run.check_time()
         send_config_file(run, module, absolute)
+    if user_nsswitch:
+        # Its database lines as they are, as for nsswitch.conf (nsswitch_line).
+        run.check_time()
+        send_config_file(run, module, AUTHSELECT_USER_NSSWITCH, transform=nsswitch_line)
 
     seen = set()
     for pattern in PAM_MODULE_DIRS:
@@ -7117,10 +7124,29 @@ _NSS_ITEMS = (
     rb"(?:[ \t]*(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb")"
     rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_SOURCE + rb")*)?"
 )
+_NSS_DATABASES = (
+    rb"(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols|rpc|ethers"
+    rb"|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+)
 _NSS_LINE = re.compile(
-    rb"([ \t]*(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols"
-    rb"|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
-    rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+    rb"([ \t]*" + _NSS_DATABASES + rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+)
+# A commented-out database line ("# passwd:    db files", in glibc's own nsswitch.conf) is kept
+# too (P.5b), but only with known source names: a comment is free text, where a password or a
+# token can be pasted ("# passwd: Winter2026"), so anything else on it is masked as usual
+# (masking 8: #269's reviews).
+_NSS_KNOWN = (
+    rb"(?:files|db|dns|nis|nisplus|compat|ldap|sss|systemd|winbind|wins|hesiod|altfiles|cache"
+    rb"|usrfiles|extrausers|myhostname|mymachines|resolve|mdns[46]?(?:_minimal)?|oslogin"
+    rb"|cache_oslogin|libvirt|libvirt_guest)"
+)
+_NSS_KNOWN_ITEMS = (
+    rb"(?:[ \t]*(?:" + _NSS_KNOWN + rb"|" + _NSS_ACTION + rb")(?![A-Za-z0-9_.-])"
+    rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_KNOWN + rb"(?![A-Za-z0-9_.-]))*)?"
+)
+_NSS_COMMENTED = re.compile(
+    rb"([ \t]*#[ \t]*" + _NSS_DATABASES + rb"[ \t]*:" + _NSS_KNOWN_ITEMS + rb"[ \t]*)"
+    rb"(#[^\r\n]*)?(\r?\n?)"
 )
 NSSWITCH = "/etc/nsswitch.conf"
 
@@ -7128,14 +7154,16 @@ NSSWITCH = "/etc/nsswitch.conf"
 def nsswitch_line(line, masker):
     """A line of nsswitch.conf (a send_file transform): a database line as it is, a comment
     after it masked; any other line masked as usual."""
-    match = _NSS_LINE.fullmatch(line)
+    match = _NSS_COMMENTED.fullmatch(line) or _NSS_LINE.fullmatch(line)
     if match is None:
         return masker.line(line)
     head, comment, end = match.groups()
     return head + (masker.line(comment + end) if comment else end)
 
 
-nsswitch_line.only_for = frozenset({NSSWITCH, "/etc/authselect/nsswitch.conf"})
+nsswitch_line.only_for = frozenset(
+    {NSSWITCH, "/etc/authselect/nsswitch.conf", "/etc/authselect/user-nsswitch.conf"}
+)
 
 
 NETWORK_FILES = (

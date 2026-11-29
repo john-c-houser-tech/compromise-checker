@@ -2817,6 +2817,20 @@ class PersistenceTests(FixtureRoot):
         files = {f["path"] for f in records_named(records, "file")}
         self.assertIn("/home/jch/.config/systemd/user.control/a.service.d/x.conf", files)
 
+    def test_what_the_stock_bashrc_reads_is_collected_and_the_scope_said(self):
+        # Ubuntu's .bashrc reads ~/.bash_aliases; the RHEL family's, every file in ~/.bashrc.d.
+        aliases = self.write("home/jch/.bash_aliases", b"alias ls='ls -l'\n")
+        self.write("home/jch/.bashrc.d/prompt", b"PS1='$ '\n")
+        records = collect(self.root, ["startup"])
+        home = {f["path"]: f for f in records_named(records, "home_startup_file")}
+        self.assertEqual(home["/home/jch/.bash_aliases"]["sha256"],
+                         hashlib.sha256(aliases.read_bytes()).hexdigest())  # fmt: skip
+        files = {f["path"] for f in records_named(records, "file")}
+        self.assertIn("/home/jch/.bashrc.d/prompt", files)
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn(".bash_aliases", scope["files"])
+        self.assertIn(".bashrc.d", scope["dirs"])
+
     def test_linked_home_startup_file_hashes_its_target(self):
         target = self.write("home/jch/.dotfiles/bashrc", b"export X=1\n")
         os.symlink(".dotfiles/bashrc", Path(self.root, "home/jch/.bashrc"))

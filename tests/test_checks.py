@@ -920,3 +920,32 @@ def test_a_new_accounts_copies_of_etc_skel_are_one_low_finding():
     assert found(late, skel_before=changed) == medium * 2  # /etc/skel's own change too
     only_profile = {"/etc/skel/.profile": skel["/etc/skel/.profile"]}
     assert found(late, skel_before=only_profile) == medium * 2  # and its new file
+
+
+def test_a_home_file_the_baselines_collector_didnt_look_for_isnt_new():
+    from checker.checks import Context, run_checks
+
+    def found(baseline_scope):
+        before = snap(startup={})
+        if baseline_scope is not None:
+            before.live["home_startup_scope"] = baseline_scope
+        aliases = {"sha256": "a" * 64, "mode": "0644", "type": "-", "home": "/home/amy"}
+        after = snap(startup={"/home/amy/.bash_aliases": aliases})
+        context = Context(
+            host="h",
+            bundle_id="b",
+            events=[],
+            snapshot=after,
+            baseline_id="a",
+            since_baseline=compare(before, after),
+            baseline_snapshot=before,
+        )
+        findings, _ = run_checks(context)
+        return [f.band for f in findings if f.check == "persistence.changes"], context.gaps
+
+    bands, gaps = found(None)  # a collector from before it said, or looked for .bash_aliases
+    assert bands == [] and any("didn't look for" in g for g in gaps)
+    bands, _ = found({"files": [".profile"], "dirs": []})  # one that said, without it
+    assert bands == []
+    bands, gaps = found({"files": [".bash_aliases"], "dirs": [".bashrc.d"]})  # one that did
+    assert bands == ["medium"] and not any("didn't look for" in g for g in gaps)

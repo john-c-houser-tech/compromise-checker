@@ -1120,6 +1120,13 @@ class SnapshotBuilder:
         ):
             self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
             self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
+        if module == "startup" and name == "home_startup_scope":
+            files, dirs = data.get("files"), data.get("dirs")
+            if isinstance(files, list) and isinstance(dirs, list):
+                self.live["home_startup_scope"] = {
+                    "files": [f for f in files if isinstance(f, str)],
+                    "dirs": [d for d in dirs if isinstance(d, str)],
+                }
         if module == "pam":
             self._pam_refusal(name, data)
         if (

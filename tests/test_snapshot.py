@@ -1848,6 +1848,14 @@ def test_resolv_conf_s_settings_are_kept_as_glibc_reads_them(tmp_path):
     assert snap.sections["resolver"].items["/etc/resolv.conf"]["whole"] is False
 
 
+def test_what_homes_are_looked_at_for_is_kept(tmp_path):
+    told = [rec("startup", "home_startup_scope", files=[".bashrc", ".bash_aliases"],
+                dirs=[".bashrc.d"])]  # fmt: skip
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert snap.live["home_startup_scope"] == {
+        "files": [".bashrc", ".bash_aliases"], "dirs": [".bashrc.d"]}  # fmt: skip
+
+
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
     # #262's reviews: keeping authselect's text must never skip another module's parsing.
     told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")

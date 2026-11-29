@@ -109,6 +109,27 @@ def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
     return bool(not writable and _raw_hash(item) is not None and _raw_hash(item) == _raw_hash(now))
 
 
+# Home files a collector looks for since it began saying what it looks for (a baseline that
+# doesn't say looked for everything else in a home).
+FIRST_LOOKED_FOR = {"files": (".bash_aliases",), "dirs": (".bashrc.d",)}
+
+
+def _looked_for_then(context: Context, path: str, item: dict) -> bool:
+    """Whether the baseline's collector looked for this home file: if not, its being there now
+    says nothing about its being new."""
+    home = _home_of(path, item)
+    baseline = context.baseline_snapshot
+    if home is None or baseline is None:
+        return True
+    rest = path[len(home) + 1 :]
+    scope = baseline.live.get("home_startup_scope")
+    if isinstance(scope, dict):
+        files, dirs = scope.get("files") or [], scope.get("dirs") or []
+        return rest in files or any(rest.startswith(d + "/") for d in dirs)
+    new_files, new_dirs = FIRST_LOOKED_FOR["files"], FIRST_LOOKED_FOR["dirs"]
+    return rest not in new_files and not any(rest.startswith(d + "/") for d in new_dirs)
+
+
 def _transient_scope(path: str) -> bool:
     # Every login and `systemd-run --scope` makes one: only services and
     # timers made at run time are a way to keep something running.
@@ -164,6 +185,7 @@ def ld_preload(context: Context) -> list[Finding]:
 def changes(context: Context) -> list[Finding]:
     findings = []
     copied: list[tuple[str, str]] = []  # (section, path): a new home's copies of /etc/skel
+    unlooked: list[str] = []  # home files the baseline's collector didn't look for
     explained: list[tuple[str, str, str, str, dict]] = []
     newly: list[tuple[str, str, str, str, dict]] = []
     installing = _installing(context)
@@ -182,6 +204,9 @@ def changes(context: Context) -> list[Finding]:
                 continue
             if _from_skel(context, section, path, context.items(section).get(path) or item):
                 copied.append((section, path))
+                continue
+            if section == "startup" and not _looked_for_then(context, path, item):
+                unlooked.append(path)
                 continue
             findings.append(
                 Finding(
@@ -220,6 +245,11 @@ def changes(context: Context) -> list[Finding]:
                     uncertain=uncertain,
                 )
             )
+    if unlooked:
+        context.gaps.append(
+            f"{len(unlooked)} home start-up file(s) the baseline's collector didn't look for "
+            f"(such as {sorted(unlooked)[0]}) aren't judged new: a new baseline compares them"
+        )
     if copied:
         paths = sorted(p for _, p in copied)
         homes = sorted({_home_of(p, context.items(s).get(p) or {}) or "?" for s, p in copied})

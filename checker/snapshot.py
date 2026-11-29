@@ -91,6 +91,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
         "resolver, hosts, TCP-wrapper and firewall configuration files",
         ("network",),
     ),
+    "resolver": ("resolv.conf's settings, as glibc reads them", ("network",)),
     "interfaces": ("network interfaces: flags, state, bridges", ("network",)),
     "firewall_rules": ("the firewall's loaded rules, line by line", ("network",)),
     "log_config": ("journald, rsyslog, audit and SELinux configuration files", ("logging_state",)),
@@ -898,21 +899,25 @@ def sudoers_lines(lines: list[str]) -> list[str]:
 PAM_SPACE = re.compile(r"[ \t\n]+")
 
 
-def is_resolver_file(name: str) -> bool:
-    """/etc/resolv.conf as the network module sends it: itself, or the file its link leads to
-    (systemd-resolved's /run/systemd/resolve/stub-resolv.conf)."""
-    return name.rsplit("/", 1)[-1] in ("resolv.conf", "stub-resolv.conf")
+RESOLV_CONF = "/etc/resolv.conf"
+MAX_RESOLVER_LINES = 200  # glibc reads 3 servers and a few settings
+_BLANKS = re.compile(r"[ \t]+")
 
 
 def resolver_directives(lines: list[str]) -> list[str]:
     """resolv.conf's settings in order, as glibc's resolver reads the file: a line starting with
-    ";" or "#" is a comment, a blank one nothing; a keyword's words split on whitespace. A line
-    with leading blanks (which glibc doesn't read as a keyword) is kept as it is."""
+    ";" or "#" is a comment, one of only spaces and tabs nothing; its words split on spaces and
+    tabs, and only those (glibc reads "nameserver 192.0.2.53\\r" or a vertical tab after the
+    keyword as no setting at all: those stay as they are, so they show; #274's reviews). A line
+    with leading blanks, which glibc doesn't read as a keyword, is kept as it is."""
     found = []
     for line in lines:
-        if not line.strip() or line[:1] in (";", "#"):
+        if not line.strip(" \t") or line[:1] in (";", "#"):
             continue
-        found.append(line.rstrip() if line[:1] in (" ", "\t") else " ".join(line.split()))
+        if line[:1] in (" ", "\t"):
+            found.append(line.rstrip(" \t"))
+        else:
+            found.append(_BLANKS.sub(" ", line.strip(" \t")))
     return found
 
 
@@ -1065,6 +1070,7 @@ class SnapshotBuilder:
         self._pam_linked: set[str] = set()
         self._pam_link_names: dict[str, list[str]] = {}  # where a /etc/pam.d link leads -> it
         self._pam_dir_real: str | None = None  # where /etc/pam.d really is, when it's a link
+        self._resolver_files: set[str] = {RESOLV_CONF}  # it, or the file its link leads to
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1116,6 +1122,13 @@ class SnapshotBuilder:
             self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
         if module == "pam":
             self._pam_refusal(name, data)
+        if (
+            module == "network"
+            and name == "config_link"
+            and data.get("path") == RESOLV_CONF
+            and isinstance(data.get("resolved"), str)
+        ):
+            self._resolver_files.add(data["resolved"])  # systemd-resolved's stub, say
         if module == "pam" and name == "config_dir":
             self._authselect_unsaid = "authselect_conf" not in data
             if isinstance(data.get("user_nsswitch"), bool):
@@ -1181,7 +1194,7 @@ class SnapshotBuilder:
             in ("sudoers", "ssh", "pam", "startup", "logging_state", "mail", "web_logs")
             # authselect's generated files, nsswitch.conf among them (#250): kept in order
             or (start.module == "network" and start.name.startswith(AUTHSELECT_DIR))
-            or (start.module == "network" and is_resolver_file(start.name))
+            or (start.module == "network" and start.name in self._resolver_files)
             else None
         )
         if wanted:
@@ -1293,12 +1306,17 @@ class SnapshotBuilder:
             kept[start.name] = text
             if start.module == "network":
                 return  # nsswitch.conf: the network module's lines were only for this
-        if start.module == "network" and is_resolver_file(start.name):
+        if start.module == "network" and start.name in self._resolver_files:
             # The resolver's settings, as glibc reads them (DD.4): a rewrite that leaves them
             # as they were (NetworkManager's at a boot) isn't a change of where names resolve.
+            # Not whole: cut, masked, too long, or bytes that weren't UTF-8 (read as U+FFFD, two
+            # different ones would look the same).
             self.section("resolver").items[start.name] = {
-                "directives": resolver_directives(lines),
-                "whole": not cut and not masked,
+                "directives": resolver_directives(lines[:MAX_RESOLVER_LINES]),
+                "whole": not cut
+                and not masked
+                and len(lines) <= MAX_RESOLVER_LINES
+                and not any("\ufffd" in x for x in lines),
             }
             return
         if start.module == "startup":

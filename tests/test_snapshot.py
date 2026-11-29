@@ -1823,6 +1823,29 @@ def test_resolv_conf_s_settings_are_kept_as_glibc_reads_them(tmp_path):
                        "nameserver 192.0.2.54", "  nameserver 192.0.2.99"],
         "whole": True,
     }  # fmt: skip
+    # What glibc doesn't read as a blank (a CR, a vertical tab, a form feed) stays, so a file
+    # that turns its servers off doesn't read as the same settings.
+    hidden = "nameserver 192.0.2.53\r\nnameserver\v192.0.2.54\n\fsearch x\n"
+    (tmp_path / "hidden").mkdir()
+    snap = snapshot_of_records(host_records(extra=text_source(
+        77, "network", "/etc/resolv.conf", hidden)), tmp_path / "hidden")  # fmt: skip
+    assert snap.sections["resolver"].items["/etc/resolv.conf"]["directives"] == [
+        "nameserver 192.0.2.53\r", "nameserver\v192.0.2.54", "\fsearch x"]  # fmt: skip
+    # Through systemd-resolved's link; and a file of the same name elsewhere isn't it.
+    stub = "/run/systemd/resolve/stub-resolv.conf"
+    told = [
+        rec("network", "config_link", path="/etc/resolv.conf", type="l", resolved=stub),
+        *text_source(78, "network", stub, "nameserver 127.0.0.53\n"),
+        *text_source(79, "network", "/etc/firewalld/resolv.conf", "nameserver 1.2.3.4\n"),
+    ]
+    (tmp_path / "stub").mkdir()
+    snap = snapshot_of_records(host_records(extra=told), tmp_path / "stub")
+    assert set(snap.sections["resolver"].items) == {stub}  # fmt: skip
+    # Bytes that weren't UTF-8: not whole.
+    told = text_source(80, "network", "/etc/resolv.conf", "search corp.\ufffd\n")
+    (tmp_path / "bad").mkdir()
+    snap = snapshot_of_records(host_records(extra=told), tmp_path / "bad")
+    assert snap.sections["resolver"].items["/etc/resolv.conf"]["whole"] is False
 
 
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):

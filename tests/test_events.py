@@ -1018,3 +1018,25 @@ def test_the_attack_names_are_the_collectors():
         re.findall(r'\n\s*\(\s*"([a-z0-9_]+)"', source[start : source.index("\n)\n", start)])
     )
     assert named == set(events.WEB_ATTACK_NAMES)
+
+
+@pytest.mark.parametrize("link", [None, "/usr/share/zoneinfo/Etc/UTC"])
+def test_a_syslog_date_read_in_an_assumed_zone_says_so(tmp_path, link):
+    # /etc/localtime a copied file, not a link into zoneinfo: syslog dates are read as UTC and
+    # may be hours off. An expected account's window must not be judged by them (#281).
+    from checker.whitelist import _times_vouched
+
+    secure = "Jan  2 12:00:06 web01 useradd[14]: new user: name=deploy, UID=1003, GID=1003\n"
+    records = synthetic_records()[:2]
+    records[1]["data"]["localtime_link"] = link
+    records += source(1, "auth_log", "/var/log/secure", secure, {"mtime": HOST_START.isoformat()})
+    identity = x25519.Identity.generate()
+    bundle = tmp_path / "zone.age"
+    bundle.write_bytes(pyrage.encrypt(stream(records), [identity.to_public()]))
+    builder = EventBuilder()
+    walk_bundle(bundle, identity, builder)
+    assert builder.zone_assumed is (link is None)
+    [created] = [e for e in builder.events if e.type == "account.created"]
+    assert bool(created.fields.get("zone_assumed")) is (link is None)
+    finding = {"evidence": [{"event": builder.events.index(created)}]}
+    assert _times_vouched(finding, builder.events) is (link is not None)

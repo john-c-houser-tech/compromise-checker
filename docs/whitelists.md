@@ -197,6 +197,45 @@ forward, a window inside the skipped hour covers nothing; on the day they
 go back, the repeated hour is covered twice. One-off windows carry their
 offsets and take no `tz`.
 
+## Expected new accounts
+
+An account an operator is about to make, for a deploy say, can be named once instead of in a
+rule per finding:
+
+```yaml
+accounts:
+  - id: deploy-user            # ids are shared with rules and windows
+    account: deploy
+    during: deploy-day         # a one-off maintenance window in the set
+    # home: /srv/deploy        # when it isn't /home/<account>
+    reason: "The deploy user, made for the deploy tool."
+    owner: ops
+    expires: never
+```
+
+It covers only what making the account shows: its "A new account" (`account.changes`, the
+`new` kind), its creation in the logs (`account.log_changes`, `created`), and its home's
+copies of `/etc/skel` (`persistence.changes`, `skel_copy`, every path in the homes of accounts
+expected and made, so two made in one deploy are covered together). Never its SSH keys, its
+sudo rules, a privileged group it is in, a change to it, or anything else it does: those are
+what an intruder would add, and need rules of their own. It can be switched off with `disable`,
+and is listed with the rules.
+
+It covers them only when the logs show the account made in the window it names:
+
+- `during` names a one-off maintenance window (`start`, `end`) in the same file, at most a
+  day long. If a narrower layer disables that window, the account covers nothing.
+- Its creation is logged inside the window, at a time the host vouches for (not a syslog date
+  read in a time zone the tool had to assume), and nowhere outside it.
+- The logs never show the account deleted or renamed, so another account renamed to its name
+  isn't taken for it. An old account of that name deleted before the deploy counts too, while
+  its log lines are kept: nothing is hidden then.
+
+The snapshot's findings don't say when an account appeared, so the logs vouch for them. With no
+creation logged, or any doubt, nothing is hidden: an account of that name made later, by anyone,
+is reported as any new account is. When the creation's log lines age out, its findings come
+back; take a new baseline after the deploy.
+
 ## What a rule can't be tricked into
 
 Rules read typed fields the checks set, never text from the host, so a log

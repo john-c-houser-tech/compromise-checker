@@ -853,3 +853,156 @@ def test_stale_counts_shared_rules_once_skips_expired_and_windows_and_sees_orpha
     assert ids == {"soon", "nobody-uses"}
     assert any(e.startswith("gone") for e in found["expired"])
     assert any(e.startswith("soon") for e in found["expiring"])
+
+
+def test_an_expected_account_covers_only_its_making():
+    from checker.whitelist import ExpectedAccount
+
+    expected = ExpectedAccount(id="deploy-user", account="deploy", during="deploy-day",
+                               reason="the deploy user", owner="ops", expires="never")  # fmt: skip
+
+    def finding(check, variant, *entities):
+        return {"check": check, "variant": variant, "entities": list(entities)}
+
+    made = finding("account.changes", "new", "account:deploy")
+    assert expected.covers(made, True)
+    assert not expected.covers(made, False)  # not shown made in its window: nothing
+    assert expected.covers(finding("account.log_changes", "created", "account:deploy"), True)
+    copies = ("path:/home/deploy/.bashrc", "path:/home/deploy/.profile")
+    assert expected.covers(finding("persistence.changes", "skel_copy", *copies), True)
+    # Not another account's, nor anything else the account does or gets.
+    for other in (
+        finding("account.changes", "new", "account:eve"),
+        finding("account.changes", "changed", "account:deploy"),
+        finding("account.log_changes", "group_member_added", "account:deploy", "group:sudo"),
+        finding("ssh.authorized_keys", None, "account:deploy"),
+        finding("sudo.rules", None, "account:deploy"),
+        finding("persistence.changes", "skel_copy", "path:/home/deploy/.bashrc",
+                "path:/home/eve/.bashrc"),
+        finding("persistence.changes", None, "path:/home/deploy/.bashrc"),
+    ):  # fmt: skip
+        assert not expected.covers(other, True), other
+    with pytest.raises(ValueError):
+        ExpectedAccount(id="x", account="deploy", during="w", home="/root", reason="r",
+                        owner="o", expires="never")  # fmt: skip
+
+
+DEPLOY_LAYER = {
+    "maintenance": [{"id": "deploy-day", "start": "2026-11-29T05:00:00+00:00",
+                     "end": "2026-11-29T06:00:00+00:00", "reason": "the deploy", "owner": "ops",
+                     "expires": "never"}],
+    "accounts": [{"id": "deploy-user", "account": "deploy", "during": "deploy-day",
+                  "reason": "the deploy user", "owner": "ops", "expires": "never"}],
+}  # fmt: skip
+IN_WINDOW, LATER = "2026-11-29T05:07:18+00:00", "2027-03-01T12:00:00+00:00"
+
+
+def _event(**fields):
+    from checker.events import Event
+
+    return Event(time=IN_WINDOW, corrected=IN_WINDOW, source="journal", type="account.created",
+                 fields=fields)  # fmt: skip
+
+
+def _account_findings(*created_at, others=()):
+    """The deploy user's findings, its creation logged at each time (event i), and `others`."""
+    found = [{"check": "account.changes", "variant": "new", "entities": ["account:deploy"],
+              "band": "medium"},
+             {"check": "sudo.rules", "variant": None, "entities": ["account:deploy"],
+              "band": "high"}]  # fmt: skip
+    found += [{"check": "account.log_changes", "variant": "created", "band": "medium",
+               "entities": ["account:deploy"], "first_seen": at, "last_seen": at,
+               "evidence": [{"event": n}]}
+              for n, at in enumerate(created_at)]  # fmt: skip
+    return found + list(others)
+
+
+def _merged(layer=None, *more):
+    from checker.whitelist import Layer, build
+
+    layers = [("global", "global.yaml", Layer.model_validate(layer or DEPLOY_LAYER))]
+    layers += [(f"host h{n}", f"h{n}.yaml", Layer.model_validate(m)) for n, m in enumerate(more)]
+    return build(layers)
+
+
+def test_an_expected_account_made_in_its_window_is_applied_and_counted_as_a_rule():
+    findings = _account_findings(IN_WINDOW)
+    applied = _merged().apply(findings, events=[_event()])
+    assert findings[0]["suppressed_by"]["rule"] == "deploy-user"
+    assert findings[2]["suppressed_by"]["rule"] == "deploy-user"
+    assert "suppressed_by" not in findings[1]  # its sudo rule: a rule of its own
+    assert applied["matched"] == {"global/deploy-user": 2}
+
+
+def test_an_expected_account_hides_nothing_when_its_making_isnt_vouched_for():
+    def hidden(findings, events):
+        _merged().apply(findings, events=events)
+        return [f["check"] for f in findings if f.get("suppressed_by")]
+
+    renamed = {"check": "account.log_changes", "variant": "renamed", "band": "medium",
+               "entities": ["account:backdoor", "account:deploy"], "first_seen": LATER}  # fmt: skip
+    deleted = dict(renamed, variant="deleted", entities=["account:deploy"])
+    for name, findings, events in (
+        ("nothing logged", _account_findings(), []),
+        ("made months later", _account_findings(LATER), [_event()]),
+        ("made again later", _account_findings(IN_WINDOW, LATER), [_event(), _event()]),
+        ("another account renamed to it", _account_findings(IN_WINDOW, others=[renamed]),
+         [_event()]),
+        ("deleted and made again", _account_findings(IN_WINDOW, others=[deleted]), [_event()]),
+        ("a syslog date in an assumed zone", _account_findings(IN_WINDOW),
+         [_event(zone_assumed=True, time_uncertain=True)]),
+        ("no events to check", _account_findings(IN_WINDOW), None),
+    ):  # fmt: skip
+        assert hidden(findings, events) == [], name
+
+
+def test_expected_accounts_made_together_cover_their_skel_copies_together():
+    layer = dict(DEPLOY_LAYER, accounts=DEPLOY_LAYER["accounts"] + [
+        {"id": "app-user", "account": "app", "during": "deploy-day", "reason": "the app",
+         "owner": "ops", "expires": "never"}])  # fmt: skip
+    skel = {"check": "persistence.changes", "variant": "skel_copy", "band": "low",
+            "entities": ["path:/home/app/.bashrc", "path:/home/deploy/.bashrc"]}  # fmt: skip
+    app = dict(_account_findings(IN_WINDOW)[2], entities=["account:app"],
+               evidence=[{"event": 1}])  # fmt: skip
+    findings = _account_findings(IN_WINDOW, others=[app, skel])
+    _merged(layer).apply(findings, events=[_event(), _event()])
+    assert findings[-1].get("suppressed_by"), "both made in the window"
+    # One of the two not made in its window: their shared finding stays.
+    findings = _account_findings(IN_WINDOW, others=[skel])
+    _merged(layer).apply(findings, events=[_event()])
+    assert not findings[-1].get("suppressed_by")
+
+
+def test_an_expected_accounts_window_is_its_own_layers_one_off_and_short():
+    from checker.whitelist import Layer
+
+    weekly = [{"id": "deploy-day", "every": ["sun"], "from": "02:00", "to": "04:00",
+               "reason": "weekly", "owner": "ops", "expires": "never"}]  # fmt: skip
+    long = [dict(DEPLOY_LAYER["maintenance"][0], end="2026-12-29T06:00:00+00:00")]
+    for windows in ([], weekly, long):
+        with pytest.raises(ValueError):
+            Layer.model_validate(dict(DEPLOY_LAYER, maintenance=windows))
+    # Its window switched off by a narrower layer: the set stands, the account covers nothing.
+    merged = _merged(DEPLOY_LAYER, {"disable": [{"id": "deploy-day", "reason": "r",
+                                                 "owner": "o"}]})  # fmt: skip
+    findings = _account_findings(IN_WINDOW)
+    merged.apply(findings, events=[_event()])
+    assert not any(f.get("suppressed_by") for f in findings)
+
+
+@pytest.mark.parametrize("home", ["/home", "/home/", "/etc", "/root/x", "/home/deploy\n",
+                                  "/home/*", "/home/../etc", "home/deploy"])  # fmt: skip
+def test_an_expected_accounts_home_must_be_a_real_home(home):
+    from checker.whitelist import ExpectedAccount
+
+    with pytest.raises(ValueError):
+        ExpectedAccount(id="x", account="deploy", during="w", home=home, reason="r", owner="o",
+                        expires="never")  # fmt: skip
+
+
+def test_an_expected_account_isnt_root():
+    from checker.whitelist import ExpectedAccount
+
+    with pytest.raises(ValueError):
+        ExpectedAccount(id="x", account="root", during="w", reason="r", owner="o",
+                        expires="never")  # fmt: skip

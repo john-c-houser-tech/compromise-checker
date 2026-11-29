@@ -7,8 +7,9 @@ Files, in the tool's directory (layered, narrowest last):
     whitelist/groups/<group>.yaml
     whitelist/hosts/<host>.yaml
 
-Each holds `profiles` (shipped rule sets to apply), `rules`, and `disable`
-(switch off a rule from a wider layer, with a reason). A suppressed finding
+Each holds `profiles` (shipped rule sets to apply), `rules`, `maintenance` windows,
+`accounts` (expected new accounts) and `disable` (switch off a rule from a wider layer, with a
+reason). A suppressed finding
 is kept, with the rule that suppressed it, and contributes nothing to the
 score (checker/scoring.py).
 
@@ -379,6 +380,158 @@ class Window(BaseModel):
         )
 
 
+ACCOUNT_WINDOW_LIMIT = timedelta(days=1)  # the longest window an expected account may name
+_ACCOUNT_UNDONE = ("deleted", "renamed")  # logged after its making: not the account made then
+
+
+class ExpectedAccount(BaseModel):
+    """An account the operator is about to make (a deploy's user): it covers only what making
+    it shows, its "A new account" (account.changes), its creation in the logs
+    (account.log_changes) and its home's copies of /etc/skel (persistence.changes' skel_copy,
+    every path in the homes of accounts expected and made). Never its keys, its sudo rules or
+    anything else it does: those are what an intruder would add, and need rules of their own
+    (DD.4, John 2026-11-29).
+
+    Only when it was made in the one-off maintenance window it names (`during`, in its own
+    layer, at most a day long): its creation logged inside it, at a time the host's clock and
+    zone vouch for, none outside it, and the account never deleted or renamed in the logs. The
+    snapshot's findings carry no time, so the logs vouch for them: with no creation logged, or
+    any doubt, nothing is hidden (a `deploy` account made later, by anyone, or another account
+    renamed to it, is reported: #281's reviews)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    account: str = Field(min_length=1)
+    home: str | None = None  # its home, when not /home/<account>
+    during: str  # the id of the one-off maintenance window it is made in, in the same layer
+    reason: str = Field(min_length=1)
+    owner: str = Field(min_length=1)
+    expires: date | Literal["never"]
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        if not _ID.fullmatch(value):
+            raise ValueError("lower-case letters, digits, '.', '_' and '-'; at most 63")
+        return value
+
+    @field_validator("account")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z_][a-z0-9_.-]{0,31}\$?", value) or value == "root":
+            raise ValueError("an account name, not root")
+        return value
+
+    @field_validator("home")
+    @classmethod
+    def _home(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        parts = value.strip("/").split("/")
+        if (
+            not value.startswith("/")
+            or len(parts) < 2
+            or any(part in ("", ".", "..") or "*" in part for part in parts)
+            or not value.isprintable()
+            or parts[0] == "root"
+        ):
+            raise ValueError("an absolute home folder two levels deep or more, without patterns")
+        return "/" + "/".join(parts)
+
+    @field_validator("reason", "owner")
+    @classmethod
+    def _said(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must say something")
+        return value.strip()
+
+    @property
+    def home_folder(self) -> str:
+        return self.home or f"/home/{self.account}"
+
+    def _created(self, finding: dict[str, Any]) -> bool:
+        return (
+            finding.get("check") == "account.log_changes"
+            and finding.get("variant") == "created"
+            and (finding.get("entities") or []) == [f"account:{self.account}"]
+        )
+
+    def made_in(
+        self, window: Window | None, findings: list[dict[str, Any]], events: list | None
+    ) -> bool:
+        """Whether the logs show it made inside the window, at a time they vouch for, and
+        never outside it, deleted or renamed."""
+        if window is None or events is None:
+            return False
+        named = f"account:{self.account}"
+        times = []
+        for f in findings:
+            if (
+                f.get("check") == "account.log_changes"
+                and f.get("variant") in _ACCOUNT_UNDONE
+                and named in (f.get("entities") or [])
+            ):
+                return False
+            if self._created(f):
+                if not _times_vouched(f, events):
+                    return False
+                times.append(_moment(f.get("first_seen")))
+        return bool(times) and all(t is not None and window.covers(t) for t in times)
+
+    def covers(
+        self, finding: dict[str, Any], made_in_window: bool = False, made_homes: tuple = ()
+    ) -> bool:
+        """`made_homes`: the homes of every expected account the logs show made in its window
+        (one skel_copy finding holds every new home's copies)."""
+        if not made_in_window:
+            return False
+        check, variant = finding.get("check"), finding.get("variant")
+        entities = finding.get("entities") or []
+        if check == "account.changes" and variant == "new":
+            return entities == [f"account:{self.account}"]
+        if self._created(finding):
+            return True
+        if check == "persistence.changes" and variant == "skel_copy":
+            homes = [h + "/" for h in {self.home_folder, *made_homes}]
+            mine = "path:" + self.home_folder + "/"
+
+            def inside(entity: Any) -> bool:
+                return isinstance(entity, str) and any(
+                    entity.startswith("path:" + h) for h in homes
+                )
+
+            return (
+                bool(entities)
+                and all(inside(e) for e in entities)
+                and any(isinstance(e, str) and e.startswith(mine) for e in entities)
+            )
+        return False
+
+
+def _times_vouched(finding: dict[str, Any], events: list) -> bool:
+    """Every event behind a log finding has a time the host's clock and zone vouch for (not a
+    syslog date read in an assumed zone, nor one marked uncertain)."""
+    refs = [e.get("event") for e in finding.get("evidence") or [] if isinstance(e, dict)]
+    refs = [r for r in refs if r is not None]
+    if not refs:
+        return False
+    for ref in refs:
+        if not isinstance(ref, int) or not 0 <= ref < len(events):
+            return False
+        event = events[ref]
+        fields = getattr(event, "fields", None)
+        if fields is None and isinstance(event, dict):
+            fields = event.get("fields")
+        if (
+            not isinstance(fields, dict)
+            or fields.get("time_uncertain")
+            or fields.get("zone_assumed")
+        ):
+            return False
+    return True
+
+
 class Layer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -386,13 +539,32 @@ class Layer(BaseModel):
     rules: list[Rule] = []
     disable: list[Disable] = []
     maintenance: list[Window] = []
+    accounts: list[ExpectedAccount] = []  # expected new accounts (counted as rules)
+
+    @model_validator(mode="after")
+    def _account_windows(self) -> Layer:
+        """An expected account's window is in its own layer (so no host's set lacks it), one-off,
+        and at most a day long."""
+        windows = {w.id: w for w in self.maintenance}
+        for account in self.accounts:
+            window = windows.get(account.during)
+            if window is None or window.start is None or window.end is None:
+                raise ValueError(
+                    f"account {account.id!r}: during {account.during!r} must name a one-off "
+                    "maintenance window (start, end) in the same file"
+                )
+            if window.end - window.start > ACCOUNT_WINDOW_LIMIT:
+                raise ValueError(
+                    f"account {account.id!r}: its window {window.id!r} is longer than a day"
+                )
+        return self
 
 
 @dataclass
 class Placed:
     """A rule, or a maintenance window, and where it came from."""
 
-    rule: Rule | Window
+    rule: Rule | Window | ExpectedAccount
     layer: str  # "profile base", "global", "group web", "host web01"
     file: str
 
@@ -495,10 +667,26 @@ class Whitelist:
         live = [p for p in self.rules if p.live(today)]
         matched: dict[str, int] = {}
         partners: dict = {}  # each condition's partners, worked out once
+        windows = {p.rule.id: p.rule for p in self.windows}
+        made = {  # expected accounts the logs show made in their window (None: disabled)
+            p.rule.id: p.rule.made_in(windows.get(p.rule.during), findings, events)
+            for p in live
+            if isinstance(p.rule, ExpectedAccount)
+        }
+        made_homes = tuple(
+            p.rule.home_folder
+            for p in live
+            if isinstance(p.rule, ExpectedAccount) and made[p.rule.id]
+        )
         for finding in findings:
             finding.pop("suppressed_by", None)
             for placed in live:
-                if matches(placed.rule.match, finding, events, partners):
+                rule = placed.rule
+                if (
+                    rule.covers(finding, made[rule.id], made_homes)
+                    if isinstance(rule, ExpectedAccount)
+                    else matches(rule.match, finding, events, partners)
+                ):
                     finding["suppressed_by"] = {
                         "rule": placed.rule.id,
                         "layer": placed.layer,
@@ -815,7 +1003,7 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
     disabled: list[dict[str, Any]] = []
     switched_off: dict[str, str] = {}
 
-    def add(rule: Rule | Window, label: str, file: str) -> None:
+    def add(rule: Rule | Window | ExpectedAccount, label: str, file: str) -> None:
         if rule.id in switched_off:
             raise WhitelistError(
                 f"{file}: rule {rule.id!r} was switched off by {switched_off[rule.id]}"
@@ -834,7 +1022,7 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
             profile = read_layer(path)
             # Named by its place in the package, not where it is installed:
             # the set's hash is the same on every machine.
-            for rule in [*profile.rules, *profile.maintenance]:
+            for rule in [*profile.rules, *profile.accounts, *profile.maintenance]:
                 add(rule, f"profile {name}", f"checker/profiles/{name}.yaml")
         for item in layer.disable:
             before = len(placed)
@@ -845,10 +1033,10 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
             disabled.append(
                 {"id": item.id, "by": label, "reason": item.reason, "owner": item.owner}
             )
-        for rule in [*layer.rules, *layer.maintenance]:
+        for rule in [*layer.rules, *layer.accounts, *layer.maintenance]:
             add(rule, label, file)
     placed.reverse()  # narrowest first: its rule is the one named when several match
-    rules = [p for p in placed if isinstance(p.rule, Rule)]
+    rules = [p for p in placed if isinstance(p.rule, (Rule, ExpectedAccount))]
     windows = [p for p in placed if isinstance(p.rule, Window)]
     return Whitelist(rules, disabled, windows)
 

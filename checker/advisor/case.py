@@ -215,6 +215,18 @@ def _size(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False))
 
 
+def _expected_account(rule: dict) -> dict | None:
+    """What an expected new account covers, in a rule's place (it has no match)."""
+    if not isinstance(rule.get("account"), str):
+        return None
+    return {
+        "expected_new_account": rule["account"],
+        "covers": "its creation and its home's /etc/skel copies only, and only when the logs"
+        " show it made in its maintenance window",
+        "during": rule.get("during"),
+    }
+
+
 def build_case(
     host: str,
     assessment: dict[str, Any],
@@ -247,7 +259,7 @@ def build_case(
         {
             "id": _clip(rule.get("id")),
             "layer": _clip(rule.get("layer")),
-            "match": _clip(rule.get("match")),
+            "match": _clip(rule.get("match") or _expected_account(rule)),
             "reason": _text(rule.get("reason")),
             "expires": _clip(rule.get("expires")),
         }

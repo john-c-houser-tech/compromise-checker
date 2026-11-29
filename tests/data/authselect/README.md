@@ -10,7 +10,8 @@ authselect is Copyright Red Hat, Inc. and its contributors, licensed under the G
 Public License version 3 or later: <https://github.com/authselect/authselect>.
 
 `user-nsswitch.conf` is glibc's own `/etc/nsswitch.conf` from Rocky Linux 9's signed
-`glibc-2.34-283.el9_8` package, unchanged (its SHA-256 as that header lists). It is what the
-deploy-day Rocky image had as `/etc/authselect/user-nsswitch.conf`: built from it, the
-generated nsswitch.conf has exactly the size and masked hash the golden case collected. glibc
+`glibc-2.34-283.el9_8` package, unchanged (its SHA-256 as that header lists). The deploy-day
+Rocky image's `/etc/authselect/user-nsswitch.conf` is this file but for its `passwd` and
+`group` lines, maps the profile sets, which authselect leaves out: so built from either, the
+generated nsswitch.conf is the server's, byte for byte (the golden case). glibc
 is licensed under the GNU Lesser General Public License version 2.1 or later.

@@ -366,8 +366,11 @@ authselect makes it from the profile's template plus the operator's `user-nsswit
 the user file with every line removed whose map name begins one of the profile's maps (C's
 `strncmp`), after `# Included from /etc/authselect/user-nsswitch.conf`.
 
-**Exactness on the real server (offline).** The deploy-day Rocky image's user file was glibc's
-own `/etc/nsswitch.conf`, taken from the signed `glibc-2.34-283.el9_8`. Built from it, the
+**Exactness on the real server (offline).** As the user file, glibc's own `/etc/nsswitch.conf`
+was used, taken from the signed `glibc-2.34-283.el9_8`. (P.6's run showed that the image's
+file differs from it only in its `passwd` and `group` lines, maps the profile sets, which
+authselect leaves out; rebuilt from the server's own file, the result is the same, byte for
+byte.) Built from it, the
 generated file has exactly the collected size (3,012 bytes at the baseline, 2,980 patched).
 Masked as that collector masked it, it also has exactly the collected hash, at both ends.
 
@@ -431,6 +434,25 @@ the golden cases if the snapshot version moved.
 - **No golden cases.** Writing them failed on both servers: `golden.shape` sorted findings of
   one check with and without a variant (fixed, with a test). So P.5's exactness check needs
   one more run.
+
+**P.6 on real servers (deploy-day proof, John, 2026-11-29, after #268 and #269):**
+
+- **Rocky 9.** All of #250's authselect findings moved into the patch step's low updates:
+  - `switchable-auth`'s high "A PAM line was added" is now the low "PAM configuration files
+    updated by Rocky Linux's own packages — 1 file(s), each as authselect builds it from the
+    signed package: authselect-libs 1.2.6-3 -> 1.2.7-1".
+  - `/etc/authselect/nsswitch.conf` and the `/etc/nsswitch.conf` link (two mediums) are now
+    one low "Network configuration files updated by Rocky Linux's own packages — 2 file(s)".
+  - Part 1's lows stay as they were: 56 PAM modules, and systemd's and tuned's files.
+- **Left, as intended:**
+  - PGDG's `/etc/pam.d/postgresql` stays high, a vendor package not checked (decision 2).
+  - `rc.local` stays medium: its mode at the baseline wasn't the package's.
+  - `/etc/resolv.conf` is reboot churn (DD.4).
+- **Ubuntu 24.04.** Unchanged.
+- **Golden cases** regenerated from this run, collected by the P.5b collector (masking 8).
+
+#250's plan is done. Left outside it: reboot churn (DD.4), and vendor keys (decision 2,
+later).
 
 ## Decisions
 

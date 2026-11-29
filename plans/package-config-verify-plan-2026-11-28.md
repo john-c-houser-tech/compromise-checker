@@ -302,6 +302,28 @@ Rerun the deploy-day proof (John, two Nanodes). Rocky's #250 findings should bec
 Ubuntu's should be unchanged. Record the results here and in `docs/checks.md`. Then regenerate
 the golden cases if the snapshot version moved.
 
+
+**Part 1 on real servers (deploy-day proof, John, 2026-11-29):**
+
+- **Rocky 9.** `system.conf`, `user.conf` and tuned's drop-in are now one low "Cron, systemd,
+  start-up and hook files updated by Rocky Linux's own packages" (`package_update`). PGDG's
+  `/etc/pam.d/postgresql` stays high with "(from postgresql17-server, which isn't the
+  distribution's: not checked)", as decision 2 says.
+- **rc.local stays medium, as it should.** The image had `rc.local` executable at the
+  baseline (not the package's mode), and the update reset it. The baseline copy wasn't the
+  package's own, so this reads as undoing an edit, and on Rocky an executable `rc.local` is
+  how it is switched on.
+- **Ubuntu 24.04.** The PostgreSQL package's own start-up file went into the medium "Cron,
+  systemd, start-up and hook files from Ubuntu packages installed since the baseline"
+  (`package_new`).
+- **Left as they were.** authselect's files (`switchable-auth`, `nsswitch.conf`), which are
+  P.5's; `/etc/resolv.conf` and Ubuntu's empty `ip raw` chain, which are reboot churn (DD.4);
+  and Ubuntu's `02autoremove-postgresql` apt hook, written by a script, not shipped by the
+  package.
+- **No golden cases.** Writing them failed on both servers: `golden.shape` sorted findings of
+  one check with and without a variant (fixed, with a test). So P.5's exactness check needs
+  one more run.
+
 ## Decisions
 
 1. **Which checks get this?** DECIDED (John, 2026-11-28), as recommended: the three that fired (`pam.changes` for package-owned

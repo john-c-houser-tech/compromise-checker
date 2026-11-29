@@ -830,3 +830,16 @@ def test_a_pam_d_link_is_reported_by_where_it_leads_not_authselects_own():
     assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": sendmail}) == ["medium"]
     # A link removed: the service falls back to /etc/pam.d/other.
     assert bands({"/etc/pam.d/sshd": link("/etc/pam.d/sshd-mfa")}, {}) == ["medium"]
+    # Only mail services, and never an update's leftover file.
+    cockpit = link("/etc/alternatives/z", "/etc/pam.d/cockpit.rpmsave")
+    assert bands({}, {"/etc/pam.d/cockpit": cockpit}) == ["medium"]
+    leftover = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.rpmsave")
+    assert bands({}, {"/etc/pam.d/smtp": leftover}) == ["medium"]
+    # A mail server removed, its file with it: low; its link alone: medium.
+    assert bands({"/etc/pam.d/smtp": smtp, "/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}},
+                 {}) == ["low"]  # fmt: skip
+    assert bands({"/etc/pam.d/smtp": smtp, "/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}},
+                 {"/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}}) == ["medium"]  # fmt: skip
+    # A baseline that didn't say where its links end: their own targets compared.
+    old = {"type": "l", "link_target": "/etc/alternatives/mta-pam"}
+    assert bands({"/etc/pam.d/smtp": old}, {"/etc/pam.d/smtp": smtp}) == []

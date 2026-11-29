@@ -1627,6 +1627,16 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
     return found
 
 
+# Services whose /etc/pam.d file a package may point through /etc/alternatives (Rocky's MTAs:
+# smtp -> /etc/alternatives/mta-pam -> /etc/pam.d/smtp.postfix), and file endings that are an
+# update's leftovers, never a package's own file.
+ALTERNATIVE_SERVICES = frozenset({"smtp"})
+LEFTOVER_SUFFIXES = frozenset(
+    {"rpmsave", "rpmnew", "rpmorig", "dpkg-old", "dpkg-dist", "dpkg-new", "dpkg-bak", "bak",
+     "orig", "old", "save"}
+)  # fmt: skip
+
+
 def _leads(item: dict[str, Any] | None) -> str | None:
     """Where a /etc/pam.d link really leads: the end of its chain as collected (`resolved`), or
     its own target made absolute (a collection that didn't say)."""
@@ -1659,9 +1669,18 @@ def _pam_service_links(context: Context) -> list[Finding]:
         return name in PAM_FILES and leads == GENERATED_DIR + name
 
     def alternative(name: str, item: dict, leads: str | None) -> bool:
+        """A mail server's link through the alternatives to its own file for the service."""
         target = item.get("link_target")
-        return (isinstance(target, str) and target.startswith("/etc/alternatives/")
-                and isinstance(leads, str) and leads.startswith(f"/etc/pam.d/{name}."))  # fmt: skip
+        suffix = leads[len(f"/etc/pam.d/{name}.") :] if isinstance(leads, str) else ""
+        return (
+            name in ALTERNATIVE_SERVICES
+            and isinstance(target, str)
+            and target.startswith("/etc/alternatives/")
+            and isinstance(leads, str)
+            and leads.startswith(f"/etc/pam.d/{name}.")
+            and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", suffix) is not None
+            and suffix not in LEFTOVER_SUFFIXES
+        )
 
     findings = []
 
@@ -1701,6 +1720,10 @@ def _pam_service_links(context: Context) -> list[Finding]:
         fields = fields or {}
         then = dict(item, **{k: v[0] for k, v in fields.items() if isinstance(v, list | tuple)})
         before = _leads(then)
+        if then.get("type") == "l" and not (then.get("resolved") and item.get("resolved")):
+            # A collection that didn't say where its links end: their own targets compared.
+            before = _leads({k: v for k, v in then.items() if k != "resolved"})
+            leads = _leads({k: v for k, v in item.items() if k != "resolved"})
         if before == leads:
             continue  # the same place: re-made, or its target spelled another way
         if before is None and own(name, leads):
@@ -1716,8 +1739,11 @@ def _pam_service_links(context: Context) -> list[Finding]:
         for path, then in (diff.get("removed") or {}).items():
             before = _leads(then)
             if path.startswith("/etc/pam.d/") and before is not None:
+                name = path[len("/etc/pam.d/") :]
+                # A mail server removed: its alternatives link and its file went together.
+                gone = alternative(name, then, before) and before not in items
                 report(path, "removed", "A PAM service link was removed (the service now uses "
-                       "/etc/pam.d/other)", "medium", then, before)  # fmt: skip
+                       "/etc/pam.d/other)", "low" if gone else "medium", then, before)  # fmt: skip
     return findings
 
 

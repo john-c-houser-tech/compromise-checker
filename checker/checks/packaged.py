@@ -1,0 +1,123 @@
+"""Config and start-up files the distribution's own packages explain (#250).
+
+checker.official checks a changed or new config or start-up file a package owns against the
+distribution's signed package. When it matches (content, mode, a root owner), and the package
+wasn't moved back to an older version, the change is an ordinary update: the PAM, persistence
+and network checks then count it into one low finding each, as pam.changes does for PAM
+modules, instead of one stronger sign per file. Anything else keeps its finding; a file from a
+package the distribution doesn't have (a vendor's repository) says so.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from checker.checks import COMPROMISE, Context, Finding
+
+VARIANT = "package_update"
+NEW_VARIANT = "package_new"
+
+
+def config_result(context: Context, section: str, path: str) -> dict[str, Any] | None:
+    """The file's result from checking it against its package, if it is for this very file
+    (the hash or link it compared is the one collected now)."""
+    from checker.official import raw_hash
+
+    result = ((context.official or {}).get("config_files") or {}).get(path)
+    if not isinstance(result, dict):
+        return None
+    item = context.items(section).get(path) or {}
+    digest, _ = raw_hash(item)
+    if digest is not None:
+        return result if result.get("sha256") == digest else None
+    link = item.get("link_target")
+    return result if link and result.get("link_target") == link else None
+
+
+def _genuine(result: dict[str, Any] | None) -> bool:
+    """The distribution's own file now, at a version neither older than the baseline's nor
+    than one seen since (both compared, as for PAM modules), its mode the package's."""
+    if not isinstance(result, dict) or result.get("outcome") != "matched":
+        return False
+    if result.get("mode_changed") and result.get("mode_unknown"):
+        return False
+    return result.get("older_than_seen") is False
+
+
+def explains(result: dict[str, Any] | None, how: str) -> bool:
+    """An update by the distribution's own package: the file is its package's own now, the
+    package was installed at the baseline, not older than then; and a changed file was its
+    package's own at the baseline too, and an added one wasn't in the package then. Otherwise
+    the change undid an operator's edit (a pam_faillock line, a stricter firewall) or put back
+    a file the operator had deleted to turn it off (#261's reviews): not an update."""
+    if (
+        not _genuine(result)
+        or result.get("new_package")
+        or result.get("older_than_baseline") is not False
+    ):
+        return False
+    if how == "added":
+        return result.get("baseline_lacked") is True
+    return result.get("baseline_was_package") is True
+
+
+def from_new_package(result: dict[str, Any] | None) -> bool:
+    """The distribution's own file, from a package installed since the baseline: not an
+    update, and an install the server's own records report (so forgeable): one medium
+    finding for all of them, as for PAM modules."""
+    return _genuine(result) and result.get("new_package") is True
+
+
+def unverified_note(result: dict[str, Any] | None) -> str:
+    """For a file whose package the distribution doesn't have (decision 2): why it wasn't
+    checked, so an operator knows why it kept its band."""
+    if isinstance(result, dict) and result.get("unverified") == "package":
+        package = result.get("package")
+        return f" (from {package or 'a package'}, which isn't the distribution's: not checked)"
+    return ""
+
+
+def updated(
+    context: Context,
+    check_id: str,
+    what: str,
+    explained: list[tuple[str, str, str, str, dict]],
+    new: bool = False,
+) -> Finding:
+    """One finding for files the distribution's own packages explain: `explained` is
+    (section, item key, how, the file's path, result) for each (a PAM line's key is the line;
+    a file's, its path); `what` names them ("Network configuration files"). Low for an update;
+    with `new`, medium for files from packages installed since the baseline."""
+    from checker.checks.accounts import _distribution
+
+    def words(r: dict) -> str:
+        before, now = r.get("baseline_version"), r.get("version")
+        if r.get("new_package"):
+            return f"{r.get('package')} {now}"
+        if before == now:
+            return f"{r.get('package')} {now} (the same version, its files replaced)"
+        return f"{r.get('package')} {before} -> {now}"
+
+    packages = sorted({words(r) for *_, r in explained})
+    paths = sorted({path for _, _, _, path, _ in explained})
+    who = _distribution(context)
+    title = (
+        f"{what} from {who} packages installed since the baseline"
+        if new
+        else f"{what} updated by {who}'s own packages"
+    )
+    uncertain = next(
+        (u for u in (context.uncertain(section) for section, *_ in explained) if u), None
+    )
+    return Finding(
+        check_id,
+        title,
+        COMPROMISE,
+        "medium" if new else "low",
+        f"{len(paths)} file(s), each the same as in the signed package: {', '.join(packages)}",
+        [f"path:{p}" for p in paths],
+        [context.change_ref(section, key, how) for section, key, how, _, _ in explained],
+        new=any(context.new_since_previous(section, key) for section, key, *_ in explained),
+        uncertain=uncertain,
+        variant=NEW_VARIANT if new else VARIANT,
+    )

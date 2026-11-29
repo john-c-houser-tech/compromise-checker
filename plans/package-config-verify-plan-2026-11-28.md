@@ -215,6 +215,47 @@ one cache and one run cap (`verify.seconds_per_run`).
 read the stored results. A match becomes low "updated by the distribution's own package" (as for
 PAM modules, decision 4). Everything else is as today.
 
+**P.4 as built (2026-11-29):** `checker/checks/packaged.py` is shared by the three checks.
+
+- **When a result counts.** `config_result` takes a file's result only when it is for this
+  very file: the hash or link compared is the one collected now. `explains` accepts a
+  `matched` that isn't moved back below the baseline's version or one seen since, and isn't
+  a mode change with the package's mode unknown. A file from a package installed since the
+  baseline counts too, since its install is `software.packages`' to report.
+- **persistence.changes and net.config.** An explained file is counted into one low finding
+  per check, "Cron, systemd, start-up and hook files (or Network configuration files) updated
+  by Rocky Linux's own packages" (`package_update`), as `pam.changes` does for modules.
+- **pam.changes.** The added or removed lines of an explained `pam.d` file are counted the
+  same way ("PAM configuration files updated by…"). A line that runs a program (`pam_exec`)
+  stays high.
+- **Vendor files.** A vendor package's file (decision 2) keeps its band, with "(from
+  postgresql17-server, which isn't the distribution's: not checked)".
+- The deploy-day proof counts `package_update` as the patch step's.
+
+**P.4 review fixes:**
+
+- **A match isn't an update.** Security review: an intruder putting the vendor's file back over
+  an operator's edit (a `pam_faillock` line, a stricter firewall) made a file that matches its
+  package, and that read as a low update. A changed file now counts as an update only when its
+  baseline copy (hash and mode) was also its package's own file for the baseline's version
+  (`baseline_was_package`, from one more lookup that the run's memo caches). Otherwise it
+  keeps its finding, the removed PAM line included.
+- **Deleted files put back.** The verification review found the same attack by deletion: an
+  operator deletes a vendor PAM, cron or unit file to turn it off, and an intruder restores
+  the signed file. An added file now counts as an update only when the package for the
+  baseline's version had no such file (`baseline_lacked`). A failed baseline lookup carries
+  its "ask again" flags, and `OFFICIAL_VERSION` is 8, so older results are checked again.
+- **New packages.** A file from a package installed since the baseline isn't an update: the
+  install is the server's own (forgeable) record, and a genuine cron file or unit may run what
+  the intruder put elsewhere. These are counted into one **medium** finding per check
+  (`package_new`), as for new PAM modules.
+- **Versions.** Versions that can't be ordered aren't an update (`older_than_seen` must be
+  False), as for PAM modules.
+- **Scoring.** The grouped findings join no group, or they would cut unrelated findings that
+  name the same paths (scoring version 6, golden versions moved, no score). Only a whitelist
+  rule naming them hides them (`NAMED_ONLY`). They have plain-language wording, and carry
+  `uncertain`.
+
 ### P.5 authselect (after decision 3)
 
 Render the profile from the signed `authselect-libs` and compare, as P.1 proved. A match is low.

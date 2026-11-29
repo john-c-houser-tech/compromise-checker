@@ -33,7 +33,8 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 7  # 7: config and start-up files, under config_files (#250)
+OFFICIAL_VERSION = 8  # 7: config and start-up files, under config_files (#250);
+# 8: and what the package for the baseline's version said of them
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg and rpm make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -75,6 +76,11 @@ class Target:
     # Its walk's hash and its text's disagree (masked, or the file swapped between the two
     # reads): checked by the walk's hash, but never "matched" on it.
     doubtful: bool = False
+    # A changed config file's hash and mode at the baseline: the change is an update only if
+    # that too was its package's own file, for the baseline's version (else an operator's
+    # edit, hardening say, was undone: #261's review).
+    baseline_sha256: str | None = None
+    baseline_mode: str | None = None
 
 
 def targets(
@@ -126,7 +132,9 @@ CONFIG_SECTIONS = ("pam", "cron", "systemd", "startup", "hooks", "network_files"
 GENERATED = ("/etc/authselect/",)  # made from a profile: no package ships them as written
 
 
-def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) -> list[Target]:
+def config_targets(
+    snapshot: Snapshot, since_baseline: dict[str, Any] | None, baseline: Snapshot | None = None
+) -> list[Target]:
     """The config and start-up files to check (#250): added, or changed in content or mode,
     since the baseline, in CONFIG_SECTIONS, that a package is recorded as owning now. Regular
     files by the hash of what was collected (the text's, when no other was sent: the raw
@@ -149,7 +157,12 @@ def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) ->
                 if how == "changed" and not (CHANGED_FIELDS | {"content_sha256", "mode"}) & changed:
                     continue  # times or an owner only
                 item = items.get(path) or {}
-                digest, doubtful = _raw_hash(item)
+                digest, doubtful = raw_hash(item)
+                before = _items(baseline, section).get(path) or {} if baseline else {}
+                before_digest, before_doubt = (
+                    raw_hash(before) if how == "changed" else (None, False)
+                )
+                before_mode = before.get("mode") if isinstance(before.get("mode"), str) else None
                 link = item.get("link_target")
                 mode = item.get("mode") if isinstance(item.get("mode"), str) else None
                 not_root = any(
@@ -157,15 +170,18 @@ def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) ->
                 )
                 owner_changed = bool({"uid", "gid"} & changed) or not_root
                 if digest is not None:
-                    found[path] = Target(path, how, digest, None, "config_owners", mode,
-                                         "mode" in changed, owner_changed, doubtful)  # fmt: skip
+                    found[path] = Target(
+                        path, how, digest, None, "config_owners", mode, "mode" in changed,
+                        owner_changed, doubtful, None if before_doubt else before_digest,
+                        before_mode,
+                    )  # fmt: skip
                 elif item.get("type") == "l" and isinstance(link, str) and link:
                     found[path] = Target(path, how, None, link, "config_owners",
                                          owner_changed=owner_changed)  # fmt: skip
     return [found[p] for p in sorted(found)]
 
 
-def _raw_hash(item: dict) -> tuple[str | None, bool]:
+def raw_hash(item: dict) -> tuple[str | None, bool]:
     """(the SHA-256 of the file's raw bytes, when the collection holds it; whether it is in
     doubt). The walk's `sha256`, in doubt when the text's hash differs (masked, or the file
     swapped between the two reads); else the text's `content_sha256`, only when nothing in it
@@ -238,7 +254,7 @@ def verify_pam(
             }
         _mark_reported(files[target.path], target, earlier_files.get(target.path), mismatched)
     config = {}
-    for target in config_targets(snapshot, since_baseline):
+    for target in config_targets(snapshot, since_baseline, baseline):
         try:
             config[target.path] = _check(target, snapshot, baseline, package, seen, previous)
         except Exception as exc:  # noqa: BLE001 - nothing the server sends may stop the step
@@ -515,7 +531,55 @@ def _against(
     if outcome == "matched" and target.doubtful:
         return dict(result, outcome="not_checked", reason="its text and its hash were read "
                     "differently (masked, or changed while it was read)")  # fmt: skip
+    if (
+        outcome == "matched"
+        and target.owners == "config_owners"
+        and target.how
+        in (
+            "changed",
+            "added",
+        )
+    ):
+        # Against the package for the baseline's version: a changed file is an update only if
+        # its baseline copy was the package's own too (else an operator's edit was undone); an
+        # added one only if that version didn't ship the path (else a file the operator had
+        # deleted, to turn it off, was put back): #261's reviews.
+        key = "baseline_was_package" if target.how == "changed" else "baseline_lacked"
+        value, failed = _at_baseline(
+            target, official, package, system_id, release, owner, earlier, arch, snapshot
+        )
+        result[key] = value
+        if failed is not None:  # this machine's failure: asked again, and counted, as any
+            for flag in ("transient", "offline", "starved"):
+                if getattr(failed, flag):
+                    result[flag] = True
     return dict(result, outcome=outcome, source=official.source, signer=official.signer)
+
+
+def _at_baseline(target, official, package, system_id, release, owner, earlier, arch,
+                 snapshot) -> tuple[bool | None, Any]:  # fmt: skip
+    """(what the package for the baseline's version says, the lookup when it failed on this
+    machine's side). For a changed file: whether its baseline copy (hash and mode) was that
+    package's own file. For an added one: whether that version had no such file at all.
+    None when that can't be said (no baseline version or hash, the package not found)."""
+    if earlier is None:
+        return None, None
+    then = official
+    if earlier[1] != official.lookup.version:
+        if not LOOKUP_FIELD.fullmatch(earlier[1]):
+            return None, None
+        then = package(Lookup(system_id, release, owner["package"], earlier[1], arch))
+        if not then.found:
+            return None, then if then.transient else None
+    merged = _merged_dirs(snapshot)
+    if target.how == "added":
+        return compare_file(then, target.path, target.sha256 or "", merged) == "absent", None
+    if target.baseline_sha256 is None:
+        return None, None
+    if compare_file(then, target.path, target.baseline_sha256, merged) != "matched":
+        return False, None
+    mode = compare_mode(then, target.path, target.baseline_sha256, target.baseline_mode, merged)
+    return (True if mode == "matched" else (False if mode == "mode_differs" else None)), None
 
 
 def _unverified(snapshot: Snapshot, path: str, arch: str, kind: str) -> dict[str, str]:

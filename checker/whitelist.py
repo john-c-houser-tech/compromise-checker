@@ -567,6 +567,12 @@ NAMED_ONLY = {
     ("pam.changes", "packages_unread"),
     ("pam.changes", "unhashed"),
     ("pam.changes", "elsewhere"),
+    # One finding for many files (#250): only a rule that names it hides it.
+    *(
+        (check, variant)
+        for check in ("pam.changes", "persistence.changes", "net.config")
+        for variant in ("package_update", "package_new")
+    ),
 }
 
 

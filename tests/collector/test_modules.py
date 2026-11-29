@@ -488,6 +488,118 @@ class MaskingTests(unittest.TestCase):
         line = b"root ALL=" + b"NOPASSWD: /bin/a, PASSWD: /bin/b, " * 50 + b"/bin/c\n"
         self.assertEqual(self.mask(line)[0], line)
 
+    # The patterns of the rules now matched in one pass or rewritten, as they were: each new
+    # one must find exactly their spans (they were quadratic on some long lines).
+    QUOTED = rb'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\''
+    OLD_RULES = {
+        "auth_header": re.compile(
+            rb"(?i)authorization:\s*(?:bearer|basic|token)?\s*(?!\[MASKED:)([^\s\"']+)"
+        ),
+        "mysql_password": re.compile(
+            rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]*?\s-p(?!\[MASKED:)("
+            + QUOTED
+            + rb"|\S+)"
+        ),
+        "jwt": re.compile(
+            rb"\b(?!\[MASKED:)(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})"
+        ),
+        "tool_login": re.compile(
+            rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b[^\n]{0,256}?\blogin\b"
+            rb"[^\n]{0,256}?\s-p\s*(?!\[MASKED:)(" + QUOTED + rb"|\S+)"
+        ),
+        "htpasswd": re.compile(
+            rb"\bhtpasswd\s+(?:-[A-Za-z]+\s+){0,8}?(?:-[A-Za-z]*b[A-Za-z]*\s+)"
+            rb"(?:-[A-Za-z]+\s+){0,8}\S+\s+\S+\s+(?!\[MASKED:)(" + QUOTED + rb"|\S+)"
+        ),
+    }
+    OLD_SUDO_SPEC = re.compile(rb"\s*(?:\([^)\n]*\)\s*)?((?:[A-Z_]+:\s*)+)")
+
+    def new_rule(self, name):
+        """The rule now standing for OLD_RULES[name] (or the generic password rule)."""
+        for kind, pattern in self.collector.MASKING_RULES:
+            source = getattr(pattern, "pattern", b"")
+            if (
+                (name == kind and name in ("auth_header", "mysql_password", "jwt"))
+                or (name == "tool_login" and type(pattern).__name__ == "_ToolLogin")
+                or (name == "htpasswd" and b"htpasswd" in source)
+                or (name == "password" and b"apikey" in source)
+            ):
+                return pattern
+        raise AssertionError(name)
+
+    @staticmethod
+    def spans(pattern, data):
+        return [(m.start(1), m.end(1)) for m in pattern.finditer(data)]
+
+    def fuzz(self, pieces, count=4000, longest=12, seed=0):
+        rng = random.Random(seed)  # noqa: S311 - a repeatable test, not a secret
+        for _ in range(count):
+            yield b"".join(rng.choice(pieces) for _ in range(rng.randint(0, longest)))
+
+    def test_rewritten_rules_find_exactly_what_their_patterns_found(self):
+        common = [b" ", b"  ", b"\t", b"\n", b"x", b"ab", b"=", b":", b'"', b"'", b"[MASKED:"]
+        cases = {
+            "auth_header": [b"Authorization:", b"authorization:", b"bearer", b"Basic", b"token"],
+            "mysql_password": [b"mysql", b"mariadb", b"mysqldump", b"mysqladmin", b"-p", b" -p",
+                               b"-pS3", b'"q w"'],
+            "jwt": [b"eyJ", b"eyJabcdefgh", b".eyJabcdefgh", b".abcdefgh", b"abcdefgh",
+                    b"eyJabcdefgh.eyJabcdefgh.", b".", b"-", b"_", b"eyJ-", b"1234"],
+            "tool_login": [b"docker", b"podman", b"helm", b"login", b" login ", b"-p", b" -p",
+                           b"x" * 100, b"-pS3"],
+            "htpasswd": [b"htpasswd", b" -b", b" -cb", b" -B", b" -x", b"-", b"b", b"file",
+                         b"user", b"pw", b"htpasswd -b f u ", b"htpasswd -c -bB ", b" f u p"],
+        }  # fmt: skip
+        for name, pieces in cases.items():
+            old, new = self.OLD_RULES[name], self.new_rule(name)
+            for seed, longest in ((1, 8), (2, 16), (3, 40)):
+                for data in self.fuzz(pieces + common, longest=longest, seed=seed):
+                    self.assertEqual(self.spans(new, data), self.spans(old, data), (name, data))
+
+    def test_the_generic_password_rule_finds_exactly_what_its_pattern_found(self):
+        # Built from the rule's own pieces, with the key part as it was.
+        source = self.new_rule("password").pattern
+        head, rest = source.split(b"(?=[A-Za-z0-9_.-]*?(?:", 1)
+        words, tail = rest.split(b"))[A-Za-z0-9_.-]*", 1)
+        old = re.compile(head + b"[A-Za-z0-9_.-]*(?:" + words + b")[A-Za-z0-9_.-]*" + tail)
+        pieces = [b"password", b"PASSWD", b"pwd", b"PWD", b"secret", b"token", b"api_key",
+                  b"apikey", b"auth", b"authorization", b"access-key", b"db_", b".", b"-", b"(",
+                  b"success=die", b"x", b" ", b"=", b":", b'"', b"'", b"s3", b"&",
+                  b"\t"]  # fmt: skip
+        new = self.new_rule("password")
+        for seed, longest in ((4, 8), (5, 16), (6, 30)):
+            for data in self.fuzz(pieces, count=6000, longest=longest, seed=seed):
+                self.assertEqual(self.spans(new, data), self.spans(old, data), data)
+
+    def test_sudo_specs_find_exactly_what_their_pattern_found(self):
+        rng = random.Random(7)  # noqa: S311 - a repeatable test, not a secret
+        pieces = [b"(", b")", b",", b" ", b"\n", b"NOPASSWD:", b"SETENV:", b"A_:", b"root",
+                  b"(root)", b"/bin/x", b"\t", b":"]  # fmt: skip
+        for data in self.fuzz(pieces, count=8000, longest=20, seed=8):
+            starts = sorted(rng.sample(range(len(data) + 1), min(len(data) + 1, 4)))
+            specs = self.collector._SudoSpecs(data)
+            for start in starts:
+                old = self.OLD_SUDO_SPEC.match(data, start)
+                self.assertEqual(specs.tags(start), old.span(1) if old else None, (data, start))
+
+    def test_overlapping_sudo_specs_are_not_copied_again(self):
+        # A "(" after a comma inside "(...)" used to copy text once per comma.
+        line = b"a b=" + b",(" * 2000 + b") NOPASSWD: x\n"
+        self.assertLess(len(self.mask(line)[0]), 2 * len(line))
+
+    def test_long_lines_cannot_make_any_rule_slow(self):
+        for hostile in (
+            b"authorization:" + b" " * 300000,
+            b"pwd" * 100000,
+            b"htpasswd -" + b"b" * 300000 + b"0",
+            b"a b=" + b",(" * 150000,
+            b"mysql " * 50000,
+            b"eyJ-" * 75000,
+            b"docker login " * 25000,
+        ):
+            started = time.monotonic()
+            self.mask(hostile + b"\n")
+            self.assertLess(time.monotonic() - started, 5, hostile[:20])
+
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name
         # up to its message's boundary is masked, never just a first word.

@@ -17,6 +17,7 @@ what each module reads, and why, is in docs/collector-modules.md.
 
 import base64
 import binascii
+import bisect
 import collections
 import contextlib
 import datetime
@@ -338,22 +339,163 @@ UNKNOWN_USER_RULES = [
     ),
 ]
 
+
+class _Span:
+    """A match as _apply_rules reads one: the secret is group 1."""
+
+    __slots__ = ("_data", "_start", "_end")
+
+    def __init__(self, data, start, end):
+        self._data, self._start, self._end = data, start, end
+
+    def start(self, group=1):
+        return self._start
+
+    def end(self, group=1):
+        return self._end
+
+    def group(self, group=1):
+        return self._data[self._start : self._end]
+
+
+# Two rules whose patterns re-scan to the end of the line from every place they could start
+# (a line of "mysql " or "eyJ-" a megabyte long took hours) are matched in one pass instead,
+# each giving exactly the spans its pattern (kept in the tests) gives.
+_MYSQL_NAME = re.compile(rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b")
+# Where " -p" is followed by something its value pattern takes: one character that isn't a
+# blank (a quote starts _QUOTED; anything else starts \S+) and isn't an earlier mask.
+_MYSQL_FLAG = re.compile(rb"(?=\s-p(?!\[MASKED:)\S)")
+_MYSQL_VALUE = re.compile(rb"(?!\[MASKED:)(" + _QUOTED + rb"|\S+)")
+
+
+class _MysqlPassword:
+    r"""rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]*?\s-p" then the value: a program
+    name, then the first " -p<value>" after it on the same line."""
+
+    def finditer(self, data):
+        flags = [m.start() for m in _MYSQL_FLAG.finditer(data)]
+        position = 0
+        while True:
+            name = _MYSQL_NAME.search(data, position)
+            if name is None:
+                return
+            after = name.end()
+            index = bisect.bisect_left(flags, after)
+            newline = data.find(b"\n", after)
+            if index == len(flags):
+                return  # no " -p" after this name, so none after any later one
+            flag = flags[index]
+            if newline >= 0 and newline < flag:
+                position = newline + 1  # "[^\n]*?" can't reach it: the next line's names
+                continue
+            value = _MYSQL_VALUE.match(data, flag + 3)
+            yield _Span(data, value.start(1), value.end(1))
+            position = value.end(1)
+
+
+_LOGIN_TOOL = re.compile(rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b")
+_LOGIN_WORD = re.compile(rb"\blogin\b")
+_LOGIN_FLAG = re.compile(rb"(?=\s-p\s*(?!\[MASKED:)\S)")
+_LOGIN_VALUE = re.compile(rb"\s*(?!\[MASKED:)(" + _QUOTED + rb"|\S+)")
+LOGIN_GAP = 256  # the most characters between the tool and "login", and "login" and " -p"
+
+
+class _ToolLogin:
+    r"""rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b[^\n]{0,256}?\blogin\b"
+    rb"[^\n]{0,256}?\s-p\s*" then the value. Its pattern tried every "login" near each tool
+    name and every " -p" near each "login" (6 s on a megabyte of "docker login "); here each
+    "login" is paired once with its first " -p", and each tool name takes the first "login"
+    in reach that has one."""
+
+    def finditer(self, data):
+        if _LOGIN_TOOL.search(data) is None:
+            return
+        newlines = [m.start() for m in re.finditer(b"\n", data)]
+        flags = [m.start() for m in _LOGIN_FLAG.finditer(data)]
+
+        def no_newline(start, end):
+            index = bisect.bisect_left(newlines, start)
+            return index == len(newlines) or newlines[index] >= end
+
+        # Each "login" that has a " -p" in reach (the first after it is the only one that can
+        # be: a later one is further away), with that " -p".
+        logins, firsts = [], []
+        for word in _LOGIN_WORD.finditer(data):
+            index = bisect.bisect_left(flags, word.end())
+            if index < len(flags):
+                flag = flags[index]
+                if flag - word.end() <= LOGIN_GAP and no_newline(word.end(), flag):
+                    logins.append(word.start())
+                    firsts.append(flag)
+        position = 0
+        while True:
+            tool = _LOGIN_TOOL.search(data, position)
+            if tool is None:
+                return
+            after = tool.end()
+            index = bisect.bisect_left(logins, after)
+            if index == len(logins):
+                return  # no usable "login" after this tool, so none after a later one
+            login = logins[index]
+            if login - after > LOGIN_GAP or not no_newline(after, login):
+                position = after
+                continue
+            value = _LOGIN_VALUE.match(data, firsts[index] + 3)
+            yield _Span(data, value.start(1), value.end(1))
+            position = value.end(1)
+
+
+_JWT_START = re.compile(rb"\beyJ")
+_JWT_RUN = re.compile(rb"[A-Za-z0-9_-]*")
+
+
+class _Jwt:
+    r"""rb"\b" then rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}": each part
+    runs to the end of its characters (a "." can't be one), so every start inside one run
+    meets the same rest; once that fails, or the run from a start is too short, so does every
+    later start in the run, and the search goes on after it."""
+
+    def _token_end(self, data, run_end):
+        """Where the token ends, given where its first part's run ends; None if it doesn't
+        go on as one (".eyJ" and 8 or more, "." and 8 or more)."""
+        if data[run_end : run_end + 4] != b".eyJ":
+            return None
+        second = _JWT_RUN.match(data, run_end + 4).end()
+        if second - (run_end + 4) < 8 or data[second : second + 1] != b".":
+            return None
+        third = _JWT_RUN.match(data, second + 1).end()
+        return third if third - (second + 1) >= 8 else None
+
+    def finditer(self, data):
+        position, run_end, token_end = 0, -1, None
+        while True:
+            start = _JWT_START.search(data, position)
+            if start is None:
+                return
+            begin = start.start()
+            if begin >= run_end:  # a new run: its end and what follows it
+                run_end = _JWT_RUN.match(data, begin).end()
+                token_end = self._token_end(data, run_end)
+            if token_end is None or run_end - (begin + 3) < 8:
+                position = run_end  # no later start in this run can do better
+                continue
+            yield _Span(data, begin, token_end)
+            position = token_end
+
+
 MASKING_RULES = UNKNOWN_USER_RULES + [
     _rule("aws_access_key", rb"\b", rb"(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     _rule("github_token", rb"\b", rb"gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}"),
     _rule("slack_token", rb"\b", rb"xox[abprs]-[A-Za-z0-9-]{10,}"),
     _rule("stripe_key", rb"\b", rb"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"),
     _rule("anthropic_key", rb"\b", rb"sk-ant-[A-Za-z0-9_-]{20,}"),
-    _rule("jwt", rb"\b", rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    ("jwt", _Jwt()),
     # (The scheme bounded: an unbounded one is quadratic on long letter runs.)
     _rule("url_password", rb"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s:/@]+:", rb"[^\s@/]+(?=@)"),
-    _rule("auth_header", rb"(?i)authorization:\s*(?:bearer|basic|token)?\s*", rb"[^\s\"']+"),
+    # One run of blanks at a time (two side by side were quadratic on a long one).
+    _rule("auth_header", rb"(?i)authorization:\s*(?:(?:bearer|basic|token)\s*)?", rb"[^\s\"']+"),
     _rule("bearer_token", rb"(?i)\bbearer\s+", rb"[A-Za-z0-9._~+/=-]{8,}"),
-    _rule(
-        "mysql_password",
-        rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]*?\s-p",
-        _QUOTED + rb"|\S+",
-    ),
+    ("mysql_password", _MysqlPassword()),
     _rule(
         "password",
         rb"(?i)--?(?:password|passwd|pass|token|secret|api-?key)[= ]",
@@ -366,17 +508,13 @@ MASKING_RULES = UNKNOWN_USER_RULES + [
     # aws configure set aws_secret_access_key X.
     _rule("password", rb"\bsshpass\b[^\n]{0,256}?\s-p\s*", _QUOTED + rb"|\S+"),
     _rule("password", rb"\bredis-cli\b[^\n]{0,256}?\s(?:-a|--pass)\s+", _QUOTED + rb"|\S+"),
-    _rule(
-        "password",
-        rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b[^\n]{0,256}?\blogin\b"
-        rb"[^\n]{0,256}?\s-p\s*",
-        _QUOTED + rb"|\S+",
-    ),
+    ("password", _ToolLogin()),
     _rule("password", rb"(?:\s-u\s*|\s--user[= ])[^\s:'\"]{1,256}:", _QUOTED + rb"|[^\s'\"]+"),
     _rule("password", rb"\bpass:", _QUOTED + rb"|\S+"),
     _rule(
         "password",
-        rb"\bhtpasswd\s+(?:-[A-Za-z]+\s+){0,8}?(?:-[A-Za-z]*b[A-Za-z]*\s+)(?:-[A-Za-z]+\s+){0,8}"
+        # The -b option: a run of letters holding a "b" (one scan for it, not one per "b").
+        rb"\bhtpasswd\s+(?:-[A-Za-z]+\s+){0,8}?(?:-(?=[A-Za-z]*b)[A-Za-z]+\s+)(?:-[A-Za-z]+\s+){0,8}"
         rb"\S+\s+\S+\s+",
         _QUOTED + rb"|\S+",
     ),
@@ -392,10 +530,13 @@ MASKING_RULES = UNKNOWN_USER_RULES + [
         # The key starts a word that isn't inside a PAM "(service:type)" label,
         # and "pwd" counts only in lower case, so sudo's "PWD=" (its working
         # directory) is kept. Sudo tags and PAM's own flags are not secrets.
+        # The key is the whole run of name characters (what follows it can't be one), so
+        # a look ahead finds the word in it once, rather than a split tried at every place
+        # (quadratic on a long run of "pwd").
         rb"(?<![(\w.-])"
         + _NOT_A_SECRET
-        + rb"[A-Za-z0-9_.-]*(?:(?i:password|passwd|secret|token|api[_-]?key|apikey|"
-        rb"access[_-]?key|auth(?!orization))|pwd)[A-Za-z0-9_.-]*[\"']?\s*[=:]\s*",
+        + rb"(?=[A-Za-z0-9_.-]*?(?:(?i:password|passwd|secret|token|api[_-]?key|apikey|"
+        rb"access[_-]?key|auth(?!orization))|pwd))[A-Za-z0-9_.-]*[\"']?\s*[=:]\s*",
         _QUOTED + rb"|[^\s\"'&,;]+",
     ),
     # Password hashes in the standard crypt formats, wherever they turn up (a
@@ -460,7 +601,47 @@ def sudo_rule_end(data):
 # ",": an optional "(runas)", then tags ("NOPASSWD:", "SETENV:" …) right
 # before the command. Only tags there are held; text in a command (where a
 # "," or "=" would be escaped or an argument) or in a comment never is.
-_SUDO_SPEC = re.compile(rb"\s*(?:\([^)\n]*\)\s*)?((?:[A-Z_]+:\s*)+)")
+_SUDO_BLANKS = re.compile(rb"\s*")
+_SUDO_TAGS = re.compile(rb"(?:[A-Z_]+:\s*)+")
+
+
+class _SudoSpecs:
+    r"""rb"\s*(?:\([^)\n]*\)\s*)?((?:[A-Z_]+:\s*)+)" at each of a rule's command specs, in
+    order: where the first ")" and line end are, and the tags after one ")", are found once
+    for all the specs, not once each (",(" a megabyte long took hours)."""
+
+    def __init__(self, rule):
+        self.rule = rule
+        self._close = self._newline = (-2, None)  # (searched from, found)
+        self._tags = (None, None)
+
+    def _next(self, which, byte, start):
+        searched, found = getattr(self, which)
+        if found is None or (found != -1 and found < start) or searched > start:
+            found = self.rule.find(byte, start)
+            setattr(self, which, (start, found))
+        return found
+
+    def _tags_at(self, position):
+        if self._tags[0] != position:
+            self._tags = (position, _SUDO_TAGS.match(self.rule, position))
+        return self._tags[1]
+
+    def tags(self, start):
+        """The (start, end) of the tags of the spec at `start`, or None."""
+        rule = self.rule
+        position = _SUDO_BLANKS.match(rule, start).end()
+        if rule[position : position + 1] == b"(":
+            close = self._next("_close", b")", position + 1)
+            newline = self._next("_newline", b"\n", position + 1)
+            if close >= 0 and (newline < 0 or close < newline):
+                tags = self._tags_at(_SUDO_BLANKS.match(rule, close + 1).end())
+                return tags.span() if tags else None
+            return None  # no "(runas)": tags can't start at "("
+        tags = _SUDO_TAGS.match(rule, position)
+        return tags.span() if tags else None
+
+
 _SUDO_SPEC_SEPARATOR = re.compile(rb"(?<!\\),")
 _SUDO_TAG = re.compile(rb"(?:NO)?PASSWD:")
 # A comment: "#" not starting a numeric uid ("#1000") or an include.
@@ -562,12 +743,16 @@ class Masker:
         starts = [rule_end]
         starts += [m.end() for m in _SUDO_SPEC_SEPARATOR.finditer(rule, rule_end)]
         pieces, last = [], 0
+        specs = _SudoSpecs(rule)
         for start in starts:
-            spec = _SUDO_SPEC.match(rule, start)
-            if spec:
-                pieces.append(rule[last : spec.start(1)])
-                pieces.append(_SUDO_TAG.sub(hold_tag, spec.group(1)))
-                last = spec.end(1)
+            span = specs.tags(start)
+            # A spec's tags overlapping the last ones (a "(" after a comma inside "(...)",
+            # never in a sudoers rule) are skipped: taking them again copied text over and
+            # over, a megabyte line into gigabytes.
+            if span and span[0] >= last:
+                pieces.append(rule[last : span[0]])
+                pieces.append(_SUDO_TAG.sub(hold_tag, rule[span[0] : span[1]]))
+                last = span[1]
         pieces.append(rule[last:])
         data = self._apply_rules(b"".join(pieces) + rest)
         # Each held tag back where it was, in one pass (one search from the start per tag

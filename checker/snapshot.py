@@ -1937,7 +1937,10 @@ def read_without_json(snapshot: Snapshot | None) -> bool:
 # doesn't blind every masked section (removed PAM or sshd lines go unreported in a section
 # that isn't comparable) until a new baseline. A version not listed: all of _MASKED.
 MASKING_TOUCHED: dict[int, frozenset[str]] = {
-    7: frozenset({"network_files"}),  # /etc/nsswitch.conf's database lines no longer masked
+    # /etc/nsswitch.conf's database lines no longer masked. (Also, in any file, a line shaped
+    # like a sudo rule with a "(" after a comma inside its "(...)" no longer has its tags
+    # copied over and over; no sudoers rule is written so, so that isn't counted here.)
+    7: frozenset({"network_files"}),
 }
 
 

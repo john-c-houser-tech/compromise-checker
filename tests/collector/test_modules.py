@@ -933,7 +933,7 @@ class MaskingTests(unittest.TestCase):
             line = fragment * (1024 * 1024 // len(fragment)) + b"\n"
             started = time.monotonic()
             self.mask(line)
-            self.assertLess(time.monotonic() - started, 2.0, fragment)
+            self.assertLess(time.monotonic() - started, SLOW, fragment)
 
     def test_dollar_text_that_is_not_a_hash_is_kept(self):
         for line in (b"price is $1$ and $6$ total\n", b"PS1='\\$ ' $HOME/$USER\n"):

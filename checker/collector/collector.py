@@ -63,7 +63,7 @@ except ImportError:
 
 COLLECTOR_VERSION = "0.1.7"
 PROTOCOL = 1
-MASKING_VERSION = 6
+MASKING_VERSION = 7
 
 # Every path the collector reads goes through path(). Only the test suite
 # changes ROOT, to point the collector at a directory of fixture files; the
@@ -405,6 +405,23 @@ MASKING_RULES = UNKNOWN_USER_RULES + [
     _rule("password_hash", rb"", _CRYPT_HASH),
 ]
 
+# nsswitch.conf's database lines ("passwd:     files sss systemd") say where accounts, groups
+# and hosts come from: no secret is in them, and masking "passwd:" there would hide a change
+# of where accounts come from (#250's P.5 check). Only a line made wholly of a database name,
+# known source names and [STATUS=action] items is left as it is; any other word on it, and
+# the line is masked as usual.
+_NSS_SOURCE = (
+    rb"(?:files|sss|systemd|ldap|nis|nisplus|compat|dns|db|winbind|wins|altfiles|hesiod"
+    rb"|mymachines|myhostname|resolve|mdns[46]?(?:_minimal)?|cache|usrfiles|extrausers)"
+)
+_NSS_STATUS = rb"!?(?i:success|notfound|unavail|tryagain)=(?i:return|continue|merge)"
+_NSS_ACTION = rb"\[\s*" + _NSS_STATUS + rb"(?:\s+" + _NSS_STATUS + rb")*\s*\]"
+_NSS_LINE = re.compile(
+    rb"[ \t]*(?:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols"
+    rb"|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+    rb"[ \t]*:(?:[ \t]+(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb"))*[ \t]*\r?\n?"
+)
+
 _PEM_BEGIN = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _PEM_END = re.compile(rb"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 # Inside a key block, only lines that look like key material stay in it: a
@@ -516,6 +533,8 @@ class Masker:
                 rest = b"\n" if data.endswith(b"\n") else b""
             # The text before the key still goes through every rule below.
             data = data[: begin.start()] + MASK % b"private_key" + rest
+        if _NSS_LINE.fullmatch(data):
+            return data  # an nsswitch database line: only source names, nothing to mask
         rule_start = _SUDO_RULE.match(data)
         if not rule_start:
             return self._apply_rules(data)

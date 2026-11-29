@@ -400,6 +400,21 @@ class MaskingTests(unittest.TestCase):
         for line, expected in cases.items():
             self.assertEqual(self.mask(line)[0], expected, line)
 
+    def test_nsswitch_database_lines_are_not_secrets(self):
+        # A stock nsswitch.conf's passwd line names where accounts come from: masked, a
+        # change of source would be hidden. Only a line of database and source names is kept.
+        for line in (
+            b"passwd:     files sss systemd\n",
+            b"group:      files sss [SUCCESS=merge] systemd\n",
+            b"hosts:      files mdns4_minimal [NOTFOUND=return] dns myhostname\n",
+            b"shadow:     files\n",
+        ):
+            self.assertEqual(self.mask(line)[0], line)
+        # Anything else on the line, or a value that isn't a source: masked as before.
+        self.assertEqual(self.mask(b"passwd: hunter2\n")[0], b"passwd: [MASKED:password]\n")
+        self.assertIn(b"[MASKED:password]", self.mask(b"passwd: files hunter2\n")[0])
+        self.assertEqual(self.mask(b"db_passwd: files\n")[0], b"db_passwd: [MASKED:password]\n")
+
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name
         # up to its message's boundary is masked, never just a first word.
@@ -793,7 +808,7 @@ class PriorityTests(unittest.TestCase):
         self.assertIn(manifest["priority"]["io"], ("idle", "unchanged"))
         if os.uname().machine == "x86_64":
             self.assertEqual(manifest["priority"]["io"], "idle")
-        self.assertEqual(manifest["masking_version"], 6)
+        self.assertEqual(manifest["masking_version"], 7)
 
 
 # --- PR 1.1 groundwork: walks, commands, the journal, resource use ------------------

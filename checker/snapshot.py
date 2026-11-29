@@ -1932,13 +1932,35 @@ def read_without_json(snapshot: Snapshot | None) -> bool:
     return _has_nft_text(items) and not _has_nft_json(items)
 
 
+# The sections each masking version's change can alter, from the one before it: a newer
+# version marks only these as not like-for-like against an older one, so one narrow change
+# doesn't blind every masked section (removed PAM or sshd lines go unreported in a section
+# that isn't comparable) until a new baseline. A version not listed: all of _MASKED.
+MASKING_TOUCHED: dict[int, frozenset[str]] = {
+    7: frozenset({"network_files"}),  # nsswitch.conf's database lines no longer masked
+}
+
+
+def masking_touched(old: Any, new: Any) -> frozenset[str] | set[str]:
+    """The sections whose masked text may differ between two masking versions."""
+    if old == new:
+        return frozenset()
+    if not (isinstance(old, int) and isinstance(new, int)):
+        return _MASKED
+    low, high = sorted((old, new))
+    steps = range(low + 1, high + 1)
+    if all(v in MASKING_TOUCHED for v in steps):
+        return frozenset().union(*(MASKING_TOUCHED[v] for v in steps))
+    return _MASKED
+
+
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
     """Per section: items added, removed and changed (field by field), and
     whether the comparison can be trusted. A section incomplete on either
     side is still compared, but marked not comparable with the reasons:
     what is missing from it may only be missing from the collection."""
     out: dict[str, dict[str, Any]] = {}
-    masking_changed = old.meta.get("masking_version") != new.meta.get("masking_version")
+    masked = masking_touched(old.meta.get("masking_version"), new.meta.get("masking_version"))
     for name in sorted(set(old.sections) | set(new.sections)):
         before, after = old.sections.get(name), new.sections.get(name)
         notes: list[str] = []
@@ -1956,7 +1978,7 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
         for label, side in (("earlier", before), ("later", after)):
             if side is not None and not side.complete:
                 notes.append(f"{label} incomplete: " + "; ".join(side.gaps[:3]))
-        if masking_changed and name in _MASKED:
+        if name in masked:
             notes.append("masking changed between the two; text may differ without a change")
         a, b = before.items, after.items
         json_change = None

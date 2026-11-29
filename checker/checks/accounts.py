@@ -1906,16 +1906,18 @@ def _pam_unexamined(context: Context) -> list[Finding]:
 
 def _pam_first_looked(context: Context) -> list[Finding]:
     """PAM files in a folder only one of the baseline and this collection looked in
-    (/usr/lib/pam.d before snapshot 24, or after a collector rolled back): not added or
-    removed, and not judged against a baseline that never saw them, but named (informational).
-    While the baseline is older, a line added since the previous collection, which did look
-    there, is judged against that one: high, as any added line (#285's review)."""
+    (/usr/lib/pam.d before snapshot 24, or after a collector rolled back): named, not judged
+    against a baseline that never saw them (informational). While the baseline is older, the
+    first collection that looked there stands in as their baseline (assess.with_pam_scope):
+    what changed since it is judged by every PAM check, and only what it held is named."""
     first: set[str] = set()
     gone: set[str] = set()
+    since = None
     for section in ("pam", "pam_rules"):
         diff = context.changes(section) or {}
         first.update(diff.get("first_looked") or [])
         gone.update(diff.get("no_longer_looked") or [])
+        since = since or diff.get("first_looked_in")
     findings = []
     for paths, title in (
         (sorted(first), "PAM files looked at for the first time (the baseline's collector "
@@ -1925,40 +1927,20 @@ def _pam_first_looked(context: Context) -> list[Finding]:
     ):  # fmt: skip
         if not paths:
             continue
+        held = f", as first collected in {since}" if since and paths is not None and first else ""
         findings.append(
             Finding(
                 "pam.changes",
                 title,
                 COMPROMISE,
                 "info",
-                f"{len(paths)} file(s): {', '.join(paths[:8])}" + (" …" if len(paths) > 8 else ""),
+                f"{len(paths)} file(s){held if paths == sorted(first) else ''}: "
+                f"{', '.join(paths[:8])}" + (" …" if len(paths) > 8 else ""),
                 [f"path:{p}" for p in paths[:20]],
                 [{"item": ["pam", p]} for p in paths[:20]],
                 variant="first_look",
             )
         )
-    previous = context.previous_snapshot
-    since = (context.since_previous or {}).get("pam_rules") or {}
-    if first and previous is not None and since.get("comparable"):
-        looked_then = previous.live.get("pam_dirs")
-        looked_then = looked_then if isinstance(looked_then, list) else []
-        for key, item in sorted((since.get("added") or {}).items()):
-            path = item.get("path")
-            if path in first and any(str(path).startswith(d + "/") for d in looked_then):
-                findings.append(
-                    Finding(
-                        "pam.changes",
-                        "A PAM line was added since the previous collection",
-                        COMPROMISE,
-                        "high",
-                        f"{key} (the baseline's collector didn't look there: judged against "
-                        "the previous collection)",
-                        [f"path:{path}"],
-                        [{"item": ["pam_rules", key]}],
-                        new=True,
-                        variant="added",
-                    )
-                )
     return findings
 
 

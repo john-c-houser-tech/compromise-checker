@@ -1200,7 +1200,7 @@ class SnapshotBuilder:
         names += self._pam_link_names.get(where, [])
         refused = self.live.setdefault("pam_unexamined", {}) if names else {}
         for service in names:
-            refused[service] = reason
+            refused.setdefault(service, reason)  # the first reason says why (a link to X)
 
     def source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":
@@ -2103,7 +2103,7 @@ PAM_SERVICE_DIRS = ("/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d")
 PAM_SERVICE_PREFIXES = tuple(d + "/" for d in PAM_SERVICE_DIRS)
 
 
-def _pam_dirs(snapshot: Snapshot) -> list[str]:
+def pam_dirs(snapshot: Snapshot) -> list[str]:
     looked = snapshot.live.get("pam_dirs")
     return [d for d in looked if isinstance(d, str)] if isinstance(looked, list) else ["/etc/pam.d"]
 
@@ -2114,27 +2114,31 @@ def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict)
     named, first looked at (or no longer looked at), for the check to show. What both hold
     (one an older collector read through an /etc/pam.d link) is still compared (#285's
     review). A file there that is a link counts with the file it leads to."""
-    only_new = [d for d in _pam_dirs(new) if d not in _pam_dirs(old)]
-    only_old = [d for d in _pam_dirs(old) if d not in _pam_dirs(new)]
+    only_new = [d for d in pam_dirs(new) if d not in pam_dirs(old)]
+    only_old = [d for d in pam_dirs(old) if d not in pam_dirs(new)]
     if not only_new and not only_old:
         return a, b, None, None
 
-    def scoped(side: Snapshot, dirs: list[str]) -> set[str]:
-        """The paths under those folders, and where a link there leads."""
+    def scoped(side: Snapshot, dirs: list[str], other: Snapshot) -> set[str]:
+        """The paths under those folders, and where a link there leads when that is outside
+        every folder the other side looked in (a link into /etc/pam.d mustn't make a new
+        /etc/pam.d file read as first looked at: #285's re-review)."""
         files = (side.sections.get("pam") or Section({})).items
+        theirs = tuple(d + "/" for d in pam_dirs(other))
         found = set()
         for key, item in files.items():
             if any(key.startswith(d + "/") for d in dirs):
                 found.add(key)
-                if isinstance(item.get("resolved"), str):
-                    found.add(item["resolved"])
+                target = item.get("resolved")
+                if isinstance(target, str) and not target.startswith(theirs):
+                    found.add(target)
         return found
 
     def where(key: str, item: dict) -> str:
         found = item.get("path") if name == "pam_rules" else key
         return found if isinstance(found, str) else key
 
-    new_scope, old_scope = scoped(new, only_new), scoped(old, only_old)
+    new_scope, old_scope = scoped(new, only_new, old), scoped(old, only_old, new)
     # By file: a file the other side read at all (an older collector through a link) is
     # compared whole, its new lines added.
     held_old = {where(k, v) for k, v in a.items()}

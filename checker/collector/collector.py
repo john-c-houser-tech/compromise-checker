@@ -3817,9 +3817,15 @@ def record_pam_vendor_dir(run, module, folder):
     """A folder Linux-PAM falls back to for a service or stack /etc/pam.d lacks: each file
     read as /etc/pam.d's are, and a record that it was looked in (whether there or not), so
     the controller can tell a file first looked at from one added."""
+    if folder == "/usr/etc/pam.d" and path_facts("/run/ostree-booted") is not None:
+        # ostree keeps /etc's defaults in /usr/etc: not a folder Linux-PAM reads there.
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": False, "ostree": True})
+        return
     real, risk = resolve_links(folder)
-    if not risk and real is not None and real != folder:
-        risk = "a link to " + real  # PAM reads it there: not followed, so it shows (#285)
+    if not risk and real is not None and real != folder and path_facts(real) is not None:
+        # PAM reads it there: not followed, so it shows (#285). Not a folder that isn't there
+        # under a parent that is a link (resolve_links joins what's missing onto it).
+        risk = "a link to " + real
     if risk:
         run.stream.record(module, "not_examined", {"path": folder, "reason": risk})
         run.stream.record(module, "vendor_dir", {"path": folder, "present": None})

@@ -35,7 +35,15 @@ from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
 from checker.scoring import DEFAULT_PRIOR, SCORING_VERSION, score
-from checker.snapshot import FULL, SNAPSHOT_VERSION, Snapshot, compare
+from checker.snapshot import (
+    FULL,
+    PAM_SCOPED,
+    SNAPSHOT_VERSION,
+    Section,
+    Snapshot,
+    compare,
+    pam_dirs,
+)
 from checker.whitelist import Whitelist
 
 # Logs whose reach (how far back they go) the coverage reports.
@@ -208,6 +216,87 @@ def evaluate(
         "chains": chains,
     }
     return found, ran, scored, applied
+
+
+def with_pam_scope(
+    store: Store,
+    identity: x25519.Identity,
+    recipients: list[str],
+    row: Any,
+    baseline_id: str | None,
+    baseline_time: str | None,
+    snapshot: Snapshot,
+    baseline_snapshot: Snapshot,
+    since_baseline: dict[str, Any],
+    previous_id: str | None,
+    previous_snapshot: Snapshot | None,
+) -> tuple[dict[str, Any], str | None]:
+    """While the baseline's collector didn't look in a PAM folder this one does (the vendor
+    folders, before snapshot 24), the first collection that did stands in as that folder's
+    baseline: its files are compared with it, by every PAM check, until a new baseline, and
+    only what it held is named as first looked at (#285's reviews). Returns the comparison
+    and the stand-in's id (this bundle's own when it is the first), for the assessment, so
+    the next analysis finds it without loading every collection in between."""
+    new_dirs = [d for d in pam_dirs(snapshot) if d not in pam_dirs(baseline_snapshot)]
+    if not new_dirs or not any(
+        (since_baseline.get(s) or {}).get("first_looked") for s in PAM_SCOPED
+    ):
+        return since_baseline, None
+    scope_id = None
+    earlier = load_assessment(store, previous_id, identity) if previous_id else None
+    stood = (earlier or {}).get("pam_scope")
+    if isinstance(stood, str) and stood not in (row["id"], baseline_id):
+        scope_row = store.bundle(stood)
+        if scope_row is not None and baseline_time and scope_row["started_at"] > baseline_time:
+            scope_id = stood
+    if scope_id is None and previous_snapshot is not None and previous_id != baseline_id:
+        if all(d in pam_dirs(previous_snapshot) for d in new_dirs):
+            scope_id = previous_id  # the previous collection looked: the first one that did
+    if scope_id is None:
+        return since_baseline, row["id"]  # this is the first: it stands in from the next one
+    scope = (
+        previous_snapshot
+        if scope_id == previous_id
+        else snapshot_of(store, store.bundle(scope_id), identity, recipients)
+    )
+    against = compare(scope, snapshot)
+    merged = dict(since_baseline)
+    for section in PAM_SCOPED:
+        diff = dict(merged.get(section) or {})
+        first = set(diff.get("first_looked") or [])
+        if not first:
+            continue
+        theirs = against.get(section) or {}
+
+        now_items = (snapshot.sections.get(section) or Section({})).items
+        then_items = (scope.sections.get(section) or Section({})).items
+
+        def where(key: str, item: dict, section: str = section) -> str:
+            path = item.get("path") if section == "pam_rules" else key
+            return path if isinstance(path, str) else key
+
+        def ours(key: str, item: dict, first: set = first) -> bool:
+            path = where(key, item)
+            return path in first or path.startswith(tuple(d + "/" for d in new_dirs))
+
+        for kind in ("added", "removed", "changed"):
+            kept = dict(diff.get(kind) or {})
+            for key, entry in (theirs.get(kind) or {}).items():
+                item = then_items.get(key) if kind == "removed" else now_items.get(key)
+                if ours(key, item or {}):
+                    kept[key] = entry
+            diff[kind] = kept
+        diff["first_looked"] = (
+            sorted({where(k, v) for k, v in then_items.items() if ours(k, v)} & first) or None
+        )
+        if diff["first_looked"] is None:
+            del diff["first_looked"]
+        diff["first_looked_in"] = scope_id
+        if not theirs.get("comparable", True):
+            diff["comparable"] = False
+            diff["notes"] = [*(diff.get("notes") or []), *(theirs.get("notes") or [])]
+        merged[section] = diff
+    return merged, scope_id
 
 
 def span_of(context: Context) -> dict[str, Any]:
@@ -569,6 +658,12 @@ def analyze(
         baseline_row = store.bundle(found.baseline_id)
         baseline_time = baseline_row["started_at"]
         baseline_snapshot = snapshot_of(store, baseline_row, identity, recipients)
+    pam_scope = None
+    if since_baseline is not None and baseline_snapshot is not None:
+        since_baseline, pam_scope = with_pam_scope(
+            store, identity, recipients, row, found.baseline_id, baseline_time, snapshot,
+            baseline_snapshot, since_baseline, previous_id, previous_snapshot,
+        )  # fmt: skip
     if found.baseline_id == row["id"] and not found.first:
         no_baseline = "this bundle is the baseline"
     if found.first:
@@ -648,6 +743,9 @@ def analyze(
         "baseline_set_now": found.baseline_set_now,
         "previous_time": previous_time,
         "span": span_of(context),
+        # The first collection that looked in PAM folders the baseline's collector didn't:
+        # their files are judged against it until a new baseline (with_pam_scope).
+        **({"pam_scope": pam_scope} if pam_scope else {}),
         "notes": notes,
         "counts": counts,
         "score": scored,

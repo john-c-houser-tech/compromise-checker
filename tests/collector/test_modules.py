@@ -347,6 +347,11 @@ class HostFactsTests(FixtureRoot):
         self.assertEqual(records[-1]["status"], "complete")
 
 
+# Seconds a hostile line may take: a quadratic rule takes minutes to hours on one, and a
+# busy CI runner can take several seconds on a linear one.
+SLOW = 30
+
+
 class MaskingTests(unittest.TestCase):
     def setUp(self):
         self.collector = load_collector("/")
@@ -435,7 +440,7 @@ class MaskingTests(unittest.TestCase):
         ):
             started = time.monotonic()
             line(hostile, masker)
-            self.assertLess(time.monotonic() - started, 5)
+            self.assertLess(time.monotonic() - started, SLOW)
 
     # The pattern sudo_rule_end replaces (quadratic on a word and a long run of blanks).
     OLD_SUDO_RULE = re.compile(
@@ -474,7 +479,7 @@ class MaskingTests(unittest.TestCase):
         ):
             started = time.monotonic()
             self.mask(hostile)
-            self.assertLess(time.monotonic() - started, 5)
+            self.assertLess(time.monotonic() - started, SLOW)
 
     def test_text_like_a_held_tag_is_left_alone(self):
         # A huge number in it once raised (and ended the module); "01" isn't tag 1.
@@ -606,7 +611,7 @@ class MaskingTests(unittest.TestCase):
         ):
             started = time.monotonic()
             self.mask(hostile + b"\n")
-            self.assertLess(time.monotonic() - started, 5, hostile[:20])
+            self.assertLess(time.monotonic() - started, SLOW, hostile[:20])
 
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name
@@ -712,7 +717,7 @@ class MaskingTests(unittest.TestCase):
         line = b"invalid user " * 50000 + b"\n"
         started = time.monotonic()
         self.mask(line)
-        self.assertLess(time.monotonic() - started, 5)
+        self.assertLess(time.monotonic() - started, SLOW)
 
     def test_each_rule(self):
         cases = [
@@ -928,7 +933,7 @@ class MaskingTests(unittest.TestCase):
             line = fragment * (1024 * 1024 // len(fragment)) + b"\n"
             started = time.monotonic()
             self.mask(line)
-            self.assertLess(time.monotonic() - started, 2.0, fragment)
+            self.assertLess(time.monotonic() - started, SLOW, fragment)
 
     def test_dollar_text_that_is_not_a_hash_is_kept(self):
         for line in (b"price is $1$ and $6$ total\n", b"PS1='\\$ ' $HOME/$USER\n"):

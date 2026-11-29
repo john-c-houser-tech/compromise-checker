@@ -1982,10 +1982,13 @@ def test_which_config_files_are_checked():
         },
     )
     result, _ = config_check(before, after, {pam_conf: {"sha256": BAD, "mode": "0644"}})
-    # A time alone isn't a change; a file no package owns isn't looked up; authselect's
-    # generated files are part 2; a package-owned pam.d file is.
-    assert set(result["config_files"]) == {pam_conf}
+    # A time alone isn't a change; a file no package owns isn't looked up; a package-owned
+    # pam.d file is; authselect's generated files are checked as its output (P.5), and
+    # here can't be (no authselect settings collected).
+    assert set(result["config_files"]) == {pam_conf, auth}
     assert result["config_files"][pam_conf]["outcome"] == "matched"
+    made = result["config_files"][auth]
+    assert made["generated_by"] == "authselect" and made["outcome"] == "not_checked"
 
 
 def test_a_config_file_is_held_to_the_baseline_s_owner_like_a_module():

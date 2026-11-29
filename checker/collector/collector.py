@@ -4232,7 +4232,10 @@ HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart", ".bashrc.d")
 # Put ahead of the system's folders on PATH by the stock .profile and .bashrc: a file there
 # named like a system command takes it over for that user. Hashed and listed, never read.
 HOME_BIN_DIRS = ("bin", ".local/bin")
-SYSTEM_COMMAND_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+SYSTEM_COMMAND_DIRS = (
+    "/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/snap/bin",
+)  # fmt: skip
+MAX_HOME_BIN_FILES = 5000
 MAX_SYSTEM_COMMANDS = 50000
 
 
@@ -4340,7 +4343,7 @@ def module_startup(run):
         module, "home_startup_scope",
         {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS)},
     )  # fmt: skip
-    record_system_commands(run, module)
+    system_dirs = record_system_commands(run, module)
     send_config_files(run, module, STARTUP_FILES, seen)
     for directory in STARTUP_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
@@ -4373,19 +4376,12 @@ def module_startup(run):
                 home=home["text"],
             )
         for relative in HOME_BIN_DIRS:
-            collect_tree(
-                run,
-                module,
-                _join(home["home"], relative),
-                seen,
-                max_depth=1,
-                choose=_no_text,
-                extra=dict(fields, home_bin=True),
-            )
+            record_home_bin(run, module, home, relative, fields, system_dirs)
 
 
 def record_system_commands(run, module):
-    """The names of the system's own commands, so a home's bin file named like one shows."""
+    """The names of the system's own commands, so a home's bin file named like one shows.
+    Returns the system's command folders, as they really are."""
     names, truncated, seen_dirs = set(), False, set()
     for directory in SYSTEM_COMMAND_DIRS:
         real, risk = resolve_links(directory)
@@ -4394,11 +4390,48 @@ def record_system_commands(run, module):
         seen_dirs.add(real)
         try:
             listed, cut = list_directory(real, MAX_SYSTEM_COMMANDS, run)
+        except FileNotFoundError:
+            continue  # not on this system (/snap/bin, say)
         except OSError:
+            truncated = True  # couldn't be listed: what's missing may be a command
             continue
         names.update(listed)
         truncated = truncated or cut
     run.stream.record(module, "system_commands", {"names": sorted(names), "truncated": truncated})
+    return seen_dirs
+
+
+def record_home_bin(run, module, home, relative, fields, system_dirs):
+    """A home's bin folder (~/bin, ~/.local/bin), listed, each entry's facts and hash under its
+    path in the home, as for start-up files (never read, a link's target hashed). Not a "home"
+    of "/" (system accounts' /bin is /usr/bin), nor a folder that leads into the system's
+    command folders: those are the system's files."""
+    if home["home"].rstrip("/") == "":
+        return
+    folder = _join(home["home"], relative)
+    real, risk = resolve_links(folder)
+    if risk:
+        run.stream.record(module, "not_examined", {"path": folder, "reason": risk})
+        return
+    if real is None or real in system_dirs or not os.path.isdir(path(real)):
+        return
+    try:
+        names, cut = list_directory(real, MAX_HOME_BIN_FILES, run)
+    except OSError as exc:
+        run.stream.record(module, "unreadable_file", {"path": folder, "reason": str(exc)})
+        return
+    if cut:
+        run.stream.record(
+            module, "listing_truncated", {"path": folder, "limit": MAX_HOME_BIN_FILES}
+        )
+    for name in names:
+        run.check_time()
+        facts = home_file_facts(run, _join(folder, name))
+        if facts is None or facts.get("type") not in ("-", "l"):
+            continue  # a folder in it isn't on PATH
+        facts.update(fields)
+        facts["home_bin"] = True
+        run.stream.record(module, "home_startup_file", facts)
 
 
 # Hooks run by package managers and by udev.

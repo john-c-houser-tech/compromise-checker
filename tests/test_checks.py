@@ -963,29 +963,48 @@ def test_a_home_file_the_baselines_collector_didnt_look_for_isnt_new():
     assert found(None, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]
 
 
-def test_a_homes_bin_file_named_like_a_system_command_is_high():
+def test_a_homes_bin_file_is_judged_by_its_name_in_three_tiers():
     from checker.checks import Context, run_checks
 
-    def found(after_files, before_files=None):
+    def found(after_files, before_files=None, commands=None, baseline=True):
         scope = {"files": [".bashrc"], "dirs": ["bin", ".local/bin"]}
         before = snap(startup=before_files or {})
         before.live["home_startup_scope"] = scope
         after = snap(startup=after_files)
         after.live["home_startup_scope"] = scope
-        after.live["system_commands"] = {"names": ["ls", "ssh", "sudo"], "truncated": False}
-        diff = compare(before, after)
-        context = Context(host="h", bundle_id="b", events=[], snapshot=after, baseline_id="a",
-                          since_baseline=diff, baseline_snapshot=before)  # fmt: skip
+        after.live["system_commands"] = commands or {
+            "names": ["ls", "pip3", "ssh", "sudo"], "truncated": False}  # fmt: skip
+        diff = compare(before, after) if baseline else None
+        context = Context(host="h", bundle_id="b", events=[], snapshot=after,
+                          baseline_id="a" if baseline else None, since_baseline=diff,
+                          baseline_snapshot=before if baseline else None)  # fmt: skip
         findings, _ = run_checks(context)
-        return sorted((f.band, f.variant) for f in findings if f.check == "persistence.changes")
+        return sorted((f.check, f.band, f.variant) for f in findings
+                      if f.check in ("persistence.changes", "persistence.homes"))  # fmt: skip
 
-    def binfile(digest, home="/home/amy"):
-        return {"sha256": digest, "mode": "0755", "type": "-", "home": home, "home_bin": True}
+    def binfile(digest):
+        return {
+            "sha256": digest,
+            "mode": "0755",
+            "type": "-",
+            "home": "/home/amy",
+            "home_bin": True,
+        }
 
     sudo = {"/home/amy/.local/bin/sudo": binfile("a" * 64)}
-    assert found(sudo) == [("high", "home_bin_shadow")]
-    assert found({"/home/amy/.local/bin/black": binfile("b" * 64),
-                  "/home/amy/bin/mytool": binfile("c" * 64)}) == [("low", "home_bin")]  # fmt: skip
-    # Changed later: high again for a command's name, low for another.
-    assert found({"/home/amy/.local/bin/sudo": binfile("d" * 64)}, sudo) == [
-        ("high", "home_bin_shadow")]  # fmt: skip
+    shadow = ("persistence.homes", "high", "home_bin_shadow")
+    # A privilege command's name: high, in every collection, baseline or not.
+    assert found(sudo) == [shadow]
+    assert found(sudo, sudo) == [shadow]
+    assert found(sudo, baseline=False) == [shadow]
+    # Another system command's name (pip upgrading itself): medium, on a change.
+    assert found({"/home/amy/.local/bin/pip3": binfile("b" * 64)}) == [
+        ("persistence.changes", "medium", "home_bin_system")]  # fmt: skip
+    # Anything else there: one low finding.
+    assert found({"/home/amy/.local/bin/black": binfile("c" * 64),
+                  "/home/amy/bin/mytool": binfile("d" * 64)}) == [
+        ("persistence.changes", "low", "home_bin")]  # fmt: skip
+    # The system's names not known whole: medium, never "named like nothing".
+    for commands in ({"names": [], "truncated": True}, {"names": ["ls"], "truncated": True}):
+        assert found({"/home/amy/.local/bin/sudo": binfile("e" * 64)}, commands=commands) == [
+            ("persistence.changes", "medium", "home_bin_unchecked")]  # fmt: skip

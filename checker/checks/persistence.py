@@ -154,13 +154,37 @@ def _home_bin(path: str, item: dict) -> bool:
     return bool(item.get("home_bin"))
 
 
-def _shadows(context: Context, path: str) -> bool | None:
-    """Whether the file is named like a system command (it takes that command over for the
-    user); None when the system's names weren't recorded."""
+# Commands that handle passwords or privilege, or that an intruder wraps to hide what runs:
+# named so in a home's bin folder, one is a takeover in every collection (John, 2026-11-29).
+SENSITIVE_COMMANDS = frozenset({
+    "sudo", "sudoedit", "su", "doas", "pkexec", "passwd", "chpasswd", "login", "runuser",
+    "ssh", "scp", "sftp", "ssh-add", "ssh-agent", "ssh-keygen", "gpg", "gpg2", "kinit",
+    "ls", "ps", "ss", "netstat", "top", "htop", "lsof", "who", "w", "last", "id", "whoami",
+    "kill", "crontab", "systemctl", "journalctl", "iptables", "nft", "find", "grep", "ip",
+})  # fmt: skip
+
+
+def _system_names(context: Context) -> frozenset[str] | None:
+    """The system's command names, or None when they aren't known whole (cut short, or none:
+    a planted sudo mustn't read as named like nothing)."""
     commands = context.snapshot.live.get("system_commands")
-    if not isinstance(commands, dict) or not isinstance(commands.get("names"), list):
+    if not isinstance(commands, dict) or commands.get("truncated"):
         return None
-    return path.rsplit("/", 1)[-1] in set(commands["names"])
+    names = commands.get("names")
+    if not isinstance(names, list) or not names:
+        return None
+    return frozenset(n for n in names if isinstance(n, str))
+
+
+def _bin_tier(names: frozenset[str] | None, path: str) -> str:
+    """ "sensitive" (a privilege, password or hiding command's name), "system" (another system
+    command's), "unknown" (the names weren't known whole) or "other"."""
+    name = path.rsplit("/", 1)[-1]
+    if names is None:
+        return "unknown"
+    if name in names:
+        return "sensitive" if name in SENSITIVE_COMMANDS else "system"
+    return "other"
 
 
 def _transient_scope(path: str) -> bool:
@@ -209,23 +233,27 @@ def ld_preload(context: Context) -> list[Finding]:
     return findings
 
 
-def _bin_finding(context, section, path, how, findings, unseen) -> bool:
-    """A file in a home's bin folder named like a system command (or one whose name can't be
-    checked): its own high finding, and True. Else False: one low finding holds the rest."""
-    shadows = _shadows(context, path)
-    if shadows is False:
+def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
+    """A file in a home's bin folder that isn't one of the many tools users install there:
+    named like a privilege or hiding command (reported in every collection by persistence.homes,
+    so nothing here), like another system command (its own medium), or whose name can't be
+    checked (medium). True when handled here; False for the low finding that holds the rest."""
+    tier = _bin_tier(names, path)
+    if tier == "sensitive":
+        return True  # persistence.homes: in every collection, baseline or not
+    if tier == "other":
         return False
     name = path.rsplit("/", 1)[-1]
     findings.append(
         Finding(
             "persistence.changes",
             "A file in a home's bin folder is named like a system command"
-            if shadows
-            else "A file in a home's bin folder (the system's command names weren't recorded)",
+            if tier == "system"
+            else "A file in a home's bin folder (the system's commands weren't all recorded)",
             COMPROMISE,
-            "high" if shadows else "medium",
-            f"{path}: {how}; it comes before the system's {name} on that user's PATH"
-            if shadows
+            "medium",
+            f"{path}: {how}; it may run instead of the system's {name} for that user"
+            if tier == "system"
             else f"{path}: {how}",
             [f"path:{path}"],
             [context.change_ref(section, path, how)],
@@ -235,7 +263,7 @@ def _bin_finding(context, section, path, how, findings, unseen) -> bool:
                 if unseen == "since"
                 else context.uncertain(section)
             ),
-            variant="home_bin_shadow" if shadows else "home_bin",
+            variant="home_bin_system" if tier == "system" else "home_bin_unchecked",
         )
     )
     return True
@@ -245,13 +273,21 @@ def _bin_finding(context, section, path, how, findings, unseen) -> bool:
     "persistence.changes",
     "New and changed cron, systemd, start-up and hook files",
     needs_baseline=True,
-    variants=(VARIANT, NEW_VARIANT, "skel_copy", "home_bin", "home_bin_shadow"),
+    variants=(
+        VARIANT,
+        NEW_VARIANT,
+        "skel_copy",
+        "home_bin",
+        "home_bin_system",
+        "home_bin_unchecked",
+    ),
 )
 def changes(context: Context) -> list[Finding]:
     findings = []
     copied: list[tuple[str, str]] = []  # (section, path): a new home's copies of /etc/skel
     unlooked: list[str] = []  # home files the baseline's collector didn't look for
     in_bin: list[tuple[str, str, str]] = []  # (section, path, how): other files in homes' bins
+    names = _system_names(context)
     explained: list[tuple[str, str, str, str, dict]] = []
     newly: list[tuple[str, str, str, str, dict]] = []
     installing = _installing(context)
@@ -272,13 +308,16 @@ def changes(context: Context) -> list[Finding]:
                 copied.append((section, path))
                 continue
             unseen = _newly_looked_for(context, path, item) if section == "startup" else None
-            if unseen == "unseen":
-                unlooked.append(path)
+            current = context.items(section).get(path) or item
+            in_home_bin = section == "startup" and _home_bin(path, current)
+            if unseen == "unseen" and not (
+                in_home_bin and _bin_tier(names, path) in ("sensitive", "system", "unknown")
+            ):
+                unlooked.append(path)  # a system command's name is always judged
                 continue
-            if section == "startup" and _home_bin(path, context.items(section).get(path) or item):
-                if _bin_finding(context, section, path, "added", findings, unseen):
-                    continue
-                in_bin.append((section, path, "added"))
+            if in_home_bin:
+                if not _bin_finding(context, section, path, "added", findings, unseen, names):
+                    in_bin.append((section, path, "added"))
                 continue
             if unseen == "since":
                 note = "the baseline's collector didn't look for it; it changed after the baseline"
@@ -303,9 +342,8 @@ def changes(context: Context) -> list[Finding]:
             if not what:
                 continue  # only its times or inode: touched, not changed
             if section == "startup" and _home_bin(path, current):
-                if _bin_finding(context, section, path, "changed", findings, None):
-                    continue
-                in_bin.append((section, path, "changed"))
+                if not _bin_finding(context, section, path, "changed", findings, None, names):
+                    in_bin.append((section, path, "changed"))
                 continue
             result = config_result(context, section, path)
             if explains(result, "changed"):
@@ -332,7 +370,8 @@ def changes(context: Context) -> list[Finding]:
                 "Files added or changed in homes' bin folders",
                 COMPROMISE,
                 "low",
-                f"{len(paths)} file(s), none named like a system command: {', '.join(paths[:6])}"
+                f"{len(paths)} file(s), none named like a system command (the names were "
+                f"recorded whole): {', '.join(paths[:6])}"
                 + (f" and {len(paths) - 6} more" if len(paths) > 6 else ""),
                 [f"path:{p}" for p in paths],
                 [context.change_ref(s_, p, how) for s_, p, how in in_bin],
@@ -343,7 +382,7 @@ def changes(context: Context) -> list[Finding]:
         )
     if unlooked:
         context.gaps.append(
-            f"{len(unlooked)} home start-up file(s) the baseline's collector didn't look for, "
+            f"{len(unlooked)} home file(s) the baseline's collector didn't look for, "
             f"unchanged since the baseline (such as {sorted(unlooked)[0]}), aren't judged new: "
             "one that was there before isn't told apart from one added since; a new baseline "
             "compares them"
@@ -395,11 +434,33 @@ def at_jobs(context: Context) -> list[Finding]:
     return findings
 
 
-@check("persistence.homes", "User units, autostart entries and lingering users")
+@check(
+    "persistence.homes",
+    "User units, autostart entries and lingering users",
+    variants=("home_bin_shadow",),
+)
 def homes(context: Context) -> list[Finding]:
     """Home files are hashes only by default (policy §7), so a first look
     can only name them; later analyses report any change."""
     findings = []
+    names = _system_names(context)
+    for path, item in sorted(context.items("startup").items()):
+        if not _home_bin(path, item) or _bin_tier(names, path) != "sensitive":
+            continue
+        name = path.rsplit("/", 1)[-1]
+        findings.append(
+            Finding(
+                "persistence.homes",
+                "A file in a home's bin folder is named like a privilege or system command",
+                COMPROMISE,
+                "high",
+                f"{path}: it may run instead of the system's {name} for that user, catching a "
+                "password or hiding what runs",
+                [f"path:{path}"],
+                [{"item": ["startup", path]}],
+                variant="home_bin_shadow",
+            )
+        )
     for path, item in context.items("systemd").items():
         if _in_home(path, item) and _is_file(item) and "/systemd/user" in path:
             findings.append(

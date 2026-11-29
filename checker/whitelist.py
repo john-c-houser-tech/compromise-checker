@@ -567,6 +567,7 @@ NAMED_ONLY = {
     ("pam.changes", "packages_unread"),
     ("pam.changes", "unhashed"),
     ("pam.changes", "elsewhere"),
+    ("pam.changes", "unexamined"),  # couldn't be read: how a change would go unseen
     # One finding for many files (#250): only a rule that names it hides it.
     *(
         (check, variant)

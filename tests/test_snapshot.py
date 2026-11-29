@@ -1771,6 +1771,48 @@ def test_a_pam_d_link_to_authselects_own_files_is_still_read_as_pam(tmp_path):
         assert f"{target}: auth sufficient pam_permit.so" in snap.sections["pam_rules"].items
 
 
+def test_pam_files_the_collector_couldnt_read_are_kept(tmp_path):
+    told = [
+        rec("pam", "config_dir", path="/etc/pam.d", entries=1024, truncated=True,
+            authselect_conf=False, user_nsswitch=False),
+        rec("pam", "not_examined", path="/etc/pam.d/sshd", reason="too many symbolic links"),
+        rec("pam", "unreadable_file", path="/etc/pam.d/su", file_type="-",
+            reason="is hard-linked (2 links)"),
+        rec("pam", "unreadable_file", path="/etc/pam.d/login", file_type="p",
+            reason="not a regular file"),
+        # Through a link: the refusal names where it leads; kept under the service.
+        rec("pam", "config_link", path="/etc/pam.d/vsftpd", type="l", resolved="/srv/x"),
+        rec("pam", "unreadable_file", path="/srv/x", file_type="-", reason="outside the places"),
+        # Not kept: a module directory's refusal, a missing file (a dangling link), a folder.
+        rec("pam", "not_examined", path="/usr/lib64/security/x", reason="network_filesystem"),
+        rec("pam", "unreadable_file", path="/etc/pam.d/smtp", error="No such file or directory",
+            reason="[Errno 2] No such file or directory"),
+        rec("pam", "unreadable_file", path="/etc/pam.d/old", file_type="d",
+            reason="not a regular file"),
+    ]  # fmt: skip
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    linked = [
+        # /etc/pam.d a link to another folder: its files are read there.
+        rec("pam", "config_dir", path="/etc/pam.d", entries=1, truncated=False,
+            authselect_conf=False, user_nsswitch=False, resolved="/etc/pam.real"),
+        rec("pam", "unreadable_file", path="/etc/pam.real/sshd", file_type="-",
+            reason="is hard-linked (2 links)"),
+        # A missing folder (only /etc/pam.conf): not unread.
+        rec("pam", "unreadable_file", path="/etc/pam.d",
+            reason="[Errno 2] No such file or directory: '/etc/pam.d'"),
+    ]  # fmt: skip
+    (tmp_path / "linked").mkdir()
+    other = snapshot_of_records(host_records(extra=linked), tmp_path / "linked")
+    assert other.live["pam_unexamined"] == {"/etc/pam.d/sshd": "is hard-linked (2 links)"}
+    assert snap.live["pam_unexamined"] == {
+        "/etc/pam.d": "more entries than the collector lists",
+        "/etc/pam.d/sshd": "too many symbolic links",
+        "/etc/pam.d/su": "is hard-linked (2 links)",
+        "/etc/pam.d/login": "not a regular file",
+        "/etc/pam.d/vsftpd": "outside the places",
+    }
+
+
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
     # #262's reviews: keeping authselect's text must never skip another module's parsing.
     told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")

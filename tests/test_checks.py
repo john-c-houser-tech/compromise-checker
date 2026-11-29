@@ -843,3 +843,35 @@ def test_a_pam_d_link_is_reported_by_where_it_leads_not_authselects_own():
     # A baseline that didn't say where its links end: their own targets compared.
     old = {"type": "l", "link_target": "/etc/alternatives/mta-pam"}
     assert bands({"/etc/pam.d/smtp": old}, {"/etc/pam.d/smtp": smtp}) == []
+
+
+def test_a_pam_file_the_collector_couldnt_read_is_reported_every_time():
+    # Its login rules can't be seen: reported in every collection, baseline or not.
+    snapshot = snap(pam={})
+    snapshot.live["pam_unexamined"] = {
+        "/etc/pam.d/sshd": "too many symbolic links",
+        "/etc/pam.d": "network_filesystem",
+    }
+    expected = [
+        ("high", "/etc/pam.d: on a network file system", ["path:/etc/pam.d"]),
+        ("medium", "/etc/pam.d/sshd: a link that loops", ["path:/etc/pam.d/sshd"]),
+    ]
+    for baseline in (None, snap(pam={})):
+        found = [f for f in of(run([], snapshot, baseline=baseline), "pam.changes")
+                 if f.variant == "unexamined"]  # fmt: skip
+        assert [(f.band, f.summary, f.entities) for f in found] == expected
+    assert not [f for f in of(run([], snap(pam={})), "pam.changes") if f.variant == "unexamined"]
+
+
+def test_only_a_rule_naming_it_hides_a_pam_file_that_couldnt_be_read():
+    from checker.whitelist import Match, matches
+
+    finding = {
+        "check": "pam.changes",
+        "variant": "unexamined",
+        "entities": ["path:/etc/pam.d/sshd"],
+    }
+    assert not matches(Match(check="pam.changes", path="/etc/pam.d/sshd"), finding)
+    assert matches(
+        Match(check="pam.changes", variant="unexamined", path="/etc/pam.d/sshd"), finding
+    )

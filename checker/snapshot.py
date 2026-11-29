@@ -24,7 +24,7 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 21
+SNAPSHOT_VERSION = 22
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -1045,6 +1045,8 @@ class SnapshotBuilder:
         # Where /etc/pam.d's links lead: a file of authselect's that one leads to is a PAM
         # stack too, whatever else it is read as (#269's reviews).
         self._pam_linked: set[str] = set()
+        self._pam_link_names: dict[str, list[str]] = {}  # where a /etc/pam.d link leads -> it
+        self._pam_dir_real: str | None = None  # where /etc/pam.d really is, when it's a link
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1093,6 +1095,9 @@ class SnapshotBuilder:
             and str(data.get("path") or "").startswith("/etc/pam.d/")
         ):
             self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
+            self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
+        if module == "pam":
+            self._pam_refusal(name, data)
         if module == "pam" and name == "config_dir":
             self._authselect_unsaid = "authselect_conf" not in data
             if isinstance(data.get("user_nsswitch"), bool):
@@ -1109,6 +1114,37 @@ class SnapshotBuilder:
             item.update(_meta(data))
             item.setdefault("record", name)
             _forget_boot_facts(data["path"], item)
+
+    def _pam_refusal(self, name: str, data: dict[str, Any]) -> None:
+        """/etc/pam.d, or a service's file in it (or what its link leads to), that the collector
+        couldn't read whole: what PAM reads there is unseen (pam.changes' unexamined). Not a
+        file that isn't there (a dangling link: PAM uses /etc/pam.d/other) or a directory."""
+        where = str(data.get("path") or "")
+        if name == "config_dir" and where == "/etc/pam.d":
+            real = data.get("resolved")
+            self._pam_dir_real = real if isinstance(real, str) and real.startswith("/") else None
+        real_dir = self._pam_dir_real
+        if real_dir and where.startswith(real_dir + "/"):
+            where = "/etc/pam.d/" + where[len(real_dir) + 1 :]  # read in the folder it links to
+        reason = str(data.get("reason") or "")
+        if name == "config_dir" and where == "/etc/pam.d" and data.get("truncated"):
+            reason = "more entries than the collector lists"
+        elif name == "not_examined":
+            pass
+        elif (
+            name == "unreadable_file"
+            and not data.get("error")
+            and data.get("file_type") != "d"
+            and "[Errno 2]" not in reason  # not there: PAM uses /etc/pam.conf or .../other
+        ):
+            pass
+        else:
+            return
+        names = [where] if where == "/etc/pam.d" or where.startswith("/etc/pam.d/") else []
+        names += self._pam_link_names.get(where, [])
+        refused = self.live.setdefault("pam_unexamined", {}) if names else {}
+        for service in names:
+            refused[service] = reason
 
     def source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":

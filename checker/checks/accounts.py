@@ -1813,6 +1813,47 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
     )
 
 
+# The collector's reasons, in words.
+_REFUSED_WORDS = {
+    "network_filesystem": "on a network file system",
+    "automount": "on an automounted file system",
+    "too many symbolic links": "a link that loops",
+    "not a regular file": "not a regular file (a pipe or a device, say)",
+}
+
+
+def _pam_unexamined(context: Context) -> list[Finding]:
+    """/etc/pam.d, or a service's file in it (or what its link leads to), that the collector
+    couldn't read whole: a link it wouldn't follow (one that loops, or into a network or
+    automounted file system), a hard-linked file, a pipe or a device, a listing cut short. The
+    login rules PAM reads there can't be seen, in any collection. The folder: high, every
+    service's rules; one file: medium. Only a whitelist rule naming it hides it."""
+    refused = context.snapshot.live.get("pam_unexamined")
+    if not isinstance(refused, dict):
+        return []
+    findings = []
+    for path, reason in sorted(refused.items()):
+        if not isinstance(path, str):
+            continue
+        whole = path == "/etc/pam.d"
+        reason = str(reason or "")
+        words = _REFUSED_WORDS.get(reason, reason)
+        findings.append(
+            Finding(
+                "pam.changes",
+                "The PAM folder couldn't be read whole" if whole
+                else "A PAM service file couldn't be read",
+                COMPROMISE,
+                "high" if whole else "medium",
+                f"{path}: {words}" if words else path,
+                [f"path:{path}"],
+                [],
+                variant="unexamined",
+            )
+        )  # fmt: skip
+    return findings
+
+
 @check(
     "pam.changes",
     "PAM: pam_exec lines, configuration changes, unknown modules",
@@ -1822,6 +1863,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
         NEW_VARIANT,
         "authselect_config",
         "service_link",
+        "unexamined",
         "downgrade",
         "new_package",
         "version_unknown",
@@ -1839,7 +1881,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
-    findings = []
+    findings = _pam_unexamined(context)
     rules = context.items("pam_rules")
     diff = context.changes("pam_rules")
     added = diff["added"] if diff else {}

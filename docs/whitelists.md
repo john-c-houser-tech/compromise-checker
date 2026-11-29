@@ -228,7 +228,8 @@ It covers them only when the logs show the account made in the window it names:
 - Its creation is logged inside the window, at a time the host vouches for (not a syslog date
   read in a time zone the tool had to assume), and nowhere outside it.
 - The logs never show the account deleted or renamed, so another account renamed to its name
-  isn't taken for it.
+  isn't taken for it. An old account of that name deleted before the deploy counts too, while
+  its log lines are kept: nothing is hidden then.
 
 The snapshot's findings don't say when an account appeared, so the logs vouch for them. With no
 creation logged, or any doubt, nothing is hidden: an account of that name made later, by anyone,

@@ -19,8 +19,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Trailer
 
 # 3: clock_changed; 4: unit.starting/finished; 5: mail; 6: web; 7: useradd shell;
-# 8: package history; 9: PHP's own error log, dates a clock can't hold
-PARSER_VERSION = 9
+# 8: package history; 9: PHP's own error log, dates a clock can't hold; 10: syslog dates
+# read in an assumed zone say so (zone_assumed)
+PARSER_VERSION = 10
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -564,6 +565,10 @@ class EventBuilder:
             extra: dict[str, Any] = {"year_inferred": True}
             if uncertain:
                 extra["time_uncertain"] = True
+            if self.zone_assumed:
+                # Its wall-clock date read in a zone the host didn't give (UTC assumed): its
+                # moment may be hours off, so nothing may be judged by it (#281's review).
+                extra["zone_assumed"] = True
             if cut:
                 extra["source_cut"] = True
             self._emit(moment, source, program, found, pid, text, extra)
@@ -981,6 +986,7 @@ _SOURCE_ONLY = {
     "journal_uid",
     "year_inferred",
     "time_uncertain",
+    "zone_assumed",
     "source_cut",
 }
 

@@ -581,6 +581,12 @@ class MaskingTests(unittest.TestCase):
                 old = self.OLD_SUDO_SPEC.match(data, start)
                 self.assertEqual(specs.tags(start), old.span(1) if old else None, (data, start))
 
+    def test_a_runas_list_with_a_group_keeps_its_rule_whole(self):
+        # "ALL:ALL" after a comma read as a tag: the rule's text was copied and its command
+        # masked as a password.
+        line = b"deploy ALL=(www-data,ALL:ALL) NOPASSWD: /usr/bin/systemctl\n"
+        self.assertEqual(self.mask(line)[0], line)
+
     def test_overlapping_sudo_specs_are_not_copied_again(self):
         # A "(" after a comma inside "(...)" used to copy text once per comma.
         line = b"a b=" + b",(" * 2000 + b") NOPASSWD: x\n"
@@ -592,6 +598,8 @@ class MaskingTests(unittest.TestCase):
             b"pwd" * 100000,
             b"htpasswd -" + b"b" * 300000 + b"0",
             b"a b=" + b",(" * 150000,
+            b"a b =" + b"(," * 75000 + b")" + b" " * 150000 + b"X",
+            b"mysql -px " * 30000,
             b"mysql " * 50000,
             b"eyJ-" * 75000,
             b"docker login " * 25000,

@@ -373,6 +373,8 @@ class _MysqlPassword:
     name, then the first " -p<value>" after it on the same line."""
 
     def finditer(self, data):
+        if _MYSQL_NAME.search(data) is None:
+            return
         flags = [m.start() for m in _MYSQL_FLAG.finditer(data)]
         position = 0
         while True:
@@ -381,11 +383,12 @@ class _MysqlPassword:
                 return
             after = name.end()
             index = bisect.bisect_left(flags, after)
-            newline = data.find(b"\n", after)
             if index == len(flags):
                 return  # no " -p" after this name, so none after any later one
             flag = flags[index]
-            if newline >= 0 and newline < flag:
+            # Only up to the flag: one search to the line's end per name was quadratic.
+            newline = data.find(b"\n", after, flag)
+            if newline >= 0:
                 position = newline + 1  # "[^\n]*?" can't reach it: the next line's names
                 continue
             value = _MYSQL_VALUE.match(data, flag + 3)
@@ -410,12 +413,10 @@ class _ToolLogin:
     def finditer(self, data):
         if _LOGIN_TOOL.search(data) is None:
             return
-        newlines = [m.start() for m in re.finditer(b"\n", data)]
         flags = [m.start() for m in _LOGIN_FLAG.finditer(data)]
 
-        def no_newline(start, end):
-            index = bisect.bisect_left(newlines, start)
-            return index == len(newlines) or newlines[index] >= end
+        def no_newline(start, end):  # each window is at most LOGIN_GAP long
+            return data.find(b"\n", start, end) < 0
 
         # Each "login" that has a " -p" in reach (the first after it is the only one that can
         # be: a later one is further away), with that " -p".
@@ -614,6 +615,7 @@ class _SudoSpecs:
         self.rule = rule
         self._close = self._newline = (-2, None)  # (searched from, found)
         self._tags = (None, None)
+        self._after = (None, None)  # (a ")", where the blanks after it end)
 
     def _next(self, which, byte, start):
         searched, found = getattr(self, which)
@@ -635,7 +637,9 @@ class _SudoSpecs:
             close = self._next("_close", b")", position + 1)
             newline = self._next("_newline", b"\n", position + 1)
             if close >= 0 and (newline < 0 or close < newline):
-                tags = self._tags_at(_SUDO_BLANKS.match(rule, close + 1).end())
+                if self._after[0] != close:
+                    self._after = (close, _SUDO_BLANKS.match(rule, close + 1).end())
+                tags = self._tags_at(self._after[1])
                 return tags.span() if tags else None
             return None  # no "(runas)": tags can't start at "("
         tags = _SUDO_TAGS.match(rule, position)

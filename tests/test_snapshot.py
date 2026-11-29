@@ -1774,7 +1774,8 @@ def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
     # it must leave PAM, sudoers and sshd comparable, or their removed lines go unreported.
     from checker.snapshot import _MASKED, Section, Snapshot, masking_touched
 
-    assert masking_touched(6, 7) == {"network_files"} == masking_touched(7, 6)
+    touched = {"network_files", "sudo_rules", "sudo_files"}
+    assert masking_touched(6, 7) == touched == masking_touched(7, 6)
     assert masking_touched(7, 7) == frozenset()
     assert masking_touched(5, 7) == _MASKED  # a step the table doesn't vouch for: all
     assert masking_touched(None, 7) == _MASKED

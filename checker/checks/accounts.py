@@ -898,6 +898,35 @@ def sshd_config(context: Context) -> list[Finding]:
     return findings
 
 
+# The system's own stacks a service's file includes (Red Hat's authselect ones, Debian's
+# common-*): a new file of only such lines uses the system's usual checks, nothing else.
+STOCK_PAM_STACKS = frozenset({
+    "password-auth", "system-auth", "postlogin", "smartcard-auth", "fingerprint-auth",
+    "common-auth", "common-account", "common-password", "common-session",
+    "common-session-noninteractive",
+})  # fmt: skip
+
+
+def includes_only_a_stock_stack(key: str) -> bool:
+    """A line of a /etc/pam.d file that only includes one of the system's own stacks:
+    `auth include password-auth`, `session substack system-auth`, `@include common-auth`."""
+    path, _, line = key.partition(": ")
+    if not path.startswith("/etc/pam.d/"):
+        return False
+    line = line.strip(" \t\n")
+    if line.startswith("@include"):
+        return line[len("@include") :].strip(" \t") in STOCK_PAM_STACKS
+    fields = _pam_fields(key)
+    if fields is None:
+        return False
+    kind, control, rest = fields
+    return (
+        kind in ("auth", "account", "password", "session")
+        and control in ("include", "substack")
+        and rest in STOCK_PAM_STACKS
+    )
+
+
 def pam_module(line: str) -> str | None:
     """The module a PAM line loads (`pam_exec.so`), if it loads one."""
     token = pam_module_token(line)
@@ -1854,6 +1883,33 @@ def _pam_unexamined(context: Context) -> list[Finding]:
     return findings
 
 
+def _include_only_files(rules: dict, diff: dict) -> dict[str, list[str]]:
+    """Files in /etc/pam.d new since the baseline (every line of each added, none removed, the
+    comparison read whole) whose every line only includes one of the system's own stacks, as a
+    package's service file does (PGDG's /etc/pam.d/postgresql: John, 2026-11-29): one medium
+    finding each, not a high per line. Medium, not lower: a service that had no file of its
+    own fell back to /etc/pam.d/other, which may refuse everyone."""
+    if not diff.get("comparable"):
+        return {}
+    removed_paths = {item.get("path") for item in (diff.get("removed") or {}).values()}
+    by_path: dict[str, list[str]] = {}
+    for key, item in rules.items():
+        path = item.get("path")
+        if isinstance(path, str):
+            by_path.setdefault(path, []).append(key)
+    added = diff.get("added") or {}
+    found = {}
+    for path, keys in by_path.items():
+        if (
+            path.startswith("/etc/pam.d/")
+            and path not in removed_paths
+            and all(key in added for key in keys)
+            and all(includes_only_a_stock_stack(key) for key in keys)
+        ):
+            found[path] = sorted(keys)
+    return found
+
+
 @check(
     "pam.changes",
     "PAM: pam_exec lines, configuration changes, unknown modules",
@@ -1878,6 +1934,7 @@ def _pam_unexamined(context: Context) -> list[Finding]:
         "elsewhere",
         "added",
         "changed",
+        "include_only",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
@@ -1905,8 +1962,30 @@ def pam_changes(context: Context) -> list[Finding]:
             hows.append(("removed", diff["removed"]))
         lines_explained: list[tuple[str, str, str, str, dict]] = []
         lines_new: list[tuple[str, str, str, str, dict]] = []
+        include_only = _include_only_files(rules, diff)
+        for path in sorted(include_only):
+            keys = include_only[path]
+            stacks = sorted({key.rsplit(" ", 1)[-1] for key in keys})
+            findings.append(
+                Finding(
+                    "pam.changes",
+                    "A new PAM file that only uses the system's usual login checks",
+                    COMPROMISE,
+                    "medium",
+                    f"{path}: {len(keys)} line(s), each including one of the system's own "
+                    f"stacks ({', '.join(stacks)})"
+                    + unverified_note(config_result(context, "pam", path)),
+                    [f"path:{path}"],
+                    [context.change_ref("pam_rules", key, "added") for key in keys],
+                    new=any(context.new_since_previous("pam_rules", key) for key in keys),
+                    uncertain=uncertain,
+                    variant="include_only",
+                )
+            )
         for how, items in hows:
             for key, item in items.items():
+                if how == "added" and item.get("path") in include_only:
+                    continue
                 module = pam_module(key)
                 # A line of a pam.d file that is its distribution package's own (#250), as
                 # the file is now: the update's, unless it runs a program. A file gone, or

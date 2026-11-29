@@ -25,47 +25,20 @@
   },
   "top_contributors": [
    "F-1",
-   "F-3",
-   "F-4",
+   "F-2",
    "chain:new-account-escalated-used",
-   "F-5",
+   "F-3",
+   "F-6",
    "F-8",
-   "F-10",
-   "F-11",
-   "F-17",
-   "F-26"
+   "F-9",
+   "F-14",
+   "F-16",
+   "F-25"
   ]
  },
  "findings": [
   {
    "id": "F-1",
-   "check": "pam.changes",
-   "variant": null,
-   "band": "high",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 2.9957,
-   "suppressed_by": null,
-   "title": "A PAM line was added",
-   "from_host": {
-    "summary": "/etc/pam.d/postgresql: account include password-auth (from postgresql17-server, which isn't the distribution's: not checked)",
-    "entities": [
-     "path:/etc/pam.d/postgresql"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "pam_rules, since the baseline",
-      "text": "added: /etc/pam.d/postgresql: account include password-auth: path=/etc/pam.d/postgresql"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-3",
    "check": "ssh.authorized_keys",
    "variant": "new_key",
    "band": "high",
@@ -93,7 +66,7 @@
    }
   },
   {
-   "id": "F-4",
+   "id": "F-2",
    "check": "sudo.rules",
    "variant": null,
    "band": "high",
@@ -121,34 +94,7 @@
    }
   },
   {
-   "id": "F-2",
-   "check": "pam.changes",
-   "variant": null,
-   "band": "high",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.6931,
-   "suppressed_by": null,
-   "title": "A PAM line was added",
-   "from_host": {
-    "summary": "/etc/pam.d/postgresql: auth include password-auth (from postgresql17-server, which isn't the distribution's: not checked)",
-    "entities": [
-     "path:/etc/pam.d/postgresql"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "pam_rules, since the baseline",
-      "text": "added: /etc/pam.d/postgresql: auth include password-auth: path=/etc/pam.d/postgresql"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-5",
+   "id": "F-3",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -175,7 +121,7 @@
    }
   },
   {
-   "id": "F-8",
+   "id": "F-6",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -203,7 +149,7 @@
    }
   },
   {
-   "id": "F-10",
+   "id": "F-8",
    "check": "files.unowned",
    "variant": null,
    "band": "medium",
@@ -230,7 +176,7 @@
    }
   },
   {
-   "id": "F-11",
+   "id": "F-9",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -257,7 +203,38 @@
    }
   },
   {
-   "id": "F-17",
+   "id": "F-14",
+   "check": "pam.changes",
+   "variant": "include_only",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed_by": null,
+   "title": "A new PAM file that only uses the system's usual login checks",
+   "from_host": {
+    "summary": "/etc/pam.d/postgresql: 2 line(s), each including one of the system's own stacks (password-auth) (from postgresql17-server, which isn't the distribution's: not checked)",
+    "entities": [
+     "path:/etc/pam.d/postgresql"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "pam_rules, since the baseline",
+      "text": "added: /etc/pam.d/postgresql: account include password-auth: path=/etc/pam.d/postgresql"
+     },
+     {
+      "where": "pam_rules, since the baseline",
+      "text": "added: /etc/pam.d/postgresql: auth include password-auth: path=/etc/pam.d/postgresql"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-16",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -284,7 +261,7 @@
    }
   },
   {
-   "id": "F-26",
+   "id": "F-25",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -311,7 +288,7 @@
    }
   },
   {
-   "id": "F-9",
+   "id": "F-7",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -339,7 +316,7 @@
    }
   },
   {
-   "id": "F-6",
+   "id": "F-4",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -366,7 +343,7 @@
    }
   },
   {
-   "id": "F-7",
+   "id": "F-5",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -393,7 +370,7 @@
    }
   },
   {
-   "id": "F-27",
+   "id": "F-26",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -420,7 +397,7 @@
    }
   },
   {
-   "id": "F-28",
+   "id": "F-27",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -447,7 +424,7 @@
    }
   },
   {
-   "id": "F-12",
+   "id": "F-10",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -474,7 +451,7 @@
    }
   },
   {
-   "id": "F-13",
+   "id": "F-11",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -501,7 +478,7 @@
    }
   },
   {
-   "id": "F-14",
+   "id": "F-12",
    "check": "net.config",
    "variant": "firewall",
    "band": "medium",
@@ -530,7 +507,7 @@
    }
   },
   {
-   "id": "F-15",
+   "id": "F-13",
    "check": "net.config",
    "variant": "firewall",
    "band": "medium",
@@ -574,7 +551,7 @@
    }
   },
   {
-   "id": "F-18",
+   "id": "F-17",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -601,7 +578,7 @@
    }
   },
   {
-   "id": "F-19",
+   "id": "F-18",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -628,7 +605,7 @@
    }
   },
   {
-   "id": "F-20",
+   "id": "F-19",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -655,7 +632,7 @@
    }
   },
   {
-   "id": "F-21",
+   "id": "F-20",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -682,7 +659,7 @@
    }
   },
   {
-   "id": "F-22",
+   "id": "F-21",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -709,7 +686,7 @@
    }
   },
   {
-   "id": "F-23",
+   "id": "F-22",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -736,7 +713,7 @@
    }
   },
   {
-   "id": "F-24",
+   "id": "F-23",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -763,7 +740,7 @@
    }
   },
   {
-   "id": "F-25",
+   "id": "F-24",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -790,7 +767,7 @@
    }
   },
   {
-   "id": "F-30",
+   "id": "F-29",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -817,7 +794,7 @@
    }
   },
   {
-   "id": "F-35",
+   "id": "F-34",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -846,7 +823,7 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-37",
    "check": "package.changed",
    "variant": null,
    "band": "low",
@@ -883,7 +860,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-70",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -946,7 +923,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-71",
    "check": "software.packages",
    "variant": "removed",
    "band": "low",
@@ -973,7 +950,7 @@
    }
   },
   {
-   "id": "F-36",
+   "id": "F-35",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1002,7 +979,7 @@
    }
   },
   {
-   "id": "F-37",
+   "id": "F-36",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1031,7 +1008,7 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-38",
    "check": "pam.changes",
    "variant": "package_update",
    "band": "low",
@@ -1058,7 +1035,7 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-39",
    "check": "pam.changes",
    "variant": "official_update",
    "band": "low",
@@ -1159,7 +1136,7 @@
    }
   },
   {
-   "id": "F-31",
+   "id": "F-30",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -1187,7 +1164,7 @@
    }
   },
   {
-   "id": "F-32",
+   "id": "F-31",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -1215,7 +1192,7 @@
    }
   },
   {
-   "id": "F-33",
+   "id": "F-32",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -1243,7 +1220,7 @@
    }
   },
   {
-   "id": "F-34",
+   "id": "F-33",
    "check": "net.config",
    "variant": "package_update",
    "band": "low",
@@ -1275,7 +1252,7 @@
    }
   },
   {
-   "id": "F-41",
+   "id": "F-40",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1302,7 +1279,7 @@
    }
   },
   {
-   "id": "F-42",
+   "id": "F-41",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1329,7 +1306,7 @@
    }
   },
   {
-   "id": "F-43",
+   "id": "F-42",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1356,7 +1333,7 @@
    }
   },
   {
-   "id": "F-44",
+   "id": "F-43",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1383,7 +1360,7 @@
    }
   },
   {
-   "id": "F-45",
+   "id": "F-44",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1410,7 +1387,7 @@
    }
   },
   {
-   "id": "F-46",
+   "id": "F-45",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1437,7 +1414,7 @@
    }
   },
   {
-   "id": "F-47",
+   "id": "F-46",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1464,7 +1441,7 @@
    }
   },
   {
-   "id": "F-48",
+   "id": "F-47",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1491,7 +1468,7 @@
    }
   },
   {
-   "id": "F-49",
+   "id": "F-48",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1518,7 +1495,7 @@
    }
   },
   {
-   "id": "F-50",
+   "id": "F-49",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1545,7 +1522,7 @@
    }
   },
   {
-   "id": "F-51",
+   "id": "F-50",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1572,7 +1549,7 @@
    }
   },
   {
-   "id": "F-52",
+   "id": "F-51",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1599,7 +1576,7 @@
    }
   },
   {
-   "id": "F-53",
+   "id": "F-52",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1626,7 +1603,7 @@
    }
   },
   {
-   "id": "F-54",
+   "id": "F-53",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1653,7 +1630,7 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-54",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1680,7 +1657,7 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-55",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1707,7 +1684,7 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-56",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1734,7 +1711,7 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-57",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1761,7 +1738,7 @@
    }
   },
   {
-   "id": "F-59",
+   "id": "F-58",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1788,7 +1765,7 @@
    }
   },
   {
-   "id": "F-60",
+   "id": "F-59",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1815,7 +1792,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-60",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1842,7 +1819,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-61",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1869,7 +1846,7 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-62",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1896,7 +1873,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-63",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1923,7 +1900,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-64",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1950,7 +1927,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-65",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -1977,7 +1954,7 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-66",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
@@ -2004,7 +1981,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-67",
    "check": "persistence.changes",
    "variant": "skel_copy",
    "band": "low",
@@ -2041,7 +2018,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-68",
    "check": "persistence.changes",
    "variant": "package_update",
    "band": "low",
@@ -2078,7 +2055,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-72",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2106,7 +2083,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-73",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2134,7 +2111,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-74",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2162,7 +2139,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-75",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2190,7 +2167,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-76",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2218,7 +2195,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-77",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2246,7 +2223,7 @@
    }
   },
   {
-   "id": "F-80",
+   "id": "F-79",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2274,7 +2251,7 @@
    }
   },
   {
-   "id": "F-83",
+   "id": "F-82",
    "check": "account.log_changes",
    "variant": "group_member_added",
    "band": "info",
@@ -2303,7 +2280,7 @@
    }
   },
   {
-   "id": "F-84",
+   "id": "F-83",
    "check": "account.log_changes",
    "variant": "group_member_added",
    "band": "info",
@@ -2332,7 +2309,7 @@
    }
   },
   {
-   "id": "F-85",
+   "id": "F-84",
    "check": "persistence.homes",
    "variant": null,
    "band": "info",
@@ -2359,7 +2336,7 @@
    }
   },
   {
-   "id": "F-86",
+   "id": "F-85",
    "check": "software.packages",
    "variant": "upgraded",
    "band": "info",
@@ -2578,7 +2555,7 @@
    }
   },
   {
-   "id": "F-87",
+   "id": "F-86",
    "check": "system.reboot",
    "variant": "operator",
    "band": "info",
@@ -2617,7 +2594,7 @@
    }
   },
   {
-   "id": "F-88",
+   "id": "F-87",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2645,7 +2622,7 @@
    }
   },
   {
-   "id": "F-89",
+   "id": "F-88",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2673,7 +2650,7 @@
    }
   },
   {
-   "id": "F-90",
+   "id": "F-89",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2701,7 +2678,7 @@
    }
   },
   {
-   "id": "F-91",
+   "id": "F-90",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2729,7 +2706,7 @@
    }
   },
   {
-   "id": "F-92",
+   "id": "F-91",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2757,7 +2734,7 @@
    }
   },
   {
-   "id": "F-93",
+   "id": "F-92",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2785,7 +2762,7 @@
    }
   },
   {
-   "id": "F-94",
+   "id": "F-93",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2813,7 +2790,7 @@
    }
   },
   {
-   "id": "F-95",
+   "id": "F-94",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2841,7 +2818,7 @@
    }
   },
   {
-   "id": "F-96",
+   "id": "F-95",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2869,7 +2846,7 @@
    }
   },
   {
-   "id": "F-16",
+   "id": "F-15",
    "check": "persistence.at_jobs",
    "variant": null,
    "band": "medium",
@@ -2896,7 +2873,7 @@
    }
   },
   {
-   "id": "F-29",
+   "id": "F-28",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -2925,7 +2902,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-69",
    "check": "process.injected",
    "variant": "libffi",
    "band": "low",
@@ -2954,7 +2931,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-78",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2982,7 +2959,7 @@
    }
   },
   {
-   "id": "F-81",
+   "id": "F-80",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3010,7 +2987,7 @@
    }
   },
   {
-   "id": "F-82",
+   "id": "F-81",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3044,8 +3021,8 @@
    "chain": "new-account-escalated-used",
    "title": "A new account or key, given privilege, then used to log in",
    "findings": [
-    "F-3",
-    "F-4"
+    "F-1",
+    "F-2"
    ],
    "account": "USER-1-0000"
   }

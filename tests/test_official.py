@@ -2127,12 +2127,6 @@ def test_a_downgrade_or_an_unknown_version_isn_t_explained():
 def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
     pam_file = "/etc/pam.d/postgresql"
     owners = {pam_file: owner("postgresql17-server", "x86_64")}
-    before = config_snap({}, owners, pam={})
-    after = config_snap({}, owners, pam={pam_file: item(BAD)})
-    after.sections["pam_rules"] = Section(
-        {f"{pam_file}: auth include password-auth": {"path": pam_file}}
-    )
-    before.sections["pam_rules"] = Section({})
     results = {
         "files": {},
         "config_files": {
@@ -2145,9 +2139,58 @@ def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
             }
         },
     }
-    found = config_findings(before, after, results=results)
-    [line] = [f for f in found if f.check == "pam.changes" and "PAM line" in f.title]
-    assert line.band == "high" and "isn't the distribution's: not checked" in line.summary
+
+    def found(*lines):
+        before = config_snap({}, owners, pam={})
+        after = config_snap({}, owners, pam={pam_file: item(BAD)})
+        after.sections["pam_rules"] = Section({f"{pam_file}: {line}": {"path": pam_file}
+                                               for line in lines})  # fmt: skip
+        before.sections["pam_rules"] = Section({})
+        return [f for f in config_findings(before, after, results=results)
+                if f.check == "pam.changes"]  # fmt: skip
+
+    # A line that does more than include the system's stack: high, and why it wasn't checked.
+    lines = found("auth include password-auth", "auth sufficient pam_permit.so")
+    assert {f.band for f in lines} == {"high"} and len(lines) == 2
+    assert all("isn't the distribution's: not checked" in f.summary for f in lines)
+    # Only the system's own stacks (PGDG's file, John 2026-11-29): one medium for the file.
+    [whole] = found("auth include password-auth", "account include password-auth",
+                    "session include password-auth")  # fmt: skip
+    assert (whole.band, whole.variant) == ("medium", "include_only")
+    assert "3 line(s)" in whole.summary and "isn't the distribution's" in whole.summary
+
+
+@pytest.mark.parametrize("line, only", [
+    ("auth include password-auth", True),
+    ("session substack system-auth", True),
+    ("-session include system-auth", True),
+    ("@include common-auth", True),
+    ("auth include /etc/pam.d/backdoor", False),
+    ("auth include password-auth extra", False),
+    ("auth sufficient pam_permit.so", False),
+    ("auth [success=done] include password-auth", False),
+    ("@include common-auth-backdoor", False),
+])  # fmt: skip
+def test_which_lines_only_include_a_stock_stack(line, only):
+    from checker.checks.accounts import includes_only_a_stock_stack
+
+    assert includes_only_a_stock_stack(f"/etc/pam.d/postgresql: {line}") is only
+    assert not includes_only_a_stock_stack(f"/etc/pam.conf: {line}")
+
+
+def test_a_pam_file_that_was_there_isnt_new_even_if_its_lines_include_only():
+    # Lines replaced in an existing file: not a new file, each line its own high.
+    pam_file = "/etc/pam.d/su"
+    owners = {pam_file: owner("util-linux", "x86_64")}
+    before = config_snap({}, owners, pam={pam_file: item(GOOD)})
+    after = config_snap({}, owners, pam={pam_file: item(BAD)})
+    before.sections["pam_rules"] = Section(
+        {f"{pam_file}: auth required pam_wheel.so use_uid": {"path": pam_file}})  # fmt: skip
+    after.sections["pam_rules"] = Section(
+        {f"{pam_file}: auth include system-auth": {"path": pam_file}})  # fmt: skip
+    pam = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert not any(f.variant == "include_only" for f in pam)
+    assert any(f.band == "high" and "added" in f.title for f in pam)
 
 
 def test_a_pam_d_file_its_package_explains_lowers_its_lines():

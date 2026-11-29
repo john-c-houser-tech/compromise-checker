@@ -317,6 +317,10 @@ numbers are in, not before:
   the window lowered still counts for a chain). With notice on the golden cases: Ubuntu Low
   (7.5%, two rules used), Rocky High (73%) from the PGDG package's PAM file alone. This
   answers "the chain inside a window": the chain stays as it is.
+- **Rocky's PGDG PAM file** (John, 2026-11-29: option A): a new `/etc/pam.d` file whose every
+  line only includes one of the system's own stacks is one medium (`include_only`), not a high
+  per line; inside the deploy window it is informational. With notice on the golden cases:
+  Ubuntu Low (7.5%), Rocky Low (6.4%), two rules used each; the detection cases stay Critical.
 
 ### DD.5 Calibration
 

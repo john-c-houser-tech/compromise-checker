@@ -702,11 +702,11 @@
   },
   {
    "id": "F-75",
-   "check": "package.changed",
-   "variant": null,
+   "check": "system.reboot",
+   "variant": "operator",
    "band": "info",
-   "category": "hygiene",
-   "new": false,
+   "category": "compromise indicator",
+   "new": true,
    "contribution": 0.0,
    "suppressed": false
   },
@@ -732,6 +732,16 @@
   },
   {
    "id": "F-78",
+   "check": "package.changed",
+   "variant": null,
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-79",
    "check": "package.changed",
    "variant": null,
    "band": "info",

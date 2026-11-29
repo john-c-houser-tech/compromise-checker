@@ -275,3 +275,14 @@ def test_no_committed_case_holds_route_tables(path):
     # which scrubbing can't tell from other hex; no check reads them.
     for snapshot in golden.load_case(path)["snapshots"].values():
         assert all(not t["lines"] for t in (snapshot.get("live") or {}).get("routes") or [])
+
+
+def test_the_shape_sorts_findings_with_and_without_a_variant():
+    # The deploy-day run of 2026-11-29 lost both its cases to this: a persistence finding
+    # with a variant (package_new) beside ones without.
+    def f(variant):
+        return {"check": "persistence.changes", "band": "medium",
+                "category": "compromise indicator", "variant": variant, "ratio": 4}  # fmt: skip
+
+    result = {"findings": [f(None), f("package_new"), f(None)], "score": {"probability": 0.5}}
+    assert len(golden.shape(result)) == 4

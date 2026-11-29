@@ -125,7 +125,8 @@ def export_case(
 def shape(result: dict[str, Any]) -> list[tuple]:
     """What the checks found, apart from the address text in summaries."""
     return sorted(
-        (f["check"], f["band"], f["category"], f.get("variant"), f["ratio"])
+        # A check's findings with and without a variant (#261's) sort together.
+        (f["check"], f["band"], f["category"], f.get("variant") or "", f["ratio"])
         for f in result["findings"]
     ) + [("probability", result["score"]["probability"])]
 

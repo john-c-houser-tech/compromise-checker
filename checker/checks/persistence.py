@@ -5,6 +5,7 @@ rules; ★ /etc/ld.so.preload and the loader variables in any process."""
 from __future__ import annotations
 
 from checker.checks import COMPROMISE, Context, Finding, check
+from checker.checks.packaged import VARIANT, config_result, explains, unverified_note, updated
 
 SECTIONS = ("cron", "systemd", "startup", "hooks")
 # A change in any of these means what runs, or as whom.
@@ -92,9 +93,11 @@ def ld_preload(context: Context) -> list[Finding]:
     "persistence.changes",
     "New and changed cron, systemd, start-up and hook files",
     needs_baseline=True,
+    variants=(VARIANT,),
 )
 def changes(context: Context) -> list[Finding]:
     findings = []
+    explained: list[tuple[str, str, str, str, dict]] = []
     installing = _installing(context)
     for section in SECTIONS:
         diff = context.changes(section)
@@ -102,13 +105,17 @@ def changes(context: Context) -> list[Finding]:
         for path, item in diff["added"].items():
             if not _is_file(item) or _transient_scope(path):
                 continue
+            result = config_result(context, section, path)
+            if explains(result):  # the distribution's own file (#250)
+                explained.append((section, path, "added", path, result))
+                continue
             findings.append(
                 Finding(
                     "persistence.changes",
                     f"A new {section} file",
                     COMPROMISE,
                     _band(path, installing),
-                    path,
+                    path + unverified_note(result),
                     [f"path:{path}"],
                     [context.change_ref(section, path, "added")],
                     new=context.new_since_previous(section, path),
@@ -122,19 +129,26 @@ def changes(context: Context) -> list[Finding]:
             what = sorted(set(fields) & (CONTENT | OWNERSHIP))
             if not what:
                 continue  # only its times or inode: touched, not changed
+            result = config_result(context, section, path)
+            if explains(result):
+                explained.append((section, path, "changed", path, result))
+                continue
             findings.append(
                 Finding(
                     "persistence.changes",
                     f"A {section} file changed",
                     COMPROMISE,
                     _band(path, installing),
-                    f"{path}: {', '.join(what)}",
+                    f"{path}: {', '.join(what)}" + unverified_note(result),
                     [f"path:{path}"],
                     [context.change_ref(section, path, "changed")],
                     new=context.new_since_previous(section, path),
                     uncertain=uncertain,
                 )
             )
+    if explained:
+        what = "Cron, systemd, start-up and hook files"
+        findings.append(updated(context, "persistence.changes", what, explained))
     return findings
 
 

@@ -215,6 +215,23 @@ one cache and one run cap (`verify.seconds_per_run`).
 read the stored results. A match becomes low "updated by the distribution's own package" (as for
 PAM modules, decision 4). Everything else is as today.
 
+**P.4 as built (2026-11-29):** `checker/checks/packaged.py` is shared by the three checks.
+
+- **When a result counts.** `config_result` takes a file's result only when it is for this
+  very file: the hash or link compared is the one collected now. `explains` accepts a
+  `matched` that isn't moved back below the baseline's version or one seen since, and isn't
+  a mode change with the package's mode unknown. A file from a package installed since the
+  baseline counts too, since its install is `software.packages`' to report.
+- **persistence.changes and net.config.** An explained file is counted into one low finding
+  per check, "Cron, systemd, start-up and hook files (or Network configuration files) updated
+  by Rocky Linux's own packages" (`package_update`), as `pam.changes` does for modules.
+- **pam.changes.** The added or removed lines of an explained `pam.d` file are counted the
+  same way ("PAM configuration files updated by…"). A line that runs a program (`pam_exec`)
+  stays high.
+- **Vendor files.** A vendor package's file (decision 2) keeps its band, with "(from
+  postgresql17-server, which isn't the distribution's: not checked)".
+- The deploy-day proof counts `package_update` as the patch step's.
+
 ### P.5 authselect (after decision 3)
 
 Render the profile from the signed `authselect-libs` and compare, as P.1 proved. A match is low.

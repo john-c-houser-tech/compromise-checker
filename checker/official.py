@@ -149,7 +149,7 @@ def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) ->
                 if how == "changed" and not (CHANGED_FIELDS | {"content_sha256", "mode"}) & changed:
                     continue  # times or an owner only
                 item = items.get(path) or {}
-                digest, doubtful = _raw_hash(item)
+                digest, doubtful = raw_hash(item)
                 link = item.get("link_target")
                 mode = item.get("mode") if isinstance(item.get("mode"), str) else None
                 not_root = any(
@@ -165,7 +165,7 @@ def config_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) ->
     return [found[p] for p in sorted(found)]
 
 
-def _raw_hash(item: dict) -> tuple[str | None, bool]:
+def raw_hash(item: dict) -> tuple[str | None, bool]:
     """(the SHA-256 of the file's raw bytes, when the collection holds it; whether it is in
     doubt). The walk's `sha256`, in doubt when the text's hash differs (masked, or the file
     swapped between the two reads); else the text's `content_sha256`, only when nothing in it

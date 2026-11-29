@@ -2030,3 +2030,99 @@ def test_an_added_config_file_not_owned_by_root_is_never_matched():
     after.sections["cron"] = Section({new: {"sha256": GOOD, "mode": "0644", "uid": 0, "gid": 0}})
     result, _ = config_check(before, after, {new: {"sha256": GOOD, "mode": "0644"}})
     assert result["config_files"][new]["outcome"] == "matched"
+
+
+# --- P.4: the checks use the config files' results (#250) ----------------------------------
+
+from checker.checks import Context, run_checks  # noqa: E402
+
+
+def config_findings(before, after, files=None, results=None):
+    diff = compare(before, after)
+    if results is None:
+        results = official.verify_pam(after, before, diff, FakeVerifier(files), "b0")
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=diff, baseline_snapshot=before, official=results,
+    )  # fmt: skip
+    found, ran = run_checks(context)
+    assert not [r for r in ran if r["status"].startswith("failed")], ran
+    return found
+
+
+def item(digest):
+    return {"content_sha256": digest, "mode": "0644", "size": 9, "content_bytes": 9, "uid": 0,
+            "gid": 0}  # fmt: skip
+
+
+def test_a_systemd_file_its_package_explains_is_one_low_update():
+    before = config_snap({CONF: item(GOOD)})
+    after = config_snap({CONF: item(BAD)}, version="252-79.el9")
+    found = config_findings(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
+    mine = [f for f in found if f.check == "persistence.changes"]
+    assert [(f.band, f.variant) for f in mine] == [("low", "package_update")]
+    assert (
+        mine[0].title
+        == "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages"
+    )
+    assert "systemd 252-67.el9 -> 252-79.el9" in mine[0].summary
+    # Not the package's file: the medium finding stays as it was.
+    found = config_findings(before, after, {CONF: {"sha256": GOOD, "mode": "0644"}})
+    mine = [f for f in found if f.check == "persistence.changes"]
+    assert [(f.band, f.title) for f in mine] == [("medium", "A systemd file changed")]
+
+
+def test_a_downgrade_or_an_unknown_version_isn_t_explained():
+    before = config_snap({CONF: item(GOOD)}, version="252-79.el9")
+    after = config_snap({CONF: item(BAD)}, version="252-67.el9")  # moved back
+    found = config_findings(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert [f.band for f in found if f.check == "persistence.changes"] == ["medium"]
+
+
+def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
+    pam_file = "/etc/pam.d/postgresql"
+    owners = {pam_file: owner("postgresql17-server", "x86_64")}
+    before = config_snap({}, owners, pam={})
+    after = config_snap({}, owners, pam={pam_file: item(BAD)})
+    after.sections["pam_rules"] = Section({f"{pam_file}: auth include password-auth":
+                                           {"path": pam_file}})  # fmt: skip
+    before.sections["pam_rules"] = Section({})
+    results = {"files": {}, "config_files": {pam_file: {
+        "outcome": "not_checked", "how": "added", "sha256": BAD, "unverified": "package",
+        "package": "postgresql17-server"}}}  # fmt: skip
+    found = config_findings(before, after, results=results)
+    [line] = [f for f in found if f.check == "pam.changes" and "PAM line" in f.title]
+    assert line.band == "high" and "isn't the distribution's: not checked" in line.summary
+
+
+def test_a_pam_d_file_its_package_explains_lowers_its_lines():
+    pam_file = "/etc/pam.d/sshd"
+    owners = {pam_file: owner("openssh-server", "x86_64")}
+    before = config_snap({}, owners, pam={pam_file: item(GOOD)})
+    after = config_snap({}, owners, pam={pam_file: item(BAD)})
+    for s, ver in ((before, "8.7p1-1.el9"), (after, "8.7p1-2.el9")):
+        s.sections["packages"] = Section({"openssh-server x86_64": {"version": ver,
+                                                                    "manager": "rpm"}})  # fmt: skip
+    before.sections["pam_rules"] = Section({})
+    after.sections["pam_rules"] = Section({
+        f"{pam_file}: auth substack password-auth": {"path": pam_file},
+        f"{pam_file}: session optional pam_exec.so /usr/bin/x": {"path": pam_file},
+    })  # fmt: skip
+    found = config_findings(before, after, {pam_file: {"sha256": BAD, "mode": "0644"}})
+    mine = sorted((f.band, f.title) for f in found if f.check == "pam.changes")
+    # The package's own lines are one low update; a line that runs a program stays.
+    assert ("low", "PAM configuration files updated by Rocky Linux's own packages") in mine
+    assert ("high", "A PAM line was added that runs a program (pam_exec)") in mine
+    assert not [t for b, t in mine if t == "A PAM line was added"]
+
+
+def test_a_network_file_its_package_explains_is_one_low_update():
+    hosts = "/etc/hosts"
+    owners = {hosts: owner("setup", "noarch")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    for s, ver, digest in ((before, "2.13.7-9.el9", GOOD), (after, "2.13.7-10.el9", BAD)):
+        s.sections["packages"] = Section({"setup noarch": {"version": ver, "manager": "rpm"}})
+        s.sections["network_files"] = Section({hosts: item(digest)})
+    found = config_findings(before, after, {hosts: {"sha256": BAD, "mode": "0644"}})
+    mine = [(f.band, f.variant) for f in found if f.check == "net.config"]
+    assert mine == [("low", "package_update")]

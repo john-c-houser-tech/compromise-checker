@@ -2477,3 +2477,77 @@ def test_a_stack_linked_into_authselect_counts_as_here():
     found = [f for f in config_findings(before, after, results=results)
              if f.check == "pam.changes" and f.variant == "include_only"]  # fmt: skip
     assert [f.band for f in found] == ["medium"]
+
+
+def _vendor_case(before_files, after_files, before_lines, after_lines, looked_before=True):
+    """PAM files ({path: digest}) and lines ({path: [line]}) at the baseline and now; the
+    baseline's collector looked in the vendor folders too unless `looked_before` is False."""
+    dirs = ["/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d"]
+    before = config_snap({}, {}, pam={p: item(d) for p, d in before_files.items()})
+    after = config_snap({}, {}, pam={p: item(d) for p, d in after_files.items()})
+    for snapshot, lines in ((before, before_lines), (after, after_lines)):
+        snapshot.sections["pam_rules"] = Section(
+            {f"{p}: {line}": {"path": p} for p, ls in lines.items() for line in ls})  # fmt: skip
+    if looked_before:
+        before.live["pam_dirs"] = list(dirs)
+    after.live["pam_dirs"] = list(dirs)
+    return [f for f in config_findings(before, after) if f.check == "pam.changes"]
+
+
+def test_a_vendor_folder_first_looked_at_is_named_not_added():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    found = _vendor_case({}, {vendor: GOOD}, {}, {vendor: ["account include system-auth"]},
+                         looked_before=False)  # fmt: skip
+    assert [(f.band, f.variant) for f in found] == [("info", "first_look")]
+    assert vendor in found[0].summary
+
+
+def test_a_vendor_pam_file_added_since_the_baseline_is_judged_as_etc_pam_d_s():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    found = _vendor_case({}, {vendor: GOOD}, {}, {vendor: ["auth sufficient pam_permit.so"]})
+    assert [f.band for f in found] == ["high"]
+
+
+def test_a_new_etc_file_over_a_vendor_one_isnt_include_only():
+    # It replaces the service's vendor rules (pam_rootok, say) with the usual logins.
+    etc, vendor = "/etc/pam.d/systemd-run0", "/usr/lib/pam.d/systemd-run0"
+    stack = "/etc/pam.d/system-auth"
+    stack_lines = ["auth required pam_unix.so"]
+    found = _vendor_case(
+        {vendor: GOOD, stack: GOOD}, {vendor: GOOD, stack: GOOD, etc: BAD},
+        {vendor: ["auth required pam_rootok.so"], stack: stack_lines},
+        {vendor: ["auth required pam_rootok.so"], stack: stack_lines,
+         etc: ["auth include system-auth"]},
+    )  # fmt: skip
+    assert not any(f.variant == "include_only" for f in found)
+    assert any(f.band == "high" for f in found)
+
+
+def test_a_stack_in_the_vendor_folder_counts_as_where_pam_reads_it():
+    etc, stack = "/etc/pam.d/postgresql", "/usr/lib/pam.d/system-auth"
+    stack_lines = ["auth required pam_unix.so"]
+    found = _vendor_case(
+        {stack: GOOD}, {stack: GOOD, etc: BAD},
+        {stack: stack_lines}, {stack: stack_lines, etc: ["auth include system-auth"]},
+    )  # fmt: skip
+    assert [(f.band, f.variant) for f in found] == [("medium", "include_only")]
+
+
+def test_a_vendor_pam_file_an_update_adds_is_checked_against_its_package():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    owners = {vendor: owner("systemd", "x86_64")}
+    before = config_snap({}, owners, pam={})
+    after = config_snap({}, owners, pam={vendor: item(BAD)})
+    for s, ver in ((before, "252-46.el9"), (after, "252-47.el9")):
+        s.sections["packages"] = Section({"systemd x86_64": {"version": ver, "manager": "rpm"}})
+        s.live["pam_dirs"] = ["/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d"]
+    before.sections["pam_rules"] = Section({})
+    after.sections["pam_rules"] = Section(
+        {f"{vendor}: account include system-auth": {"path": vendor}}
+    )
+    both = VersionsVerifier(
+        {"252-46.el9": {}, "252-47.el9": {vendor: {"sha256": BAD, "mode": "0644"}}}
+    )
+    found = [f for f in config_findings(before, after, both) if f.check == "pam.changes"]
+    assert not any(f.band == "high" for f in found), [(f.band, f.title) for f in found]
+    assert any(f.band == "low" for f in found)

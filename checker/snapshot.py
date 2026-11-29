@@ -24,12 +24,13 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 23
+SNAPSHOT_VERSION = 24
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
 # 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers;
-# 21: authselect's profile and features, and its generated files' text (#250)
+# 21: authselect's profile and features, and its generated files' text (#250); 22-23: the
+# resolver; 24: PAM's vendor folders (/usr/lib/pam.d), and which PAM folders were looked in
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -749,6 +750,8 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
         # (walked, or not examined) hold the module files.
         if name in ("config_dir", "source") or str(path or "").startswith("/etc/"):
             return {"pam_rules", "pam", "authselect"}
+        if name == "vendor_dir" or str(path or "").startswith(("/usr/lib/pam.d", "/usr/etc/pam.d")):
+            return {"pam_rules", "pam"}  # PAM's vendor folders hold lines too
         return {"pam"}
     if module == "web_logs":
         # Only its configuration is a section: logs and audit records are
@@ -1483,6 +1486,15 @@ class SnapshotBuilder:
                 self._module_gap("package_verify", "not every package's files were checked")
 
     def _on_pam(self, name: str, data: dict[str, Any]) -> None:
+        if name == "vendor_dir" and isinstance(data.get("path"), str):
+            # The PAM folders looked in: a collector before this one looked only in /etc/pam.d.
+            looked = self.live.setdefault("pam_dirs", ["/etc/pam.d"])
+            if data["path"] not in looked:
+                looked.append(data["path"])
+            if data.get("truncated"):
+                self._module_gap("pam", f"{data['path']} cut short", name, data)
+            if data.get("present") is None:
+                self._module_gap("pam", f"{data['path']} not read", name, data)
         if name == "module_dir_elsewhere" and isinstance(data.get("path"), str):
             found = self.live.setdefault("pam_dirs_elsewhere", {})
             if len(found) < 20:
@@ -2077,6 +2089,39 @@ def masking_touched(old: Any, new: Any) -> frozenset[str]:
     return frozenset(_MASKED)
 
 
+PAM_SCOPED = ("pam", "pam_rules")  # sections holding PAM files' facts and their lines
+
+
+def _pam_dirs(snapshot: Snapshot) -> list[str]:
+    looked = snapshot.live.get("pam_dirs")
+    return [d for d in looked if isinstance(d, str)] if isinstance(looked, list) else ["/etc/pam.d"]
+
+
+def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict):
+    """A PAM folder only one of the two collections looked in (a collector before 24 never
+    looked in /usr/lib/pam.d): its files are neither added nor removed, but named, first
+    looked at (or no longer looked at), for the check to show. Not hidden: listed."""
+    only_new = [d for d in _pam_dirs(new) if d not in _pam_dirs(old)]
+    only_old = [d for d in _pam_dirs(old) if d not in _pam_dirs(new)]
+    if not only_new and not only_old:
+        return a, b, None
+
+    def where(key: str, item: dict) -> str:
+        found = item.get("path") if name == "pam_rules" else key
+        return found if isinstance(found, str) else key
+
+    def under(key: str, item: dict, dirs: list[str]) -> bool:
+        return any(where(key, item).startswith(d + "/") for d in dirs)
+
+    named = sorted(
+        {where(k, v) for k, v in b.items() if under(k, v, only_new)}
+        | {where(k, v) for k, v in a.items() if under(k, v, only_old)}
+    )
+    a = {k: v for k, v in a.items() if not under(k, v, only_old + only_new)}
+    b = {k: v for k, v in b.items() if not under(k, v, only_new + only_old)}
+    return a, b, named
+
+
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
     """Per section: items added, removed and changed (field by field), and
     whether the comparison can be trusted. A section incomplete on either
@@ -2117,6 +2162,9 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
             if json_change:
                 a = {k: v for k, v in a.items() if not k.startswith(f"{NFT_JSON}: ")}
                 b = {k: v for k, v in b.items() if not k.startswith(f"{NFT_JSON}: ")}
+        first_looked = None
+        if name in PAM_SCOPED:
+            a, b, first_looked = _pam_first_looked(old, new, name, a, b)
         changed = {}
         for key in sorted(set(a) & set(b)):
             fields = {
@@ -2135,6 +2183,15 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
         }
         if json_change:
             result["nft_json"] = json_change
-        if result["added"] or result["removed"] or result["changed"] or notes or json_change:
+        if first_looked:
+            result["first_looked"] = first_looked
+        if (
+            result["added"]
+            or result["removed"]
+            or result["changed"]
+            or notes
+            or json_change
+            or first_looked
+        ):
             out[name] = result
     return out

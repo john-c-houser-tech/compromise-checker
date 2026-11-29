@@ -1884,6 +1884,33 @@ def _pam_unexamined(context: Context) -> list[Finding]:
     return findings
 
 
+PAM_VENDOR_DIRS = ("/usr/lib/pam.d", "/usr/etc/pam.d")  # where PAM looks after /etc/pam.d
+
+
+def _pam_first_looked(context: Context) -> list[Finding]:
+    """PAM files in a folder the baseline's collector never looked in (/usr/lib/pam.d before
+    snapshot 24): not added, and not judged against a baseline that never saw them, but
+    named, so one already there shows (an informational finding)."""
+    named: set[str] = set()
+    for section in ("pam", "pam_rules"):
+        named.update((context.changes(section) or {}).get("first_looked") or [])
+    if not named:
+        return []
+    paths = sorted(named)
+    return [
+        Finding(
+            "pam.changes",
+            "PAM files looked at for the first time (the baseline's collector didn't look there)",
+            COMPROMISE,
+            "info",
+            f"{len(paths)} file(s): {', '.join(paths[:8])}" + (" …" if len(paths) > 8 else ""),
+            [f"path:{p}" for p in paths[:20]],
+            [{"item": ["pam", p]} for p in paths[:20]],
+            variant="first_look",
+        )
+    ]
+
+
 def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, list[str]]:
     """Files in /etc/pam.d new since the baseline (the file added, every line of it added, none
     removed, the comparisons read whole) whose every line only includes one of the system's
@@ -1908,22 +1935,27 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
         if isinstance(path, str):
             by_path.setdefault(path, []).append(key)
     added = diff.get("added") or {}
-    # A stack is here when /etc/pam.d has it (a file, or a link: authselect's lead to
-    # /etc/authselect) and its lines were read, under the file it really is.
+    # A stack is here when Linux-PAM finds it where it looks, /etc/pam.d first, then its
+    # vendor folders (now collected): a file, or a link (authselect's lead to /etc/authselect),
+    # its lines read under the file it really is.
     entries = context.items("pam")
     stacks_here = set()
     for name in STOCK_PAM_STACKS:
-        entry = entries.get(f"/etc/pam.d/{name}")
-        if entry is None:
-            continue
-        where = _leads(entry) or f"/etc/pam.d/{name}"
-        if by_path.get(where) or by_path.get(f"/etc/pam.d/{name}"):
-            stacks_here.add(name)
+        for folder in ("/etc/pam.d", *PAM_VENDOR_DIRS):
+            entry = entries.get(f"{folder}/{name}")
+            if entry is None:
+                continue
+            where = _leads(entry) or f"{folder}/{name}"
+            if by_path.get(where) or by_path.get(f"{folder}/{name}"):
+                stacks_here.add(name)
+            break  # the first folder that has it is the one PAM reads
     found = {}
     for path, keys in by_path.items():
         if (
             not path.startswith("/etc/pam.d/")
             or path == "/etc/pam.d/other"
+            # It overrides the service's vendor file: that had rules of its own.
+            or any(f"{d}/{path.rsplit('/', 1)[-1]}" in entries for d in PAM_VENDOR_DIRS)
             or path not in files_added
             or path in removed_paths
             or not all(key in added for key in keys)
@@ -1963,10 +1995,11 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
         "added",
         "changed",
         "include_only",
+        "first_look",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
-    findings = _pam_unexamined(context)
+    findings = _pam_unexamined(context) + _pam_first_looked(context)
     rules = context.items("pam_rules")
     diff = context.changes("pam_rules")
     added = diff["added"] if diff else {}

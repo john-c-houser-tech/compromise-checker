@@ -1086,8 +1086,13 @@ class SnapshotBuilder:
             "config_dir",
         ):
             self._module_gap(module, f"{name} cut short: {data.get('path')}", name, data)
-        if module == "pam" and name == "config_link" and isinstance(data.get("resolved"), str):
-            self._pam_linked.add(data["resolved"])
+        if (
+            module == "pam"
+            and name == "config_link"
+            and isinstance(data.get("resolved"), str)
+            and str(data.get("path") or "").startswith("/etc/pam.d/")
+        ):
+            self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
         if module == "pam" and name == "config_dir":
             self._authselect_unsaid = "authselect_conf" not in data
             if isinstance(data.get("user_nsswitch"), bool):
@@ -1279,15 +1284,17 @@ class SnapshotBuilder:
                 config["read_twice"] = True  # two reads, different: neither believed
             if words or "config" in section.items:
                 section.items["config"] = config
-        elif start.module == "pam" and start.name == AUTHSELECT_USER_NSSWITCH:
-            pass  # nsswitch maps, not PAM lines: kept as authselect's text only (P.5b)
         if start.module == "pam" and (
             start.name not in (AUTHSELECT_CONF, AUTHSELECT_USER_NSSWITCH)
             or start.name in self._pam_linked  # a pam.d link reads it as a stack
         ):
+            # PAM lines; authselect's two files (its settings; nsswitch maps, P.5b) only when
+            # a pam.d link leads to one, for PAM then reads it (#269's reviews).
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
+        elif start.module in ("sudoers", "pam"):
+            pass  # read above
         else:
             config = self.section("sshd_config")
             for block, key, value in sshd_lines(lines):

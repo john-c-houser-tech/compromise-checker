@@ -1738,6 +1738,25 @@ def test_the_operators_user_nsswitch_conf_is_kept_not_read_as_pam(tmp_path):
     assert "authselect_user_nsswitch" not in snap.live
 
 
+def test_only_sshs_files_are_read_as_sshd_settings(tmp_path):
+    # #269's re-review: a broken chain sent sudoers and authselect's files to sshd's parser.
+    told = [
+        *text_source(75, "sudoers", "/etc/sudoers", "root ALL=(ALL) ALL\n"),
+        *text_source(76, "pam", "/etc/authselect/user-nsswitch.conf", "passwd: files\n"),
+        *text_source(77, "pam", "/etc/authselect/authselect.conf", "sssd\nwith-mkhomedir\n"),
+        # A link from outside /etc/pam.d is no stack PAM reads.
+        rec("pam", "config_link", path="/etc/authselect/user-nsswitch.conf", type="l",
+            resolved="/etc/authselect/authselect.conf"),
+        *text_source(78, "pam", "/etc/authselect/authselect.conf", "sssd\nwith-mkhomedir\n"),
+    ]  # fmt: skip
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    sshd = snap.sections.get("sshd_config")
+    assert all(
+        item["path"].startswith("/etc/ssh/") for item in (sshd.items if sshd else {}).values()
+    )
+    assert not [k for k in snap.sections["pam_rules"].items if "/etc/authselect/" in k]
+
+
 def test_a_pam_d_link_to_authselects_own_files_is_still_read_as_pam(tmp_path):
     # #269's reviews: PAM reads a stack through the link, so its lines are PAM lines whatever
     # else the file is read as.

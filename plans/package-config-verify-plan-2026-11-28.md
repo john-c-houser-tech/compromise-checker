@@ -256,6 +256,41 @@ PAM modules, decision 4). Everything else is as today.
   rule naming them hides them (`NAMED_ONLY`). They have plain-language wording, and carry
   `uncertain`.
 
+**P.2b as built (2026-11-29):**
+
+- **Collector.** The PAM module also sends `/etc/authselect/authselect.conf` when it exists.
+- **Snapshot** (version 21). That file becomes the `authselect` section (`config`: profile and
+  features, sorted), which is compared, and it is not read as PAM lines. The files authselect
+  generates under `/etc/authselect/` are kept in order in `live["authselect_text"]`, at most
+  2,000 lines each, never compared. That includes `nsswitch.conf`, which the network module
+  sends: its lines serve only this, and it isn't parsed as anything else.
+- **pam.changes.** A change of profile or features since the baseline is its own medium
+  finding (`authselect_config`), saying what changed, for example "features removed:
+  with-faillock". It has plain-language wording.
+- **For P.5.** The features to render the profile with are the baseline's. A change of them
+  is reported here, never folded into an update.
+- **Review fixes.**
+  - **The regression.** Keeping authselect's text skipped other modules' parsing for files
+    under `/etc/authselect/`, so a sudoers `@include` there could hide a NOPASSWD rule. Now
+    only the PAM module's files and the network module's `nsswitch.conf` are kept. The
+    network module's early return is the only one, and a test covers it.
+  - **Parsing.** `authselect.conf` is parsed as authselect parses it: a C string up to the
+    first NUL, only C's whitespace trimmed. The item carries the file's hash, so any byte
+    change counts as a change.
+  - **Older collectors.** The collector now says in PAM's `config_dir` record whether it
+    looked for `authselect.conf`. A collection without that marker (an older collector) gets
+    a gap on the section, and the finding isn't raised against such a baseline. Without
+    this, every Rocky host would read "added" after the upgrade.
+  - **Untrusted text.** Text read twice with different contents, cut, masked, or past the
+    line limit is kept as `None`, and a `config` read twice differently is marked
+    `read_twice`.
+- **What P.5 must refuse** (security review):
+  - text that is `None` or missing, or that comes from another path than the one the
+    finding's lines did (the `config_link`'s resolved path);
+  - a profile starting `custom/`, whose templates are on the server and in no package;
+  - a file name the profile doesn't generate;
+  - a `config` marked `read_twice`.
+
 ### P.5 authselect (after decision 3)
 
 Render the profile from the signed `authselect-libs` and compare, as P.1 proved. A match is low.

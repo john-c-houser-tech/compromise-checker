@@ -24,14 +24,19 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 20
+SNAPSHOT_VERSION = 21
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
-# 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers
+# 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers;
+# 21: authselect's profile and features, and its generated files' text (#250)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
+# authselect (#250): its settings, and the directory of the files it generates from them.
+AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+AUTHSELECT_DIR = "/etc/authselect/"
+MAX_AUTHSELECT_LINES = 2000  # lines kept of one generated file (a few dozen, really)
 # Owner records, by record name: where they're kept in live, and how many.
 _OWNER_RECORDS = {
     "pam_module_owner": ("pam_owners", MAX_PAM_OWNERS),
@@ -56,6 +61,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "ssh_files": ("sshd configuration files, key files and .ssh directories", ("ssh",)),
     "pam": ("PAM configuration and module files", ("pam",)),
     "pam_rules": ("PAM configuration lines, per file", ("pam",)),
+    "authselect": ("authselect's profile and features", ("pam",)),
     "cron": ("cron and at files", ("cron",)),
     "systemd": ("systemd units, drop-ins and generators", ("systemd",)),
     "startup": ("start-up scripts and shell start-up files", ("startup",)),
@@ -133,6 +139,7 @@ _MASKED = {
     "network_files",
     "sudo_rules",
     "pam_rules",
+    "authselect",
     "sshd_config",
     "sudo_files",
     "ssh_files",
@@ -739,7 +746,7 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
         # /etc/pam.d and pam.conf hold the lines; the module directories
         # (walked, or not examined) hold the module files.
         if name in ("config_dir", "source") or str(path or "").startswith("/etc/"):
-            return {"pam_rules", "pam"}
+            return {"pam_rules", "pam", "authselect"}
         return {"pam"}
     if module == "web_logs":
         # Only its configuration is a section: logs and audit records are
@@ -1031,6 +1038,9 @@ class SnapshotBuilder:
         self._names: dict[str, dict[str, int]] = {}
         self._unread: list[tuple[str, dict[str, Any]]] = []
         self._site_php_read = False  # the collector said every web root's sites were read
+        # The pam module's listing came without saying whether authselect.conf is there (an
+        # older collector); None: no listing came.
+        self._authselect_unsaid: bool | None = None
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1072,6 +1082,8 @@ class SnapshotBuilder:
             "config_dir",
         ):
             self._module_gap(module, f"{name} cut short: {data.get('path')}", name, data)
+        if module == "pam" and name == "config_dir":
+            self._authselect_unsaid = "authselect_conf" not in data
         handler = getattr(self, f"_on_{module}", None)
         if handler is not None:
             handler(name, data)
@@ -1098,6 +1110,8 @@ class SnapshotBuilder:
             []
             if start.module
             in ("sudoers", "ssh", "pam", "startup", "logging_state", "mail", "web_logs")
+            # authselect's generated files, nsswitch.conf among them (#250): kept in order
+            or (start.module == "network" and start.name.startswith(AUTHSELECT_DIR))
             else None
         )
         if wanted:
@@ -1192,6 +1206,23 @@ class SnapshotBuilder:
             self._module_gap(start.module, f"{start.name} cut short", "source", where)
         if lines is None:
             return
+        if (
+            start.module in ("pam", "network")
+            and start.name.startswith(AUTHSELECT_DIR)
+            and start.name != AUTHSELECT_CONF
+        ):
+            # A file authselect generated (#250), in order, so it can be compared with the
+            # one its profile in the signed package makes: never compared itself (live). Not
+            # kept (None) when it can't be trusted whole: cut, masked, past the limit, or read
+            # twice with different text (a file swapped between two reads).
+            kept = self.live.setdefault("authselect_text", {})
+            whole = not cut and not masked and len(lines) <= MAX_AUTHSELECT_LINES
+            text = list(lines) if whole else None
+            if start.name in kept and kept[start.name] != text:
+                text = None
+            kept[start.name] = text
+            if start.module == "network":
+                return  # nsswitch.conf: the network module's lines were only for this
         if start.module == "startup":
             if SHELL_STARTUP.match(start.name) and any(HISTORY_OFF.search(x) for x in lines):
                 item["disables_history"] = True
@@ -1220,6 +1251,24 @@ class SnapshotBuilder:
             # same line twice is one rule.
             for text in sudoers_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
+        elif start.module == "pam" and start.name == AUTHSELECT_CONF:
+            # Not PAM lines: the profile, then one feature a line (#250), read as authselect
+            # reads it (a C string: to the first NUL; C's whitespace trimmed; blank and "#"
+            # lines skipped). Its hash too, so any change of the file is a change here.
+            text = "\n".join(lines).split("\x00", 1)[0]
+            words = [w for w in (x.strip(" \t\n\v\f\r") for x in text.split("\n"))
+                     if w and not w.startswith("#")]  # fmt: skip
+            section = self.section("authselect")
+            config = {
+                "path": start.name,
+                "profile": words[0] if words else None,
+                "features": sorted(set(words[1:])),
+                "sha256": item.get("content_sha256"),
+            }
+            if "config" in section.items and section.items["config"] != config:
+                config["read_twice"] = True  # two reads, different: neither believed
+            if words or "config" in section.items:
+                section.items["config"] = config
         elif start.module == "pam":
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
@@ -1753,6 +1802,9 @@ class SnapshotBuilder:
             # An older collector: no site's .user.ini or .htaccess was read.
             why = "sites' .user.ini and .htaccess weren't read (an older collector)"
             self._module_gap("unusual_files", why, "site_php_missing", {})
+        if self._authselect_unsaid:
+            # An older collector never looked for authselect.conf: absent here says nothing.
+            self.section("authselect").gap("authselect.conf wasn't looked for (an older collector)")
         self._listeners()
         self._peers()
         self._logging()

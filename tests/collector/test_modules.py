@@ -1739,6 +1739,14 @@ class PamTests(FixtureRoot):
         self.assertEqual(files["/usr/lib64/security/pam_unix.so"]["sha256"], expected)
         self.assertEqual(len(records_named(records, "walk_summary")), 1)
 
+    def test_authselect_s_settings_are_sent_with_the_pam_files(self):
+        # #250: the profile and features authselect makes the PAM files from.
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("etc/authselect/authselect.conf", b"sssd\nwith-faillock\n")
+        records = collect(self.root, ["pam"])
+        self.assertIn("/etc/authselect/authselect.conf", sources(records))
+        self.assertEqual(records[-1]["modules"]["pam"]["status"], "ok")
+
     def test_a_module_whose_name_isnt_utf8_is_reported_not_a_crash(self):
         # Root could otherwise stop the PAM listing (and hide what comes after) with one file.
         self.write("usr/lib64/security/pam_unix.so", b"\x7fELF")

@@ -894,50 +894,115 @@ DEPLOY_LAYER = {
     "accounts": [{"id": "deploy-user", "account": "deploy", "during": "deploy-day",
                   "reason": "the deploy user", "owner": "ops", "expires": "never"}],
 }  # fmt: skip
+IN_WINDOW, LATER = "2026-11-29T05:07:18+00:00", "2027-03-01T12:00:00+00:00"
 
 
-def _account_findings(*created_at):
+def _event(**fields):
+    from checker.events import Event
+
+    return Event(time=IN_WINDOW, corrected=IN_WINDOW, source="journal", type="account.created",
+                 fields=fields)  # fmt: skip
+
+
+def _account_findings(*created_at, others=()):
+    """The deploy user's findings, its creation logged at each time (event i), and `others`."""
     found = [{"check": "account.changes", "variant": "new", "entities": ["account:deploy"],
               "band": "medium"},
              {"check": "sudo.rules", "variant": None, "entities": ["account:deploy"],
               "band": "high"}]  # fmt: skip
     found += [{"check": "account.log_changes", "variant": "created", "band": "medium",
-               "entities": ["account:deploy"], "first_seen": at, "last_seen": at}
-              for at in created_at]  # fmt: skip
-    return found
+               "entities": ["account:deploy"], "first_seen": at, "last_seen": at,
+               "evidence": [{"event": n}]}
+              for n, at in enumerate(created_at)]  # fmt: skip
+    return found + list(others)
+
+
+def _merged(layer=None, *more):
+    from checker.whitelist import Layer, build
+
+    layers = [("global", "global.yaml", Layer.model_validate(layer or DEPLOY_LAYER))]
+    layers += [(f"host h{n}", f"h{n}.yaml", Layer.model_validate(m)) for n, m in enumerate(more)]
+    return build(layers)
 
 
 def test_an_expected_account_made_in_its_window_is_applied_and_counted_as_a_rule():
-    from checker.whitelist import Layer, build
-
-    merged = build([("global", "global.yaml", Layer.model_validate(DEPLOY_LAYER))])
-    findings = _account_findings("2026-11-29T05:07:18+00:00")
-    applied = merged.apply(findings)
+    findings = _account_findings(IN_WINDOW)
+    applied = _merged().apply(findings, events=[_event()])
     assert findings[0]["suppressed_by"]["rule"] == "deploy-user"
     assert findings[2]["suppressed_by"]["rule"] == "deploy-user"
     assert "suppressed_by" not in findings[1]  # its sudo rule: a rule of its own
     assert applied["matched"] == {"global/deploy-user": 2}
 
 
-def test_an_expected_account_made_outside_its_window_or_unlogged_hides_nothing():
-    from checker.whitelist import Layer, build
+def test_an_expected_account_hides_nothing_when_its_making_isnt_vouched_for():
+    def hidden(findings, events):
+        _merged().apply(findings, events=events)
+        return [f["check"] for f in findings if f.get("suppressed_by")]
 
-    merged = build([("global", "global.yaml", Layer.model_validate(DEPLOY_LAYER))])
-    for created in (
-        (),  # no creation logged (logs lost or out of reach)
-        ("2027-03-01T12:00:00+00:00",),  # made months later
-        ("2026-11-29T05:07:18+00:00", "2027-03-01T12:00:00+00:00"),  # made again later
-    ):
-        findings = _account_findings(*created)
-        merged.apply(findings)
-        assert not any(f.get("suppressed_by") for f in findings), created
+    renamed = {"check": "account.log_changes", "variant": "renamed", "band": "medium",
+               "entities": ["account:backdoor", "account:deploy"], "first_seen": LATER}  # fmt: skip
+    deleted = dict(renamed, variant="deleted", entities=["account:deploy"])
+    for name, findings, events in (
+        ("nothing logged", _account_findings(), []),
+        ("made months later", _account_findings(LATER), [_event()]),
+        ("made again later", _account_findings(IN_WINDOW, LATER), [_event(), _event()]),
+        ("another account renamed to it", _account_findings(IN_WINDOW, others=[renamed]),
+         [_event()]),
+        ("deleted and made again", _account_findings(IN_WINDOW, others=[deleted]), [_event()]),
+        ("a syslog date in an assumed zone", _account_findings(IN_WINDOW),
+         [_event(zone_assumed=True, time_uncertain=True)]),
+        ("no events to check", _account_findings(IN_WINDOW), None),
+    ):  # fmt: skip
+        assert hidden(findings, events) == [], name
 
 
-def test_an_expected_account_must_name_a_one_off_window():
-    from checker.whitelist import Layer, WhitelistError, build
+def test_expected_accounts_made_together_cover_their_skel_copies_together():
+    layer = dict(DEPLOY_LAYER, accounts=DEPLOY_LAYER["accounts"] + [
+        {"id": "app-user", "account": "app", "during": "deploy-day", "reason": "the app",
+         "owner": "ops", "expires": "never"}])  # fmt: skip
+    skel = {"check": "persistence.changes", "variant": "skel_copy", "band": "low",
+            "entities": ["path:/home/app/.bashrc", "path:/home/deploy/.bashrc"]}  # fmt: skip
+    app = dict(_account_findings(IN_WINDOW)[2], entities=["account:app"],
+               evidence=[{"event": 1}])  # fmt: skip
+    findings = _account_findings(IN_WINDOW, others=[app, skel])
+    _merged(layer).apply(findings, events=[_event(), _event()])
+    assert findings[-1].get("suppressed_by"), "both made in the window"
+    # One of the two not made in its window: their shared finding stays.
+    findings = _account_findings(IN_WINDOW, others=[skel])
+    _merged(layer).apply(findings, events=[_event()])
+    assert not findings[-1].get("suppressed_by")
 
-    for windows in ([], [{"id": "deploy-day", "every": ["sun"], "from": "02:00", "to": "04:00",
-                          "reason": "weekly", "owner": "ops", "expires": "never"}]):  # fmt: skip
-        layer = Layer.model_validate(dict(DEPLOY_LAYER, maintenance=windows))
-        with pytest.raises(WhitelistError, match="one-off"):
-            build([("global", "global.yaml", layer)])
+
+def test_an_expected_accounts_window_is_its_own_layers_one_off_and_short():
+    from checker.whitelist import Layer
+
+    weekly = [{"id": "deploy-day", "every": ["sun"], "from": "02:00", "to": "04:00",
+               "reason": "weekly", "owner": "ops", "expires": "never"}]  # fmt: skip
+    long = [dict(DEPLOY_LAYER["maintenance"][0], end="2026-12-29T06:00:00+00:00")]
+    for windows in ([], weekly, long):
+        with pytest.raises(ValueError):
+            Layer.model_validate(dict(DEPLOY_LAYER, maintenance=windows))
+    # Its window switched off by a narrower layer: the set stands, the account covers nothing.
+    merged = _merged(DEPLOY_LAYER, {"disable": [{"id": "deploy-day", "reason": "r",
+                                                 "owner": "o"}]})  # fmt: skip
+    findings = _account_findings(IN_WINDOW)
+    merged.apply(findings, events=[_event()])
+    assert not any(f.get("suppressed_by") for f in findings)
+
+
+@pytest.mark.parametrize("home", ["/home", "/home/", "/etc", "/root/x", "/home/deploy\n",
+                                  "/home/*", "/home/../etc", "home/deploy"])  # fmt: skip
+def test_an_expected_accounts_home_must_be_a_real_home(home):
+    from checker.whitelist import ExpectedAccount
+
+    with pytest.raises(ValueError):
+        ExpectedAccount(id="x", account="deploy", during="w", home=home, reason="r", owner="o",
+                        expires="never")  # fmt: skip
+
+
+def test_an_expected_account_isnt_root():
+    from checker.whitelist import ExpectedAccount
+
+    with pytest.raises(ValueError):
+        ExpectedAccount(id="x", account="root", during="w", reason="r", owner="o",
+                        expires="never")  # fmt: skip

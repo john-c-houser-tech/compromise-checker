@@ -221,7 +221,9 @@ def _expected_account(rule: dict) -> dict | None:
         return None
     return {
         "expected_new_account": rule["account"],
-        "covers": "its creation and its home's /etc/skel copies only",
+        "covers": "its creation and its home's /etc/skel copies only, and only when the logs"
+        " show it made in its maintenance window",
+        "during": rule.get("during"),
     }
 
 

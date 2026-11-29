@@ -5,9 +5,8 @@
 #
 # The plan's limit is five rules USED (a rule that matches nothing on a
 # server doesn't count), each naming its subject, none with a glob wider
-# than one directory. These are a first guess from docs/checks.md (eight); the
-# first real run (DD.2) replaces them with what the findings needed. If a
-# deploy needs more than five, that is a finding about the tool (DD.4).
+# than one directory. An expected account counts as one rule; it is tied to
+# the window, so the account must be made inside it (DD.4).
 maintenance:
   - id: deploy-day
     start: {start}

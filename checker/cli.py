@@ -490,7 +490,8 @@ def cmd_whitelist_check(args: argparse.Namespace) -> int:
         if isinstance(rule, ExpectedAccount):
             folder = rule.home or f"/home/{rule.account}"
             print(
-                f"{placed.layer:20} {rule.id:30} expected new account {rule.account} ({folder})"
+                f"{placed.layer:20} {rule.id:30} expected new account {rule.account} ({folder}),"
+                f" made in window {rule.during}"
                 + (f" EXPIRED {rule.expires}" if expired else f" until {rule.expires}")
             )
             print(f"{'':20} {rule.reason}  ({rule.owner})")
@@ -600,7 +601,7 @@ def cmd_whitelist_stale(args: argparse.Namespace) -> int:
     except (pyrage.DecryptError, OSError) as exc:
         print(f"checker: can't read the stored analyses: {exc}", file=sys.stderr)
         return 1
-    except EvidenceError as exc:
+    except (EvidenceError, WhitelistError) as exc:
         print(f"checker: {exc}", file=sys.stderr)
         return 1
     finally:

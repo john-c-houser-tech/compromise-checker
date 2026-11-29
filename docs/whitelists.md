@@ -215,16 +215,25 @@ accounts:
 
 It covers only what making the account shows: its "A new account" (`account.changes`, the
 `new` kind), its creation in the logs (`account.log_changes`, `created`), and its home's
-copies of `/etc/skel` (`persistence.changes`, `skel_copy`, every path in its home). Never its
-SSH keys, its sudo rules, a change to it, a group it joins, or anything else it does: those
-are what an intruder would add, and need rules of their own. It can be switched off with
-`disable`, and is listed with the rules.
+copies of `/etc/skel` (`persistence.changes`, `skel_copy`, every path in the homes of accounts
+expected and made, so two made in one deploy are covered together). Never its SSH keys, its
+sudo rules, a privileged group it is in, a change to it, or anything else it does: those are
+what an intruder would add, and need rules of their own. It can be switched off with `disable`,
+and is listed with the rules.
 
-It covers them only when the account was made in the window it names: its creation logged
-inside the window, and never outside it. The snapshot's findings don't say when an account
-appeared, so the logs vouch for them. With no creation logged (logs lost or out of reach), or
-one outside the window, nothing is hidden: an account of that name made later, by anyone, is
-reported as any new account is.
+It covers them only when the logs show the account made in the window it names:
+
+- `during` names a one-off maintenance window (`start`, `end`) in the same file, at most a
+  day long. If a narrower layer disables that window, the account covers nothing.
+- Its creation is logged inside the window, at a time the host vouches for (not a syslog date
+  read in a time zone the tool had to assume), and nowhere outside it.
+- The logs never show the account deleted or renamed, so another account renamed to its name
+  isn't taken for it.
+
+The snapshot's findings don't say when an account appeared, so the logs vouch for them. With no
+creation logged, or any doubt, nothing is hidden: an account of that name made later, by anyone,
+is reported as any new account is. When the creation's log lines age out, its findings come
+back; take a new baseline after the deploy.
 
 ## What a rule can't be tricked into
 

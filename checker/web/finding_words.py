@@ -292,8 +292,8 @@ BY_VARIANT = {
         "Check that someone you know changed these settings on purpose.",
     ),
     ("pam.changes", "service_link"): (
-        "A file in /etc/pam.d, which says how a service checks logins, is now a link to another file. The service now uses that file's login rules, which can be weaker ones.",
-        "Check that someone you know made the link, and that the service should use those rules.",
+        "A file in /etc/pam.d, which says how a service checks logins, was added as a link, now leads to another file, or was removed. The service now uses other login rules, which can be weaker ones: with its link removed, a service uses the rules in /etc/pam.d/other.",
+        "Check that someone you know made the change, and that the service should use those rules.",
     ),
     ("pam.changes", "package_update"): (
         "Files in the part of the system that checks passwords changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",

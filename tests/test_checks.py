@@ -780,32 +780,53 @@ def test_an_invalid_user_attempt_counts_once():
     assert of(run(events), "ssh.guessed") == []
 
 
-def test_a_pam_d_link_added_or_repointed_is_reported_but_not_authselects_own():
-    from checker.checks.accounts import _pam_service_links
+def _links(before, after):
+    """The service_link findings across these two sets of /etc/pam.d entries."""
+    line = {"/etc/pam.d/sshd: auth required pam_unix.so": {"path": "/etc/pam.d/sshd"}}
+    found = of(
+        run([], snap(pam=after, pam_rules=line), baseline=snap(pam=before, pam_rules=line)),
+        "pam.changes",
+    )
+    return [(f.band, f.summary, f.entities) for f in found if f.variant == "service_link"]
 
-    def links(before, after):
-        old = Snapshot({"masking_version": 8}, {"pam": Section(before)})
-        new = Snapshot({"masking_version": 8}, {"pam": Section(after)})
-        context = Context(host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
-                          since_baseline=compare(old, new))  # fmt: skip
-        return [(f.summary, f.band) for f in _pam_service_links(context)]
 
-    auth = {"type": "l", "link_target": "/etc/authselect/system-auth", "inode": 1}
-    # authselect's own link (the routine update's switchable-auth), or one re-made: nothing.
-    switchable = {"type": "l", "link_target": "/etc/authselect/switchable-auth"}
-    assert links({}, {"/etc/pam.d/switchable-auth": switchable}) == []
-    assert links({"/etc/pam.d/system-auth": auth},
-                 {"/etc/pam.d/system-auth": dict(auth, inode=2)}) == []  # fmt: skip
-    # A service pointed at another stack, or a new service given one: no line changed.
-    repointed = {"type": "l", "link_target": "/etc/authselect/password-auth"}
-    assert links({"/etc/pam.d/system-auth": auth}, {"/etc/pam.d/system-auth": repointed}) == [
-        ("/etc/pam.d/system-auth -> /etc/authselect/password-auth", "medium")
-    ]
-    assert links({}, {"/etc/pam.d/vsftpd": repointed}) == [
-        ("/etc/pam.d/vsftpd -> /etc/authselect/password-auth", "medium")
-    ]
-    # A service file turned into a link to another service's.
-    su = {"type": "l", "link_target": "/etc/pam.d/su"}
-    assert links({"/etc/pam.d/sshd": {"sha256": "a" * 64}}, {"/etc/pam.d/sshd": su}) == [
-        ("/etc/pam.d/sshd -> /etc/pam.d/su", "medium")
-    ]
+def link(target, resolved=None, **more):
+    return {"type": "l", "link_target": target, "resolved": resolved or target, **more}
+
+
+def bands(before, after):
+    return [band for band, *_ in _links(before, after)]
+
+
+def test_a_pam_d_link_is_reported_by_where_it_leads_not_authselects_own():
+    system = link("/etc/authselect/system-auth", inode=1)
+    # authselect's own links (the update's switchable-auth), re-made, or spelled another way.
+    assert _links({}, {"/etc/pam.d/switchable-auth": link("/etc/authselect/switchable-auth")}) == []
+    assert _links({"/etc/pam.d/system-auth": system},
+                  {"/etc/pam.d/system-auth": dict(system, inode=2)}) == []  # fmt: skip
+    assert _links({"/etc/pam.d/x": link("/etc/pam.d/su")},
+                  {"/etc/pam.d/x": link("./su", "/etc/pam.d/su")}) == []  # fmt: skip
+    # authselect select: a file made its link.
+    assert _links({"/etc/pam.d/system-auth": {"sha256": "a" * 64}},
+                  {"/etc/pam.d/system-auth": system}) == []  # fmt: skip
+    # A new service given a stack: medium, shown where it leads; also one that only looks
+    # like authselect's.
+    assert _links({}, {"/etc/pam.d/vsftpd": link("su", "/etc/pam.d/su")}) == [
+        ("medium", "/etc/pam.d/vsftpd -> su (leads to /etc/pam.d/su)",
+         ["path:/etc/pam.d/vsftpd", "path:/etc/pam.d/su"])
+    ]  # fmt: skip
+    looks = link("/etc/authselect/switchable-auth", "/etc/pam.d/runuser")
+    assert bands({}, {"/etc/pam.d/switchable-auth": looks}) == ["medium"]
+    # An existing service now leading elsewhere, by its own target or further down the chain.
+    smtp = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.postfix")
+    for now in (link("/etc/pam.d/runuser"),
+                link("/etc/alternatives/mta-pam", "/etc/pam.d/runuser")):  # fmt: skip
+        assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": now}) == ["high"]
+    assert bands({"/etc/pam.d/sshd": {"sha256": "a" * 64}},
+                 {"/etc/pam.d/sshd": link("/etc/pam.d/su")}) == ["high"]  # fmt: skip
+    # A mail server through the alternatives: low when installed, medium when switched.
+    assert bands({}, {"/etc/pam.d/smtp": smtp}) == ["low"]
+    sendmail = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.sendmail")
+    assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": sendmail}) == ["medium"]
+    # A link removed: the service falls back to /etc/pam.d/other.
+    assert bands({"/etc/pam.d/sshd": link("/etc/pam.d/sshd-mfa")}, {}) == ["medium"]

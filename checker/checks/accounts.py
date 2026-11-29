@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -1626,46 +1627,97 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
     return found
 
 
+def _leads(item: dict[str, Any] | None) -> str | None:
+    """Where a /etc/pam.d link really leads: the end of its chain as collected (`resolved`), or
+    its own target made absolute (a collection that didn't say)."""
+    if not isinstance(item, dict) or item.get("type") != "l":
+        return None
+    resolved, target = item.get("resolved"), item.get("link_target")
+    if isinstance(resolved, str) and resolved:
+        return resolved
+    if isinstance(target, str) and target:
+        return posixpath.normpath(posixpath.join("/etc/pam.d", target))
+    return None
+
+
 def _pam_service_links(context: Context) -> list[Finding]:
-    """A /etc/pam.d entry added as a link, or now leading somewhere else: which stack a login
-    service reads changed, though no line did (the lines are kept under the file they're in).
-    authselect's own link to its same-named file (/etc/pam.d/system-auth to
-    /etc/authselect/system-auth, one a routine update adds) is how it works, not reported."""
+    """A /etc/pam.d entry whose stack changed though no line did (lines are kept under the file
+    they're in): added as a link (medium), an existing one now leading to another file (high: as
+    an added line, it can let anyone in), a link removed (medium: the service falls back to
+    /etc/pam.d/other). By where each link really leads, not its text. Not reported: authselect's
+    own links to its same-named files (/etc/pam.d/system-auth to /etc/authselect/system-auth,
+    as a routine update adds them). A mail server's link through /etc/alternatives to its own
+    package file for that service (smtp to smtp.postfix) is low when added, medium when switched."""
     from checker.authselect import GENERATED_DIR, PAM_FILES
 
     diff = context.changes("pam")
     if diff is None:
         return []
     items = context.items("pam")
+
+    def own(name: str, leads: str | None) -> bool:  # authselect's link for that name
+        return name in PAM_FILES and leads == GENERATED_DIR + name
+
+    def alternative(name: str, item: dict, leads: str | None) -> bool:
+        target = item.get("link_target")
+        return (isinstance(target, str) and target.startswith("/etc/alternatives/")
+                and isinstance(leads, str) and leads.startswith(f"/etc/pam.d/{name}."))  # fmt: skip
+
     findings = []
-    hows = (("added", diff.get("added") or {}), ("changed", diff.get("changed") or {}))
-    for how, entries in hows:
-        for path, fields in entries.items():
-            item = items.get(path) or {}
-            target = item.get("link_target")
-            if not path.startswith("/etc/pam.d/") or item.get("type") != "l":
-                continue
-            if how == "changed" and not {"link_target", "type"} & set(fields or {}):
-                continue  # the same link, re-made (its inode)
-            name = path[len("/etc/pam.d/") :]
-            if name in PAM_FILES and target == GENERATED_DIR + name:
-                continue
-            findings.append(
-                Finding(
-                    "pam.changes",
-                    "A PAM service file was added as a link"
-                    if how == "added"
-                    else "A PAM service file now links to another file",
-                    COMPROMISE,
-                    "medium",
-                    f"{path} -> {target}",
-                    [f"path:{path}"] + ([f"path:{target}"] if isinstance(target, str) else []),
-                    [context.change_ref("pam", path, how)],
-                    new=context.new_since_previous("pam", path),
-                    uncertain=context.uncertain("pam"),
-                    variant="service_link",
-                )
+
+    def report(path: str, how: str, title: str, band: str, item: dict, leads: str | None):
+        target = item.get("link_target")
+        where = f"{path} -> {target}" if target else path
+        if leads and leads != target:
+            where += f" (leads to {leads})"
+        findings.append(
+            Finding(
+                "pam.changes",
+                title,
+                COMPROMISE,
+                band,
+                where,
+                [f"path:{path}"] + ([f"path:{leads}"] if leads else []),
+                [context.change_ref("pam", path, how)],
+                new=context.new_since_previous("pam", path),
+                uncertain=context.uncertain("pam"),
+                variant="service_link",
             )
+        )
+
+    for path in diff.get("added") or {}:
+        name = path[len("/etc/pam.d/") :]
+        leads = _leads(items.get(path))
+        if not path.startswith("/etc/pam.d/") or leads is None or own(name, leads):
+            continue
+        band = "low" if alternative(name, items[path], leads) else "medium"
+        report(path, "added", "A PAM service file was added as a link", band, items[path], leads)
+    for path, fields in (diff.get("changed") or {}).items():
+        name = path[len("/etc/pam.d/") :]
+        item = items.get(path) or {}
+        leads = _leads(item)
+        if not path.startswith("/etc/pam.d/") or leads is None:
+            continue
+        fields = fields or {}
+        then = dict(item, **{k: v[0] for k, v in fields.items() if isinstance(v, list | tuple)})
+        before = _leads(then)
+        if before == leads:
+            continue  # the same place: re-made, or its target spelled another way
+        if before is None and own(name, leads):
+            continue  # authselect made the file one of its links (authselect select)
+        switched = (
+            before is not None
+            and alternative(name, then, before)
+            and alternative(name, item, leads)
+        )
+        report(path, "changed", "A PAM service file now leads to another file's login rules",
+               "medium" if switched else "high", item, leads)  # fmt: skip
+    if diff.get("comparable"):
+        for path, then in (diff.get("removed") or {}).items():
+            before = _leads(then)
+            if path.startswith("/etc/pam.d/") and before is not None:
+                report(path, "removed", "A PAM service link was removed (the service now uses "
+                       "/etc/pam.d/other)", "medium", then, before)  # fmt: skip
     return findings
 
 

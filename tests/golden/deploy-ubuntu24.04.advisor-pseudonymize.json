@@ -32,8 +32,8 @@
    "F-10",
    "F-11",
    "F-15",
-   "F-27",
-   "F-33"
+   "F-24",
+   "F-30"
   ]
  },
  "findings": [
@@ -230,7 +230,7 @@
    }
   },
   {
-   "id": "F-27",
+   "id": "F-24",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -467,7 +467,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -494,7 +494,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -521,7 +521,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -548,7 +548,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -575,7 +575,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -602,7 +602,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -629,88 +629,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-1-0000/.bash_logout",
-    "entities": [
-     "path:/home/USER-1-0000/.bash_logout"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bash_logout: accounts=['USER-1-0000'] ctime=2026-11-29T05:07:18.901985+00:00 gid=1003 home=/home/USER-1-0000 inode=305122 mode=0644 mtime=2024-03-31T08:41:03+00:00 record=home_startup_file sha256=26882b79471c25f945c970f8233d8ce29d54e9d5eedcd2884f88affa84a18f56 size=220 type=- uid=1003"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-23",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0391,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-1-0000/.bashrc",
-    "entities": [
-     "path:/home/USER-1-0000/.bashrc"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.bashrc: accounts=['USER-1-0000'] ctime=2026-11-29T05:07:18.901985+00:00 gid=1003 home=/home/USER-1-0000 inode=305120 mode=0644 mtime=2024-03-31T08:41:03+00:00 record=home_startup_file sha256=342099da4dd28c394d3f8782d90d7465cb2eaa611193f8f378d6918261cb9bb8 size=3771 type=- uid=1003"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-24",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0391,
-   "suppressed_by": null,
-   "title": "A new startup file",
-   "from_host": {
-    "summary": "/home/USER-1-0000/.profile",
-    "entities": [
-     "path:/home/USER-1-0000/.profile"
-    ],
-    "entities_complete": true,
-    "excerpts": [
-     {
-      "where": "startup, since the baseline",
-      "text": "added: /home/USER-1-0000/.profile: accounts=['USER-1-0000'] ctime=2026-11-29T05:07:18.901985+00:00 gid=1003 home=/home/USER-1-0000 inode=305121 mode=0644 mtime=2024-03-31T08:41:03+00:00 record=home_startup_file sha256=28b4a453b68dde64f814e94bab14ee651f4f162e15dd9920490aa1d49f05d2a4 size=807 type=- uid=1003"
-     }
-    ],
-    "uncertain": null,
-    "first_seen": null,
-    "last_seen": null
-   }
-  },
-  {
-   "id": "F-25",
-   "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -731,13 +650,13 @@
    }
   },
   {
-   "id": "F-26",
+   "id": "F-23",
    "check": "persistence.changes",
    "variant": "package_new",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0391,
+   "contribution": 0.0461,
    "suppressed_by": null,
    "title": "Cron, systemd, start-up and hook files from Ubuntu packages installed since the baseline",
    "from_host": {
@@ -758,7 +677,7 @@
    }
   },
   {
-   "id": "F-29",
+   "id": "F-26",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -785,7 +704,7 @@
    }
   },
   {
-   "id": "F-33",
+   "id": "F-30",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -814,7 +733,7 @@
    }
   },
   {
-   "id": "F-36",
+   "id": "F-33",
    "check": "pam.changes",
    "variant": "official_update",
    "band": "low",
@@ -846,7 +765,7 @@
    }
   },
   {
-   "id": "F-60",
+   "id": "F-58",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -908,7 +827,7 @@
    }
   },
   {
-   "id": "F-34",
+   "id": "F-31",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -937,7 +856,7 @@
    }
   },
   {
-   "id": "F-35",
+   "id": "F-32",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -966,7 +885,7 @@
    }
   },
   {
-   "id": "F-32",
+   "id": "F-29",
    "check": "net.config",
    "variant": "empty_chain",
    "band": "low",
@@ -1007,7 +926,7 @@
    }
   },
   {
-   "id": "F-30",
+   "id": "F-27",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -1035,7 +954,7 @@
    }
   },
   {
-   "id": "F-31",
+   "id": "F-28",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -1063,13 +982,13 @@
    }
   },
   {
-   "id": "F-37",
+   "id": "F-34",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1090,13 +1009,13 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-35",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1117,13 +1036,13 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-36",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1144,13 +1063,13 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-37",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1171,13 +1090,13 @@
    }
   },
   {
-   "id": "F-41",
+   "id": "F-38",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1198,13 +1117,13 @@
    }
   },
   {
-   "id": "F-42",
+   "id": "F-39",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1225,13 +1144,13 @@
    }
   },
   {
-   "id": "F-43",
+   "id": "F-40",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1252,13 +1171,13 @@
    }
   },
   {
-   "id": "F-44",
+   "id": "F-41",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1279,13 +1198,13 @@
    }
   },
   {
-   "id": "F-45",
+   "id": "F-42",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1306,13 +1225,13 @@
    }
   },
   {
-   "id": "F-46",
+   "id": "F-43",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1333,13 +1252,13 @@
    }
   },
   {
-   "id": "F-47",
+   "id": "F-44",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1360,13 +1279,13 @@
    }
   },
   {
-   "id": "F-48",
+   "id": "F-45",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1387,13 +1306,13 @@
    }
   },
   {
-   "id": "F-49",
+   "id": "F-46",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1414,13 +1333,13 @@
    }
   },
   {
-   "id": "F-50",
+   "id": "F-47",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1441,13 +1360,13 @@
    }
   },
   {
-   "id": "F-51",
+   "id": "F-48",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1468,13 +1387,13 @@
    }
   },
   {
-   "id": "F-52",
+   "id": "F-49",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1495,13 +1414,13 @@
    }
   },
   {
-   "id": "F-53",
+   "id": "F-50",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1522,13 +1441,13 @@
    }
   },
   {
-   "id": "F-54",
+   "id": "F-51",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1549,13 +1468,13 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-52",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1576,13 +1495,13 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-53",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1603,13 +1522,13 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-54",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1630,13 +1549,13 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-55",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1657,13 +1576,13 @@
    }
   },
   {
-   "id": "F-59",
+   "id": "F-56",
    "check": "persistence.changes",
    "variant": null,
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0114,
+   "contribution": 0.0135,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1684,7 +1603,44 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-57",
+   "check": "persistence.changes",
+   "variant": "skel_copy",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0135,
+   "suppressed_by": null,
+   "title": "Start-up files copied from /etc/skel into new homes",
+   "from_host": {
+    "summary": "3 file(s) in /home/USER-1-0000, each the same as /etc/skel's, which is as it was at the baseline: /home/USER-1-0000/.bash_logout, /home/USER-1-0000/.bashrc, /home/USER-1-0000/.profile",
+    "entities": [
+     "path:/home/USER-1-0000/.bash_logout",
+     "path:/home/USER-1-0000/.bashrc",
+     "path:/home/USER-1-0000/.profile"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-1-0000/.bash_logout: accounts=['USER-1-0000'] ctime=2026-11-29T05:07:18.901985+00:00 gid=1003 home=/home/USER-1-0000 inode=305122 mode=0644 mtime=2024-03-31T08:41:03+00:00 record=home_startup_file sha256=26882b79471c25f945c970f8233d8ce29d54e9d5eedcd2884f88affa84a18f56 size=220 type=- uid=1003"
+     },
+     {
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-1-0000/.bashrc: accounts=['USER-1-0000'] ctime=2026-11-29T05:07:18.901985+00:00 gid=1003 home=/home/USER-1-0000 inode=305120 mode=0644 mtime=2024-03-31T08:41:03+00:00 record=home_startup_file sha256=342099da4dd28c394d3f8782d90d7465cb2eaa611193f8f378d6918261cb9bb8 size=3771 type=- uid=1003"
+     },
+     {
+      "where": "startup, since the baseline",
+      "text": "added: /home/USER-1-0000/.profile: accounts=['USER-1-0000'] ctime=2026-11-29T05:07:18.901985+00:00 gid=1003 home=/home/USER-1-0000 inode=305121 mode=0644 mtime=2024-03-31T08:41:03+00:00 record=home_startup_file sha256=28b4a453b68dde64f814e94bab14ee651f4f162e15dd9920490aa1d49f05d2a4 size=807 type=- uid=1003"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-61",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -1712,7 +1668,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-62",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -1740,7 +1696,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-63",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -1768,7 +1724,7 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-65",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -1796,7 +1752,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-68",
    "check": "account.password",
    "variant": null,
    "band": "info",
@@ -1825,7 +1781,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-69",
    "check": "files.unowned",
    "variant": null,
    "band": "info",
@@ -1852,7 +1808,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-70",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -1896,7 +1852,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-71",
    "check": "persistence.homes",
    "variant": null,
    "band": "info",
@@ -1923,7 +1879,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-72",
    "check": "software.packages",
    "variant": "upgraded",
    "band": "info",
@@ -2012,7 +1968,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-73",
    "check": "system.reboot",
    "variant": "operator",
    "band": "info",
@@ -2064,7 +2020,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-74",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2092,7 +2048,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-75",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2120,7 +2076,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-76",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2148,7 +2104,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-77",
    "check": "package.changed",
    "variant": null,
    "band": "info",
@@ -2203,7 +2159,7 @@
    }
   },
   {
-   "id": "F-28",
+   "id": "F-25",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -2232,7 +2188,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-59",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2260,7 +2216,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-60",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2288,7 +2244,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-64",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2316,7 +2272,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-66",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2344,7 +2300,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-67",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",

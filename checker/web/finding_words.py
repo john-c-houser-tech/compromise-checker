@@ -291,6 +291,10 @@ BY_VARIANT = {
         "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
         "Check that someone you know changed these settings on purpose.",
     ),
+    ("persistence.changes", "skel_copy"): (
+        "New accounts' home folders got their start-up files (.bashrc and the like), each an exact copy of the system's template in /etc/skel, which hasn't changed. That is what making an account with a home folder does.",
+        "Check that someone you know made the new accounts.",
+    ),
     ("net.config", "empty_chain"): (
         "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and blocks none. Programs often make or leave them, such as a container tool that stopped or wasn't started again after a restart.",
         "Nothing to do unless this server shows other signs of a break-in.",

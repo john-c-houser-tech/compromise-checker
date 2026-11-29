@@ -232,7 +232,7 @@
   },
   {
    "check": "persistence.changes",
-   "findings": 7,
+   "findings": 5,
    "status": "ran"
   },
   {
@@ -2233,7 +2233,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.1386,
+   "contribution": 0.3024,
    "entities": [
     "path:/etc/systemd/system/cc-proof.service"
    ],
@@ -2263,7 +2263,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.1386,
+   "contribution": 0.3024,
    "entities": [
     "path:/etc/systemd/system/cc-proof.timer"
    ],
@@ -2286,96 +2286,6 @@
    "ratio": 4.0,
    "summary": "/etc/systemd/system/cc-proof.timer",
    "title": "A new systemd file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.1386,
-   "entities": [
-    "path:/home/ccadmin/.bash_logout"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "ubuntu24.04-20261029T154938Z-2def1384",
-      "startup",
-      "/home/ccadmin/.bash_logout",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.bash_logout",
-   "title": "A new startup file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.1386,
-   "entities": [
-    "path:/home/ccadmin/.bashrc"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "ubuntu24.04-20261029T154938Z-2def1384",
-      "startup",
-      "/home/ccadmin/.bashrc",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.bashrc",
-   "title": "A new startup file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.1386,
-   "entities": [
-    "path:/home/ccadmin/.profile"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "ubuntu24.04-20261029T154938Z-2def1384",
-      "startup",
-      "/home/ccadmin/.profile",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.profile",
-   "title": "A new startup file",
    "uncertain": null,
    "variant": null
   },
@@ -2743,6 +2653,54 @@
    "title": "A new outgoing destination",
    "uncertain": null,
    "variant": "new_destination"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0884,
+   "entities": [
+    "path:/home/ccadmin/.bash_logout",
+    "path:/home/ccadmin/.bashrc",
+    "path:/home/ccadmin/.profile"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "ubuntu24.04-20261029T154938Z-2def1384",
+      "startup",
+      "/home/ccadmin/.bash_logout",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261029T154938Z-2def1384",
+      "startup",
+      "/home/ccadmin/.bashrc",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "ubuntu24.04-20261029T154938Z-2def1384",
+      "startup",
+      "/home/ccadmin/.profile",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "3 file(s) in /home/ccadmin, each the same as /etc/skel's, which is as it was at the baseline: /home/ccadmin/.bash_logout, /home/ccadmin/.bashrc, /home/ccadmin/.profile",
+   "title": "Start-up files copied from /etc/skel into new homes",
+   "uncertain": null,
+   "variant": "skel_copy"
   },
   {
    "band": "low",
@@ -3912,7 +3870,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 47,
+    "finding": 44,
     "ratio": 4.0,
     "share": 0.0157,
     "title": "A package signing key was added"
@@ -3921,7 +3879,7 @@
     "capped": null,
     "check": "software.tools",
     "contribution": 1.3863,
-    "finding": 49,
+    "finding": 46,
     "ratio": 4.0,
     "share": 0.0157,
     "title": "An attack or tunnelling tool was installed"
@@ -3930,7 +3888,7 @@
     "capped": null,
     "check": "ssh.login",
     "contribution": 1.3863,
-    "finding": 50,
+    "finding": 47,
     "ratio": 4.0,
     "share": 0.0157,
     "title": "Logins from an address never seen before"
@@ -3939,7 +3897,7 @@
     "capped": null,
     "check": "web.exploit",
     "contribution": 1.3863,
-    "finding": 53,
+    "finding": 50,
     "ratio": 4.0,
     "share": 0.0157,
     "title": "A traversal attack answered"
@@ -4011,7 +3969,7 @@
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.6931,
-    "finding": 48,
+    "finding": 45,
     "ratio": 4.0,
     "share": 0.0078,
     "title": "A package repository was added"
@@ -4020,7 +3978,7 @@
     "capped": null,
     "check": "container.new",
     "contribution": 0.4055,
-    "finding": 54,
+    "finding": 51,
     "ratio": 1.5,
     "share": 0.0046,
     "title": "A container new since the baseline"
@@ -4029,7 +3987,7 @@
     "capped": null,
     "check": "net.listener",
     "contribution": 0.4055,
-    "finding": 55,
+    "finding": 52,
     "ratio": 1.5,
     "share": 0.0046,
     "title": "A new listening port"
@@ -4038,7 +3996,7 @@
     "capped": null,
     "check": "net.peer",
     "contribution": 0.4055,
-    "finding": 58,
+    "finding": 55,
     "ratio": 1.5,
     "share": 0.0046,
     "title": "A new outgoing destination"
@@ -4047,7 +4005,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 59,
+    "finding": 57,
     "ratio": 1.5,
     "share": 0.0046,
     "title": "Packages installed since the baseline"
@@ -4128,7 +4086,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 56,
+    "finding": 53,
     "ratio": 1.5,
     "share": 0.0039,
     "title": "A new listening port"
@@ -4137,7 +4095,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 57,
+    "finding": 54,
     "ratio": 1.5,
     "share": 0.0039,
     "title": "A new listening port"
@@ -4145,47 +4103,29 @@
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.1386,
+    "contribution": 0.3024,
     "finding": 42,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0034,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.1386,
+    "contribution": 0.3024,
     "finding": 43,
     "ratio": 4.0,
-    "share": 0.0016,
+    "share": 0.0034,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.1386,
-    "finding": 44,
-    "ratio": 4.0,
-    "share": 0.0016,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.1386,
-    "finding": 45,
-    "ratio": 4.0,
-    "share": 0.0016,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.1386,
-    "finding": 46,
-    "ratio": 4.0,
-    "share": 0.0016,
-    "title": "A new startup file"
+    "contribution": 0.0884,
+    "finding": 56,
+    "ratio": 1.5,
+    "share": 0.001,
+    "title": "Start-up files copied from /etc/skel into new homes"
    }
   ],
   "hygiene_and_exposure": {

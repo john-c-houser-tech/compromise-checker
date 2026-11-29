@@ -232,7 +232,7 @@
   },
   {
    "check": "persistence.changes",
-   "findings": 40,
+   "findings": 38,
    "status": "ran"
   },
   {
@@ -1273,7 +1273,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/rc.d/rc.local"
    ],
@@ -1303,7 +1303,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/systemd/system/app-backup.service"
    ],
@@ -1333,7 +1333,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/systemd/system/app-backup.timer"
    ],
@@ -1363,7 +1363,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/systemd/system/app.service"
    ],
@@ -1393,7 +1393,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/systemd/system/multi-user.target.wants/app.service"
    ],
@@ -1423,7 +1423,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/systemd/system/multi-user.target.wants/postgresql-17.service"
    ],
@@ -1453,7 +1453,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/etc/systemd/system/timers.target.wants/app-backup.timer"
    ],
@@ -1483,97 +1483,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0361,
-   "entities": [
-    "path:/home/deploy/.bash_logout"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "startup",
-      "/home/deploy/.bash_logout",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/deploy/.bash_logout",
-   "title": "A new startup file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0361,
-   "entities": [
-    "path:/home/deploy/.bash_profile"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "startup",
-      "/home/deploy/.bash_profile",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/deploy/.bash_profile",
-   "title": "A new startup file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0361,
-   "entities": [
-    "path:/home/deploy/.bashrc"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "startup",
-      "/home/deploy/.bashrc",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/deploy/.bashrc",
-   "title": "A new startup file",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0361,
+   "contribution": 0.0421,
    "entities": [
     "path:/var/lib/pgsql/.bash_profile"
    ],
@@ -2593,7 +2503,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc"
    ],
@@ -2623,7 +2533,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc"
    ],
@@ -2653,7 +2563,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc"
    ],
@@ -2683,7 +2593,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc"
    ],
@@ -2713,7 +2623,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc"
    ],
@@ -2743,7 +2653,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc"
    ],
@@ -2773,7 +2683,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc"
    ],
@@ -2803,7 +2713,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc"
    ],
@@ -2833,7 +2743,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py"
    ],
@@ -2863,7 +2773,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-bless-boot-generator"
    ],
@@ -2893,7 +2803,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-cryptsetup-generator"
    ],
@@ -2923,7 +2833,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-debug-generator"
    ],
@@ -2953,7 +2863,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-fstab-generator"
    ],
@@ -2983,7 +2893,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-getty-generator"
    ],
@@ -3013,7 +2923,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-gpt-auto-generator"
    ],
@@ -3043,7 +2953,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator"
    ],
@@ -3073,7 +2983,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-integritysetup-generator"
    ],
@@ -3103,7 +3013,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-rc-local-generator"
    ],
@@ -3133,7 +3043,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-run-generator"
    ],
@@ -3163,7 +3073,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-system-update-generator"
    ],
@@ -3193,7 +3103,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-sysv-generator"
    ],
@@ -3223,7 +3133,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system-generators/systemd-veritysetup-generator"
    ],
@@ -3253,7 +3163,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/system/postgresql-17.service"
    ],
@@ -3283,7 +3193,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator"
    ],
@@ -3313,7 +3223,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/udev/rules.d/60-block.rules"
    ],
@@ -3343,7 +3253,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/udev/rules.d/60-persistent-storage.rules"
    ],
@@ -3373,7 +3283,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
    "entities": [
     "path:/usr/lib/udev/rules.d/82-net-auto-link-local.rules"
    ],
@@ -3403,7 +3313,55 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0106,
+   "contribution": 0.0123,
+   "entities": [
+    "path:/home/deploy/.bash_logout",
+    "path:/home/deploy/.bash_profile",
+    "path:/home/deploy/.bashrc"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "startup",
+      "/home/deploy/.bash_logout",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "startup",
+      "/home/deploy/.bash_profile",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "startup",
+      "/home/deploy/.bashrc",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "3 file(s) in /home/deploy, each the same as /etc/skel's, which is as it was at the baseline: /home/deploy/.bash_logout, /home/deploy/.bash_profile, /home/deploy/.bashrc",
+   "title": "Start-up files copied from /etc/skel into new homes",
+   "uncertain": null,
+   "variant": "skel_copy"
+  },
+  {
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0123,
    "entities": [
     "path:/etc/systemd/system.conf",
     "path:/etc/systemd/system.conf.d/00-tuned.conf",
@@ -5056,7 +5014,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 28,
+    "finding": 25,
     "ratio": 4.0,
     "share": 0.0532,
     "title": "A package signing key was added"
@@ -5074,7 +5032,7 @@
     "capped": null,
     "check": "net.listener",
     "contribution": 0.4055,
-    "finding": 38,
+    "finding": 35,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "A new listening port"
@@ -5083,7 +5041,7 @@
     "capped": null,
     "check": "package.changed",
     "contribution": 0.4055,
-    "finding": 41,
+    "finding": 38,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "The package managers' checksum lists changed since the baseline"
@@ -5092,7 +5050,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 73,
+    "finding": 71,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "Packages installed since the baseline"
@@ -5101,7 +5059,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 74,
+    "finding": 72,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "Packages removed since the baseline"
@@ -5137,7 +5095,7 @@
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.3466,
-    "finding": 29,
+    "finding": 26,
     "ratio": 4.0,
     "share": 0.0133,
     "title": "A package repository was added"
@@ -5146,7 +5104,7 @@
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.3466,
-    "finding": 30,
+    "finding": 27,
     "ratio": 4.0,
     "share": 0.0133,
     "title": "A signing key was imported into rpm's database"
@@ -5155,7 +5113,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 39,
+    "finding": 36,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "A new listening port"
@@ -5164,7 +5122,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 40,
+    "finding": 37,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "A new listening port"
@@ -5173,7 +5131,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 42,
+    "finding": 39,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "PAM configuration files updated by Rocky Linux's own packages"
@@ -5182,7 +5140,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 43,
+    "finding": 40,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "PAM modules updated by Rocky Linux's own packages"
@@ -5227,7 +5185,7 @@
     "capped": "family",
     "check": "account.log_changes",
     "contribution": 0.108,
-    "finding": 34,
+    "finding": 31,
     "ratio": 1.5,
     "share": 0.0041,
     "title": "An account or group was changed (from the logs)"
@@ -5236,7 +5194,7 @@
     "capped": "family",
     "check": "account.log_changes",
     "contribution": 0.108,
-    "finding": 35,
+    "finding": 32,
     "ratio": 1.5,
     "share": 0.0041,
     "title": "An account or group was changed (from the logs)"
@@ -5245,7 +5203,7 @@
     "capped": "family",
     "check": "account.log_changes",
     "contribution": 0.108,
-    "finding": 36,
+    "finding": 33,
     "ratio": 1.5,
     "share": 0.0041,
     "title": "An account or group was changed (from the logs)"
@@ -5254,7 +5212,7 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.0472,
-    "finding": 37,
+    "finding": 34,
     "ratio": 1.5,
     "share": 0.0018,
     "title": "Network configuration files updated by Rocky Linux's own packages"
@@ -5262,352 +5220,334 @@
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 17,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A startup file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 18,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 19,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 20,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 21,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 22,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 23,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
+    "contribution": 0.0421,
     "finding": 24,
     "ratio": 4.0,
-    "share": 0.0014,
+    "share": 0.0016,
     "title": "A new startup file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
-    "finding": 25,
-    "ratio": 4.0,
-    "share": 0.0014,
-    "title": "A new startup file"
+    "contribution": 0.0123,
+    "finding": 41,
+    "ratio": 1.5,
+    "share": 0.0005,
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
-    "finding": 26,
-    "ratio": 4.0,
-    "share": 0.0014,
-    "title": "A new startup file"
+    "contribution": 0.0123,
+    "finding": 42,
+    "ratio": 1.5,
+    "share": 0.0005,
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0361,
-    "finding": 27,
-    "ratio": 4.0,
-    "share": 0.0014,
-    "title": "A new startup file"
+    "contribution": 0.0123,
+    "finding": 43,
+    "ratio": 1.5,
+    "share": 0.0005,
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 44,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 45,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 46,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 47,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 48,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 49,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 50,
     "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A hooks file changed"
+    "share": 0.0005,
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 51,
     "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A hooks file changed"
+    "share": 0.0005,
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 52,
     "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A hooks file changed"
+    "share": 0.0005,
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 53,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 54,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 55,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 56,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 57,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 58,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 59,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 60,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 61,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 62,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
+    "contribution": 0.0123,
     "finding": 63,
     "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 64,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 65,
-    "ratio": 1.5,
-    "share": 0.0004,
-    "title": "A systemd file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 66,
-    "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 67,
+    "contribution": 0.0123,
+    "finding": 64,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A systemd file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 68,
+    "contribution": 0.0123,
+    "finding": 65,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 69,
+    "contribution": 0.0123,
+    "finding": 66,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A hooks file changed"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 70,
+    "contribution": 0.0123,
+    "finding": 67,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
     "title": "A new hooks file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 71,
+    "contribution": 0.0123,
+    "finding": 68,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0005,
+    "title": "Start-up files copied from /etc/skel into new homes"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0123,
+    "finding": 69,
+    "ratio": 1.5,
+    "share": 0.0005,
     "title": "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages"
    }
   ],

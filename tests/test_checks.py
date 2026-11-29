@@ -875,3 +875,32 @@ def test_only_a_rule_naming_it_hides_a_pam_file_that_couldnt_be_read():
     assert matches(
         Match(check="pam.changes", variant="unexamined", path="/etc/pam.d/sshd"), finding
     )
+
+
+def test_a_new_homes_copies_of_etc_skel_are_one_low_finding():
+    bashrc, profile = "a" * 64, "b" * 64
+    skel = {"/etc/skel/.bashrc": {"sha256": bashrc, "mode": "0644"},
+            "/etc/skel/.profile": {"sha256": profile, "mode": "0644"}}  # fmt: skip
+
+    def found(home_files, skel_now=None):
+        before = snap(startup=skel)
+        after = snap(startup={**(skel_now or skel), **home_files})
+        found = of(run([], after, baseline=before), "persistence.changes")
+        return sorted((f.band, f.variant or "", f.summary.split(":")[0]) for f in found)
+
+    copies = {"/home/deploy/.bashrc": {"sha256": bashrc, "mode": "0644", "home": "/home/deploy"},
+              "/home/deploy/.profile": {"sha256": profile, "mode": "0644"}}  # fmt: skip
+    assert found(copies) == [
+        ("low", "skel_copy", "2 file(s) in /home/deploy, each the same as /etc/skel's, which is as "
+         "it was at the baseline")
+    ]  # fmt: skip
+    assert [b for b, *_ in found({"/root/.bashrc": {"sha256": bashrc, "mode": "0600"}})] == ["low"]
+    # A file unlike its /etc/skel copy, one with no copy there, or one others can write: medium.
+    for planted in ({"/home/deploy/.bashrc": {"sha256": "c" * 64, "mode": "0644"}},
+                    {"/home/deploy/.bash_aliases": {"sha256": bashrc, "mode": "0644"}},
+                    {"/home/deploy/.bashrc": {"sha256": bashrc, "mode": "0666"}}):  # fmt: skip
+        assert [(b, v) for b, v, _ in found(planted)] == [("medium", "")]
+    # /etc/skel changed since the baseline (and the copy made from it): not vouched for.
+    changed = {**skel, "/etc/skel/.bashrc": {"sha256": "d" * 64, "mode": "0644"}}
+    late = {"/home/deploy/.bashrc": {"sha256": "d" * 64, "mode": "0644"}}
+    assert ("medium", "", "/home/deploy/.bashrc") in found(late, changed)

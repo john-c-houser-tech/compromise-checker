@@ -292,6 +292,12 @@ numbers are in, not before:
   their order, its search domains, its mode or owner stays medium. The next proof run shows what
   Rocky's rewrite changes (the golden case is from before).
 
+- **Point 2, one new account counted several times** (John, 2026-11-29: the home's copies of
+  `/etc/skel` are part of making the account): a new start-up file in a home that is the same as
+  `/etc/skel`'s at its place, with `/etc/skel`'s unchanged since the baseline and no one else able
+  to write it, counts into one low finding (`skel_copy`). On the golden cases the `deploy` user's
+  three mediums become one low; the account's own two findings are as they were.
+
 ### DD.5 Calibration
 
 `calibrate.py` runs the deploy proof as well and writes a third table into `docs/scoring.md`

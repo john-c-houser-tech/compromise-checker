@@ -4229,6 +4229,11 @@ HOME_STARTUP_FILES = (
     ".bash_aliases",
 )
 HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart", ".bashrc.d")
+# Put ahead of the system's folders on PATH by the stock .profile and .bashrc: a file there
+# named like a system command takes it over for that user. Hashed and listed, never read.
+HOME_BIN_DIRS = ("bin", ".local/bin")
+SYSTEM_COMMAND_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+MAX_SYSTEM_COMMANDS = 50000
 
 
 def home_file_facts(run, absolute):
@@ -4333,8 +4338,9 @@ def module_startup(run):
     # isn't read as new against that one's baseline.
     run.stream.record(
         module, "home_startup_scope",
-        {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS)},
+        {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS)},
     )  # fmt: skip
+    record_system_commands(run, module)
     send_config_files(run, module, STARTUP_FILES, seen)
     for directory in STARTUP_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
@@ -4366,6 +4372,33 @@ def module_startup(run):
                 extra=fields,
                 home=home["text"],
             )
+        for relative in HOME_BIN_DIRS:
+            collect_tree(
+                run,
+                module,
+                _join(home["home"], relative),
+                seen,
+                max_depth=1,
+                choose=_no_text,
+                extra=dict(fields, home_bin=True),
+            )
+
+
+def record_system_commands(run, module):
+    """The names of the system's own commands, so a home's bin file named like one shows."""
+    names, truncated, seen_dirs = set(), False, set()
+    for directory in SYSTEM_COMMAND_DIRS:
+        real, risk = resolve_links(directory)
+        if risk or real is None or real in seen_dirs:
+            continue
+        seen_dirs.add(real)
+        try:
+            listed, cut = list_directory(real, MAX_SYSTEM_COMMANDS, run)
+        except OSError:
+            continue
+        names.update(listed)
+        truncated = truncated or cut
+    run.stream.record(module, "system_commands", {"names": sorted(names), "truncated": truncated})
 
 
 # Hooks run by package managers and by udev.

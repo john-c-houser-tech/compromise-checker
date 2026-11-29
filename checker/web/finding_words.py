@@ -291,6 +291,14 @@ BY_VARIANT = {
         "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
         "Check that someone you know changed these settings on purpose.",
     ),
+    ("persistence.changes", "home_bin_shadow"): (
+        "A file was put in a user's own program folder with the same name as one of the system's commands, such as the one that grants administrator rights. That folder comes first when the user runs a command, so this file runs instead of the real one: a common way to catch a password.",
+        "Look at the file, and remove it unless the user put it there on purpose.",
+    ),
+    ("persistence.changes", "home_bin"): (
+        "Programs were added or changed in users' own bin folders. Tools often install themselves there; none of these has the name of a system command.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
     ("persistence.changes", "skel_copy"): (
         "New accounts' home folders got their start-up files (.bashrc and the like), each an exact copy of the system's template in /etc/skel, which hasn't changed. That is what making an account with a home folder does.",
         "Check that someone you know made the new accounts.",

@@ -113,7 +113,7 @@ def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
 
 # Home files a collector looks for since it began saying what it looks for (a baseline that
 # doesn't say looked for everything else in a home).
-FIRST_LOOKED_FOR = {"files": [".bash_aliases"], "dirs": [".bashrc.d"]}
+FIRST_LOOKED_FOR = {"files": [".bash_aliases"], "dirs": [".bashrc.d", "bin", ".local/bin"]}
 
 
 def _in_scope(scope: dict, rest: str) -> bool:
@@ -146,6 +146,21 @@ def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     except (TypeError, ValueError):
         late = True  # not known: judged
     return "since" if late else "unseen"
+
+
+def _home_bin(path: str, item: dict) -> bool:
+    """A file in a home's bin folder (~/bin, ~/.local/bin), which the stock start-up files put
+    ahead of the system's on PATH."""
+    return bool(item.get("home_bin"))
+
+
+def _shadows(context: Context, path: str) -> bool | None:
+    """Whether the file is named like a system command (it takes that command over for the
+    user); None when the system's names weren't recorded."""
+    commands = context.snapshot.live.get("system_commands")
+    if not isinstance(commands, dict) or not isinstance(commands.get("names"), list):
+        return None
+    return path.rsplit("/", 1)[-1] in set(commands["names"])
 
 
 def _transient_scope(path: str) -> bool:
@@ -194,16 +209,49 @@ def ld_preload(context: Context) -> list[Finding]:
     return findings
 
 
+def _bin_finding(context, section, path, how, findings, unseen) -> bool:
+    """A file in a home's bin folder named like a system command (or one whose name can't be
+    checked): its own high finding, and True. Else False: one low finding holds the rest."""
+    shadows = _shadows(context, path)
+    if shadows is False:
+        return False
+    name = path.rsplit("/", 1)[-1]
+    findings.append(
+        Finding(
+            "persistence.changes",
+            "A file in a home's bin folder is named like a system command"
+            if shadows
+            else "A file in a home's bin folder (the system's command names weren't recorded)",
+            COMPROMISE,
+            "high" if shadows else "medium",
+            f"{path}: {how}; it comes before the system's {name} on that user's PATH"
+            if shadows
+            else f"{path}: {how}",
+            [f"path:{path}"],
+            [context.change_ref(section, path, how)],
+            new=context.new_since_previous(section, path),
+            uncertain=(
+                "the baseline's collector didn't look for it; it changed after the baseline"
+                if unseen == "since"
+                else context.uncertain(section)
+            ),
+            variant="home_bin_shadow" if shadows else "home_bin",
+        )
+    )
+    return True
+
+
 @check(
     "persistence.changes",
     "New and changed cron, systemd, start-up and hook files",
     needs_baseline=True,
-    variants=(VARIANT, NEW_VARIANT, "skel_copy"),
+    variants=(VARIANT, NEW_VARIANT, "skel_copy", "home_bin", "home_bin_shadow"),
 )
 def changes(context: Context) -> list[Finding]:
     findings = []
     copied: list[tuple[str, str]] = []  # (section, path): a new home's copies of /etc/skel
     unlooked: list[str] = []  # home files the baseline's collector didn't look for
+    in_bin: list[tuple[str, str, str]] = []  # (section, path, how): other files in homes' bins
     explained: list[tuple[str, str, str, str, dict]] = []
     newly: list[tuple[str, str, str, str, dict]] = []
     installing = _installing(context)
@@ -227,6 +275,11 @@ def changes(context: Context) -> list[Finding]:
             if unseen == "unseen":
                 unlooked.append(path)
                 continue
+            if section == "startup" and _home_bin(path, context.items(section).get(path) or item):
+                if _bin_finding(context, section, path, "added", findings, unseen):
+                    continue
+                in_bin.append((section, path, "added"))
+                continue
             if unseen == "since":
                 note = "the baseline's collector didn't look for it; it changed after the baseline"
             findings.append(
@@ -249,6 +302,11 @@ def changes(context: Context) -> list[Finding]:
             what = sorted(set(fields) & (CONTENT | OWNERSHIP))
             if not what:
                 continue  # only its times or inode: touched, not changed
+            if section == "startup" and _home_bin(path, current):
+                if _bin_finding(context, section, path, "changed", findings, None):
+                    continue
+                in_bin.append((section, path, "changed"))
+                continue
             result = config_result(context, section, path)
             if explains(result, "changed"):
                 explained.append((section, path, "changed", path, result))
@@ -266,6 +324,23 @@ def changes(context: Context) -> list[Finding]:
                     uncertain=uncertain,
                 )
             )
+    if in_bin:
+        paths = sorted(p for _, p, _ in in_bin)
+        findings.append(
+            Finding(
+                "persistence.changes",
+                "Files added or changed in homes' bin folders",
+                COMPROMISE,
+                "low",
+                f"{len(paths)} file(s), none named like a system command: {', '.join(paths[:6])}"
+                + (f" and {len(paths) - 6} more" if len(paths) > 6 else ""),
+                [f"path:{p}" for p in paths],
+                [context.change_ref(s_, p, how) for s_, p, how in in_bin],
+                new=any(context.new_since_previous(s_, p) for s_, p, _ in in_bin),
+                uncertain=context.uncertain("startup"),
+                variant="home_bin",
+            )
+        )
     if unlooked:
         context.gaps.append(
             f"{len(unlooked)} home start-up file(s) the baseline's collector didn't look for, "

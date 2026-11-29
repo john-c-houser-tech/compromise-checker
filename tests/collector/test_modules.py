@@ -2831,6 +2831,20 @@ class PersistenceTests(FixtureRoot):
         self.assertIn(".bash_aliases", scope["files"])
         self.assertIn(".bashrc.d", scope["dirs"])
 
+    def test_homes_bin_folders_are_listed_and_the_system_commands_named(self):
+        self.write("home/jch/.local/bin/sudo", b"#!/bin/sh\n").chmod(0o755)
+        self.write("home/jch/bin/mytool", b"#!/bin/sh\n").chmod(0o755)
+        self.write("usr/bin/sudo", b"\x7fELF").chmod(0o755)
+        records = collect(self.root, ["startup"])
+        files = {f["path"]: f for f in records_named(records, "file")}
+        for path in ("/home/jch/.local/bin/sudo", "/home/jch/bin/mytool"):
+            self.assertTrue(files[path]["home_bin"], path)
+        self.assertNotIn("/home/jch/.local/bin/sudo", sources(records))  # never read
+        [commands] = records_named(records, "system_commands")
+        self.assertIn("sudo", commands["names"])
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn(".local/bin", scope["dirs"])
+
     def test_linked_home_startup_file_hashes_its_target(self):
         target = self.write("home/jch/.dotfiles/bashrc", b"export X=1\n")
         os.symlink(".dotfiles/bashrc", Path(self.root, "home/jch/.bashrc"))

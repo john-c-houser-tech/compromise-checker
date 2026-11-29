@@ -2280,3 +2280,53 @@ def test_the_grouped_finding_never_joins_other_findings_into_a_group():
     two = [f("files.backdated", "high", a), f("files.unowned", "high", b)]
     grouped = two + [f("persistence.changes", "low", [a, b], "package_update")]
     assert score(grouped, 0.02)["probability"] >= score(two, 0.02)["probability"]
+
+
+def test_putting_back_a_file_the_operator_deleted_isn_t_an_update():
+    # #261's verification review: the operator deleted a vendor cron file to turn it off; an
+    # intruder restores the signed file. The package at the baseline's version shipped it, so
+    # its coming back isn't the update's doing.
+    cron = "/etc/cron.d/0hourly"
+    owners = {cron: owner("cronie", "x86_64")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    for s_, ver in ((before, "1.5.7-1.el9"), (after, "1.5.7-2.el9")):
+        s_.sections["packages"] = Section({"cronie x86_64": {"version": ver, "manager": "rpm"}})
+    before.sections["cron"] = Section({})
+    after.sections["cron"] = Section({cron: {"sha256": GOOD, "mode": "0644", "uid": 0, "gid": 0}})
+    shipped_then = VersionsVerifier(
+        {
+            "1.5.7-1.el9": {cron: {"sha256": GOOD, "mode": "0644"}},
+            "1.5.7-2.el9": {cron: {"sha256": GOOD, "mode": "0644"}},
+        }
+    )
+    found = config_findings(before, after, shipped_then)
+    assert [(f.band, f.title) for f in found if f.check == "persistence.changes"] == [
+        ("medium", "A new cron file")
+    ]
+    # A file the update itself brought (the baseline's version had none there) is one.
+    new_in_update = VersionsVerifier(
+        {"1.5.7-1.el9": {}, "1.5.7-2.el9": {cron: {"sha256": GOOD, "mode": "0644"}}}
+    )
+    found = config_findings(before, after, new_in_update)
+    assert [(f.band, f.variant) for f in found if f.check == "persistence.changes"] == [
+        ("low", "package_update")
+    ]
+
+
+def test_a_baseline_lookup_that_failed_here_is_asked_again():
+    before = config_snap({CONF: item(GOOD)})
+    after = config_snap({CONF: item(BAD)}, version="252-79.el9")
+
+    class Flaky(VersionsVerifier):
+        def package(self, lookup):
+            if lookup.version == "252-67.el9":
+                self.asked.append(lookup)
+                return Official(lookup, reason="timed out", transient=True)
+            return super().package(lookup)
+
+    verifier = Flaky({"252-79.el9": {CONF: {"sha256": BAD, "mode": "0644"}}})
+    result, _ = config_check(before, after, verifier)
+    found = result["config_files"][CONF]
+    assert found["outcome"] == "matched" and found["baseline_was_package"] is None
+    assert found["transient"] is True
+    assert not official.stored_is_current(result, "b0", retrying=True)

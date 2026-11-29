@@ -240,6 +240,11 @@ PAM modules, decision 4). Everything else is as today.
   baseline copy (hash and mode) was also its package's own file for the baseline's version
   (`baseline_was_package`, from one more lookup that the run's memo caches). Otherwise it
   keeps its finding, the removed PAM line included.
+- **Deleted files put back.** The verification review found the same attack by deletion: an
+  operator deletes a vendor PAM, cron or unit file to turn it off, and an intruder restores
+  the signed file. An added file now counts as an update only when the package for the
+  baseline's version had no such file (`baseline_lacked`). A failed baseline lookup carries
+  its "ask again" flags, and `OFFICIAL_VERSION` is 8, so older results are checked again.
 - **New packages.** A file from a package installed since the baseline isn't an update: the
   install is the server's own (forgeable) record, and a genuine cron file or unit may run what
   the intruder put elsewhere. These are counted into one **medium** finding per check

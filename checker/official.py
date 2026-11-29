@@ -33,7 +33,8 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 7  # 7: config and start-up files, under config_files (#250)
+OFFICIAL_VERSION = 8  # 7: config and start-up files, under config_files (#250);
+# 8: and what the package for the baseline's version said of them
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg and rpm make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -530,34 +531,55 @@ def _against(
     if outcome == "matched" and target.doubtful:
         return dict(result, outcome="not_checked", reason="its text and its hash were read "
                     "differently (masked, or changed while it was read)")  # fmt: skip
-    if outcome == "matched" and target.owners == "config_owners" and target.how == "changed":
-        # The baseline's copy, against the package for the baseline's version: only if it
-        # was the package's own too is the change an update.
-        result["baseline_was_package"] = _baseline_was_package(
+    if (
+        outcome == "matched"
+        and target.owners == "config_owners"
+        and target.how
+        in (
+            "changed",
+            "added",
+        )
+    ):
+        # Against the package for the baseline's version: a changed file is an update only if
+        # its baseline copy was the package's own too (else an operator's edit was undone); an
+        # added one only if that version didn't ship the path (else a file the operator had
+        # deleted, to turn it off, was put back): #261's reviews.
+        key = "baseline_was_package" if target.how == "changed" else "baseline_lacked"
+        value, failed = _at_baseline(
             target, official, package, system_id, release, owner, earlier, arch, snapshot
         )
+        result[key] = value
+        if failed is not None:  # this machine's failure: asked again, and counted, as any
+            for flag in ("transient", "offline", "starved"):
+                if getattr(failed, flag):
+                    result[flag] = True
     return dict(result, outcome=outcome, source=official.source, signer=official.signer)
 
 
-def _baseline_was_package(target, official, package, system_id, release, owner, earlier, arch,
-                          snapshot) -> bool | None:  # fmt: skip
-    """Whether a changed config file's baseline copy (hash and mode) was its package's own
-    file for the baseline's version: True, False, or None when that can't be said (no
-    baseline version or hash, the package for it not found)."""
-    if earlier is None or target.baseline_sha256 is None:
-        return None
+def _at_baseline(target, official, package, system_id, release, owner, earlier, arch,
+                 snapshot) -> tuple[bool | None, Any]:  # fmt: skip
+    """(what the package for the baseline's version says, the lookup when it failed on this
+    machine's side). For a changed file: whether its baseline copy (hash and mode) was that
+    package's own file. For an added one: whether that version had no such file at all.
+    None when that can't be said (no baseline version or hash, the package not found)."""
+    if earlier is None:
+        return None, None
     then = official
     if earlier[1] != official.lookup.version:
         if not LOOKUP_FIELD.fullmatch(earlier[1]):
-            return None
+            return None, None
         then = package(Lookup(system_id, release, owner["package"], earlier[1], arch))
         if not then.found:
-            return None
+            return None, then if then.transient else None
     merged = _merged_dirs(snapshot)
+    if target.how == "added":
+        return compare_file(then, target.path, target.sha256 or "", merged) == "absent", None
+    if target.baseline_sha256 is None:
+        return None, None
     if compare_file(then, target.path, target.baseline_sha256, merged) != "matched":
-        return False
+        return False, None
     mode = compare_mode(then, target.path, target.baseline_sha256, target.baseline_mode, merged)
-    return True if mode == "matched" else (False if mode == "mode_differs" else None)
+    return (True if mode == "matched" else (False if mode == "mode_differs" else None)), None
 
 
 def _unverified(snapshot: Snapshot, path: str, arch: str, kind: str) -> dict[str, str]:

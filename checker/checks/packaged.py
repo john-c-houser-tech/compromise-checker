@@ -47,15 +47,18 @@ def _genuine(result: dict[str, Any] | None) -> bool:
 def explains(result: dict[str, Any] | None, how: str) -> bool:
     """An update by the distribution's own package: the file is its package's own now, the
     package was installed at the baseline, not older than then; and a changed file was its
-    package's own at the baseline too. Otherwise the change undid an operator's edit (a
-    pam_faillock line, a stricter firewall: #261's review), and isn't an update."""
+    package's own at the baseline too, and an added one wasn't in the package then. Otherwise
+    the change undid an operator's edit (a pam_faillock line, a stricter firewall) or put back
+    a file the operator had deleted to turn it off (#261's reviews): not an update."""
     if (
         not _genuine(result)
         or result.get("new_package")
         or result.get("older_than_baseline") is not False
     ):
         return False
-    return how != "changed" or result.get("baseline_was_package") is True
+    if how == "added":
+        return result.get("baseline_lacked") is True
+    return result.get("baseline_was_package") is True
 
 
 def from_new_package(result: dict[str, Any] | None) -> bool:

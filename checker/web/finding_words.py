@@ -287,6 +287,10 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("pam.changes", "authselect_config"): (
+        "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
+        "Check that someone you know changed these settings on purpose.",
+    ),
     ("pam.changes", "package_update"): (
         "Files in the part of the system that checks passwords changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
         "Nothing to do unless this server shows other signs of a break-in.",

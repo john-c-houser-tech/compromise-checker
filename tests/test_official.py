@@ -2330,3 +2330,32 @@ def test_a_baseline_lookup_that_failed_here_is_asked_again():
     assert found["outcome"] == "matched" and found["baseline_was_package"] is None
     assert found["transient"] is True
     assert not official.stored_is_current(result, "b0", retrying=True)
+
+
+def test_a_change_of_authselect_s_features_is_its_own_finding():
+    # #250 P.2b: the generated PAM files are judged by the baseline's features, so a change
+    # of features (faillock turned off) is reported in its own right.
+    def with_config(features, profile="sssd"):
+        snap_ = config_snap({})
+        snap_.sections["authselect"] = Section(
+            {
+                "config": {
+                    "path": "/etc/authselect/authselect.conf",
+                    "profile": profile,
+                    "features": features,
+                }
+            }
+        )
+        return snap_
+
+    found = config_findings(
+        with_config(["with-faillock", "with-mdns4"]),
+        with_config(["with-mdns4"]),
+        results={"files": {}},
+    )
+    [one] = [f for f in found if f.variant == "authselect_config"]
+    assert one.band == "medium" and one.summary.endswith("features removed: with-faillock")
+    found = config_findings(
+        with_config(["with-mdns4"]), with_config(["with-mdns4"]), results={"files": {}}
+    )
+    assert not [f for f in found if f.variant == "authselect_config"]

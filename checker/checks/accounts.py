@@ -1626,6 +1626,45 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
     return found
 
 
+def _authselect_changes(context: Context) -> list[Finding]:
+    """authselect's profile or features changed since the baseline (#250): how logins are
+    checked changed (a feature can turn off faillock or turn on a weaker method), and the
+    generated PAM files are judged by the baseline's features, so this is its own finding."""
+    diff = context.changes("authselect")
+    if diff is None or not any(diff.get(k) for k in ("added", "removed", "changed")):
+        return []
+    then = (context.baseline_snapshot.sections.get("authselect") if context.baseline_snapshot
+            else None)  # fmt: skip
+    before = (then.items.get("config") if then is not None else None) or {}
+    now = context.items("authselect").get("config") or {}
+    parts = []
+    if before.get("profile") != now.get("profile"):
+        parts.append(
+            f"profile {before.get('profile') or '(none)'} -> {now.get('profile') or '(none)'}"
+        )
+    gone = sorted(set(before.get("features") or []) - set(now.get("features") or []))
+    came = sorted(set(now.get("features") or []) - set(before.get("features") or []))
+    if came:
+        parts.append("features added: " + ", ".join(came))
+    if gone:
+        parts.append("features removed: " + ", ".join(gone))
+    how = "added" if diff.get("added") else "removed" if diff.get("removed") else "changed"
+    return [
+        Finding(
+            "pam.changes",
+            "authselect's profile or features changed",
+            COMPROMISE,
+            "medium",
+            "/etc/authselect/authselect.conf: " + ("; ".join(parts) or "changed"),
+            ["path:/etc/authselect/authselect.conf"],
+            [context.change_ref("authselect", "config", how)],
+            new=context.new_since_previous("authselect", "config"),
+            uncertain=context.uncertain("authselect"),
+            variant="authselect_config",
+        )
+    ]
+
+
 def _pam_modules_updated(context: Context, explained: list) -> Finding:
     """One low finding for every module the distribution's own packages
     explain: an ordinary update, not one strong sign per file."""
@@ -1658,6 +1697,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
         "official_update",
         VARIANT,
         NEW_VARIANT,
+        "authselect_config",
         "downgrade",
         "new_package",
         "version_unknown",
@@ -1759,6 +1799,7 @@ def pam_changes(context: Context) -> list[Finding]:
             findings.append(updated(context, "pam.changes", what, lines_explained))
         if lines_new:
             findings.append(updated(context, "pam.changes", what, lines_new, new=True))
+    findings += _authselect_changes(context)
     findings += _unchanged_modules_that_differ(context, reported if diff is not None else set())
     findings += _owner_changes(context, reported if diff is not None else set())
     findings += _pam_owner_records(context, reported if diff is not None else set())

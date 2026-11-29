@@ -256,6 +256,20 @@ PAM modules, decision 4). Everything else is as today.
   rule naming them hides them (`NAMED_ONLY`). They have plain-language wording, and carry
   `uncertain`.
 
+**P.2b as built (2026-11-29):**
+
+- **Collector.** The PAM module also sends `/etc/authselect/authselect.conf` when it exists.
+- **Snapshot** (version 21). That file becomes the `authselect` section (`config`: profile and
+  features, sorted), which is compared, and it is not read as PAM lines. The files authselect
+  generates under `/etc/authselect/` are kept in order in `live["authselect_text"]`, at most
+  2,000 lines each, never compared. That includes `nsswitch.conf`, which the network module
+  sends: its lines serve only this, and it isn't parsed as anything else.
+- **pam.changes.** A change of profile or features since the baseline is its own medium
+  finding (`authselect_config`), saying what changed, for example "features removed:
+  with-faillock". It has plain-language wording.
+- **For P.5.** The features to render the profile with are the baseline's. A change of them
+  is reported here, never folded into an update.
+
 ### P.5 authselect (after decision 3)
 
 Render the profile from the signed `authselect-libs` and compare, as P.1 proved. A match is low.

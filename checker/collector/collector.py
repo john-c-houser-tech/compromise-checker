@@ -3492,6 +3492,9 @@ PAM_MODULE_DIRS = (
 )
 
 
+AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+
+
 def module_pam(run):
     """PAM configuration (masked) and a hashed listing of the PAM module
     directories, so an added or replaced module shows."""
@@ -3499,6 +3502,10 @@ def module_pam(run):
     names = []
     if path_facts("/etc/pam.conf") is not None:
         names.append("/etc/pam.conf")
+    # authselect's profile and features (#250): what its generated PAM and nsswitch files are
+    # made from, so a change of features shows, and the files can be rebuilt from its package.
+    if path_facts(AUTHSELECT_CONF) is not None:
+        names.append(AUTHSELECT_CONF)
     pam_dir, risk = resolve_links("/etc/pam.d")
     listing_cut = False
     try:

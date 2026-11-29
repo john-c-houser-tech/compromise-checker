@@ -326,7 +326,8 @@ def test_real_rocky_header_verifies_and_lists_pam_unix():
     files, signer = rpm.check_header(data, ("rocky-9",), "pam", "1.5.1-29.el9", "x86_64")
     assert signer == gpg.KEYS["rocky-9"][0]
     assert files[RPM_UNIX] == {
-        "sha256": "d040eed6a5a3fd16e4cd2fa021bd56edc574dcc6d9eace71b14f2323fad3f30c"
+        "sha256": "d040eed6a5a3fd16e4cd2fa021bd56edc574dcc6d9eace71b14f2323fad3f30c",
+        "mode": "0755",  # the header's FILEMODES, permission bits only (#250)
     }
     with pytest.raises(rpm.PackageError, match="header is for"):
         rpm.check_header(data, ("rocky-9",), "pam", "1.5.1-28.el9", "x86_64")
@@ -359,7 +360,7 @@ def test_ubuntu_package_found_and_matched(pinned):
     site.ubuntu(pinned, ARCHIVE, "noble-security", [("libpam-modules", NOBLE.version, PAM)])
     official = ubuntu_verifier(site).package(NOBLE)
     assert official.found, official.reason
-    assert official.files[UNIX] == {"sha256": sha(UNIX_BYTES)}
+    assert official.files[UNIX] == {"sha256": sha(UNIX_BYTES), "mode": "0644"}  # tar's default
     assert official.signer == pinned.fpr["good"]
     assert compare(official, UNIX, sha(UNIX_BYTES), {}) == "matched"
     assert compare(official, UNIX, sha(TROJAN), {}) == "differs"
@@ -953,7 +954,7 @@ def test_deb_hardlinks_gzip_and_trailing_data():
     files = deb.deb_files(
         make_ar({"debian-binary": b"2.0\n", "data.tar.gz": gzip.compress(raw.getvalue())})
     )
-    assert files["/usr/b"] == files["/usr/a"] == {"sha256": sha(b"a")}
+    assert files["/usr/b"] == files["/usr/a"] == {"sha256": sha(b"a"), "mode": "0644"}
     # Streams one after another, and zero padding (Ubuntu's release lists): all unpacked.
     twice = zstd.compress(b"one ") + zstd.compress(b"two")
     assert deb.decompress(twice, "x.zst", 10**6) == b"one two"
@@ -1314,3 +1315,17 @@ def test_a_list_that_failed_is_still_a_problem_for_the_next_lookup(pinned):
     for _ in range(2):
         found = verifier.package(Lookup("ubuntu", "24.04", "libpam-tmpdir", "0.09", "amd64"))
         assert not found.found and found.unlisted != "package", found.reason
+
+
+def test_a_file_s_mode_is_compared_once_its_content_matches():
+    from checker.verify import Lookup, Official, compare_mode
+
+    look = Lookup("rocky", "9", "systemd", "252-1.el9", "x86_64")
+    official = Official(look, {"/etc/rc.d/rc.local": {"sha256": "a" * 64, "mode": "0644"}})
+    assert compare_mode(official, "/etc/rc.d/rc.local", "a" * 64, "0644", {}) == "matched"
+    assert compare_mode(official, "/etc/rc.d/rc.local", "a" * 64, "0755", {}) == "mode_differs"
+    # Another content, or no mode to compare: nothing said about the mode.
+    assert compare_mode(official, "/etc/rc.d/rc.local", "b" * 64, "0644", {}) is None
+    assert compare_mode(official, "/etc/rc.d/rc.local", "a" * 64, None, {}) is None
+    old = Official(look, {"/etc/rc.d/rc.local": {"sha256": "a" * 64}})  # an older result
+    assert compare_mode(old, "/etc/rc.d/rc.local", "a" * 64, "0644", {}) is None

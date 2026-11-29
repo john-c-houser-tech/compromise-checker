@@ -30,7 +30,7 @@ from checker.correlate import find_chains
 from checker.events import PARSER_VERSION, Event
 from checker.evidence import Config, EvidenceError, Store, open_text, seal_text
 from checker.inventory import Inventory
-from checker.official import stored_is_current, verify_pam
+from checker.official import config_targets, stored_is_current, verify_pam
 from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
@@ -300,7 +300,10 @@ def official_results(
     # again whenever a verifier is at hand.
     if stored_is_current(stored, baseline_id, retrying=verifier is not None):
         return stored
-    if verifier is None or not official_targets(snapshot, since_baseline, every=True):
+    if verifier is None or not (
+        official_targets(snapshot, since_baseline, every=True)
+        or config_targets(snapshot, since_baseline)
+    ):
         return None
     previous_results = None
     if previous_id and previous_id != baseline_id:

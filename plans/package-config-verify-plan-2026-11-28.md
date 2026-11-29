@@ -158,6 +158,57 @@ Generalise `checker/official.py` from PAM modules to a target list per check. Ad
 the RHEL family (the header's `FILEMODES`) and on Ubuntu (the `.deb`'s tar entry). Results keep
 one cache and one run cap (`verify.seconds_per_run`).
 
+**P.3 as built (2026-11-28):**
+
+- **Modes.** The rpm header's `FILEMODES` and the `.deb`'s tar entries now give each file's
+  mode (permission bits, `"0644"`). The verifier's cache is at format 3, so older entries are
+  fetched again. `compare_mode` says whether a file whose content matched also has the
+  package's mode.
+- **Targets.** `config_targets` lists the files to check in the sections the three checks
+  compare (`pam`, without its modules; `cron`, `systemd`, `startup`, `hooks`;
+  `network_files`): those added, or changed in content or mode, since the baseline, that a
+  package is recorded as owning now. Not included are authselect's generated files (part 2)
+  and a file cut short. The hash is `sha256` when sent, else `content_sha256`.
+- **Same rules as PAM.** Each is checked by the same rules as a PAM module (held to the
+  baseline's system, release, owner and architecture), with the owner read from
+  `live["config_owners"]`.
+- **Results.** A content match also needs the package's mode, or the outcome is
+  `mode_differs`. When the mode isn't known it's `matched` with `mode_unknown`. Results go
+  under `config_files`, kept apart from `files`, which the PAM checks read as modules
+  (`OFFICIAL_VERSION` 7). Verification runs when there are config targets even with no PAM
+  ones.
+- **Real data, offline.** On the `deploy-rocky9` case, with its owners added by hand (it
+  predates P.2a), the real verifier against Rocky's servers gives:
+  - `system.conf`, `user.conf`, tuned's drop-in and `rc.local` (mode included): matched
+  - PGDG's `/etc/pam.d/postgresql`: not checked ("isn't in rocky's repositories",
+    decision 2)
+  - the 59 PAM module results: unchanged
+
+**P.3 review fixes:**
+
+- **The raw hash.** A text hash (`content_sha256`) counts as the raw file's hash only when the
+  bytes it covers equal the file's size. The snapshot now counts them (`content_bytes`,
+  snapshot version 20). Without this, a file missing its last newline, which disables cron's
+  last job, would match the package's file. When both a walk `sha256` and a text hash are
+  there and differ, the file isn't checked.
+- **Owner.** A file whose owner (uid or gid) changed since the baseline, or that isn't owned
+  by root at all (an added file has no baseline to compare with), is never `matched` but
+  `owner_differs`, as for PAM modules. For example, a package's exact cron file owned by the
+  web server's account.
+- **Masked text.** A text hash with anything masked in it isn't taken as the raw file's,
+  whatever its length (`content_masked`). A walked file whose walk hash and text hash
+  disagree is checked by the walk's hash, so a mismatch still shows, but it is never
+  `matched` on it.
+- **Bookkeeping that read only the PAM results.** Config results now count for asking again,
+  the run's time and the out-of-reach breaker (`summary`), and the newest version seen
+  (downgrades). A mode change is recorded on the result (`mode_changed`).
+- **Release note for the version that ships this.** The verifier's cache moves to format 3,
+  so a fleet's first run after upgrading fetches every package again. On Ubuntu those are
+  whole `.deb` files, now including large ones such as `systemd`. Some servers may run out of
+  `verify.seconds_per_run` on that first run and be checked first on the next.
+- The committed `deploy-rocky9` case predates `content_bytes`, so its text-hash-only files
+  (`system.conf`, `user.conf`) can't be re-run offline now. P.6's real run shows them.
+
 ### P.4 Checks use the results
 
 `pam.changes` (lines in a package-owned `pam.d` file), `persistence.changes` and `net.config`

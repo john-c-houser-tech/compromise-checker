@@ -151,7 +151,7 @@ def needed_bytes(data: bytes) -> int:
 
 
 def header_files(main: Header) -> dict[str, dict]:
-    """{absolute path: {"sha256": hex}, {"link": target} or {"ghost": True}}
+    """{absolute path: {"sha256": hex, "mode": "0644"}, {"link": target} or {"ghost": True}}
     from the header (a ghost: listed, not shipped)."""
     bases = main.strings(BASENAMES) or []
     if not bases:
@@ -182,7 +182,7 @@ def header_files(main: Header) -> dict[str, dict]:
         if stat.S_ISREG(mode):
             if not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise PackageError(f"a file without a SHA-256 in the package: {path[:200]}")
-            files[path] = {"sha256": digest}
+            files[path] = {"sha256": digest, "mode": f"{mode & 0o7777:04o}"}
         elif stat.S_ISLNK(mode):
             files[path] = {"link": link}
     return files

@@ -234,6 +234,6 @@ def store_official(store: Store, row: Any, recipients: list[str], results: dict[
         "official",
         OFFICIAL_VERSION,
         json.dumps(results).encode(),
-        len(results.get("files") or {}),
+        len(results.get("files") or {}) + len(results.get("config_files") or {}),
         summary(results),
     )

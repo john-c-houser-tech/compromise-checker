@@ -1869,3 +1869,164 @@ def test_hosts_left_unfinished_go_first_the_rest_in_order():
     left = {"c", "e"}
     order = official.unfinished_first(list("abcde"), left.__contains__)
     assert order == ["c", "e", "a", "b", "d"]
+
+
+# --- Config and start-up files (#250) -----------------------------------------------------
+
+CONF = "/etc/systemd/system.conf"
+
+
+def config_snap(systemd, owners=None, version="252-67.el9", pam=None):
+    sections = {
+        "host": Section({"os": {"id": "rocky", "version_id": "9.9"}}),
+        "systemd": Section(dict(systemd)),
+        "pam": Section(dict(pam or {})),
+        "packages": Section({"systemd x86_64": {"version": version, "manager": "rpm"}}),
+    }
+    live = {
+        "system_files_summary": {"merged_dirs": {}},
+        "pam_owners": {"complete": True, "owners": {}},
+        "config_owners": {
+            "complete": True,
+            "owners": owners if owners is not None else {CONF: owner("systemd", "x86_64")},
+        },
+    }
+    return Snapshot({"masking_version": 6, "full": True}, sections, live=live)
+
+
+def config_check(before, after, files):
+    verifier = FakeVerifier(files)
+    result = official.verify_pam(after, before, compare(before, after), verifier, "b0")
+    return result, verifier
+
+
+def test_a_changed_config_file_is_checked_against_its_package_and_kept_apart():
+    before = config_snap(
+        {CONF: {"content_sha256": GOOD, "mode": "0644", "size": 9, "content_bytes": 9}}
+    )
+    after = config_snap(
+        {CONF: {"content_sha256": BAD, "mode": "0644", "size": 9, "content_bytes": 9}},
+        version="252-79.el9",
+    )
+    result, verifier = config_check(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["files"] == {}  # never among the PAM modules the PAM checks read
+    found = result["config_files"][CONF]
+    assert found["outcome"] == "matched" and found["version"] == "252-79.el9"
+    assert verifier.asked == [Lookup("rocky", "9.9", "systemd", "252-79.el9", "x86_64")]
+    # Another content than the package's is not explained.
+    result, _ = config_check(before, after, {CONF: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][CONF]["outcome"] == "differs"
+
+
+def test_a_config_file_s_mode_has_to_be_its_package_s():
+    # rc.local in #250: only its mode changed. The content matching isn't enough.
+    rc = "/etc/rc.d/rc.local"
+    owners = {rc: owner("systemd", "x86_64")}
+    before = config_snap({}, owners)
+    after = config_snap({}, owners, version="252-79.el9")
+    before.sections["startup"] = Section({rc: {"sha256": GOOD, "mode": "0755"}})
+    after.sections["startup"] = Section({rc: {"sha256": GOOD, "mode": "0644"}})
+    result, _ = config_check(before, after, {rc: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][rc]["outcome"] == "matched"
+    result, _ = config_check(before, after, {rc: {"sha256": GOOD, "mode": "0755"}})
+    assert result["config_files"][rc]["outcome"] == "mode_differs"
+    result, _ = config_check(before, after, {rc: {"sha256": GOOD}})  # no mode known
+    assert result["config_files"][rc]["outcome"] == "matched"
+    assert result["config_files"][rc]["mode_unknown"] is True
+
+
+def test_which_config_files_are_checked():
+    pam_conf = "/etc/pam.d/sshd"
+    auth = "/etc/authselect/system-auth"
+    mine = "/etc/systemd/system/app.service"
+    owners = {CONF: owner("systemd", "x86_64"), pam_conf: owner("systemd", "x86_64"),
+              auth: owner("systemd", "x86_64")}  # fmt: skip
+    before = config_snap(
+        {CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9, "mtime": "1"}},
+        owners,
+        pam={
+            pam_conf: {"content_sha256": GOOD, "size": 9, "content_bytes": 9},
+            auth: {"content_sha256": GOOD, "size": 9, "content_bytes": 9},
+        },
+    )
+    after = config_snap(
+        {
+            CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9, "mtime": "2"},
+            mine: {"content_sha256": BAD, "size": 9, "content_bytes": 9},
+        },
+        owners,
+        pam={
+            pam_conf: {"content_sha256": BAD, "size": 9, "content_bytes": 9},
+            auth: {"content_sha256": BAD, "size": 9, "content_bytes": 9},
+        },
+    )
+    result, _ = config_check(before, after, {pam_conf: {"sha256": BAD, "mode": "0644"}})
+    # A time alone isn't a change; a file no package owns isn't looked up; authselect's
+    # generated files are part 2; a package-owned pam.d file is.
+    assert set(result["config_files"]) == {pam_conf}
+    assert result["config_files"][pam_conf]["outcome"] == "matched"
+
+
+def test_a_config_file_is_held_to_the_baseline_s_owner_like_a_module():
+    before = config_snap(
+        {CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9}},
+        {CONF: owner("other", "x86_64")},
+    )
+    after = config_snap({CONF: {"content_sha256": BAD, "size": 9, "content_bytes": 9}})
+    result, verifier = config_check(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"][CONF]["outcome"] == "not_checked"
+    assert verifier.asked == []
+
+
+def test_a_text_hash_counts_only_when_it_covers_the_whole_file():
+    # A file missing its last newline hashes, as text, like the package's file with one: the
+    # bytes the hash covers then differ from the file's size. Masked text differs the same way.
+    before = config_snap({CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9}})
+    short = config_snap({CONF: {"content_sha256": BAD, "size": 8, "content_bytes": 9}})
+    result, verifier = config_check(before, short, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"] == {} and verifier.asked == []
+    # Masked text, whatever its length: not the file's.
+    masked = config_snap(
+        {CONF: {"content_sha256": BAD, "size": 9, "content_bytes": 9, "content_masked": True}}
+    )
+    result, _ = config_check(before, masked, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"] == {}
+    # The walk's hash and the text's disagreeing (masked, or swapped between reads): checked
+    # by the walk's hash, so a mismatch still shows, but never matched on it.
+    both = config_snap(
+        {CONF: {"sha256": BAD, "content_sha256": GOOD, "size": 9, "content_bytes": 9}}
+    )
+    result, _ = config_check(before, both, {CONF: {"sha256": BAD, "mode": "0644"}})
+    assert result["config_files"][CONF]["outcome"] == "not_checked"
+    result, _ = config_check(before, both, {CONF: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][CONF]["outcome"] == "differs"
+
+
+def test_a_config_file_given_another_owner_is_never_matched():
+    # The package's bytes and mode put back, owned by the web server's account: a cron file
+    # it can now write. Content and mode matching don't explain the owner's change.
+    cron = "/etc/cron.d/0hourly"
+    owners = {cron: owner("cronie", "x86_64")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    for snap_, uid in ((before, 0), (after, 33)):
+        snap_.sections["packages"] = Section({"cronie x86_64": {"version": "1.5.7-1.el9",
+                                                                "manager": "rpm"}})  # fmt: skip
+        snap_.sections["cron"] = Section({cron: {"sha256": GOOD, "mode": "0644", "uid": uid,
+                                                 "gid": uid, "inode": uid + 1}})  # fmt: skip
+    result, _ = config_check(before, after, {cron: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][cron]["outcome"] == "owner_differs"
+
+
+def test_an_added_config_file_not_owned_by_root_is_never_matched():
+    # No baseline to compare its owner with: a file owned by another account than root isn't
+    # vouched for by its package's content, as for PAM modules.
+    new = "/etc/cron.d/x"
+    owners = {new: owner("systemd", "x86_64")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    before.sections["cron"] = Section({})
+    after.sections["cron"] = Section({new: {"sha256": GOOD, "mode": "0644", "uid": 33, "gid": 0}})
+    result, _ = config_check(before, after, {new: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][new]["outcome"] == "owner_differs"
+    after.sections["cron"] = Section({new: {"sha256": GOOD, "mode": "0644", "uid": 0, "gid": 0}})
+    result, _ = config_check(before, after, {new: {"sha256": GOOD, "mode": "0644"}})
+    assert result["config_files"][new]["outcome"] == "matched"

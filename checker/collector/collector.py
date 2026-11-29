@@ -3723,6 +3723,8 @@ PAM_MODULE_DIRS = (
 
 
 AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+# The operator's own maps, which authselect merges into the nsswitch.conf it writes (P.5b).
+AUTHSELECT_USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
 
 
 def module_pam(run):
@@ -3737,6 +3739,7 @@ def module_pam(run):
     authselect = path_facts(AUTHSELECT_CONF) is not None
     if authselect:
         names.append(AUTHSELECT_CONF)
+    user_nsswitch = path_facts(AUTHSELECT_USER_NSSWITCH) is not None
     pam_dir, risk = resolve_links("/etc/pam.d")
     listing_cut = False
     try:
@@ -3756,11 +3759,15 @@ def module_pam(run):
         # Whether authselect.conf was looked for (and found): a baseline from a collector
         # that never looked can't say it was absent then (#262's review).
         {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut,
-         "authselect_conf": authselect},
+         "authselect_conf": authselect, "user_nsswitch": user_nsswitch},
     )  # fmt: skip
     for absolute in names:
         run.check_time()
         send_config_file(run, module, absolute)
+    if user_nsswitch:
+        # Its database lines as they are, as for nsswitch.conf (nsswitch_line).
+        run.check_time()
+        send_config_file(run, module, AUTHSELECT_USER_NSSWITCH, transform=nsswitch_line)
 
     seen = set()
     for pattern in PAM_MODULE_DIRS:
@@ -7118,8 +7125,9 @@ _NSS_ITEMS = (
     rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_SOURCE + rb")*)?"
 )
 _NSS_LINE = re.compile(
-    rb"([ \t]*(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols"
-    rb"|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+    # (A commented-out one too, "# passwd:    db files" in glibc's own nsswitch.conf: P.5b.)
+    rb"([ \t]*(?:#[ \t]*)?(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services"
+    rb"|protocols|rpc|ethers|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
     rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
 )
 NSSWITCH = "/etc/nsswitch.conf"
@@ -7135,7 +7143,9 @@ def nsswitch_line(line, masker):
     return head + (masker.line(comment + end) if comment else end)
 
 
-nsswitch_line.only_for = frozenset({NSSWITCH, "/etc/authselect/nsswitch.conf"})
+nsswitch_line.only_for = frozenset(
+    {NSSWITCH, "/etc/authselect/nsswitch.conf", "/etc/authselect/user-nsswitch.conf"}
+)
 
 
 NETWORK_FILES = (

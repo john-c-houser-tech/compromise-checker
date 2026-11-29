@@ -1719,6 +1719,25 @@ def test_authselect_s_settings_and_generated_files(tmp_path):
     assert sshd is None or not [k for k in sshd.items if "nsswitch" in k]
 
 
+def test_the_operators_user_nsswitch_conf_is_kept_not_read_as_pam(tmp_path):
+    """P.5b: user-nsswitch.conf, which the PAM module sends, is kept as authselect's text
+    only; PAM's record says whether it was there (absent: an older collector)."""
+    user = "/etc/authselect/user-nsswitch.conf"
+    told = [
+        rec("pam", "config_dir", path="/etc/pam.d", entries=1, truncated=False,
+            authselect_conf=True, user_nsswitch=True),
+        *text_source(73, "pam", user, "passwd: files\nauth required pam_permit.so\n"),
+    ]  # fmt: skip
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert snap.live["authselect_user_nsswitch"] is True
+    assert snap.live["authselect_text"][user] == ["passwd: files", "auth required pam_permit.so"]
+    assert not [k for k in snap.sections["pam_rules"].items if "user-nsswitch" in k]
+    older = [r for r in told if r.get("name") != "config_dir"]
+    (tmp_path / "older").mkdir()
+    snap = snapshot_of_records(host_records(extra=older), tmp_path / "older")
+    assert "authselect_user_nsswitch" not in snap.live
+
+
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
     # #262's reviews: keeping authselect's text must never skip another module's parsing.
     told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")

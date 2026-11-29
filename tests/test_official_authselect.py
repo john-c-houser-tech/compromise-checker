@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
 import importlib.util
 import sys
 from pathlib import Path
 
+from checker import authselect
 from checker.official import verify_pam
 from checker.snapshot import Snapshot, compare
 from checker.verify import Contents, Official
@@ -173,3 +175,116 @@ def test_an_unknown_baseline_version_leaves_a_changed_file_unexplained():
     result = check(case)["/etc/authselect/system-auth"]
     assert "new_package" not in result and result["baseline_version"] is None
     assert result["older_than_baseline"] is None
+
+
+# --- nsswitch.conf (P.5b) ------------------------------------------------------------------
+
+NSSWITCH = "/etc/authselect/nsswitch.conf"
+USER = "/etc/authselect/user-nsswitch.conf"
+LINK = "/etc/nsswitch.conf"
+USER_TEXT = (DATA / "user-nsswitch.conf").read_text()  # glibc's own, as the image had it
+
+
+def nsswitch_text(case, which, version, user=USER_TEXT):
+    """The nsswitch.conf authselect writes, with this collection's preamble date."""
+    snapshot = case["snapshots"][case[which]]
+    date = snapshot["live"]["authselect_text"]["/etc/authselect/system-auth"][0]
+    template = (DATA / version / "sssd" / "nsswitch.conf").read_text()
+    body = authselect.nsswitch(template, [], user)
+    return f"{date}\n# Do not modify this file manually.\n\n{body}"
+
+
+def test_the_rebuild_is_exactly_the_servers_nsswitch_conf():
+    # The case's collector masked nsswitch.conf, but its size and the masked text's hash are
+    # the real file's: the rebuild, masked the same way, has both.
+    spec = importlib.util.spec_from_file_location(
+        "collector", Path(__file__).parents[1] / "checker" / "collector" / "collector.py"
+    )
+    collector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(collector)
+    case = load_case(CASE)
+    for which, version in (("baseline", "1.2.6-3"), ("target", "1.2.7-1")):
+        raw = nsswitch_text(case, which, version).encode()
+        item = case["snapshots"][case[which]]["sections"]["network_files"]["items"][NSSWITCH]
+        assert len(raw) == item["size"]
+        masked = collector.mask_text(raw)[0]
+        assert hashlib.sha256(masked).hexdigest() == item["content_sha256"], which
+
+
+def _whole(item, raw):
+    item.update(content_sha256=hashlib.sha256(raw).hexdigest(), size=len(raw),
+                content_bytes=len(raw), content_masked=None)  # fmt: skip
+
+
+def with_new_collector(case, user_then=USER_TEXT, user_now=USER_TEXT):
+    """The case as a P.5b collector would have sent it: nsswitch.conf whole, and the operator's
+    user-nsswitch.conf kept, at both ends."""
+    case = copy.deepcopy(case)
+    for which, version, user in (("baseline", "1.2.6-3", user_then),
+                                 ("target", "1.2.7-1", user_now)):  # fmt: skip
+        snapshot = case["snapshots"][case[which]]
+        raw = nsswitch_text(case, which, version).encode()
+        _whole(snapshot["sections"]["network_files"]["items"][NSSWITCH], raw)
+        kept = snapshot["live"]["authselect_text"]
+        kept[NSSWITCH] = raw.decode().split("\n")[:-1]
+        snapshot["live"]["authselect_user_nsswitch"] = True
+        item = {"mode": "0644", "uid": 0, "gid": 0, "record": "config_file"}
+        _whole(item, user.encode())
+        snapshot["sections"]["pam"]["items"][USER] = item
+        kept[USER] = user.split("\n")[:-1]
+    return case
+
+
+def test_nsswitch_conf_and_its_link_are_authselects_own_after_the_update():
+    case = with_new_collector(load_case(CASE))
+    config = check(case)
+    made, link = config[NSSWITCH], config[LINK]
+    assert made["outcome"] == "matched" and made["baseline_was_package"] is True, made
+    assert link["outcome"] == "matched" and link["link_target"] == NSSWITCH, link
+    findings = run_case(with_results(case, config))["findings"]
+    network = [f for f in findings if f["check"] == "net.config"]
+    assert not any(f["band"] == "medium" and NSSWITCH in f["summary"] for f in network)
+    assert not any(f["band"] == "medium" and f["summary"].endswith(LINK) for f in network)
+    [update] = [f for f in network if f.get("variant") == "package_update"]
+    assert update["band"] == "low"
+    assert {f"path:{NSSWITCH}", f"path:{LINK}"} <= set(update["entities"])
+    assert "as authselect builds it from the signed package" in update["summary"]
+
+
+def test_an_edit_to_user_nsswitch_conf_is_not_an_update():
+    edited = USER_TEXT.replace("hosts:      files dns myhostname", "hosts:      dns files")
+    assert edited != USER_TEXT
+    case = with_new_collector(load_case(CASE), user_now=edited)
+    config = check(case)
+    assert config[NSSWITCH]["outcome"] == "not_checked"
+    assert "changed since the baseline" in config[NSSWITCH]["reason"]
+    assert config[LINK]["outcome"] == "not_checked"
+
+
+def test_an_older_collector_s_baseline_leaves_nsswitch_unexplained():
+    case = with_new_collector(load_case(CASE))
+    del case["snapshots"][case["baseline"]]["live"]["authselect_user_nsswitch"]
+    result = check(case)[NSSWITCH]
+    assert result["outcome"] == "not_checked" and "wasn't looked for" in result["reason"]
+
+
+def test_a_link_pointing_elsewhere_is_not_authselects():
+    case = with_new_collector(load_case(CASE))
+    item = case["snapshots"][case["target"]]["sections"]["network_files"]["items"][LINK]
+    item["link_target"] = "/tmp/nsswitch.conf"
+    assert check(case)[LINK]["outcome"] == "not_checked"
+
+
+def test_the_profiles_maps_leave_the_user_file_as_authselect_does():
+    template = "passwd: sss files\nhosts: files\n"
+    # A user map whose name begins one of the profile's (C's strncmp) goes; others stay.
+    user = "pass: x\npasswd: files\nautomount: files\n# a comment\n"
+    assert authselect.nsswitch(template, [], user).endswith(
+        "hosts: files\n\n# Included from /etc/authselect/user-nsswitch.conf\n\n"
+        "automount: files\n# a comment\n"
+    )
+    # Nothing of the user file left, or none: no "Included" part.
+    only = authselect.nsswitch(template, [], "passwd: files\n")
+    assert (
+        only == authselect.NSSWITCH_PREAMBLE + template == authselect.nsswitch(template, [], None)
+    )

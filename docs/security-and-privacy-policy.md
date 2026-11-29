@@ -219,8 +219,10 @@ that may include access tokens, and sometimes secrets typed into commands.
   - well-known credential formats, including cloud access keys, GitHub,
     Slack, Stripe and Anthropic API keys, and signed web tokens (JWTs).
 
-  One exception: in `/etc/nsswitch.conf` only, a database line such as
-  `passwd:     files sss systemd` is sent as it is. It names where accounts,
+  One exception: in `/etc/nsswitch.conf` and authselect's copies of it
+  (`/etc/authselect/nsswitch.conf`, `/etc/authselect/user-nsswitch.conf`) only,
+  a database line such as `passwd:     files sss systemd`, or one commented
+  out (`# passwd:    db files`), is sent as it is. It names where accounts,
   groups and hosts come from, not a password, and masking it would hide a
   change of where accounts come from. A comment after it is still masked.
 

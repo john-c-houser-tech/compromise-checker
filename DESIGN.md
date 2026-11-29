@@ -170,8 +170,9 @@ sometimes secrets typed into shell commands.
 - **Secret scrubbing at source.** Before evidence leaves the target, the
   collector masks well-known secret patterns: private key blocks, `password=`
   style arguments, password hashes, bearer tokens, and cloud access keys. The masking rules
-  are published, and the report says that masking ran. In `/etc/nsswitch.conf` only, a
-  database line (`passwd:     files sss systemd`) isn't masked: it names sources, not
+  are published, and the report says that masking ran. In `/etc/nsswitch.conf` and
+  authselect's copies of it only, a database line (`passwd:     files sss systemd`, or one
+  commented out) isn't masked: it names sources, not
   secrets, and masking it would hide a change of where accounts come from (masking version 7).
 - **Encrypted at rest.** Evidence bundles are encrypted on the controller
   (age, to a key the organization holds). The database index keeps

@@ -920,3 +920,44 @@ def test_a_new_accounts_copies_of_etc_skel_are_one_low_finding():
     assert found(late, skel_before=changed) == medium * 2  # /etc/skel's own change too
     only_profile = {"/etc/skel/.profile": skel["/etc/skel/.profile"]}
     assert found(late, skel_before=only_profile) == medium * 2  # and its new file
+
+
+def test_a_home_file_the_baselines_collector_didnt_look_for_isnt_new():
+    from checker.checks import Context, run_checks
+
+    full = {"files": [".bashrc", ".bash_aliases"], "dirs": [".config/autostart", ".bashrc.d"]}
+
+    def found(baseline_scope, path="/home/amy/.bash_aliases", ctime="2026-11-01T00:00:00+00:00"):
+        before = snap(startup={})
+        if baseline_scope is not None:
+            before.live["home_startup_scope"] = baseline_scope
+        item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "home": "/home/amy",
+                "ctime": ctime}  # fmt: skip
+        after = snap(startup={path: item})
+        after.live["home_startup_scope"] = full
+        context = Context(
+            host="h",
+            bundle_id="b",
+            events=[],
+            snapshot=after,
+            baseline_id="a",
+            since_baseline=compare(before, after),
+            baseline_snapshot=before,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )
+        findings, _ = run_checks(context)
+        hits = [f for f in findings if f.check == "persistence.changes"]
+        return [(f.band, bool(f.uncertain)) for f in hits], context.gaps
+
+    # A baseline whose collector didn't say, or didn't look for it: not judged new, said so.
+    for then in (None, {"files": [".bashrc"], "dirs": [".config/autostart"]}):
+        bands, gaps = found(then)
+        assert bands == [] and any("didn't look for" in g for g in gaps)
+    # Changed after the baseline all the same: judged, as uncertain.
+    assert found(None, ctime="2026-11-25T00:00:00+00:00")[0] == [("medium", True)]
+    # One whose collector looked: judged.
+    assert found(full)[0] == [("medium", False)]
+    # Reached through a link (stow's ~/.bashrc.d -> ~/dotfiles/bashrc.d): no scope names it, so
+    # judged as any new file, never skipped.
+    assert found(full, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]
+    assert found(None, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]

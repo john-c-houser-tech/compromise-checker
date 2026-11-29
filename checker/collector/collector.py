@@ -4224,8 +4224,11 @@ HOME_STARTUP_FILES = (
     ".xsession",
     ".ssh/rc",
     ".ssh/environment",
+    # What the stock start-up files read: Debian's and Ubuntu's .bashrc, ~/.bash_aliases;
+    # the RHEL family's, every file in ~/.bashrc.d.
+    ".bash_aliases",
 )
-HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart")
+HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart", ".bashrc.d")
 
 
 def home_file_facts(run, absolute):
@@ -4326,6 +4329,12 @@ def module_startup(run):
     covers the home."""
     module = "startup"
     seen = set()
+    # What a home is looked at for, so a file this collector looks for and an older one didn't
+    # isn't read as new against that one's baseline.
+    run.stream.record(
+        module, "home_startup_scope",
+        {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS)},
+    )  # fmt: skip
     send_config_files(run, module, STARTUP_FILES, seen)
     for directory in STARTUP_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
@@ -4352,7 +4361,7 @@ def module_startup(run):
                 module,
                 _join(home["home"], relative),
                 seen,
-                max_depth=2,
+                max_depth=1 if relative == ".bashrc.d" else 2,  # bash reads its top only
                 choose=_text if home["text"] else _no_text,
                 extra=fields,
                 home=home["text"],

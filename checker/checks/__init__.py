@@ -34,8 +34,9 @@ from checker.snapshot import Snapshot
 # 23: a /etc/pam.d link added, leading elsewhere, or removed (service_link); 24: /etc/pam.d, or a
 # file in it, the collector wouldn't follow (unexamined); 25: an empty firewall chain or table
 # that accepts all is low (empty_chain); 26: resolv.conf rewritten with the same settings, no
-# change; 27: a new home's start-up files copied from /etc/skel are one low finding (skel_copy).
-CHECKS_VERSION = 27
+# change; 27: a new home's start-up files copied from /etc/skel are one low finding
+# (skel_copy); 28: home files the baseline's collector didn't look for aren't new.
+CHECKS_VERSION = 28
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

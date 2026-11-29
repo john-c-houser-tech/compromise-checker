@@ -93,7 +93,7 @@ def test_the_update_s_new_switchable_auth_is_authselects_own_output():
 
 def test_its_line_becomes_part_of_the_low_update_finding():
     case = load_case(CASE)
-    before = pam_findings(run_case(case))
+    before = pam_findings(run_case(dict(case, official=None)))  # not checked: as it was
     assert any(f["band"] == "high" and SWITCHABLE in f["summary"] for f in before)
     after = pam_findings(run_case(with_results(case, check(case))))
     assert not any(f["band"] == "high" and SWITCHABLE in f["summary"] for f in after)
@@ -195,20 +195,22 @@ def nsswitch_text(case, which, version, user=USER_TEXT):
 
 
 def test_the_rebuild_is_exactly_the_servers_nsswitch_conf():
-    # The case's collector masked nsswitch.conf, but its size and the masked text's hash are
-    # the real file's: the rebuild, masked the same way, has both.
-    spec = importlib.util.spec_from_file_location(
-        "collector", Path(__file__).parents[1] / "checker" / "collector" / "collector.py"
-    )
-    collector = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(collector)
+    # The case was collected whole (P.5b's collector): rebuilt from the signed template and
+    # the server's own user-nsswitch.conf, nsswitch.conf is the server's byte for byte. (That
+    # user file is glibc's, kept here, but for its passwd and group lines, maps the profile
+    # sets, which authselect leaves out.)
     case = load_case(CASE)
     for which, version in (("baseline", "1.2.6-3"), ("target", "1.2.7-1")):
-        raw = nsswitch_text(case, which, version).encode()
-        item = case["snapshots"][case[which]]["sections"]["network_files"]["items"][NSSWITCH]
-        assert len(raw) == item["size"]
-        masked = collector.mask_text(raw)[0]
-        assert hashlib.sha256(masked).hexdigest() == item["content_sha256"], which
+        snapshot = case["snapshots"][case[which]]
+        assert snapshot["live"]["authselect_user_nsswitch"] is True
+        user = "\n".join(snapshot["live"]["authselect_text"][USER]) + "\n"
+        assert nsswitch_text(case, which, version, user) == nsswitch_text(case, which, version)
+        raw = nsswitch_text(case, which, version, user).encode()
+        item = snapshot["sections"]["network_files"]["items"][NSSWITCH]
+        assert (len(raw), hashlib.sha256(raw).hexdigest()) == (
+            item["size"],
+            item["content_sha256"],
+        ), which
 
 
 def _whole(item, raw):

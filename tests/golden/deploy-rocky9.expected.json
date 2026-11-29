@@ -157,7 +157,7 @@
   },
   {
    "check": "net.config",
-   "findings": 7,
+   "findings": 6,
    "status": "ran"
   },
   {
@@ -678,7 +678,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.1512,
+   "contribution": 0.1615,
    "entities": [
     "path:/etc/firewalld/zones/public.xml"
    ],
@@ -708,7 +708,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.1512,
+   "contribution": 0.1615,
    "entities": [
     "path:/etc/resolv.conf"
    ],
@@ -738,7 +738,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.1512,
+   "contribution": 0.1615,
    "entities": [],
    "entities_complete": false,
    "evidence": [
@@ -774,7 +774,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.1512,
+   "contribution": 0.1615,
    "entities": [],
    "entities_complete": false,
    "evidence": [
@@ -854,6 +854,46 @@
      "change": [
       "rocky9-20261129T045857Z-93fca6d5",
       "firewall_rules",
+      "nft: [inet firewalld / chain filter_FWD_trusted_allow] chain filter_FWD_trusted_allow {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_FWD_trusted_deny] chain filter_FWD_trusted_deny {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_FWD_trusted_log] chain filter_FWD_trusted_log {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_FWD_trusted_post] chain filter_FWD_trusted_post {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_FWD_trusted_pre] chain filter_FWD_trusted_pre {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] accept",
       "removed"
      ]
@@ -926,6 +966,46 @@
      "change": [
       "rocky9-20261129T045857Z-93fca6d5",
       "firewall_rules",
+      "nft: [inet firewalld / chain filter_IN_trusted_allow] chain filter_IN_trusted_allow {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_IN_trusted_deny] chain filter_IN_trusted_deny {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_IN_trusted_log] chain filter_IN_trusted_log {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_IN_trusted_post] chain filter_IN_trusted_post {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain filter_IN_trusted_pre] chain filter_IN_trusted_pre {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] chain mangle_PRE_trusted {",
       "removed"
      ]
@@ -983,6 +1063,46 @@
       "rocky9-20261129T045857Z-93fca6d5",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PRE_trusted_pre",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain mangle_PRE_trusted_allow] chain mangle_PRE_trusted_allow {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain mangle_PRE_trusted_deny] chain mangle_PRE_trusted_deny {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain mangle_PRE_trusted_log] chain mangle_PRE_trusted_log {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain mangle_PRE_trusted_post] chain mangle_PRE_trusted_post {",
+      "removed"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261129T045857Z-93fca6d5",
+      "firewall_rules",
+      "nft: [inet firewalld / chain mangle_PRE_trusted_pre] chain mangle_PRE_trusted_pre {",
       "removed"
      ]
     },
@@ -1054,127 +1174,7 @@
      "change": [
       "rocky9-20261129T045857Z-93fca6d5",
       "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] chain nat_PRE_trusted {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PREROUTING_POLICIES_post",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PREROUTING_POLICIES_pre",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PRE_trusted_allow",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PRE_trusted_deny",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PRE_trusted_log",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PRE_trusted_post",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted] jump nat_PRE_trusted_pre",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain FORWARD] chain FORWARD {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain FORWARD] counter jump NETAVARK_FORWARD",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain FORWARD] type filter hook forward priority filter; policy accept;",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain INPUT] chain INPUT {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain INPUT] counter jump NETAVARK_INPUT",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain INPUT] type filter hook input priority filter; policy accept;",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain NETAVARK_FORWARD] chain NETAVARK_FORWARD {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain NETAVARK_FORWARD] ct state invalid counter drop",
+      "nft: [inet firewalld / chain nat_POST_trusted_allow] chain nat_POST_trusted_allow {",
       "removed"
      ]
     }
@@ -1185,7 +1185,7 @@
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "67 rule line(s) removed (62 read as JSON): nft: [inet firewalld / chain filter_FWD_trusted] accept; nft: [inet firewalld / chain filter_FWD_trusted] chain filter_FWD_trusted {; nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_post and 126 more",
+   "summary": "95 rule line(s) removed (90 read as JSON): nft: [inet firewalld / chain filter_FWD_trusted] accept; nft: [inet firewalld / chain filter_FWD_trusted] chain filter_FWD_trusted {; nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_post and 182 more",
    "title": "Firewall rules removed since the baseline",
    "uncertain": null,
    "variant": "firewall"
@@ -1815,7 +1815,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.config",
-   "contribution": 0.0442,
+   "contribution": 0.0472,
    "entities": [
     "path:/etc/authselect/nsswitch.conf",
     "path:/etc/nsswitch.conf"
@@ -1849,426 +1849,6 @@
    "title": "Network configuration files updated by Rocky Linux's own packages",
    "uncertain": null,
    "variant": "package_update"
-  },
-  {
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "net.config",
-   "contribution": 0.0442,
-   "entities": [],
-   "entities_complete": false,
-   "evidence": [
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_FWD_trusted_allow] chain filter_FWD_trusted_allow {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_FWD_trusted_deny] chain filter_FWD_trusted_deny {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_FWD_trusted_log] chain filter_FWD_trusted_log {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_FWD_trusted_post] chain filter_FWD_trusted_post {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_FWD_trusted_pre] chain filter_FWD_trusted_pre {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_IN_trusted_allow] chain filter_IN_trusted_allow {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_IN_trusted_deny] chain filter_IN_trusted_deny {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_IN_trusted_log] chain filter_IN_trusted_log {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_IN_trusted_post] chain filter_IN_trusted_post {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain filter_IN_trusted_pre] chain filter_IN_trusted_pre {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain mangle_PRE_trusted_allow] chain mangle_PRE_trusted_allow {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain mangle_PRE_trusted_deny] chain mangle_PRE_trusted_deny {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain mangle_PRE_trusted_log] chain mangle_PRE_trusted_log {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain mangle_PRE_trusted_post] chain mangle_PRE_trusted_post {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain mangle_PRE_trusted_pre] chain mangle_PRE_trusted_pre {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_POST_trusted_allow] chain nat_POST_trusted_allow {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_POST_trusted_deny] chain nat_POST_trusted_deny {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_POST_trusted_log] chain nat_POST_trusted_log {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_POST_trusted_post] chain nat_POST_trusted_post {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_POST_trusted_pre] chain nat_POST_trusted_pre {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted_allow] chain nat_PRE_trusted_allow {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted_deny] chain nat_PRE_trusted_deny {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted_log] chain nat_PRE_trusted_log {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted_post] chain nat_PRE_trusted_post {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [inet firewalld / chain nat_PRE_trusted_pre] chain nat_PRE_trusted_pre {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain NETAVARK_INPUT] chain NETAVARK_INPUT {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip filter / chain NETAVARK_ISOLATION_2] chain NETAVARK_ISOLATION_2 {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft: [ip nat / chain NETAVARK-HOSTPORT-DNAT] chain NETAVARK-HOSTPORT-DNAT {",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_FWD_trusted_allow] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_FWD_trusted_deny] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_FWD_trusted_log] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_FWD_trusted_post] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_FWD_trusted_pre] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_IN_trusted_allow] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_IN_trusted_deny] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_IN_trusted_log] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_IN_trusted_post] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain filter_IN_trusted_pre] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain mangle_PRE_trusted_allow] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain mangle_PRE_trusted_deny] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain mangle_PRE_trusted_log] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain mangle_PRE_trusted_post] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain mangle_PRE_trusted_pre] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_POST_trusted_allow] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_POST_trusted_deny] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_POST_trusted_log] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_POST_trusted_post] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_POST_trusted_pre] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_PRE_trusted_allow] {}",
-      "removed"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "firewall_rules",
-      "nft-json: [inet firewalld / chain nat_PRE_trusted_deny] {}",
-      "removed"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "inet firewalld / chain filter_FWD_trusted_allow, inet firewalld / chain filter_FWD_trusted_deny, inet firewalld / chain filter_FWD_trusted_log, inet firewalld / chain filter_FWD_trusted_post, inet firewalld / chain filter_FWD_trusted_pre, inet firewalld / chain filter_IN_trusted_allow, inet firewalld / chain filter_IN_trusted_deny, inet firewalld / chain filter_IN_trusted_log, inet firewalld / cha",
-   "title": "Empty firewall chains or tables removed since the baseline",
-   "uncertain": null,
-   "variant": "empty_chain"
   },
   {
    "band": "low",
@@ -5455,7 +5035,7 @@
     "capped": null,
     "check": "net.listener",
     "contribution": 0.4055,
-    "finding": 38,
+    "finding": 37,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "A new listening port"
@@ -5464,7 +5044,7 @@
     "capped": null,
     "check": "package.changed",
     "contribution": 0.4055,
-    "finding": 41,
+    "finding": 40,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "The package managers' checksum lists changed since the baseline"
@@ -5473,7 +5053,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 73,
+    "finding": 72,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "Packages installed since the baseline"
@@ -5482,7 +5062,7 @@
     "capped": null,
     "check": "software.packages",
     "contribution": 0.4055,
-    "finding": 74,
+    "finding": 73,
     "ratio": 1.5,
     "share": 0.0155,
     "title": "Packages removed since the baseline"
@@ -5536,7 +5116,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 39,
+    "finding": 38,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "A new listening port"
@@ -5545,7 +5125,7 @@
     "capped": "family",
     "check": "net.listener",
     "contribution": 0.3466,
-    "finding": 40,
+    "finding": 39,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "A new listening port"
@@ -5554,7 +5134,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 42,
+    "finding": 41,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "PAM configuration files updated by Rocky Linux's own packages"
@@ -5563,7 +5143,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 43,
+    "finding": 42,
     "ratio": 1.5,
     "share": 0.0133,
     "title": "PAM modules updated by Rocky Linux's own packages"
@@ -5571,37 +5151,37 @@
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.1512,
+    "contribution": 0.1615,
     "finding": 11,
     "ratio": 4.0,
-    "share": 0.0058,
+    "share": 0.0062,
     "title": "A network configuration file was added"
    },
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.1512,
+    "contribution": 0.1615,
     "finding": 12,
     "ratio": 4.0,
-    "share": 0.0058,
+    "share": 0.0062,
     "title": "A network configuration file was changed"
    },
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.1512,
+    "contribution": 0.1615,
     "finding": 13,
     "ratio": 4.0,
-    "share": 0.0058,
+    "share": 0.0062,
     "title": "Firewall rules added since the baseline"
    },
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.1512,
+    "contribution": 0.1615,
     "finding": 14,
     "ratio": 4.0,
-    "share": 0.0058,
+    "share": 0.0062,
     "title": "Firewall rules removed since the baseline"
    },
    {
@@ -5634,20 +5214,11 @@
    {
     "capped": "family",
     "check": "net.config",
-    "contribution": 0.0442,
+    "contribution": 0.0472,
     "finding": 36,
     "ratio": 1.5,
-    "share": 0.0017,
+    "share": 0.0018,
     "title": "Network configuration files updated by Rocky Linux's own packages"
-   },
-   {
-    "capped": "family",
-    "check": "net.config",
-    "contribution": 0.0442,
-    "finding": 37,
-    "ratio": 1.5,
-    "share": 0.0017,
-    "title": "Empty firewall chains or tables removed since the baseline"
    },
    {
     "capped": "family",
@@ -5752,6 +5323,15 @@
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.0106,
+    "finding": 43,
+    "ratio": 1.5,
+    "share": 0.0004,
+    "title": "A hooks file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0106,
     "finding": 44,
     "ratio": 1.5,
     "share": 0.0004,
@@ -5827,7 +5407,7 @@
     "finding": 52,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5944,7 +5524,7 @@
     "finding": 65,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -5953,7 +5533,7 @@
     "finding": 66,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A new systemd file"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -5962,7 +5542,7 @@
     "finding": 67,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A systemd file changed"
+    "title": "A hooks file changed"
    },
    {
     "capped": "family",
@@ -5980,22 +5560,13 @@
     "finding": 69,
     "ratio": 1.5,
     "share": 0.0004,
-    "title": "A hooks file changed"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0106,
-    "finding": 70,
-    "ratio": 1.5,
-    "share": 0.0004,
     "title": "A new hooks file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.0106,
-    "finding": 71,
+    "finding": 70,
     "ratio": 1.5,
     "share": 0.0004,
     "title": "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages"

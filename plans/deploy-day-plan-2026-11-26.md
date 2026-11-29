@@ -279,12 +279,13 @@ numbers are in, not before:
 
 - **#250** (the Rocky upgrade's rewritten files): done, #264–#270.
 - **Point 4** (Rocky's old account changes counting again after a reboot): fixed by #255.
-- **Point 5, Ubuntu's `ip raw` chain** (John, 2026-11-29: low): an nftables table or chain with
-  no rule in it, accepting every packet at the baseline and now, added or removed, is its own
-  low finding (`empty_chain`), since it lets no traffic through and stops none. A drop policy, a
-  rule, a set or another program's chain in it keeps today's medium. On the golden cases,
-  Ubuntu's raw table and firewalld's empty trusted-zone chains on Rocky move to it; the rest of
-  firewalld's 67 removed lines stay medium.
+- **Point 5, Ubuntu's `ip raw` chain** (John, 2026-11-29: low): an nftables base chain (one
+  with a hook), or a table of only such chains, with no rule in it and accepting every packet at
+  the baseline and now, added or removed, is its own low finding (`empty_chain`): it lets no
+  traffic through and blocks none. A drop policy, a rule, a set, another program's chain, or a
+  chain without a hook keeps today's medium. (Going to an empty chain without a hook ends the
+  caller's rules there, so its coming is not without effect: #273's review.) On the golden
+  cases, Ubuntu's raw table moves to it; Rocky's firewalld findings are unchanged.
 - **Point 5, Rocky's `/etc/resolv.conf`:** next.
 
 ### DD.5 Calibration

@@ -1339,7 +1339,7 @@
    "new": true,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "ip raw, ip raw / chain PREROUTING: no rule in them and every packet accepted, so no traffic is let through or stopped by their being removed",
+   "summary": "2 with no rule in them and every packet accepted, so their being removed lets no traffic through and blocks none: ip raw, ip raw / chain PREROUTING",
    "title": "Empty firewall chains or tables removed since the baseline",
    "uncertain": null,
    "variant": "empty_chain"

@@ -976,7 +976,7 @@
    "suppressed_by": null,
    "title": "Empty firewall chains or tables removed since the baseline",
    "from_host": {
-    "summary": "ip raw, ip raw / chain PREROUTING: no rule in them and every packet accepted, so no traffic is let through or stopped by their being removed",
+    "summary": "2 with no rule in them and every packet accepted, so their being removed lets no traffic through and blocks none: ip raw, ip raw / chain PREROUTING",
     "entities": [],
     "entities_complete": false,
     "excerpts": [

@@ -292,7 +292,7 @@ BY_VARIANT = {
         "Check that someone you know changed these settings on purpose.",
     ),
     ("net.config", "empty_chain"): (
-        "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and stops none: often a program that made them stopped or wasn't started again after a restart.",
+        "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and blocks none. Programs often make or leave them, such as a container tool that stopped or wasn't started again after a restart.",
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
     ("pam.changes", "unexamined"): (

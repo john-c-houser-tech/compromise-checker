@@ -557,32 +557,70 @@ def _definition(key: str) -> str | None:
     return where if value == {} else None
 
 
-def _no_effect(key: str, everywhere: set[str]) -> bool:
-    """A line defining a table or chain that holds no rule and accepts everything, at the
-    baseline and now: its coming or going lets no traffic through or stops none."""
-    where = _definition(key)
-    if where is None:
-        return False
-    for other in everywhere:
-        match = _FIREWALL_LINE.fullmatch(other)
-        if match is None:
-            continue
-        place = match.group(2)
-        inside = place == where or (" / " not in where and place.startswith(where + " / "))
-        if inside and _definition(other) is None:
-            return False  # a rule, a drop policy, a set or a managed chain in it
-    return True
+def _hooked(key: str) -> str | None:
+    """The chain a line says is a base chain (one with a hook), accepting all; else None."""
+    match = _FIREWALL_LINE.fullmatch(key)
+    if match is None or " / chain " not in match.group(2):
+        return None
+    program, where, body = match.groups()
+    if program == "nft":
+        return where if body.startswith("type ") and _NFT_HEAD.fullmatch(body) else None
+    try:
+        value = json.loads(body)
+    except ValueError:
+        return None
+    hooked = isinstance(value, dict) and "hook" in value and "expr" not in value
+    return where if hooked and value.get("policy", "accept") == "accept" else None
+
+
+class _FirewallIndex:
+    """What the baseline's and this collection's firewall lines say of each table and chain,
+    read once (a scan per changed line was quadratic on a big ruleset)."""
+
+    def __init__(self, everywhere: set[str]):
+        self.effect: set[str] = set()  # places holding a rule, a policy other than accept…
+        self.tables_with_effect: set[str] = set()
+        self.hooked: set[str] = set()  # base chains
+        self.chains: dict[str, set[str]] = {}  # table -> its chains
+        for key in everywhere:
+            match = _FIREWALL_LINE.fullmatch(key)
+            if match is None:
+                continue
+            place = match.group(2)
+            table = place.split(" / ", 1)[0]
+            if " / chain " in place:
+                self.chains.setdefault(table, set()).add(place)
+            if _hooked(key):
+                self.hooked.add(place)
+            if _definition(key) is None:
+                self.effect.add(place)
+                self.tables_with_effect.add(table)
+
+    def no_effect(self, key: str) -> bool:
+        """A line defining a base chain, or a table of only such chains, that holds no rule and
+        accepts everything, at the baseline and now: its coming or going lets no traffic
+        through and blocks none. Not a chain without a hook: one can only be jumped or gone to,
+        and going to an empty one ends the caller's rules there."""
+        where = _definition(key)
+        if where is None:
+            return False
+        if " / chain " in where:
+            return where in self.hooked and where not in self.effect
+        return where not in self.tables_with_effect and all(
+            chain in self.hooked for chain in self.chains.get(where, ())
+        )
 
 
 def _empty_chains(context: Context, how: str, lines: list[str]) -> Finding:
     places = sorted({_definition(k) for k in lines} - {None})
+    shown = ", ".join(places[:5]) + (f" and {len(places) - 5} more" if len(places) > 5 else "")
     return Finding(
         "net.config",
         f"Empty firewall chains or tables {how} since the baseline",
         COMPROMISE,
         "low",
-        f"{', '.join(places)}: no rule in them and every packet accepted, so no traffic is "
-        f"let through or stopped by their being {how}"[:400],
+        f"{len(places)} with no rule in them and every packet accepted, so their being {how} "
+        f"lets no traffic through and blocks none: {shown}"[:400],
         [],
         [context.change_ref("firewall_rules", key, how) for key in lines[:50]],
         new=any(context.new_since_previous("firewall_rules", k) for k in lines),
@@ -660,11 +698,13 @@ def config(context: Context) -> list[Finding]:
         if context.baseline_snapshot and "firewall_rules" in context.baseline_snapshot.sections
         else ()
     )
+    index = _FirewallIndex(everywhere)
     for how in ("added", "removed"):
         # The text first: it has what JSON leaves out (iptables-nft's arguments).
         lines = sorted(rules[how], key=lambda k: (k.startswith(f"{NFT_JSON}: "), k))
-        empty = [k for k in lines if _no_effect(k, everywhere)]
-        lines = [k for k in lines if k not in set(empty)]
+        empty = [k for k in lines if index.no_effect(k)]
+        kept_empty = set(empty)
+        lines = [k for k in lines if k not in kept_empty]
         if empty:
             findings.append(_empty_chains(context, how, empty))
         if not lines:

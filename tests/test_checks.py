@@ -778,3 +778,34 @@ def test_an_invalid_user_attempt_counts_once():
         ev("ssh.login.accepted", 4, address="198.51.100.9", user="jch", method="password")
     )
     assert of(run(events), "ssh.guessed") == []
+
+
+def test_a_pam_d_link_added_or_repointed_is_reported_but_not_authselects_own():
+    from checker.checks.accounts import _pam_service_links
+
+    def links(before, after):
+        old = Snapshot({"masking_version": 8}, {"pam": Section(before)})
+        new = Snapshot({"masking_version": 8}, {"pam": Section(after)})
+        context = Context(host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+                          since_baseline=compare(old, new))  # fmt: skip
+        return [(f.summary, f.band) for f in _pam_service_links(context)]
+
+    auth = {"type": "l", "link_target": "/etc/authselect/system-auth", "inode": 1}
+    # authselect's own link (the routine update's switchable-auth), or one re-made: nothing.
+    switchable = {"type": "l", "link_target": "/etc/authselect/switchable-auth"}
+    assert links({}, {"/etc/pam.d/switchable-auth": switchable}) == []
+    assert links({"/etc/pam.d/system-auth": auth},
+                 {"/etc/pam.d/system-auth": dict(auth, inode=2)}) == []  # fmt: skip
+    # A service pointed at another stack, or a new service given one: no line changed.
+    repointed = {"type": "l", "link_target": "/etc/authselect/password-auth"}
+    assert links({"/etc/pam.d/system-auth": auth}, {"/etc/pam.d/system-auth": repointed}) == [
+        ("/etc/pam.d/system-auth -> /etc/authselect/password-auth", "medium")
+    ]
+    assert links({}, {"/etc/pam.d/vsftpd": repointed}) == [
+        ("/etc/pam.d/vsftpd -> /etc/authselect/password-auth", "medium")
+    ]
+    # A service file turned into a link to another service's.
+    su = {"type": "l", "link_target": "/etc/pam.d/su"}
+    assert links({"/etc/pam.d/sshd": {"sha256": "a" * 64}}, {"/etc/pam.d/sshd": su}) == [
+        ("/etc/pam.d/sshd -> /etc/pam.d/su", "medium")
+    ]

@@ -1626,6 +1626,49 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
     return found
 
 
+def _pam_service_links(context: Context) -> list[Finding]:
+    """A /etc/pam.d entry added as a link, or now leading somewhere else: which stack a login
+    service reads changed, though no line did (the lines are kept under the file they're in).
+    authselect's own link to its same-named file (/etc/pam.d/system-auth to
+    /etc/authselect/system-auth, one a routine update adds) is how it works, not reported."""
+    from checker.authselect import GENERATED_DIR, PAM_FILES
+
+    diff = context.changes("pam")
+    if diff is None:
+        return []
+    items = context.items("pam")
+    findings = []
+    hows = (("added", diff.get("added") or {}), ("changed", diff.get("changed") or {}))
+    for how, entries in hows:
+        for path, fields in entries.items():
+            item = items.get(path) or {}
+            target = item.get("link_target")
+            if not path.startswith("/etc/pam.d/") or item.get("type") != "l":
+                continue
+            if how == "changed" and not {"link_target", "type"} & set(fields or {}):
+                continue  # the same link, re-made (its inode)
+            name = path[len("/etc/pam.d/") :]
+            if name in PAM_FILES and target == GENERATED_DIR + name:
+                continue
+            findings.append(
+                Finding(
+                    "pam.changes",
+                    "A PAM service file was added as a link"
+                    if how == "added"
+                    else "A PAM service file now links to another file",
+                    COMPROMISE,
+                    "medium",
+                    f"{path} -> {target}",
+                    [f"path:{path}"] + ([f"path:{target}"] if isinstance(target, str) else []),
+                    [context.change_ref("pam", path, how)],
+                    new=context.new_since_previous("pam", path),
+                    uncertain=context.uncertain("pam"),
+                    variant="service_link",
+                )
+            )
+    return findings
+
+
 def _authselect_changes(context: Context) -> list[Finding]:
     """authselect's profile or features changed since the baseline (#250): how logins are
     checked changed (a feature can turn off faillock or turn on a weaker method), and the
@@ -1700,6 +1743,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
         VARIANT,
         NEW_VARIANT,
         "authselect_config",
+        "service_link",
         "downgrade",
         "new_package",
         "version_unknown",
@@ -1796,6 +1840,7 @@ def pam_changes(context: Context) -> list[Finding]:
                     findings.append(finding)
         if explained:
             findings.append(_pam_modules_updated(context, explained))
+        findings += _pam_service_links(context)
         what = "PAM configuration files"
         if lines_explained:
             findings.append(updated(context, "pam.changes", what, lines_explained))

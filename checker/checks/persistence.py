@@ -66,36 +66,47 @@ def _home_of(path: str, item: dict) -> str | None:
     return None
 
 
-def _hash(item: dict | None) -> str | None:
-    value = (item or {}).get("sha256") or (item or {}).get("content_sha256")
+def _raw_hash(item: dict | None) -> str | None:
+    """The SHA-256 of the file's own bytes (never the sent text's, which may be masked)."""
+    value = (item or {}).get("sha256")
     return value if isinstance(value, str) and len(value) == 64 else None
 
 
 def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
-    """A new home's start-up file, copied from /etc/skel as useradd -m does: the same file as
-    /etc/skel's at its place, which is the same at the baseline and now, and no one else can
-    write it. A file that differs from its /etc/skel copy, or an /etc/skel that changed, is
-    how a planted start-up file shows: not this (DD.4)."""
+    """A new account's start-up file, copied from /etc/skel as useradd -m does (DD.4):
+    - in the home of an account added since the baseline, and owned by that account;
+    - a home whose start-up files are all new since the baseline (not an existing home, where
+      a stock .bash_profile could quietly stand in front of a hardened .profile), and not
+      root's or "/";
+    - a regular file, the same bytes as /etc/skel's at its place, which is the same at the
+      baseline and now, and which no one else can write.
+    Anything else is how a planted start-up file would show: not this (#275's reviews)."""
     home = _home_of(path, item)
-    if section != "startup" or home is None:
+    if section != "startup" or home in (None, "", "/", "/root"):
         return False
     rest = path[len(home) + 1 :]
-    if not rest or ".." in rest.split("/"):
+    if not rest or ".." in rest.split("/") or item.get("type") != "-":
+        return False
+    diff = context.changes(section) or {}
+    if diff.get("comparable") is not True:
+        return False
+    added = diff.get("added") or {}
+    if any(p.startswith(home + "/") and p not in added for p in context.items(section)):
+        return False  # a start-up file there from before: not a new home
+    accounts = (context.changes("accounts") or {}).get("added") or {}
+    owner = item.get("uid")
+    if not any(
+        isinstance(a, dict) and a.get("home") == home and a.get("uid") == owner
+        for a in accounts.values()
+    ):
         return False
     skel = SKEL + rest
-    now = context.items(section).get(skel)
-    diff = context.changes(section) or {}
-    # The same at the baseline: there now, neither added nor changed since, compared whole.
-    unchanged = (
-        diff.get("comparable") is True
-        and skel not in (diff.get("added") or {})
-        and skel not in (diff.get("changed") or {})
-    )
+    if skel in added or skel in (diff.get("changed") or {}):
+        return False
     mode = item.get("mode")
     writable = not isinstance(mode, str) or not mode.isdigit() or int(mode, 8) & 0o022
-    return bool(
-        unchanged and not writable and _hash(item) is not None and _hash(item) == _hash(now)
-    )
+    now = context.items(section).get(skel)
+    return bool(not writable and _raw_hash(item) is not None and _raw_hash(item) == _raw_hash(now))
 
 
 def _transient_scope(path: str) -> bool:

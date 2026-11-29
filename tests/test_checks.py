@@ -877,30 +877,46 @@ def test_only_a_rule_naming_it_hides_a_pam_file_that_couldnt_be_read():
     )
 
 
-def test_a_new_homes_copies_of_etc_skel_are_one_low_finding():
+def test_a_new_accounts_copies_of_etc_skel_are_one_low_finding():
     bashrc, profile = "a" * 64, "b" * 64
-    skel = {"/etc/skel/.bashrc": {"sha256": bashrc, "mode": "0644"},
-            "/etc/skel/.profile": {"sha256": profile, "mode": "0644"}}  # fmt: skip
+    skel = {"/etc/skel/.bashrc": {"sha256": bashrc, "mode": "0644", "type": "-"},
+            "/etc/skel/.profile": {"sha256": profile, "mode": "0644", "type": "-"}}  # fmt: skip
+    deploy = {"deploy": {"uid": 1003, "home": "/home/deploy"}}
+    ops = {"ops": {"uid": 1002, "home": "/home/ops"}}
 
-    def found(home_files, skel_now=None):
-        before = snap(startup=skel)
-        after = snap(startup={**(skel_now or skel), **home_files})
-        found = of(run([], after, baseline=before), "persistence.changes")
-        return sorted((f.band, f.variant or "", f.summary.split(":")[0]) for f in found)
+    def copy(digest, home="/home/deploy", uid=1003, **more):
+        return {"sha256": digest, "mode": "0644", "type": "-", "home": home, "uid": uid, **more}
 
-    copies = {"/home/deploy/.bashrc": {"sha256": bashrc, "mode": "0644", "home": "/home/deploy"},
-              "/home/deploy/.profile": {"sha256": profile, "mode": "0644"}}  # fmt: skip
-    assert found(copies) == [
-        ("low", "skel_copy", "2 file(s) in /home/deploy, each the same as /etc/skel's, which is as "
-         "it was at the baseline")
-    ]  # fmt: skip
-    assert [b for b, *_ in found({"/root/.bashrc": {"sha256": bashrc, "mode": "0600"}})] == ["low"]
-    # A file unlike its /etc/skel copy, one with no copy there, or one others can write: medium.
-    for planted in ({"/home/deploy/.bashrc": {"sha256": "c" * 64, "mode": "0644"}},
-                    {"/home/deploy/.bash_aliases": {"sha256": bashrc, "mode": "0644"}},
-                    {"/home/deploy/.bashrc": {"sha256": bashrc, "mode": "0666"}}):  # fmt: skip
-        assert [(b, v) for b, v, _ in found(planted)] == [("medium", "")]
-    # /etc/skel changed since the baseline (and the copy made from it): not vouched for.
-    changed = {**skel, "/etc/skel/.bashrc": {"sha256": "d" * 64, "mode": "0644"}}
-    late = {"/home/deploy/.bashrc": {"sha256": "d" * 64, "mode": "0644"}}
-    assert ("medium", "", "/home/deploy/.bashrc") in found(late, changed)
+    def found(home_files, before_files=None, skel_before=None, accounts_now=deploy,
+              accounts_then=ops):  # fmt: skip
+        before = snap(startup={**(skel_before if skel_before is not None else skel),
+                               **(before_files or {})}, accounts=accounts_then)  # fmt: skip
+        after = snap(startup={**skel, **home_files}, accounts={**accounts_then, **accounts_now})
+        hits = of(run([], after, baseline=before), "persistence.changes")
+        return sorted((f.band, f.variant or "") for f in hits)
+
+    copies = {"/home/deploy/.bashrc": copy(bashrc), "/home/deploy/.profile": copy(profile)}
+    assert found(copies) == [("low", "skel_copy")]
+    # Not a new account's fresh home, or not its own file: each keeps its medium.
+    medium = [("medium", "")]
+    assert found({"/root/.bashrc": copy(bashrc, home="/root", uid=0)},
+                 accounts_now={"r": {"uid": 0, "home": "/root"}}) == medium  # fmt: skip
+    existing = {"/home/ops/.profile": copy("c" * 64, home="/home/ops", uid=1002)}
+    assert found({**existing, "/home/ops/.bash_profile": copy(bashrc, home="/home/ops",
+                                                             uid=1002)},
+                 existing, accounts_now={}) == medium  # an existing home  # fmt: skip
+    assert found({"/home/deploy/.bashrc": copy(bashrc, uid=1000)}) == medium  # another owner
+    assert found({"/home/deploy/.bashrc": copy(bashrc)}, accounts_now={}) == medium  # no account
+    # Unlike its /etc/skel copy, with no copy there, writable by others, or a link: medium.
+    for planted in ({"/home/deploy/.bashrc": copy("c" * 64)},
+                    {"/home/deploy/.bash_aliases": copy(bashrc)},
+                    {"/home/deploy/.bashrc": copy(bashrc, mode="0666")},
+                    {"/home/deploy/.bashrc": copy(bashrc, type="l")}):  # fmt: skip
+        assert found(planted) == medium
+    # /etc/skel changed, or added, since the baseline: not vouched for.
+    # (The copy is today's /etc/skel file: it was something else at the baseline, or wasn't there.)
+    late = {"/home/deploy/.bashrc": copy(bashrc)}
+    changed = {**skel, "/etc/skel/.bashrc": dict(skel["/etc/skel/.bashrc"], sha256="d" * 64)}
+    assert found(late, skel_before=changed) == medium * 2  # /etc/skel's own change too
+    only_profile = {"/etc/skel/.profile": skel["/etc/skel/.profile"]}
+    assert found(late, skel_before=only_profile) == medium * 2  # and its new file

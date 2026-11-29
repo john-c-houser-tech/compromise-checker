@@ -275,6 +275,12 @@ numbers are in, not before:
 - **A finding band that calibration shows is wrong**, through an `OVERRIDES` entry, the first one.
 - **Report wording**, if the deploy's findings are right but hard to read as a deploy.
 
+**DD.4, Rocky's `/etc/resolv.conf`** (John, 2026-11-29: keep the directives): the snapshot
+keeps its settings in order, as glibc reads them (a `resolver` section, version 23), and a
+rewrite that leaves them as they were, both read whole, is no change; a change of its servers,
+their order, its search domains, its mode or owner stays medium. The next proof run shows what
+Rocky's rewrite changes (the golden case is from before).
+
 ### DD.5 Calibration
 
 `calibrate.py` runs the deploy proof as well and writes a third table into `docs/scoring.md`

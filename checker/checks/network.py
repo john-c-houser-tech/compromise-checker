@@ -521,6 +521,30 @@ def tunnels(context: Context) -> list[Finding]:
     return findings
 
 
+# A resolv.conf rewrite can change these and nothing else of what the resolver reads.
+_REWRITTEN = {"content_sha256", "sha256", "size", "content_bytes", "inode", "mtime", "ctime"}
+
+
+def _same_resolver(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
+    """A resolver file rewritten with the same settings, in the same order, read whole at the
+    baseline and now (NetworkManager rewrites /etc/resolv.conf at a boot): no change of where
+    names resolve. A mode or owner change, or any other, isn't this."""
+    if not fields or not set(fields) <= _REWRITTEN:
+        return False
+    now = context.items("resolver").get(path)
+    baseline = context.baseline_snapshot
+    then = (baseline.sections.get("resolver") if baseline else None) or None
+    then = then.items.get(path) if then is not None else None
+    return (
+        isinstance(now, dict)
+        and isinstance(then, dict)
+        and now.get("whole") is True
+        and then.get("whole") is True
+        and isinstance(now.get("directives"), list)
+        and now.get("directives") == then.get("directives")
+    )
+
+
 @check(
     "net.config",
     "Changes to hosts, resolver, TCP wrappers and the firewall",
@@ -534,6 +558,8 @@ def config(context: Context) -> list[Finding]:
     files = context.changes("network_files")
     for how in ("added", "removed", "changed"):
         for path in files[how]:
+            if how == "changed" and _same_resolver(context, path, files[how][path]):
+                continue  # resolv.conf rewritten, its settings as they were (DD.4)
             result = config_result(context, "network_files", path) if how != "removed" else None
             if explains(result, how):  # the distribution's own file, an update (#250)
                 explained.append(("network_files", path, how, path, result))

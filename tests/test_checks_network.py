@@ -468,3 +468,34 @@ def test_new_since_previous_cant_rule_out_a_json_line_when_json_came_or_went():
     assert not context.new_since_previous("firewall_rules", "nft: a")  # the text still compares
     context.since_previous = {"firewall_rules": {"added": {}}}
     assert not context.new_since_previous("firewall_rules", "nft-json: a")
+
+
+def test_resolv_conf_rewritten_with_the_same_settings_is_no_change():
+    from checker.checks import Context, run_checks
+    from checker.snapshot import Section, Snapshot, compare
+
+    servers = ["search members.linode.com", "nameserver 192.0.2.53", "nameserver 192.0.2.54"]
+
+    def found(before, after, fields=None, whole=(True, True)):
+        file = {"content_sha256": "a" * 64, "size": 90, "mode": "0644"}
+        then = {"directives": before, "whole": whole[0]}
+        sections = {"network_files": Section({"/etc/resolv.conf": file})}
+        if before is not None:
+            sections["resolver"] = Section({"/etc/resolv.conf": then})
+        old = Snapshot({"masking_version": 8}, sections)
+        new = Snapshot({"masking_version": 8}, {
+            "network_files": Section({"/etc/resolv.conf": dict(file, content_sha256="b" * 64,
+                                                               **(fields or {}))}),
+            "resolver": Section({"/etc/resolv.conf": {"directives": after, "whole": whole[1]}}),
+        })  # fmt: skip
+        context = Context(host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+                          since_baseline=compare(old, new), baseline_snapshot=old)  # fmt: skip
+        findings, _ = run_checks(context)
+        return [(f.band, f.variant) for f in findings if f.check == "net.config"]
+
+    assert found(servers, servers) == []  # NetworkManager's rewrite at a boot
+    assert found(servers, servers[:1] + ["nameserver 203.0.113.66"]) == [("medium", "file")]
+    assert found(servers, [servers[0], servers[2], servers[1]]) == [("medium", "file")]  # order
+    assert found(servers, servers, {"mode": "0666"}) == [("medium", "file")]
+    assert found(None, servers) == [("medium", "file")]  # a baseline from before: not known
+    assert found(servers, servers, whole=(True, False)) == [("medium", "file")]

@@ -24,7 +24,7 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 22
+SNAPSHOT_VERSION = 23
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -898,6 +898,24 @@ def sudoers_lines(lines: list[str]) -> list[str]:
 PAM_SPACE = re.compile(r"[ \t\n]+")
 
 
+def is_resolver_file(name: str) -> bool:
+    """/etc/resolv.conf as the network module sends it: itself, or the file its link leads to
+    (systemd-resolved's /run/systemd/resolve/stub-resolv.conf)."""
+    return name.rsplit("/", 1)[-1] in ("resolv.conf", "stub-resolv.conf")
+
+
+def resolver_directives(lines: list[str]) -> list[str]:
+    """resolv.conf's settings in order, as glibc's resolver reads the file: a line starting with
+    ";" or "#" is a comment, a blank one nothing; a keyword's words split on whitespace. A line
+    with leading blanks (which glibc doesn't read as a keyword) is kept as it is."""
+    found = []
+    for line in lines:
+        if not line.strip() or line[:1] in (";", "#"):
+            continue
+        found.append(line.rstrip() if line[:1] in (" ", "\t") else " ".join(line.split()))
+    return found
+
+
 def pam_lines(lines: list[str]) -> list[str]:
     """PAM configuration lines as Linux-PAM reads them (_pam_assemble_line):
     a blank or comment-only line is skipped, even inside a continuation; a
@@ -1163,6 +1181,7 @@ class SnapshotBuilder:
             in ("sudoers", "ssh", "pam", "startup", "logging_state", "mail", "web_logs")
             # authselect's generated files, nsswitch.conf among them (#250): kept in order
             or (start.module == "network" and start.name.startswith(AUTHSELECT_DIR))
+            or (start.module == "network" and is_resolver_file(start.name))
             else None
         )
         if wanted:
@@ -1274,6 +1293,14 @@ class SnapshotBuilder:
             kept[start.name] = text
             if start.module == "network":
                 return  # nsswitch.conf: the network module's lines were only for this
+        if start.module == "network" and is_resolver_file(start.name):
+            # The resolver's settings, as glibc reads them (DD.4): a rewrite that leaves them
+            # as they were (NetworkManager's at a boot) isn't a change of where names resolve.
+            self.section("resolver").items[start.name] = {
+                "directives": resolver_directives(lines),
+                "whole": not cut and not masked,
+            }
+            return
         if start.module == "startup":
             if SHELL_STARTUP.match(start.name) and any(HISTORY_OFF.search(x) for x in lines):
                 item["disables_history"] = True

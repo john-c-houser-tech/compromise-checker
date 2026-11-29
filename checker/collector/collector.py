@@ -4385,7 +4385,10 @@ def record_system_commands(run, module):
     names, truncated, seen_dirs = set(), False, set()
     for directory in SYSTEM_COMMAND_DIRS:
         real, risk = resolve_links(directory)
-        if risk or real is None or real in seen_dirs:
+        if risk:
+            truncated = True  # not read (a network mount, say): its names may be missing
+            continue
+        if real is None or real in seen_dirs:
             continue
         seen_dirs.add(real)
         try:
@@ -4427,8 +4430,12 @@ def record_home_bin(run, module, home, relative, fields, system_dirs):
     for name in names:
         run.check_time()
         facts = home_file_facts(run, _join(folder, name))
-        if facts is None or facts.get("type") not in ("-", "l"):
-            continue  # a folder in it isn't on PATH
+        if facts is None or facts.get("type") == "d":
+            continue  # gone, or a folder in it (not on PATH)
+        if facts.get("type") not in ("-", "l", None):
+            continue  # a pipe or a device: nothing to run
+        # One that couldn't be examined (a link onto a network mount, a loop) is kept too, with
+        # why: its name alone says whether it takes a command over.
         facts.update(fields)
         facts["home_bin"] = True
         run.stream.record(module, "home_startup_file", facts)

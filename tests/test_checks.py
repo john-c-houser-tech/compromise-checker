@@ -1004,7 +1004,15 @@ def test_a_homes_bin_file_is_judged_by_its_name_in_three_tiers():
     assert found({"/home/amy/.local/bin/black": binfile("c" * 64),
                   "/home/amy/bin/mytool": binfile("d" * 64)}) == [
         ("persistence.changes", "low", "home_bin")]  # fmt: skip
-    # The system's names not known whole: medium, never "named like nothing".
+    # The system's names not known whole: medium, never "named like nothing"; a privilege
+    # command's name is high whatever they hold.
     for commands in ({"names": [], "truncated": True}, {"names": ["ls"], "truncated": True}):
-        assert found({"/home/amy/.local/bin/sudo": binfile("e" * 64)}, commands=commands) == [
+        assert found({"/home/amy/.local/bin/pip3": binfile("e" * 64)}, commands=commands) == [
             ("persistence.changes", "medium", "home_bin_unchecked")]  # fmt: skip
+        assert found(sudo, commands=commands) == [shadow]
+    # kubectl isn't the system's, but its name is a credential tool's: high all the same.
+    assert found({"/home/amy/bin/kubectl": binfile("f" * 64)}) == [
+        ("persistence.homes", "high", "home_bin_shadow")]  # fmt: skip
+    # Only a link to the system's own command of that name: not a takeover.
+    same = dict(binfile("a" * 64), type="l", resolved="/usr/bin/ls")
+    assert found({"/home/amy/bin/ls": same}) == [("persistence.changes", "low", "home_bin")]

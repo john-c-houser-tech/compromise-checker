@@ -161,7 +161,12 @@ SENSITIVE_COMMANDS = frozenset({
     "ssh", "scp", "sftp", "ssh-add", "ssh-agent", "ssh-keygen", "gpg", "gpg2", "kinit",
     "ls", "ps", "ss", "netstat", "top", "htop", "lsof", "who", "w", "last", "id", "whoami",
     "kill", "crontab", "systemctl", "journalctl", "iptables", "nft", "find", "grep", "ip",
+    "mysql", "mariadb", "psql", "docker", "sshpass", "rpm", "dpkg", "sha256sum", "md5sum",
+    "pgrep", "tcpdump", "aws", "vault", "kubectl",
 })  # fmt: skip
+SYSTEM_COMMAND_DIRS = frozenset(
+    {"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/snap/bin"}
+)
 
 
 def _system_names(context: Context) -> frozenset[str] | None:
@@ -176,15 +181,24 @@ def _system_names(context: Context) -> frozenset[str] | None:
     return frozenset(n for n in names if isinstance(n, str))
 
 
-def _bin_tier(names: frozenset[str] | None, path: str) -> str:
-    """ "sensitive" (a privilege, password or hiding command's name), "system" (another system
-    command's), "unknown" (the names weren't known whole) or "other"."""
+def _bin_tier(names: frozenset[str] | None, path: str, item: dict | None = None) -> str:
+    """Its tier by name: "sensitive" (a privilege, password or hiding command's, whatever the
+    system's names hold: #280's review), "system" (another system command's), "unknown" (the
+    names weren't known whole), "same" (only a link to the system's own command of that name,
+    ~/bin/ls -> /usr/bin/ls) or "other"."""
     name = path.rsplit("/", 1)[-1]
+    resolved = (item or {}).get("resolved")
+    if (
+        isinstance(resolved, str)
+        and resolved.rsplit("/", 1)[-1] == name
+        and resolved.rsplit("/", 1)[0] in SYSTEM_COMMAND_DIRS
+    ):
+        return "same"
+    if name in SENSITIVE_COMMANDS:
+        return "sensitive"
     if names is None:
         return "unknown"
-    if name in names:
-        return "sensitive" if name in SENSITIVE_COMMANDS else "system"
-    return "other"
+    return "system" if name in names else "other"
 
 
 def _transient_scope(path: str) -> bool:
@@ -238,10 +252,10 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
     named like a privilege or hiding command (reported in every collection by persistence.homes,
     so nothing here), like another system command (its own medium), or whose name can't be
     checked (medium). True when handled here; False for the low finding that holds the rest."""
-    tier = _bin_tier(names, path)
+    tier = _bin_tier(names, path, context.items(section).get(path))
     if tier == "sensitive":
         return True  # persistence.homes: in every collection, baseline or not
-    if tier == "other":
+    if tier in ("other", "same"):
         return False
     name = path.rsplit("/", 1)[-1]
     findings.append(
@@ -311,7 +325,8 @@ def changes(context: Context) -> list[Finding]:
             current = context.items(section).get(path) or item
             in_home_bin = section == "startup" and _home_bin(path, current)
             if unseen == "unseen" and not (
-                in_home_bin and _bin_tier(names, path) in ("sensitive", "system", "unknown")
+                in_home_bin
+                and _bin_tier(names, path, current) in ("sensitive", "system", "unknown")
             ):
                 unlooked.append(path)  # a system command's name is always judged
                 continue
@@ -445,7 +460,7 @@ def homes(context: Context) -> list[Finding]:
     findings = []
     names = _system_names(context)
     for path, item in sorted(context.items("startup").items()):
-        if not _home_bin(path, item) or _bin_tier(names, path) != "sensitive":
+        if not _home_bin(path, item) or _bin_tier(names, path, item) != "sensitive":
             continue
         name = path.rsplit("/", 1)[-1]
         findings.append(

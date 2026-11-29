@@ -476,6 +476,14 @@ class MaskingTests(unittest.TestCase):
             self.mask(hostile)
             self.assertLess(time.monotonic() - started, 5)
 
+    def test_text_like_a_held_tag_is_left_alone(self):
+        # A huge number in it once raised (and ended the module); "01" isn't tag 1.
+        for line in (
+            b"root ALL=x \x00sudo-tag-" + b"9" * 4301 + b"\x00\n",
+            b"root ALL=\x00sudo-tag-00\x00, NOPASSWD: y\n",
+        ):
+            self.assertEqual(self.mask(line)[0], line)
+
     def test_many_sudo_tags_are_all_put_back(self):
         line = b"root ALL=" + b"NOPASSWD: /bin/a, PASSWD: /bin/b, " * 50 + b"/bin/c\n"
         self.assertEqual(self.mask(line)[0], line)

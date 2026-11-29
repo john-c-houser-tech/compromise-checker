@@ -466,7 +466,7 @@ _SUDO_TAG = re.compile(rb"(?:NO)?PASSWD:")
 # A comment: "#" not starting a numeric uid ("#1000") or an include.
 _SUDO_COMMENT = re.compile(rb"#(?![0-9]|include)")
 _TAG_HOLD = b"\x00sudo-tag-%d\x00"
-_TAG_HELD = re.compile(b"\x00sudo-tag-([0-9]+)\x00")
+_TAG_HELD = re.compile(b"\x00sudo-tag-[0-9]+\x00")
 
 
 class Masker:
@@ -572,14 +572,12 @@ class Masker:
         data = self._apply_rules(b"".join(pieces) + rest)
         # Each held tag back where it was, in one pass (one search from the start per tag
         # was quadratic in a line of many tags).
-        placed = set()
+        # Looked up by the marker's exact bytes, each used once: no number is parsed (a
+        # 4,301-digit one raised, ending the module; #266's reviews), and "01" isn't 1.
+        held = {_TAG_HOLD % index: tag for index, tag in enumerate(tags)}
 
         def put_back(match):
-            index = int(match.group(1))
-            if index >= len(tags) or index in placed:
-                return match.group(0)
-            placed.add(index)
-            return tags[index]
+            return held.pop(match.group(0), match.group(0))
 
         return _TAG_HELD.sub(put_back, data)
 

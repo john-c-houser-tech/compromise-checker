@@ -5717,7 +5717,7 @@
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 1.0,
-  "version": 5
+  "version": 6
  },
  "whitelist": {
   "as_of": "2026-10-28",

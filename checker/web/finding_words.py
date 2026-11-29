@@ -287,6 +287,30 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("pam.changes", "package_update"): (
+        "Files in the part of the system that checks passwords changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, the same as it was at the last known-good check for the version then. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("pam.changes", "package_new"): (
+        "New files in the part of the system that checks passwords are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
+        "Check that someone you know installed those packages.",
+    ),
+    ("persistence.changes", "package_update"): (
+        "Files in the files that start programs (scheduled jobs, services, start-up scripts) changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, the same as it was at the last known-good check for the version then. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("persistence.changes", "package_new"): (
+        "New files in the files that start programs (scheduled jobs, services, start-up scripts) are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
+        "Check that someone you know installed those packages.",
+    ),
+    ("net.config", "package_update"): (
+        "Files in the network configuration changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, the same as it was at the last known-good check for the version then. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("net.config", "package_new"): (
+        "New files in the network configuration are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
+        "Check that someone you know installed those packages.",
+    ),
     ("pam.changes", "official_update"): (
         "Files in the part of the system that checks passwords were replaced or added, and each one is exactly the file in the distribution's own signed package for the version the server reports, no older than before. That is what a normal update looks like.",
         "Nothing to do unless this server shows other signs of a break-in.",

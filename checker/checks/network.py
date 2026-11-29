@@ -17,7 +17,15 @@ import re
 from typing import Any
 
 from checker.checks import COMPROMISE, Context, Finding, check
-from checker.checks.packaged import VARIANT, config_result, explains, unverified_note, updated
+from checker.checks.packaged import (
+    NEW_VARIANT,
+    VARIANT,
+    config_result,
+    explains,
+    from_new_package,
+    unverified_note,
+    updated,
+)
 from checker.checks.processes import own_processes
 from checker.snapshot import NFT_JSON, NFT_JSON_LOST, NFT_JSON_STARTED, read_without_json
 
@@ -517,17 +525,21 @@ def tunnels(context: Context) -> list[Finding]:
     "net.config",
     "Changes to hosts, resolver, TCP wrappers and the firewall",
     needs_baseline=True,
-    variants=("file", "firewall", "json_lost", VARIANT),
+    variants=("file", "firewall", "json_lost", VARIANT, NEW_VARIANT),
 )
 def config(context: Context) -> list[Finding]:
     findings = []
     explained: list[tuple[str, str, str, str, dict]] = []
+    newly: list[tuple[str, str, str, str, dict]] = []
     files = context.changes("network_files")
     for how in ("added", "removed", "changed"):
         for path in files[how]:
             result = config_result(context, "network_files", path) if how != "removed" else None
-            if explains(result):  # the distribution's own file (#250)
+            if explains(result, how):  # the distribution's own file, an update (#250)
                 explained.append(("network_files", path, how, path, result))
+                continue
+            if how == "added" and from_new_package(result):
+                newly.append(("network_files", path, how, path, result))
                 continue
             findings.append(
                 Finding(
@@ -543,9 +555,11 @@ def config(context: Context) -> list[Finding]:
                     variant="file",
                 )
             )
+    what = "Network configuration files"
     if explained:
-        what = "Network configuration files"
         findings.append(updated(context, "net.config", what, explained))
+    if newly:
+        findings.append(updated(context, "net.config", what, newly, new=True))
     rules = context.changes("firewall_rules")
     if rules.get("nft_json") == NFT_JSON_STARTED:
         context.gaps.append(

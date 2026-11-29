@@ -17,7 +17,15 @@ from checker.checks import (
     parse_time,
     span,
 )
-from checker.checks.packaged import VARIANT, config_result, explains, unverified_note, updated
+from checker.checks.packaged import (
+    NEW_VARIANT,
+    VARIANT,
+    config_result,
+    explains,
+    from_new_package,
+    unverified_note,
+    updated,
+)
 from checker.checks.web import WEB_USERS
 from checker.events import _SOURCE_ONLY
 
@@ -1649,6 +1657,7 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
     variants=(
         "official_update",
         VARIANT,
+        NEW_VARIANT,
         "downgrade",
         "new_package",
         "version_unknown",
@@ -1689,6 +1698,7 @@ def pam_changes(context: Context) -> list[Finding]:
         if diff["comparable"]:
             hows.append(("removed", diff["removed"]))
         lines_explained: list[tuple[str, str, str, str, dict]] = []
+        lines_new: list[tuple[str, str, str, str, dict]] = []
         for how, items in hows:
             for key, item in items.items():
                 module = pam_module(key)
@@ -1697,8 +1707,12 @@ def pam_changes(context: Context) -> list[Finding]:
                 # one authselect made, isn't checked here.
                 path = item.get("path") if isinstance(item.get("path"), str) else None
                 result = config_result(context, "pam", path) if path else None
-                if module != "pam_exec.so" and explains(result):
+                file_how = (result or {}).get("how") or "changed"
+                if module != "pam_exec.so" and explains(result, file_how):
                     lines_explained.append(("pam_rules", key, how, path, result))
+                    continue
+                if module != "pam_exec.so" and how == "added" and from_new_package(result):
+                    lines_new.append(("pam_rules", key, how, path, result))
                     continue
                 findings.append(
                     Finding(
@@ -1740,9 +1754,11 @@ def pam_changes(context: Context) -> list[Finding]:
                     findings.append(finding)
         if explained:
             findings.append(_pam_modules_updated(context, explained))
+        what = "PAM configuration files"
         if lines_explained:
-            what = "PAM configuration files"
             findings.append(updated(context, "pam.changes", what, lines_explained))
+        if lines_new:
+            findings.append(updated(context, "pam.changes", what, lines_new, new=True))
     findings += _unchanged_modules_that_differ(context, reported if diff is not None else set())
     findings += _owner_changes(context, reported if diff is not None else set())
     findings += _pam_owner_records(context, reported if diff is not None else set())

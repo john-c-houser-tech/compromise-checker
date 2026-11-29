@@ -232,6 +232,25 @@ PAM modules, decision 4). Everything else is as today.
   postgresql17-server, which isn't the distribution's: not checked)".
 - The deploy-day proof counts `package_update` as the patch step's.
 
+**P.4 review fixes:**
+
+- **A match isn't an update.** Security review: an intruder putting the vendor's file back over
+  an operator's edit (a `pam_faillock` line, a stricter firewall) made a file that matches its
+  package, and that read as a low update. A changed file now counts as an update only when its
+  baseline copy (hash and mode) was also its package's own file for the baseline's version
+  (`baseline_was_package`, from one more lookup that the run's memo caches). Otherwise it
+  keeps its finding, the removed PAM line included.
+- **New packages.** A file from a package installed since the baseline isn't an update: the
+  install is the server's own (forgeable) record, and a genuine cron file or unit may run what
+  the intruder put elsewhere. These are counted into one **medium** finding per check
+  (`package_new`), as for new PAM modules.
+- **Versions.** Versions that can't be ordered aren't an update (`older_than_seen` must be
+  False), as for PAM modules.
+- **Scoring.** The grouped findings join no group, or they would cut unrelated findings that
+  name the same paths (scoring version 6, golden versions moved, no score). Only a whitelist
+  rule naming them hides them (`NAMED_ONLY`). They have plain-language wording, and carry
+  `uncertain`.
+
 ### P.5 authselect (after decision 3)
 
 Render the profile from the signed `authselect-libs` and compare, as P.1 proved. A match is low.

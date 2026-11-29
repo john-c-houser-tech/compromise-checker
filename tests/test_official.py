@@ -1894,8 +1894,22 @@ def config_snap(systemd, owners=None, version="252-67.el9", pam=None):
     return Snapshot({"masking_version": 6, "full": True}, sections, live=live)
 
 
+class VersionsVerifier:
+    """Answers each version with its own files ({version: files})."""
+
+    def __init__(self, by_version):
+        self.by_version, self.asked = by_version, []
+
+    def package(self, lookup: Lookup) -> Official:
+        self.asked.append(lookup)
+        files = self.by_version.get(lookup.version)
+        if files is None:
+            return Official(lookup, reason="not there")
+        return Official(lookup, dict(files), "https://archive.test/x.rpm", "FPR")
+
+
 def config_check(before, after, files):
-    verifier = FakeVerifier(files)
+    verifier = files if isinstance(files, VersionsVerifier) else FakeVerifier(files)
     result = official.verify_pam(after, before, compare(before, after), verifier, "b0")
     return result, verifier
 
@@ -1912,7 +1926,11 @@ def test_a_changed_config_file_is_checked_against_its_package_and_kept_apart():
     assert result["files"] == {}  # never among the PAM modules the PAM checks read
     found = result["config_files"][CONF]
     assert found["outcome"] == "matched" and found["version"] == "252-79.el9"
-    assert verifier.asked == [Lookup("rocky", "9.9", "systemd", "252-79.el9", "x86_64")]
+    # Asked for the installed version, then the baseline's (was its copy the package's?).
+    assert verifier.asked == [
+        Lookup("rocky", "9.9", "systemd", "252-79.el9", "x86_64"),
+        Lookup("rocky", "9.9", "systemd", "252-67.el9", "x86_64"),
+    ]
     # Another content than the package's is not explained.
     result, _ = config_check(before, after, {CONF: {"sha256": GOOD, "mode": "0644"}})
     assert result["config_files"][CONF]["outcome"] == "differs"
@@ -1939,8 +1957,11 @@ def test_which_config_files_are_checked():
     pam_conf = "/etc/pam.d/sshd"
     auth = "/etc/authselect/system-auth"
     mine = "/etc/systemd/system/app.service"
-    owners = {CONF: owner("systemd", "x86_64"), pam_conf: owner("systemd", "x86_64"),
-              auth: owner("systemd", "x86_64")}  # fmt: skip
+    owners = {
+        CONF: owner("systemd", "x86_64"),
+        pam_conf: owner("systemd", "x86_64"),
+        auth: owner("systemd", "x86_64"),
+    }
     before = config_snap(
         {CONF: {"content_sha256": GOOD, "size": 9, "content_bytes": 9, "mtime": "1"}},
         owners,
@@ -2009,10 +2030,12 @@ def test_a_config_file_given_another_owner_is_never_matched():
     owners = {cron: owner("cronie", "x86_64")}
     before, after = config_snap({}, owners), config_snap({}, owners)
     for snap_, uid in ((before, 0), (after, 33)):
-        snap_.sections["packages"] = Section({"cronie x86_64": {"version": "1.5.7-1.el9",
-                                                                "manager": "rpm"}})  # fmt: skip
-        snap_.sections["cron"] = Section({cron: {"sha256": GOOD, "mode": "0644", "uid": uid,
-                                                 "gid": uid, "inode": uid + 1}})  # fmt: skip
+        snap_.sections["packages"] = Section(
+            {"cronie x86_64": {"version": "1.5.7-1.el9", "manager": "rpm"}}
+        )
+        snap_.sections["cron"] = Section(
+            {cron: {"sha256": GOOD, "mode": "0644", "uid": uid, "gid": uid, "inode": uid + 1}}
+        )
     result, _ = config_check(before, after, {cron: {"sha256": GOOD, "mode": "0644"}})
     assert result["config_files"][cron]["outcome"] == "owner_differs"
 
@@ -2040,25 +2063,44 @@ from checker.checks import Context, run_checks  # noqa: E402
 def config_findings(before, after, files=None, results=None):
     diff = compare(before, after)
     if results is None:
-        results = official.verify_pam(after, before, diff, FakeVerifier(files), "b0")
+        verifier = files if isinstance(files, VersionsVerifier) else FakeVerifier(files)
+        results = official.verify_pam(after, before, diff, verifier, "b0")
     context = Context(
-        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
-        since_baseline=diff, baseline_snapshot=before, official=results,
-    )  # fmt: skip
+        host="web01",
+        bundle_id="b2",
+        events=[],
+        snapshot=after,
+        baseline_id="b0",
+        since_baseline=diff,
+        baseline_snapshot=before,
+        official=results,
+    )
     found, ran = run_checks(context)
     assert not [r for r in ran if r["status"].startswith("failed")], ran
     return found
 
 
 def item(digest):
-    return {"content_sha256": digest, "mode": "0644", "size": 9, "content_bytes": 9, "uid": 0,
-            "gid": 0}  # fmt: skip
+    return {
+        "content_sha256": digest,
+        "mode": "0644",
+        "size": 9,
+        "content_bytes": 9,
+        "uid": 0,
+        "gid": 0,
+    }
 
 
 def test_a_systemd_file_its_package_explains_is_one_low_update():
     before = config_snap({CONF: item(GOOD)})
     after = config_snap({CONF: item(BAD)}, version="252-79.el9")
-    found = config_findings(before, after, {CONF: {"sha256": BAD, "mode": "0644"}})
+    both = VersionsVerifier(
+        {
+            "252-67.el9": {CONF: {"sha256": GOOD, "mode": "0644"}},
+            "252-79.el9": {CONF: {"sha256": BAD, "mode": "0644"}},
+        }
+    )
+    found = config_findings(before, after, both)
     mine = [f for f in found if f.check == "persistence.changes"]
     assert [(f.band, f.variant) for f in mine] == [("low", "package_update")]
     assert (
@@ -2084,12 +2126,22 @@ def test_a_vendor_package_s_file_keeps_its_band_and_says_why():
     owners = {pam_file: owner("postgresql17-server", "x86_64")}
     before = config_snap({}, owners, pam={})
     after = config_snap({}, owners, pam={pam_file: item(BAD)})
-    after.sections["pam_rules"] = Section({f"{pam_file}: auth include password-auth":
-                                           {"path": pam_file}})  # fmt: skip
+    after.sections["pam_rules"] = Section(
+        {f"{pam_file}: auth include password-auth": {"path": pam_file}}
+    )
     before.sections["pam_rules"] = Section({})
-    results = {"files": {}, "config_files": {pam_file: {
-        "outcome": "not_checked", "how": "added", "sha256": BAD, "unverified": "package",
-        "package": "postgresql17-server"}}}  # fmt: skip
+    results = {
+        "files": {},
+        "config_files": {
+            pam_file: {
+                "outcome": "not_checked",
+                "how": "added",
+                "sha256": BAD,
+                "unverified": "package",
+                "package": "postgresql17-server",
+            }
+        },
+    }
     found = config_findings(before, after, results=results)
     [line] = [f for f in found if f.check == "pam.changes" and "PAM line" in f.title]
     assert line.band == "high" and "isn't the distribution's: not checked" in line.summary
@@ -2101,14 +2153,23 @@ def test_a_pam_d_file_its_package_explains_lowers_its_lines():
     before = config_snap({}, owners, pam={pam_file: item(GOOD)})
     after = config_snap({}, owners, pam={pam_file: item(BAD)})
     for s, ver in ((before, "8.7p1-1.el9"), (after, "8.7p1-2.el9")):
-        s.sections["packages"] = Section({"openssh-server x86_64": {"version": ver,
-                                                                    "manager": "rpm"}})  # fmt: skip
+        s.sections["packages"] = Section(
+            {"openssh-server x86_64": {"version": ver, "manager": "rpm"}}
+        )
     before.sections["pam_rules"] = Section({})
-    after.sections["pam_rules"] = Section({
-        f"{pam_file}: auth substack password-auth": {"path": pam_file},
-        f"{pam_file}: session optional pam_exec.so /usr/bin/x": {"path": pam_file},
-    })  # fmt: skip
-    found = config_findings(before, after, {pam_file: {"sha256": BAD, "mode": "0644"}})
+    after.sections["pam_rules"] = Section(
+        {
+            f"{pam_file}: auth substack password-auth": {"path": pam_file},
+            f"{pam_file}: session optional pam_exec.so /usr/bin/x": {"path": pam_file},
+        }
+    )
+    both = VersionsVerifier(
+        {
+            "8.7p1-1.el9": {pam_file: {"sha256": GOOD, "mode": "0644"}},
+            "8.7p1-2.el9": {pam_file: {"sha256": BAD, "mode": "0644"}},
+        }
+    )
+    found = config_findings(before, after, both)
     mine = sorted((f.band, f.title) for f in found if f.check == "pam.changes")
     # The package's own lines are one low update; a line that runs a program stays.
     assert ("low", "PAM configuration files updated by Rocky Linux's own packages") in mine
@@ -2123,6 +2184,99 @@ def test_a_network_file_its_package_explains_is_one_low_update():
     for s, ver, digest in ((before, "2.13.7-9.el9", GOOD), (after, "2.13.7-10.el9", BAD)):
         s.sections["packages"] = Section({"setup noarch": {"version": ver, "manager": "rpm"}})
         s.sections["network_files"] = Section({hosts: item(digest)})
-    found = config_findings(before, after, {hosts: {"sha256": BAD, "mode": "0644"}})
+    both = VersionsVerifier(
+        {
+            "2.13.7-9.el9": {hosts: {"sha256": GOOD, "mode": "0644"}},
+            "2.13.7-10.el9": {hosts: {"sha256": BAD, "mode": "0644"}},
+        }
+    )
+    found = config_findings(before, after, both)
     mine = [(f.band, f.variant) for f in found if f.check == "net.config"]
     assert mine == [("low", "package_update")]
+
+
+def test_undoing_an_operator_s_edit_isn_t_an_update():
+    # #261's review: an operator added pam_faillock to sshd's file; an intruder puts the vendor
+    # file back. The file is the package's now, but the baseline's copy wasn't: the change
+    # undid hardening, and its removed line stays high.
+    pam_file = "/etc/pam.d/sshd"
+    owners = {pam_file: owner("openssh-server", "x86_64")}
+    before = config_snap({}, owners, pam={pam_file: item(GOOD)})
+    after = config_snap({}, owners, pam={pam_file: item(BAD)})
+    for s_, ver in ((before, "8.7p1-1.el9"), (after, "8.7p1-2.el9")):
+        s_.sections["packages"] = Section(
+            {"openssh-server x86_64": {"version": ver, "manager": "rpm"}}
+        )
+    before.sections["pam_rules"] = Section(
+        {f"{pam_file}: auth required pam_faillock.so preauth": {"path": pam_file}}
+    )
+    after.sections["pam_rules"] = Section({})
+    vendor_only = VersionsVerifier(
+        {
+            "8.7p1-1.el9": {pam_file: {"sha256": "c" * 64, "mode": "0644"}},
+            "8.7p1-2.el9": {pam_file: {"sha256": BAD, "mode": "0644"}},
+        }
+    )
+    found = config_findings(before, after, vendor_only)
+    mine = [(f.band, f.title) for f in found if f.check == "pam.changes"]
+    assert ("high", "A PAM line was removed") in mine
+    assert not [t for _, t in mine if "updated by" in t]
+    # Even at the same version (only an edit could have made the baseline's copy differ).
+    same = config_snap({}, owners, pam={pam_file: item(BAD)})
+    same.sections["packages"] = before.sections["packages"]
+    same.sections["pam_rules"] = Section({})
+    found = config_findings(before, same, {pam_file: {"sha256": BAD, "mode": "0644"}})
+    assert ("high", "A PAM line was removed") in [
+        (f.band, f.title) for f in found if f.check == "pam.changes"
+    ]
+
+
+def test_a_file_from_a_package_new_since_the_baseline_is_one_medium_finding():
+    # #261's review: the install is the server's own record, so forgeable; the file a genuine
+    # package ships may run what the intruder put elsewhere. Not an update: one medium.
+    cron = "/etc/cron.d/sysstat"
+    owners = {cron: owner("sysstat", "x86_64")}
+    before, after = config_snap({}, owners), config_snap({}, owners)
+    before.sections["cron"] = Section({})
+    after.sections["cron"] = Section({cron: {"sha256": GOOD, "mode": "0644", "uid": 0, "gid": 0}})
+    after.sections["packages"] = Section(
+        {"sysstat x86_64": {"version": "12.5.4-9.el9", "manager": "rpm"}}
+    )
+    before.sections["packages"] = Section({}, complete=True)
+    found = config_findings(before, after, {cron: {"sha256": GOOD, "mode": "0644"}})
+    mine = [(f.band, f.variant) for f in found if f.check == "persistence.changes"]
+    assert mine == [("medium", "package_new")]
+
+
+def test_versions_that_can_t_be_ordered_aren_t_an_update():
+    result = {
+        "outcome": "matched",
+        "older_than_baseline": False,
+        "older_than_seen": None,
+        "baseline_was_package": True,
+    }
+    from checker.checks.packaged import explains
+
+    assert not explains(result, "changed")
+    assert explains(dict(result, older_than_seen=False), "changed")
+
+
+def test_the_grouped_finding_never_joins_other_findings_into_a_group():
+    from checker.scoring import score
+
+    def f(check, band, path, variant=None, ratio=None):
+        return {
+            "check": check,
+            "band": band,
+            "category": "compromise indicator",
+            "entities": [f"path:{p}" for p in ([path] if isinstance(path, str) else path)],
+            "variant": variant,
+            "ratio": ratio,
+            "title": check,
+            "summary": "",
+        }
+
+    a, b = "/etc/systemd/system/a.service", "/etc/cron.d/b"
+    two = [f("files.backdated", "high", a), f("files.unowned", "high", b)]
+    grouped = two + [f("persistence.changes", "low", [a, b], "package_update")]
+    assert score(grouped, 0.02)["probability"] >= score(two, 0.02)["probability"]

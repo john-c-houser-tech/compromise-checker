@@ -286,7 +286,14 @@ def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> 
         baseline_version=earlier[1] if earlier else None,
         older_than_baseline=_older(system_id, version, earlier[1]) if earlier else None,
     )
-    if earlier is None and _complete(baseline, "packages"):
+    if (
+        target.how == "added"
+        and _complete(baseline, "packages")
+        and not any(k.split(" ")[0] == AUTHSELECT_PACKAGE for k in _items(baseline, "packages"))
+    ):
+        # Not installed at all then (not merely not one entry: two architectures, or an
+        # interrupted dnf), as P.4 holds it; a changed file whose baseline version isn't
+        # known stays unexplained (older_than_baseline is None): #268's review.
         result["new_package"] = True
     newest = _newest(system_id, [v for v in (
         version, earlier[1] if earlier else None,

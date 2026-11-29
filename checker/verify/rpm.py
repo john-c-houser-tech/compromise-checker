@@ -251,7 +251,15 @@ def payload_files(data: bytes, prefix: str) -> dict[str, bytes]:
         if entry.get("sha256") != hashlib.sha256(body).hexdigest():
             raise PackageError(f"a file in the payload isn't as its header lists: {path[:200]}")
         found[path] = body
+    # Every regular file the header lists there must have been in the payload: one missing
+    # would read as a template the profile doesn't have (#268's review).
+    shipped = {p for p, e in listed.items() if p.startswith(prefix) and "sha256" in e}
+    if shipped - set(found):
+        raise PackageError("the package's payload lacks a file its header lists")
     return found
+
+
+_HEX8 = re.compile(rb"[0-9A-Fa-f]{8}")
 
 
 def _cpio(data: bytes):
@@ -261,10 +269,11 @@ def _cpio(data: bytes):
         head = data[position : position + 110]
         if len(head) < 110 or head[:6] != b"070701":
             raise PackageError("the package's payload isn't a cpio archive rpm writes")
-        try:
-            fields = [int(head[6 + 8 * i : 14 + 8 * i], 16) for i in range(13)]
-        except ValueError:
-            raise PackageError("a broken cpio entry in the package") from None
+        raw_fields = [head[6 + 8 * i : 14 + 8 * i] for i in range(13)]
+        # Eight hex digits each, nothing else (int() would take "-0000007C" and go backwards).
+        if not all(_HEX8.fullmatch(f) for f in raw_fields):
+            raise PackageError("a broken cpio entry in the package")
+        fields = [int(f, 16) for f in raw_fields]
         mode, size, name_size = fields[1], fields[6], fields[11]
         name_at = position + 110
         raw_name = data[name_at : name_at + name_size]

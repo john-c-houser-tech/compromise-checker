@@ -1400,6 +1400,20 @@ def test_a_payload_not_as_the_header_says_is_refused():
         rpm.payload_files(whole_rpm(files, {TEMPLATES + "other": b"x"}), TEMPLATES)
 
 
+def test_a_cpio_size_that_isnt_eight_hex_digits_is_refused():
+    archive = cpio([("./usr/lib/a", 0o100644, b"abc")])
+    bad = archive[:54] + b"-000007C" + archive[62:]  # the size field, negative
+    with pytest.raises(rpm.PackageError, match="broken cpio entry"):
+        list(rpm._cpio(bad))
+
+
+def test_a_file_the_header_lists_but_the_payload_lacks_is_refused():
+    files = {TEMPLATES + "system-auth": b"auth required pam_env.so\n"}
+    listed = dict(files, **{TEMPLATES + "switchable-auth": b"auth required pam_deny.so\n"})
+    with pytest.raises(rpm.PackageError, match="lacks a file its header lists"):
+        rpm.payload_files(whole_rpm(files, listed), TEMPLATES)
+
+
 @pytest.mark.parametrize(
     "payload",
     [

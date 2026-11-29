@@ -153,3 +153,14 @@ def test_a_mode_or_owner_authselect_doesnt_write_is_not_matched():
     item = case["snapshots"][case["target"]]["sections"]["pam"]["items"][SWITCHABLE]
     item["mode"] = "0666"
     assert check(case)[SWITCHABLE]["outcome"] == "mode_differs"
+
+
+def test_an_unknown_baseline_version_leaves_a_changed_file_unexplained():
+    # Two entries for authselect-libs at the baseline: its version isn't known, so a changed
+    # file can't be held to it, and isn't read as a new package's (#268's review).
+    case = load_case(CASE)
+    packages = case["snapshots"][case["baseline"]]["sections"]["packages"]["items"]
+    packages["authselect-libs i686"] = dict(packages["authselect-libs x86_64"])
+    result = check(case)["/etc/authselect/system-auth"]
+    assert "new_package" not in result and result["baseline_version"] is None
+    assert result["older_than_baseline"] is None

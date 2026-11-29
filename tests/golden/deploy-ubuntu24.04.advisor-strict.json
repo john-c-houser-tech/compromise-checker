@@ -24,8 +24,8 @@
    "F-6",
    "F-10",
    "F-11",
-   "F-16",
-   "F-28",
+   "F-15",
+   "F-27",
    "F-33"
   ]
  },
@@ -91,7 +91,7 @@
    "suppressed": false
   },
   {
-   "id": "F-16",
+   "id": "F-15",
    "check": "persistence.changes",
    "variant": null,
    "band": "medium",
@@ -101,7 +101,7 @@
    "suppressed": false
   },
   {
-   "id": "F-28",
+   "id": "F-27",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -137,7 +137,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.3024,
    "suppressed": false
   },
   {
@@ -147,17 +147,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
-   "suppressed": false
-  },
-  {
-   "id": "F-14",
-   "check": "net.config",
-   "variant": "firewall",
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.231,
+   "contribution": 0.3024,
    "suppressed": false
   },
   {
@@ -188,6 +178,16 @@
    "category": "compromise indicator",
    "new": true,
    "contribution": 0.1933,
+   "suppressed": false
+  },
+  {
+   "id": "F-16",
+   "check": "persistence.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0391,
    "suppressed": false
   },
   {
@@ -283,16 +283,6 @@
   {
    "id": "F-26",
    "check": "persistence.changes",
-   "variant": null,
-   "band": "medium",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.0391,
-   "suppressed": false
-  },
-  {
-   "id": "F-27",
-   "check": "persistence.changes",
    "variant": "package_new",
    "band": "medium",
    "category": "compromise indicator",
@@ -301,7 +291,7 @@
    "suppressed": false
   },
   {
-   "id": "F-30",
+   "id": "F-29",
    "check": "files.web",
    "variant": null,
    "band": "medium",
@@ -361,7 +351,17 @@
    "suppressed": false
   },
   {
-   "id": "F-31",
+   "id": "F-32",
+   "check": "net.config",
+   "variant": "empty_chain",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0884,
+   "suppressed": false
+  },
+  {
+   "id": "F-30",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -371,7 +371,7 @@
    "suppressed": false
   },
   {
-   "id": "F-32",
+   "id": "F-31",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",
@@ -751,7 +751,7 @@
    "suppressed": false
   },
   {
-   "id": "F-15",
+   "id": "F-14",
    "check": "persistence.at_jobs",
    "variant": null,
    "band": "medium",
@@ -761,7 +761,7 @@
    "suppressed": true
   },
   {
-   "id": "F-29",
+   "id": "F-28",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",

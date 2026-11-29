@@ -778,3 +778,68 @@ def test_an_invalid_user_attempt_counts_once():
         ev("ssh.login.accepted", 4, address="198.51.100.9", user="jch", method="password")
     )
     assert of(run(events), "ssh.guessed") == []
+
+
+def _links(before, after):
+    """The service_link findings across these two sets of /etc/pam.d entries."""
+    line = {"/etc/pam.d/sshd: auth required pam_unix.so": {"path": "/etc/pam.d/sshd"}}
+    found = of(
+        run([], snap(pam=after, pam_rules=line), baseline=snap(pam=before, pam_rules=line)),
+        "pam.changes",
+    )
+    return [(f.band, f.summary, f.entities) for f in found if f.variant == "service_link"]
+
+
+def link(target, resolved=None, **more):
+    return {"type": "l", "link_target": target, "resolved": resolved or target, **more}
+
+
+def bands(before, after):
+    return [band for band, *_ in _links(before, after)]
+
+
+def test_a_pam_d_link_is_reported_by_where_it_leads_not_authselects_own():
+    system = link("/etc/authselect/system-auth", inode=1)
+    # authselect's own links (the update's switchable-auth), re-made, or spelled another way.
+    assert _links({}, {"/etc/pam.d/switchable-auth": link("/etc/authselect/switchable-auth")}) == []
+    assert _links({"/etc/pam.d/system-auth": system},
+                  {"/etc/pam.d/system-auth": dict(system, inode=2)}) == []  # fmt: skip
+    assert _links({"/etc/pam.d/x": link("/etc/pam.d/su")},
+                  {"/etc/pam.d/x": link("./su", "/etc/pam.d/su")}) == []  # fmt: skip
+    # authselect select: a file made its link.
+    assert _links({"/etc/pam.d/system-auth": {"sha256": "a" * 64}},
+                  {"/etc/pam.d/system-auth": system}) == []  # fmt: skip
+    # A new service given a stack: medium, shown where it leads; also one that only looks
+    # like authselect's.
+    assert _links({}, {"/etc/pam.d/vsftpd": link("su", "/etc/pam.d/su")}) == [
+        ("medium", "/etc/pam.d/vsftpd -> su (leads to /etc/pam.d/su)",
+         ["path:/etc/pam.d/vsftpd", "path:/etc/pam.d/su"])
+    ]  # fmt: skip
+    looks = link("/etc/authselect/switchable-auth", "/etc/pam.d/runuser")
+    assert bands({}, {"/etc/pam.d/switchable-auth": looks}) == ["medium"]
+    # An existing service now leading elsewhere, by its own target or further down the chain.
+    smtp = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.postfix")
+    for now in (link("/etc/pam.d/runuser"),
+                link("/etc/alternatives/mta-pam", "/etc/pam.d/runuser")):  # fmt: skip
+        assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": now}) == ["high"]
+    assert bands({"/etc/pam.d/sshd": {"sha256": "a" * 64}},
+                 {"/etc/pam.d/sshd": link("/etc/pam.d/su")}) == ["high"]  # fmt: skip
+    # A mail server through the alternatives: low when installed, medium when switched.
+    assert bands({}, {"/etc/pam.d/smtp": smtp}) == ["low"]
+    sendmail = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.sendmail")
+    assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": sendmail}) == ["medium"]
+    # A link removed: the service falls back to /etc/pam.d/other.
+    assert bands({"/etc/pam.d/sshd": link("/etc/pam.d/sshd-mfa")}, {}) == ["medium"]
+    # Only mail services, and never an update's leftover file.
+    cockpit = link("/etc/alternatives/z", "/etc/pam.d/cockpit.rpmsave")
+    assert bands({}, {"/etc/pam.d/cockpit": cockpit}) == ["medium"]
+    leftover = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.rpmsave")
+    assert bands({}, {"/etc/pam.d/smtp": leftover}) == ["medium"]
+    # A mail server removed, its file with it: low; its link alone: medium.
+    assert bands({"/etc/pam.d/smtp": smtp, "/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}},
+                 {}) == ["low"]  # fmt: skip
+    assert bands({"/etc/pam.d/smtp": smtp, "/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}},
+                 {"/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}}) == ["medium"]  # fmt: skip
+    # A baseline that didn't say where its links end: their own targets compared.
+    old = {"type": "l", "link_target": "/etc/alternatives/mta-pam"}
+    assert bands({"/etc/pam.d/smtp": old}, {"/etc/pam.d/smtp": smtp}) == []

@@ -30,8 +30,9 @@ from checker.snapshot import Snapshot
 # lists in a complete owner list, or only under malformed names; an owner list cut at its
 # limit, or left incomplete; a module whose package isn't installed or signed; 21: a PAM
 # module of any name with no owner, a file in a PAM module directory with no hash; 22: a PAM
-# line naming a module outside the module directories, a module directory leading elsewhere.
-CHECKS_VERSION = 22
+# line naming a module outside the module directories, a module directory leading elsewhere;
+# 23: a /etc/pam.d link added, leading elsewhere, or removed (service_link).
+CHECKS_VERSION = 23
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

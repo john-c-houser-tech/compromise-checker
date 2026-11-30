@@ -2671,7 +2671,11 @@ def test_a_mode_put_back_to_its_packages_own_taking_permissions_away(fields, put
     from checker.checks.packaged import mode_put_back
 
     result = {"outcome": "matched", "older_than_seen": False, "older_than_baseline": False,
-              "baseline_was_package": False}  # fmt: skip
+              "baseline_was_package": False, "version": "252-79.el9",
+              "baseline_version": "252-67.el9"}  # fmt: skip
     assert mode_put_back(result, fields) is put_back
-    # Not when the file isn't its package's own now.
+    # Not when the file isn't its package's own now, its mode is unknown, or no update did it.
     assert not mode_put_back(dict(result, outcome="differs"), fields)
+    assert not mode_put_back(dict(result, mode_unknown=True), fields)
+    assert not mode_put_back(dict(result, version="252-67.el9"), fields)
+    assert not mode_put_back({k: v for k, v in result.items() if k != "baseline_version"}, fields)

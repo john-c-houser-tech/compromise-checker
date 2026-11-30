@@ -69,19 +69,27 @@ def mode_put_back(result: dict[str, Any] | None, fields: dict[str, Any] | None) 
     """A file whose content is as at the baseline, and only its mode changed, to its
     distribution package's own at the version installed (an update put it back), taking
     permissions away and adding none: Rocky's update made the image's 0755 rc.local the
-    package's 0644 (John, 2026-11-30). An update, though the baseline's mode wasn't the
-    package's: nothing #261's rule guards against (an edit undone that weakened the server)
-    can come of a file doing less than it did. Not new content, owner or added bits."""
+    package's 0644 (John, 2026-11-30): the package's version moved, so an update did it. An
+    update, though the baseline's mode wasn't the package's. Taking a bit away can stop a file
+    doing something (a script no longer run), but only to the package's own stock mode on its
+    stock content, by its own update: not the edit #261's rule guards against. Not new
+    content, owner, added bits, or a mode changed with no update."""
     if (
         not _genuine(result)
         or result.get("new_package")
         or result.get("older_than_baseline") is not False
+        or result.get("mode_unknown")  # its mode is the whole basis: known, the package's
+        # An update did it: the version moved, not a bare chmod (#287's review).
+        or not isinstance(result.get("version"), str)
+        or not isinstance(result.get("baseline_version"), str)
+        or result["version"] == result["baseline_version"]
         or not isinstance(fields, dict)
         or "mode" not in fields
         or set(fields) - _MODE_ONLY
     ):
         return False
-    then, now = fields["mode"] if isinstance(fields["mode"], list | tuple) else (None, None)
+    mode = fields["mode"]
+    then, now = mode if isinstance(mode, list | tuple) and len(mode) == 2 else (None, None)
     try:
         before, after = int(str(then), 8), int(str(now), 8)
     except ValueError:

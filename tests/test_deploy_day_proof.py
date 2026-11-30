@@ -386,3 +386,7 @@ def test_the_resolvers_rewritten_at_the_reboot_are_the_reboot_s_step():
     assert deploy.step_of(finding) == "reboot"
     other = dict(finding, summary="/etc/hosts", entities=["path:/etc/hosts"])
     assert deploy.step_of(other) is None
+    # Only its rewrite: not the file added or removed, nor another path holding the name.
+    assert deploy.step_of(dict(finding, title="A network configuration file was added")) is None
+    lookalike = dict(finding, summary="/etc/resolv.conf.x", entities=["path:/etc/resolv.conf.x"])
+    assert deploy.step_of(lookalike) is None

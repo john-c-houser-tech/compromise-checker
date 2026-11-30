@@ -2656,3 +2656,26 @@ def test_an_etc_link_to_a_new_vendor_file_is_compared_not_first_looked():
                       {vendor: ["auth sufficient pam_permit.so"]})  # fmt: skip
     found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
     assert ("high", "A PAM line was added") in found
+
+
+@pytest.mark.parametrize("fields, put_back", [
+    ({"mode": ["0755", "0644"], "mtime": ["a", "b"], "ctime": ["a", "b"]}, True),
+    ({"mode": ["0644", "0600"]}, True),
+    ({"mode": ["0644", "0755"]}, False),  # an execute bit added
+    ({"mode": ["0640", "0604"]}, False),  # one taken away, another added
+    ({"mode": ["0755", "0644"], "sha256": ["a", "b"]}, False),  # its content changed too
+    ({"mode": ["0755", "0644"], "uid": [0, 1000]}, False),  # its owner too
+    ({"mtime": ["a", "b"]}, False),  # not its mode
+])  # fmt: skip
+def test_a_mode_put_back_to_its_packages_own_taking_permissions_away(fields, put_back):
+    from checker.checks.packaged import mode_put_back
+
+    result = {"outcome": "matched", "older_than_seen": False, "older_than_baseline": False,
+              "baseline_was_package": False, "version": "252-79.el9",
+              "baseline_version": "252-67.el9"}  # fmt: skip
+    assert mode_put_back(result, fields) is put_back
+    # Not when the file isn't its package's own now, its mode is unknown, or no update did it.
+    assert not mode_put_back(dict(result, outcome="differs"), fields)
+    assert not mode_put_back(dict(result, mode_unknown=True), fields)
+    assert not mode_put_back(dict(result, version="252-67.el9"), fields)
+    assert not mode_put_back({k: v for k, v in result.items() if k != "baseline_version"}, fields)

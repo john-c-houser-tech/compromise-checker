@@ -299,10 +299,12 @@ class Step:
     checks: frozenset[str]
     markers: tuple[str, ...] = ()
     variants: frozenset[str] = frozenset()
+    exact: bool = False  # every path it names is one of the markers, not one holding it
+    title: str | None = None  # its title is this one
 
 
-def _step(name: str, checks: set[str], markers=(), variants=()) -> Step:
-    return Step(name, frozenset(checks), tuple(markers), frozenset(variants))
+def _step(name: str, checks: set[str], markers=(), variants=(), exact=False, title=None) -> Step:
+    return Step(name, frozenset(checks), tuple(markers), frozenset(variants), exact, title)
 
 
 # The accounts the deploy made, and ops, who ran it (the reboot finding names it).
@@ -321,12 +323,26 @@ STEPS = (
         "packages", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_new"}
     ),  # fmt: skip
     _step("reboot", {"system.reboot"}, variants={"operator"}),
+    # The name servers the network gave at the reboot's boot (Rocky's NetworkManager rewrites
+    # /etc/resolv.conf with them; Linode's set and order can change): the checker keeps it
+    # medium, as a change of DNS servers is what a hijack makes (John, 2026-11-30), and a
+    # person checks they are the provider's. The reboot is the deploy's step that explains it.
+    _step(
+        "reboot",
+        {"net.config"},
+        ("/etc/resolv.conf",),
+        variants={"file"},
+        exact=True,
+        title="A network configuration file was changed",
+    ),  # fmt: skip
     _step("vendor repository", {"software.repository"}, ("pgdg", "postgresql")),
     _step(
         "PostgreSQL",
         {*ACCOUNT_CHECKS, "net.listener", "files.unowned", "persistence.changes"},
         ("postgres", "pgsql", "5432"),
     ),
+    # PGDG's own PAM service file, of only the system's stacks (#284's include_only).
+    _step("PostgreSQL", {"pam.changes"}, ("/etc/pam.d/postgresql",), variants={"include_only"}),
     _step("service account", ACCOUNT_CHECKS, ("appsvc",)),
     _step(
         "app",
@@ -395,6 +411,10 @@ def step_of(finding: dict[str, Any], pgdg: bool = False) -> str | None:
         if step.variants and finding.get("variant") not in step.variants:
             continue
         if step.markers and not any(m in text for m in step.markers):
+            continue
+        if step.title is not None and finding.get("title") != step.title:
+            continue
+        if step.exact and not all(path in step.markers for path in _named(finding, "path")):
             continue
         if step.markers and not all(
             any(m in path for m in step.markers) for path in _named(finding, "path")

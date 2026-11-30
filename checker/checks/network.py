@@ -24,6 +24,7 @@ from checker.checks.packaged import (
     config_result,
     explains,
     from_new_package,
+    mode_put_back,
     unverified_note,
     updated,
 )
@@ -670,7 +671,9 @@ def config(context: Context) -> list[Finding]:
             if how == "changed" and _same_resolver(context, path, files[how][path]):
                 continue  # resolv.conf rewritten, its settings as they were (DD.4)
             result = config_result(context, "network_files", path) if how != "removed" else None
-            if explains(result, how):  # the distribution's own file, an update (#250)
+            if explains(result, how) or (  # the distribution's own file, an update (#250)
+                how == "changed" and mode_put_back(result, files[how][path])
+            ):
                 explained.append(("network_files", path, how, path, result))
                 continue
             if how == "added" and from_new_package(result):

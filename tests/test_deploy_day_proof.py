@@ -365,3 +365,28 @@ def test_each_score_counts_its_compromise_findings_by_band():
                 found("medium", category="hygiene")]  # fmt: skip
     result = deploy.outcome({"findings": findings, "score": {"band": "Low", "contributors": []}})
     assert result.findings_by_band == {"medium": 2, "low": 1}
+
+
+def test_pgdg_s_own_pam_file_is_the_postgresql_step():
+    finding = {"check": "pam.changes", "variant": "include_only", "band": "medium",
+               "title": "A new PAM file that only uses the system's usual login checks",
+               "summary": "/etc/pam.d/postgresql: 2 line(s), each including one of the system's"
+                          " own stacks (password-auth)",
+               "entities": ["path:/etc/pam.d/postgresql"]}  # fmt: skip
+    assert deploy.step_of(finding) == "PostgreSQL"
+    # Any other PAM line stays not a deploy step.
+    other = dict(finding, variant=None, title="A PAM line was added")
+    assert deploy.step_of(other) is None
+
+
+def test_the_resolvers_rewritten_at_the_reboot_are_the_reboot_s_step():
+    finding = {"check": "net.config", "variant": "file", "band": "medium",
+               "title": "A network configuration file was changed", "summary": "/etc/resolv.conf",
+               "entities": ["path:/etc/resolv.conf"]}  # fmt: skip
+    assert deploy.step_of(finding) == "reboot"
+    other = dict(finding, summary="/etc/hosts", entities=["path:/etc/hosts"])
+    assert deploy.step_of(other) is None
+    # Only its rewrite: not the file added or removed, nor another path holding the name.
+    assert deploy.step_of(dict(finding, title="A network configuration file was added")) is None
+    lookalike = dict(finding, summary="/etc/resolv.conf.x", entities=["path:/etc/resolv.conf.x"])
+    assert deploy.step_of(lookalike) is None

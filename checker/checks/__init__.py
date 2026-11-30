@@ -38,8 +38,9 @@ from checker.snapshot import Snapshot
 # (skel_copy); 28: home files the baseline's collector didn't look for aren't new; 29: homes'
 # bin folders (home_bin, home_bin_shadow); 30: a new PAM file of only the system's own stacks is
 # one medium (include_only); 31: PAM's vendor folders (/usr/lib/pam.d), a folder first looked
-# in named, not added (first_look).
-CHECKS_VERSION = 31
+# in named, not added (first_look); 32: a file's mode only, put back to its package's own taking
+# permissions away, is its package's update (mode_put_back).
+CHECKS_VERSION = 32
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

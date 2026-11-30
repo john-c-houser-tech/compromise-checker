@@ -13,6 +13,7 @@ from checker.checks.packaged import (
     config_result,
     explains,
     from_new_package,
+    mode_put_back,
     unverified_note,
     updated,
 )
@@ -361,7 +362,7 @@ def changes(context: Context) -> list[Finding]:
                     in_bin.append((section, path, "changed"))
                 continue
             result = config_result(context, section, path)
-            if explains(result, "changed"):
+            if explains(result, "changed") or mode_put_back(result, fields):
                 explained.append((section, path, "changed", path, result))
                 continue
             findings.append(

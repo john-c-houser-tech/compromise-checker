@@ -888,6 +888,53 @@ def test_one_line_two_logs_time_either_side_of_a_second_is_one_record():
     assert len(merge_duplicates([*events[:2], *events[2:], later])) == 3
 
 
+def test_the_journals_trusted_copy_is_kept_however_long_the_files_history():
+    # #286's reviews: the file has the line twice weeks apart (pid reuse), the journal once:
+    # the journal's copy, with its audit session, is the one kept for that moment.
+    def ev(source, moment, **more):
+        return Event(moment, moment, source, "session.opened",
+                     {"pid": 7, "user": "u", "service": "cron", **more})  # fmt: skip
+
+    events = [
+        ev("auth_log:/var/log/secure", "2026-11-01T10:00:00+00:00"),
+        ev("auth_log:/var/log/secure", "2026-11-29T10:00:00+00:00"),
+        ev("auth_journal", "2026-11-29T10:00:00.400000+00:00", audit_session="12"),
+    ]
+    kept = merge_duplicates(events)
+    assert len(kept) == 2
+    [late] = [e for e in kept if e.time.startswith("2026-11-29")]
+    assert late.source == "auth_journal" and late.fields["audit_session"] == "12"
+
+
+def test_two_journal_reads_tie_as_before_and_pairing_finds_the_most():
+    def ev(source, moment):
+        return Event(moment, moment, source, "login.session_new", {"session": "3", "user": "u"})
+
+    tie = [ev("auth_journal", "2027-01-02T12:00:01+00:00"),
+           ev("system_journal", "2027-01-02T12:00:01+00:00")]  # fmt: skip
+    [kept] = merge_duplicates(tie)
+    assert kept.source == "system_journal" and kept.also_in == ["auth_journal"]
+    # The journal at :10.00 and :12.00, the file at :11.05 and :12.50: two pairs, not three.
+    pairs = [ev("auth_journal", "2027-01-02T12:00:10+00:00"),
+             ev("auth_journal", "2027-01-02T12:00:12+00:00"),
+             ev("auth_log:/var/log/secure", "2027-01-02T12:00:11.050000+00:00"),
+             ev("auth_log:/var/log/secure", "2027-01-02T12:00:12.500000+00:00")]  # fmt: skip
+    assert len(merge_duplicates(pairs)) == 2
+
+
+def test_many_alike_lines_in_one_second_merge_quickly():
+    import time
+
+    def ev(source):
+        moment = "2027-01-02T12:00:01+00:00"
+        return Event(moment, moment, source, "web.request", {"path": "/x", "status": 404})
+
+    events = [ev("web_log:/a") for _ in range(20000)] + [ev("web_log:/b") for _ in range(20000)]
+    began = time.monotonic()
+    assert len(merge_duplicates(events)) == 20000
+    assert time.monotonic() - began < 5
+
+
 def test_a_logs_own_repeats_close_together_stay():
     def ev(source, moment):
         return Event(moment, moment, source, "ssh.login.failed",
@@ -927,8 +974,9 @@ def test_duplicates_merge_but_real_repeats_stay():
         ev("auth_journal", 4, user="root", port=7000, pid=15),
     ]
     kept = merge_duplicates(events)
-    assert [e.source for e in kept] == ["auth_log:/var/log/secure"] * 2
-    assert kept[0].also_in == ["auth_journal"]
+    # The journal's record, for its trusted fields, and the one it lacks from the file.
+    assert sorted(e.source for e in kept) == ["auth_journal", "auth_log:/var/log/secure"]
+    assert [e.also_in for e in kept if e.source == "auth_journal"] == [["auth_log:/var/log/secure"]]
 
 
 def test_a_bundle_cut_off_inside_a_log_still_gives_its_events(tmp_path):

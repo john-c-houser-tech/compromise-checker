@@ -1005,9 +1005,9 @@ def merge_duplicates(events: list[Event]) -> list[Event]:
     alike in type, process and fields (leaving out what only one kind of log carries), from
     different sources, timed within DUPLICATE_NEAR of each other, are one record, each paired
     with at most one of another source's (#256: not "alike to the second", which split a line
-    the two logs timed either side of one). The source that has the most of them is kept
-    (the journal, on a tie, for its trusted fields) and the others are named in `also_in`; a
-    record no kept one pairs with is kept too. Counting per source keeps real repeats."""
+    the two logs timed either side of one). A journal read's record is kept, for its trusted
+    fields, and the others are named in `also_in`; a record no kept one pairs with is kept too
+    (the journal rate-limited one away). Pairing per source keeps real repeats."""
     buckets: dict[tuple, list[tuple[datetime, Event]]] = {}
     alone: list[Event] = []
     for event in events:
@@ -1026,13 +1026,12 @@ def merge_duplicates(events: list[Event]) -> list[Event]:
         if len(by_source) == 1:
             kept.extend(event for _, event in entries)
             continue
+        # The kept source: a journal read first, for its trusted fields (the system journal
+        # before the auth one, as before), then a log file. Not by count: a record no kept one
+        # pairs with stays anyway (#286's reviews: a file's longer history mustn't decide it).
         order = sorted(
             by_source,
-            key=lambda src: (
-                -len(by_source[src]),
-                src.startswith(("auth_log:", "mail_log:")),
-                src,
-            ),
+            key=lambda src: (src.startswith(("auth_log:", "mail_log:")), _Descending(src)),
         )
         # The kept records in time order, each with the sources whose record it stands for.
         pool: list[tuple[datetime, Event, set[str]]] = [
@@ -1041,13 +1040,16 @@ def merge_duplicates(events: list[Event]) -> list[Event]:
         for source in order[1:]:
             times = [at for at, _, _ in pool]
             unpaired = []
+            start = 0  # every kept record before it is paired with this source, or too early
             for moment, event in sorted(by_source[source], key=_first):
-                low = bisect.bisect_left(times, moment - DUPLICATE_NEAR)
-                high = bisect.bisect_right(times, moment + DUPLICATE_NEAR)
-                free = [i for i in range(low, high) if source not in pool[i][2]]
-                if free:
-                    nearest = min(free, key=lambda i: abs(times[i] - moment))
-                    pool[nearest][2].add(source)
+                index = max(start, bisect.bisect_left(times, moment - DUPLICATE_NEAR))
+                while index < len(pool) and source in pool[index][2]:
+                    index += 1
+                if index < len(pool) and times[index] <= moment + DUPLICATE_NEAR:
+                    # The earliest free one in the window: on two lists in time order, the
+                    # most pairs (the nearest can take the one a later record needs).
+                    pool[index][2].add(source)
+                    start = index + 1
                 else:
                     unpaired.append((moment, event, set()))  # no kept record is this one
             pool = sorted(pool + unpaired, key=lambda entry: entry[0])
@@ -1055,6 +1057,13 @@ def merge_duplicates(events: list[Event]) -> list[Event]:
             event.also_in = sorted(paired)
             kept.append(event)
     return kept
+
+
+class _Descending(str):
+    """A source name that sorts the other way (system_journal before auth_journal)."""
+
+    def __lt__(self, other: str) -> bool:
+        return str.__gt__(self, other)
 
 
 def _first(entry: tuple[datetime, Event]) -> datetime:

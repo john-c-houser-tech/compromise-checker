@@ -2136,8 +2136,8 @@ def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict)
         }
         found = set()
         for key, item in files.items():
-            if any(key.startswith(d + "/") for d in dirs):
-                found.add(key)
+            if any(key.startswith(d + "/") for d in dirs) and key not in shared:
+                found.add(key)  # not one an /etc/pam.d link reaches: that one is compared
                 target = item.get("resolved")
                 if (
                     isinstance(target, str)

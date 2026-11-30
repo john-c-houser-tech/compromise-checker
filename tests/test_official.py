@@ -2646,3 +2646,13 @@ def test_a_vendor_link_into_etc_doesnt_make_a_new_etc_file_first_looked():
     after = _pam_snap({etc: item(BAD), zz: link}, {etc: ["auth sufficient pam_permit.so"]})
     found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
     assert ("high", "A PAM line was added") in found
+
+
+def test_an_etc_link_to_a_new_vendor_file_is_compared_not_first_looked():
+    vendor = "/usr/lib/pam.d/sshd-x"
+    before = _pam_snap({}, {}, dirs=None)
+    link = dict(item(GOOD), type="l", link_target=vendor, resolved=vendor)
+    after = _pam_snap({"/etc/pam.d/sshd": link, vendor: item(BAD)},
+                      {vendor: ["auth sufficient pam_permit.so"]})  # fmt: skip
+    found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert ("high", "A PAM line was added") in found

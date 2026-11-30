@@ -1925,6 +1925,11 @@ def _pam_first_looked(context: Context) -> list[Finding]:
             "PAM's vendor folders (/usr/lib/pam.d, /usr/etc/pam.d) aren't compared until a new"
             " baseline: the baseline's collector didn't look there"
         )
+    if gone:
+        context.gaps.append(
+            "PAM's vendor folders (/usr/lib/pam.d, /usr/etc/pam.d) weren't looked in: this"
+            " collection's collector is older than the baseline's"
+        )
     findings = []
     for paths, title in (
         (sorted(first), "PAM files looked at for the first time (the baseline's collector "

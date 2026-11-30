@@ -37,8 +37,9 @@ from checker.snapshot import Snapshot
 # change; 27: a new home's start-up files copied from /etc/skel are one low finding
 # (skel_copy); 28: home files the baseline's collector didn't look for aren't new; 29: homes'
 # bin folders (home_bin, home_bin_shadow); 30: a new PAM file of only the system's own stacks is
-# one medium (include_only).
-CHECKS_VERSION = 30
+# one medium (include_only); 31: PAM's vendor folders (/usr/lib/pam.d), a folder first looked
+# in named, not added (first_look).
+CHECKS_VERSION = 31
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

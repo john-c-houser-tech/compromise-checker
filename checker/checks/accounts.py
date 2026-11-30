@@ -1375,7 +1375,8 @@ def _modules_elsewhere(context: Context) -> list[Finding]:
                 variant="elsewhere",
             )  # fmt: skip
         )
-    # An include reading a file outside /etc/pam.d: that file isn't collected either.
+    # An include reading a file outside /etc/pam.d by its path: unusual, and unless it's in a
+    # vendor folder Linux-PAM reads (collected), its file isn't collected either.
     for key, item in sorted(context.items("pam_rules").items()):
         target = pam_include_target(key)
         where = _outside_pam_d(target) if target else None
@@ -1387,7 +1388,12 @@ def _modules_elsewhere(context: Context) -> list[Finding]:
                 "A PAM line includes a file from outside /etc/pam.d",
                 COMPROMISE,
                 "high",
-                f"{key} (reads {where}, which isn't collected)",
+                f"{key} (reads {where}"
+                + (
+                    ")"
+                    if where.startswith(tuple(d + "/" for d in PAM_VENDOR_DIRS))
+                    else ", which isn't collected)"
+                ),
                 [f"path:{item.get('path')}"],
                 [{"item": ["pam_rules", key]}],
                 variant="elsewhere",
@@ -1680,6 +1686,19 @@ def _leads(item: dict[str, Any] | None) -> str | None:
     return None
 
 
+PAM_VENDOR_DIRS = ("/usr/lib/pam.d", "/usr/etc/pam.d")  # where PAM looks after /etc/pam.d
+PAM_SERVICE_DIRS = ("/etc/pam.d", *PAM_VENDOR_DIRS)
+
+
+def _service_name(path: str) -> str | None:
+    """The service a file in a PAM service folder (/etc/pam.d, or a vendor folder Linux-PAM
+    reads after it) is for; None for another path."""
+    for folder in PAM_SERVICE_DIRS:
+        if path.startswith(folder + "/") and "/" not in path[len(folder) + 1 :]:
+            return path[len(folder) + 1 :]
+    return None
+
+
 def _pam_service_links(context: Context) -> list[Finding]:
     """A /etc/pam.d entry whose stack changed though no line did (lines are kept under the file
     they're in): added as a link (medium), an existing one now leading to another file (high: as
@@ -1735,17 +1754,17 @@ def _pam_service_links(context: Context) -> list[Finding]:
         )
 
     for path in diff.get("added") or {}:
-        name = path[len("/etc/pam.d/") :]
+        name = _service_name(path)
         leads = _leads(items.get(path))
-        if not path.startswith("/etc/pam.d/") or leads is None or own(name, leads):
+        if name is None or leads is None or own(name, leads):
             continue
         band = "low" if alternative(name, items[path], leads) else "medium"
         report(path, "added", "A PAM service file was added as a link", band, items[path], leads)
     for path, fields in (diff.get("changed") or {}).items():
-        name = path[len("/etc/pam.d/") :]
+        name = _service_name(path)
         item = items.get(path) or {}
         leads = _leads(item)
-        if not path.startswith("/etc/pam.d/") or leads is None:
+        if name is None or leads is None:
             continue
         fields = fields or {}
         then = dict(item, **{k: v[0] for k, v in fields.items() if isinstance(v, list | tuple)})
@@ -1768,12 +1787,13 @@ def _pam_service_links(context: Context) -> list[Finding]:
     if diff.get("comparable"):
         for path, then in (diff.get("removed") or {}).items():
             before = _leads(then)
-            if path.startswith("/etc/pam.d/") and before is not None:
-                name = path[len("/etc/pam.d/") :]
+            name = _service_name(path)
+            if name is not None and before is not None:
                 # A mail server removed: its alternatives link and its file went together.
                 gone = alternative(name, then, before) and before not in items
                 report(path, "removed", "A PAM service link was removed (the service now uses "
-                       "/etc/pam.d/other)", "low" if gone else "medium", then, before)  # fmt: skip
+                       "its vendor file, or /etc/pam.d/other)", "low" if gone else "medium", then,
+                       before)  # fmt: skip
     return findings
 
 
@@ -1865,7 +1885,7 @@ def _pam_unexamined(context: Context) -> list[Finding]:
     for path, reason in sorted(refused.items()):
         if not isinstance(path, str):
             continue
-        whole = path == "/etc/pam.d"
+        whole = path in PAM_SERVICE_DIRS
         reason = str(reason or "")
         words = _REFUSED_WORDS.get(reason, reason)
         findings.append(
@@ -1884,6 +1904,56 @@ def _pam_unexamined(context: Context) -> list[Finding]:
     return findings
 
 
+def _pam_first_looked(context: Context) -> list[Finding]:
+    """PAM files in a folder only one of the baseline and this collection looked in
+    (/usr/lib/pam.d before snapshot 24, or after a collector rolled back): named, not judged
+    against a baseline that never saw them (informational), and a coverage gap until a new
+    baseline looks there too (John, 2026-11-29: no stand-in baseline)."""
+    first: set[str] = set()
+    gone: set[str] = set()
+    for section in ("pam", "pam_rules"):
+        diff = context.changes(section) or {}
+        first.update(diff.get("first_looked") or [])
+        gone.update(diff.get("no_longer_looked") or [])
+    if context.snapshot.live.get("pam_ostree_skip"):
+        context.gaps.append(
+            "/usr/etc/pam.d not read: the server says it is an ostree system, which keeps /etc's"
+            " defaults there (a file /run/ostree-booted says so, which root can make)"
+        )
+    if first:
+        context.gaps.append(
+            "PAM's vendor folders (/usr/lib/pam.d, /usr/etc/pam.d) aren't compared until a new"
+            " baseline: the baseline's collector didn't look there"
+        )
+    if gone:
+        context.gaps.append(
+            "PAM's vendor folders (/usr/lib/pam.d, /usr/etc/pam.d) weren't looked in: this"
+            " collection's collector is older than the baseline's"
+        )
+    findings = []
+    for paths, title in (
+        (sorted(first), "PAM files looked at for the first time (the baseline's collector "
+                        "didn't look there)"),
+        (sorted(gone), "PAM files no longer looked at (this collection's collector doesn't look "
+                       "there; the baseline's did)"),
+    ):  # fmt: skip
+        if not paths:
+            continue
+        findings.append(
+            Finding(
+                "pam.changes",
+                title,
+                COMPROMISE,
+                "info",
+                f"{len(paths)} file(s): {', '.join(paths[:8])}" + (" …" if len(paths) > 8 else ""),
+                [f"path:{p}" for p in paths[:20]],
+                [{"item": ["pam", p]} for p in paths[:20]],
+                variant="first_look",
+            )
+        )
+    return findings
+
+
 def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, list[str]]:
     """Files in /etc/pam.d new since the baseline (the file added, every line of it added, none
     removed, the comparisons read whole) whose every line only includes one of the system's
@@ -1891,8 +1961,9 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
     2026-11-29): one medium finding each, not a high per line. Medium, not lower: the service
     took whatever applied to it before (/etc/pam.d/other, which may refuse everyone).
 
-    Only a stack whose own file is in /etc/pam.d now, with lines: Linux-PAM reads a name not
-    there from /usr/lib/pam.d, which isn't collected (#284's review). Never /etc/pam.d/other,
+    Only a stack whose own file is where Linux-PAM reads it now (/etc/pam.d, then its vendor
+    folders), with lines (#284's review). Never a file over a service's vendor file, which had
+    rules of its own. Never /etc/pam.d/other,
     which every service without its own file takes. And never a file whose package explains
     it (an update, or a package new since the baseline): that verdict is the package's."""
     if not diff.get("comparable"):
@@ -1908,22 +1979,27 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
         if isinstance(path, str):
             by_path.setdefault(path, []).append(key)
     added = diff.get("added") or {}
-    # A stack is here when /etc/pam.d has it (a file, or a link: authselect's lead to
-    # /etc/authselect) and its lines were read, under the file it really is.
+    # A stack is here when Linux-PAM finds it where it looks, /etc/pam.d first, then its
+    # vendor folders (now collected): a file, or a link (authselect's lead to /etc/authselect),
+    # its lines read under the file it really is.
     entries = context.items("pam")
     stacks_here = set()
     for name in STOCK_PAM_STACKS:
-        entry = entries.get(f"/etc/pam.d/{name}")
-        if entry is None:
-            continue
-        where = _leads(entry) or f"/etc/pam.d/{name}"
-        if by_path.get(where) or by_path.get(f"/etc/pam.d/{name}"):
-            stacks_here.add(name)
+        for folder in ("/etc/pam.d", *PAM_VENDOR_DIRS):
+            entry = entries.get(f"{folder}/{name}")
+            if entry is None:
+                continue
+            where = _leads(entry) or f"{folder}/{name}"
+            if by_path.get(where) or by_path.get(f"{folder}/{name}"):
+                stacks_here.add(name)
+            break  # the first folder that has it is the one PAM reads
     found = {}
     for path, keys in by_path.items():
         if (
             not path.startswith("/etc/pam.d/")
             or path == "/etc/pam.d/other"
+            # It overrides the service's vendor file: that had rules of its own.
+            or any(f"{d}/{path.rsplit('/', 1)[-1]}" in entries for d in PAM_VENDOR_DIRS)
             or path not in files_added
             or path in removed_paths
             or not all(key in added for key in keys)
@@ -1963,10 +2039,11 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
         "added",
         "changed",
         "include_only",
+        "first_look",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
-    findings = _pam_unexamined(context)
+    findings = _pam_unexamined(context) + _pam_first_looked(context)
     rules = context.items("pam_rules")
     diff = context.changes("pam_rules")
     added = diff["added"] if diff else {}

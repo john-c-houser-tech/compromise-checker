@@ -283,7 +283,10 @@ in the PAM module directory (DESIGN.md §8.3).
 masked; authselect's `/etc/authselect/authselect.conf` (its profile and
 features) and `/etc/authselect/user-nsswitch.conf` (the operator's maps, which
 authselect merges into `nsswitch.conf`), each if present, the `config_dir`
-record saying whether it was (`authselect_conf`, `user_nsswitch`); and a directory walk (see "Directory walks") of each PAM module
+record saying whether it was (`authselect_conf`, `user_nsswitch`); every file in
+`/usr/lib/pam.d` and `/usr/etc/pam.d`, where Linux-PAM reads a service or stack
+`/etc/pam.d` lacks, the same way, with a `vendor_dir` record for each saying it was
+looked in (`present`: there, not there, or not read; `entries`, `truncated`); and a directory walk (see "Directory walks") of each PAM module
 directory found (`/usr/lib64/security`, `/usr/lib/<architecture>/security`
 and their `/lib` equivalents, each walked once at its real location), with
 the SHA-256 of every file up to 8 MiB.
@@ -606,7 +609,7 @@ start-up file a package installed in the places the PAM, persistence and network
 modules read under `/etc`: `/etc/pam.conf`, the cron, start-up, package-manager
 hook and network files they name, and anything below `/etc/pam.d`,
 `/etc/systemd`, `/etc/udev`, `/etc/security`, and their cron, start-up, hook and
-firewall directories (at most 4,000; directories themselves aren't sent, nor a
+firewall directories, and PAM's vendor folders `/usr/lib/pam.d` and `/usr/etc/pam.d` (at most 4,000; directories themselves aren't sent, nor a
 name no file can have). A
 `config_owners_summary` always follows. They serve the same purpose for changed
 config files (#250).

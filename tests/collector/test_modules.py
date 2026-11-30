@@ -1987,6 +1987,45 @@ class PamTests(FixtureRoot):
         self.assertTrue({"/etc/pam.d/sshd", "/etc/pam.d/login"} <= unread, unread)
         self.assertNotIn("/etc/pam.d/sshd", sources(records))
 
+    def test_pam_s_vendor_folders_are_read_and_said_looked_in(self):
+        # Linux-PAM reads a service or stack /etc/pam.d lacks from /usr/lib/pam.d (and
+        # openSUSE's /usr/etc/pam.d): read as /etc/pam.d's are, each folder said looked in.
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("usr/lib/pam.d/systemd-user", b"account include system-auth\n")
+        records = collect(self.root, ["pam"])
+        self.assertIn("/usr/lib/pam.d/systemd-user", sources(records))
+        looked = {r["data"]["path"]: r["data"]["present"] for r in named(records, "vendor_dir")}
+        self.assertEqual(looked, {"/usr/lib/pam.d": True, "/usr/etc/pam.d": False})
+        self.assertEqual(records[-1]["modules"]["pam"]["status"], "ok")
+
+    def test_a_vendor_pam_folder_that_is_a_link_is_refused_and_said(self):
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("srv/elsewhere/sshd", b"auth sufficient pam_permit.so\n")
+        Path(self.root, "usr/lib").mkdir(parents=True)
+        os.symlink("/srv/elsewhere", Path(self.root, "usr/lib/pam.d"))
+        records = collect(self.root, ["pam"])
+        self.assertNotIn("/srv/elsewhere/sshd", sources(records))
+        refused = {r["data"]["path"] for r in named(records, "not_examined")}
+        self.assertIn("/usr/lib/pam.d", refused)
+        looked = {r["data"]["path"]: r["data"]["present"] for r in named(records, "vendor_dir")}
+        self.assertIsNone(looked["/usr/lib/pam.d"])
+
+    def test_usr_etc_pam_d_isnt_read_on_ostree_and_says_so(self):
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("usr/etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("run/ostree-booted", b"")
+        records = collect(self.root, ["pam"])
+        self.assertNotIn("/usr/etc/pam.d/sshd", sources(records))
+        [skipped] = [r for r in named(records, "vendor_dir")
+                     if r["data"]["path"] == "/usr/etc/pam.d"]  # fmt: skip
+        self.assertTrue(skipped["data"]["ostree"])
+
+    def test_config_owners_are_sent_for_pam_s_vendor_folders(self):
+        collector = load_collector(self.root)
+        _, prefixes = collector._config_owner_places({})
+        self.assertIn("/usr/lib/pam.d/", prefixes)
+        self.assertIn("/usr/etc/pam.d/", prefixes)
+
     def test_a_linked_pam_d_folder_says_where_it_really_is(self):
         self.write("etc/pam.real/sshd", b"auth sufficient pam_permit.so\n")
         os.link(Path(self.root, "etc/pam.real/sshd"), Path(self.root, "etc/sshd-copy"))

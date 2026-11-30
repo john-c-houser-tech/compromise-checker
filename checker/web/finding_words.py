@@ -327,6 +327,10 @@ BY_VARIANT = {
         "Files in the part of the system that checks passwords changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
+    ("pam.changes", "first_look"): (
+        "The checker looked in another folder of the part of the system that checks passwords, one the system reads when its usual folder has no file for a program, and the last known-good check didn't (or the other way round, after an older checker ran). Its files are listed here, not compared with the last known-good check; anything added to them since the previous check is still reported.",
+        "Look through the list, then accept a new known-good check so changes to them show from now on.",
+    ),
     ("pam.changes", "include_only"): (
         "A new settings file appeared in the part of the system that checks passwords. Each of its lines only hands the checking to the system's usual login checks, as a program's own file does when it is installed (a database server, say). The program it is named after now takes the usual logins, in place of whatever applied to it before, which may have refused everyone.",
         "Check that someone you know installed the program it is named after.",

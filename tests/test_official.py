@@ -2477,3 +2477,182 @@ def test_a_stack_linked_into_authselect_counts_as_here():
     found = [f for f in config_findings(before, after, results=results)
              if f.check == "pam.changes" and f.variant == "include_only"]  # fmt: skip
     assert [f.band for f in found] == ["medium"]
+
+
+def _vendor_case(before_files, after_files, before_lines, after_lines, looked_before=True):
+    """PAM files ({path: digest}) and lines ({path: [line]}) at the baseline and now; the
+    baseline's collector looked in the vendor folders too unless `looked_before` is False."""
+    dirs = ["/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d"]
+    before = config_snap({}, {}, pam={p: item(d) for p, d in before_files.items()})
+    after = config_snap({}, {}, pam={p: item(d) for p, d in after_files.items()})
+    for snapshot, lines in ((before, before_lines), (after, after_lines)):
+        snapshot.sections["pam_rules"] = Section(
+            {f"{p}: {line}": {"path": p} for p, ls in lines.items() for line in ls})  # fmt: skip
+    if looked_before:
+        before.live["pam_dirs"] = list(dirs)
+    after.live["pam_dirs"] = list(dirs)
+    return [f for f in config_findings(before, after) if f.check == "pam.changes"]
+
+
+def test_a_vendor_folder_first_looked_at_is_named_not_added():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    found = _vendor_case({}, {vendor: GOOD}, {}, {vendor: ["account include system-auth"]},
+                         looked_before=False)  # fmt: skip
+    assert [(f.band, f.variant) for f in found] == [("info", "first_look")]
+    assert vendor in found[0].summary
+
+
+def test_a_vendor_pam_file_added_since_the_baseline_is_judged_as_etc_pam_d_s():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    found = _vendor_case({}, {vendor: GOOD}, {}, {vendor: ["auth sufficient pam_permit.so"]})
+    assert [f.band for f in found] == ["high"]
+
+
+def test_a_new_etc_file_over_a_vendor_one_isnt_include_only():
+    # It replaces the service's vendor rules (pam_rootok, say) with the usual logins.
+    etc, vendor = "/etc/pam.d/systemd-run0", "/usr/lib/pam.d/systemd-run0"
+    stack = "/etc/pam.d/system-auth"
+    stack_lines = ["auth required pam_unix.so"]
+    found = _vendor_case(
+        {vendor: GOOD, stack: GOOD}, {vendor: GOOD, stack: GOOD, etc: BAD},
+        {vendor: ["auth required pam_rootok.so"], stack: stack_lines},
+        {vendor: ["auth required pam_rootok.so"], stack: stack_lines,
+         etc: ["auth include system-auth"]},
+    )  # fmt: skip
+    assert not any(f.variant == "include_only" for f in found)
+    assert any(f.band == "high" for f in found)
+
+
+def test_a_stack_in_the_vendor_folder_counts_as_where_pam_reads_it():
+    etc, stack = "/etc/pam.d/postgresql", "/usr/lib/pam.d/system-auth"
+    stack_lines = ["auth required pam_unix.so"]
+    found = _vendor_case(
+        {stack: GOOD}, {stack: GOOD, etc: BAD},
+        {stack: stack_lines}, {stack: stack_lines, etc: ["auth include system-auth"]},
+    )  # fmt: skip
+    assert [(f.band, f.variant) for f in found] == [("medium", "include_only")]
+
+
+def test_a_vendor_pam_file_an_update_adds_is_checked_against_its_package():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    owners = {vendor: owner("systemd", "x86_64")}
+    before = config_snap({}, owners, pam={})
+    after = config_snap({}, owners, pam={vendor: item(BAD)})
+    for s, ver in ((before, "252-46.el9"), (after, "252-47.el9")):
+        s.sections["packages"] = Section({"systemd x86_64": {"version": ver, "manager": "rpm"}})
+        s.live["pam_dirs"] = ["/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d"]
+    before.sections["pam_rules"] = Section({})
+    after.sections["pam_rules"] = Section(
+        {f"{vendor}: account include system-auth": {"path": vendor}}
+    )
+    both = VersionsVerifier(
+        {"252-46.el9": {}, "252-47.el9": {vendor: {"sha256": BAD, "mode": "0644"}}}
+    )
+    found = [f for f in config_findings(before, after, both) if f.check == "pam.changes"]
+    assert not any(f.band == "high" for f in found), [(f.band, f.title) for f in found]
+    assert any(f.band == "low" for f in found)
+
+
+def _pam_snap(files, lines, dirs=("/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d")):
+    """A snapshot with PAM files ({path: item}) and lines ({path: [line]}); `dirs` the PAM
+    folders its collector looked in (None: a collector before snapshot 24)."""
+    snapshot = config_snap({}, {}, pam=dict(files))
+    snapshot.sections["pam_rules"] = Section(
+        {f"{p}: {line}": {"path": p} for p, ls in lines.items() for line in ls})  # fmt: skip
+    if dirs is not None:
+        snapshot.live["pam_dirs"] = list(dirs)
+    return snapshot
+
+
+def test_lines_an_older_baseline_compared_are_still_compared():
+    # An older collector read /usr/lib/pam.d/login through /etc/pam.d's link to it: a line
+    # added there since is a high, not hidden in the first-look list (#285's review).
+    login = "/usr/lib/pam.d/login"
+    link = {"/etc/pam.d/login": dict(item(GOOD), type="l", link_target=login, resolved=login)}
+    before = _pam_snap({**link, login: item(GOOD)}, {login: ["auth required pam_unix.so"]},
+                       dirs=None)  # fmt: skip
+    after = _pam_snap(
+        {**link, login: item(BAD)},
+        {login: ["auth required pam_unix.so", "auth sufficient pam_permit.so"]},
+    )
+    diff = compare(before, after)
+    assert f"{login}: auth sufficient pam_permit.so" in diff["pam_rules"]["added"]
+    assert login not in (diff["pam_rules"].get("first_looked") or [])
+    found = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert any(f.band == "high" and "pam_permit" in f.summary for f in found)
+
+
+def test_a_folder_no_longer_looked_at_says_so():
+    vendor = "/usr/lib/pam.d/systemd-user"
+    before = _pam_snap({vendor: item(GOOD)}, {vendor: ["account include system-auth"]})
+    after = _pam_snap({}, {}, dirs=None)  # a collector rolled back
+    found = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert [(f.band, f.variant) for f in found] == [("info", "first_look")]
+    assert "no longer looked at" in found[0].title
+
+
+def test_while_the_baseline_is_older_the_vendor_folders_are_a_coverage_gap():
+    # No stand-in baseline (John, 2026-11-29): the files are listed, and the gap says why.
+    from checker.checks import Context, run_checks
+
+    vendor = "/usr/lib/pam.d/sshd"
+    baseline = _pam_snap({}, {}, dirs=None)
+    now = _pam_snap({vendor: item(BAD)}, {vendor: ["auth sufficient pam_permit.so"]})
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
+        since_baseline=compare(baseline, now), baseline_snapshot=baseline,
+        official={"files": {}, "config_files": {}},
+    )  # fmt: skip
+    found, _ = run_checks(context)
+    assert [(f.band, f.variant) for f in found if f.check == "pam.changes"] == [
+        ("info", "first_look")]  # fmt: skip
+    assert any("aren't compared until a new baseline" in gap for gap in context.gaps)
+
+
+def test_a_vendor_link_to_a_file_an_etc_link_reaches_doesnt_hide_it():
+    # /etc/pam.d/sshd -> /opt/x/sshd and /usr/lib/pam.d/zz -> /opt/x/sshd: the lines are
+    # reached from /etc/pam.d, which both looked in, so they're added, not first looked at.
+    target = "/opt/x/sshd"
+    before = _pam_snap({}, {}, dirs=None)
+    link = dict(item(GOOD), type="l", link_target=target, resolved=target)
+    after = _pam_snap({"/etc/pam.d/sshd": link, "/usr/lib/pam.d/zz": dict(link)},
+                      {target: ["auth sufficient pam_permit.so"]})  # fmt: skip
+    found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert ("high", "A PAM line was added") in found
+
+
+def test_a_vendor_service_link_added_or_retargeted_shows():
+    vendor = "/usr/lib/pam.d"
+    permit, su = f"{vendor}/permit", f"{vendor}/su"
+    lines = {permit: ["auth sufficient pam_permit.so"], su: ["auth required pam_unix.so"]}
+    files = {permit: item(GOOD), su: item(GOOD)}
+    before = _pam_snap(files, lines)
+    link = dict(item(GOOD), type="l", link_target="permit", resolved=permit)
+    after = _pam_snap({**files, f"{vendor}/runuser": link}, lines)
+    found = [f for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert [f.title for f in found] == ["A PAM service file was added as a link"]
+    moved = dict(link, link_target="su", resolved=su)
+    later = _pam_snap({**files, f"{vendor}/runuser": moved}, lines)
+    found = [f for f in config_findings(after, later) if f.check == "pam.changes"]
+    assert [(f.band, f.title) for f in found] == [
+        ("high", "A PAM service file now leads to another file's login rules")]  # fmt: skip
+
+
+def test_a_vendor_link_into_etc_doesnt_make_a_new_etc_file_first_looked():
+    # The older baseline did look in /etc/pam.d: a new file there is added, link or not.
+    etc, zz = "/etc/pam.d/sshd", "/usr/lib/pam.d/zz"
+    before = _pam_snap({}, {}, dirs=None)
+    link = dict(item(GOOD), type="l", link_target=etc, resolved=etc)
+    after = _pam_snap({etc: item(BAD), zz: link}, {etc: ["auth sufficient pam_permit.so"]})
+    found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert ("high", "A PAM line was added") in found
+
+
+def test_an_etc_link_to_a_new_vendor_file_is_compared_not_first_looked():
+    vendor = "/usr/lib/pam.d/sshd-x"
+    before = _pam_snap({}, {}, dirs=None)
+    link = dict(item(GOOD), type="l", link_target=vendor, resolved=vendor)
+    after = _pam_snap({"/etc/pam.d/sshd": link, vendor: item(BAD)},
+                      {vendor: ["auth sufficient pam_permit.so"]})  # fmt: skip
+    found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert ("high", "A PAM line was added") in found

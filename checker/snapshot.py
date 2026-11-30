@@ -24,12 +24,13 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 23
+SNAPSHOT_VERSION = 24
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
 # 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers;
-# 21: authselect's profile and features, and its generated files' text (#250)
+# 21: authselect's profile and features, and its generated files' text (#250); 22-23: the
+# resolver; 24: PAM's vendor folders (/usr/lib/pam.d), and which PAM folders were looked in
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -749,6 +750,8 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
         # (walked, or not examined) hold the module files.
         if name in ("config_dir", "source") or str(path or "").startswith("/etc/"):
             return {"pam_rules", "pam", "authselect"}
+        if name == "vendor_dir" or str(path or "").startswith(("/usr/lib/pam.d", "/usr/etc/pam.d")):
+            return {"pam_rules", "pam"}  # PAM's vendor folders hold lines too
         return {"pam"}
     if module == "web_logs":
         # Only its configuration is a section: logs and audit records are
@@ -1116,7 +1119,7 @@ class SnapshotBuilder:
             module == "pam"
             and name == "config_link"
             and isinstance(data.get("resolved"), str)
-            and str(data.get("path") or "").startswith("/etc/pam.d/")
+            and str(data.get("path") or "").startswith(PAM_SERVICE_PREFIXES)
         ):
             self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
             self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
@@ -1172,8 +1175,14 @@ class SnapshotBuilder:
         if real_dir and where.startswith(real_dir + "/"):
             where = "/etc/pam.d/" + where[len(real_dir) + 1 :]  # read in the folder it links to
         reason = str(data.get("reason") or "")
-        if name == "config_dir" and where == "/etc/pam.d" and data.get("truncated"):
+        if (
+            name in ("config_dir", "vendor_dir")
+            and where in PAM_SERVICE_DIRS
+            and data.get("truncated")
+        ):
             reason = "more entries than the collector lists"
+        elif name == "vendor_dir" and data.get("present") is None:
+            reason = reason or "not read"
         elif name == "not_examined":
             pass
         elif (
@@ -1185,11 +1194,13 @@ class SnapshotBuilder:
             pass
         else:
             return
-        names = [where] if where == "/etc/pam.d" or where.startswith("/etc/pam.d/") else []
+        names = (
+            [where] if where in PAM_SERVICE_DIRS or where.startswith(PAM_SERVICE_PREFIXES) else []
+        )
         names += self._pam_link_names.get(where, [])
         refused = self.live.setdefault("pam_unexamined", {}) if names else {}
         for service in names:
-            refused[service] = reason
+            refused.setdefault(service, reason)  # the first reason says why (a link to X)
 
     def source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":
@@ -1483,6 +1494,17 @@ class SnapshotBuilder:
                 self._module_gap("package_verify", "not every package's files were checked")
 
     def _on_pam(self, name: str, data: dict[str, Any]) -> None:
+        if name == "vendor_dir" and data.get("ostree"):
+            self.live["pam_ostree_skip"] = True
+        if name == "vendor_dir" and isinstance(data.get("path"), str):
+            # The PAM folders looked in: a collector before this one looked only in /etc/pam.d.
+            looked = self.live.setdefault("pam_dirs", ["/etc/pam.d"])
+            if data["path"] not in looked:
+                looked.append(data["path"])
+            if data.get("truncated"):
+                self._module_gap("pam", f"{data['path']} cut short", name, data)
+            if data.get("present") is None:
+                self._module_gap("pam", f"{data['path']} not read", name, data)
         if name == "module_dir_elsewhere" and isinstance(data.get("path"), str):
             found = self.live.setdefault("pam_dirs_elsewhere", {})
             if len(found) < 20:
@@ -2077,6 +2099,78 @@ def masking_touched(old: Any, new: Any) -> frozenset[str]:
     return frozenset(_MASKED)
 
 
+PAM_SCOPED = ("pam", "pam_rules")  # sections holding PAM files' facts and their lines
+# Where Linux-PAM reads a service's file: /etc/pam.d, then its vendor folders.
+PAM_SERVICE_DIRS = ("/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d")
+PAM_SERVICE_PREFIXES = tuple(d + "/" for d in PAM_SERVICE_DIRS)
+
+
+def pam_dirs(snapshot: Snapshot) -> list[str]:
+    looked = snapshot.live.get("pam_dirs")
+    return [d for d in looked if isinstance(d, str)] if isinstance(looked, list) else ["/etc/pam.d"]
+
+
+def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict):
+    """A PAM folder only one of the two collections looked in (a collector before 24 never
+    looked in /usr/lib/pam.d): what only that one holds there is neither added nor removed but
+    named, first looked at (or no longer looked at), for the check to show. What both hold
+    (one an older collector read through an /etc/pam.d link) is still compared (#285's
+    review). A file there that is a link counts with the file it leads to."""
+    only_new = [d for d in pam_dirs(new) if d not in pam_dirs(old)]
+    only_old = [d for d in pam_dirs(old) if d not in pam_dirs(new)]
+    if not only_new and not only_old:
+        return a, b, None, None
+
+    def scoped(side: Snapshot, dirs: list[str], other: Snapshot) -> set[str]:
+        """The paths under those folders, and where a link there leads when nothing else
+        reaches it: not inside a folder the other side looked in, and not where a link in a
+        folder both looked in leads (an /etc/pam.d link to the same file). Either would make a
+        change both can see read as first looked at (#285's re-reviews)."""
+        files = (side.sections.get("pam") or Section({})).items
+        theirs = tuple(d + "/" for d in pam_dirs(other))
+        both = tuple(d + "/" for d in pam_dirs(side) if d in pam_dirs(other))
+        shared = {
+            item.get("resolved")
+            for key, item in files.items()
+            if key.startswith(both) and isinstance(item.get("resolved"), str)
+        }
+        found = set()
+        for key, item in files.items():
+            if any(key.startswith(d + "/") for d in dirs) and key not in shared:
+                found.add(key)  # not one an /etc/pam.d link reaches: that one is compared
+                target = item.get("resolved")
+                if (
+                    isinstance(target, str)
+                    and not target.startswith(theirs)
+                    and target not in shared
+                ):
+                    found.add(target)
+        return found
+
+    def where(key: str, item: dict) -> str:
+        found = item.get("path") if name == "pam_rules" else key
+        return found if isinstance(found, str) else key
+
+    new_scope, old_scope = scoped(new, only_new, old), scoped(old, only_old, new)
+    # By file: a file the other side read at all (an older collector through a link) is
+    # compared whole, its new lines added.
+    held_old = {where(k, v) for k, v in a.items()}
+    held_new = {where(k, v) for k, v in b.items()}
+    first = {
+        k for k, v in b.items()
+        if k not in a and where(k, v) in new_scope and where(k, v) not in held_old
+    }  # fmt: skip
+    gone = {
+        k for k, v in a.items()
+        if k not in b and where(k, v) in old_scope and where(k, v) not in held_new
+    }  # fmt: skip
+    first_named = sorted({where(k, b[k]) for k in first})
+    gone_named = sorted({where(k, a[k]) for k in gone})
+    a = {k: v for k, v in a.items() if k not in gone}
+    b = {k: v for k, v in b.items() if k not in first}
+    return a, b, first_named or None, gone_named or None
+
+
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
     """Per section: items added, removed and changed (field by field), and
     whether the comparison can be trusted. A section incomplete on either
@@ -2117,6 +2211,9 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
             if json_change:
                 a = {k: v for k, v in a.items() if not k.startswith(f"{NFT_JSON}: ")}
                 b = {k: v for k, v in b.items() if not k.startswith(f"{NFT_JSON}: ")}
+        first_looked = no_longer_looked = None
+        if name in PAM_SCOPED:
+            a, b, first_looked, no_longer_looked = _pam_first_looked(old, new, name, a, b)
         changed = {}
         for key in sorted(set(a) & set(b)):
             fields = {
@@ -2135,6 +2232,18 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
         }
         if json_change:
             result["nft_json"] = json_change
-        if result["added"] or result["removed"] or result["changed"] or notes or json_change:
+        if first_looked:
+            result["first_looked"] = first_looked
+        if no_longer_looked:
+            result["no_longer_looked"] = no_longer_looked
+        if (
+            result["added"]
+            or result["removed"]
+            or result["changed"]
+            or notes
+            or json_change
+            or first_looked
+            or no_longer_looked
+        ):
             out[name] = result
     return out

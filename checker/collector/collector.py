@@ -3723,6 +3723,9 @@ PAM_MODULE_DIRS = (
 
 
 AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+# Where Linux-PAM reads a service's file (or an included stack) that /etc/pam.d lacks: the
+# distribution's folder, and openSUSE's vendor folder.
+PAM_VENDOR_DIRS = ("/usr/lib/pam.d", "/usr/etc/pam.d")
 # The operator's own maps, which authselect merges into the nsswitch.conf it writes (P.5b).
 AUTHSELECT_USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
 
@@ -3766,6 +3769,9 @@ def module_pam(run):
     for absolute in names:
         run.check_time()
         send_config_file(run, module, absolute)
+    for folder in PAM_VENDOR_DIRS:
+        run.check_time()
+        record_pam_vendor_dir(run, module, folder)
     if user_nsswitch:
         # Its database lines as they are, as for nsswitch.conf (nsswitch_line).
         run.check_time()
@@ -3805,6 +3811,48 @@ def module_pam(run):
                 run.stream.record(module, "module_file", entry)
             run.stream.record(module, "walk_summary", walk.summary())
             run.check_time()
+
+
+def record_pam_vendor_dir(run, module, folder):
+    """A folder Linux-PAM falls back to for a service or stack /etc/pam.d lacks: each file
+    read as /etc/pam.d's are, and a record that it was looked in (whether there or not), so
+    the controller can tell a file first looked at from one added."""
+    if folder == "/usr/etc/pam.d" and path_facts("/run/ostree-booted") is not None:
+        # ostree keeps /etc's defaults in /usr/etc: not a folder Linux-PAM reads there.
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": False, "ostree": True})
+        return
+    real, risk = resolve_links(folder)
+    if not risk and real is not None and real != folder and path_facts(real) is not None:
+        # PAM reads it there: not followed, so it shows (#285). Not a folder that isn't there
+        # under a parent that is a link (resolve_links joins what's missing onto it).
+        risk = "a link to " + real
+    if risk:
+        run.stream.record(module, "not_examined", {"path": folder, "reason": risk})
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    try:
+        there = real is not None and os.path.isdir(path(real))
+    except OSError:  # a mount changed under it (UnsafePath)
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    if not there:
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": False})
+        return
+    try:
+        entries, cut = list_directory(real, MAX_DIR_FILES, run)
+    except OSError as exc:
+        run.stream.record(module, "unreadable_file", {"path": folder, "reason": str(exc)})
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    run.stream.record(
+        module,
+        "vendor_dir",
+        {"path": folder, "present": True, "entries": len(entries), "truncated": cut,
+         **({"resolved": real} if real != folder else {})},
+    )  # fmt: skip
+    for name in entries[:MAX_DIR_FILES]:
+        run.check_time()
+        send_config_file(run, module, _join(folder, name))
 
 
 # --- Persistence (DESIGN.md §8.4) ---------------------------------------------------
@@ -6047,8 +6095,9 @@ def send_owners(run, module, owners, complete, facts, present, kind):
 
 
 # Config and start-up files the checks read (#250): their owners, so the controller can check
-# a changed one against its package as it does a PAM module. Only under /etc: files a package
-# keeps in /usr/lib are already low when its package changed, and are a thousand or more.
+# a changed one against its package as it does a PAM module. Only under /etc (and PAM's vendor
+# folders): files a package keeps elsewhere in /usr/lib are already low when its package
+# changed, and are a thousand or more.
 MAX_CONFIG_OWNERS = 4000  # owner records for those (a system has a few hundred)
 
 
@@ -6060,9 +6109,10 @@ def _config_owner_places(links):
     dirs = ("/etc/pam.d", "/etc/systemd", "/etc/udev", "/etc/security",
             *CRON_DIRS, *STARTUP_DIRS, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
     files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
-    prefixes = tuple(
-        sorted({canonical_path(d, links).rstrip("/") + "/" for d in dirs if d.startswith("/etc/")})
-    )
+    # And PAM's vendor folders (a few dozen files): read as /etc/pam.d is, so a package's own
+    # file there is checked against its package too.
+    places = [d for d in dirs if d.startswith("/etc/")] + list(PAM_VENDOR_DIRS)
+    prefixes = tuple(sorted({canonical_path(d, links).rstrip("/") + "/" for d in places}))
     return files, prefixes
 
 

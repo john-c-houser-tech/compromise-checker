@@ -7,6 +7,7 @@ on the host is recognised and marked (`own_session`) rather than dropped."""
 
 from __future__ import annotations
 
+import bisect
 import ipaddress
 import json
 import re
@@ -20,8 +21,9 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 3: clock_changed; 4: unit.starting/finished; 5: mail; 6: web; 7: useradd shell;
 # 8: package history; 9: PHP's own error log, dates a clock can't hold; 10: syslog dates
-# read in an assumed zone say so (zone_assumed)
-PARSER_VERSION = 10
+# read in an assumed zone say so (zone_assumed); 11: one line two logs time either side of a
+# second is one record (#256)
+PARSER_VERSION = 11
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -991,38 +993,82 @@ _SOURCE_ONLY = {
 }
 
 
+# How far apart two logs may time one line (#256): the journal stamps it when the program
+# sent it, rsyslog when it got it, so the same line can fall either side of a second.
+DUPLICATE_NEAR = timedelta(seconds=2)
+
+
 def merge_duplicates(events: list[Event]) -> list[Event]:
     """The same record often reaches a bundle twice or three times: sshd and
     sudo lines in both /var/log/secure (or auth.log) and the journal, logind
-    lines in both journal reads. Events alike to the second, in type,
-    process and fields are one record: the source that has the most of them
-    is kept (the journal, on a tie, for its trusted fields) and the others
-    are named in `also_in`. Mail lines reach both syslog's mail log and the
-    journal the same way. Counting per source keeps real repeats."""
-    groups: dict[tuple, dict[str, list[Event]]] = {}
+    lines in both journal reads, mail lines in syslog's mail log and the journal. Records
+    alike in type, process and fields (leaving out what only one kind of log carries), from
+    different sources, timed within DUPLICATE_NEAR of each other, are one record, each paired
+    with at most one of another source's (#256: not "alike to the second", which split a line
+    the two logs timed either side of one). The source that has the most of them is kept
+    (the journal, on a tie, for its trusted fields) and the others are named in `also_in`; a
+    record no kept one pairs with is kept too. Counting per source keeps real repeats."""
+    buckets: dict[tuple, list[tuple[datetime, Event]]] = {}
     alone: list[Event] = []
     for event in events:
-        if event.time is None:
+        moment = _moment_of(event.time)
+        if moment is None:
             alone.append(event)
             continue
         fields = {k: v for k, v in event.fields.items() if k not in _SOURCE_ONLY}
-        key = (event.time[:19], event.type, json.dumps(fields, sort_keys=True, default=str))
-        groups.setdefault(key, {}).setdefault(event.source, []).append(event)
+        key = (event.type, json.dumps(fields, sort_keys=True, default=str))
+        buckets.setdefault(key, []).append((moment, event))
     kept = alone
-    for by_source in groups.values():
-        best = max(
+    for entries in buckets.values():
+        by_source: dict[str, list[tuple[datetime, Event]]] = {}
+        for moment, event in entries:
+            by_source.setdefault(event.source, []).append((moment, event))
+        if len(by_source) == 1:
+            kept.extend(event for _, event in entries)
+            continue
+        order = sorted(
             by_source,
             key=lambda src: (
-                len(by_source[src]),
-                not src.startswith(("auth_log:", "mail_log:")),
+                -len(by_source[src]),
+                src.startswith(("auth_log:", "mail_log:")),
                 src,
             ),
         )
-        others = sorted(src for src in by_source if src != best)
-        for event in by_source[best]:
-            event.also_in = others
+        # The kept records in time order, each with the sources whose record it stands for.
+        pool: list[tuple[datetime, Event, set[str]]] = [
+            (moment, event, set()) for moment, event in sorted(by_source[order[0]], key=_first)
+        ]
+        for source in order[1:]:
+            times = [at for at, _, _ in pool]
+            unpaired = []
+            for moment, event in sorted(by_source[source], key=_first):
+                low = bisect.bisect_left(times, moment - DUPLICATE_NEAR)
+                high = bisect.bisect_right(times, moment + DUPLICATE_NEAR)
+                free = [i for i in range(low, high) if source not in pool[i][2]]
+                if free:
+                    nearest = min(free, key=lambda i: abs(times[i] - moment))
+                    pool[nearest][2].add(source)
+                else:
+                    unpaired.append((moment, event, set()))  # no kept record is this one
+            pool = sorted(pool + unpaired, key=lambda entry: entry[0])
+        for _, event, paired in pool:
+            event.also_in = sorted(paired)
             kept.append(event)
     return kept
+
+
+def _first(entry: tuple[datetime, Event]) -> datetime:
+    return entry[0]
+
+
+def _moment_of(text: str | None) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+    if moment is not None and moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment
 
 
 # --- The tool's own session ---------------------------------------------------------------

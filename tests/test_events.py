@@ -867,6 +867,39 @@ def test_builder_without_controller_time_keeps_host_time():
 # --- Duplicates, cut-off sources, bundle hashes, storage ------------------------------------
 
 
+def test_one_line_two_logs_time_either_side_of_a_second_is_one_record():
+    # #256: usermod's lines, the journal at :37.999804 and :38.0011, auth.log at :38.000409
+    # and :38.001186 (rsyslog stamps a line when it gets it): two records, not three.
+    def ev(source, moment):
+        return Event(moment, moment, source, "group.member_added",
+                     {"pid": 23944, "user": "postgres", "group": "ssl-cert"})  # fmt: skip
+
+    events = [
+        ev("auth_journal", "2026-11-29T05:07:37.999804+00:00"),
+        ev("auth_journal", "2026-11-29T05:07:38.001100+00:00"),
+        ev("auth_log:/var/log/auth.log", "2026-11-29T05:07:38.000409+00:00"),
+        ev("auth_log:/var/log/auth.log", "2026-11-29T05:07:38.001186+00:00"),
+    ]
+    kept = merge_duplicates(events)
+    assert [(e.source, e.also_in) for e in kept] == [
+        ("auth_journal", ["auth_log:/var/log/auth.log"])] * 2  # fmt: skip
+    # Further apart than two seconds: another record.
+    later = ev("auth_log:/var/log/auth.log", "2026-11-29T05:07:41.000000+00:00")
+    assert len(merge_duplicates([*events[:2], *events[2:], later])) == 3
+
+
+def test_a_logs_own_repeats_close_together_stay():
+    def ev(source, moment):
+        return Event(moment, moment, source, "ssh.login.failed",
+                     {"pid": 13, "user": "root", "port": 6000})  # fmt: skip
+
+    # Three failures in a second in the journal, one of them in the file: three.
+    events = [ev("auth_journal", f"2027-01-02T12:00:01.{n}00000+00:00") for n in (1, 2, 3)]
+    events.append(ev("auth_log:/var/log/secure", "2027-01-02T12:00:01.250000+00:00"))
+    kept = merge_duplicates(events)
+    assert len(kept) == 3 and sum(1 for e in kept if e.also_in) == 1
+
+
 def test_duplicates_merge_but_real_repeats_stay():
     def ev(source, second, **fields):
         moment = f"2027-01-02T12:00:{second:02d}+00:00"

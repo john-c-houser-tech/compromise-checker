@@ -61,6 +61,34 @@ def explains(result: dict[str, Any] | None, how: str) -> bool:
     return result.get("baseline_was_package") is True
 
 
+# What a change may touch besides the mode and still be "only its mode": its times, its inode.
+_MODE_ONLY = frozenset({"mode", "ctime", "mtime", "atime", "inode"})
+
+
+def mode_put_back(result: dict[str, Any] | None, fields: dict[str, Any] | None) -> bool:
+    """A file whose content is as at the baseline, and only its mode changed, to its
+    distribution package's own at the version installed (an update put it back), taking
+    permissions away and adding none: Rocky's update made the image's 0755 rc.local the
+    package's 0644 (John, 2026-11-30). An update, though the baseline's mode wasn't the
+    package's: nothing #261's rule guards against (an edit undone that weakened the server)
+    can come of a file doing less than it did. Not new content, owner or added bits."""
+    if (
+        not _genuine(result)
+        or result.get("new_package")
+        or result.get("older_than_baseline") is not False
+        or not isinstance(fields, dict)
+        or "mode" not in fields
+        or set(fields) - _MODE_ONLY
+    ):
+        return False
+    then, now = fields["mode"] if isinstance(fields["mode"], list | tuple) else (None, None)
+    try:
+        before, after = int(str(then), 8), int(str(now), 8)
+    except ValueError:
+        return False
+    return before != after and after & ~before == 0
+
+
 def from_new_package(result: dict[str, Any] | None) -> bool:
     """The distribution's own file, from a package installed since the baseline: not an
     update, and an install the server's own records report (so forgeable): one medium

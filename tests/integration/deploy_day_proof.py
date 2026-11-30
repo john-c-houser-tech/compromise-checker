@@ -327,6 +327,8 @@ STEPS = (
         {*ACCOUNT_CHECKS, "net.listener", "files.unowned", "persistence.changes"},
         ("postgres", "pgsql", "5432"),
     ),
+    # PGDG's own PAM service file, of only the system's stacks (#284's include_only).
+    _step("PostgreSQL", {"pam.changes"}, ("/etc/pam.d/postgresql",), variants={"include_only"}),
     _step("service account", ACCOUNT_CHECKS, ("appsvc",)),
     _step(
         "app",

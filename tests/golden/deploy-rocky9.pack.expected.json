@@ -373,15 +373,15 @@
    "contribution": 2.9957,
    "entities": [
     "account:deploy",
-    "key:SHA256:2od3Kzh0ZEUQutqrSFSJFRkfd5Kshc0zC7vkmYkZ2Ok"
+    "key:SHA256:F0QqdQP3w0q4nQP9fhqI8YmqdV4Pp8YcvayukjR8jAs"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "authorized_keys",
-      "deploy SHA256:2od3Kzh0ZEUQutqrSFSJFRkfd5Kshc0zC7vkmYkZ2Ok /home/deploy/.ssh/authorized_keys",
+      "deploy SHA256:F0QqdQP3w0q4nQP9fhqI8YmqdV4Pp8YcvayukjR8jAs /home/deploy/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -393,7 +393,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "deploy: ssh-ed25519 SHA256:2od3Kzh0ZEUQutqrSFSJFRkfd5Kshc0zC7vkmYkZ2Ok in /home/deploy/.ssh/authorized_keys",
+   "summary": "deploy: ssh-ed25519 SHA256:F0QqdQP3w0q4nQP9fhqI8YmqdV4Pp8YcvayukjR8jAs in /home/deploy/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -411,7 +411,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "sudo_rules",
       "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
       "added"
@@ -442,7 +442,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "accounts",
       "appsvc",
       "added"
@@ -473,7 +473,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "accounts",
       "deploy",
       "added"
@@ -504,7 +504,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "accounts",
       "postgres",
       "added"
@@ -534,11 +534,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 762
+     "event": 761
     }
    ],
-   "first_seen": "2026-11-29T05:03:37.982897+00:00",
-   "last_seen": "2026-11-29T05:03:37.982897+00:00",
+   "first_seen": "2026-11-30T01:13:09.027477+00:00",
+   "last_seen": "2026-11-30T01:13:09.027477+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -559,11 +559,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 746
+     "event": 745
     }
    ],
-   "first_seen": "2026-11-29T05:03:29.982897+00:00",
-   "last_seen": "2026-11-29T05:03:29.982897+00:00",
+   "first_seen": "2026-11-30T01:12:53.027477+00:00",
+   "last_seen": "2026-11-30T01:12:53.027477+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -585,7 +585,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "unowned_executables",
       "/opt/app/backup.sh",
       "added"
@@ -616,7 +616,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "network_files",
       "/etc/firewalld/zones",
       "changed"
@@ -647,7 +647,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "network_files",
       "/etc/firewalld/zones/public.xml",
       "added"
@@ -678,7 +678,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "network_files",
       "/etc/resolv.conf",
       "changed"
@@ -707,7 +707,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_public_allow] tcp dport 443 accept",
       "added"
@@ -715,7 +715,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft-json: [inet firewalld / chain filter_IN_public_allow] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"accept\": null}]}",
       "added"
@@ -744,7 +744,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] accept",
       "removed"
@@ -752,7 +752,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] chain filter_FWD_trusted {",
       "removed"
@@ -760,7 +760,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_post",
       "removed"
@@ -768,7 +768,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_pre",
       "removed"
@@ -776,7 +776,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FWD_trusted_allow",
       "removed"
@@ -784,7 +784,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FWD_trusted_deny",
       "removed"
@@ -792,7 +792,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FWD_trusted_log",
       "removed"
@@ -800,7 +800,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FWD_trusted_post",
       "removed"
@@ -808,7 +808,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FWD_trusted_pre",
       "removed"
@@ -816,7 +816,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted_allow] chain filter_FWD_trusted_allow {",
       "removed"
@@ -824,7 +824,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted_deny] chain filter_FWD_trusted_deny {",
       "removed"
@@ -832,7 +832,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted_log] chain filter_FWD_trusted_log {",
       "removed"
@@ -840,7 +840,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted_post] chain filter_FWD_trusted_post {",
       "removed"
@@ -848,7 +848,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_FWD_trusted_pre] chain filter_FWD_trusted_pre {",
       "removed"
@@ -856,7 +856,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] accept",
       "removed"
@@ -864,7 +864,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] chain filter_IN_trusted {",
       "removed"
@@ -872,7 +872,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_INPUT_POLICIES_post",
       "removed"
@@ -880,7 +880,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_INPUT_POLICIES_pre",
       "removed"
@@ -888,7 +888,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_IN_trusted_allow",
       "removed"
@@ -896,7 +896,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_IN_trusted_deny",
       "removed"
@@ -904,7 +904,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_IN_trusted_log",
       "removed"
@@ -912,7 +912,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_IN_trusted_post",
       "removed"
@@ -920,7 +920,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted] jump filter_IN_trusted_pre",
       "removed"
@@ -928,7 +928,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted_allow] chain filter_IN_trusted_allow {",
       "removed"
@@ -936,7 +936,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted_deny] chain filter_IN_trusted_deny {",
       "removed"
@@ -944,7 +944,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted_log] chain filter_IN_trusted_log {",
       "removed"
@@ -952,7 +952,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted_post] chain filter_IN_trusted_post {",
       "removed"
@@ -960,7 +960,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain filter_IN_trusted_pre] chain filter_IN_trusted_pre {",
       "removed"
@@ -968,7 +968,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] chain mangle_PRE_trusted {",
       "removed"
@@ -976,7 +976,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PREROUTING_POLICIES_post",
       "removed"
@@ -984,7 +984,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PREROUTING_POLICIES_pre",
       "removed"
@@ -992,7 +992,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PRE_trusted_allow",
       "removed"
@@ -1000,7 +1000,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PRE_trusted_deny",
       "removed"
@@ -1008,7 +1008,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PRE_trusted_log",
       "removed"
@@ -1016,7 +1016,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PRE_trusted_post",
       "removed"
@@ -1024,7 +1024,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted] jump mangle_PRE_trusted_pre",
       "removed"
@@ -1032,7 +1032,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted_allow] chain mangle_PRE_trusted_allow {",
       "removed"
@@ -1040,7 +1040,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted_deny] chain mangle_PRE_trusted_deny {",
       "removed"
@@ -1048,7 +1048,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted_log] chain mangle_PRE_trusted_log {",
       "removed"
@@ -1056,7 +1056,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted_post] chain mangle_PRE_trusted_post {",
       "removed"
@@ -1064,7 +1064,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain mangle_PRE_trusted_pre] chain mangle_PRE_trusted_pre {",
       "removed"
@@ -1072,7 +1072,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] chain nat_POST_trusted {",
       "removed"
@@ -1080,7 +1080,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POSTROUTING_POLICIES_post",
       "removed"
@@ -1088,7 +1088,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POSTROUTING_POLICIES_pre",
       "removed"
@@ -1096,7 +1096,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POST_trusted_allow",
       "removed"
@@ -1104,7 +1104,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POST_trusted_deny",
       "removed"
@@ -1112,7 +1112,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POST_trusted_log",
       "removed"
@@ -1120,7 +1120,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POST_trusted_post",
       "removed"
@@ -1128,7 +1128,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted] jump nat_POST_trusted_pre",
       "removed"
@@ -1136,7 +1136,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "firewall_rules",
       "nft: [inet firewalld / chain nat_POST_trusted_allow] chain nat_POST_trusted_allow {",
       "removed"
@@ -1167,7 +1167,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam_rules",
       "/etc/pam.d/postgresql: account include password-auth",
       "added"
@@ -1175,7 +1175,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam_rules",
       "/etc/pam.d/postgresql: auth include password-auth",
       "added"
@@ -1200,14 +1200,14 @@
    "check": "persistence.at_jobs",
    "contribution": 0.0,
    "entities": [
-    "path:/var/spool/at/a0000101c8bae2"
+    "path:/var/spool/at/a0000101c8bf97"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "item": [
       "cron",
-      "/var/spool/at/a0000101c8bae2"
+      "/var/spool/at/a0000101c8bf97"
      ]
     }
    ],
@@ -1217,7 +1217,7 @@
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "/var/spool/at/a0000101c8bae2 (owner UID 0)",
+   "summary": "/var/spool/at/a0000101c8bf97 (owner UID 0)",
    "suppressed_by": {
     "file": "tests/integration/deploy_day_proof.py",
     "layer": "host rocky9",
@@ -1241,7 +1241,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "startup",
       "/etc/ld.so.conf.d/postgresql-pgdg-libs.conf",
       "added"
@@ -1272,7 +1272,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "startup",
       "/etc/rc.d/rc.local",
       "changed"
@@ -1303,7 +1303,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system/app-backup.service",
       "added"
@@ -1334,7 +1334,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system/app-backup.timer",
       "added"
@@ -1365,7 +1365,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system/app.service",
       "added"
@@ -1396,7 +1396,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system/multi-user.target.wants/app.service",
       "added"
@@ -1427,7 +1427,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system/multi-user.target.wants/postgresql-17.service",
       "added"
@@ -1458,7 +1458,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system/timers.target.wants/app-backup.timer",
       "added"
@@ -1489,7 +1489,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "startup",
       "/var/lib/pgsql/.bash_profile",
       "added"
@@ -1520,7 +1520,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "software_files",
       "/etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL",
       "added"
@@ -1551,7 +1551,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "software_files",
       "/etc/yum.repos.d/pgdg-redhat-all.repo",
       "added"
@@ -1582,7 +1582,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "gpg-pubkey 08b40d20-6581afc1",
       "added"
@@ -1608,7 +1608,7 @@
    "contribution": 0.0,
    "entities": [
     "account:root",
-    "address:203.0.113.2"
+    "address:203.0.113.7"
    ],
    "entities_complete": true,
    "evidence": [
@@ -1616,13 +1616,13 @@
      "event": 469
     }
    ],
-   "first_seen": "2026-11-29T04:57:22.982897+00:00",
-   "last_seen": "2026-11-29T04:57:22.982897+00:00",
+   "first_seen": "2026-11-30T01:01:29.027477+00:00",
+   "last_seen": "2026-11-30T01:01:29.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "root from 203.0.113.2 (publickey)",
+   "summary": "root from 203.0.113.7 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/deploy_day_proof.py",
     "layer": "host rocky9",
@@ -1695,11 +1695,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 749
+     "event": 748
     }
    ],
-   "first_seen": "2026-11-29T05:03:33.982897+00:00",
-   "last_seen": "2026-11-29T05:03:33.982897+00:00",
+   "first_seen": "2026-11-30T01:13:04.027477+00:00",
+   "last_seen": "2026-11-30T01:13:04.027477+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1720,11 +1720,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 745
+     "event": 744
     }
    ],
-   "first_seen": "2026-11-29T05:03:29.982897+00:00",
-   "last_seen": "2026-11-29T05:03:29.982897+00:00",
+   "first_seen": "2026-11-30T01:12:53.027477+00:00",
+   "last_seen": "2026-11-30T01:12:53.027477+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1745,11 +1745,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 740
+     "event": 739
     }
    ],
-   "first_seen": "2026-11-29T05:01:24.982897+00:00",
-   "last_seen": "2026-11-29T05:01:24.982897+00:00",
+   "first_seen": "2026-11-30T01:09:04.027477+00:00",
+   "last_seen": "2026-11-30T01:09:04.027477+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1772,7 +1772,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "network_files",
       "/etc/authselect/nsswitch.conf",
       "changed"
@@ -1780,7 +1780,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "network_files",
       "/etc/nsswitch.conf",
       "changed"
@@ -1813,7 +1813,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "listeners",
       "tcp 127.0.0.1:5432 netns=net:[4026531840]",
       "added"
@@ -1846,7 +1846,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "listeners",
       "tcp 127.0.0.1:8080 netns=net:[4026531840]",
       "added"
@@ -1879,7 +1879,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "listeners",
       "tcp6 ::1:5432 netns=net:[4026531840]",
       "added"
@@ -1908,7 +1908,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "checksum_store",
       "/var/lib/rpm",
       "changed"
@@ -1916,7 +1916,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "checksum_store",
       "/var/lib/rpm/rpmdb.sqlite",
       "changed"
@@ -1924,7 +1924,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "checksum_store",
       "/var/lib/rpm/rpmdb.sqlite-shm",
       "changed"
@@ -1932,7 +1932,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "checksum_store",
       "/var/lib/rpm/rpmdb.sqlite-wal",
       "changed"
@@ -1963,7 +1963,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam_rules",
       "/etc/authselect/switchable-auth: auth required pam_debug.so auth=authinfo_unavail",
       "added"
@@ -2049,7 +2049,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_access.so",
       "changed"
@@ -2057,7 +2057,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_chroot.so",
       "changed"
@@ -2065,7 +2065,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_console.so",
       "changed"
@@ -2073,7 +2073,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_debug.so",
       "changed"
@@ -2081,7 +2081,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_deny.so",
       "changed"
@@ -2089,7 +2089,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_echo.so",
       "changed"
@@ -2097,7 +2097,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_env.so",
       "changed"
@@ -2105,7 +2105,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_exec.so",
       "changed"
@@ -2113,7 +2113,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_faildelay.so",
       "changed"
@@ -2121,7 +2121,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_faillock.so",
       "changed"
@@ -2129,7 +2129,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_filter.so",
       "changed"
@@ -2137,7 +2137,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_filter/upperLOWER",
       "changed"
@@ -2145,7 +2145,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_ftp.so",
       "changed"
@@ -2153,7 +2153,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_group.so",
       "changed"
@@ -2161,7 +2161,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_issue.so",
       "changed"
@@ -2169,7 +2169,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_keyinit.so",
       "changed"
@@ -2177,7 +2177,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_lastlog.so",
       "changed"
@@ -2185,7 +2185,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_limits.so",
       "changed"
@@ -2193,7 +2193,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_listfile.so",
       "changed"
@@ -2201,7 +2201,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_localuser.so",
       "changed"
@@ -2209,7 +2209,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_loginuid.so",
       "changed"
@@ -2217,7 +2217,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_mail.so",
       "changed"
@@ -2225,7 +2225,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_mkhomedir.so",
       "changed"
@@ -2233,7 +2233,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_motd.so",
       "changed"
@@ -2241,7 +2241,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_namespace.so",
       "changed"
@@ -2249,7 +2249,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_nologin.so",
       "changed"
@@ -2257,7 +2257,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_permit.so",
       "changed"
@@ -2265,7 +2265,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_postgresok.so",
       "changed"
@@ -2273,7 +2273,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_pwhistory.so",
       "changed"
@@ -2281,7 +2281,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_rhosts.so",
       "changed"
@@ -2289,7 +2289,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_rootok.so",
       "changed"
@@ -2297,7 +2297,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_securetty.so",
       "changed"
@@ -2305,7 +2305,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_selinux.so",
       "changed"
@@ -2313,7 +2313,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_selinux_permit.so",
       "changed"
@@ -2321,7 +2321,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_sepermit.so",
       "changed"
@@ -2329,7 +2329,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_setquota.so",
       "changed"
@@ -2337,7 +2337,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_shells.so",
       "changed"
@@ -2345,7 +2345,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_sss.so",
       "changed"
@@ -2353,7 +2353,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_sss_gss.so",
       "changed"
@@ -2361,7 +2361,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_stress.so",
       "changed"
@@ -2369,7 +2369,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_succeed_if.so",
       "changed"
@@ -2377,7 +2377,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_systemd.so",
       "changed"
@@ -2385,7 +2385,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_time.so",
       "changed"
@@ -2393,7 +2393,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_timestamp.so",
       "changed"
@@ -2401,7 +2401,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_tty_audit.so",
       "changed"
@@ -2409,7 +2409,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_umask.so",
       "changed"
@@ -2417,7 +2417,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_unix.so",
       "changed"
@@ -2425,7 +2425,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_unix_acct.so",
       "changed"
@@ -2433,7 +2433,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_unix_auth.so",
       "changed"
@@ -2441,7 +2441,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_unix_passwd.so",
       "changed"
@@ -2449,7 +2449,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_unix_session.so",
       "changed"
@@ -2457,7 +2457,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_userdb.so",
       "changed"
@@ -2465,7 +2465,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_usertype.so",
       "changed"
@@ -2473,7 +2473,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_warn.so",
       "changed"
@@ -2481,7 +2481,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_wheel.so",
       "changed"
@@ -2489,7 +2489,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "pam",
       "/usr/lib64/security/pam_xauth.so",
       "changed"
@@ -2520,7 +2520,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc",
       "changed"
@@ -2551,7 +2551,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc",
       "changed"
@@ -2582,7 +2582,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc",
       "changed"
@@ -2613,7 +2613,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc",
       "changed"
@@ -2644,7 +2644,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc",
       "changed"
@@ -2675,7 +2675,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc",
       "changed"
@@ -2706,7 +2706,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc",
       "changed"
@@ -2737,7 +2737,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc",
       "changed"
@@ -2768,7 +2768,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py",
       "changed"
@@ -2799,7 +2799,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-bless-boot-generator",
       "changed"
@@ -2830,7 +2830,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator",
       "changed"
@@ -2861,7 +2861,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-debug-generator",
       "changed"
@@ -2892,7 +2892,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-fstab-generator",
       "changed"
@@ -2923,7 +2923,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-getty-generator",
       "changed"
@@ -2954,7 +2954,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator",
       "changed"
@@ -2985,7 +2985,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator",
       "changed"
@@ -3016,7 +3016,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-integritysetup-generator",
       "changed"
@@ -3047,7 +3047,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-rc-local-generator",
       "changed"
@@ -3078,7 +3078,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-run-generator",
       "changed"
@@ -3109,7 +3109,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-system-update-generator",
       "changed"
@@ -3140,7 +3140,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-sysv-generator",
       "changed"
@@ -3171,7 +3171,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system-generators/systemd-veritysetup-generator",
       "changed"
@@ -3202,7 +3202,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/system/postgresql-17.service",
       "added"
@@ -3233,7 +3233,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator",
       "changed"
@@ -3264,7 +3264,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/udev/rules.d/60-block.rules",
       "changed"
@@ -3295,7 +3295,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/udev/rules.d/60-persistent-storage.rules",
       "changed"
@@ -3326,7 +3326,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "hooks",
       "/usr/lib/udev/rules.d/82-net-auto-link-local.rules",
       "added"
@@ -3359,7 +3359,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "startup",
       "/home/deploy/.bash_logout",
       "added"
@@ -3367,7 +3367,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "startup",
       "/home/deploy/.bash_profile",
       "added"
@@ -3375,7 +3375,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "startup",
       "/home/deploy/.bashrc",
       "added"
@@ -3408,7 +3408,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system.conf.d/00-tuned.conf",
       "added"
@@ -3416,7 +3416,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/system.conf",
       "changed"
@@ -3424,7 +3424,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "systemd",
       "/etc/systemd/user.conf",
       "changed"
@@ -3450,7 +3450,7 @@
    "contribution": 0.0,
    "entities": [
     "program:firewalld",
-    "pid:602",
+    "pid:600",
     "exe:/usr/bin/python3.9"
    ],
    "entities_complete": true,
@@ -3458,17 +3458,17 @@
     {
      "live": [
       "processes",
-      602
+      600
      ]
     }
    ],
-   "first_seen": "2026-11-29T05:05:58.790000+00:00",
-   "last_seen": "2026-11-29T05:05:58.790000+00:00",
+   "first_seen": "2026-11-30T01:14:28.550000+00:00",
+   "last_seen": "2026-11-30T01:14:28.550000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "firewalld (pid 602): /memfd:libffi (deleted)",
+   "summary": "firewalld (pid 600): /memfd:libffi (deleted)",
    "suppressed_by": {
     "file": "checker/profiles/base.yaml",
     "layer": "profile base",
@@ -3494,8 +3494,8 @@
     "package:samba-common",
     "package:samba-core-libs",
     "package:samba-ndr-libs",
-    "package:kernel-core",
     "package:kernel-modules-core",
+    "package:kernel-core",
     "package:kernel-modules",
     "package:grub2-tools-efi",
     "package:grub2-tools-extra",
@@ -3509,7 +3509,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "graphite2 x86_64",
       "added"
@@ -3517,7 +3517,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "iw x86_64",
       "added"
@@ -3525,7 +3525,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "libpng x86_64",
       "added"
@@ -3533,7 +3533,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "freetype x86_64",
       "added"
@@ -3541,7 +3541,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "harfbuzz x86_64",
       "added"
@@ -3549,7 +3549,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "samba-common noarch",
       "added"
@@ -3557,7 +3557,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "samba-core-libs x86_64",
       "added"
@@ -3565,7 +3565,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "samba-ndr-libs x86_64",
       "added"
@@ -3573,15 +3573,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
-      "packages",
-      "kernel-core x86_64 5.14.0-741.28.1.el9_9",
-      "added"
-     ]
-    },
-    {
-     "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "kernel-modules-core x86_64 5.14.0-741.28.1.el9_9",
       "added"
@@ -3589,7 +3581,15 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
+      "packages",
+      "kernel-core x86_64 5.14.0-741.28.1.el9_9",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "kernel-modules x86_64 5.14.0-741.28.1.el9_9",
       "added"
@@ -3597,7 +3597,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "grub2-tools-efi x86_64",
       "added"
@@ -3605,7 +3605,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "grub2-tools-extra x86_64",
       "added"
@@ -3613,7 +3613,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "kernel x86_64 5.14.0-741.28.1.el9_9",
       "added"
@@ -3621,7 +3621,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "pgdg-redhat-repo noarch",
       "added"
@@ -3629,7 +3629,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "postgresql17-libs x86_64",
       "added"
@@ -3637,7 +3637,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "postgresql17 x86_64",
       "added"
@@ -3645,15 +3645,15 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "postgresql17-server x86_64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-11-29T05:00:47+00:00",
-   "last_seen": "2026-11-29T05:03:31+00:00",
+   "first_seen": "2026-11-30T01:07:44+00:00",
+   "last_seen": "2026-11-30T01:12:54+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3676,7 +3676,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "rsyslog-logrotate x86_64",
       "removed"
@@ -3706,11 +3706,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 520
+     "event": 513
     }
    ],
-   "first_seen": "2026-11-29T04:58:42.982897+00:00",
-   "last_seen": "2026-11-29T04:58:42.982897+00:00",
+   "first_seen": "2026-11-30T01:03:53.027477+00:00",
+   "last_seen": "2026-11-30T01:03:53.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3731,11 +3731,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 519
+     "event": 512
     }
    ],
-   "first_seen": "2026-11-29T04:58:42.982897+00:00",
-   "last_seen": "2026-11-29T04:58:42.982897+00:00",
+   "first_seen": "2026-11-30T01:03:53.027477+00:00",
+   "last_seen": "2026-11-30T01:03:53.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3759,8 +3759,8 @@
      "event": 510
     }
    ],
-   "first_seen": "2026-11-29T04:58:41.982897+00:00",
-   "last_seen": "2026-11-29T04:58:41.982897+00:00",
+   "first_seen": "2026-11-30T01:03:53.027477+00:00",
+   "last_seen": "2026-11-30T01:03:53.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3784,8 +3784,8 @@
      "event": 500
     }
    ],
-   "first_seen": "2026-11-29T04:58:29.982897+00:00",
-   "last_seen": "2026-11-29T04:58:29.982897+00:00",
+   "first_seen": "2026-11-30T01:03:35.027477+00:00",
+   "last_seen": "2026-11-30T01:03:35.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3806,11 +3806,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 496
+     "event": 498
     }
    ],
-   "first_seen": "2026-11-29T04:58:28.982897+00:00",
-   "last_seen": "2026-11-29T04:58:28.982897+00:00",
+   "first_seen": "2026-11-30T01:03:34.027477+00:00",
+   "last_seen": "2026-11-30T01:03:34.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3834,8 +3834,8 @@
      "event": 511
     }
    ],
-   "first_seen": "2026-11-29T04:58:41.982897+00:00",
-   "last_seen": "2026-11-29T04:58:41.982897+00:00",
+   "first_seen": "2026-11-30T01:03:53.027477+00:00",
+   "last_seen": "2026-11-30T01:03:53.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3856,11 +3856,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 526
+     "event": 529
     }
    ],
-   "first_seen": "2026-11-29T04:58:44.982897+00:00",
-   "last_seen": "2026-11-29T04:58:44.982897+00:00",
+   "first_seen": "2026-11-30T01:03:59.027477+00:00",
+   "last_seen": "2026-11-30T01:03:59.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3891,8 +3891,8 @@
      "event": 499
     }
    ],
-   "first_seen": "2026-11-29T04:58:29.982897+00:00",
-   "last_seen": "2026-11-29T04:58:29.982897+00:00",
+   "first_seen": "2026-11-30T01:03:35.027477+00:00",
+   "last_seen": "2026-11-30T01:03:35.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3916,8 +3916,8 @@
      "event": 495
     }
    ],
-   "first_seen": "2026-11-29T04:58:25.982897+00:00",
-   "last_seen": "2026-11-29T04:58:25.982897+00:00",
+   "first_seen": "2026-11-30T01:03:29.027477+00:00",
+   "last_seen": "2026-11-30T01:03:29.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3948,8 +3948,8 @@
      "event": 493
     }
    ],
-   "first_seen": "2026-11-29T04:58:21.982897+00:00",
-   "last_seen": "2026-11-29T04:58:21.982897+00:00",
+   "first_seen": "2026-11-30T01:03:20.027477+00:00",
+   "last_seen": "2026-11-30T01:03:20.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3981,8 +3981,8 @@
      "event": 501
     }
    ],
-   "first_seen": "2026-11-29T04:58:29.982897+00:00",
-   "last_seen": "2026-11-29T04:58:29.982897+00:00",
+   "first_seen": "2026-11-30T01:03:35.027477+00:00",
+   "last_seen": "2026-11-30T01:03:35.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -4007,8 +4007,8 @@
      "event": 502
     }
    ],
-   "first_seen": "2026-11-29T04:58:29.982897+00:00",
-   "last_seen": "2026-11-29T04:58:29.982897+00:00",
+   "first_seen": "2026-11-30T01:03:35.027477+00:00",
+   "last_seen": "2026-11-30T01:03:35.027477+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -4231,7 +4231,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "NetworkManager x86_64",
       "changed"
@@ -4239,7 +4239,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "NetworkManager-libnm x86_64",
       "changed"
@@ -4247,7 +4247,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "NetworkManager-team x86_64",
       "changed"
@@ -4255,7 +4255,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "NetworkManager-tui x86_64",
       "changed"
@@ -4263,7 +4263,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "acl x86_64",
       "changed"
@@ -4271,7 +4271,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "attr x86_64",
       "changed"
@@ -4279,7 +4279,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "audit x86_64",
       "changed"
@@ -4287,7 +4287,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "audit-libs x86_64",
       "changed"
@@ -4295,7 +4295,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "authselect x86_64",
       "changed"
@@ -4303,7 +4303,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "authselect-compat x86_64",
       "changed"
@@ -4311,7 +4311,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "authselect-libs x86_64",
       "changed"
@@ -4319,7 +4319,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "avahi-libs x86_64",
       "changed"
@@ -4327,7 +4327,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "container-selinux noarch",
       "changed"
@@ -4335,7 +4335,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "coreutils x86_64",
       "changed"
@@ -4343,7 +4343,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "coreutils-common x86_64",
       "changed"
@@ -4351,7 +4351,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "crypto-policies noarch",
       "changed"
@@ -4359,7 +4359,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "crypto-policies-scripts noarch",
       "changed"
@@ -4367,7 +4367,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "cryptsetup-libs x86_64",
       "changed"
@@ -4375,7 +4375,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "curl x86_64",
       "changed"
@@ -4383,7 +4383,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dbus x86_64",
       "changed"
@@ -4391,7 +4391,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dbus-broker x86_64",
       "changed"
@@ -4399,7 +4399,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dbus-common noarch",
       "changed"
@@ -4407,7 +4407,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dbus-libs x86_64",
       "changed"
@@ -4415,7 +4415,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dbus-tools x86_64",
       "changed"
@@ -4423,7 +4423,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "device-mapper x86_64",
       "changed"
@@ -4431,7 +4431,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "device-mapper-libs x86_64",
       "changed"
@@ -4439,7 +4439,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dhcp-client x86_64",
       "changed"
@@ -4447,7 +4447,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dhcp-common noarch",
       "changed"
@@ -4455,7 +4455,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dnf noarch",
       "changed"
@@ -4463,7 +4463,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dnf-data noarch",
       "changed"
@@ -4471,7 +4471,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dnf-plugins-core noarch",
       "changed"
@@ -4479,7 +4479,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dracut x86_64",
       "changed"
@@ -4487,7 +4487,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dracut-network x86_64",
       "changed"
@@ -4495,7 +4495,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "dracut-squash x86_64",
       "changed"
@@ -4503,7 +4503,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "elfutils-debuginfod-client x86_64",
       "changed"
@@ -4511,7 +4511,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "elfutils-default-yama-scope noarch",
       "changed"
@@ -4519,7 +4519,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "elfutils-libelf x86_64",
       "changed"
@@ -4527,7 +4527,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "elfutils-libs x86_64",
       "changed"
@@ -4535,7 +4535,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "ethtool x86_64",
       "changed"
@@ -4543,7 +4543,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "expat x86_64",
       "changed"
@@ -4551,7 +4551,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "file x86_64",
       "changed"
@@ -4559,7 +4559,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "file-libs x86_64",
       "changed"
@@ -4567,7 +4567,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "gawk x86_64",
       "changed"
@@ -4575,7 +4575,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "gawk-all-langpacks x86_64",
       "changed"
@@ -4583,7 +4583,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "glib2 x86_64",
       "changed"
@@ -4591,7 +4591,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "glibc x86_64",
       "changed"
@@ -4599,7 +4599,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "glibc-common x86_64",
       "changed"
@@ -4607,7 +4607,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "glibc-gconv-extra x86_64",
       "changed"
@@ -4615,7 +4615,7 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "glibc-langpack-en x86_64",
       "changed"
@@ -4623,15 +4623,15 @@
     },
     {
      "change": [
-      "rocky9-20261129T045857Z-93fca6d5",
+      "rocky9-20261130T010411Z-94abfc77",
       "packages",
       "glibc-minimal-langpack x86_64",
       "changed"
      ]
     }
    ],
-   "first_seen": "2026-11-29T05:00:45+00:00",
-   "last_seen": "2026-11-29T05:01:59+00:00",
+   "first_seen": "2026-11-30T01:07:37+00:00",
+   "last_seen": "2026-11-30T01:10:11+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -4648,7 +4648,7 @@
    "check": "system.reboot",
    "contribution": 0.0,
    "entities": [
-    "boot:2026-11-29T05:05:54.164850+00:00",
+    "boot:2026-11-30T01:14:22.814471+00:00",
     "account:ops"
    ],
    "entities_complete": true,
@@ -4660,16 +4660,16 @@
      "event": 775
     },
     {
-     "event": 770
+     "event": 769
     }
    ],
-   "first_seen": "2026-11-29T05:03:40.003205+00:00",
-   "last_seen": "2026-11-29T05:05:54.164850+00:00",
+   "first_seen": "2026-11-30T01:13:12.695470+00:00",
+   "last_seen": "2026-11-30T01:14:22.814471+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 1.0,
-   "summary": "booted 2026-11-29T05:05:54.164850+00:00, after `sudo` by ops",
+   "summary": "booted 2026-11-30T01:14:22.814471+00:00, after `sudo` by ops",
    "title": "A reboot by an operator",
    "uncertain": null,
    "variant": "operator"
@@ -4946,7 +4946,7 @@
     "account": "deploy",
     "chain": "new-account-escalated-used",
     "events": [
-     954
+     949
     ],
     "findings": [
      0,
@@ -4981,7 +4981,7 @@
      "account": "deploy",
      "chain": "new-account-escalated-used",
      "events": [
-      954
+      949
      ],
      "findings": [
       0,

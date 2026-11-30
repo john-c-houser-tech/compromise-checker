@@ -365,3 +365,15 @@ def test_each_score_counts_its_compromise_findings_by_band():
                 found("medium", category="hygiene")]  # fmt: skip
     result = deploy.outcome({"findings": findings, "score": {"band": "Low", "contributors": []}})
     assert result.findings_by_band == {"medium": 2, "low": 1}
+
+
+def test_pgdg_s_own_pam_file_is_the_postgresql_step():
+    finding = {"check": "pam.changes", "variant": "include_only", "band": "medium",
+               "title": "A new PAM file that only uses the system's usual login checks",
+               "summary": "/etc/pam.d/postgresql: 2 line(s), each including one of the system's"
+                          " own stacks (password-auth)",
+               "entities": ["path:/etc/pam.d/postgresql"]}  # fmt: skip
+    assert deploy.step_of(finding) == "PostgreSQL"
+    # Any other PAM line stays not a deploy step.
+    other = dict(finding, variant=None, title="A PAM line was added")
+    assert deploy.step_of(other) is None

@@ -28,7 +28,7 @@ from checker.checks.packaged import (
     updated,
 )
 from checker.checks.web import WEB_USERS
-from checker.events import _SOURCE_ONLY
+from checker.events import _SOURCE_ONLY, DUPLICATE_NEAR
 
 SYSTEM_UID_MAX = 999  # service accounts: 1-999 (login.defs SYS_UID_MAX)
 NO_LOGIN = ("nologin", "false", "sync", "shutdown", "halt")
@@ -336,7 +336,7 @@ _LOGGED = ("account.", "group.")
 
 # How far apart two logs may time one change (#253): the journal stamps it when the
 # program sent it, rsyslog when it got it, so the same line can fall either side of a second.
-_NEAR = timedelta(seconds=2)
+_NEAR = DUPLICATE_NEAR  # the same window merge_duplicates uses (#256)
 
 
 def _line(event) -> tuple[Any, ...]:

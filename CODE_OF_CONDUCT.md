@@ -26,8 +26,8 @@ project a place worth being in.
 
 ## Reporting
 
-Instances of unacceptable behaviour may be reported to the maintainer at
-info@nouriloop.com, or by email. Reports are handled confidentially. The
+Instances of unacceptable behaviour may be reported to the maintainer by
+email at info@nouriloop.com. Reports are handled confidentially. The
 maintainer may remove content or restrict participation where needed.
 
 This code of conduct is an adaptation of the

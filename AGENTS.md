@@ -1,7 +1,7 @@
 # AGENTS.md — Compromise Checker
 
-OpenCode and agent instructions for this repository. Mirrors the conventions
-kept in Claude's `CLAUDE.md` files elsewhere; read before making changes.
+Instructions for coding agents (OpenCode and others) working in this
+repository. Read them before making changes.
 
 ## What this project is
 
@@ -16,6 +16,14 @@ vulnerability scanner or patching tool. AGPL-3.0, pre-release (0.1.x).
   pass. Lint + format + tests all must pass before a change is considered
   done.
 - Full bar: `ruff check . && ruff format --check . && pytest -n auto`
+
+## Where work goes
+
+- Branch from `dev`; open pull requests against `dev`. The maintainer alone
+  merges `dev` into `main`, and releases from `main`. Never push to `main` or
+  force-push.
+- Stage files by name (`git add <path>`), never `git add -A` or `git add .`:
+  the tree may hold untracked drafts that aren't part of the change.
 
 ## Hard rules (do not break)
 
@@ -35,9 +43,9 @@ vulnerability scanner or patching tool. AGPL-3.0, pre-release (0.1.x).
   failing loudly over silently accepting new shapes.
 - The tool is not on PyPI by design. Releases are signed by hand and
   checked against hashes; see `docs/releasing.md`.
-- Marketing/visibility changes to README, docs, and issue templates are fine
-  without asking; code changes to checks, scoring, or the collector need a
-  clear reason and tests.
+- Changes to the README, docs and issue templates go through a pull request
+  like any other; code changes to checks, scoring or the collector also need
+  a clear reason and tests.
 
 ## Testing golden reports
 

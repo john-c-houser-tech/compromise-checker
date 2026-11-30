@@ -9,6 +9,33 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **Deploy day.** An operator's notice for planned work can name the
+  accounts it will make, and a one-off maintenance window over the work
+  between two collections makes that work's medium and low findings
+  informational, still listed. Highs and chains still count. Proven on
+  throwaway Ubuntu 24.04 and Rocky 9 servers: an ordinary deploy reads Low
+  with notice, and Low after a new baseline.
+- **Fewer false alarms after updates.** Config and start-up files are
+  checked against the distribution's signed packages, authselect's files
+  included, so a routine update is one low finding. Also one low finding
+  each: `/etc/resolv.conf` rewritten with the same settings, an empty
+  accepting firewall chain, a new account's copies of `/etc/skel`, and a
+  file's mode put back to its package's own.
+- **More of what a login reads.** `~/.bash_aliases`, `~/.bashrc.d`, the
+  homes' `bin` folders (a file named like `sudo` or `ssh` there is high),
+  and PAM's vendor folders `/usr/lib/pam.d` and `/usr/etc/pam.d`. After
+  upgrading, accept a new baseline: until then the vendor folders are
+  listed, not compared.
+- **PAM.** A new PAM file whose lines only include the system's own stacks
+  is one medium finding. A PAM file added or relinked as a link, and one
+  the collector wouldn't follow, are reported.
+- **Logs.** One line that the journal and syslog time either side of a
+  second is one event (#256), and a change the baseline logged is
+  recognised from another log too (#253).
+- The calibration run now covers a deploy day.
+
 ## 0.1.7 (2026-11-27)
 
 - Application checks: packs can now judge applications installed as plain
@@ -16,11 +43,10 @@ reviewed.
   rules and a "can't judge" outcome where the tool can't be sure.
 - Busy web roots still get an answer: the collector walks version folders
   first, level by level, and reports when it couldn't see everything.
-- 412 tests added to the proof set for this area.
 
 ## 0.1.6 (2026-11-22) and earlier
 
-- Eight pre-releases between 2026-11-05 and 2026-11-26.
+- Seven pre-releases, 0.1.0 to 0.1.6, between 2026-11-05 and 2026-11-22.
 - Features added along the way: server profiles, whitelists and maintenance
   windows, encrypted storage with chain of custody, PDF and web reports,
   scheduling, threat packs with signed keys, the optional AI advisor, and the

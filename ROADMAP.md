@@ -8,12 +8,11 @@ discussions shape the order.
 
 - Work through the open false-alarm and bug issues from real runs, and land
   the remaining application-exposure checks.
-- Stable 1.0.0: drop the pre-release designation, with release notes saying
-  plainly what "stable" means and does not (no backward-compat guarantees on
+- Stable 1.0.0: drop the pre-release designation, with release notes that
+  say what "stable" means and doesn't (no backward-compatibility guarantee on
   report layout, for example).
 - Verified, reproducible release as the default path (already in place since
   0.1.0) and a public summary of the read-only proof for non-technical buyers.
-- The REDCap threat pack as the first "application" pack end to end.
 - Seeded good-first issues for documentation, a new collector on a new
   distribution track, and pack ideas.
 
@@ -45,6 +44,6 @@ discussions shape the order.
   that).
 - Becoming a vulnerability scanner or patching tool.
 - Cloud-hosted SaaS version of the tool: the holder of the keys is the
-  owner, and that stayson the user's machine.
+  owner, and that stays on the user's machine.
 - Bundling as a system package in distributions (no promise has been made;
   the signed, hashed release is the supported path today).

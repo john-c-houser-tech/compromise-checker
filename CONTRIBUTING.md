@@ -9,8 +9,8 @@ Issues are public. **Never paste a report, a bundle, a host name, an
 address or account name into one.** The check's id, the system name and the
 tool's version are enough.
 
-- **Something broke?** A bug report with the version, the system and the
-  steps to reproduce.
+- **Something broke?** Open a blank issue with the version, the system and
+  the steps to reproduce.
 - **A finding about something normal?** Use the **False alarm** issue
   template. These are the most useful reports.
 - **You ran it?** The **I ran it** issue template. A "worked fine" counts.
@@ -62,12 +62,13 @@ in mind, open a discussion with "Pack idea:" in the title.
 
 ## Reviews and merges
 
-Reviews happen on the pull request. CI must be green (`CI result`). Squash
-merges are preferred for small changes.
+Branch from `dev` and open the pull request against `dev`; the maintainer
+merges `dev` into `main` for a release. Reviews happen on the pull request,
+CI must be green (`CI result`), and merges are merge commits.
 
 ## Recognition
 
 Contributors are thanked in the release notes. There is no expectation to
-sponsor, but the project is funded by threat-pack and distribution
+sponsor, but the project can be funded by threat-pack and distribution
 sponsorship (see [docs/sponsoring.md](docs/sponsoring.md)); a pack idea you
 bring may attract one.

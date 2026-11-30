@@ -2010,6 +2010,16 @@ class PamTests(FixtureRoot):
         looked = {r["data"]["path"]: r["data"]["present"] for r in named(records, "vendor_dir")}
         self.assertIsNone(looked["/usr/lib/pam.d"])
 
+    def test_usr_etc_pam_d_isnt_read_on_ostree_and_says_so(self):
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("usr/etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("run/ostree-booted", b"")
+        records = collect(self.root, ["pam"])
+        self.assertNotIn("/usr/etc/pam.d/sshd", sources(records))
+        [skipped] = [r for r in named(records, "vendor_dir")
+                     if r["data"]["path"] == "/usr/etc/pam.d"]  # fmt: skip
+        self.assertTrue(skipped["data"]["ostree"])
+
     def test_config_owners_are_sent_for_pam_s_vendor_folders(self):
         collector = load_collector(self.root)
         _, prefixes = collector._config_owner_places({})

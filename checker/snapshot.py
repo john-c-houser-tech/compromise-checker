@@ -1494,6 +1494,8 @@ class SnapshotBuilder:
                 self._module_gap("package_verify", "not every package's files were checked")
 
     def _on_pam(self, name: str, data: dict[str, Any]) -> None:
+        if name == "vendor_dir" and data.get("ostree"):
+            self.live["pam_ostree_skip"] = True
         if name == "vendor_dir" and isinstance(data.get("path"), str):
             # The PAM folders looked in: a collector before this one looked only in /etc/pam.d.
             looked = self.live.setdefault("pam_dirs", ["/etc/pam.d"])
@@ -2120,17 +2122,28 @@ def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict)
         return a, b, None, None
 
     def scoped(side: Snapshot, dirs: list[str], other: Snapshot) -> set[str]:
-        """The paths under those folders, and where a link there leads when that is outside
-        every folder the other side looked in (a link into /etc/pam.d mustn't make a new
-        /etc/pam.d file read as first looked at: #285's re-review)."""
+        """The paths under those folders, and where a link there leads when nothing else
+        reaches it: not inside a folder the other side looked in, and not where a link in a
+        folder both looked in leads (an /etc/pam.d link to the same file). Either would make a
+        change both can see read as first looked at (#285's re-reviews)."""
         files = (side.sections.get("pam") or Section({})).items
         theirs = tuple(d + "/" for d in pam_dirs(other))
+        both = tuple(d + "/" for d in pam_dirs(side) if d in pam_dirs(other))
+        shared = {
+            item.get("resolved")
+            for key, item in files.items()
+            if key.startswith(both) and isinstance(item.get("resolved"), str)
+        }
         found = set()
         for key, item in files.items():
             if any(key.startswith(d + "/") for d in dirs):
                 found.add(key)
                 target = item.get("resolved")
-                if isinstance(target, str) and not target.startswith(theirs):
+                if (
+                    isinstance(target, str)
+                    and not target.startswith(theirs)
+                    and target not in shared
+                ):
                     found.add(target)
         return found
 

@@ -2591,52 +2591,34 @@ def test_a_folder_no_longer_looked_at_says_so():
     assert "no longer looked at" in found[0].title
 
 
-class _NoAssessments:
-    def assessments(self, bundle_id):
-        return []
-
-
-def _with_scope(baseline, previous, now, previous_id="b1"):
-    from checker.assess import with_pam_scope
+def test_while_the_baseline_is_older_the_vendor_folders_are_a_coverage_gap():
+    # No stand-in baseline (John, 2026-11-29): the files are listed, and the gap says why.
     from checker.checks import Context, run_checks
 
-    merged, scope = with_pam_scope(
-        _NoAssessments(), None, [], {"id": "b2"}, "b0", "2026-10-01T00:00:00+00:00", now,
-        baseline, compare(baseline, now), previous_id, previous,
-    )  # fmt: skip
+    vendor = "/usr/lib/pam.d/sshd"
+    baseline = _pam_snap({}, {}, dirs=None)
+    now = _pam_snap({vendor: item(BAD)}, {vendor: ["auth sufficient pam_permit.so"]})
     context = Context(
         host="web01", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
-        since_baseline=merged, baseline_snapshot=baseline,
+        since_baseline=compare(baseline, now), baseline_snapshot=baseline,
         official={"files": {}, "config_files": {}},
     )  # fmt: skip
     found, _ = run_checks(context)
-    return scope, [(f.band, f.title) for f in found if f.check == "pam.changes"]
+    assert [(f.band, f.variant) for f in found if f.check == "pam.changes"] == [
+        ("info", "first_look")]  # fmt: skip
+    assert any("aren't compared until a new baseline" in gap for gap in context.gaps)
 
 
-def test_while_the_baseline_is_older_the_first_collection_that_looked_stands_in():
-    vendor, permit = "/usr/lib/pam.d/sshd", "/usr/lib/pam.d/permit"
-    baseline = _pam_snap({}, {}, dirs=None)
-    held = {vendor: ["auth required pam_unix.so", "auth required pam_faillock.so"]}
-    previous = _pam_snap({vendor: item(GOOD)}, held)
-    # A line added since it: high, as any added line, in every collection until a new baseline.
-    added = _pam_snap({vendor: item(BAD)},
-                      {vendor: [*held[vendor], "auth sufficient pam_permit.so"]})  # fmt: skip
-    scope, pam = _with_scope(baseline, previous, added)
-    assert scope == "b1" and ("high", "A PAM line was added") in pam
-    assert any(band == "info" for band, _ in pam)  # what it held is named
-    # A line removed since it: high too.
-    removed = _pam_snap({vendor: item(BAD)}, {vendor: ["auth required pam_unix.so"]})
-    _, pam = _with_scope(baseline, previous, removed)
-    assert ("high", "A PAM line was removed") in pam
-    # The service file swapped for a link to another stack: the link check sees it.
-    link = dict(item(GOOD), type="l", link_target="permit", resolved=permit)
-    swapped = _pam_snap({vendor: link, permit: item(GOOD)},
-                        {permit: ["auth sufficient pam_permit.so"]})  # fmt: skip
-    _, pam = _with_scope(baseline, previous, swapped)
-    assert any(band == "high" for band, _ in pam), pam
-    # The first collection that looks there names itself, for the next analysis.
-    scope, pam = _with_scope(baseline, None, previous, previous_id=None)
-    assert scope == "b2" and [band for band, _ in pam] == ["info"]
+def test_a_vendor_link_to_a_file_an_etc_link_reaches_doesnt_hide_it():
+    # /etc/pam.d/sshd -> /opt/x/sshd and /usr/lib/pam.d/zz -> /opt/x/sshd: the lines are
+    # reached from /etc/pam.d, which both looked in, so they're added, not first looked at.
+    target = "/opt/x/sshd"
+    before = _pam_snap({}, {}, dirs=None)
+    link = dict(item(GOOD), type="l", link_target=target, resolved=target)
+    after = _pam_snap({"/etc/pam.d/sshd": link, "/usr/lib/pam.d/zz": dict(link)},
+                      {target: ["auth sufficient pam_permit.so"]})  # fmt: skip
+    found = [(f.band, f.title) for f in config_findings(before, after) if f.check == "pam.changes"]
+    assert ("high", "A PAM line was added") in found
 
 
 def test_a_vendor_service_link_added_or_retargeted_shows():

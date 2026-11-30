@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.8 (2026-11-30)
 
 - **Deploy day.** An operator's notice for planned work can name the
   accounts it will make, and a one-off maintenance window over the work

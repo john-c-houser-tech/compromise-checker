@@ -321,6 +321,11 @@ STEPS = (
         "packages", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_new"}
     ),  # fmt: skip
     _step("reboot", {"system.reboot"}, variants={"operator"}),
+    # The name servers the network gave at the reboot's boot (Rocky's NetworkManager rewrites
+    # /etc/resolv.conf with them; Linode's set and order can change): the checker keeps it
+    # medium, as a change of DNS servers is what a hijack makes (John, 2026-11-30), and a
+    # person checks they are the provider's. The reboot is the deploy's step that explains it.
+    _step("reboot", {"net.config"}, ("/etc/resolv.conf",), variants={"file"}),
     _step("vendor repository", {"software.repository"}, ("pgdg", "postgresql")),
     _step(
         "PostgreSQL",

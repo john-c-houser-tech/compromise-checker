@@ -377,3 +377,12 @@ def test_pgdg_s_own_pam_file_is_the_postgresql_step():
     # Any other PAM line stays not a deploy step.
     other = dict(finding, variant=None, title="A PAM line was added")
     assert deploy.step_of(other) is None
+
+
+def test_the_resolvers_rewritten_at_the_reboot_are_the_reboot_s_step():
+    finding = {"check": "net.config", "variant": "file", "band": "medium",
+               "title": "A network configuration file was changed", "summary": "/etc/resolv.conf",
+               "entities": ["path:/etc/resolv.conf"]}  # fmt: skip
+    assert deploy.step_of(finding) == "reboot"
+    other = dict(finding, summary="/etc/hosts", entities=["path:/etc/hosts"])
+    assert deploy.step_of(other) is None

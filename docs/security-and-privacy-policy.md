@@ -219,6 +219,14 @@ that may include access tokens, and sometimes secrets typed into commands.
   - well-known credential formats, including cloud access keys, GitHub,
     Slack, Stripe and Anthropic API keys, and signed web tokens (JWTs).
 
+  One exception: in `/etc/nsswitch.conf` and authselect's copies of it
+  (`/etc/authselect/nsswitch.conf`, `/etc/authselect/user-nsswitch.conf`) only,
+  a database line such as `passwd:     files sss systemd` is sent as it is,
+  and so is a commented-out one (`# passwd:    db files`) when every word on it
+  is a known source name. It names where accounts,
+  groups and hosts come from, not a password, and masking it would hide a
+  change of where accounts come from. A comment after it is still masked.
+
   Masking is pattern-based and cannot catch every secret. Treat collected
   evidence as sensitive even after masking. Reports state that masking ran
   and which rule version was used.
@@ -360,7 +368,18 @@ coverage, and advise on remediation. It works fully without it.
     in free text (another company's domain in a log line, a person's name in a
     comment) aren't recognised, and common system accounts such as `root` are
     kept as they are, and so are the host's own group names (`wheel`, or ones
-    your organization made);
+    your organization made); well-known system names such as `admin` and
+    `backup` are kept too. Account names that are also ordinary words are
+    replaced only where they stand as a name (after `user=`, in a sudoers or
+    sudo log line, before `@`, and the like), so that an account named `log`
+    or `web` doesn't take `/var/log` or the check `web.exploit` with it;
+    except that an account in the host's account list (UID 1000 and up,
+    another UID 0, or a home under `/home`) named with a word often given to
+    a tool's account (`deploy`, `git`, `app`, `test`, `dev`) is replaced
+    wherever it stands alone, though not inside a longer name
+    (`python3-git`, `deploy.service`) or as part of a path (`/dev/null`).
+    When the account list wasn't collected, those too are replaced only
+    where they stand as a name;
   - *strict* — only the kinds of finding, counts, scores and kinds of coverage
     gap are sent;
   - *none* — excerpts are sent as collected (after secret masking).

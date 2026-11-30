@@ -43,6 +43,7 @@ added.
 | `unusual_files` | path: unusual files in writable and web directories | `unusual_files` |
 | `web_files` | path: executable and script files in web roots | `unusual_files` |
 | `network_files` | path: resolver, hosts, TCP-wrapper and firewall configuration files, and the SHA-256 of their (masked) text | `network` |
+| `resolver` | path: `/etc/resolv.conf` (or the file its link leads to), its settings in order as glibc reads them (comments and blank lines left out), and whether its text was read whole and unmasked | `network` |
 | `interfaces` | interface name: promiscuous, state, type, bridge, bridge port (byte counters, and containers' `veth` interfaces, which are renamed at every restart, are in the uncompared `live` part) | `network` |
 | `firewall_rules` | program, table and chain (or set), and line: the loaded rules from `nft` (as text, and as JSON under `nft-json:`, each compared with itself; the text literally if it shows anything JSON says isn't there) or `iptables-legacy-save`, with what changes by itself left out (counters, quotas used, expiry timers, last-used times, a large set's elements, and the rules of chains Docker, Kubernetes, CNI plugins, fail2ban, libvirt and Tailscale rewrite, which become one line per chain, except `DOCKER-USER`), comments dropped, spaces collapsed, a line repeated in one place numbered | `network` |
 | `log_config` | path: journald, rsyslog, audit and SELinux configuration files, and the SHA-256 of their (masked) text | `logging_state` |
@@ -112,6 +113,12 @@ field, old and new). A section that is incomplete on either side, or holds
 masked text under a different masking version, is still compared, but
 marked **not comparable**, with the reasons: what is missing from an
 incomplete collection is not evidence it was removed from the host. A
+masking version records which sections its change can alter
+(`MASKING_TOUCHED`: version 7, nsswitch.conf's database lines and sudo
+rules with overlapping command specs, so `network_files`, `sudo_rules` and
+`sudo_files`; version 8, nsswitch.conf's commented-out database lines, so
+`network_files`); across such versions only those sections are marked,
+and across any other change of version, every section with masked text. A
 section present on only one side is not compared at all (and says so).
 Sections with no change and nothing to note are left out. Comparisons
 always run from the older bundle to the newer.

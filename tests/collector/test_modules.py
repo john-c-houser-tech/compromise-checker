@@ -14,6 +14,8 @@ import importlib.util
 import io
 import json
 import os
+import random
+import re
 import shutil
 import socket
 import struct
@@ -345,6 +347,11 @@ class HostFactsTests(FixtureRoot):
         self.assertEqual(records[-1]["status"], "complete")
 
 
+# Seconds a hostile line may take: a quadratic rule takes minutes to hours on one, and a
+# busy CI runner can take several seconds on a linear one.
+SLOW = 30
+
+
 class MaskingTests(unittest.TestCase):
     def setUp(self):
         self.collector = load_collector("/")
@@ -399,6 +406,222 @@ class MaskingTests(unittest.TestCase):
         }
         for line, expected in cases.items():
             self.assertEqual(self.mask(line)[0], expected, line)
+
+    def test_nsswitch_lines_are_kept_only_in_nsswitch_conf(self):
+        # Anywhere else, "passwd: db" may be a password: masked as before.
+        self.assertEqual(self.mask(b"passwd: files\n")[0], b"passwd: [MASKED:password]\n")
+        line = self.collector.nsswitch_line
+        masker = self.collector.Masker()
+        # In nsswitch.conf, a database line's sources show, whatever they're called.
+        for kept in (
+            b"passwd:     files sss systemd\n",
+            b"passwd: evil files sss\n",
+            b"passwd:evil files\n",
+            b"passwd: files cache_oslogin oslogin\r\n",
+            b"group:      files sss [SUCCESS=merge] systemd\n",
+            b"hosts: files [!UNAVAIL=return][NOTFOUND=return] dns\n",
+            b"passwd:\n",
+        ):
+            self.assertEqual(line(kept, masker), kept)
+        # A comment after it, and any line that isn't one, are masked as usual.
+        self.assertEqual(
+            line(b"passwd: files # password=hunter2\n", masker),
+            b"passwd: files # password=[MASKED:password]\n",
+        )
+        for masked in (b"passwd: $6$salt$hash\n", b"passwd: files\rpassword=x\n"):
+            self.assertIn(b"[MASKED:password]", line(masked, masker))
+
+    def test_an_nsswitch_line_cannot_make_masking_slow(self):
+        line, masker = self.collector.nsswitch_line, self.collector.Masker()
+        for hostile in (
+            b"passwd: " + b"[SUCCESS=return] " * 40000 + b"!",
+            b"passwd:" + b" " * 500000 + b"$",
+            b"passwd: a" + b" " * 500000 + b"$",
+        ):
+            started = time.monotonic()
+            line(hostile, masker)
+            self.assertLess(time.monotonic() - started, SLOW)
+
+    # The pattern sudo_rule_end replaces (quadratic on a word and a long run of blanks).
+    OLD_SUDO_RULE = re.compile(
+        rb"^\s*!?[%+]?(?:#[0-9]+|:?[\w.@$\\-]+)(?:\s*,\s*!?[%+]?(?:#[0-9]+|:?[\w.@$\\-]+))*"
+        rb"\s+[\w.@!*,/\s-]+?="
+    )
+
+    def test_sudo_rule_end_agrees_with_the_pattern_it_replaces(self):
+        end = self.collector.sudo_rule_end
+        lines = [
+            b"root ALL=(ALL:ALL) ALL\n",
+            b"%wheel  ALL=(ALL)  NOPASSWD: ALL\n",
+            b"alice, bob ,%admin host1,host2 = (root) /bin/ls\n",
+            b"#1000 ALL=ALL\n",
+            b"!%#12 ALL=ALL\n",
+            b"a ,b=x\n",
+            b"Defaults env_reset\n",
+            b"password = hunter2\n",
+            b"key=value\n",
+            b"   \n",
+            b"=\n",
+        ]
+        rng = random.Random(250)  # noqa: S311 - a repeatable test, not a secret
+        alphabet = b"ab1_.@$\\-!%+#:, \t=*/()x"
+        for _ in range(30000):
+            lines.append(bytes(rng.choice(alphabet) for _ in range(rng.randint(0, 14))))
+        for line in lines:
+            old = self.OLD_SUDO_RULE.match(line)
+            self.assertEqual(end(line), old.end() if old else None, line)
+
+    def test_sudo_lines_cannot_make_masking_slow(self):
+        for hostile in (
+            b"passwd" + b" " * 500000 + b"!\n",
+            b"a ," * 200000 + b"$=\n",
+            b"root ALL=" + b"NOPASSWD:" * 100000 + b"\n",
+        ):
+            started = time.monotonic()
+            self.mask(hostile)
+            self.assertLess(time.monotonic() - started, SLOW)
+
+    def test_text_like_a_held_tag_is_left_alone(self):
+        # A huge number in it once raised (and ended the module); "01" isn't tag 1.
+        for line in (
+            b"root ALL=x \x00sudo-tag-" + b"9" * 4301 + b"\x00\n",
+            b"root ALL=\x00sudo-tag-00\x00, NOPASSWD: y\n",
+        ):
+            self.assertEqual(self.mask(line)[0], line)
+
+    def test_many_sudo_tags_are_all_put_back(self):
+        line = b"root ALL=" + b"NOPASSWD: /bin/a, PASSWD: /bin/b, " * 50 + b"/bin/c\n"
+        self.assertEqual(self.mask(line)[0], line)
+
+    # The patterns of the rules now matched in one pass or rewritten, as they were: each new
+    # one must find exactly their spans (they were quadratic on some long lines).
+    QUOTED = rb'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\''
+    OLD_RULES = {
+        "auth_header": re.compile(
+            rb"(?i)authorization:\s*(?:bearer|basic|token)?\s*(?!\[MASKED:)([^\s\"']+)"
+        ),
+        "mysql_password": re.compile(
+            rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]*?\s-p(?!\[MASKED:)("
+            + QUOTED
+            + rb"|\S+)"
+        ),
+        "jwt": re.compile(
+            rb"\b(?!\[MASKED:)(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})"
+        ),
+        "tool_login": re.compile(
+            rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b[^\n]{0,256}?\blogin\b"
+            rb"[^\n]{0,256}?\s-p\s*(?!\[MASKED:)(" + QUOTED + rb"|\S+)"
+        ),
+        "htpasswd": re.compile(
+            rb"\bhtpasswd\s+(?:-[A-Za-z]+\s+){0,8}?(?:-[A-Za-z]*b[A-Za-z]*\s+)"
+            rb"(?:-[A-Za-z]+\s+){0,8}\S+\s+\S+\s+(?!\[MASKED:)(" + QUOTED + rb"|\S+)"
+        ),
+    }
+    OLD_SUDO_SPEC = re.compile(rb"\s*(?:\([^)\n]*\)\s*)?((?:[A-Z_]+:\s*)+)")
+
+    def new_rule(self, name):
+        """The rule now standing for OLD_RULES[name] (or the generic password rule)."""
+        for kind, pattern in self.collector.MASKING_RULES:
+            source = getattr(pattern, "pattern", b"")
+            if (
+                (name == kind and name in ("auth_header", "mysql_password", "jwt"))
+                or (name == "tool_login" and type(pattern).__name__ == "_ToolLogin")
+                or (name == "htpasswd" and b"htpasswd" in source)
+                or (name == "password" and b"apikey" in source)
+            ):
+                return pattern
+        raise AssertionError(name)
+
+    @staticmethod
+    def spans(pattern, data):
+        return [(m.start(1), m.end(1)) for m in pattern.finditer(data)]
+
+    def fuzz(self, pieces, count=4000, longest=12, seed=0):
+        rng = random.Random(seed)  # noqa: S311 - a repeatable test, not a secret
+        for _ in range(count):
+            yield b"".join(rng.choice(pieces) for _ in range(rng.randint(0, longest)))
+
+    def test_rewritten_rules_find_exactly_what_their_patterns_found(self):
+        common = [b" ", b"  ", b"\t", b"\n", b"x", b"ab", b"=", b":", b'"', b"'", b"[MASKED:"]
+        cases = {
+            "auth_header": [b"Authorization:", b"authorization:", b"bearer", b"Basic", b"token"],
+            "mysql_password": [b"mysql", b"mariadb", b"mysqldump", b"mysqladmin", b"-p", b" -p",
+                               b"-pS3", b'"q w"'],
+            "jwt": [b"eyJ", b"eyJabcdefgh", b".eyJabcdefgh", b".abcdefgh", b"abcdefgh",
+                    b"eyJabcdefgh.eyJabcdefgh.", b".", b"-", b"_", b"eyJ-", b"1234"],
+            "tool_login": [b"docker", b"podman", b"helm", b"login", b" login ", b"-p", b" -p",
+                           b"x" * 100, b"-pS3"],
+            "htpasswd": [b"htpasswd", b" -b", b" -cb", b" -B", b" -x", b"-", b"b", b"file",
+                         b"user", b"pw", b"htpasswd -b f u ", b"htpasswd -c -bB ", b" f u p"],
+        }  # fmt: skip
+        for name, pieces in cases.items():
+            old, new = self.OLD_RULES[name], self.new_rule(name)
+            for seed, longest in ((1, 8), (2, 16), (3, 40)):
+                for data in self.fuzz(pieces + common, longest=longest, seed=seed):
+                    self.assertEqual(self.spans(new, data), self.spans(old, data), (name, data))
+
+    def test_the_generic_password_rule_finds_exactly_what_its_pattern_found(self):
+        # Built from the rule's own pieces, with the key part as it was.
+        source = self.new_rule("password").pattern
+        head, rest = source.split(b"(?=[A-Za-z0-9_.-]*?(?:", 1)
+        words, tail = rest.split(b"))[A-Za-z0-9_.-]*", 1)
+        old = re.compile(head + b"[A-Za-z0-9_.-]*(?:" + words + b")[A-Za-z0-9_.-]*" + tail)
+        pieces = [b"password", b"PASSWD", b"pwd", b"PWD", b"secret", b"token", b"api_key",
+                  b"apikey", b"auth", b"authorization", b"access-key", b"db_", b".", b"-", b"(",
+                  b"success=die", b"x", b" ", b"=", b":", b'"', b"'", b"s3", b"&",
+                  b"\t"]  # fmt: skip
+        new = self.new_rule("password")
+        for seed, longest in ((4, 8), (5, 16), (6, 30)):
+            for data in self.fuzz(pieces, count=6000, longest=longest, seed=seed):
+                self.assertEqual(self.spans(new, data), self.spans(old, data), data)
+
+    def test_sudo_specs_find_exactly_what_their_pattern_found(self):
+        rng = random.Random(7)  # noqa: S311 - a repeatable test, not a secret
+        pieces = [b"(", b")", b",", b" ", b"\n", b"NOPASSWD:", b"SETENV:", b"A_:", b"root",
+                  b"(root)", b"/bin/x", b"\t", b":"]  # fmt: skip
+        for data in self.fuzz(pieces, count=8000, longest=20, seed=8):
+            starts = sorted(rng.sample(range(len(data) + 1), min(len(data) + 1, 4)))
+            specs = self.collector._SudoSpecs(data)
+            for start in starts:
+                old = self.OLD_SUDO_SPEC.match(data, start)
+                self.assertEqual(specs.tags(start), old.span(1) if old else None, (data, start))
+
+    def test_a_runas_list_with_a_group_keeps_its_rule_whole(self):
+        # "ALL:ALL" after a comma read as a tag: the rule's text was copied and its command
+        # masked as a password.
+        line = b"deploy ALL=(www-data,ALL:ALL) NOPASSWD: /usr/bin/systemctl\n"
+        self.assertEqual(self.mask(line)[0], line)
+
+    def test_overlapping_sudo_specs_are_not_copied_again(self):
+        # A "(" after a comma inside "(...)" used to copy text once per comma.
+        line = b"a b=" + b",(" * 2000 + b") NOPASSWD: x\n"
+        self.assertLess(len(self.mask(line)[0]), 2 * len(line))
+
+    def test_long_lines_cannot_make_any_rule_slow(self):
+        for hostile in (
+            b"authorization:" + b" " * 300000,
+            b"pwd" * 100000,
+            b"htpasswd -" + b"b" * 300000 + b"0",
+            b"a b=" + b",(" * 150000,
+            b"a b =" + b"(," * 75000 + b")" + b" " * 150000 + b"X",
+            b"mysql -px " * 30000,
+            b"mysql " * 50000,
+            b"eyJ-" * 75000,
+            b"docker login " * 25000,
+        ):
+            started = time.monotonic()
+            self.mask(hostile + b"\n")
+            self.assertLess(time.monotonic() - started, SLOW, hostile[:20])
+
+    def test_a_commented_nsswitch_line_is_kept_only_with_known_sources(self):
+        line, masker = self.collector.nsswitch_line, self.collector.Masker()
+        for kept in (b"# passwd:    db files\n", b"#hosts: files mdns4_minimal [NOTFOUND=return]\n",
+                     b"# passwd: files cache_oslogin oslogin\n"):  # fmt: skip
+            self.assertEqual(line(kept, masker), kept)
+        # A comment is free text: anything else on it is masked as usual.
+        for masked in (b"# passwd: Winter2026 temp root password\n",
+                       b"# passwd: files AKIAIOSFODNN7EXAMPLE\n"):  # fmt: skip
+            self.assertNotEqual(line(masked, masker), masked)
 
     def test_failed_login_names_are_masked_whole(self):
         # A typed password can hold spaces, colons and quotes: the whole name
@@ -504,7 +727,7 @@ class MaskingTests(unittest.TestCase):
         line = b"invalid user " * 50000 + b"\n"
         started = time.monotonic()
         self.mask(line)
-        self.assertLess(time.monotonic() - started, 5)
+        self.assertLess(time.monotonic() - started, SLOW)
 
     def test_each_rule(self):
         cases = [
@@ -720,7 +943,7 @@ class MaskingTests(unittest.TestCase):
             line = fragment * (1024 * 1024 // len(fragment)) + b"\n"
             started = time.monotonic()
             self.mask(line)
-            self.assertLess(time.monotonic() - started, 2.0, fragment)
+            self.assertLess(time.monotonic() - started, SLOW, fragment)
 
     def test_dollar_text_that_is_not_a_hash_is_kept(self):
         for line in (b"price is $1$ and $6$ total\n", b"PS1='\\$ ' $HOME/$USER\n"):
@@ -793,7 +1016,7 @@ class PriorityTests(unittest.TestCase):
         self.assertIn(manifest["priority"]["io"], ("idle", "unchanged"))
         if os.uname().machine == "x86_64":
             self.assertEqual(manifest["priority"]["io"], "idle")
-        self.assertEqual(manifest["masking_version"], 6)
+        self.assertEqual(manifest["masking_version"], 8)
 
 
 # --- PR 1.1 groundwork: walks, commands, the journal, resource use ------------------
@@ -1739,6 +1962,97 @@ class PamTests(FixtureRoot):
         self.assertEqual(files["/usr/lib64/security/pam_unix.so"]["sha256"], expected)
         self.assertEqual(len(records_named(records, "walk_summary")), 1)
 
+    def test_authselect_s_settings_are_sent_with_the_pam_files(self):
+        # #250: the profile and features authselect makes the PAM files from.
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("etc/authselect/authselect.conf", b"sssd\nwith-faillock\n")
+        records = collect(self.root, ["pam"])
+        self.assertIn("/etc/authselect/authselect.conf", sources(records))
+        self.assertEqual(records[-1]["modules"]["pam"]["status"], "ok")
+
+    def test_a_pam_d_link_loop_is_recorded_under_the_services_own_path(self):
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        os.symlink("loop-b", Path(self.root, "etc/pam.d/loop-a"))
+        os.symlink("loop-a", Path(self.root, "etc/pam.d/loop-b"))
+        records = collect(self.root, ["pam"])
+        refused = {r["data"]["path"] for r in named(records, "not_examined")}
+        self.assertTrue({"/etc/pam.d/loop-a", "/etc/pam.d/loop-b"} <= refused, refused)
+
+    def test_a_hard_linked_or_fifo_pam_d_file_is_recorded_unread(self):
+        self.write("etc/pam.d/sshd", b"auth sufficient pam_permit.so\n")
+        os.link(Path(self.root, "etc/pam.d/sshd"), Path(self.root, "etc/sshd-copy"))
+        os.mkfifo(Path(self.root, "etc/pam.d/login"))
+        records = collect(self.root, ["pam"])
+        unread = {r["data"]["path"] for r in named(records, "unreadable_file")}
+        self.assertTrue({"/etc/pam.d/sshd", "/etc/pam.d/login"} <= unread, unread)
+        self.assertNotIn("/etc/pam.d/sshd", sources(records))
+
+    def test_pam_s_vendor_folders_are_read_and_said_looked_in(self):
+        # Linux-PAM reads a service or stack /etc/pam.d lacks from /usr/lib/pam.d (and
+        # openSUSE's /usr/etc/pam.d): read as /etc/pam.d's are, each folder said looked in.
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("usr/lib/pam.d/systemd-user", b"account include system-auth\n")
+        records = collect(self.root, ["pam"])
+        self.assertIn("/usr/lib/pam.d/systemd-user", sources(records))
+        looked = {r["data"]["path"]: r["data"]["present"] for r in named(records, "vendor_dir")}
+        self.assertEqual(looked, {"/usr/lib/pam.d": True, "/usr/etc/pam.d": False})
+        self.assertEqual(records[-1]["modules"]["pam"]["status"], "ok")
+
+    def test_a_vendor_pam_folder_that_is_a_link_is_refused_and_said(self):
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("srv/elsewhere/sshd", b"auth sufficient pam_permit.so\n")
+        Path(self.root, "usr/lib").mkdir(parents=True)
+        os.symlink("/srv/elsewhere", Path(self.root, "usr/lib/pam.d"))
+        records = collect(self.root, ["pam"])
+        self.assertNotIn("/srv/elsewhere/sshd", sources(records))
+        refused = {r["data"]["path"] for r in named(records, "not_examined")}
+        self.assertIn("/usr/lib/pam.d", refused)
+        looked = {r["data"]["path"]: r["data"]["present"] for r in named(records, "vendor_dir")}
+        self.assertIsNone(looked["/usr/lib/pam.d"])
+
+    def test_usr_etc_pam_d_isnt_read_on_ostree_and_says_so(self):
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("usr/etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("run/ostree-booted", b"")
+        records = collect(self.root, ["pam"])
+        self.assertNotIn("/usr/etc/pam.d/sshd", sources(records))
+        [skipped] = [r for r in named(records, "vendor_dir")
+                     if r["data"]["path"] == "/usr/etc/pam.d"]  # fmt: skip
+        self.assertTrue(skipped["data"]["ostree"])
+
+    def test_config_owners_are_sent_for_pam_s_vendor_folders(self):
+        collector = load_collector(self.root)
+        _, prefixes = collector._config_owner_places({})
+        self.assertIn("/usr/lib/pam.d/", prefixes)
+        self.assertIn("/usr/etc/pam.d/", prefixes)
+
+    def test_a_linked_pam_d_folder_says_where_it_really_is(self):
+        self.write("etc/pam.real/sshd", b"auth sufficient pam_permit.so\n")
+        os.link(Path(self.root, "etc/pam.real/sshd"), Path(self.root, "etc/sshd-copy"))
+        os.symlink("pam.real", Path(self.root, "etc/pam.d"))
+        records = collect(self.root, ["pam"])
+        [listing] = [r for r in named(records, "config_dir") if r["data"]["path"] == "/etc/pam.d"]
+        self.assertEqual(listing["data"]["resolved"], "/etc/pam.real")
+        unread = {r["data"]["path"] for r in named(records, "unreadable_file")}
+        self.assertIn("/etc/pam.real/sshd", unread)
+
+    def test_the_operators_user_nsswitch_conf_is_sent_with_its_maps(self):
+        # P.5b: authselect merges it into nsswitch.conf; its database lines, a commented-out
+        # one too, are sent as they are, and PAM's record says whether it was there.
+        self.write("etc/pam.d/sshd", b"auth include password-auth\n")
+        self.write("etc/authselect/authselect.conf", b"sssd\n")
+        text = b"# passwd:    db files\npasswd: files\nhosts: files dns # password=x\n"
+        self.write("etc/authselect/user-nsswitch.conf", text)
+        records = collect(self.root, ["pam"])
+        sent = sources(records)["/etc/authselect/user-nsswitch.conf"][1]
+        self.assertEqual(sent, text.replace(b"password=x", b"password=[MASKED:password]"))
+        [listing] = [r for r in named(records, "config_dir") if r["data"]["path"] == "/etc/pam.d"]
+        self.assertIs(listing["data"]["user_nsswitch"], True)
+        os.unlink(Path(self.root, "etc/authselect/user-nsswitch.conf"))
+        records = collect(self.root, ["pam"])
+        [listing] = [r for r in named(records, "config_dir") if r["data"]["path"] == "/etc/pam.d"]
+        self.assertIs(listing["data"]["user_nsswitch"], False)
+
     def test_a_module_whose_name_isnt_utf8_is_reported_not_a_crash(self):
         # Root could otherwise stop the PAM listing (and hide what comes after) with one file.
         self.write("usr/lib64/security/pam_unix.so", b"\x7fELF")
@@ -2541,6 +2855,54 @@ class PersistenceTests(FixtureRoot):
         self.assertIn("/run/systemd/user-generators/ugen", sent)
         files = {f["path"] for f in records_named(records, "file")}
         self.assertIn("/home/jch/.config/systemd/user.control/a.service.d/x.conf", files)
+
+    def test_what_the_stock_bashrc_reads_is_collected_and_the_scope_said(self):
+        # Ubuntu's .bashrc reads ~/.bash_aliases; the RHEL family's, every file in ~/.bashrc.d.
+        aliases = self.write("home/jch/.bash_aliases", b"alias ls='ls -l'\n")
+        self.write("home/jch/.bashrc.d/prompt", b"PS1='$ '\n")
+        records = collect(self.root, ["startup"])
+        home = {f["path"]: f for f in records_named(records, "home_startup_file")}
+        self.assertEqual(home["/home/jch/.bash_aliases"]["sha256"],
+                         hashlib.sha256(aliases.read_bytes()).hexdigest())  # fmt: skip
+        files = {f["path"] for f in records_named(records, "file")}
+        self.assertIn("/home/jch/.bashrc.d/prompt", files)
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn(".bash_aliases", scope["files"])
+        self.assertIn(".bashrc.d", scope["dirs"])
+
+    def test_homes_bin_folders_are_listed_and_the_system_commands_named(self):
+        self.write("home/jch/.local/bin/sudo", b"#!/bin/sh\n").chmod(0o755)
+        self.write("home/jch/bin/mytool", b"#!/bin/sh\n").chmod(0o755)
+        self.write("home/jch/bin/old/x", b"#!/bin/sh\n")  # a folder in it: not on PATH
+        self.write("usr/bin/sudo", b"\x7fELF").chmod(0o755)
+        records = collect(self.root, ["startup"])
+        home = {f["path"]: f for f in records_named(records, "home_startup_file")}
+        for path in ("/home/jch/.local/bin/sudo", "/home/jch/bin/mytool"):
+            self.assertTrue(home[path]["home_bin"], path)
+            self.assertIn("sha256", home[path])
+        self.assertNotIn("/home/jch/bin/old/x", home)
+        self.assertNotIn("/home/jch/.local/bin/sudo", sources(records))  # never read
+        [commands] = records_named(records, "system_commands")
+        self.assertIn("sudo", commands["names"])
+        self.assertFalse(commands["truncated"])
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn(".local/bin", scope["dirs"])
+        # No walk of a subfolder, so no "not entered" gap for the section.
+        walks = [r for r in records_named(records, "walk_summary") if "/bin" in r.get("path", "")]
+        self.assertEqual(walks, [])
+
+    def test_a_home_of_slash_or_a_bin_folder_leading_to_the_systems_isnt_walked(self):
+        # System accounts' home is "/", whose bin is /usr/bin; a ~/bin linked there is the
+        # system's too.
+        self.write("usr/bin/sudo", b"\x7fELF").chmod(0o755)
+        users = (b"root:x:0:0::/root:/bin/sh\n", b"nobody:x:65534:65534::/:/sbin/nologin\n",
+                 b"amy:x:1001:1001::/home/amy:/bin/bash\n")  # fmt: skip
+        self.write("etc/passwd", b"".join(users))
+        Path(self.root, "home/amy").mkdir(parents=True)
+        os.symlink("/usr/bin", Path(self.root, "home/amy/bin"))
+        records = collect(self.root, ["startup"])
+        bins = [f["path"] for f in records_named(records, "home_startup_file") if f.get("home_bin")]
+        self.assertEqual(bins, [])
 
     def test_linked_home_startup_file_hashes_its_target(self):
         target = self.write("home/jch/.dotfiles/bashrc", b"export X=1\n")
@@ -3583,6 +3945,43 @@ class SystemFilesTests(FixtureRoot):
         self.assertEqual(
             records_named(records, "pam_owners_summary"), [{"complete": True, "count": 2}]
         )
+
+    def test_config_file_owners_for_the_files_the_checks_read(self):
+        # #250: owners of config and start-up files in the places the PAM, persistence and
+        # network modules read, so the controller can check a changed one against its package.
+        self.fixture()
+        self.write(
+            "var/lib/dpkg/info/systemd:amd64.list",
+            b"/etc/systemd\n/etc/systemd/system.conf\n/etc/other.conf\n/etc/pam.d/sshd\n"
+            b"/etc/hosts\n/etc/systemd/gone.conf\n/etc/systemd/system\n",
+        )
+        os.makedirs(Path(self.root, "etc/systemd/system"), exist_ok=True)
+        self.present("/etc/systemd/system.conf", "/etc/other.conf", "/etc/pam.d/sshd", "/etc/hosts")
+        records = self.run_with(caps={})
+        owners = {r["path"]: r for r in records_named(records, "config_file_owner")}
+        # Only files that are there, in the places named; a directory isn't a file to check.
+        self.assertEqual(set(owners), {"/etc/systemd/system.conf", "/etc/pam.d/sshd", "/etc/hosts"})
+        sshd = {"path": "/etc/pam.d/sshd", "package": "systemd", "arch": "amd64"}
+        self.assertEqual(owners["/etc/pam.d/sshd"], sshd)
+        self.assertEqual(
+            records_named(records, "config_owners_summary"), [{"complete": True, "count": 3}]
+        )
+        self.assertEqual(
+            records_named(records, "pam_owners_summary"), [{"complete": True, "count": 0}]
+        )
+
+    def test_a_planted_list_line_with_a_nul_is_skipped_not_an_error(self):
+        self.fixture()
+        self.write(
+            "var/lib/dpkg/info/evil.list",
+            b"/etc/systemd/a\x00b\n/etc/apt/apt.conf.d/50x\n",
+        )
+        self.present("/etc/apt/apt.conf.d/50x")
+        records = self.run_with(caps={})
+        owners = {r["path"] for r in records_named(records, "config_file_owner")}
+        self.assertEqual(owners, {"/etc/apt/apt.conf.d/50x"})  # a hook file's owner too
+        self.assertEqual(len(records_named(records, "config_owners_summary")), 1)
+        self.assertEqual(records[-1]["modules"]["system_files"]["status"], "ok")
 
     def test_a_diverted_pam_module_is_owned_by_the_diverter_without_an_architecture(self):
         self.fixture()
@@ -4961,6 +5360,26 @@ class NetworkTests(FixtureRoot):
         self.assertFalse(interfaces["lo"]["promiscuous"])
         self.assertEqual(interfaces["eth0"]["tx_bytes"], 2000)
         self.assertEqual(named(records, "routes")[0]["data"]["table"], "/proc/net/route")
+
+    def test_nsswitch_conf_is_sent_with_its_sources_and_other_files_masked(self):
+        # Through authselect's link, as on RHEL: the sources show (#250's P.5 check), and
+        # the same line in another network file is still masked.
+        self.write("etc/authselect/nsswitch.conf", b"passwd:     files sss systemd\n")
+        Path(self.root, "etc/nsswitch.conf").symlink_to("authselect/nsswitch.conf")
+        self.write("etc/hosts.allow", b"passwd: files\n")
+        sent = sources(collect(self.root, ["network"]))
+        self.assertEqual(
+            sent["/etc/authselect/nsswitch.conf"][1], b"passwd:     files sss systemd\n"
+        )
+        self.assertEqual(sent["/etc/hosts.allow"][1], b"passwd: [MASKED:password]\n")
+
+    def test_nsswitch_conf_linked_to_another_file_gets_the_plain_masking(self):
+        # Only the file actually read counts: a link from the name to an app's secrets
+        # must not send them unmasked.
+        self.write("etc/myapp/secrets.yml", b"db:\n  passwd: hunter2\n")
+        Path(self.root, "etc/nsswitch.conf").symlink_to("myapp/secrets.yml")
+        sent = sources(collect(self.root, ["network"]))
+        self.assertEqual(sent["/etc/myapp/secrets.yml"][1], b"db:\n  passwd: [MASKED:password]\n")
 
     def test_no_firewall_command_runs_unless_the_firewall_is_loaded(self):
         self.write("usr/sbin/nft", FAKE_NFT).chmod(0o755)

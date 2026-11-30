@@ -17,6 +17,7 @@ what each module reads, and why, is in docs/collector-modules.md.
 
 import base64
 import binascii
+import bisect
 import collections
 import contextlib
 import datetime
@@ -63,7 +64,7 @@ except ImportError:
 
 COLLECTOR_VERSION = "0.1.7"
 PROTOCOL = 1
-MASKING_VERSION = 6
+MASKING_VERSION = 8
 
 # Every path the collector reads goes through path(). Only the test suite
 # changes ROOT, to point the collector at a directory of fixture files; the
@@ -223,7 +224,7 @@ _QUOTED = rb'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\''
 
 # Fixed vocabularies that look like key=value secrets but never hold one: sudo's
 # NOPASSWD:/PASSWD: tags in a sudo rule (what follows is the command; see
-# _SUDO_RULE), and PAM's control
+# sudo_rule_end), and PAM's control
 # flags and pam_debug arguments, where both the key and the value come from
 # PAM's own word list. Masking them would hide exactly what the sudo and PAM
 # checks compare — `auth_err=die` changed to `auth_err=ignore` would look the
@@ -338,22 +339,164 @@ UNKNOWN_USER_RULES = [
     ),
 ]
 
+
+class _Span:
+    """A match as _apply_rules reads one: the secret is group 1."""
+
+    __slots__ = ("_data", "_start", "_end")
+
+    def __init__(self, data, start, end):
+        self._data, self._start, self._end = data, start, end
+
+    def start(self, group=1):
+        return self._start
+
+    def end(self, group=1):
+        return self._end
+
+    def group(self, group=1):
+        return self._data[self._start : self._end]
+
+
+# Two rules whose patterns re-scan to the end of the line from every place they could start
+# (a line of "mysql " or "eyJ-" a megabyte long took hours) are matched in one pass instead,
+# each giving exactly the spans its pattern (kept in the tests) gives.
+_MYSQL_NAME = re.compile(rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b")
+# Where " -p" is followed by something its value pattern takes: one character that isn't a
+# blank (a quote starts _QUOTED; anything else starts \S+) and isn't an earlier mask.
+_MYSQL_FLAG = re.compile(rb"(?=\s-p(?!\[MASKED:)\S)")
+_MYSQL_VALUE = re.compile(rb"(?!\[MASKED:)(" + _QUOTED + rb"|\S+)")
+
+
+class _MysqlPassword:
+    r"""rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]*?\s-p" then the value: a program
+    name, then the first " -p<value>" after it on the same line."""
+
+    def finditer(self, data):
+        if _MYSQL_NAME.search(data) is None:
+            return
+        flags = [m.start() for m in _MYSQL_FLAG.finditer(data)]
+        position = 0
+        while True:
+            name = _MYSQL_NAME.search(data, position)
+            if name is None:
+                return
+            after = name.end()
+            index = bisect.bisect_left(flags, after)
+            if index == len(flags):
+                return  # no " -p" after this name, so none after any later one
+            flag = flags[index]
+            # Only up to the flag: one search to the line's end per name was quadratic.
+            newline = data.find(b"\n", after, flag)
+            if newline >= 0:
+                position = newline + 1  # "[^\n]*?" can't reach it: the next line's names
+                continue
+            value = _MYSQL_VALUE.match(data, flag + 3)
+            yield _Span(data, value.start(1), value.end(1))
+            position = value.end(1)
+
+
+_LOGIN_TOOL = re.compile(rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b")
+_LOGIN_WORD = re.compile(rb"\blogin\b")
+_LOGIN_FLAG = re.compile(rb"(?=\s-p\s*(?!\[MASKED:)\S)")
+_LOGIN_VALUE = re.compile(rb"\s*(?!\[MASKED:)(" + _QUOTED + rb"|\S+)")
+LOGIN_GAP = 256  # the most characters between the tool and "login", and "login" and " -p"
+
+
+class _ToolLogin:
+    r"""rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b[^\n]{0,256}?\blogin\b"
+    rb"[^\n]{0,256}?\s-p\s*" then the value. Its pattern tried every "login" near each tool
+    name and every " -p" near each "login" (6 s on a megabyte of "docker login "); here each
+    "login" is paired once with its first " -p", and each tool name takes the first "login"
+    in reach that has one."""
+
+    def finditer(self, data):
+        if _LOGIN_TOOL.search(data) is None:
+            return
+        flags = [m.start() for m in _LOGIN_FLAG.finditer(data)]
+
+        def no_newline(start, end):  # each window is at most LOGIN_GAP long
+            return data.find(b"\n", start, end) < 0
+
+        # Each "login" that has a " -p" in reach (the first after it is the only one that can
+        # be: a later one is further away), with that " -p".
+        logins, firsts = [], []
+        for word in _LOGIN_WORD.finditer(data):
+            index = bisect.bisect_left(flags, word.end())
+            if index < len(flags):
+                flag = flags[index]
+                if flag - word.end() <= LOGIN_GAP and no_newline(word.end(), flag):
+                    logins.append(word.start())
+                    firsts.append(flag)
+        position = 0
+        while True:
+            tool = _LOGIN_TOOL.search(data, position)
+            if tool is None:
+                return
+            after = tool.end()
+            index = bisect.bisect_left(logins, after)
+            if index == len(logins):
+                return  # no usable "login" after this tool, so none after a later one
+            login = logins[index]
+            if login - after > LOGIN_GAP or not no_newline(after, login):
+                position = after
+                continue
+            value = _LOGIN_VALUE.match(data, firsts[index] + 3)
+            yield _Span(data, value.start(1), value.end(1))
+            position = value.end(1)
+
+
+_JWT_START = re.compile(rb"\beyJ")
+_JWT_RUN = re.compile(rb"[A-Za-z0-9_-]*")
+
+
+class _Jwt:
+    r"""rb"\b" then rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}": each part
+    runs to the end of its characters (a "." can't be one), so every start inside one run
+    meets the same rest; once that fails, or the run from a start is too short, so does every
+    later start in the run, and the search goes on after it."""
+
+    def _token_end(self, data, run_end):
+        """Where the token ends, given where its first part's run ends; None if it doesn't
+        go on as one (".eyJ" and 8 or more, "." and 8 or more)."""
+        if data[run_end : run_end + 4] != b".eyJ":
+            return None
+        second = _JWT_RUN.match(data, run_end + 4).end()
+        if second - (run_end + 4) < 8 or data[second : second + 1] != b".":
+            return None
+        third = _JWT_RUN.match(data, second + 1).end()
+        return third if third - (second + 1) >= 8 else None
+
+    def finditer(self, data):
+        position, run_end, token_end = 0, -1, None
+        while True:
+            start = _JWT_START.search(data, position)
+            if start is None:
+                return
+            begin = start.start()
+            if begin >= run_end:  # a new run: its end and what follows it
+                run_end = _JWT_RUN.match(data, begin).end()
+                token_end = self._token_end(data, run_end)
+            if token_end is None or run_end - (begin + 3) < 8:
+                position = run_end  # no later start in this run can do better
+                continue
+            yield _Span(data, begin, token_end)
+            position = token_end
+
+
 MASKING_RULES = UNKNOWN_USER_RULES + [
     _rule("aws_access_key", rb"\b", rb"(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     _rule("github_token", rb"\b", rb"gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}"),
     _rule("slack_token", rb"\b", rb"xox[abprs]-[A-Za-z0-9-]{10,}"),
     _rule("stripe_key", rb"\b", rb"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"),
     _rule("anthropic_key", rb"\b", rb"sk-ant-[A-Za-z0-9_-]{20,}"),
-    _rule("jwt", rb"\b", rb"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    ("jwt", _Jwt()),
     # (The scheme bounded: an unbounded one is quadratic on long letter runs.)
     _rule("url_password", rb"[A-Za-z][A-Za-z0-9+.-]{0,30}://[^\s:/@]+:", rb"[^\s@/]+(?=@)"),
-    _rule("auth_header", rb"(?i)authorization:\s*(?:bearer|basic|token)?\s*", rb"[^\s\"']+"),
+    # One run of blanks at a time (two side by side were quadratic on a long one).
+    _rule("auth_header", rb"(?i)authorization:\s*(?:(?:bearer|basic|token)\s*)?", rb"[^\s\"']+"),
     _rule("bearer_token", rb"(?i)\bbearer\s+", rb"[A-Za-z0-9._~+/=-]{8,}"),
-    _rule(
-        "mysql_password",
-        rb"\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n]*?\s-p",
-        _QUOTED + rb"|\S+",
-    ),
+    ("mysql_password", _MysqlPassword()),
     _rule(
         "password",
         rb"(?i)--?(?:password|passwd|pass|token|secret|api-?key)[= ]",
@@ -366,17 +509,13 @@ MASKING_RULES = UNKNOWN_USER_RULES + [
     # aws configure set aws_secret_access_key X.
     _rule("password", rb"\bsshpass\b[^\n]{0,256}?\s-p\s*", _QUOTED + rb"|\S+"),
     _rule("password", rb"\bredis-cli\b[^\n]{0,256}?\s(?:-a|--pass)\s+", _QUOTED + rb"|\S+"),
-    _rule(
-        "password",
-        rb"\b(?:docker|podman|buildah|skopeo|helm|nerdctl)\b[^\n]{0,256}?\blogin\b"
-        rb"[^\n]{0,256}?\s-p\s*",
-        _QUOTED + rb"|\S+",
-    ),
+    ("password", _ToolLogin()),
     _rule("password", rb"(?:\s-u\s*|\s--user[= ])[^\s:'\"]{1,256}:", _QUOTED + rb"|[^\s'\"]+"),
     _rule("password", rb"\bpass:", _QUOTED + rb"|\S+"),
     _rule(
         "password",
-        rb"\bhtpasswd\s+(?:-[A-Za-z]+\s+){0,8}?(?:-[A-Za-z]*b[A-Za-z]*\s+)(?:-[A-Za-z]+\s+){0,8}"
+        # The -b option: a run of letters holding a "b" (one scan for it, not one per "b").
+        rb"\bhtpasswd\s+(?:-[A-Za-z]+\s+){0,8}?(?:-(?=[A-Za-z]*b)[A-Za-z]+\s+)(?:-[A-Za-z]+\s+){0,8}"
         rb"\S+\s+\S+\s+",
         _QUOTED + rb"|\S+",
     ),
@@ -392,10 +531,13 @@ MASKING_RULES = UNKNOWN_USER_RULES + [
         # The key starts a word that isn't inside a PAM "(service:type)" label,
         # and "pwd" counts only in lower case, so sudo's "PWD=" (its working
         # directory) is kept. Sudo tags and PAM's own flags are not secrets.
+        # The key is the whole run of name characters (what follows it can't be one), so
+        # a look ahead finds the word in it once, rather than a split tried at every place
+        # (quadratic on a long run of "pwd").
         rb"(?<![(\w.-])"
         + _NOT_A_SECRET
-        + rb"[A-Za-z0-9_.-]*(?:(?i:password|passwd|secret|token|api[_-]?key|apikey|"
-        rb"access[_-]?key|auth(?!orization))|pwd)[A-Za-z0-9_.-]*[\"']?\s*[=:]\s*",
+        + rb"(?=[A-Za-z0-9_.-]*?(?:(?i:password|passwd|secret|token|api[_-]?key|apikey|"
+        rb"access[_-]?key|auth(?!orization))|pwd))[A-Za-z0-9_.-]*[\"']?\s*[=:]\s*",
         _QUOTED + rb"|[^\s\"'&,;]+",
     ),
     # Password hashes in the standard crypt formats, wherever they turn up (a
@@ -425,19 +567,91 @@ MAX_KEY_LINES = 256
 # match; inside a rule, a tag counts only right after ")", "=", "," or another
 # tag. Anywhere else "PASSWD: x" is masked like any password label.
 _SUDO_USER = rb"!?[%+]?(?:#[0-9]+|:?[\w.@$\\-]+)"  # name, #uid, %#gid, %:group
-_SUDO_RULE = re.compile(
-    rb"^\s*" + _SUDO_USER + rb"(?:\s*,\s*" + _SUDO_USER + rb")*\s+[\w.@!*,/\s-]+?="
-)
+# A sudo rule starts: users ("root", "%wheel, alice"), a blank, then hosts and the like up to
+# its first "=" (rb"^\s*U(?:\s*,\s*U)*\s+[\w.@!*,/\s-]+?=" with U a user). That pattern
+# backtracks quadratically (a word and 1 MiB of blanks took hours), so sudo_rule_end finds
+# the same "=" in one pass (#265's review).
+_SUDO_FIRST_USER = re.compile(rb"\s*" + _SUDO_USER)
+_SUDO_NEXT_USER = re.compile(rb"\s*,\s*" + _SUDO_USER)
+_SUDO_HOST_CHARS = re.compile(rb"[\w.@!*,/\s-]*")
+_SUDO_BLANK = frozenset(b" \t\n\r\f\v")
+
+
+def sudo_rule_end(data):
+    """Where a sudo rule's first "=" ends (just after it), or None if the line isn't one.
+
+    Each user name in the list is the longest it can be (a name's characters can't start
+    the separator), so the list's possible ends are just the ends of its names. The rule
+    holds when, after one of them, comes a blank and then only host characters up to the
+    line's first "=", at least one of them, which is one look at where that run begins."""
+    equals = data.find(b"=")
+    if equals < 0:
+        return None
+    # Where the run of host characters that ends at the "=" begins.
+    run_start = equals - _SUDO_HOST_CHARS.match(data[:equals][::-1]).end()
+    match = _SUDO_FIRST_USER.match(data, 0, equals)
+    while match:
+        end = match.end()
+        if end >= run_start and end + 1 < equals and data[end] in _SUDO_BLANK:
+            return equals + 1
+        match = _SUDO_NEXT_USER.match(data, end, equals)
+    return None
+
+
 # A command spec starts right after the rule's "=" and after each unescaped
 # ",": an optional "(runas)", then tags ("NOPASSWD:", "SETENV:" …) right
 # before the command. Only tags there are held; text in a command (where a
 # "," or "=" would be escaped or an argument) or in a comment never is.
-_SUDO_SPEC = re.compile(rb"\s*(?:\([^)\n]*\)\s*)?((?:[A-Z_]+:\s*)+)")
+_SUDO_BLANKS = re.compile(rb"\s*")
+_SUDO_TAGS = re.compile(rb"(?:[A-Z_]+:\s*)+")
+
+
+class _SudoSpecs:
+    r"""rb"\s*(?:\([^)\n]*\)\s*)?((?:[A-Z_]+:\s*)+)" at each of a rule's command specs, in
+    order: where the first ")" and line end are, and the tags after one ")", are found once
+    for all the specs, not once each (",(" a megabyte long took hours)."""
+
+    def __init__(self, rule):
+        self.rule = rule
+        self._close = self._newline = (-2, None)  # (searched from, found)
+        self._tags = (None, None)
+        self._after = (None, None)  # (a ")", where the blanks after it end)
+
+    def _next(self, which, byte, start):
+        searched, found = getattr(self, which)
+        if found is None or (found != -1 and found < start) or searched > start:
+            found = self.rule.find(byte, start)
+            setattr(self, which, (start, found))
+        return found
+
+    def _tags_at(self, position):
+        if self._tags[0] != position:
+            self._tags = (position, _SUDO_TAGS.match(self.rule, position))
+        return self._tags[1]
+
+    def tags(self, start):
+        """The (start, end) of the tags of the spec at `start`, or None."""
+        rule = self.rule
+        position = _SUDO_BLANKS.match(rule, start).end()
+        if rule[position : position + 1] == b"(":
+            close = self._next("_close", b")", position + 1)
+            newline = self._next("_newline", b"\n", position + 1)
+            if close >= 0 and (newline < 0 or close < newline):
+                if self._after[0] != close:
+                    self._after = (close, _SUDO_BLANKS.match(rule, close + 1).end())
+                tags = self._tags_at(self._after[1])
+                return tags.span() if tags else None
+            return None  # no "(runas)": tags can't start at "("
+        tags = _SUDO_TAGS.match(rule, position)
+        return tags.span() if tags else None
+
+
 _SUDO_SPEC_SEPARATOR = re.compile(rb"(?<!\\),")
 _SUDO_TAG = re.compile(rb"(?:NO)?PASSWD:")
 # A comment: "#" not starting a numeric uid ("#1000") or an include.
 _SUDO_COMMENT = re.compile(rb"#(?![0-9]|include)")
 _TAG_HOLD = b"\x00sudo-tag-%d\x00"
+_TAG_HELD = re.compile(b"\x00sudo-tag-[0-9]+\x00")
 
 
 class Masker:
@@ -516,8 +730,8 @@ class Masker:
                 rest = b"\n" if data.endswith(b"\n") else b""
             # The text before the key still goes through every rule below.
             data = data[: begin.start()] + MASK % b"private_key" + rest
-        rule_start = _SUDO_RULE.match(data)
-        if not rule_start:
+        rule_end = sudo_rule_end(data)
+        if rule_end is None:
             return self._apply_rules(data)
         # A sudo rule: hold the tags of its command specs aside (never in the
         # comment) so the rules can't take them for password labels, then put
@@ -530,20 +744,31 @@ class Masker:
             tags.append(match.group(0))
             return _TAG_HOLD % (len(tags) - 1)
 
-        starts = [rule_start.end()]
-        starts += [m.end() for m in _SUDO_SPEC_SEPARATOR.finditer(rule, rule_start.end())]
+        starts = [rule_end]
+        starts += [m.end() for m in _SUDO_SPEC_SEPARATOR.finditer(rule, rule_end)]
         pieces, last = [], 0
+        specs = _SudoSpecs(rule)
         for start in starts:
-            spec = _SUDO_SPEC.match(rule, start)
-            if spec:
-                pieces.append(rule[last : spec.start(1)])
-                pieces.append(_SUDO_TAG.sub(hold_tag, spec.group(1)))
-                last = spec.end(1)
+            span = specs.tags(start)
+            # A spec's tags overlapping the last ones (a "(" after a comma inside "(...)",
+            # never in a sudoers rule) are skipped: taking them again copied text over and
+            # over, a megabyte line into gigabytes.
+            if span and span[0] >= last:
+                pieces.append(rule[last : span[0]])
+                pieces.append(_SUDO_TAG.sub(hold_tag, rule[span[0] : span[1]]))
+                last = span[1]
         pieces.append(rule[last:])
         data = self._apply_rules(b"".join(pieces) + rest)
-        for index, tag in enumerate(tags):
-            data = data.replace(_TAG_HOLD % index, tag, 1)
-        return data
+        # Each held tag back where it was, in one pass (one search from the start per tag
+        # was quadratic in a line of many tags).
+        # Looked up by the marker's exact bytes, each used once: no number is parsed (a
+        # 4,301-digit one raised, ending the module; #266's reviews), and "01" isn't 1.
+        held = {_TAG_HOLD % index: tag for index, tag in enumerate(tags)}
+
+        def put_back(match):
+            return held.pop(match.group(0), match.group(0))
+
+        return _TAG_HELD.sub(put_back, data)
 
     def _apply_rules(self, data):
         for kind, pattern in MASKING_RULES:
@@ -2556,6 +2781,11 @@ def send_config_file(run, module, absolute, text_only=False, transform=None):
         facts["resolved"] = resolved
         run.stream.record(module, "config_link", facts)
     absolute = resolved
+    only_for = getattr(transform, "only_for", None)
+    if only_for is not None and absolute not in only_for:
+        # A transform for certain files (nsswitch_line), held to the file actually read: a
+        # link from its name to another file gets the plain masking (#265's review).
+        transform = None
     return absolute if send_file(run, module, absolute, text_only, transform=transform) else None
 
 
@@ -3492,6 +3722,14 @@ PAM_MODULE_DIRS = (
 )
 
 
+AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+# Where Linux-PAM reads a service's file (or an included stack) that /etc/pam.d lacks: the
+# distribution's folder, and openSUSE's vendor folder.
+PAM_VENDOR_DIRS = ("/usr/lib/pam.d", "/usr/etc/pam.d")
+# The operator's own maps, which authselect merges into the nsswitch.conf it writes (P.5b).
+AUTHSELECT_USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
+
+
 def module_pam(run):
     """PAM configuration (masked) and a hashed listing of the PAM module
     directories, so an added or replaced module shows."""
@@ -3499,6 +3737,12 @@ def module_pam(run):
     names = []
     if path_facts("/etc/pam.conf") is not None:
         names.append("/etc/pam.conf")
+    # authselect's profile and features (#250): what its generated PAM and nsswitch files are
+    # made from, so a change of features shows, and the files can be rebuilt from its package.
+    authselect = path_facts(AUTHSELECT_CONF) is not None
+    if authselect:
+        names.append(AUTHSELECT_CONF)
+    user_nsswitch = path_facts(AUTHSELECT_USER_NSSWITCH) is not None
     pam_dir, risk = resolve_links("/etc/pam.d")
     listing_cut = False
     try:
@@ -3515,11 +3759,23 @@ def module_pam(run):
     run.stream.record(
         module,
         "config_dir",
-        {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut},
-    )
+        # Whether authselect.conf was looked for (and found): a baseline from a collector
+        # that never looked can't say it was absent then (#262's review).
+        {"path": "/etc/pam.d", "entries": len(entries), "truncated": listing_cut,
+         "authselect_conf": authselect, "user_nsswitch": user_nsswitch,
+         # Where the folder really is, when it's a link: the files are read there.
+         **({"resolved": pam_dir} if pam_dir and pam_dir != "/etc/pam.d" else {})},
+    )  # fmt: skip
     for absolute in names:
         run.check_time()
         send_config_file(run, module, absolute)
+    for folder in PAM_VENDOR_DIRS:
+        run.check_time()
+        record_pam_vendor_dir(run, module, folder)
+    if user_nsswitch:
+        # Its database lines as they are, as for nsswitch.conf (nsswitch_line).
+        run.check_time()
+        send_config_file(run, module, AUTHSELECT_USER_NSSWITCH, transform=nsswitch_line)
 
     seen = set()
     for pattern in PAM_MODULE_DIRS:
@@ -3555,6 +3811,48 @@ def module_pam(run):
                 run.stream.record(module, "module_file", entry)
             run.stream.record(module, "walk_summary", walk.summary())
             run.check_time()
+
+
+def record_pam_vendor_dir(run, module, folder):
+    """A folder Linux-PAM falls back to for a service or stack /etc/pam.d lacks: each file
+    read as /etc/pam.d's are, and a record that it was looked in (whether there or not), so
+    the controller can tell a file first looked at from one added."""
+    if folder == "/usr/etc/pam.d" and path_facts("/run/ostree-booted") is not None:
+        # ostree keeps /etc's defaults in /usr/etc: not a folder Linux-PAM reads there.
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": False, "ostree": True})
+        return
+    real, risk = resolve_links(folder)
+    if not risk and real is not None and real != folder and path_facts(real) is not None:
+        # PAM reads it there: not followed, so it shows (#285). Not a folder that isn't there
+        # under a parent that is a link (resolve_links joins what's missing onto it).
+        risk = "a link to " + real
+    if risk:
+        run.stream.record(module, "not_examined", {"path": folder, "reason": risk})
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    try:
+        there = real is not None and os.path.isdir(path(real))
+    except OSError:  # a mount changed under it (UnsafePath)
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    if not there:
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": False})
+        return
+    try:
+        entries, cut = list_directory(real, MAX_DIR_FILES, run)
+    except OSError as exc:
+        run.stream.record(module, "unreadable_file", {"path": folder, "reason": str(exc)})
+        run.stream.record(module, "vendor_dir", {"path": folder, "present": None})
+        return
+    run.stream.record(
+        module,
+        "vendor_dir",
+        {"path": folder, "present": True, "entries": len(entries), "truncated": cut,
+         **({"resolved": real} if real != folder else {})},
+    )  # fmt: skip
+    for name in entries[:MAX_DIR_FILES]:
+        run.check_time()
+        send_config_file(run, module, _join(folder, name))
 
 
 # --- Persistence (DESIGN.md §8.4) ---------------------------------------------------
@@ -3974,8 +4272,19 @@ HOME_STARTUP_FILES = (
     ".xsession",
     ".ssh/rc",
     ".ssh/environment",
+    # What the stock start-up files read: Debian's and Ubuntu's .bashrc, ~/.bash_aliases;
+    # the RHEL family's, every file in ~/.bashrc.d.
+    ".bash_aliases",
 )
-HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart")
+HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart", ".bashrc.d")
+# Put ahead of the system's folders on PATH by the stock .profile and .bashrc: a file there
+# named like a system command takes it over for that user. Hashed and listed, never read.
+HOME_BIN_DIRS = ("bin", ".local/bin")
+SYSTEM_COMMAND_DIRS = (
+    "/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/usr/local/sbin", "/snap/bin",
+)  # fmt: skip
+MAX_HOME_BIN_FILES = 5000
+MAX_SYSTEM_COMMANDS = 50000
 
 
 def home_file_facts(run, absolute):
@@ -4076,6 +4385,13 @@ def module_startup(run):
     covers the home."""
     module = "startup"
     seen = set()
+    # What a home is looked at for, so a file this collector looks for and an older one didn't
+    # isn't read as new against that one's baseline.
+    run.stream.record(
+        module, "home_startup_scope",
+        {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS)},
+    )  # fmt: skip
+    system_dirs = record_system_commands(run, module)
     send_config_files(run, module, STARTUP_FILES, seen)
     for directory in STARTUP_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
@@ -4102,11 +4418,75 @@ def module_startup(run):
                 module,
                 _join(home["home"], relative),
                 seen,
-                max_depth=2,
+                max_depth=1 if relative == ".bashrc.d" else 2,  # bash reads its top only
                 choose=_text if home["text"] else _no_text,
                 extra=fields,
                 home=home["text"],
             )
+        for relative in HOME_BIN_DIRS:
+            record_home_bin(run, module, home, relative, fields, system_dirs)
+
+
+def record_system_commands(run, module):
+    """The names of the system's own commands, so a home's bin file named like one shows.
+    Returns the system's command folders, as they really are."""
+    names, truncated, seen_dirs = set(), False, set()
+    for directory in SYSTEM_COMMAND_DIRS:
+        real, risk = resolve_links(directory)
+        if risk:
+            truncated = True  # not read (a network mount, say): its names may be missing
+            continue
+        if real is None or real in seen_dirs:
+            continue
+        seen_dirs.add(real)
+        try:
+            listed, cut = list_directory(real, MAX_SYSTEM_COMMANDS, run)
+        except FileNotFoundError:
+            continue  # not on this system (/snap/bin, say)
+        except OSError:
+            truncated = True  # couldn't be listed: what's missing may be a command
+            continue
+        names.update(listed)
+        truncated = truncated or cut
+    run.stream.record(module, "system_commands", {"names": sorted(names), "truncated": truncated})
+    return seen_dirs
+
+
+def record_home_bin(run, module, home, relative, fields, system_dirs):
+    """A home's bin folder (~/bin, ~/.local/bin), listed, each entry's facts and hash under its
+    path in the home, as for start-up files (never read, a link's target hashed). Not a "home"
+    of "/" (system accounts' /bin is /usr/bin), nor a folder that leads into the system's
+    command folders: those are the system's files."""
+    if home["home"].rstrip("/") == "":
+        return
+    folder = _join(home["home"], relative)
+    real, risk = resolve_links(folder)
+    if risk:
+        run.stream.record(module, "not_examined", {"path": folder, "reason": risk})
+        return
+    if real is None or real in system_dirs or not os.path.isdir(path(real)):
+        return
+    try:
+        names, cut = list_directory(real, MAX_HOME_BIN_FILES, run)
+    except OSError as exc:
+        run.stream.record(module, "unreadable_file", {"path": folder, "reason": str(exc)})
+        return
+    if cut:
+        run.stream.record(
+            module, "listing_truncated", {"path": folder, "limit": MAX_HOME_BIN_FILES}
+        )
+    for name in names:
+        run.check_time()
+        facts = home_file_facts(run, _join(folder, name))
+        if facts is None or facts.get("type") == "d":
+            continue  # gone, or a folder in it (not on PATH)
+        if facts.get("type") not in ("-", "l", None):
+            continue  # a pipe or a device: nothing to run
+        # One that couldn't be examined (a link onto a network mount, a loop) is kept too, with
+        # why: its name alone says whether it takes a command over.
+        facts.update(fields)
+        facts["home_bin"] = True
+        run.stream.record(module, "home_startup_file", facts)
 
 
 # Hooks run by package managers and by udev.
@@ -5615,6 +5995,7 @@ def module_system_files(run):
             else f"the package records couldn't be read: {owners_problem}"[:200]
         ]  # fmt: skip
     record_pam_owners(run, module, owners, owners_complete, facts, links)
+    record_config_owners(run, module, owners, owners_complete, facts, links)
     run.check_time()
 
 
@@ -5629,7 +6010,6 @@ def record_pam_owners(run, module, owners, complete, facts, links):
     left out and the owners called incomplete. The summary always comes, so "no owner
     recorded" is never mistaken for "owned by nothing"."""
     facts = facts or {}
-    arches, claims, cut = facts.get("arches") or {}, facts.get("claims") or {}, None
     dirs = sorted({tuple(canonical_path(p, links).split("/")) for p in PAM_MODULE_DIRS})
     prefixes = tuple(
         "/".join(parts[: next((i for i, x in enumerate(parts) if "*" in x), len(parts))])
@@ -5653,6 +6033,18 @@ def record_pam_owners(run, module, owners, complete, facts, links):
             there = True  # onto a network mount: not looked at, so kept, as before
         if there:
             present.append(file)
+    send_owners(
+        run, module, owners, complete, facts, present,
+        ("pam_module_owner", "pam_owners_summary", MAX_PAM_OWNERS, "a PAM module path"),
+    )  # fmt: skip
+
+
+def send_owners(run, module, owners, complete, facts, present, kind):
+    """The owner records for the files in `present` (each there, and each a
+    package's), then always a summary. `kind`: (record name, summary name,
+    limit, what a file is, for a problem's text)."""
+    record, summary, limit, what = kind
+    arches, claims, cut = facts.get("arches") or {}, facts.get("claims") or {}, None
     problems = list(facts.get("problems") or [])
     count = 0
     for file in sorted(present):
@@ -5662,9 +6054,9 @@ def record_pam_owners(run, module, owners, complete, facts, links):
         if not _sendable_path(file):
             complete = False
             if len(problems) < 5:
-                problems.append("a PAM module path that can't be sent")
+                problems.append(f"{what} that can't be sent")
             continue
-        if count >= MAX_PAM_OWNERS:
+        if count >= limit:
             complete, cut = False, "limit"
             break
         named = [(package, arch)] + [c for c in claims.get(file, ()) if c != (package, arch)]
@@ -5688,11 +6080,11 @@ def record_pam_owners(run, module, owners, complete, facts, links):
                     entry["claims_cut"] = True
             if len(valid) < len(named):
                 entry["odd_claims"] = len(named) - len(valid)
-        run.stream.record(module, "pam_module_owner", entry)
+        run.stream.record(module, record, entry)
         count += 1
     run.stream.record(
         module,
-        "pam_owners_summary",
+        summary,
         {
             "complete": bool(complete) and owners is not None,
             "count": count,
@@ -5700,6 +6092,60 @@ def record_pam_owners(run, module, owners, complete, facts, links):
             **({"problems": problems[:5]} if problems else {}),
         },  # fmt: skip
     )
+
+
+# Config and start-up files the checks read (#250): their owners, so the controller can check
+# a changed one against its package as it does a PAM module. Only under /etc (and PAM's vendor
+# folders): files a package keeps elsewhere in /usr/lib are already low when its package
+# changed, and are a thousand or more.
+MAX_CONFIG_OWNERS = 4000  # owner records for those (a system has a few hundred)
+
+
+def _config_owner_places(links):
+    """(the files named, the directory prefixes) whose owners are sent: what the PAM,
+    persistence and network modules read, under /etc. Built here, from those modules' own
+    lists, so the two can't drift apart."""
+    named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *HOOK_FILES, *NETWORK_FILES)
+    dirs = ("/etc/pam.d", "/etc/systemd", "/etc/udev", "/etc/security",
+            *CRON_DIRS, *STARTUP_DIRS, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
+    files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
+    # And PAM's vendor folders (a few dozen files): read as /etc/pam.d is, so a package's own
+    # file there is checked against its package too.
+    places = [d for d in dirs if d.startswith("/etc/")] + list(PAM_VENDOR_DIRS)
+    prefixes = tuple(sorted({canonical_path(d, links).rstrip("/") + "/" for d in places}))
+    return files, prefixes
+
+
+def record_config_owners(run, module, owners, complete, facts, links):
+    """The package that owns each config and start-up file the PAM, persistence and network
+    modules read (#250), as record_pam_owners does for PAM modules: the server's claims,
+    used only to find the package (_config_owner_places says which)."""
+    facts = facts or {}
+    files, dirs = _config_owner_places(links)
+    present = []
+    looked = 0
+    for i, file in enumerate(owners or ()):
+        if i % 4096 == 0:
+            run.check_time()
+        if file in files or file.startswith(dirs):
+            looked += 1
+            if looked % 256 == 0:
+                run.check_time()
+            try:
+                info = os.lstat(path(file))
+            except UnsafePath:
+                present.append(file)  # onto a network mount: not looked at, kept as PAM's are
+                continue
+            except (OSError, ValueError):
+                # Not there (a package list's made-up path can't fill the limit), or a name
+                # no file can have (a NUL in a planted list line): skipped, never an error.
+                continue
+            if not stat.S_ISDIR(info.st_mode):  # a package's directory isn't a file to check
+                present.append(file)
+    send_owners(
+        run, module, owners, complete, facts, present,
+        ("config_file_owner", "config_owners_summary", MAX_CONFIG_OWNERS, "a config file path"),
+    )  # fmt: skip
 
 
 # A package or architecture name as dpkg and rpm make them.
@@ -6796,6 +7242,64 @@ def module_processes(run):
 # Collection modules, by name, in their default order.
 # --- Network (DESIGN.md §8.8) ----------------------------------------------------------
 
+# nsswitch.conf's database lines ("passwd:     files sss systemd") say where accounts, groups
+# and hosts come from. The password rule took "passwd:" for a password and masked the first
+# source, so a change of where accounts come from could pass unseen (#250's P.5 check). In
+# nsswitch.conf only (never elsewhere, where "passwd: db" may be a password), a database line
+# of source names and [STATUS=action] items is sent as it is, whatever the names (Google's
+# oslogin, or one an intruder made up, must show); a comment after it, and any other line,
+# is masked as usual.
+_NSS_STATUS = rb"!?(?i:success|notfound|unavail|tryagain)=(?i:return|continue|merge)"
+_NSS_ACTION = rb"\[[ \t]*" + _NSS_STATUS + rb"(?:[ \t]+" + _NSS_STATUS + rb")*[ \t]*\]"
+_NSS_SOURCE = rb"[A-Za-z0-9_.-]+"
+# Each way through is the only one (a source after a space, an action after optional space;
+# no two runs of blanks side by side), so a hostile line can't make it backtrack badly.
+_NSS_ITEMS = (
+    rb"(?:[ \t]*(?:" + _NSS_SOURCE + rb"|" + _NSS_ACTION + rb")"
+    rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_SOURCE + rb")*)?"
+)
+_NSS_DATABASES = (
+    rb"(?i:passwd|shadow|group|gshadow|initgroups|hosts|networks|services|protocols|rpc|ethers"
+    rb"|netmasks|netgroup|publickey|bootparams|automount|aliases|sudoers|subid)"
+)
+_NSS_LINE = re.compile(
+    rb"([ \t]*" + _NSS_DATABASES + rb"[ \t]*:" + _NSS_ITEMS + rb"[ \t]*)(#[^\r\n]*)?(\r?\n?)"
+)
+# A commented-out database line ("# passwd:    db files", in glibc's own nsswitch.conf) is kept
+# too (P.5b), but only with known source names: a comment is free text, where a password or a
+# token can be pasted ("# passwd: Winter2026"), so anything else on it is masked as usual
+# (masking 8: #269's reviews).
+_NSS_KNOWN = (
+    rb"(?:files|db|dns|nis|nisplus|compat|ldap|sss|systemd|winbind|wins|hesiod|altfiles|cache"
+    rb"|usrfiles|extrausers|myhostname|mymachines|resolve|mdns[46]?(?:_minimal)?|oslogin"
+    rb"|cache_oslogin|libvirt|libvirt_guest)"
+)
+_NSS_KNOWN_ITEMS = (
+    rb"(?:[ \t]*(?:" + _NSS_KNOWN + rb"|" + _NSS_ACTION + rb")(?![A-Za-z0-9_.-])"
+    rb"(?:[ \t]*" + _NSS_ACTION + rb"|[ \t]+" + _NSS_KNOWN + rb"(?![A-Za-z0-9_.-]))*)?"
+)
+_NSS_COMMENTED = re.compile(
+    rb"([ \t]*#[ \t]*" + _NSS_DATABASES + rb"[ \t]*:" + _NSS_KNOWN_ITEMS + rb"[ \t]*)"
+    rb"(#[^\r\n]*)?(\r?\n?)"
+)
+NSSWITCH = "/etc/nsswitch.conf"
+
+
+def nsswitch_line(line, masker):
+    """A line of nsswitch.conf (a send_file transform): a database line as it is, a comment
+    after it masked; any other line masked as usual."""
+    match = _NSS_COMMENTED.fullmatch(line) or _NSS_LINE.fullmatch(line)
+    if match is None:
+        return masker.line(line)
+    head, comment, end = match.groups()
+    return head + (masker.line(comment + end) if comment else end)
+
+
+nsswitch_line.only_for = frozenset(
+    {NSSWITCH, "/etc/authselect/nsswitch.conf", "/etc/authselect/user-nsswitch.conf"}
+)
+
+
 NETWORK_FILES = (
     "/etc/hosts",
     "/etc/resolv.conf",
@@ -7072,7 +7576,9 @@ def module_network(run):
     make the kernel load its module."""
     module = "network"
     seen = set()
-    send_config_files(run, module, NETWORK_FILES, seen)
+    for name in NETWORK_FILES:
+        transform = nsswitch_line if name == NSSWITCH else None
+        send_config_files(run, module, (name,), seen, transform=transform)
     for directory in NETWORK_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
     try:

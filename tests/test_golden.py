@@ -42,10 +42,18 @@ def test_the_test_pack_does_what_it_is_there_for():
     for path in golden.cases():
         result = json.loads(golden.pack_expected_path(path).read_text())
         plain = json.loads(golden.expected_path(path).read_text())
-        assert result["score"]["raised_by"][0]["pack"] == "golden-test-2026-10", path.name
-        assert result["score"]["raised_prior"] > plain["score"]["prior"]
         mine = {f["variant"] for f in result["findings"] if f["check"] == "pack.detection"}
         raised = [f for f in result["findings"] if f.get("raised_by_pack")]
+        if path.name.startswith("deploy-"):
+            # These servers' PHP was already at or past the pack's fix: fixed, and the
+            # pack adds nothing (log-odds, since both probabilities are saturated).
+            [exposure] = result["exposures"]
+            assert exposure["status"] == "fixed" and exposure["share"] == 0.0, path.name
+            assert "raised_by" not in result["score"] and not mine and not raised
+            assert result["score"]["log_odds"] == plain["score"]["log_odds"]
+            continue
+        assert result["score"]["raised_by"][0]["pack"] == "golden-test-2026-10", path.name
+        assert result["score"]["raised_prior"] > plain["score"]["prior"]
         if path.name.startswith("detection-"):
             assert mine == {"golden-test-2026-10/shell-probe", "golden-test-2026-10/shell-script"}
             assert raised and all(f["check"] == "web.worker_child" for f in raised)
@@ -209,3 +217,72 @@ def test_a_chains_account_is_shown_as_the_servers(capsys):
     out = capsys.readouterr().out
     assert "the server's account name: deploy) \u2014 reviewed, benign (\\u202e" in out
     assert "\u202e" not in out
+
+
+def test_a_cases_stored_pam_results_reach_the_checks(monkeypatch):
+    # A proof that verified PAM modules off the server stores the results with the bundle
+    # (checker.official); its case carries them, or the case would judge them unverified.
+    case = golden.load_case(golden.cases()[0])
+    case["official"] = {"files": {}, "marker": "from the case"}
+    seen = {}
+
+    def evaluate(context, *args):
+        seen["official"] = context.official
+        return [], [], {}, []
+
+    monkeypatch.setattr(golden, "evaluate", evaluate)
+    golden.run_case(case)
+    assert seen["official"] == case["official"]
+
+
+def test_a_surviving_address_is_reported_with_where_but_not_itself():
+    ip = "198.51.100.7"
+    other = "203.0.113.9"
+    hexed = golden._hex_forms(ip)[1].upper()  # another form of the same address, other case
+    text = f'{{"line": "ip-198-51-100-7 near {hexed} and {other.replace(".", "-")}"}}'
+    with pytest.raises(ValueError, match="dashed form") as caught:
+        golden.check_scrubbed(text, [ip, other])
+    said = str(caught.value)
+    assert "<protected>" in said
+    for address in (ip, other):
+        for form in golden._forms(address):
+            assert form.lower() not in said.lower()
+
+
+def test_a_surviving_public_address_is_counted_not_shown():
+    with pytest.raises(ValueError, match="1 public address") as caught:
+        golden.check_scrubbed('{"line": "from 8.8.8.8 port 22"}', [])
+    assert "8.8.8.8" not in str(caught.value)
+
+
+def test_hex_forms_of_a_found_address_are_scrubbed_too():
+    v6 = "2600:3c0a::f03c:95ff:fe12:3456"  # a public address, as Linode's are
+    packed = golden._hex_forms(v6)[0]
+    text = f'{{"a": "from {v6}", "route": "{packed} 80 {packed.upper()} lo"}}'
+    clean = golden.scrub(text, [v6])
+    assert packed not in clean.lower()
+    golden.check_scrubbed(clean, [v6])  # nothing left, in any form
+
+
+def test_route_tables_are_left_out_of_cases():
+    snapshot = {"live": {"routes": [{"table": "ipv6_route", "lines": ["x"], "truncated": False}]}}
+    assert golden.without_routes(snapshot)["live"]["routes"][0]["lines"] == []
+
+
+@pytest.mark.parametrize("path", golden.cases(), ids=lambda p: p.name)
+def test_no_committed_case_holds_route_tables(path):
+    # They hold the throwaway server's own addresses, gateway and networks in /proc/net hex,
+    # which scrubbing can't tell from other hex; no check reads them.
+    for snapshot in golden.load_case(path)["snapshots"].values():
+        assert all(not t["lines"] for t in (snapshot.get("live") or {}).get("routes") or [])
+
+
+def test_the_shape_sorts_findings_with_and_without_a_variant():
+    # The deploy-day run of 2026-11-29 lost both its cases to this: a persistence finding
+    # with a variant (package_new) beside ones without.
+    def f(variant):
+        return {"check": "persistence.changes", "band": "medium",
+                "category": "compromise indicator", "variant": variant, "ratio": 4}  # fmt: skip
+
+    result = {"findings": [f(None), f("package_new"), f(None)], "score": {"probability": 0.5}}
+    assert len(golden.shape(result)) == 4

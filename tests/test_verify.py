@@ -326,7 +326,8 @@ def test_real_rocky_header_verifies_and_lists_pam_unix():
     files, signer = rpm.check_header(data, ("rocky-9",), "pam", "1.5.1-29.el9", "x86_64")
     assert signer == gpg.KEYS["rocky-9"][0]
     assert files[RPM_UNIX] == {
-        "sha256": "d040eed6a5a3fd16e4cd2fa021bd56edc574dcc6d9eace71b14f2323fad3f30c"
+        "sha256": "d040eed6a5a3fd16e4cd2fa021bd56edc574dcc6d9eace71b14f2323fad3f30c",
+        "mode": "0755",  # the header's FILEMODES, permission bits only (#250)
     }
     with pytest.raises(rpm.PackageError, match="header is for"):
         rpm.check_header(data, ("rocky-9",), "pam", "1.5.1-28.el9", "x86_64")
@@ -359,7 +360,7 @@ def test_ubuntu_package_found_and_matched(pinned):
     site.ubuntu(pinned, ARCHIVE, "noble-security", [("libpam-modules", NOBLE.version, PAM)])
     official = ubuntu_verifier(site).package(NOBLE)
     assert official.found, official.reason
-    assert official.files[UNIX] == {"sha256": sha(UNIX_BYTES)}
+    assert official.files[UNIX] == {"sha256": sha(UNIX_BYTES), "mode": "0644"}  # tar's default
     assert official.signer == pinned.fpr["good"]
     assert compare(official, UNIX, sha(UNIX_BYTES), {}) == "matched"
     assert compare(official, UNIX, sha(TROJAN), {}) == "differs"
@@ -953,7 +954,7 @@ def test_deb_hardlinks_gzip_and_trailing_data():
     files = deb.deb_files(
         make_ar({"debian-binary": b"2.0\n", "data.tar.gz": gzip.compress(raw.getvalue())})
     )
-    assert files["/usr/b"] == files["/usr/a"] == {"sha256": sha(b"a")}
+    assert files["/usr/b"] == files["/usr/a"] == {"sha256": sha(b"a"), "mode": "0644"}
     # Streams one after another, and zero padding (Ubuntu's release lists): all unpacked.
     twice = zstd.compress(b"one ") + zstd.compress(b"two")
     assert deb.decompress(twice, "x.zst", 10**6) == b"one two"
@@ -1314,3 +1315,148 @@ def test_a_list_that_failed_is_still_a_problem_for_the_next_lookup(pinned):
     for _ in range(2):
         found = verifier.package(Lookup("ubuntu", "24.04", "libpam-tmpdir", "0.09", "amd64"))
         assert not found.found and found.unlisted != "package", found.reason
+
+
+def test_a_file_s_mode_is_compared_once_its_content_matches():
+    from checker.verify import Lookup, Official, compare_mode
+
+    look = Lookup("rocky", "9", "systemd", "252-1.el9", "x86_64")
+    official = Official(look, {"/etc/rc.d/rc.local": {"sha256": "a" * 64, "mode": "0644"}})
+    assert compare_mode(official, "/etc/rc.d/rc.local", "a" * 64, "0644", {}) == "matched"
+    assert compare_mode(official, "/etc/rc.d/rc.local", "a" * 64, "0755", {}) == "mode_differs"
+    # Another content, or no mode to compare: nothing said about the mode.
+    assert compare_mode(official, "/etc/rc.d/rc.local", "b" * 64, "0644", {}) is None
+    assert compare_mode(official, "/etc/rc.d/rc.local", "a" * 64, None, {}) is None
+    old = Official(look, {"/etc/rc.d/rc.local": {"sha256": "a" * 64}})  # an older result
+    assert compare_mode(old, "/etc/rc.d/rc.local", "a" * 64, "0644", {}) is None
+
+
+# --- A whole rpm's files (authselect's templates, #250's P.5) -----------------------------
+
+TEMPLATES = "/usr/share/authselect/default/sssd/"
+
+
+def cpio(entries: list[tuple[str, int, bytes]]) -> bytes:
+    """A "new ASCII" (070701) cpio archive, as rpm writes its payload."""
+    out = b""
+    for name, mode, body in [*entries, ("TRAILER!!!", 0, b"")]:
+        raw = name.encode() + b"\0"
+        fields = [0, mode, 0, 0, 1, 0, len(body), 0, 0, 0, 0, len(raw), 0]
+        out += b"070701" + b"".join(b"%08X" % f for f in fields) + raw
+        out += b"\0" * ((4 - len(out) % 4) % 4) + body
+        out += b"\0" * ((4 - len(out) % 4) % 4)
+    return out
+
+
+def whole_rpm(files: dict[str, bytes], listed: dict[str, bytes] | None = None, payload=None,
+              digest=None) -> bytes:  # fmt: skip
+    """An unsigned rpm whose header lists `listed` (default: `files`) and whose payload is
+    `files` in cpio, zstd-compressed; `digest` the header's payload SHA-256."""
+    listed = dict(files if listed is None else listed)
+    paths = sorted(listed)
+    dirs = sorted({p.rsplit("/", 1)[0] + "/" for p in paths})
+    if payload is None:
+        payload = zstd.compress(cpio([("." + p, 0o100644, b) for p, b in files.items()]))
+    main = header([
+        (rpm.FILEMODES, 3, struct.pack(f">{len(paths)}H", *[0o100644] * len(paths)), len(paths)),
+        (rpm.FILEDIGESTS, 8, strs(*[sha(listed[p]) for p in paths]), len(paths)),
+        (rpm.FILEFLAGS, 4, struct.pack(f">{len(paths)}I", *[0] * len(paths)), len(paths)),
+        (rpm.FILELINKTOS, 8, strs(*[""] * len(paths)), len(paths)),
+        (rpm.DIRINDEXES, 4, struct.pack(f">{len(paths)}I",
+                                        *[dirs.index(p.rsplit("/", 1)[0] + "/") for p in paths]),
+         len(paths)),
+        (rpm.BASENAMES, 8, strs(*[p.rsplit("/", 1)[1] for p in paths]), len(paths)),
+        (rpm.DIRNAMES, 8, strs(*dirs), len(dirs)),
+        (rpm.FILEDIGESTALGO, 4, struct.pack(">I", 8), 1),
+        (rpm.PAYLOADFORMAT, 6, strs("cpio"), 1),
+        (rpm.PAYLOADCOMPRESSOR, 6, strs("zstd"), 1),
+        (rpm.PAYLOADDIGEST, 8, strs(digest or sha(payload)), 1),
+        (rpm.PAYLOADDIGESTALGO, 4, struct.pack(">I", 8), 1),
+    ])  # fmt: skip
+    signature = header([(rpm.SIG_RSA, 7, b"x", 1)])
+    body = b"\xed\xab\xee\xdb" + b"\0" * 92 + signature
+    body += b"\0" * ((8 - len(body) % 8) % 8)
+    return body + main + payload
+
+
+def test_a_packages_files_are_taken_from_its_payload_each_as_its_header_lists():
+    files = {TEMPLATES + "system-auth": b"auth required pam_env.so\n",
+             TEMPLATES + "postlogin": b"session optional pam_umask.so\n",
+             "/usr/lib64/libauthselect.so.3": b"\x7fELF"}  # fmt: skip
+    found = rpm.payload_files(whole_rpm(files), TEMPLATES)
+    assert found == {k: v for k, v in files.items() if k.startswith(TEMPLATES)}
+
+
+def test_a_payload_not_as_the_header_says_is_refused():
+    files = {TEMPLATES + "system-auth": b"auth required pam_env.so\n"}
+    with pytest.raises(rpm.PackageError, match="isn't the one its signed header names"):
+        rpm.payload_files(whole_rpm(files, digest="0" * 64), TEMPLATES)
+    # The payload's digest right, a file in it not as the header lists it.
+    listed = {TEMPLATES + "system-auth": b"auth required pam_deny.so\n"}
+    with pytest.raises(rpm.PackageError, match="isn't as its header lists"):
+        rpm.payload_files(whole_rpm(files, listed), TEMPLATES)
+    # A file the header doesn't list at all.
+    with pytest.raises(rpm.PackageError, match="isn't as its header lists"):
+        rpm.payload_files(whole_rpm(files, {TEMPLATES + "other": b"x"}), TEMPLATES)
+
+
+def test_a_cpio_size_that_isnt_eight_hex_digits_is_refused():
+    archive = cpio([("./usr/lib/a", 0o100644, b"abc")])
+    bad = archive[:54] + b"-000007C" + archive[62:]  # the size field, negative
+    with pytest.raises(rpm.PackageError, match="broken cpio entry"):
+        list(rpm._cpio(bad))
+
+
+def test_a_file_the_header_lists_but_the_payload_lacks_is_refused():
+    files = {TEMPLATES + "system-auth": b"auth required pam_env.so\n"}
+    listed = dict(files, **{TEMPLATES + "switchable-auth": b"auth required pam_deny.so\n"})
+    with pytest.raises(rpm.PackageError, match="lacks a file its header lists"):
+        rpm.payload_files(whole_rpm(files, listed), TEMPLATES)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        zstd.compress(b"not cpio at all"),
+        zstd.compress(cpio([("./usr/share/authselect/default/sssd/x", 0o100644, b"abc")])[:-30]),
+        zstd.compress(cpio([("../etc/passwd", 0o100644, b"x")])),
+        b"not zstd",
+    ],
+)
+def test_a_broken_payload_is_refused(payload):
+    files = {TEMPLATES + "x": b"abc"}
+    with pytest.raises(rpm.PackageError):
+        rpm.payload_files(whole_rpm(files, payload=payload), TEMPLATES)
+
+
+def test_verified_contents_are_kept_and_held_to_the_pinned_key(tmp_path):
+    cache = tmp_path / "cache"
+    lookup = Lookup("rocky", "9.7", "authselect-libs", "1.2.7-1.el9", "x86_64")
+    signer = gpg.KEYS["rocky-9"][0]
+    verifier = Verifier(cache, fetcher=object())
+    calls = []
+
+    def contents(*args):
+        calls.append(args)
+        return {TEMPLATES + "system-auth": b"auth required pam_env.so\n"}, "url", signer
+
+    verifier.rpm.contents = contents
+    gpgv = gpg.gpgv_path
+    gpg.gpgv_path = lambda: "/usr/bin/gpgv"
+    try:
+        first = verifier.contents(lookup, TEMPLATES)
+        again = verifier.contents(lookup, TEMPLATES)
+    finally:
+        gpg.gpgv_path = gpgv
+    assert first.files == {TEMPLATES + "system-auth": "auth required pam_env.so\n"}
+    assert again.cached and again.files == first.files and len(calls) == 1
+    # A kept entry for another key, or another folder, isn't believed.
+    [kept] = cache.glob("*.contents.json")
+    data = json.loads(kept.read_text())
+    kept.write_text(json.dumps(dict(data, signer="0" * 40)))
+    assert verifier._cached_contents(lookup, TEMPLATES) is None
+    kept.write_text(json.dumps(dict(data, files={"/etc/shadow": "x"})))
+    assert verifier._cached_contents(lookup, TEMPLATES) is None
+    # Ubuntu has no authselect: not asked.
+    noble = Lookup("ubuntu", "24.04", "authselect-libs", "1", "amd64")
+    assert not verifier.contents(noble, TEMPLATES).found

@@ -30,8 +30,17 @@ from checker.snapshot import Snapshot
 # lists in a complete owner list, or only under malformed names; an owner list cut at its
 # limit, or left incomplete; a module whose package isn't installed or signed; 21: a PAM
 # module of any name with no owner, a file in a PAM module directory with no hash; 22: a PAM
-# line naming a module outside the module directories, a module directory leading elsewhere.
-CHECKS_VERSION = 22
+# line naming a module outside the module directories, a module directory leading elsewhere;
+# 23: a /etc/pam.d link added, leading elsewhere, or removed (service_link); 24: /etc/pam.d, or a
+# file in it, the collector wouldn't follow (unexamined); 25: an empty firewall chain or table
+# that accepts all is low (empty_chain); 26: resolv.conf rewritten with the same settings, no
+# change; 27: a new home's start-up files copied from /etc/skel are one low finding
+# (skel_copy); 28: home files the baseline's collector didn't look for aren't new; 29: homes'
+# bin folders (home_bin, home_bin_shadow); 30: a new PAM file of only the system's own stacks is
+# one medium (include_only); 31: PAM's vendor folders (/usr/lib/pam.d), a folder first looked
+# in named, not added (first_look); 32: a file's mode only, put back to its package's own taking
+# permissions away, is its package's update (mode_put_back).
+CHECKS_VERSION = 32
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

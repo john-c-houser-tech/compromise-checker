@@ -8,7 +8,7 @@ Every file is opened read-only, without following a final symbolic link,
 without blocking on pipes or devices, and without updating its access time
 where the kernel allows. Anything that is not a regular file is described
 (type, owner, link target) instead of read. Text is masked for secrets before
-it leaves the server (masking rules version 6, listed in the policy §7).
+it leaves the server (masking rules version 8, listed in the policy §7).
 Masking works on whole lines, so a secret can never be split across two
 reads. Password hashes in the standard crypt formats (`$1$`, `$2b$`, `$5$`,
 `$6$`, `$7$`, `$y$`, `$gy$`…) are masked wherever they appear, salt
@@ -280,7 +280,13 @@ in the PAM module directory (DESIGN.md §8.3).
 
 **Sends:** `/etc/pam.conf` if present and every file in `/etc/pam.d` (up to
 1024; a `config_dir` record gives the count and says if any were left out),
-masked; and a directory walk (see "Directory walks") of each PAM module
+masked; authselect's `/etc/authselect/authselect.conf` (its profile and
+features) and `/etc/authselect/user-nsswitch.conf` (the operator's maps, which
+authselect merges into `nsswitch.conf`), each if present, the `config_dir`
+record saying whether it was (`authselect_conf`, `user_nsswitch`); every file in
+`/usr/lib/pam.d` and `/usr/etc/pam.d`, where Linux-PAM reads a service or stack
+`/etc/pam.d` lacks, the same way, with a `vendor_dir` record for each saying it was
+looked in (`present`: there, not there, or not read; `entries`, `truncated`); and a directory walk (see "Directory walks") of each PAM module
 directory found (`/usr/lib64/security`, `/usr/lib/<architecture>/security`
 and their `/lib` equivalents, each walked once at its real location), with
 the SHA-256 of every file up to 8 MiB.
@@ -311,7 +317,7 @@ masked, and the protection rules below decide what may be read at all.
 |---|---|---|
 | `cron` | `/etc/crontab`, `/etc/anacrontab`, `cron.allow`/`deny`, `at.allow`/`deny`; `/etc/cron.d` and `/etc/cron.{hourly,daily,weekly,monthly,yearly}`; every user's crontab (`/var/spool/cron/<user>` on RHEL, `/var/spool/cron/crontabs/<user>` on Ubuntu); queued `at` jobs (`/var/spool/at`, `/var/spool/cron/atjobs`), without their environment (below) | Running `at` jobs' output (`/var/spool/at/spool`, `/var/spool/cron/atspool`): anything a job printed |
 | `systemd` | `/etc/systemd/system.conf`, `user.conf` and their `.d` directories; system and user unit directories in `/etc`, `/run` (including `transient` and the generators' output) and `/usr/local/lib`, `/usr/lib`, `/lib`; the `system.control` drop-in directories in `/etc` and `/run`; generator directories in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib`, `/lib` (scripts as text, programs by hash) | `/var/lib/systemd/linger` (users whose own units start at boot); `~/.config/systemd/user`, `~/.config/systemd/user.control` and `~/.local/share/systemd/user` in every home |
-| `startup` | `rc.local`, `/etc/init.d`, `/etc/rc.d`; `/etc/environment`, `/etc/security/pam_env.conf`; the system shell start-up files (`/etc/profile`, `profile.d`, `bashrc`/`bash.bashrc`, zsh, fish, csh) and `/etc/skel`; `/etc/update-motd.d`; `/etc/xdg/autostart`; `/etc/ld.so.preload`, `/etc/ld.so.conf` and `ld.so.conf.d` | `.config/fish/conf.d` and `.config/autostart` in every home; plus a `home_startup_file` record with the SHA-256 of each of `.profile`, `.bash_profile`, `.bash_login`, `.bashrc`, `.bash_logout`, zsh's, csh's and fish's start-up files, `.pam_environment`, `.xprofile`, `.xsession`, `.ssh/rc` and `.ssh/environment` — for one that is a link, the SHA-256 of the file it leads to (`resolved`, `target_sha256`), under the same checks |
+| `startup` | `rc.local`, `/etc/init.d`, `/etc/rc.d`; `/etc/environment`, `/etc/security/pam_env.conf`; the system shell start-up files (`/etc/profile`, `profile.d`, `bashrc`/`bash.bashrc`, zsh, fish, csh) and `/etc/skel`; `/etc/update-motd.d`; `/etc/xdg/autostart`; `/etc/ld.so.preload`, `/etc/ld.so.conf` and `ld.so.conf.d` | `.config/fish/conf.d`, `.config/autostart` and `.bashrc.d` in every home; `bin` and `.local/bin` in every home (not a home of `/`, nor one leading into the system's command folders), each file listed as a `home_startup_file` with `home_bin`, hashed, never read; a `system_commands` record of the names in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/usr/local/sbin` and `/snap/bin` (and whether they were all read); plus a `home_startup_scope` record of what a home is looked at for; plus a `home_startup_file` record with the SHA-256 of each of `.profile`, `.bash_profile`, `.bash_login`, `.bashrc`, `.bash_logout`, zsh's, csh's and fish's start-up files, `.pam_environment`, `.xprofile`, `.xsession`, `.ssh/rc`, `.ssh/environment` and `.bash_aliases` (which Debian's and Ubuntu's `.bashrc` reads) — for one that is a link, the SHA-256 of the file it leads to (`resolved`, `target_sha256`), under the same checks |
 | `hooks` | `/etc/apt/apt.conf` and `apt.conf.d` (`DPkg::Pre-Invoke` and the like); `/etc/dpkg/dpkg.cfg` and `dpkg.cfg.d`; `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/plugins` (including `post-transaction-actions.d`), `/etc/yum/pluginconf.d`, libdnf5's plugin directories, and the Python dnf plugins; udev rules in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib` and `/lib` | — |
 
 Homes are found as in `accounts` (including domain users' homes), and each
@@ -597,6 +603,16 @@ always follows, saying whether the owners are complete. These are the
 server's own claims: the controller uses them only to find the distribution's
 official package and compare a changed module against it (#189), never as
 evidence.
+
+In the same way, a `config_file_owner` record names the owner of each config and
+start-up file a package installed in the places the PAM, persistence and network
+modules read under `/etc`: `/etc/pam.conf`, the cron, start-up, package-manager
+hook and network files they name, and anything below `/etc/pam.d`,
+`/etc/systemd`, `/etc/udev`, `/etc/security`, and their cron, start-up, hook and
+firewall directories, and PAM's vendor folders `/usr/lib/pam.d` and `/usr/etc/pam.d` (at most 4,000; directories themselves aren't sent, nor a
+name no file can have). A
+`config_owners_summary` always follows. They serve the same purpose for changed
+config files (#250).
 
 ## `unusual_files`
 

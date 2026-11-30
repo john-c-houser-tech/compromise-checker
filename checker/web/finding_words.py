@@ -287,6 +287,74 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("pam.changes", "authselect_config"): (
+        "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
+        "Check that someone you know changed these settings on purpose.",
+    ),
+    ("persistence.homes", "home_bin_shadow"): (
+        "A file was put in a user's own program folder with the same name as one of the system's commands, such as the one that grants administrator rights. That folder comes first when the user runs a command, so this file runs instead of the real one: a common way to catch a password.",
+        "Look at the file, and remove it unless the user put it there on purpose.",
+    ),
+    ("persistence.changes", "home_bin_system"): (
+        "A program was added or changed in a user's own program folder with the same name as one of the system's commands. That folder comes first for that user, so this one runs instead. Tools sometimes do this when updated (a newer Python package manager, say).",
+        "Check that the user put it there, and what it is.",
+    ),
+    ("persistence.changes", "home_bin_unchecked"): (
+        "A program was added or changed in a user's own program folder, and the checker couldn't tell whether it takes the place of one of the system's commands: the list of the system's commands wasn't read whole.",
+        "Check what the program is, and that the user put it there.",
+    ),
+    ("persistence.changes", "home_bin"): (
+        "Programs were added or changed in users' own bin folders. Tools often install themselves there; none of these has the name of a system command.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("persistence.changes", "skel_copy"): (
+        "New accounts' home folders got their start-up files (.bashrc and the like), each an exact copy of the system's template in /etc/skel, which hasn't changed. That is what making an account with a home folder does.",
+        "Check that someone you know made the new accounts.",
+    ),
+    ("net.config", "empty_chain"): (
+        "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and blocks none. Programs often make or leave them, such as a container tool that stopped or wasn't started again after a restart.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("pam.changes", "unexamined"): (
+        "A file that says how a service checks logins, or the folder they're in, couldn't be read: a link that loops or leads onto a network or automounted drive, a file with a second name elsewhere (a hard link), a pipe or a device, or too many files to list. The login rules there can't be seen, and could be anything.",
+        "Find out why the file is like that, and make it an ordinary file in /etc/pam.d.",
+    ),
+    ("pam.changes", "service_link"): (
+        "A file in /etc/pam.d, which says how a service checks logins, was added as a link, now leads to another file, or was removed. The service now uses other login rules, which can be weaker ones: with its link removed, a service uses the rules in /etc/pam.d/other.",
+        "Check that someone you know made the change, and that the service should use those rules.",
+    ),
+    ("pam.changes", "package_update"): (
+        "Files in the part of the system that checks passwords changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("pam.changes", "first_look"): (
+        "The checker looked in another folder of the part of the system that checks passwords, one the system reads when its usual folder has no file for a program, and the last known-good check didn't (or the other way round, after an older checker ran). Its files are listed here, not compared with the last known-good check; anything added to them since the previous check is still reported.",
+        "Look through the list, then accept a new known-good check so changes to them show from now on.",
+    ),
+    ("pam.changes", "include_only"): (
+        "A new settings file appeared in the part of the system that checks passwords. Each of its lines only hands the checking to the system's usual login checks, as a program's own file does when it is installed (a database server, say). The program it is named after now takes the usual logins, in place of whatever applied to it before, which may have refused everyone.",
+        "Check that someone you know installed the program it is named after.",
+    ),
+    ("pam.changes", "package_new"): (
+        "New files in the part of the system that checks passwords are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
+        "Check that someone you know installed those packages.",
+    ),
+    ("persistence.changes", "package_update"): (
+        "Files that start programs (scheduled jobs, services, start-up scripts) changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("persistence.changes", "package_new"): (
+        "New files that start programs (scheduled jobs, services, start-up scripts) are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
+        "Check that someone you know installed those packages.",
+    ),
+    ("net.config", "package_update"): (
+        "Files in the network configuration changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("net.config", "package_new"): (
+        "New files in the network configuration are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
+        "Check that someone you know installed those packages.",
+    ),
     ("pam.changes", "official_update"): (
         "Files in the part of the system that checks passwords were replaced or added, and each one is exactly the file in the distribution's own signed package for the version the server reports, no older than before. That is what a normal update looks like.",
         "Nothing to do unless this server shows other signs of a break-in.",

@@ -281,6 +281,80 @@ def test_account_changes_the_baseline_logged_count_only_in_its_own_result():
     assert "baseline" not in summaries["account:mallory"] + summaries["account:bob"]
 
 
+def test_a_change_the_baseline_logged_is_known_from_another_log_too():
+    # #253: the baseline read the journal (to the microsecond); after a reboot a host whose
+    # journal doesn't survive it has the same change only in /var/log/secure (to the second,
+    # syslog's line). It's still the change the baseline showed.
+    journal = ev("account.created", -1, line="new user: name=ops, UID=1002", user="ops",
+                 uid="1002", pid=5237)  # fmt: skip
+    journal.time = journal.time.replace("+00:00", ".137404+00:00")
+    secure = ev("account.created", -1, source="auth_log:/var/log/secure",
+                line="Nov 28 18:22:51 h useradd[5237]: new user: name=ops, UID=1002",
+                user="ops", uid="1002", pid=5237)  # fmt: skip
+    # Another useradd in the same second (another process) is another change.
+    other = ev(
+        "account.created",
+        -1,
+        source="auth_log:/var/log/secure",
+        line="useradd[6001]: new user: name=ops2",
+        user="ops2",
+        uid="1003",
+        pid=6001,
+    )
+    [same, new] = sorted(
+        of(run([secure, other], baseline_events=[journal]), "account.log_changes"),
+        key=lambda f: f.entities[0],
+    )
+    assert same.entities[0] == "account:ops" and same.band == "info"
+    assert "before the baseline" in same.summary
+    assert new.entities[0] == "account:ops2" and new.band == "medium"
+
+
+def change(minutes, pid, uid, user="eve", seconds=0, source="auth_journal", **fields):
+    """A useradd change, logged as useradd logs it (the line carries what the fields do)."""
+    line = f"useradd[{pid}]: new user: name={user}, UID={uid}"
+    event = ev("account.created", minutes, source=source, line=line, user=user, uid=uid,
+               pid=pid, **fields)  # fmt: skip
+    if seconds:
+        moment = (T0 + timedelta(minutes=minutes, seconds=seconds)).isoformat()
+        event.time = event.corrected = moment
+    return event
+
+
+def test_a_change_with_a_different_process_time_or_field_isnt_the_baselines():
+    base = change(-1, 100, "1004", shell="/sbin/nologin")
+    for later in (
+        change(-1, 101, "1004", shell="/sbin/nologin"),  # another process
+        change(1, 100, "1004", shell="/sbin/nologin"),  # two minutes on
+        change(-1, 100, "1005", shell="/sbin/nologin"),  # another UID
+        change(-1, 100, "1004", shell="/bin/bash"),  # remade with a login shell
+    ):
+        later.source = "auth_log:/var/log/secure"  # read from another log, as after a reboot
+        [finding] = of(run([later], baseline_events=[base]), "account.log_changes")
+        assert finding.band == "medium", later
+
+
+def test_a_change_logged_either_side_of_a_second_is_the_same():
+    # The journal stamps the line when useradd sent it, rsyslog when it got it.
+    base = change(-1, 200, "1006", seconds=-0.001)
+    later = change(-1, 200, "1006", seconds=0.001, source="auth_log:/var/log/auth.log")
+    [finding] = of(run([later], baseline_events=[base]), "account.log_changes")
+    assert finding.band == "info"
+
+
+def test_group_members_set_differently_isnt_the_baselines_change():
+    def members(who, source="auth_journal"):
+        line = f"gpasswd[300]: members of group adm set by root to {who}"
+        return ev(
+            "group.members_set", -1, source=source, pid=300, group="adm", by="root",
+            members=who, line=line,
+        )  # fmt: skip
+
+    later = members("syslog,mallory", source="auth_log:/var/log/auth.log")
+    [finding] = of(run([later], baseline_events=[members("syslog")]), "account.log_changes")
+    assert finding.band != "info"
+
+
 def test_new_sudo_rules():
     before = snap(sudo_rules={"/etc/sudoers: root ALL=(ALL) ALL": {"path": "/etc/sudoers"}})
     after = snap(
@@ -704,3 +778,241 @@ def test_an_invalid_user_attempt_counts_once():
         ev("ssh.login.accepted", 4, address="198.51.100.9", user="jch", method="password")
     )
     assert of(run(events), "ssh.guessed") == []
+
+
+def _links(before, after):
+    """The service_link findings across these two sets of /etc/pam.d entries."""
+    line = {"/etc/pam.d/sshd: auth required pam_unix.so": {"path": "/etc/pam.d/sshd"}}
+    found = of(
+        run([], snap(pam=after, pam_rules=line), baseline=snap(pam=before, pam_rules=line)),
+        "pam.changes",
+    )
+    return [(f.band, f.summary, f.entities) for f in found if f.variant == "service_link"]
+
+
+def link(target, resolved=None, **more):
+    return {"type": "l", "link_target": target, "resolved": resolved or target, **more}
+
+
+def bands(before, after):
+    return [band for band, *_ in _links(before, after)]
+
+
+def test_a_pam_d_link_is_reported_by_where_it_leads_not_authselects_own():
+    system = link("/etc/authselect/system-auth", inode=1)
+    # authselect's own links (the update's switchable-auth), re-made, or spelled another way.
+    assert _links({}, {"/etc/pam.d/switchable-auth": link("/etc/authselect/switchable-auth")}) == []
+    assert _links({"/etc/pam.d/system-auth": system},
+                  {"/etc/pam.d/system-auth": dict(system, inode=2)}) == []  # fmt: skip
+    assert _links({"/etc/pam.d/x": link("/etc/pam.d/su")},
+                  {"/etc/pam.d/x": link("./su", "/etc/pam.d/su")}) == []  # fmt: skip
+    # authselect select: a file made its link.
+    assert _links({"/etc/pam.d/system-auth": {"sha256": "a" * 64}},
+                  {"/etc/pam.d/system-auth": system}) == []  # fmt: skip
+    # A new service given a stack: medium, shown where it leads; also one that only looks
+    # like authselect's.
+    assert _links({}, {"/etc/pam.d/vsftpd": link("su", "/etc/pam.d/su")}) == [
+        ("medium", "/etc/pam.d/vsftpd -> su (leads to /etc/pam.d/su)",
+         ["path:/etc/pam.d/vsftpd", "path:/etc/pam.d/su"])
+    ]  # fmt: skip
+    looks = link("/etc/authselect/switchable-auth", "/etc/pam.d/runuser")
+    assert bands({}, {"/etc/pam.d/switchable-auth": looks}) == ["medium"]
+    # An existing service now leading elsewhere, by its own target or further down the chain.
+    smtp = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.postfix")
+    for now in (link("/etc/pam.d/runuser"),
+                link("/etc/alternatives/mta-pam", "/etc/pam.d/runuser")):  # fmt: skip
+        assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": now}) == ["high"]
+    assert bands({"/etc/pam.d/sshd": {"sha256": "a" * 64}},
+                 {"/etc/pam.d/sshd": link("/etc/pam.d/su")}) == ["high"]  # fmt: skip
+    # A mail server through the alternatives: low when installed, medium when switched.
+    assert bands({}, {"/etc/pam.d/smtp": smtp}) == ["low"]
+    sendmail = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.sendmail")
+    assert bands({"/etc/pam.d/smtp": smtp}, {"/etc/pam.d/smtp": sendmail}) == ["medium"]
+    # A link removed: the service falls back to /etc/pam.d/other.
+    assert bands({"/etc/pam.d/sshd": link("/etc/pam.d/sshd-mfa")}, {}) == ["medium"]
+    # Only mail services, and never an update's leftover file.
+    cockpit = link("/etc/alternatives/z", "/etc/pam.d/cockpit.rpmsave")
+    assert bands({}, {"/etc/pam.d/cockpit": cockpit}) == ["medium"]
+    leftover = link("/etc/alternatives/mta-pam", "/etc/pam.d/smtp.rpmsave")
+    assert bands({}, {"/etc/pam.d/smtp": leftover}) == ["medium"]
+    # A mail server removed, its file with it: low; its link alone: medium.
+    assert bands({"/etc/pam.d/smtp": smtp, "/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}},
+                 {}) == ["low"]  # fmt: skip
+    assert bands({"/etc/pam.d/smtp": smtp, "/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}},
+                 {"/etc/pam.d/smtp.postfix": {"sha256": "a" * 64}}) == ["medium"]  # fmt: skip
+    # A baseline that didn't say where its links end: their own targets compared.
+    old = {"type": "l", "link_target": "/etc/alternatives/mta-pam"}
+    assert bands({"/etc/pam.d/smtp": old}, {"/etc/pam.d/smtp": smtp}) == []
+
+
+def test_a_pam_file_the_collector_couldnt_read_is_reported_every_time():
+    # Its login rules can't be seen: reported in every collection, baseline or not.
+    snapshot = snap(pam={})
+    snapshot.live["pam_unexamined"] = {
+        "/etc/pam.d/sshd": "too many symbolic links",
+        "/etc/pam.d": "network_filesystem",
+    }
+    expected = [
+        ("high", "/etc/pam.d: on a network file system", ["path:/etc/pam.d"]),
+        ("medium", "/etc/pam.d/sshd: a link that loops", ["path:/etc/pam.d/sshd"]),
+    ]
+    for baseline in (None, snap(pam={})):
+        found = [f for f in of(run([], snapshot, baseline=baseline), "pam.changes")
+                 if f.variant == "unexamined"]  # fmt: skip
+        assert [(f.band, f.summary, f.entities) for f in found] == expected
+    assert not [f for f in of(run([], snap(pam={})), "pam.changes") if f.variant == "unexamined"]
+
+
+def test_only_a_rule_naming_it_hides_a_pam_file_that_couldnt_be_read():
+    from checker.whitelist import Match, matches
+
+    finding = {
+        "check": "pam.changes",
+        "variant": "unexamined",
+        "entities": ["path:/etc/pam.d/sshd"],
+    }
+    assert not matches(Match(check="pam.changes", path="/etc/pam.d/sshd"), finding)
+    assert matches(
+        Match(check="pam.changes", variant="unexamined", path="/etc/pam.d/sshd"), finding
+    )
+
+
+def test_a_new_accounts_copies_of_etc_skel_are_one_low_finding():
+    bashrc, profile = "a" * 64, "b" * 64
+    skel = {"/etc/skel/.bashrc": {"sha256": bashrc, "mode": "0644", "type": "-"},
+            "/etc/skel/.profile": {"sha256": profile, "mode": "0644", "type": "-"}}  # fmt: skip
+    deploy = {"deploy": {"uid": 1003, "home": "/home/deploy"}}
+    ops = {"ops": {"uid": 1002, "home": "/home/ops"}}
+
+    def copy(digest, home="/home/deploy", uid=1003, **more):
+        return {"sha256": digest, "mode": "0644", "type": "-", "home": home, "uid": uid, **more}
+
+    def found(home_files, before_files=None, skel_before=None, accounts_now=deploy,
+              accounts_then=ops):  # fmt: skip
+        before = snap(startup={**(skel_before if skel_before is not None else skel),
+                               **(before_files or {})}, accounts=accounts_then)  # fmt: skip
+        after = snap(startup={**skel, **home_files}, accounts={**accounts_then, **accounts_now})
+        hits = of(run([], after, baseline=before), "persistence.changes")
+        return sorted((f.band, f.variant or "") for f in hits)
+
+    copies = {"/home/deploy/.bashrc": copy(bashrc), "/home/deploy/.profile": copy(profile)}
+    assert found(copies) == [("low", "skel_copy")]
+    # Not a new account's fresh home, or not its own file: each keeps its medium.
+    medium = [("medium", "")]
+    assert found({"/root/.bashrc": copy(bashrc, home="/root", uid=0)},
+                 accounts_now={"r": {"uid": 0, "home": "/root"}}) == medium  # fmt: skip
+    existing = {"/home/ops/.profile": copy("c" * 64, home="/home/ops", uid=1002)}
+    assert found({**existing, "/home/ops/.bash_profile": copy(bashrc, home="/home/ops",
+                                                             uid=1002)},
+                 existing, accounts_now={}) == medium  # an existing home  # fmt: skip
+    assert found({"/home/deploy/.bashrc": copy(bashrc, uid=1000)}) == medium  # another owner
+    assert found({"/home/deploy/.bashrc": copy(bashrc)}, accounts_now={}) == medium  # no account
+    # Unlike its /etc/skel copy, with no copy there, writable by others, or a link: medium.
+    for planted in ({"/home/deploy/.bashrc": copy("c" * 64)},
+                    {"/home/deploy/.bash_aliases": copy(bashrc)},
+                    {"/home/deploy/.bashrc": copy(bashrc, mode="0666")},
+                    {"/home/deploy/.bashrc": copy(bashrc, type="l")}):  # fmt: skip
+        assert found(planted) == medium
+    # /etc/skel changed, or added, since the baseline: not vouched for.
+    # (The copy is today's /etc/skel file: it was something else at the baseline, or wasn't there.)
+    late = {"/home/deploy/.bashrc": copy(bashrc)}
+    changed = {**skel, "/etc/skel/.bashrc": dict(skel["/etc/skel/.bashrc"], sha256="d" * 64)}
+    assert found(late, skel_before=changed) == medium * 2  # /etc/skel's own change too
+    only_profile = {"/etc/skel/.profile": skel["/etc/skel/.profile"]}
+    assert found(late, skel_before=only_profile) == medium * 2  # and its new file
+
+
+def test_a_home_file_the_baselines_collector_didnt_look_for_isnt_new():
+    from checker.checks import Context, run_checks
+
+    full = {"files": [".bashrc", ".bash_aliases"], "dirs": [".config/autostart", ".bashrc.d"]}
+
+    def found(baseline_scope, path="/home/amy/.bash_aliases", ctime="2026-11-01T00:00:00+00:00"):
+        before = snap(startup={})
+        if baseline_scope is not None:
+            before.live["home_startup_scope"] = baseline_scope
+        item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "home": "/home/amy",
+                "ctime": ctime}  # fmt: skip
+        after = snap(startup={path: item})
+        after.live["home_startup_scope"] = full
+        context = Context(
+            host="h",
+            bundle_id="b",
+            events=[],
+            snapshot=after,
+            baseline_id="a",
+            since_baseline=compare(before, after),
+            baseline_snapshot=before,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )
+        findings, _ = run_checks(context)
+        hits = [f for f in findings if f.check == "persistence.changes"]
+        return [(f.band, bool(f.uncertain)) for f in hits], context.gaps
+
+    # A baseline whose collector didn't say, or didn't look for it: not judged new, said so.
+    for then in (None, {"files": [".bashrc"], "dirs": [".config/autostart"]}):
+        bands, gaps = found(then)
+        assert bands == [] and any("didn't look for" in g for g in gaps)
+    # Changed after the baseline all the same: judged, as uncertain.
+    assert found(None, ctime="2026-11-25T00:00:00+00:00")[0] == [("medium", True)]
+    # One whose collector looked: judged.
+    assert found(full)[0] == [("medium", False)]
+    # Reached through a link (stow's ~/.bashrc.d -> ~/dotfiles/bashrc.d): no scope names it, so
+    # judged as any new file, never skipped.
+    assert found(full, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]
+    assert found(None, path="/home/amy/dotfiles/bashrc.d/evil")[0] == [("medium", False)]
+
+
+def test_a_homes_bin_file_is_judged_by_its_name_in_three_tiers():
+    from checker.checks import Context, run_checks
+
+    def found(after_files, before_files=None, commands=None, baseline=True):
+        scope = {"files": [".bashrc"], "dirs": ["bin", ".local/bin"]}
+        before = snap(startup=before_files or {})
+        before.live["home_startup_scope"] = scope
+        after = snap(startup=after_files)
+        after.live["home_startup_scope"] = scope
+        after.live["system_commands"] = commands or {
+            "names": ["ls", "pip3", "ssh", "sudo"], "truncated": False}  # fmt: skip
+        diff = compare(before, after) if baseline else None
+        context = Context(host="h", bundle_id="b", events=[], snapshot=after,
+                          baseline_id="a" if baseline else None, since_baseline=diff,
+                          baseline_snapshot=before if baseline else None)  # fmt: skip
+        findings, _ = run_checks(context)
+        return sorted((f.check, f.band, f.variant) for f in findings
+                      if f.check in ("persistence.changes", "persistence.homes"))  # fmt: skip
+
+    def binfile(digest):
+        return {
+            "sha256": digest,
+            "mode": "0755",
+            "type": "-",
+            "home": "/home/amy",
+            "home_bin": True,
+        }
+
+    sudo = {"/home/amy/.local/bin/sudo": binfile("a" * 64)}
+    shadow = ("persistence.homes", "high", "home_bin_shadow")
+    # A privilege command's name: high, in every collection, baseline or not.
+    assert found(sudo) == [shadow]
+    assert found(sudo, sudo) == [shadow]
+    assert found(sudo, baseline=False) == [shadow]
+    # Another system command's name (pip upgrading itself): medium, on a change.
+    assert found({"/home/amy/.local/bin/pip3": binfile("b" * 64)}) == [
+        ("persistence.changes", "medium", "home_bin_system")]  # fmt: skip
+    # Anything else there: one low finding.
+    assert found({"/home/amy/.local/bin/black": binfile("c" * 64),
+                  "/home/amy/bin/mytool": binfile("d" * 64)}) == [
+        ("persistence.changes", "low", "home_bin")]  # fmt: skip
+    # The system's names not known whole: medium, never "named like nothing"; a privilege
+    # command's name is high whatever they hold.
+    for commands in ({"names": [], "truncated": True}, {"names": ["ls"], "truncated": True}):
+        assert found({"/home/amy/.local/bin/pip3": binfile("e" * 64)}, commands=commands) == [
+            ("persistence.changes", "medium", "home_bin_unchecked")]  # fmt: skip
+        assert found(sudo, commands=commands) == [shadow]
+    # kubectl isn't the system's, but its name is a credential tool's: high all the same.
+    assert found({"/home/amy/bin/kubectl": binfile("f" * 64)}) == [
+        ("persistence.homes", "high", "home_bin_shadow")]  # fmt: skip
+    # Only a link to the system's own command of that name: not a takeover.
+    same = dict(binfile("a" * 64), type="l", resolved="/usr/bin/ls")
+    assert found({"/home/amy/bin/ls": same}) == [("persistence.changes", "low", "home_bin")]

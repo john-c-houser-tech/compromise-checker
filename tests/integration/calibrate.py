@@ -1,10 +1,12 @@
-"""Calibration (plan 2.10): run the read-only proof on all seven images and
-the detection proof on Ubuntu 24.04 and Rocky 9, gather each run's
-assessment, and write the results table into docs/scoring.md.
+"""Calibration (plan 2.10): run the read-only proof on all seven images, the
+detection proof and the deploy-day proof on Ubuntu 24.04 and Rocky 9, gather
+each run's assessment, and write the results tables into docs/scoring.md.
 
 Asserts done-means 2 and 3: every clean image scores Low (with the proof's
 whitelist and the base profile), and every detection behaviour and chain
-reaches its band. Costs Linode time: run only with John's approval.
+reaches its band. And the deploy day (DD.5): each deploy passes its proof,
+read without notice, with the operator's notice, and after a new baseline.
+Costs Linode time: run only with John's approval.
 
     python tests/integration/calibrate.py [--write-docs]
 """
@@ -37,8 +39,59 @@ def run(script: str, out: Path, *extra: str) -> tuple[list[dict], int]:
     return (json.loads(out.read_text()) if out.exists() else []), done.returncode
 
 
-def table(clean: list[dict], detection: list[dict]) -> tuple[str, list[str]]:
-    """The results as Markdown, and what breaks done-means 2 or 3."""
+def _score(outcome: dict | None) -> str:
+    outcome = outcome or {}
+    probability = outcome.get("probability")
+    shown = f"{probability:.1%}" if isinstance(probability, (int, float)) else "?"
+    return f"{outcome.get('band') or '?'} ({shown})"
+
+
+SEVERITY = ("critical", "high", "medium", "low", "info")
+
+
+def _bands(counts: dict | None) -> str:
+    """The findings left, by band, most severe first."""
+    order = {band: i for i, band in enumerate(SEVERITY)}
+    ranked = sorted((counts or {}).items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))
+    return ", ".join(f"{n} {b}" for b, n in ranked) or "none"
+
+
+def deploy_table(deploy: list[dict], golden: bool = False) -> tuple[list[str], list[str]]:
+    """The deploy day's rows (plan DD.5): its three scores and, for each, the compromise
+    findings left by band; and what fails its proof."""
+    problems = []
+    lines = [
+        "",
+        "| Deploy image | Without notice | With notice | After a new baseline | Rules used |",
+        "|---|---|---|---|---|",
+    ]
+    for r in sorted(deploy, key=lambda r: r["distro"]):
+        outcomes = [r.get(k) for k in ("without_notice", "with_notice", "after_baseline")]
+        cells = [
+            f"{_score(o)}; left: {_bands((o or {}).get('findings_by_band'))}" for o in outcomes
+        ]
+        noticed = r.get("with_notice")
+        used = len(noticed.get("rules_used") or []) if noticed else "?"
+        lines.append(f"| {r['distro']} | {' | '.join(cells)} | {used} |")
+        if r.get("inconclusive"):
+            problems.append(f"{r['distro']} (deploy): inconclusive, {r['inconclusive']}")
+        elif r.get("error"):
+            problems.append(f"{r['distro']} (deploy): {r['error']}")
+        elif not r.get("passed"):
+            problems.append(f"{r['distro']}: the deploy-day proof failed")
+        if golden and r.get("golden_error"):  # the deploy proof itself passes without its case
+            problems.append(f"{r['distro']} (deploy): its golden case: {r['golden_error']}")
+        names = ("without notice", "with notice", "after a new baseline")
+        for name, o in zip(names, outcomes, strict=True):
+            for problem in (o or {}).get("problems") or []:
+                problems.append(f"{r['distro']} (deploy, {name}): {problem}")
+    return lines, problems
+
+
+def table(
+    clean: list[dict], detection: list[dict], deploy: list[dict] | None = None, golden: bool = False
+) -> tuple[str, list[str]]:
+    """The results as Markdown, and what breaks done-means 2 or 3 or the deploy day."""
     problems = []
     lines = [
         f"Calibration run of {date.today().isoformat()} (tests/integration/calibrate.py).",
@@ -72,6 +125,10 @@ def table(clean: list[dict], detection: list[dict]) -> tuple[str, list[str]]:
             problems.append(f"{r['distro']}: {r['error']}")
         if r.get("band") not in ("High", "Critical"):
             problems.append(f"{r['distro']} (compromised) scored {r.get('band')} ({shown})")
+    if deploy is not None:
+        rows, more = deploy_table(deploy, golden)
+        lines += rows
+        problems += more
     return "\n".join(lines), problems
 
 
@@ -90,6 +147,8 @@ def main() -> int:
     parser.add_argument("--write-docs", action="store_true", help="update docs/scoring.md")
     parser.add_argument("--golden", help="also re-export the golden cases into this directory")
     args = parser.parse_args()
+    if args.golden:
+        args.golden = str(Path(args.golden).resolve())  # the proofs run in tests/integration
     if not os.environ.get("LINODE_TOKEN"):
         os.environ["LINODE_TOKEN"] = proof.linode_token()  # one 1Password prompt
     with tempfile.TemporaryDirectory(prefix="cc-calibrate-") as work:
@@ -99,10 +158,16 @@ def main() -> int:
             Path(work) / "detection.json",
             *(("--golden", args.golden) if args.golden else ()),
         )
-    text, problems = table(clean, detection)
+        deploy, deploy_status = run(
+            "deploy_day_proof.py",
+            Path(work) / "deploy.json",
+            *(("--golden", args.golden) if args.golden else ()),
+        )
+    text, problems = table(clean, detection, deploy, golden=bool(args.golden))
     for name, results, status in (
         ("read-only proof", clean, clean_status),
         ("detection proof", detection, detection_status),
+        ("deploy-day proof", deploy, deploy_status),
     ):
         if not results:
             problems.append(f"the {name} wrote no results (exit status {status})")

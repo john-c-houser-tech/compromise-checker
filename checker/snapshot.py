@@ -24,12 +24,27 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 18
+SNAPSHOT_VERSION = 24
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
-# inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked
+# inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
+# 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers;
+# 21: authselect's profile and features, and its generated files' text (#250); 22-23: the
+# resolver; 24: PAM's vendor folders (/usr/lib/pam.d), and which PAM folders were looked in
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
+MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
+# authselect (#250): its settings, and the directory of the files it generates from them.
+AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
+AUTHSELECT_DIR = "/etc/authselect/"
+AUTHSELECT_USER_NSSWITCH = "/etc/authselect/user-nsswitch.conf"
+MAX_AUTHSELECT_LINES = 2000  # lines kept of one generated file (a few dozen, really)
+# Owner records, by record name: where they're kept in live, and how many.
+_OWNER_RECORDS = {
+    "pam_module_owner": ("pam_owners", MAX_PAM_OWNERS),
+    "config_file_owner": ("config_owners", MAX_CONFIG_OWNERS),
+}
+_OWNER_SUMMARIES = {"pam_owners_summary": "pam_owners", "config_owners_summary": "config_owners"}
 MAX_CLAIMS = 8  # packages listing one PAM module path, when several do
 
 # Section: (what it holds, the collector modules it comes from).
@@ -48,6 +63,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "ssh_files": ("sshd configuration files, key files and .ssh directories", ("ssh",)),
     "pam": ("PAM configuration and module files", ("pam",)),
     "pam_rules": ("PAM configuration lines, per file", ("pam",)),
+    "authselect": ("authselect's profile and features", ("pam",)),
     "cron": ("cron and at files", ("cron",)),
     "systemd": ("systemd units, drop-ins and generators", ("systemd",)),
     "startup": ("start-up scripts and shell start-up files", ("startup",)),
@@ -76,6 +92,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
         "resolver, hosts, TCP-wrapper and firewall configuration files",
         ("network",),
     ),
+    "resolver": ("resolv.conf's settings, as glibc reads them", ("network",)),
     "interfaces": ("network interfaces: flags, state, bridges", ("network",)),
     "firewall_rules": ("the firewall's loaded rules, line by line", ("network",)),
     "log_config": ("journald, rsyslog, audit and SELinux configuration files", ("logging_state",)),
@@ -125,6 +142,7 @@ _MASKED = {
     "network_files",
     "sudo_rules",
     "pam_rules",
+    "authselect",
     "sshd_config",
     "sudo_files",
     "ssh_files",
@@ -731,7 +749,9 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
         # /etc/pam.d and pam.conf hold the lines; the module directories
         # (walked, or not examined) hold the module files.
         if name in ("config_dir", "source") or str(path or "").startswith("/etc/"):
-            return {"pam_rules", "pam"}
+            return {"pam_rules", "pam", "authselect"}
+        if name == "vendor_dir" or str(path or "").startswith(("/usr/lib/pam.d", "/usr/etc/pam.d")):
+            return {"pam_rules", "pam"}  # PAM's vendor folders hold lines too
         return {"pam"}
     if module == "web_logs":
         # Only its configuration is a section: logs and audit records are
@@ -882,6 +902,28 @@ def sudoers_lines(lines: list[str]) -> list[str]:
 PAM_SPACE = re.compile(r"[ \t\n]+")
 
 
+RESOLV_CONF = "/etc/resolv.conf"
+MAX_RESOLVER_LINES = 200  # glibc reads 3 servers and a few settings
+_BLANKS = re.compile(r"[ \t]+")
+
+
+def resolver_directives(lines: list[str]) -> list[str]:
+    """resolv.conf's settings in order, as glibc's resolver reads the file: a line starting with
+    ";" or "#" is a comment, one of only spaces and tabs nothing; its words split on spaces and
+    tabs, and only those (glibc reads "nameserver 192.0.2.53\\r" or a vertical tab after the
+    keyword as no setting at all: those stay as they are, so they show; #274's reviews). A line
+    with leading blanks, which glibc doesn't read as a keyword, is kept as it is."""
+    found = []
+    for line in lines:
+        if not line.strip(" \t") or line[:1] in (";", "#"):
+            continue
+        if line[:1] in (" ", "\t"):
+            found.append(line.rstrip(" \t"))
+        else:
+            found.append(_BLANKS.sub(" ", line.strip(" \t")))
+    return found
+
+
 def pam_lines(lines: list[str]) -> list[str]:
     """PAM configuration lines as Linux-PAM reads them (_pam_assemble_line):
     a blank or comment-only line is skipped, even inside a continuation; a
@@ -990,6 +1032,21 @@ def web_served(path: str, lines: list[str]) -> list[tuple[str, str]]:
 # --- Building one ----------------------------------------------------------------------------
 
 
+class _Counted:
+    """A SHA-256 that also counts the bytes it was given."""
+
+    def __init__(self) -> None:
+        self._hash = hashlib.sha256()
+        self.bytes = 0
+
+    def update(self, data: bytes) -> None:
+        self._hash.update(data)
+        self.bytes += len(data)
+
+    def hexdigest(self) -> str:
+        return self._hash.hexdigest()
+
+
 class SnapshotBuilder:
     """A bundle walk consumer (checker.bundle.Consumer) that builds the
     snapshot; `finish` returns it once the walk is done."""
@@ -1008,6 +1065,15 @@ class SnapshotBuilder:
         self._names: dict[str, dict[str, int]] = {}
         self._unread: list[tuple[str, dict[str, Any]]] = []
         self._site_php_read = False  # the collector said every web root's sites were read
+        # The pam module's listing came without saying whether authselect.conf is there (an
+        # older collector); None: no listing came.
+        self._authselect_unsaid: bool | None = None
+        # Where /etc/pam.d's links lead: a file of authselect's that one leads to is a PAM
+        # stack too, whatever else it is read as (#269's reviews).
+        self._pam_linked: set[str] = set()
+        self._pam_link_names: dict[str, list[str]] = {}  # where a /etc/pam.d link leads -> it
+        self._pam_dir_real: str | None = None  # where /etc/pam.d really is, when it's a link
+        self._resolver_files: set[str] = {RESOLV_CONF}  # it, or the file its link leads to
         self._settings: list[tuple[str, list[str]]] = []  # logging configuration text
         self._mail_text: list[tuple[str, list[str]]] = []  # mail configuration text
         self._mac: dict[str, Any] | None = None
@@ -1049,6 +1115,43 @@ class SnapshotBuilder:
             "config_dir",
         ):
             self._module_gap(module, f"{name} cut short: {data.get('path')}", name, data)
+        if (
+            module == "pam"
+            and name == "config_link"
+            and isinstance(data.get("resolved"), str)
+            and str(data.get("path") or "").startswith(PAM_SERVICE_PREFIXES)
+        ):
+            self._pam_linked.add(data["resolved"])  # a stack PAM reads through the link
+            self._pam_link_names.setdefault(data["resolved"], []).append(data["path"])
+        if module == "startup" and name == "system_commands":
+            names = data.get("names")
+            if isinstance(names, list):
+                self.live["system_commands"] = {
+                    "names": sorted({n for n in names if isinstance(n, str)}),
+                    "truncated": bool(data.get("truncated")),
+                }
+        if module == "startup" and name == "home_startup_scope":
+            files, dirs = data.get("files"), data.get("dirs")
+            if isinstance(files, list) and isinstance(dirs, list):
+                self.live["home_startup_scope"] = {
+                    "files": [f for f in files if isinstance(f, str)],
+                    "dirs": [d for d in dirs if isinstance(d, str)],
+                }
+        if module == "pam":
+            self._pam_refusal(name, data)
+        if (
+            module == "network"
+            and name == "config_link"
+            and data.get("path") == RESOLV_CONF
+            and isinstance(data.get("resolved"), str)
+        ):
+            self._resolver_files.add(data["resolved"])  # systemd-resolved's stub, say
+        if module == "pam" and name == "config_dir":
+            self._authselect_unsaid = "authselect_conf" not in data
+            if isinstance(data.get("user_nsswitch"), bool):
+                # Whether the operator's user-nsswitch.conf was there (P.5b); missing: an
+                # older collector, which never looked.
+                self.live["authselect_user_nsswitch"] = data["user_nsswitch"]
         handler = getattr(self, f"_on_{module}", None)
         if handler is not None:
             handler(name, data)
@@ -1060,13 +1163,52 @@ class SnapshotBuilder:
             item.setdefault("record", name)
             _forget_boot_facts(data["path"], item)
 
+    def _pam_refusal(self, name: str, data: dict[str, Any]) -> None:
+        """/etc/pam.d, or a service's file in it (or what its link leads to), that the collector
+        couldn't read whole: what PAM reads there is unseen (pam.changes' unexamined). Not a
+        file that isn't there (a dangling link: PAM uses /etc/pam.d/other) or a directory."""
+        where = str(data.get("path") or "")
+        if name == "config_dir" and where == "/etc/pam.d":
+            real = data.get("resolved")
+            self._pam_dir_real = real if isinstance(real, str) and real.startswith("/") else None
+        real_dir = self._pam_dir_real
+        if real_dir and where.startswith(real_dir + "/"):
+            where = "/etc/pam.d/" + where[len(real_dir) + 1 :]  # read in the folder it links to
+        reason = str(data.get("reason") or "")
+        if (
+            name in ("config_dir", "vendor_dir")
+            and where in PAM_SERVICE_DIRS
+            and data.get("truncated")
+        ):
+            reason = "more entries than the collector lists"
+        elif name == "vendor_dir" and data.get("present") is None:
+            reason = reason or "not read"
+        elif name == "not_examined":
+            pass
+        elif (
+            name == "unreadable_file"
+            and not data.get("error")
+            and data.get("file_type") != "d"
+            and "[Errno 2]" not in reason  # not there: PAM uses /etc/pam.conf or .../other
+        ):
+            pass
+        else:
+            return
+        names = (
+            [where] if where in PAM_SERVICE_DIRS or where.startswith(PAM_SERVICE_PREFIXES) else []
+        )
+        names += self._pam_link_names.get(where, [])
+        refused = self.live.setdefault("pam_unexamined", {}) if names else {}
+        for service in names:
+            refused.setdefault(service, reason)  # the first reason says why (a link to X)
+
     def source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":
             # The firewall's loaded rules (nft, iptables-legacy-save).
-            self._text[start.source_id] = ((start, hashlib.sha256()), [])
+            self._text[start.source_id] = ((start, _Counted()), [])
             return
         if start.kind == "file" and start.module == "unusual_files" and is_site_php(start.name):
-            self._text[start.source_id] = ((start, hashlib.sha256()), [])
+            self._text[start.source_id] = ((start, _Counted()), [])
             return
         wanted = start.kind == "file" and start.module in _FILE_SECTIONS
         if start.module in ("mail", "web_logs") and not start.name.startswith("/etc/"):
@@ -1075,10 +1217,13 @@ class SnapshotBuilder:
             []
             if start.module
             in ("sudoers", "ssh", "pam", "startup", "logging_state", "mail", "web_logs")
+            # authselect's generated files, nsswitch.conf among them (#250): kept in order
+            or (start.module == "network" and start.name.startswith(AUTHSELECT_DIR))
+            or (start.module == "network" and start.name in self._resolver_files)
             else None
         )
         if wanted:
-            self._text[start.source_id] = ((start, hashlib.sha256()), lines)
+            self._text[start.source_id] = ((start, _Counted()), lines)
 
     def line(self, start: SourceStart, line: bytes) -> None:
         held = self._text.get(start.source_id)
@@ -1090,7 +1235,8 @@ class SnapshotBuilder:
             lines.append(line.decode("utf-8", "replace"))
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
-        self._close_text(start, cut=end.truncated)
+        masked = getattr(end, "masked", None) or {}
+        self._close_text(start, cut=end.truncated, masked=any(masked.values()))
 
     def source_cut(self, start: SourceStart) -> None:
         self._close_text(start, cut=True)
@@ -1103,7 +1249,7 @@ class SnapshotBuilder:
         self.trailer_data = trailer
 
     # Text sources
-    def _close_text(self, start: SourceStart, cut: bool) -> None:
+    def _close_text(self, start: SourceStart, cut: bool, masked: bool = False) -> None:
         held = self._text.pop(start.source_id, None)
         if held is None:
             return
@@ -1156,12 +1302,47 @@ class SnapshotBuilder:
             item.setdefault(key, value)
         _forget_boot_facts(start.name, item)  # the source's facts, not only the record's
         item["content_sha256"] = digest.hexdigest()
+        # How many bytes that hash covers: the file's size only when its text is the file's
+        # (nothing masked, a final newline), which the config files' check needs (#250).
+        item["content_bytes"] = digest.bytes
+        if masked:
+            item["content_masked"] = True  # its text isn't the file's, whatever its length
         if cut:
             item["content_cut"] = True
             # A web server's file names its section by path, as its records do.
             where = {"path": start.name} if start.module == "web_logs" else {}
             self._module_gap(start.module, f"{start.name} cut short", "source", where)
         if lines is None:
+            return
+        if (
+            start.module in ("pam", "network")
+            and start.name.startswith(AUTHSELECT_DIR)
+            and start.name != AUTHSELECT_CONF
+        ):
+            # A file authselect generated (#250), in order, so it can be compared with the
+            # one its profile in the signed package makes: never compared itself (live). Not
+            # kept (None) when it can't be trusted whole: cut, masked, past the limit, or read
+            # twice with different text (a file swapped between two reads).
+            kept = self.live.setdefault("authselect_text", {})
+            whole = not cut and not masked and len(lines) <= MAX_AUTHSELECT_LINES
+            text = list(lines) if whole else None
+            if start.name in kept and kept[start.name] != text:
+                text = None
+            kept[start.name] = text
+            if start.module == "network":
+                return  # nsswitch.conf: the network module's lines were only for this
+        if start.module == "network" and start.name in self._resolver_files:
+            # The resolver's settings, as glibc reads them (DD.4): a rewrite that leaves them
+            # as they were (NetworkManager's at a boot) isn't a change of where names resolve.
+            # Not whole: cut, masked, too long, or bytes that weren't UTF-8 (read as U+FFFD, two
+            # different ones would look the same).
+            self.section("resolver").items[start.name] = {
+                "directives": resolver_directives(lines[:MAX_RESOLVER_LINES]),
+                "whole": not cut
+                and not masked
+                and len(lines) <= MAX_RESOLVER_LINES
+                and not any("\ufffd" in x for x in lines),
+            }
             return
         if start.module == "startup":
             if SHELL_STARTUP.match(start.name) and any(HISTORY_OFF.search(x) for x in lines):
@@ -1191,10 +1372,35 @@ class SnapshotBuilder:
             # same line twice is one rule.
             for text in sudoers_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
-        elif start.module == "pam":
+        elif start.module == "pam" and start.name == AUTHSELECT_CONF:
+            # Not PAM lines: the profile, then one feature a line (#250), read as authselect
+            # reads it (a C string: to the first NUL; C's whitespace trimmed; blank and "#"
+            # lines skipped). Its hash too, so any change of the file is a change here.
+            text = "\n".join(lines).split("\x00", 1)[0]
+            words = [w for w in (x.strip(" \t\n\v\f\r") for x in text.split("\n"))
+                     if w and not w.startswith("#")]  # fmt: skip
+            section = self.section("authselect")
+            config = {
+                "path": start.name,
+                "profile": words[0] if words else None,
+                "features": sorted(set(words[1:])),
+                "sha256": item.get("content_sha256"),
+            }
+            if "config" in section.items and section.items["config"] != config:
+                config["read_twice"] = True  # two reads, different: neither believed
+            if words or "config" in section.items:
+                section.items["config"] = config
+        if start.module == "pam" and (
+            start.name not in (AUTHSELECT_CONF, AUTHSELECT_USER_NSSWITCH)
+            or start.name in self._pam_linked  # a pam.d link reads it as a stack
+        ):
+            # PAM lines; authselect's two files (its settings; nsswitch maps, P.5b) only when
+            # a pam.d link leads to one, for PAM then reads it (#269's reviews).
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
+        elif start.module in ("sudoers", "pam"):
+            pass  # read above
         else:
             config = self.section("sshd_config")
             for block, key, value in sshd_lines(lines):
@@ -1288,6 +1494,17 @@ class SnapshotBuilder:
                 self._module_gap("package_verify", "not every package's files were checked")
 
     def _on_pam(self, name: str, data: dict[str, Any]) -> None:
+        if name == "vendor_dir" and data.get("ostree"):
+            self.live["pam_ostree_skip"] = True
+        if name == "vendor_dir" and isinstance(data.get("path"), str):
+            # The PAM folders looked in: a collector before this one looked only in /etc/pam.d.
+            looked = self.live.setdefault("pam_dirs", ["/etc/pam.d"])
+            if data["path"] not in looked:
+                looked.append(data["path"])
+            if data.get("truncated"):
+                self._module_gap("pam", f"{data['path']} cut short", name, data)
+            if data.get("present") is None:
+                self._module_gap("pam", f"{data['path']} not read", name, data)
         if name == "module_dir_elsewhere" and isinstance(data.get("path"), str):
             found = self.live.setdefault("pam_dirs_elsewhere", {})
             if len(found) < 20:
@@ -1300,17 +1517,15 @@ class SnapshotBuilder:
             self.section("unowned_executables").items[data["path"]] = _meta(data)
         elif name == "system_files_summary":
             self.live["system_files_summary"] = data
-        elif name == "pam_module_owner" and isinstance(data.get("path"), str):
-            # Who the server says owns each PAM module (#189): only used to find the
-            # distribution's package, so kept in live and never compared. An older
-            # collector sends no summary, and then the owners count as unknown.
-            owners = self.live.setdefault("pam_owners", {"complete": False, "owners": {}})
+        elif name in _OWNER_RECORDS and isinstance(data.get("path"), str):
+            # Who the server says owns each PAM module (#189), or each config and start-up
+            # file the checks read (#250): only used to find the distribution's package, so
+            # kept in live and never compared. An older collector sends no summary, and then
+            # the owners count as unknown.
+            key, limit = _OWNER_RECORDS[name]
+            owners = self.live.setdefault(key, {"complete": False, "owners": {}})
             listed = owners["owners"]
-            if (
-                data.get("odd_owner") is True
-                and len(listed) < MAX_PAM_OWNERS
-                and data["path"] not in listed
-            ):
+            if data.get("odd_owner") is True and len(listed) < limit and data["path"] not in listed:
                 # Listed only under names dpkg and rpm never make (collector 0.1.5).
                 listed[data["path"]] = {
                     "package": None,
@@ -1320,7 +1535,7 @@ class SnapshotBuilder:
                 }
             elif (
                 isinstance(data.get("package"), str)
-                and len(listed) < MAX_PAM_OWNERS
+                and len(listed) < limit
                 and data["path"] not in listed
             ):
                 listed[data["path"]] = {
@@ -1342,8 +1557,8 @@ class SnapshotBuilder:
                         listed[data["path"]]["claims_cut"] = True
             else:
                 owners["dropped"] = owners.get("dropped", 0) + 1
-        elif name == "pam_owners_summary":
-            owners = self.live.setdefault("pam_owners", {"complete": False, "owners": {}})
+        elif name in _OWNER_SUMMARIES:
+            owners = self.live.setdefault(_OWNER_SUMMARIES[name], {"complete": False, "owners": {}})
             # Complete only as the collector says, and only if every record it counted came.
             owners["complete"] = (
                 data.get("complete") is True
@@ -1351,7 +1566,7 @@ class SnapshotBuilder:
                 and not owners.get("dropped")
             )
             if data.get("cut") == "limit":
-                owners["cut"] = "limit"  # more PAM module files than any system has
+                owners["cut"] = "limit"  # more files than any system has
             problems = data.get("problems")
             if isinstance(problems, list):
                 owners["problems"] = [str(p)[:200] for p in problems[:5]]
@@ -1726,6 +1941,9 @@ class SnapshotBuilder:
             # An older collector: no site's .user.ini or .htaccess was read.
             why = "sites' .user.ini and .htaccess weren't read (an older collector)"
             self._module_gap("unusual_files", why, "site_php_missing", {})
+        if self._authselect_unsaid:
+            # An older collector never looked for authselect.conf: absent here says nothing.
+            self.section("authselect").gap("authselect.conf wasn't looked for (an older collector)")
         self._listeners()
         self._peers()
         self._logging()
@@ -1853,13 +2071,113 @@ def read_without_json(snapshot: Snapshot | None) -> bool:
     return _has_nft_text(items) and not _has_nft_json(items)
 
 
+# The sections each masking version's change can alter, from the one before it: a newer
+# version marks only these as not like-for-like against an older one, so one narrow change
+# doesn't blind every masked section (removed PAM or sshd lines go unreported in a section
+# that isn't comparable) until a new baseline. A version not listed: all of _MASKED.
+MASKING_TOUCHED: dict[int, frozenset[str]] = {
+    # /etc/nsswitch.conf's database lines no longer masked; sudo rules whose command specs
+    # overlap (a runas list such as "(www-data,ALL:ALL)") no longer have text copied and the
+    # command masked.
+    7: frozenset({"network_files", "sudo_rules", "sudo_files"}),
+    # nsswitch.conf's (and authselect's copies') commented-out database lines of known sources
+    # no longer masked (P.5b).
+    8: frozenset({"network_files"}),
+}
+
+
+def masking_touched(old: Any, new: Any) -> frozenset[str]:
+    """The sections whose masked text may differ between two masking versions."""
+    if old == new:
+        return frozenset()
+    if not (isinstance(old, int) and isinstance(new, int)):
+        return frozenset(_MASKED)
+    low, high = sorted((old, new))
+    steps = range(low + 1, high + 1)
+    if all(v in MASKING_TOUCHED for v in steps):
+        return frozenset().union(*(MASKING_TOUCHED[v] for v in steps))
+    return frozenset(_MASKED)
+
+
+PAM_SCOPED = ("pam", "pam_rules")  # sections holding PAM files' facts and their lines
+# Where Linux-PAM reads a service's file: /etc/pam.d, then its vendor folders.
+PAM_SERVICE_DIRS = ("/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d")
+PAM_SERVICE_PREFIXES = tuple(d + "/" for d in PAM_SERVICE_DIRS)
+
+
+def pam_dirs(snapshot: Snapshot) -> list[str]:
+    looked = snapshot.live.get("pam_dirs")
+    return [d for d in looked if isinstance(d, str)] if isinstance(looked, list) else ["/etc/pam.d"]
+
+
+def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict):
+    """A PAM folder only one of the two collections looked in (a collector before 24 never
+    looked in /usr/lib/pam.d): what only that one holds there is neither added nor removed but
+    named, first looked at (or no longer looked at), for the check to show. What both hold
+    (one an older collector read through an /etc/pam.d link) is still compared (#285's
+    review). A file there that is a link counts with the file it leads to."""
+    only_new = [d for d in pam_dirs(new) if d not in pam_dirs(old)]
+    only_old = [d for d in pam_dirs(old) if d not in pam_dirs(new)]
+    if not only_new and not only_old:
+        return a, b, None, None
+
+    def scoped(side: Snapshot, dirs: list[str], other: Snapshot) -> set[str]:
+        """The paths under those folders, and where a link there leads when nothing else
+        reaches it: not inside a folder the other side looked in, and not where a link in a
+        folder both looked in leads (an /etc/pam.d link to the same file). Either would make a
+        change both can see read as first looked at (#285's re-reviews)."""
+        files = (side.sections.get("pam") or Section({})).items
+        theirs = tuple(d + "/" for d in pam_dirs(other))
+        both = tuple(d + "/" for d in pam_dirs(side) if d in pam_dirs(other))
+        shared = {
+            item.get("resolved")
+            for key, item in files.items()
+            if key.startswith(both) and isinstance(item.get("resolved"), str)
+        }
+        found = set()
+        for key, item in files.items():
+            if any(key.startswith(d + "/") for d in dirs) and key not in shared:
+                found.add(key)  # not one an /etc/pam.d link reaches: that one is compared
+                target = item.get("resolved")
+                if (
+                    isinstance(target, str)
+                    and not target.startswith(theirs)
+                    and target not in shared
+                ):
+                    found.add(target)
+        return found
+
+    def where(key: str, item: dict) -> str:
+        found = item.get("path") if name == "pam_rules" else key
+        return found if isinstance(found, str) else key
+
+    new_scope, old_scope = scoped(new, only_new, old), scoped(old, only_old, new)
+    # By file: a file the other side read at all (an older collector through a link) is
+    # compared whole, its new lines added.
+    held_old = {where(k, v) for k, v in a.items()}
+    held_new = {where(k, v) for k, v in b.items()}
+    first = {
+        k for k, v in b.items()
+        if k not in a and where(k, v) in new_scope and where(k, v) not in held_old
+    }  # fmt: skip
+    gone = {
+        k for k, v in a.items()
+        if k not in b and where(k, v) in old_scope and where(k, v) not in held_new
+    }  # fmt: skip
+    first_named = sorted({where(k, b[k]) for k in first})
+    gone_named = sorted({where(k, a[k]) for k in gone})
+    a = {k: v for k, v in a.items() if k not in gone}
+    b = {k: v for k, v in b.items() if k not in first}
+    return a, b, first_named or None, gone_named or None
+
+
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
     """Per section: items added, removed and changed (field by field), and
     whether the comparison can be trusted. A section incomplete on either
     side is still compared, but marked not comparable with the reasons:
     what is missing from it may only be missing from the collection."""
     out: dict[str, dict[str, Any]] = {}
-    masking_changed = old.meta.get("masking_version") != new.meta.get("masking_version")
+    masked = masking_touched(old.meta.get("masking_version"), new.meta.get("masking_version"))
     for name in sorted(set(old.sections) | set(new.sections)):
         before, after = old.sections.get(name), new.sections.get(name)
         notes: list[str] = []
@@ -1877,7 +2195,7 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
         for label, side in (("earlier", before), ("later", after)):
             if side is not None and not side.complete:
                 notes.append(f"{label} incomplete: " + "; ".join(side.gaps[:3]))
-        if masking_changed and name in _MASKED:
+        if name in masked:
             notes.append("masking changed between the two; text may differ without a change")
         a, b = before.items, after.items
         json_change = None
@@ -1893,6 +2211,9 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
             if json_change:
                 a = {k: v for k, v in a.items() if not k.startswith(f"{NFT_JSON}: ")}
                 b = {k: v for k, v in b.items() if not k.startswith(f"{NFT_JSON}: ")}
+        first_looked = no_longer_looked = None
+        if name in PAM_SCOPED:
+            a, b, first_looked, no_longer_looked = _pam_first_looked(old, new, name, a, b)
         changed = {}
         for key in sorted(set(a) & set(b)):
             fields = {
@@ -1911,6 +2232,18 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
         }
         if json_change:
             result["nft_json"] = json_change
-        if result["added"] or result["removed"] or result["changed"] or notes or json_change:
+        if first_looked:
+            result["first_looked"] = first_looked
+        if no_longer_looked:
+            result["no_longer_looked"] = no_longer_looked
+        if (
+            result["added"]
+            or result["removed"]
+            or result["changed"]
+            or notes
+            or json_change
+            or first_looked
+            or no_longer_looked
+        ):
             out[name] = result
     return out

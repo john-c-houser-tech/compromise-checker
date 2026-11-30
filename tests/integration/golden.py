@@ -26,7 +26,7 @@ from typing import Any
 
 import yaml
 
-from checker.analysis import load_events, parse_bundle, snapshot_of, store_parsed
+from checker.analysis import load_events, load_official, parse_bundle, snapshot_of, store_parsed
 from checker.assess import evaluate, exposure_records
 from checker.baseline import changes, usable_bundles
 from checker.checks import Context
@@ -63,12 +63,15 @@ def export_case(
     name: str,
     protect: list[str],
     directory: Path = CASES,
+    layers: list[list[Any]] | None = None,
 ) -> Path:
     """Write one case: the inputs `analyze` uses for this bundle, chosen the
     way `analyze` chooses them (baseline.changes), with every public
     address replaced. Fails if a protected address (the controller's, the
     server's) or any public address survives in any form, or if replacing
-    them changed what the checks find."""
+    them changed what the checks find. `layers` replaces the proofs' own whitelist as the
+    case's whitelist (a proof that explains more of its setup); the bundle's stored PAM
+    results (checker.official) go with it, as `analyze` would read them."""
     found = changes(store, host, identity, recipients, bundle_id)
     if any(c.newer for c in found.comparisons):
         raise ValueError(f"{name}: the baseline is newer than the bundle; not a useful case")
@@ -89,18 +92,21 @@ def export_case(
         "baseline": found.baseline_id,
         "no_baseline": no_baseline,
         "earlier": [r["id"] for r in earlier],
-        "whitelist": proof_layers(host),
+        "whitelist": layers if layers is not None else proof_layers(host),
         "started": {},
         "snapshots": {},
         "events": {},
     }
+    official = load_official(store, target, identity)
+    if official is not None:
+        case["official"] = official
     for row in [*earlier, target]:
         case["started"][row["id"]] = row["started_at"]
         case["events"][row["id"]] = [e.as_dict() for e in _events(store, row, identity, recipients)]
     for wanted in {bundle_id, found.baseline_id, *([previous] if previous else [])}:
-        case["snapshots"][wanted] = snapshot_of(
-            store, store.bundle(wanted), identity, recipients
-        ).as_dict()
+        case["snapshots"][wanted] = without_routes(
+            snapshot_of(store, store.bundle(wanted), identity, recipients).as_dict()
+        )
     real = json.dumps(case, sort_keys=True)
     text = scrub(real, protect)
     check_scrubbed(text, protect)
@@ -119,7 +125,8 @@ def export_case(
 def shape(result: dict[str, Any]) -> list[tuple]:
     """What the checks found, apart from the address text in summaries."""
     return sorted(
-        (f["check"], f["band"], f["category"], f.get("variant"), f["ratio"])
+        # A check's findings with and without a variant (#261's) sort together.
+        (f["check"], f["band"], f["category"], f.get("variant") or "", f["ratio"])
         for f in result["findings"]
     ) + [("probability", result["score"]["probability"])]
 
@@ -211,20 +218,64 @@ def scrub(text: str, protect: list[str]) -> str:
         )
         dashed = _dashed(token)
         text = re.sub(rf"(?<![\d])(?<!\d-){re.escape(dashed)}(?![\d])(?!-\d)", _dashed(fake), text)
+        # As /proc/net writes it (either byte order), in either letter case, kept as found.
+        for real, fake_hex in zip(_hex_forms(token), _hex_forms(fake), strict=True):
+            text = re.sub(
+                rf"(?<![0-9A-Fa-f]){real}(?![0-9A-Fa-f])",
+                lambda m, f=fake_hex: f.upper() if m.group(0).isupper() else f,
+                text,
+                flags=re.I,
+            )
     return text
+
+
+def without_routes(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """A snapshot without its route tables' lines: no check reads them, and they hold the
+    server's own addresses, its gateway and its networks in /proc/net hex."""
+    for table in (snapshot.get("live") or {}).get("routes") or []:
+        table["lines"] = []
+    return snapshot
+
+
+def _forms(address: str) -> list[str]:
+    return [f for f in (address, _dashed(address), *_hex_forms(address)) if f]
+
+
+def _masked(text: str, addresses: list[str]) -> str:
+    """The text with every form of these addresses, in any case, replaced."""
+    forms = sorted({f for a in addresses for f in _forms(a)}, key=len, reverse=True)
+    if not forms:
+        return text
+    return re.compile("|".join(map(re.escape, forms)), re.I).sub("<protected>", text)
+
+
+def _where(text: str, addresses: list[str]) -> str:
+    """The text around the first surviving address, with every form of every address masked
+    first (so a window's edge can't cut one in half), to say where it is without saying it."""
+    masked = _masked(text, addresses)
+    at = masked.find("<protected>")
+    return repr(masked[max(0, at - 80) : at + 60])
 
 
 def check_scrubbed(text: str, protect: list[str]) -> None:
     """The post-condition: no public address in any form we know of, and
-    no protected one, plain, dashed or in /proc/net hex."""
+    no protected one, plain, dashed or in /proc/net hex. What it raises says where, never the
+    address: it may be printed and kept."""
     left = sorted({t for t in _IPV4.findall(text) + _IPV6.findall(text) if _public(t) is not None})
     if left:
-        raise ValueError(f"public addresses survived scrubbing: {left[:5]}")
+        raise ValueError(
+            f"{len(left)} public address(es) survived scrubbing, the first in:"
+            f" {_where(text, [*protect, *left])}"
+        )
     upper = text.upper()
     for address in protect:
-        forms = [address, _dashed(address), *_hex_forms(address)]
-        if any(form.upper() in upper for form in forms if form):
-            raise ValueError("a protected address survived scrubbing")
+        for kind, form in zip(("plain", "dashed", "/proc/net hex", "/proc/net hex"),
+                              _forms(address), strict=False):  # fmt: skip
+            if form.upper() in upper:
+                raise ValueError(
+                    f"a protected address survived scrubbing ({kind} form) in:"
+                    f" {_where(text, protect)}"
+                )
 
 
 # --- Running -----------------------------------------------------------------------------
@@ -277,6 +328,7 @@ def run_case(case: dict[str, Any], packs: list[Any] = ()) -> dict[str, Any]:
         baseline_snapshot=snapshots[baseline] if since_baseline is not None else None,
         packs=list(packs),
         collected_at=case["started"][target],
+        official=case.get("official"),
     )
     whitelist = build(
         [

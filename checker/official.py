@@ -23,9 +23,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from checker import authselect
 from checker.packs.versions import VersionError, compare
 from checker.snapshot import Snapshot
-from checker.verify import Lookup, Verifier, package_paths
+from checker.verify import Contents, Lookup, Verifier, compare_mode, package_paths
 from checker.verify import compare as compare_file
 from checker.verify.fetch import RunClock
 from checker.verify.words import show
@@ -33,7 +34,9 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 6
+OFFICIAL_VERSION = 10  # 7: config and start-up files, under config_files (#250);
+# 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
+# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg and rpm make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -62,6 +65,26 @@ class Target:
     how: str  # "added", "changed" or "unchanged"
     sha256: str | None  # a regular file's hash, or None for a link
     link_target: str | None = None  # a link's target (pam_unix_acct.so -> pam_unix.so)
+    # Where its owner is recorded: a PAM module's, or a config or start-up file's (#250).
+    owners: str = "pam_owners"
+    # A config file's mode as recorded ("0644"), and whether it changed since the baseline:
+    # its content matching is then not enough, the mode has to be the package's too.
+    mode: str | None = None
+    mode_changed: bool = False
+    # Its owner (uid or gid) changed since the baseline, or isn't root: content and mode
+    # matching don't explain that, so it is never "matched" (a cron file another account can
+    # now write), as for PAM modules (checks.accounts._unsafe).
+    owner_changed: bool = False
+    # Its walk's hash and its text's disagree (masked, or the file swapped between the two
+    # reads): checked by the walk's hash, but never "matched" on it.
+    doubtful: bool = False
+    # A changed config file's hash and mode at the baseline: the change is an update only if
+    # that too was its package's own file, for the baseline's version (else an operator's
+    # edit, hardening say, was undone: #261's review).
+    baseline_sha256: str | None = None
+    baseline_mode: str | None = None
+    # The section its item is in, for authselect's files (P.5, P.5b): pam or network_files.
+    section: str = "pam"
 
 
 def targets(
@@ -104,6 +127,335 @@ def targets(
             if target is not None:
                 found.append(target)
     return sorted(found, key=lambda t: t.path)
+
+
+# The sections the checks #250 covers compare, for config and start-up files: PAM's own
+# configuration (its module files aside; authselect's generated files are part 2), the
+# persistence check's, and the network check's.
+CONFIG_SECTIONS = ("pam", "cron", "systemd", "startup", "hooks", "network_files")
+GENERATED = ("/etc/authselect/",)  # made from a profile: no package ships them as written
+
+
+def config_targets(
+    snapshot: Snapshot, since_baseline: dict[str, Any] | None, baseline: Snapshot | None = None
+) -> list[Target]:
+    """The config and start-up files to check (#250): added, or changed in content or mode,
+    since the baseline, in CONFIG_SECTIONS, that a package is recorded as owning now. Regular
+    files by the hash of what was collected (the text's, when no other was sent: the raw
+    file's when nothing in it was masked), links by their target."""
+    if since_baseline is None:
+        return []
+    owned = (snapshot.live.get("config_owners") or {}).get("owners") or {}
+    found = {}
+    for section in CONFIG_SECTIONS:
+        items = _items(snapshot, section)
+        diff = since_baseline.get(section) or {}
+        for how, entries in (("added", diff.get("added") or {}),
+                             ("changed", diff.get("changed") or {})):  # fmt: skip
+            for path, fields in entries.items():
+                if path in found or path not in owned or path.startswith(GENERATED):
+                    continue
+                if section == "pam" and MODULE_PATH.fullmatch(path):
+                    continue  # a PAM module: targets() has it
+                changed = set(fields or {}) if how == "changed" else set()
+                if how == "changed" and not (CHANGED_FIELDS | {"content_sha256", "mode"}) & changed:
+                    continue  # times or an owner only
+                item = items.get(path) or {}
+                digest, doubtful = raw_hash(item)
+                before = _items(baseline, section).get(path) or {} if baseline else {}
+                before_digest, before_doubt = (
+                    raw_hash(before) if how == "changed" else (None, False)
+                )
+                before_mode = before.get("mode") if isinstance(before.get("mode"), str) else None
+                link = item.get("link_target")
+                mode = item.get("mode") if isinstance(item.get("mode"), str) else None
+                not_root = any(
+                    isinstance(item.get(f), int) and item[f] != 0 for f in ("uid", "gid")
+                )
+                owner_changed = bool({"uid", "gid"} & changed) or not_root
+                if digest is not None:
+                    found[path] = Target(
+                        path, how, digest, None, "config_owners", mode, "mode" in changed,
+                        owner_changed, doubtful, None if before_doubt else before_digest,
+                        before_mode,
+                    )  # fmt: skip
+                elif item.get("type") == "l" and isinstance(link, str) and link:
+                    found[path] = Target(path, how, None, link, "config_owners",
+                                         owner_changed=owner_changed)  # fmt: skip
+    return [found[p] for p in sorted(found)]
+
+
+AUTHSELECT_PACKAGE = "authselect-libs"
+AUTHSELECT_MODE = "0644"  # authselect writes its files so (AUTHSELECT_FILE_MODE)
+
+
+AUTHSELECT_NSSWITCH = authselect.GENERATED_DIR + authselect.NSSWITCH
+NSSWITCH_LINK = "/etc/nsswitch.conf"  # authselect makes it a link to AUTHSELECT_NSSWITCH
+
+
+def authselect_targets(snapshot: Snapshot, since_baseline: dict[str, Any] | None) -> list[Target]:
+    """authselect's generated files added or changed (in content, mode or owner) since the
+    baseline: its PAM files (P.5) and nsswitch.conf (P.5b), by the hash of the text collected;
+    then the /etc/nsswitch.conf link to it, by its target."""
+    if since_baseline is None:
+        return []
+    found, links = [], []
+    for section in ("pam", "network_files"):
+        items = _items(snapshot, section)
+        diff = since_baseline.get(section) or {}
+        for how, entries in (("added", diff.get("added") or {}),
+                             ("changed", diff.get("changed") or {})):  # fmt: skip
+            for path, fields in entries.items():
+                changed = set(fields or {}) if how == "changed" else set()
+                if how == "changed" and not (CHANGED_FIELDS | {"mode", "uid", "gid"}) & changed:
+                    continue  # times only
+                item = items.get(path) or {}
+                name = path[len(authselect.GENERATED_DIR) :]
+                wanted = authselect.PAM_FILES if section == "pam" else (authselect.NSSWITCH,)
+                generated = path.startswith(authselect.GENERATED_DIR) and name in wanted
+                if generated:
+                    digest, doubtful = raw_hash(item)
+                    found.append(Target(path, how, digest, None, "", doubtful=doubtful,
+                                        section=section))  # fmt: skip
+                elif section == "network_files" and path == NSSWITCH_LINK and how == "changed":
+                    link = item.get("link_target") if item.get("type") == "l" else None
+                    if isinstance(link, str) and link:
+                        links.append(Target(path, how, None, link, "", section=section))
+    return sorted(found, key=lambda t: t.path) + links
+
+
+def _authselect_config(snapshot: Snapshot) -> dict[str, Any] | None:
+    section = snapshot.sections.get("authselect")
+    config = section.items.get("config") if section and section.complete else None
+    if not isinstance(config, dict) or config.get("read_twice"):
+        return None
+    profile, features = config.get("profile"), config.get("features")
+    if not isinstance(profile, str) or not isinstance(features, list):
+        return None
+    if not all(isinstance(f, str) for f in features):
+        return None
+    return config
+
+
+def _authselect_text(snapshot: Snapshot, path: str) -> list[str] | None:
+    """The generated file's lines as collected, when they can be trusted whole (P.2b)."""
+    lines = (snapshot.live.get("authselect_text") or {}).get(path)
+    if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
+        return None
+    # Bytes that weren't UTF-8 read as U+FFFD, so two different ones would look the same:
+    # not vouched for (#269's review).
+    return None if any("\ufffd" in x for x in lines) else lines
+
+
+def _as_written(item: dict[str, Any]) -> bool:
+    """Owned by root with authselect's mode, as authselect writes its files."""
+    return item.get("mode") == AUTHSELECT_MODE and item.get("uid") == 0 and item.get("gid") == 0
+
+
+def _check_authselect(target, snapshot, baseline, templates, seen, previous) -> dict:
+    """One generated PAM file against authselect's own output: the profile's templates from
+    the signed authselect-libs (the version installed now) rendered with the baseline's
+    features. Matched, and held to the baseline as P.4 holds a package's file (its copy then
+    was that version's output; or, added, that version didn't make it), the change is an
+    update by the distribution's package. Anything else is left as it was."""
+    base = {"how": target.how, "sha256": target.sha256, "generated_by": "authselect"}
+
+    def not_checked(reason: str, **more) -> dict:
+        return dict(base, outcome="not_checked", reason=reason, **more)
+
+    if baseline is None:
+        return not_checked("there is no baseline to hold it to")
+    system = _os(snapshot)
+    if system is None or SYSTEMS.get(system[0]) != "rpm":
+        return not_checked("authselect's files are checked only on Rocky Linux and AlmaLinux")
+    system_id, release = system
+    if _same_release(system) != _same_release(_os(baseline)):
+        return not_checked("the system or its release isn't the baseline's")
+    if target.sha256 is None or target.doubtful:
+        return not_checked("its text wasn't collected whole and unmasked")
+    now, then = _authselect_config(snapshot), _authselect_config(baseline)
+    if now is None or then is None:
+        return not_checked("authselect's profile and features weren't collected at both ends")
+    if (now["profile"], sorted(now["features"])) != (then["profile"], sorted(then["features"])):
+        # The authselect_config finding says what changed; a file made from other
+        # features isn't an update.
+        return not_checked("authselect's profile or features changed since the baseline")
+    profile = then["profile"]
+    if not authselect.PROFILE.fullmatch(profile):
+        return not_checked("not one of the profiles authselect-libs ships (a custom profile's "
+                           "templates are on the server, in no package)")  # fmt: skip
+    lines = _authselect_text(snapshot, target.path)
+    if lines is None:
+        return not_checked("its text wasn't kept whole (cut, masked, or read twice differently)")
+    name = target.path[len(authselect.GENERATED_DIR) :]
+    user: str | None = None
+    if name == authselect.NSSWITCH:
+        # authselect merged the operator's user-nsswitch.conf into it: that file has to be
+        # the baseline's (an edit there is a real change), and known whole at both ends.
+        user, digest, why = _user_nsswitch(snapshot)
+        then_user, then_digest, then_why = _user_nsswitch(baseline)
+        if why or then_why:
+            return not_checked(why or then_why)
+        if (user, digest) != (then_user, then_digest):  # as text, and as bytes
+            return not_checked(f"{authselect.USER_NSSWITCH} changed since the baseline")
+    if not _complete(snapshot, "packages"):
+        return not_checked("the package list wasn't collected whole")
+    owner = {"package": AUTHSELECT_PACKAGE}
+    installed = _installed(snapshot, owner)
+    if installed is None:
+        return not_checked(f"there isn't exactly one installed version of {AUTHSELECT_PACKAGE}")
+    _, version, arch = installed
+    earlier = _installed(baseline, owner) if _complete(baseline, "packages") else None
+    if earlier is not None and earlier[2] != arch:
+        return not_checked(f"{AUTHSELECT_PACKAGE}'s architecture isn't the baseline's")
+    result: dict[str, Any] = dict(
+        base,
+        package=AUTHSELECT_PACKAGE,
+        version=version,
+        arch=arch,
+        baseline_version=earlier[1] if earlier else None,
+        older_than_baseline=_older(system_id, version, earlier[1]) if earlier else None,
+    )
+    if (
+        target.how == "added"
+        and _complete(baseline, "packages")
+        and not any(k.split(" ")[0] == AUTHSELECT_PACKAGE for k in _items(baseline, "packages"))
+    ):
+        # Not installed at all then (not merely not one entry: two architectures, or an
+        # interrupted dnf), as P.4 holds it; a changed file whose baseline version isn't
+        # known stays unexplained (older_than_baseline is None): #268's review.
+        result["new_package"] = True
+    newest = _newest(system_id, [v for v in (
+        version, earlier[1] if earlier else None,
+        _previous_version(previous, {**owner, "arch": arch}, arch),
+        (seen or {}).get((AUTHSELECT_PACKAGE, arch)),
+    ) if v])  # fmt: skip
+    result["newest_seen"] = newest
+    result["older_than_seen"] = _older(system_id, version, newest) if newest else None
+    if not all(LOOKUP_FIELD.fullmatch(x) for x in (version, arch)):
+        return dict(result, outcome="not_checked", reason="an odd version or architecture")
+    prefix = f"{authselect.TEMPLATES}{profile}/"
+
+    def outcome_for(lookup_version: str, text: list[str] | None) -> tuple[str | None, Contents]:
+        """("matched", "differs", "absent" (the profile doesn't make it) or None (couldn't
+        be rendered), the templates asked)."""
+        contents = templates(Lookup(system_id, release, AUTHSELECT_PACKAGE, lookup_version,
+                                    arch), prefix)  # fmt: skip
+        if not contents.found:
+            return None, contents
+        template = contents.files.get(prefix + name)
+        if template is None:
+            return "absent", contents
+        try:
+            if name == authselect.NSSWITCH:
+                rendered = authselect.nsswitch(template, then["features"], user)
+            else:
+                rendered = authselect.render(template, then["features"])
+        except authselect.RenderError:
+            return None, contents
+        return ("matched" if authselect.matches(text, rendered) else "differs"), contents
+
+    outcome, contents = outcome_for(version, lines)
+    if contents.cached:
+        result["cached"] = True
+    if not contents.found:
+        return dict(result, outcome="not_checked", reason=contents.reason,
+                    **{f: True for f in ("transient", "offline", "starved")
+                       if getattr(contents, f)})  # fmt: skip
+    if outcome is None:
+        return dict(result, outcome="not_checked",
+                    reason="its template uses what isn't followed here")  # fmt: skip
+    item = _items(snapshot, target.section).get(target.path) or {}
+    if outcome == "matched" and not _as_written(item):
+        outcome = "owner_differs" if item.get("mode") == AUTHSELECT_MODE else "mode_differs"
+    if outcome == "matched" and earlier is not None:
+        # Held to the baseline, as P.4 holds a package's file: a changed file is an update
+        # only if its baseline copy was that version's own output too (else an edit was
+        # undone); an added one only if that version didn't make it (else a file the
+        # operator had removed was put back).
+        if target.how == "added":
+            then_outcome, asked = outcome_for(earlier[1], None)
+            result["baseline_lacked"] = None if then_outcome is None else then_outcome == "absent"
+        else:
+            before = _items(baseline, target.section).get(target.path) or {}
+            then_lines = _authselect_text(baseline, target.path)
+            then_outcome, asked = outcome_for(earlier[1], then_lines)
+            result["baseline_was_package"] = (
+                None
+                if then_outcome is None or then_lines is None
+                else then_outcome == "matched" and _as_written(before)
+            )
+        if not asked.found:
+            for flag in ("transient", "offline", "starved"):
+                if getattr(asked, flag):
+                    result[flag] = True
+    return dict(result, outcome=outcome, source=contents.source, signer=contents.signer)
+
+
+def _user_nsswitch(snapshot: Snapshot) -> tuple[str | None, str | None, str | None]:
+    """(the operator's user-nsswitch.conf as authselect read it, None if there was none; its
+    hash; why it can't be said, or None)."""
+    present = snapshot.live.get("authselect_user_nsswitch")
+    if not isinstance(present, bool):
+        return None, None, f"{authselect.USER_NSSWITCH} wasn't looked for (an older collector)"
+    if not present:
+        return None, None, None
+    item = _items(snapshot, "pam").get(authselect.USER_NSSWITCH) or {}
+    digest, doubtful = raw_hash(item)
+    lines = _authselect_text(snapshot, authselect.USER_NSSWITCH)
+    if digest is None or doubtful or lines is None:
+        return None, None, f"{authselect.USER_NSSWITCH} wasn't kept whole and unmasked"
+    # Kept as lines; the file ended in a newline (raw_hash holds that), or was empty.
+    return ("\n".join(lines) + "\n" if lines else ""), digest, None
+
+
+def _check_authselect_link(target, snapshot, baseline, config) -> dict:
+    """/etc/nsswitch.conf, authselect's link to its nsswitch.conf, re-made by it: explained
+    when it points there as it did at the baseline, root's, and that file's change is an
+    update (P.5b). Anything else is left as it was."""
+    from checker.checks.packaged import explains
+
+    base = {"how": target.how, "sha256": None, "link_target": target.link_target,
+            "generated_by": "authselect"}  # fmt: skip
+    before = _items(baseline, "network_files").get(target.path) if baseline else None
+    item = _items(snapshot, "network_files").get(target.path) or {}
+    if (
+        target.link_target != AUTHSELECT_NSSWITCH
+        or not isinstance(before, dict)
+        or before.get("type") != "l"
+        or before.get("link_target") != AUTHSELECT_NSSWITCH
+        or item.get("uid") != 0
+        or item.get("gid") != 0
+    ):
+        return dict(base, outcome="not_checked",
+                    reason="it isn't authselect's link as it was at the baseline")  # fmt: skip
+    made = config.get(AUTHSELECT_NSSWITCH)
+    if not isinstance(made, dict) or not explains(made, made.get("how") or "changed"):
+        return dict(base, outcome="not_checked",
+                    reason=f"{AUTHSELECT_NSSWITCH} isn't explained as an update")  # fmt: skip
+    copied = {k: made[k] for k in ("package", "version", "arch", "baseline_version",
+              "older_than_baseline", "newest_seen", "older_than_seen", "source", "signer")
+              if k in made}  # fmt: skip
+    return dict(base, **copied, outcome="matched", baseline_was_package=True)
+
+
+def raw_hash(item: dict) -> tuple[str | None, bool]:
+    """(the SHA-256 of the file's raw bytes, when the collection holds it; whether it is in
+    doubt). The walk's `sha256`, in doubt when the text's hash differs (masked, or the file
+    swapped between the two reads); else the text's `content_sha256`, only when nothing in it
+    was masked and it covers exactly the file's size (a final newline: without one the text's
+    hash adds it, and a file missing its last newline would match the package's). A file
+    cut short: none."""
+    if item.get("content_cut") or item.get("truncated"):
+        return None, False
+    raw, text = item.get("sha256"), item.get("content_sha256")
+    raw = raw if isinstance(raw, str) and len(raw) == 64 else None
+    text = text if isinstance(text, str) and len(text) == 64 else None
+    if raw is not None:
+        return raw, text not in (None, raw)
+    size, covered = item.get("size"), item.get("content_bytes")
+    whole = isinstance(size, int) and size == covered and not item.get("content_masked")
+    return (text, False) if text is not None and whole else (None, False)
 
 
 def _target(path: str, how: str, items: dict) -> Target | None:
@@ -159,11 +511,53 @@ def verify_pam(
                 **({"link_target": target.link_target} if target.link_target else {}),
             }
         _mark_reported(files[target.path], target, earlier_files.get(target.path), mismatched)
+    config = {}
+    asked_templates: dict[tuple[Lookup, str], Contents] = {}
+
+    def templates(lookup: Lookup, prefix: str) -> Contents:
+        if (lookup, prefix) not in asked_templates:
+            fetch = getattr(verifier, "contents", None)
+            asked_templates[(lookup, prefix)] = (
+                fetch(lookup, prefix)
+                if fetch
+                else Contents(lookup, prefix, reason="this verifier doesn't fetch files")
+            )
+        return asked_templates[(lookup, prefix)]
+
+    for target in authselect_targets(snapshot, since_baseline):
+        try:
+            if target.link_target is not None:
+                config[target.path] = _check_authselect_link(target, snapshot, baseline, config)
+                continue
+            config[target.path] = _check_authselect(target, snapshot, baseline, templates,
+                                                    seen, previous)  # fmt: skip
+        except Exception as exc:  # noqa: BLE001 - nothing the server sends may stop the step
+            config[target.path] = {
+                "outcome": "not_checked",
+                "reason": f"couldn't check it: {type(exc).__name__}",
+                "how": target.how,
+                "sha256": target.sha256,
+            }
+    for target in config_targets(snapshot, since_baseline, baseline):
+        if target.path in config:
+            continue  # authselect's link (/etc/nsswitch.conf): answered above
+        try:
+            config[target.path] = _check(target, snapshot, baseline, package, seen, previous)
+        except Exception as exc:  # noqa: BLE001 - nothing the server sends may stop the step
+            config[target.path] = {
+                "outcome": "not_checked",
+                "reason": f"couldn't check it: {type(exc).__name__}",
+                "how": target.how,
+                "sha256": target.sha256,
+                **({"link_target": target.link_target} if target.link_target else {}),
+            }
     return {
         "version": OFFICIAL_VERSION,
         "baseline_id": baseline_id,
         "checked_at": datetime.now(UTC).isoformat(),
         "files": files,
+        # Kept apart: the PAM checks read "files" as PAM modules (#250).
+        "config_files": config,
         "mismatched": {path: sorted(keys) for path, keys in sorted(mismatched.items()) if keys},
     }
 
@@ -260,12 +654,13 @@ def _check(
         return not_checked(f"{show(system_id)} isn't covered")
     if _same_release(system) != _same_release(_os(baseline)):
         return not_checked("the system or its release isn't the baseline's")
-    owner, before = _single(_owner(snapshot, target.path)), _single(_owner(baseline, target.path))
+    owner = _single(_owner(snapshot, target.path, target.owners))
+    before = _single(_owner(baseline, target.path, target.owners))
 
     def against(claim: dict) -> dict:
         return _against(target, snapshot, baseline, package, seen, previous, base, before, claim)
 
-    current_owners = snapshot.live.get("pam_owners")
+    current_owners = snapshot.live.get(target.owners)
     complete_now = isinstance(current_owners, dict) and current_owners.get("complete") is True
     if (
         target.how == "unchanged"
@@ -319,7 +714,7 @@ def _against(
     # The baseline's owners count only when it recorded all of them (a
     # collector before 0.1.4 recorded none; a list cut short can't vouch for
     # the paths it lacks).
-    baseline_owners = baseline.live.get("pam_owners")
+    baseline_owners = baseline.live.get(target.owners)
     owners_known = isinstance(baseline_owners, dict) and baseline_owners.get("complete") is True
     if before is None and target.how == "changed" and owners_known:
         return not_checked("no owning package was recorded for it at the baseline")
@@ -404,7 +799,73 @@ def _against(
         outcome = _compare_link(official, target, _merged_dirs(snapshot))
     else:
         outcome = compare_file(official, target.path, target.sha256, _merged_dirs(snapshot))
+        if outcome == "matched" and target.mode is not None:
+            # A config file: its mode has to be the package's too (a mode change is the
+            # change, as rc.local's was). Not known (a result from before modes were kept):
+            # matched on content only, said so, and a changed mode stays unexplained.
+            mode = compare_mode(
+                official, target.path, target.sha256, target.mode, _merged_dirs(snapshot)
+            )
+            if mode == "mode_differs":
+                outcome = "mode_differs"
+            elif mode is None:
+                result["mode_unknown"] = True
+        if target.mode_changed:
+            result["mode_changed"] = True
+    if outcome == "matched" and target.owner_changed:
+        outcome = "owner_differs"
+    if outcome == "matched" and target.doubtful:
+        return dict(result, outcome="not_checked", reason="its text and its hash were read "
+                    "differently (masked, or changed while it was read)")  # fmt: skip
+    if (
+        outcome == "matched"
+        and target.owners == "config_owners"
+        and target.how
+        in (
+            "changed",
+            "added",
+        )
+    ):
+        # Against the package for the baseline's version: a changed file is an update only if
+        # its baseline copy was the package's own too (else an operator's edit was undone); an
+        # added one only if that version didn't ship the path (else a file the operator had
+        # deleted, to turn it off, was put back): #261's reviews.
+        key = "baseline_was_package" if target.how == "changed" else "baseline_lacked"
+        value, failed = _at_baseline(
+            target, official, package, system_id, release, owner, earlier, arch, snapshot
+        )
+        result[key] = value
+        if failed is not None:  # this machine's failure: asked again, and counted, as any
+            for flag in ("transient", "offline", "starved"):
+                if getattr(failed, flag):
+                    result[flag] = True
     return dict(result, outcome=outcome, source=official.source, signer=official.signer)
+
+
+def _at_baseline(target, official, package, system_id, release, owner, earlier, arch,
+                 snapshot) -> tuple[bool | None, Any]:  # fmt: skip
+    """(what the package for the baseline's version says, the lookup when it failed on this
+    machine's side). For a changed file: whether its baseline copy (hash and mode) was that
+    package's own file. For an added one: whether that version had no such file at all.
+    None when that can't be said (no baseline version or hash, the package not found)."""
+    if earlier is None:
+        return None, None
+    then = official
+    if earlier[1] != official.lookup.version:
+        if not LOOKUP_FIELD.fullmatch(earlier[1]):
+            return None, None
+        then = package(Lookup(system_id, release, owner["package"], earlier[1], arch))
+        if not then.found:
+            return None, then if then.transient else None
+    merged = _merged_dirs(snapshot)
+    if target.how == "added":
+        return compare_file(then, target.path, target.sha256 or "", merged) == "absent", None
+    if target.baseline_sha256 is None:
+        return None, None
+    if compare_file(then, target.path, target.baseline_sha256, merged) != "matched":
+        return False, None
+    mode = compare_mode(then, target.path, target.baseline_sha256, target.baseline_mode, merged)
+    return (True if mode == "matched" else (False if mode == "mode_differs" else None)), None
 
 
 def _unverified(snapshot: Snapshot, path: str, arch: str, kind: str) -> dict[str, str]:
@@ -456,7 +917,7 @@ def _several(target, snapshot, baseline, owner, before, not_checked, against) ->
     outcomes = [r.get("outcome") for r in results]
     # A match vouches for the file; a different file in a signed package is a
     # mismatch whatever the others say; "no such file" needs every one to say so.
-    wanted = ["matched", "differs", "link"]
+    wanted = ["matched", "mode_differs", "owner_differs", "differs", "link"]
     if results and "not_checked" not in outcomes:
         wanted += ["ghost", "absent"]  # a package that makes it on the server vouches for none
     for outcome in wanted:
@@ -507,7 +968,7 @@ def _compare_link(official, target: Target, merged: dict[str, str]) -> str:
 def _newest_seen(previous: Snapshot | None, results: dict[str, Any] | None) -> dict:
     """{(package, arch): the newest version the previous collection's results had seen}."""
     found: dict[tuple[str, str], str] = {}
-    for result in ((results or {}).get("files") or {}).values():
+    for result in _all_results(results):
         if not isinstance(result, dict):
             continue
         package, arch = result.get("package"), result.get("arch")
@@ -577,8 +1038,8 @@ def _os(snapshot: Snapshot) -> tuple[str, str] | None:
     return None
 
 
-def _owner(snapshot: Snapshot, path: str) -> dict[str, Any] | None:
-    owners = (snapshot.live.get("pam_owners") or {}).get("owners") or {}
+def _owner(snapshot: Snapshot, path: str, key: str = "pam_owners") -> dict[str, Any] | None:
+    owners = (snapshot.live.get(key) or {}).get("owners") or {}
     owner = owners.get(path)
     return owner if isinstance(owner, dict) and isinstance(owner.get("package"), str) else None
 
@@ -641,7 +1102,18 @@ def stored_is_current(
         and isinstance(stored.get("files"), dict)
     ):
         return False
-    return not (retrying and any(r.get("transient") for r in stored["files"].values()))
+    return not (
+        retrying and any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+    )
+
+
+def _all_results(stored: dict[str, Any] | None) -> list[Any]:
+    """The PAM modules' results and the config files' (#250), for what counts either way:
+    asking again, the run's time and the servers being out of reach, the versions seen."""
+    stored = stored or {}
+    files = stored.get("files") if isinstance(stored.get("files"), dict) else {}
+    config = stored.get("config_files") if isinstance(stored.get("config_files"), dict) else {}
+    return [*files.values(), *config.values()]
 
 
 def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
@@ -651,6 +1123,14 @@ def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
     owner_unknown = transient = offline = starved = downloaded = 0
     unchanged: dict[str, int] = {}
     unchanged_reasons: dict[str, int] = {}
+    # The config files' results count for the run's time and the servers being out of reach
+    # (#250); the counts and reasons below stay the PAM modules', as the notes word them.
+    for result in ((stored or {}).get("config_files") or {}).values():
+        if isinstance(result, dict):
+            transient += bool(result.get("transient"))
+            offline += bool(result.get("offline"))
+            starved += bool(result.get("starved"))
+            downloaded += result.get("outcome") != "not_checked" and not result.get("cached")
     for result in ((stored or {}).get("files") or {}).values():
         outcome = result.get("outcome", "not_checked")
         transient += bool(result.get("transient"))

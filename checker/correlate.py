@@ -311,12 +311,14 @@ def _accounts(finding: dict[str, Any]) -> set[str]:
 
 def _counted(finding: dict[str, Any]) -> bool:
     """What the score counts: compromise indicators, not suppressed, not
-    informational (a maintenance window may have made them so)."""
-    return (
-        finding.get("category") == "compromise indicator"
-        and not finding.get("suppressed_by")
-        and finding.get("band") != "info"
-    )
+    informational (a maintenance window may have made them so). A step a window over
+    planned work made informational still counts here, at its own band: the work's
+    findings weigh nothing alone, but a chain through them is a chain (#283's review)."""
+    if finding.get("category") != "compromise indicator" or finding.get("suppressed_by"):
+        return False
+    if (finding.get("maintenance") or {}).get("span"):
+        return finding["maintenance"].get("band") not in (None, "info")
+    return finding.get("band") != "info"
 
 
 def find_chains(

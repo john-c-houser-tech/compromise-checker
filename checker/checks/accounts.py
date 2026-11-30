@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import posixpath
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -16,7 +18,17 @@ from checker.checks import (
     parse_time,
     span,
 )
+from checker.checks.packaged import (
+    NEW_VARIANT,
+    VARIANT,
+    config_result,
+    explains,
+    from_new_package,
+    unverified_note,
+    updated,
+)
 from checker.checks.web import WEB_USERS
+from checker.events import _SOURCE_ONLY, DUPLICATE_NEAR
 
 SYSTEM_UID_MAX = 999  # service accounts: 1-999 (login.defs SYS_UID_MAX)
 NO_LOGIN = ("nologin", "false", "sync", "shutdown", "halt")
@@ -322,10 +334,51 @@ def _package_account(context: Context, event, installs: list[datetime]) -> bool:
 _LOGGED = ("account.", "group.")
 
 
-def _logged(event) -> tuple[Any, ...]:
-    """An event as its log line has it, the same in every bundle that read that line (the
-    host's own time, not one corrected by that run's measured clock offset)."""
+# How far apart two logs may time one change (#253): the journal stamps it when the
+# program sent it, rsyslog when it got it, so the same line can fall either side of a second.
+_NEAR = DUPLICATE_NEAR  # the same window merge_duplicates uses (#256)
+
+
+def _line(event) -> tuple[Any, ...]:
     return (event.source, event.type, event.time, event.line)
+
+
+def _said(event) -> str | None:
+    """What a logged change says, the same whichever log it was read from: its type and
+    every field the line gives (process, account, group, UID, shell, members, the old name…),
+    leaving out what only one kind of log carries (checker.events, as for duplicates). None
+    without a process: then only the line itself, as read, identifies it."""
+    if not event.fields.get("pid"):
+        return None
+    fields = {k: v for k, v in event.fields.items() if k not in _SOURCE_ONLY}
+    return json.dumps([event.type, fields], sort_keys=True, default=str)
+
+
+class _Logged:
+    """The account changes a bundle's own logs held: by the line as read, and by what each
+    says with when (the host's own clock, not one corrected by a run's measured offset). A
+    host whose journal doesn't survive a reboot (the RHEL family's default) has the baseline's
+    changes only in /var/log/secure afterwards, to the second and in syslog's form."""
+
+    def __init__(self, events) -> None:
+        self._lines = set()
+        self._times: dict[str, list[datetime]] = {}
+        for event in events:
+            self._lines.add(_line(event))
+            said, when = _said(event), parse_time(event.time)
+            if said is not None and when is not None:
+                self._times.setdefault(said, []).append(when)
+
+    def __contains__(self, event) -> bool:
+        if _line(event) in self._lines:
+            return True
+        said, when = _said(event), parse_time(event.time)
+        if said is None or when is None:
+            return False
+        try:
+            return any(abs(when - then) <= _NEAR for then in self._times.get(said, ()))
+        except TypeError:  # a time with no zone beside one with: not comparable, not the same
+            return False
 
 
 @check(
@@ -337,7 +390,7 @@ def log_changes(context: Context) -> list[Finding]:
     findings = []
     installs = _package_installs(context)
     # What the baseline's own result was given: an event it logged too was shown there.
-    shown = {_logged(e) for e in context.baseline_events() if e.type.startswith(_LOGGED)}
+    shown = _Logged(e for e in context.baseline_events() if e.type.startswith(_LOGGED))
     for index, event in context.of("account.", "group."):
         if event.type == "account.password_changed":
             continue  # account.password reports it
@@ -359,7 +412,7 @@ def log_changes(context: Context) -> list[Finding]:
         # groups it left are the baseline's to compare with. Still in the logs at every later
         # check, it would count again each time. A privileged change still does. One the
         # baseline didn't log (its log reading cut short, a source it lacked) still counts.
-        before_baseline = _logged(event) in shown
+        before_baseline = event in shown
         if before_baseline and not privileged:
             band = "info"
         who = f.get("user") or ""
@@ -845,6 +898,36 @@ def sshd_config(context: Context) -> list[Finding]:
     return findings
 
 
+# The system's own stacks a service's file includes (Red Hat's authselect ones, Debian's
+# common-*): a new file of only such lines uses the system's usual checks, nothing else.
+STOCK_PAM_STACKS = frozenset({
+    "password-auth", "system-auth", "postlogin", "smartcard-auth", "fingerprint-auth",
+    "common-auth", "common-account", "common-password", "common-session",
+    "common-session-noninteractive",
+})  # fmt: skip
+
+
+def includes_only_a_stock_stack(key: str) -> bool:
+    """A line of a /etc/pam.d file that only includes one of the system's own stacks:
+    `auth include password-auth`, `session substack system-auth`, `@include common-auth`."""
+    path, _, line = key.partition(": ")
+    if not path.startswith("/etc/pam.d/"):
+        return False
+    line = line.strip(" \t\n")
+    if line.startswith("@include"):
+        parts = line.split(None, 1)
+        return parts[0] == "@include" and len(parts) == 2 and parts[1] in STOCK_PAM_STACKS
+    fields = _pam_fields(key)
+    if fields is None:
+        return False
+    kind, control, rest = fields
+    return (
+        kind in ("auth", "account", "password", "session")
+        and control in ("include", "substack")
+        and rest in STOCK_PAM_STACKS
+    )
+
+
 def pam_module(line: str) -> str | None:
     """The module a PAM line loads (`pam_exec.so`), if it loads one."""
     token = pam_module_token(line)
@@ -1292,7 +1375,8 @@ def _modules_elsewhere(context: Context) -> list[Finding]:
                 variant="elsewhere",
             )  # fmt: skip
         )
-    # An include reading a file outside /etc/pam.d: that file isn't collected either.
+    # An include reading a file outside /etc/pam.d by its path: unusual, and unless it's in a
+    # vendor folder Linux-PAM reads (collected), its file isn't collected either.
     for key, item in sorted(context.items("pam_rules").items()):
         target = pam_include_target(key)
         where = _outside_pam_d(target) if target else None
@@ -1304,7 +1388,12 @@ def _modules_elsewhere(context: Context) -> list[Finding]:
                 "A PAM line includes a file from outside /etc/pam.d",
                 COMPROMISE,
                 "high",
-                f"{key} (reads {where}, which isn't collected)",
+                f"{key} (reads {where}"
+                + (
+                    ")"
+                    if where.startswith(tuple(d + "/" for d in PAM_VENDOR_DIRS))
+                    else ", which isn't collected)"
+                ),
                 [f"path:{item.get('path')}"],
                 [{"item": ["pam_rules", key]}],
                 variant="elsewhere",
@@ -1574,6 +1663,181 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
     return found
 
 
+# Services whose /etc/pam.d file a package may point through /etc/alternatives (Rocky's MTAs:
+# smtp -> /etc/alternatives/mta-pam -> /etc/pam.d/smtp.postfix), and file endings that are an
+# update's leftovers, never a package's own file.
+ALTERNATIVE_SERVICES = frozenset({"smtp"})
+LEFTOVER_SUFFIXES = frozenset(
+    {"rpmsave", "rpmnew", "rpmorig", "dpkg-old", "dpkg-dist", "dpkg-new", "dpkg-bak", "bak",
+     "orig", "old", "save"}
+)  # fmt: skip
+
+
+def _leads(item: dict[str, Any] | None) -> str | None:
+    """Where a /etc/pam.d link really leads: the end of its chain as collected (`resolved`), or
+    its own target made absolute (a collection that didn't say)."""
+    if not isinstance(item, dict) or item.get("type") != "l":
+        return None
+    resolved, target = item.get("resolved"), item.get("link_target")
+    if isinstance(resolved, str) and resolved:
+        return resolved
+    if isinstance(target, str) and target:
+        return posixpath.normpath(posixpath.join("/etc/pam.d", target))
+    return None
+
+
+PAM_VENDOR_DIRS = ("/usr/lib/pam.d", "/usr/etc/pam.d")  # where PAM looks after /etc/pam.d
+PAM_SERVICE_DIRS = ("/etc/pam.d", *PAM_VENDOR_DIRS)
+
+
+def _service_name(path: str) -> str | None:
+    """The service a file in a PAM service folder (/etc/pam.d, or a vendor folder Linux-PAM
+    reads after it) is for; None for another path."""
+    for folder in PAM_SERVICE_DIRS:
+        if path.startswith(folder + "/") and "/" not in path[len(folder) + 1 :]:
+            return path[len(folder) + 1 :]
+    return None
+
+
+def _pam_service_links(context: Context) -> list[Finding]:
+    """A /etc/pam.d entry whose stack changed though no line did (lines are kept under the file
+    they're in): added as a link (medium), an existing one now leading to another file (high: as
+    an added line, it can let anyone in), a link removed (medium: the service falls back to
+    /etc/pam.d/other). By where each link really leads, not its text. Not reported: authselect's
+    own links to its same-named files (/etc/pam.d/system-auth to /etc/authselect/system-auth,
+    as a routine update adds them). A mail server's link through /etc/alternatives to its own
+    package file for that service (smtp to smtp.postfix) is low when added, medium when switched."""
+    from checker.authselect import GENERATED_DIR, PAM_FILES
+
+    diff = context.changes("pam")
+    if diff is None:
+        return []
+    items = context.items("pam")
+
+    def own(name: str, leads: str | None) -> bool:  # authselect's link for that name
+        return name in PAM_FILES and leads == GENERATED_DIR + name
+
+    def alternative(name: str, item: dict, leads: str | None) -> bool:
+        """A mail server's link through the alternatives to its own file for the service."""
+        target = item.get("link_target")
+        suffix = leads[len(f"/etc/pam.d/{name}.") :] if isinstance(leads, str) else ""
+        return (
+            name in ALTERNATIVE_SERVICES
+            and isinstance(target, str)
+            and target.startswith("/etc/alternatives/")
+            and isinstance(leads, str)
+            and leads.startswith(f"/etc/pam.d/{name}.")
+            and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", suffix) is not None
+            and suffix not in LEFTOVER_SUFFIXES
+        )
+
+    findings = []
+
+    def report(path: str, how: str, title: str, band: str, item: dict, leads: str | None):
+        target = item.get("link_target")
+        where = f"{path} -> {target}" if target else path
+        if leads and leads != target:
+            where += f" (leads to {leads})"
+        findings.append(
+            Finding(
+                "pam.changes",
+                title,
+                COMPROMISE,
+                band,
+                where,
+                [f"path:{path}"] + ([f"path:{leads}"] if leads else []),
+                [context.change_ref("pam", path, how)],
+                new=context.new_since_previous("pam", path),
+                uncertain=context.uncertain("pam"),
+                variant="service_link",
+            )
+        )
+
+    for path in diff.get("added") or {}:
+        name = _service_name(path)
+        leads = _leads(items.get(path))
+        if name is None or leads is None or own(name, leads):
+            continue
+        band = "low" if alternative(name, items[path], leads) else "medium"
+        report(path, "added", "A PAM service file was added as a link", band, items[path], leads)
+    for path, fields in (diff.get("changed") or {}).items():
+        name = _service_name(path)
+        item = items.get(path) or {}
+        leads = _leads(item)
+        if name is None or leads is None:
+            continue
+        fields = fields or {}
+        then = dict(item, **{k: v[0] for k, v in fields.items() if isinstance(v, list | tuple)})
+        before = _leads(then)
+        if then.get("type") == "l" and not (then.get("resolved") and item.get("resolved")):
+            # A collection that didn't say where its links end: their own targets compared.
+            before = _leads({k: v for k, v in then.items() if k != "resolved"})
+            leads = _leads({k: v for k, v in item.items() if k != "resolved"})
+        if before == leads:
+            continue  # the same place: re-made, or its target spelled another way
+        if before is None and own(name, leads):
+            continue  # authselect made the file one of its links (authselect select)
+        switched = (
+            before is not None
+            and alternative(name, then, before)
+            and alternative(name, item, leads)
+        )
+        report(path, "changed", "A PAM service file now leads to another file's login rules",
+               "medium" if switched else "high", item, leads)  # fmt: skip
+    if diff.get("comparable"):
+        for path, then in (diff.get("removed") or {}).items():
+            before = _leads(then)
+            name = _service_name(path)
+            if name is not None and before is not None:
+                # A mail server removed: its alternatives link and its file went together.
+                gone = alternative(name, then, before) and before not in items
+                report(path, "removed", "A PAM service link was removed (the service now uses "
+                       "its vendor file, or /etc/pam.d/other)", "low" if gone else "medium", then,
+                       before)  # fmt: skip
+    return findings
+
+
+def _authselect_changes(context: Context) -> list[Finding]:
+    """authselect's profile or features changed since the baseline (#250): how logins are
+    checked changed (a feature can turn off faillock or turn on a weaker method), and the
+    generated PAM files are judged by the baseline's features, so this is its own finding."""
+    diff = context.changes("authselect")
+    if diff is None or not any(diff.get(k) for k in ("added", "removed", "changed")):
+        return []
+    then = (context.baseline_snapshot.sections.get("authselect") if context.baseline_snapshot
+            else None)  # fmt: skip
+    if then is not None and any("older collector" in g for g in then.gaps):
+        return []  # the baseline's collector never looked: absent then says nothing
+    before = (then.items.get("config") if then is not None else None) or {}
+    now = context.items("authselect").get("config") or {}
+    parts = []
+    if before.get("profile") != now.get("profile"):
+        parts.append(
+            f"profile {before.get('profile') or '(none)'} -> {now.get('profile') or '(none)'}"
+        )
+    gone = sorted(set(before.get("features") or []) - set(now.get("features") or []))
+    came = sorted(set(now.get("features") or []) - set(before.get("features") or []))
+    if came:
+        parts.append("features added: " + ", ".join(came))
+    if gone:
+        parts.append("features removed: " + ", ".join(gone))
+    how = "added" if diff.get("added") else "removed" if diff.get("removed") else "changed"
+    return [
+        Finding(
+            "pam.changes",
+            "authselect's profile or features changed",
+            COMPROMISE,
+            "medium",
+            "/etc/authselect/authselect.conf: " + ("; ".join(parts) or "changed"),
+            ["path:/etc/authselect/authselect.conf"],
+            [context.change_ref("authselect", "config", how)],
+            new=context.new_since_previous("authselect", "config"),
+            uncertain=context.uncertain("authselect"),
+            variant="authselect_config",
+        )
+    ]
+
+
 def _pam_modules_updated(context: Context, explained: list) -> Finding:
     """One low finding for every module the distribution's own packages
     explain: an ordinary update, not one strong sign per file."""
@@ -1599,11 +1863,167 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
     )
 
 
+# The collector's reasons, in words.
+_REFUSED_WORDS = {
+    "network_filesystem": "on a network file system",
+    "automount": "on an automounted file system",
+    "too many symbolic links": "a link that loops",
+    "not a regular file": "not a regular file (a pipe or a device, say)",
+}
+
+
+def _pam_unexamined(context: Context) -> list[Finding]:
+    """/etc/pam.d, or a service's file in it (or what its link leads to), that the collector
+    couldn't read whole: a link it wouldn't follow (one that loops, or into a network or
+    automounted file system), a hard-linked file, a pipe or a device, a listing cut short. The
+    login rules PAM reads there can't be seen, in any collection. The folder: high, every
+    service's rules; one file: medium. Only a whitelist rule naming it hides it."""
+    refused = context.snapshot.live.get("pam_unexamined")
+    if not isinstance(refused, dict):
+        return []
+    findings = []
+    for path, reason in sorted(refused.items()):
+        if not isinstance(path, str):
+            continue
+        whole = path in PAM_SERVICE_DIRS
+        reason = str(reason or "")
+        words = _REFUSED_WORDS.get(reason, reason)
+        findings.append(
+            Finding(
+                "pam.changes",
+                "The PAM folder couldn't be read whole" if whole
+                else "A PAM service file couldn't be read",
+                COMPROMISE,
+                "high" if whole else "medium",
+                f"{path}: {words}" if words else path,
+                [f"path:{path}"],
+                [],
+                variant="unexamined",
+            )
+        )  # fmt: skip
+    return findings
+
+
+def _pam_first_looked(context: Context) -> list[Finding]:
+    """PAM files in a folder only one of the baseline and this collection looked in
+    (/usr/lib/pam.d before snapshot 24, or after a collector rolled back): named, not judged
+    against a baseline that never saw them (informational), and a coverage gap until a new
+    baseline looks there too (John, 2026-11-29: no stand-in baseline)."""
+    first: set[str] = set()
+    gone: set[str] = set()
+    for section in ("pam", "pam_rules"):
+        diff = context.changes(section) or {}
+        first.update(diff.get("first_looked") or [])
+        gone.update(diff.get("no_longer_looked") or [])
+    if context.snapshot.live.get("pam_ostree_skip"):
+        context.gaps.append(
+            "/usr/etc/pam.d not read: the server says it is an ostree system, which keeps /etc's"
+            " defaults there (a file /run/ostree-booted says so, which root can make)"
+        )
+    if first:
+        context.gaps.append(
+            "PAM's vendor folders (/usr/lib/pam.d, /usr/etc/pam.d) aren't compared until a new"
+            " baseline: the baseline's collector didn't look there"
+        )
+    if gone:
+        context.gaps.append(
+            "PAM's vendor folders (/usr/lib/pam.d, /usr/etc/pam.d) weren't looked in: this"
+            " collection's collector is older than the baseline's"
+        )
+    findings = []
+    for paths, title in (
+        (sorted(first), "PAM files looked at for the first time (the baseline's collector "
+                        "didn't look there)"),
+        (sorted(gone), "PAM files no longer looked at (this collection's collector doesn't look "
+                       "there; the baseline's did)"),
+    ):  # fmt: skip
+        if not paths:
+            continue
+        findings.append(
+            Finding(
+                "pam.changes",
+                title,
+                COMPROMISE,
+                "info",
+                f"{len(paths)} file(s): {', '.join(paths[:8])}" + (" …" if len(paths) > 8 else ""),
+                [f"path:{p}" for p in paths[:20]],
+                [{"item": ["pam", p]} for p in paths[:20]],
+                variant="first_look",
+            )
+        )
+    return findings
+
+
+def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, list[str]]:
+    """Files in /etc/pam.d new since the baseline (the file added, every line of it added, none
+    removed, the comparisons read whole) whose every line only includes one of the system's
+    own stacks, as a vendor package's service file does (PGDG's /etc/pam.d/postgresql: John,
+    2026-11-29): one medium finding each, not a high per line. Medium, not lower: the service
+    took whatever applied to it before (/etc/pam.d/other, which may refuse everyone).
+
+    Only a stack whose own file is where Linux-PAM reads it now (/etc/pam.d, then its vendor
+    folders), with lines (#284's review). Never a file over a service's vendor file, which had
+    rules of its own. Never /etc/pam.d/other,
+    which every service without its own file takes. And never a file whose package explains
+    it (an update, or a package new since the baseline): that verdict is the package's."""
+    if not diff.get("comparable"):
+        return {}
+    files = context.changes("pam")
+    if not files or not files.get("comparable"):
+        return {}
+    files_added = files.get("added") or {}
+    removed_paths = {item.get("path") for item in (diff.get("removed") or {}).values()}
+    by_path: dict[str, list[str]] = {}
+    for key, item in rules.items():
+        path = item.get("path")
+        if isinstance(path, str):
+            by_path.setdefault(path, []).append(key)
+    added = diff.get("added") or {}
+    # A stack is here when Linux-PAM finds it where it looks, /etc/pam.d first, then its
+    # vendor folders (now collected): a file, or a link (authselect's lead to /etc/authselect),
+    # its lines read under the file it really is.
+    entries = context.items("pam")
+    stacks_here = set()
+    for name in STOCK_PAM_STACKS:
+        for folder in ("/etc/pam.d", *PAM_VENDOR_DIRS):
+            entry = entries.get(f"{folder}/{name}")
+            if entry is None:
+                continue
+            where = _leads(entry) or f"{folder}/{name}"
+            if by_path.get(where) or by_path.get(f"{folder}/{name}"):
+                stacks_here.add(name)
+            break  # the first folder that has it is the one PAM reads
+    found = {}
+    for path, keys in by_path.items():
+        if (
+            not path.startswith("/etc/pam.d/")
+            or path == "/etc/pam.d/other"
+            # It overrides the service's vendor file: that had rules of its own.
+            or any(f"{d}/{path.rsplit('/', 1)[-1]}" in entries for d in PAM_VENDOR_DIRS)
+            or path not in files_added
+            or path in removed_paths
+            or not all(key in added for key in keys)
+            or not all(includes_only_a_stock_stack(key) for key in keys)
+            or not all(key.rsplit(" ", 1)[-1] in stacks_here for key in keys)
+        ):
+            continue
+        result = config_result(context, "pam", path)
+        if explains(result, (result or {}).get("how") or "added") or from_new_package(result):
+            continue  # the package's own file: its verdict stands
+        found[path] = sorted(keys)
+    return found
+
+
 @check(
     "pam.changes",
     "PAM: pam_exec lines, configuration changes, unknown modules",
     variants=(
         "official_update",
+        VARIANT,
+        NEW_VARIANT,
+        "authselect_config",
+        "service_link",
+        "unexamined",
         "downgrade",
         "new_package",
         "version_unknown",
@@ -1618,10 +2038,12 @@ def _pam_modules_updated(context: Context, explained: list) -> Finding:
         "elsewhere",
         "added",
         "changed",
+        "include_only",
+        "first_look",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
-    findings = []
+    findings = _pam_unexamined(context) + _pam_first_looked(context)
     rules = context.items("pam_rules")
     diff = context.changes("pam_rules")
     added = diff["added"] if diff else {}
@@ -1643,9 +2065,45 @@ def pam_changes(context: Context) -> list[Finding]:
         hows = [("added", diff["added"])]
         if diff["comparable"]:
             hows.append(("removed", diff["removed"]))
+        lines_explained: list[tuple[str, str, str, str, dict]] = []
+        lines_new: list[tuple[str, str, str, str, dict]] = []
+        include_only = _include_only_files(context, rules, diff)
+        for path in sorted(include_only):
+            keys = include_only[path]
+            stacks = sorted({key.rsplit(" ", 1)[-1] for key in keys})
+            findings.append(
+                Finding(
+                    "pam.changes",
+                    "A new PAM file that only uses the system's usual login checks",
+                    COMPROMISE,
+                    "medium",
+                    f"{path}: {len(keys)} line(s), each including one of the system's own "
+                    f"stacks ({', '.join(stacks)})"
+                    + unverified_note(config_result(context, "pam", path)),
+                    [f"path:{path}"],
+                    [context.change_ref("pam_rules", key, "added") for key in keys],
+                    new=any(context.new_since_previous("pam_rules", key) for key in keys),
+                    uncertain=uncertain,
+                    variant="include_only",
+                )
+            )
         for how, items in hows:
             for key, item in items.items():
+                if how == "added" and item.get("path") in include_only:
+                    continue
                 module = pam_module(key)
+                # A line of a pam.d file that is its distribution package's own (#250), as
+                # the file is now: the update's, unless it runs a program. A file gone, or
+                # one authselect made, isn't checked here.
+                path = item.get("path") if isinstance(item.get("path"), str) else None
+                result = config_result(context, "pam", path) if path else None
+                file_how = (result or {}).get("how") or "changed"
+                if module != "pam_exec.so" and explains(result, file_how):
+                    lines_explained.append(("pam_rules", key, how, path, result))
+                    continue
+                if module != "pam_exec.so" and how == "added" and from_new_package(result):
+                    lines_new.append(("pam_rules", key, how, path, result))
+                    continue
                 findings.append(
                     Finding(
                         "pam.changes",
@@ -1653,7 +2111,7 @@ def pam_changes(context: Context) -> list[Finding]:
                         + (" that runs a program (pam_exec)" if module == "pam_exec.so" else ""),
                         COMPROMISE,
                         "high",
-                        key,
+                        key + unverified_note(result),
                         [f"path:{item.get('path')}"] + ([f"module:{module}"] if module else []),
                         [context.change_ref("pam_rules", key, how)],
                         new=context.new_since_previous("pam_rules", key),
@@ -1686,6 +2144,13 @@ def pam_changes(context: Context) -> list[Finding]:
                     findings.append(finding)
         if explained:
             findings.append(_pam_modules_updated(context, explained))
+        findings += _pam_service_links(context)
+        what = "PAM configuration files"
+        if lines_explained:
+            findings.append(updated(context, "pam.changes", what, lines_explained))
+        if lines_new:
+            findings.append(updated(context, "pam.changes", what, lines_new, new=True))
+    findings += _authselect_changes(context)
     findings += _unchanged_modules_that_differ(context, reported if diff is not None else set())
     findings += _owner_changes(context, reported if diff is not None else set())
     findings += _pam_owner_records(context, reported if diff is not None else set())

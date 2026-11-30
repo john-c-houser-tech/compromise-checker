@@ -34,11 +34,24 @@ Redaction (DESIGN.md §3.5, policy §9):
 - *none*: as built (after the collector's secret masking).
 
 Limits: names a host mentions only in free text (another company's domain
-in a log line, a person's name in a comment) are not recognised; an
-account whose name is also an ordinary word or path part (ORDINARY_WORDS:
-`log`, `git`, `admin`…) is replaced only where it stands as a name (a
-whole value, after "account:", "/home/", "user=", "USER=", "user ",
-"for ", "by ", "sudo: ", "su: ", "(to ", "owner ", or before "@"), so that
+in a log line, a person's name in a comment) are not recognised. An
+account in the host's own list (UID 1000 and up, another UID 0, a home
+under /home) whose name is a word often given to a tool's account
+(TOOL_WORDS: `deploy`, `git`, `app`, `test`…) is replaced wherever it
+stands alone, as written (account names are case-sensitive), but not
+inside a longer name (`.git`, `python3-git`, `deploy.service`,
+`www-data`), and one named like a directory (`dev`, `data`, `www`) not as
+part of a path (`/dev/null`). Any other account whose name is also an
+ordinary word or path part (ORDINARY_WORDS: `log`, `web`, `user`…), and a
+tool's word when the account list wasn't collected, is replaced only where
+it stands as a name (a
+whole value, after "account:", "account=", "name=", "/home/", "~",
+"sudoers.d/", "user=", "USER=", "user ", "for ", "by ", "sudo: ", "su: ",
+"(to ", "owner ", "crontab -u ", "sudo -u ", a UID's "(", usermod's quotes,
+in a quoted list, after "created: " or "added: " before " UID", or before
+"@", " ALL=", sudo's " : TTY=", " (UID ", ":x:" or a key such as ": ssh-",
+never inside a longer name such as web.exploit); well-known system names
+(SYSTEM_ACCOUNTS: `root`, `admin`, `backup`…) are kept everywhere; so that
 `log` doesn't turn /var/log into a placeholder (hosts and groups named
 like ordinary words likewise, in their own name places, and a one-label
 domain such as `corp` only at the end of a longer name); and the whitelist's
@@ -202,6 +215,18 @@ def _size(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False))
 
 
+def _expected_account(rule: dict) -> dict | None:
+    """What an expected new account covers, in a rule's place (it has no match)."""
+    if not isinstance(rule.get("account"), str):
+        return None
+    return {
+        "expected_new_account": rule["account"],
+        "covers": "its creation and its home's /etc/skel copies only, and only when the logs"
+        " show it made in its maintenance window",
+        "during": rule.get("during"),
+    }
+
+
 def build_case(
     host: str,
     assessment: dict[str, Any],
@@ -234,7 +259,7 @@ def build_case(
         {
             "id": _clip(rule.get("id")),
             "layer": _clip(rule.get("layer")),
-            "match": _clip(rule.get("match")),
+            "match": _clip(rule.get("match") or _expected_account(rule)),
             "reason": _text(rule.get("reason")),
             "expires": _clip(rule.get("expires")),
         }
@@ -321,6 +346,10 @@ class Known:
     fingerprints and home directories are found by their shape)."""
 
     accounts: set[str] = field(default_factory=set)
+    # Of those, the ones in the host's own account list (a person's or a
+    # tool's: UID 1000 and up, another UID 0, a home under /home), not only
+    # named in a log line: an ordinary word among them is still replaced.
+    local: set[str] = field(default_factory=set)
     system: set[str] = field(default_factory=lambda: set(SYSTEM_ACCOUNTS))
     hosts: set[str] = field(default_factory=set)
     domains: set[str] = field(default_factory=set)
@@ -382,6 +411,7 @@ def known_identifiers(
             known.system.add(name)
         elif uid is None or (uid >= 1000 and uid != 65534) or uid == 0 or home.startswith("/home/"):
             known.accounts.add(name)
+            known.local.add(name)
         else:
             known.system.add(name)
 
@@ -491,8 +521,21 @@ _HOME = (
 # Where an account name stands as a name: an account whose name is also an
 # ordinary word is replaced only here.
 _NAME_PLACES = (
-    "(?:(?<=account:)|(?<=/home/)|(?<=user=)|(?<=USER=)|(?<=user )|(?<=for )|(?<=by )"
-    "|(?<=sudo: )|(?<=su: )|(?<=\\(to )|(?<=owner ))"
+    "(?:(?<=account:)|(?<=account=)|(?<=name=)|(?<=/home/)|(?<=~)|(?<=sudoers\\.d/)"
+    "|(?<=user=)|(?<=USER=)|(?<=user )|(?<=for )|(?<=by )|(?<=sudo: )|(?<=su: )"
+    "|(?<=\\(to )|(?<=owner )|(?<=crontab -u )|(?<=sudo -u )|(?<=\\d\\()"
+    "|(?<=user ')|(?<=add ')|(?<=delete ')|(?<=to ')"  # usermod, userdel, groupmems
+    "|(?<=\\[')|(?<=, ')|(?<=\\[\")|(?<=, \"))"  # a quoted list
+)
+# After these, only before what an account's line puts next ("created: web
+# UID 1003", "added: web: gid=…"), so "created: home directory" stays.
+_NAME_LOGGED = "(?:(?<=created: )|(?<=added: )|(?<=removed: ))"
+_NAME_LOGGED_NEXT = "(?=\\s+UID\\b|:\\s*gid=|,|\\s*$)"
+# And before these: a sudoers line's user (not a %group), sudo's own log line
+# ("   web : TTY=…"), an account's summary, a key's, a passwd line.
+_NAME_BEFORE = (
+    "(?=\\s+ALL\\s*=|\\s+:\\s+(?:TTY=|user NOT|command not|\\d+ incorrect)| \\(UID "
+    "|: (?:ssh|ecdsa|sk)-|:x:)"
 )
 # Where a host name stands as a name: a host whose name is also an
 # ordinary word is replaced only here.
@@ -520,6 +563,13 @@ ORDINARY_WORDS = {
     "user", "test", "deploy", "backup", "mail", "home", "root", "admin", "guest", "build",
     "proxy", "share", "local", "cache", "spool", "service", "system", "www",
 }  # fmt: skip
+# Of those, words often given to a tool's or a team's account: one in the
+# host's own list is replaced wherever it stands alone (policy §9). Other
+# ordinary words are left to their name places: an account named `it` or
+# `web` would otherwise take the tool's own sentences and check names.
+TOOL_WORDS = {"deploy", "git", "test", "app", "api", "build", "guest", "dev", "data", "www"}
+# Of those, directory names: kept as part of a path (/dev/null, /srv/data).
+TOOL_PATH_WORDS = {"dev", "data", "www"}
 TOKEN_KINDS = ("HOST", "DOMAIN", "GROUP", "USER", "EMAIL", "IP", "KEY")
 # Anything shaped like a placeholder, tagged or not: host text like this is
 # defanged before redaction, so it can't pass for one.
@@ -585,7 +635,14 @@ class Pseudonyms:
                 self._accounts[form] = name
                 self._accounts.setdefault(form.lower(), name)
         anywhere = {n for n in accounts if n.lower() not in ORDINARY_WORDS}
-        placed = accounts - anywhere
+        # A host account named with a tool's word (deploy, git) is still a
+        # person's or a tool's name (policy §9): replaced wherever it stands
+        # alone, as written, but not inside a longer name.
+        local = {a for a in known.local if a} & accounts
+        self._mine = {n for n in local - anywhere if n.lower() in TOOL_WORDS}
+        pathwords = {n for n in self._mine if n.lower() in TOOL_PATH_WORDS}
+        tools = self._mine - pathwords
+        placed = accounts - anywhere - tools
         self._placed = {form for n in placed for form in (n, str(visible(n, 10_000)))}
         self._identifiers = {n.lower() for n in accounts} | self._hosts | self._domains
         ordinary = ORDINARY_WORDS | GENERIC_ACCOUNTS
@@ -611,11 +668,23 @@ class Pseudonyms:
         names.append(_HOME)
         if anywhere:
             names.append(f"(?P<user>(?i:(?<!{ALNUM})(?:{_alternation(anywhere)})(?!{ALNUM})))")
+        # Case-sensitive, as account names are; not inside a longer name
+        # (.git, python3-git, git-core, deploy.service, www-data, libssl-dev).
+        inside = f"(?!{ALNUM})(?![-_])(?!\\.{ALNUM})"
+        if tools:
+            names.append(f"(?P<tool>(?<!{ALNUM})(?<![.\\-_])(?:{_alternation(tools)}){inside})")
+        if pathwords:
+            # Nor as part of a path: /dev/null, /srv/data/.
+            names.append(
+                f"(?P<pathword>(?<!{ALNUM})(?<![/.\\-_])(?:{_alternation(pathwords)}){inside}(?!/))"
+            )
         if placed:
             alternation = _alternation(placed)
             names.append(
-                f"(?P<placed>{_NAME_PLACES}(?:{alternation})(?!{ALNUM})"
-                f"|(?<!{ALNUM})(?:{alternation})(?=@)|(?<=sudo: )(?:{alternation}))"
+                f"(?P<placed>{_NAME_PLACES}(?:{alternation}){inside}"
+                f"|{_NAME_LOGGED}(?:{alternation}){_NAME_LOGGED_NEXT}"
+                f"|(?<!{ALNUM})(?:{alternation})(?=@)|(?<=sudo: )(?:{alternation})"
+                f"|(?<!{ALNUM})(?<![.\\-_%])(?:{alternation}){_NAME_BEFORE})"
             )
         groups_anywhere = {g for g in self._groups if g.lower() not in ordinary}
         groups_placed = self._groups - groups_anywhere
@@ -751,9 +820,9 @@ class Pseudonyms:
             return self._token("EMAIL", text, text.lower())
         if match.lastgroup == "atip":
             ordinary = text in self._system or text.lower() in ORDINARY_WORDS | GENERIC_ACCOUNTS
-            return text if ordinary else self._user(text)
+            return text if ordinary and text not in self._mine else self._user(text)
         user, machine = match.group("at_user"), match.group("at_host")
-        if user not in self._system and user.lower() not in ORDINARY_WORDS:
+        if user not in self._system and (user.lower() not in ORDINARY_WORDS or user in self._mine):
             user = self._user(user)
         if machine.lower() not in GENERIC_HOSTNAMES:
             machine = self._host(machine)
@@ -780,7 +849,7 @@ class Pseudonyms:
             if text in self._system or text in SPOOL_DIRS or self._is_token(text):
                 return text
             return self._user(text)
-        if match.lastgroup in ("user", "placed"):
+        if match.lastgroup in ("user", "placed", "tool", "pathword"):
             return self._user(text)
         return self._token("GROUP", text)  # group, groupplaced
 

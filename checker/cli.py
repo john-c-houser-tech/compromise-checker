@@ -84,7 +84,7 @@ from checker.settings import (
 from checker.settings import change as change_setting
 from checker.settings import message as setting_message
 from checker.transport import TransportError, fetch_host_key, trust_host_key
-from checker.whitelist import WhitelistError, check_all
+from checker.whitelist import ExpectedAccount, WhitelistError, check_all
 from checker.whitelist import for_host as whitelist_for_host
 from checker.whitelist import load_with as whitelist_load_with
 from checker.whitelist import other_sets as whitelist_other_sets
@@ -487,6 +487,15 @@ def cmd_whitelist_check(args: argparse.Namespace) -> int:
     for placed in merged.rules:
         rule = placed.rule
         expired = rule.expires != "never" and rule.expires < today
+        if isinstance(rule, ExpectedAccount):
+            folder = rule.home or f"/home/{rule.account}"
+            print(
+                f"{placed.layer:20} {rule.id:30} expected new account {rule.account} ({folder}),"
+                f" made in window {rule.during}"
+                + (f" EXPIRED {rule.expires}" if expired else f" until {rule.expires}")
+            )
+            print(f"{'':20} {rule.reason}  ({rule.owner})")
+            continue
         fields = ", ".join(f"{k}={v}" for k, v in rule.match.entity_fields().items())
         print(
             f"{placed.layer:20} {rule.id:30} {rule.match.check}"
@@ -592,7 +601,7 @@ def cmd_whitelist_stale(args: argparse.Namespace) -> int:
     except (pyrage.DecryptError, OSError) as exc:
         print(f"checker: can't read the stored analyses: {exc}", file=sys.stderr)
         return 1
-    except EvidenceError as exc:
+    except (EvidenceError, WhitelistError) as exc:
         print(f"checker: {exc}", file=sys.stderr)
         return 1
     finally:
@@ -2228,6 +2237,11 @@ def _print_assessment(assessment: dict, args: argparse.Namespace) -> None:
             print(
                 f"           {applied['maintenance']} reboot(s) in maintenance windows,"
                 " lowered (unexplained to info, unclean one step)"
+            )
+        if applied.get("work"):
+            print(
+                f"           {applied['work']} finding(s) from planned work in a maintenance"
+                " window, made informational"
             )
     order = {band: i for i, band in enumerate(BANDS)}
     findings = sorted(findings, key=lambda f: order[f["band"]])  # a window moves a band

@@ -1143,7 +1143,7 @@
    }
   ],
   "raised_prior": 0.0926,
-  "version": 5
+  "version": 7
  },
  "whitelist": {
   "as_of": "2026-10-28",
@@ -1313,6 +1313,7 @@
    }
   ],
   "suppressed": 6,
-  "windows": []
+  "windows": [],
+  "work": 0
  }
 }

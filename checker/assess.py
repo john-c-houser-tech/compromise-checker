@@ -30,12 +30,12 @@ from checker.correlate import find_chains
 from checker.events import PARSER_VERSION, Event
 from checker.evidence import Config, EvidenceError, Store, open_text, seal_text
 from checker.inventory import Inventory
-from checker.official import stored_is_current, verify_pam
+from checker.official import authselect_targets, config_targets, stored_is_current, verify_pam
 from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
 from checker.scoring import DEFAULT_PRIOR, SCORING_VERSION, score
-from checker.snapshot import FULL, SNAPSHOT_VERSION, Snapshot
+from checker.snapshot import FULL, SNAPSHOT_VERSION, Snapshot, compare
 from checker.whitelist import Whitelist
 
 # Logs whose reach (how far back they go) the coverage reports.
@@ -191,18 +191,78 @@ def evaluate(
     raised, raised_by = _exposures(context)
     findings, ran = run_checks(context)
     found = [f.as_dict() for f in findings]
+    mark_since_previous(context, found)
     # Core findings a pack names weigh as it says while its detection counts.
     try:
         raise_referenced(context, found, ran)
     except Exception as exc:  # a broken pack must not stop the analysis
         context.gaps.append(f"threat packs' references to checks failed: {type(exc).__name__}")
-    applied = whitelist.apply(found, today, context.events) if whitelist is not None else None
+    applied = (
+        whitelist.apply(found, today, context.events, span_of(context))
+        if whitelist is not None
+        else None
+    )
     chains = find_chains(found, context.events, context.previous_time)
     scored = score(found, prior[0], chains, raised, raised_by) | {
         "prior_source": prior[1],
         "chains": chains,
     }
     return found, ran, scored, applied
+
+
+def span_of(context: Context) -> dict[str, Any]:
+    """The collections the findings compare: the baseline's, the previous one and this one
+    (controller clock), for a maintenance window over the work done between them
+    (Whitelist._span)."""
+    return {
+        "baseline": context.baseline_time,
+        "previous": context.previous_time,
+        "collected": context.collected_at,
+    }
+
+
+def mark_since_previous(context: Context, found: list[dict[str, Any]]) -> None:
+    """`since_previous` on a finding made, for certain, between the previous collection and
+    this one, so a window over a deploy needs only a collection just before it, not a new
+    baseline. Every section it rests on is as it was at the baseline in the previous
+    collection (both read whole), and every change it cites is in the comparison with that
+    collection: whatever it holds came after. Not judged key by key: a key changed field by
+    field, or an evidence list cut short, could hide an older change (#283's reviews). A
+    finding's `new` also holds when that can't be told, so it isn't used."""
+    diffs = context.since_previous
+    if diffs is None or context.previous_time is None:
+        return
+    same_as_baseline: dict[str, bool] = {}
+    apart = context.previous_time != context.baseline_time  # the previous isn't the baseline
+    if apart:
+        if context.previous_snapshot is None or context.baseline_snapshot is None:
+            return
+        # compare() names only sections with a difference or a note (one in only one of the
+        # two is named, not comparable): a section it leaves out is the same in both.
+        between = compare(context.baseline_snapshot, context.previous_snapshot)
+        for section, diff in between.items():
+            same_as_baseline[section] = bool(diff.get("comparable", False)) and not any(
+                diff.get(kind) for kind in ("added", "removed", "changed")
+            )
+    for finding in found:
+        changes = [e["change"] for e in finding.get("evidence") or [] if "change" in e]
+        if not changes:
+            continue
+
+        def made_since(ref: list) -> bool:
+            if len(ref) != 4:
+                return False
+            _, section, key, how = ref
+            if apart and not same_as_baseline.get(section, True):
+                return False
+            diff = diffs.get(section) or {}
+            if not diff.get("comparable", False) or diff.get("nft_json"):
+                return False
+            kind = {"added": "added", "removed": "removed"}.get(how, "changed")
+            return key in (diff.get(kind) or {})
+
+        if all(made_since(ref) for ref in changes):
+            finding["since_previous"] = True
 
 
 def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
@@ -300,7 +360,11 @@ def official_results(
     # again whenever a verifier is at hand.
     if stored_is_current(stored, baseline_id, retrying=verifier is not None):
         return stored
-    if verifier is None or not official_targets(snapshot, since_baseline, every=True):
+    if verifier is None or not (
+        official_targets(snapshot, since_baseline, every=True)
+        or config_targets(snapshot, since_baseline)
+        or authselect_targets(snapshot, since_baseline)
+    ):
         return None
     previous_results = None
     if previous_id and previous_id != baseline_id:
@@ -583,6 +647,7 @@ def analyze(
         "baseline_id": found.baseline_id,
         "baseline_set_now": found.baseline_set_now,
         "previous_time": previous_time,
+        "span": span_of(context),
         "notes": notes,
         "counts": counts,
         "score": scored,

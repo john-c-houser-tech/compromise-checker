@@ -185,7 +185,7 @@ def ar_members(deb: bytes) -> dict[str, bytes]:
 
 
 def deb_files(deb: bytes) -> dict[str, dict]:
-    """{absolute path: {"sha256": hex} or {"link": target}} for what the
+    """{absolute path: {"sha256": hex, "mode": "0644"} or {"link": target}} for what the
     .deb's data archive holds, read in memory: nothing is written out, no
     link is followed, and a path that climbs out ("..") refuses the package."""
     members = ar_members(deb)
@@ -202,7 +202,10 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                     continue
                 if member.isfile():
                     handle = tar.extractfile(member)
-                    files[path] = {"sha256": hashlib.sha256(handle.read()).hexdigest()}
+                    files[path] = {
+                        "sha256": hashlib.sha256(handle.read()).hexdigest(),
+                        "mode": f"{member.mode & 0o7777:04o}",
+                    }
                 elif member.issym():
                     files[path] = {"link": member.linkname}
                 elif member.islnk():

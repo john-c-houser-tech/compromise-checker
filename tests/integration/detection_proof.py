@@ -248,7 +248,14 @@ class Expected:
 def expectations(root_fingerprint: str) -> list[Expected]:
     return [
         Expected("a second UID 0 account", "account.uid0", "cc-toor", "high"),
-        Expected("a new authorized key for root", "ssh.authorized_keys", root_fingerprint, "high"),
+        # Root's own finding: on the RHEL family the operator account's home is /root too, so
+        # the same key is reported for operator as well, and a fingerprint alone would match it.
+        Expected(
+            "a new authorized key for root",
+            "ssh.authorized_keys",
+            f"root: ssh-ed25519 {root_fingerprint}",
+            "high",
+        ),
         Expected("a cron job added", "persistence.changes", "/etc/cron.d/cc-proof", "medium"),
         Expected(
             "a systemd timer added",

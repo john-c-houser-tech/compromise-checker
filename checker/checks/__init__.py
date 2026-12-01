@@ -40,8 +40,10 @@ from checker.snapshot import Snapshot
 # one medium (include_only); 31: PAM's vendor folders (/usr/lib/pam.d), a folder first looked
 # in named, not added (first_look); 32: a file's mode only, put back to its package's own taking
 # permissions away, is its package's update (mode_put_back); 33: fail2ban's nftables table
-# missing after a reboot, before its first ban, is informational (f2b_after_reboot).
-CHECKS_VERSION = 33
+# missing after a reboot, before its first ban, is informational (f2b_after_reboot); 34: a rule
+# in fail2ban's chain that fail2ban doesn't write (net.f2b_chain_rule); f2b_after_reboot counts
+# fail2ban's chains' settings and its nftables rule as its table's own.
+CHECKS_VERSION = 34
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

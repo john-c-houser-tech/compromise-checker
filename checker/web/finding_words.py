@@ -232,6 +232,10 @@ WORDS = {
         "Firewall rules are named after a program that isn't running, which can be a way of hiding them.",
         "Have someone read the firewall rules directly.",
     ),
+    "net.f2b_chain_rule": (
+        "A firewall rule sits in the part of the firewall that fail2ban, the program blocking addresses that keep failing to log in, keeps for itself, and fail2ban never writes rules like it. A rule there can let traffic past the rest of the firewall.",
+        "Have someone read the firewall rules directly, and remove the rule unless someone you know put it there on purpose.",
+    ),
     "net.promiscuous": (
         "A network connection is capturing all traffic. Diagnostic tools do this, and so does someone stealing data.",
         "Find out which program is doing it.",

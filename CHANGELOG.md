@@ -17,6 +17,12 @@ reviewed.
   informational when fail2ban is running, came back with the boot, and
   both its own log and its record of blocked addresses show no block
   since. Anything less keeps the medium.
+- **Rules fail2ban doesn't write, in its chains.** fail2ban's chains are
+  summarised, not compared, since fail2ban rewrites them all the time. A
+  rule in one that fail2ban never writes (an accept, a jump elsewhere, a
+  mark, NAT, a return or goto that skips its bans) is now reported
+  (medium) whenever it is there, and the chains' own settings (hook,
+  priority, policy) and fail2ban's nftables rule are compared.
 
 ## 0.1.8 (2026-11-30)
 

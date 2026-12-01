@@ -7645,6 +7645,10 @@ def module_network(run):
 # The lines are parsed here, and only each one's time, jail, process id and kind are sent:
 # never an address, nor anything else of the line (decision 5).
 MAX_FAIL2BAN_ENTRIES = 20000  # the newest kept
+# logrotate numbers its copies 1, 2, 3… up to its `rotate` count, far below this in practice: a
+# copy numbered above it (a dateformat like `.%Y%m%d` gives `fail2ban.log.20261130`) is read, but
+# not counted among the numbered copies, so no gap is looked for above it (John, 2026-11-30).
+MAX_FAIL2BAN_COPY = 1000
 FAIL2BAN_LOG_BYTES = 256 * 1024 * 1024  # read of each file, decompressed
 FAIL2BAN_TOTAL_BYTES = 512 * 1024 * 1024  # read of them all
 FAIL2BAN_LINE_BYTES = 4096
@@ -7729,7 +7733,9 @@ def fail2ban_history(run, module):
             continue
         numbered = _FAIL2BAN_NUMBERED.match(name)
         if numbered:
-            numbers.add(int(numbered.group(1)))
+            number = int(numbered.group(1))
+            if number <= MAX_FAIL2BAN_COPY:
+                numbers.add(number)
         absolute = "/var/log/" + name
         try:
             info = os.lstat(path(absolute))

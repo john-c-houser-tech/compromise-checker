@@ -7065,6 +7065,27 @@ class Fail2banHistoryTests(FixtureRoot):
             [("start", None, 1203), ("restore_ban", "sshd", 1203)],
         )
 
+    def test_a_copy_numbered_like_a_date_is_read_but_not_counted_among_the_numbered(self):
+        # A dateformat like `.%Y%m%d`: read, with no gap looked for up to it.
+        ban = f2b_line(3 * DAY, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log.20261130", ban, age_days=1)
+        self.write("var/log/fail2ban.log.1001", ban, age_days=1)
+        self.write("var/log/fail2ban.log.1", ban, age_days=1)
+        self.write("var/log/fail2ban.log", f2b_line(60, "fail2ban.server", "INFO", "Exiting"))
+        records = collect(self.root, ["network"])
+        summary = self.summary(records)
+        self.assertIn("/var/log/fail2ban.log.20261130", summary["files"])
+        self.assertEqual(summary["missing"], [])
+        self.assertFalse(summary["cut"])
+        self.assertEqual([e["action"] for e in self.entries(records)], ["ban"] * 3)
+        # Within the cap, a gap still counts.
+        self.write("var/log/fail2ban.log.1000", ban, age_days=1)
+        summary = self.summary(collect(self.root, ["network"]))
+        self.assertTrue(summary["cut"])
+        self.assertEqual(  # the first few are named
+            summary["missing"][:2], ["/var/log/fail2ban.log.2", "/var/log/fail2ban.log.3"]
+        )
+
     def test_dateext_copies_and_a_numbered_copy_missing_from_the_middle(self):
         ban = f2b_line(3 * DAY, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
         self.write("var/log/fail2ban.log-20261101.gz", gzip.compress(ban), age_days=2)

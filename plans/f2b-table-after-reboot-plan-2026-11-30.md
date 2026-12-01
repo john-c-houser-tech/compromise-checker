@@ -197,6 +197,10 @@ release time.
   (`fail2ban.log-2026-11-30`), as the check's `_F2B_RENAMED` already accepted; without them a
   reboot after such a rotation stayed medium. Raised in Copilot's review of #295.
 
+- **Follow-up (2026-11-30):** copies numbered above 1,000 (a `.%Y%m%d` dateformat gives
+  `fail2ban.log.20261130`) are read but not counted among the numbered copies, so a gap is only
+  looked for among logrotate's own numbers (1,000: John, 2026-11-30). Found in review.
+
 ## Not in this plan
 
 - Other managed prefixes (Docker, Kubernetes, CNI, Tailscale) and their tables.

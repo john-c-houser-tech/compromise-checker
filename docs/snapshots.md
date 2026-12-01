@@ -62,7 +62,12 @@ added.
 Running processes, sockets and anything else that changes by itself
 between two runs are kept apart, in the snapshot's **live** part: the
 processes (hidden ones marked), the sockets, and the `processes` and
-`system_files` summaries (whether package ownership was loaded). The
+`system_files` summaries (whether package ownership was loaded), the
+boot's time and id (`boot`), and how much of fail2ban's log was read
+(`fail2ban_log`: the files, from when its entries are complete, and
+`cut`, true if anything was cut short, not read, out of time or missing
+from the numbered copies), and what fail2ban's database showed
+(`fail2ban_db`: found, read, `pending`, and the newest ban's time). The
 checks read it (DESIGN.md §8.5, §8.7); it is never compared. Logins are
 events.
 

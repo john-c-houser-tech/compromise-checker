@@ -392,6 +392,8 @@ EXPECTED_RECORDS = (
     ("processes", "socket"),  # sshd listens on every server
     ("network", "interface"),
     ("network", "firewall_loaded"),
+    ("network", "fail2ban_log"),  # sent with or without a log
+    ("network", "fail2ban_db"),  # sent with or without a database
     ("logging_state", "log_file"),
     ("logging_state", "audit_records"),
     ("logging_state", "mac_state"),

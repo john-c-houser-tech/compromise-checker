@@ -222,6 +222,14 @@ Each change, with the reason the results gave for it:
   informational, Ubuntu 24.04 reads Low (7.5%); the detection cases under the same notice stay
   Critical, both chains found, carried by their highs.
 
+- **fail2ban's nftables table missing after a reboot, before its first ban, is informational**
+  (`net.config`'s `f2b_after_reboot`; John 2026-11-30). fail2ban makes the table at its first
+  ban, so after every reboot it was missing until something was banned, and a baseline taken
+  with it present read the absence as "Firewall rules removed" (medium). On a clean Ubuntu
+  24.04 server after an operator's reboot that one finding moved the host from Elevated to
+  High. Only a reboot explains it, never a restart of fail2ban, and only when fail2ban's own
+  log shows no ban since it came back: anything else stays medium (`docs/checks.md`).
+
 - **Accounts a package creates are low, not medium** (`account.log_changes`).
   Installing Postfix, nginx or PHP-FPM creates accounts and groups and adds
   them to groups; on clean servers these were the largest contributors

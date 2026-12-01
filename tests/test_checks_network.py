@@ -571,3 +571,427 @@ def test_a_big_flushed_ruleset_is_judged_in_linear_time():
     started = time.monotonic()
     run_checks(context)
     assert time.monotonic() - started < 10
+
+
+# --- fail2ban's table missing after a reboot (plans/f2b-table-after-reboot-plan-2026-11-30.md) --
+
+_MANAGED = "(managed by other software: rules not compared)"
+_F2B = {"program": "nft"}
+F2B_TABLE = {
+    "nft: [inet f2b-table] table inet f2b-table {": _F2B,
+    f"nft: [inet f2b-table / chain f2b-chain] {_MANAGED}": _F2B,
+    f"nft: [inet f2b-table / set addr-set-sshd] {_MANAGED}": _F2B,
+    "nft-json: [inet f2b-table] {}": _F2B,
+    f"nft-json: [inet f2b-table / chain f2b-chain] {_MANAGED}": _F2B,
+    f"nft-json: [inet f2b-table / set addr-set-sshd] {_MANAGED}": _F2B,
+}
+UFW = {
+    "nft: [ip filter / chain ufw-user-input] tcp dport 22 accept": _F2B,
+    'nft-json: [ip filter / chain ufw-user-input] {"expr": [{"accept": null}]}': _F2B,
+}
+BASELINE_AT = "2026-11-30T19:17:34+00:00"
+BOOTED = "2026-11-30T19:40:40+00:00"
+F2B_STARTED = "2026-11-30T19:40:46+00:00"
+COLLECTED = "2026-11-30T19:41:46+00:00"
+F2B_LOG = {"files": ["/var/log/fail2ban.log"], "complete_from": "2026-11-01T00:00:00+00:00",
+           "cut": False}  # fmt: skip
+
+
+def f2b_server(pid=871, **fields):
+    values = {"exe": "/usr/bin/python3.12", "uids": ROOT, "start_time": F2B_STARTED,
+              "cmdline": "/usr/bin/python3 /usr/bin/fail2ban-server -xf start"}  # fmt: skip
+    values.update(fields)
+    return proc(pid, "fail2ban-server", **values)
+
+
+def f2b_event(kind, when, jail=None, pid=871):
+    from checker.events import Event
+
+    fields = {"pid": pid}
+    if jail:
+        fields["jail"] = jail
+    return Event(when, when, "network:/var/log/fail2ban.log", f"fail2ban.{kind}", fields)
+
+
+F2B_START = f2b_event("start", "2026-11-30T19:40:47+00:00")
+
+
+def f2b_log_file(path="/var/log/fail2ban.log", inode=10, size=1000):
+    return {"path": path, "type": "f", "size": size, "inode": inode, "mtime": 0, "ctime": 0}
+
+
+F2B_DB = {"found": True, "read": True, "pending": False,
+          "newest_ban": "2026-11-29T10:00:00+00:00"}  # fmt: skip
+LOG_THEN = [f2b_log_file()]
+LOG_NOW = [f2b_log_file(size=1200)]
+
+
+def f2b_case(
+    *,
+    events=(F2B_START,),
+    processes=None,
+    boot=BOOTED,
+    log=F2B_LOG,
+    now=UFW,
+    before=None,
+    previous=None,
+    previous_at=None,
+    baseline_live=None,
+    log_then=LOG_THEN,
+    log_now=LOG_NOW,
+    db=F2B_DB,
+):
+    """net.config's (band, variant) pairs for fail2ban's table at the baseline and `now`'s
+    rules after a reboot. The previous collection is the baseline's unless `previous` is given;
+    `log_then` and `log_now` are the previous collection's and this one's /var/log listing."""
+    from checker.checks import Context, run_checks
+    from checker.snapshot import Section, Snapshot, compare
+
+    def snapshot(rules, at, live=None):
+        return Snapshot({"masking_version": 8, "host_time": at},
+                        {"firewall_rules": Section(dict(rules))}, live or {})  # fmt: skip
+
+    live = {"processes": [f2b_server()] if processes is None else processes, "sockets": [],
+            "boot": {"boot_time": boot, "boot_id": "b2"}, "log_files": log_now}  # fmt: skip
+    if log is not None:
+        live["fail2ban_log"] = log
+    if db is not None:
+        live["fail2ban_db"] = db
+    old_live = {**(baseline_live or {}), "log_files": log_then}
+    old = snapshot(before or {**F2B_TABLE, **UFW}, BASELINE_AT, old_live)
+    new = snapshot(now, COLLECTED, live)
+    last = snapshot(previous, previous_at, {"log_files": log_then}) if previous is not None else old
+    context = Context(host="h", bundle_id="b", events=list(events), snapshot=new,
+                      baseline_id="a", since_baseline=compare(old, new), baseline_snapshot=old,
+                      previous_snapshot=last, since_previous=compare(last, new))  # fmt: skip
+    findings, ran = run_checks(context)
+    [status] = [r for r in ran if r["check"] == "net.config"]
+    assert status["status"] == "ran", status
+    return sorted((f.band, f.variant) for f in findings if f.check == "net.config")
+
+
+def test_fail2bans_table_missing_after_a_reboot_before_its_first_ban_is_informational():
+    assert f2b_case() == [("info", "f2b_after_reboot")]
+    # A ban before this fail2ban started, and an unban since, don't count.
+    old_ban = f2b_event("ban", "2026-11-30T18:00:00+00:00", "sshd")
+    unban = f2b_event("unban", "2026-11-30T19:41:00+00:00", "sshd")
+    assert f2b_case(events=(old_ban, F2B_START, unban)) == [("info", "f2b_after_reboot")]
+
+
+def test_the_explained_finding_names_the_boot_and_shows_its_evidence():
+    from checker.checks import Context, run_checks
+    from checker.snapshot import Section, Snapshot, compare
+
+    old = Snapshot({"masking_version": 8, "host_time": BASELINE_AT},
+                   {"firewall_rules": Section({**F2B_TABLE, **UFW})},
+                   {"log_files": LOG_THEN})  # fmt: skip
+    live = {"processes": [f2b_server()], "sockets": [], "fail2ban_log": F2B_LOG,
+            "boot": {"boot_time": BOOTED, "boot_id": "b2"}, "log_files": LOG_NOW,
+            "fail2ban_db": F2B_DB}  # fmt: skip
+    new = Snapshot({"masking_version": 8, "host_time": COLLECTED},
+                   {"firewall_rules": Section(dict(UFW))}, live)  # fmt: skip
+    context = Context(host="h", bundle_id="b", events=[F2B_START], snapshot=new, baseline_id="a",
+                      since_baseline=compare(old, new), baseline_snapshot=old,
+                      previous_snapshot=old)  # fmt: skip
+    [finding] = [f for f in run_checks(context)[0] if f.variant == "f2b_after_reboot"]
+    assert "inet f2b-table" in finding.summary and BOOTED in finding.summary
+    assert {"event": 0} in finding.evidence
+    assert sum("change" in e for e in finding.evidence) == len(F2B_TABLE)
+
+
+def test_a_ban_since_fail2ban_came_back_leaves_it_medium():
+    # It banned, so it made the table: something deleted it afterwards.
+    for kind in ("ban", "restore_ban"):
+        since = f2b_event(kind, "2026-11-30T19:41:10+00:00", "sshd")
+        assert f2b_case(events=(F2B_START, since)) == [("medium", "firewall")]
+    # A ban whose time can't be read counts as one.
+    assert f2b_case(events=(F2B_START, f2b_event("ban", None, "sshd"))) == [("medium", "firewall")]
+
+
+def test_no_reboot_since_the_table_was_seen_leaves_it_medium():
+    # Booted before the baseline was collected: deleted in this boot.
+    assert f2b_case(boot="2026-11-30T19:00:00+00:00") == [("medium", "firewall")]
+    # The previous collection saw the table after this boot.
+    seen = {**F2B_TABLE, **UFW}
+    assert f2b_case(previous=seen, previous_at="2026-11-30T19:41:00+00:00") == [
+        ("medium", "firewall")
+    ]
+    # The previous collection saw it before the boot: still explained.
+    assert f2b_case(previous=seen, previous_at="2026-11-30T19:30:00+00:00") == [
+        ("info", "f2b_after_reboot")
+    ]
+    # No boot time known.
+    assert f2b_case(boot=None) == [("medium", "firewall")]
+
+
+def test_fail2ban_restarted_without_a_reboot_leaves_it_medium():
+    restarted = f2b_server(start_time="2026-11-30T19:39:00+00:00")
+    assert f2b_case(processes=[restarted], boot="2026-11-30T18:00:00+00:00") == [
+        ("medium", "firewall")
+    ]
+
+
+def test_fail2ban_not_running_or_not_the_packaged_one_leaves_it_medium():
+    assert f2b_case(processes=[]) == [("medium", "firewall")]
+    fake = f2b_server(cmdline="/usr/bin/python3 /tmp/fail2ban-server -xf start")
+    assert f2b_case(processes=[fake]) == [("medium", "firewall")]
+    hidden = f2b_server(hidden=True)
+    assert f2b_case(processes=[hidden]) == [("medium", "firewall")]
+    two = [f2b_server(), f2b_server(pid=872)]
+    assert f2b_case(processes=two) == [("medium", "firewall")]
+
+
+def test_a_log_that_cant_show_no_ban_leaves_it_medium():
+    assert f2b_case(log=None) == [("medium", "firewall")]  # an older collector
+    assert f2b_case(log={**F2B_LOG, "cut": True}) == [("medium", "firewall")]
+    assert f2b_case(log={"files": [], "complete_from": None, "cut": False}) == [
+        ("medium", "firewall")
+    ]
+    # Complete only from after fail2ban started: a ban could have come before.
+    late = {**F2B_LOG, "complete_from": "2026-11-30T19:41:00+00:00"}
+    assert f2b_case(log=late) == [("medium", "firewall")]
+    # No start line from this fail2ban: it isn't writing to this log.
+    assert f2b_case(events=()) == [("medium", "firewall")]
+    elsewhere = f2b_event("start", "2026-11-30T19:20:00+00:00")
+    assert f2b_case(events=(elsewhere,)) == [("medium", "firewall")]
+
+
+def test_only_a_whole_table_of_fail2bans_is_explained():
+    # Part of the table still there: something took the rest.
+    kept = {"nft: [inet f2b-table] table inet f2b-table {": _F2B, **UFW}
+    assert f2b_case(now=kept) == [("medium", "firewall")]
+    # Another rule removed too: that one stays medium, the table is explained.
+    assert f2b_case(now={}) == [("info", "f2b_after_reboot"), ("medium", "firewall")]
+    # Another table's removal isn't fail2ban's to explain.
+    other = {
+        "nft: [inet filter / chain input] tcp dport 80 accept": _F2B,
+        'nft-json: [inet filter / chain input] {"expr": [{"accept": null}]}': _F2B,
+        **UFW,
+    }
+    assert f2b_case(before=other) == [("medium", "firewall")]
+
+
+def test_fail2bans_entries_become_events_and_its_log_and_the_boot_reach_the_snapshot(tmp_path):
+    from test_snapshot import host_records, rec, snapshot_of_records
+
+    from checker.events import EventBuilder
+    from checker.protocol import Record
+
+    builder = EventBuilder()
+    entries = [
+        {"time": "2026-11-30T19:40:47+00:00", "local_time": "2026-11-30 19:40:47",
+         "action": "start", "jail": None, "pid": 871, "source": "/var/log/fail2ban.log"},
+        {"time": "2026-11-30T19:41:10+00:00", "local_time": "2026-11-30 19:41:10",
+         "action": "ban", "jail": "sshd", "pid": 871, "time_uncertain": True,
+         "source": "/var/log/fail2ban.log"},
+        {"time": "2026-11-30 19:41:11", "action": "ban", "jail": "sshd"},  # no zone: no time
+        {"time": "2026-11-30T19:41:12+00:00", "action": "explode"},
+    ]  # fmt: skip
+    for data in entries:
+        builder.record(Record(type="record", module="network", name="fail2ban_entry", data=data))
+    start, ban, unzoned, unknown = builder.events
+    assert (start.type, start.time, start.fields) == (
+        "fail2ban.start",
+        entries[0]["time"],
+        {"pid": 871},
+    )
+    assert (ban.type, ban.fields, ban.source) == (
+        "fail2ban.ban",
+        {"jail": "sshd", "pid": 871, "time_uncertain": True},
+        "network:/var/log/fail2ban.log",
+    )
+    assert unzoned.type == "fail2ban.ban" and unzoned.time is None
+    # An action this doesn't know is kept, and net.config reads it as a ban.
+    assert (unknown.type, unknown.fields) == ("fail2ban.unknown", {"action": "explode"})
+
+    records = host_records(
+        extra=[
+            # The record every collector has sent since PR 0.4 (2026-10-25): a snapshot rebuilt
+            # from an older bundle, after SNAPSHOT_VERSION 25, has the boot id too.
+            rec("host_facts", "uptime", seconds=61.0, boot_time=BOOTED, boot_id="b2"),
+            rec(
+                "network",
+                "fail2ban_log",
+                files=["/var/log/fail2ban.log"],
+                complete_from="2026-11-01T00:00:00+00:00",
+                cut=False,
+                kept=2,
+                found=2,
+            ),
+        ]  # fmt: skip
+    )
+    snapshot = snapshot_of_records(records, tmp_path)
+    assert snapshot.live["boot"] == {"boot_time": BOOTED, "boot_id": "b2"}
+    assert snapshot.live["fail2ban_log"] == F2B_LOG
+    # Anything not as the collector sends it reads as cut: never a missing `cut` as "not cut".
+    odd = ({"files": ["/var/log/fail2ban.log"]}, {"files": "x", "cut": False},
+           {"files": [], "cut": 0, "complete_from": 5})  # fmt: skip
+    for n, data in enumerate(odd):
+        (tmp_path / str(n)).mkdir()
+        odd_records = host_records(extra=[rec("network", "fail2ban_log", **data)])
+        kept = snapshot_of_records(odd_records, tmp_path / str(n)).live
+        assert kept["fail2ban_log"]["cut"] is True
+        assert kept["fail2ban_log"]["complete_from"] is None
+
+
+def test_a_restart_since_the_boot_leaves_it_medium():
+    # After the boot fail2ban banned (making the table), stopped and started again: the second
+    # start's process runs now, with no ban since it. A restart never explains it (decision 1).
+    first = f2b_event("start", "2026-11-30T19:40:47+00:00", pid=800)
+    ban = f2b_event("ban", "2026-11-30T19:40:50+00:00", "sshd", pid=800)
+    stop = f2b_event("stop", "2026-11-30T19:40:55+00:00", pid=800)
+    again = f2b_server(start_time="2026-11-30T19:41:00+00:00")
+    second = f2b_event("start", "2026-11-30T19:41:01+00:00")
+    medium = [("medium", "firewall")]
+    assert f2b_case(events=(first, ban, stop, second), processes=[again]) == medium
+    # A restart without a ban, too; and a stop alone.
+    assert f2b_case(events=(first, stop, second), processes=[again]) == medium
+    assert f2b_case(events=(F2B_START, f2b_event("stop", None))) == medium
+    # An action this doesn't know reads as a ban.
+    assert f2b_case(events=(F2B_START, f2b_event("unknown", COLLECTED))) == medium
+
+
+def test_a_rule_of_its_own_in_a_table_named_like_fail2bans_leaves_it_medium():
+    rule = {"nft: [inet f2b-table / chain input] tcp dport 22 drop": _F2B}
+    assert f2b_case(before={**F2B_TABLE, **rule, **UFW}) == [("medium", "firewall")]
+
+
+def test_the_same_boot_by_its_id_or_by_a_few_seconds_leaves_it_medium():
+    same = {"boot": {"boot_time": "2026-11-30T19:00:00+00:00", "boot_id": "b2"}}
+    assert f2b_case(baseline_live=same) == [("medium", "firewall")]
+    other = {"boot": {"boot_time": "2026-11-30T19:00:00+00:00", "boot_id": "b1"}}
+    assert f2b_case(baseline_live=other) == [("info", "f2b_after_reboot")]
+    # Collected two seconds before the boot: within the slack, so not shown to be before it.
+    seen = {**F2B_TABLE, **UFW}
+    assert f2b_case(previous=seen, previous_at="2026-11-30T19:40:38+00:00") == [
+        ("medium", "firewall")
+    ]
+
+
+def test_times_that_cant_be_compared_leave_it_medium_without_failing():
+    # f2b_case asserts net.config ran: none of these may make it fail.
+    medium = [("medium", "firewall")]
+    assert f2b_case(boot="2026-11-30T19:40:40") == medium  # no zone
+    assert f2b_case(log={**F2B_LOG, "complete_from": 5}) == medium
+    assert f2b_case(log={**F2B_LOG, "complete_from": "2026-11-01T00:00:00"}) == medium
+    assert f2b_case(processes=[f2b_server(start_time="2026-11-30T19:40:46")]) == medium
+    assert f2b_case(previous={**F2B_TABLE, **UFW}, previous_at="2026-11-30T19:30:00") == medium
+
+
+def test_the_log_must_be_the_live_one_read_from_before_the_boot():
+    medium = [("medium", "firewall")]
+    rotated_only = {**F2B_LOG, "files": ["/var/log/fail2ban.log.1"]}
+    assert f2b_case(log=rotated_only) == medium
+    # Complete only from after the boot: a ban could have come before it began.
+    after_boot = {**F2B_LOG, "complete_from": "2026-11-30T19:40:42+00:00"}
+    assert f2b_case(log=after_boot) == medium
+
+
+def test_the_start_line_must_be_this_servers():
+    medium = [("medium", "firewall")]
+    assert f2b_case(events=(f2b_event("start", "2026-11-30T19:40:47+00:00", pid=12),)) == medium
+    late = f2b_event("start", "2026-11-30T19:43:00+00:00")
+    assert f2b_case(events=(late,)) == medium
+
+
+def test_the_packaged_server_from_pip_or_with_pythons_own_flags():
+    pip = f2b_server(cmdline="/usr/bin/python3 /usr/local/bin/fail2ban-server -xf start")
+    assert f2b_case(processes=[pip]) == [("info", "f2b_after_reboot")]
+    shebang = f2b_server(cmdline="/usr/bin/python3 -s /usr/bin/fail2ban-server -xf start")
+    assert f2b_case(processes=[shebang]) == [("info", "f2b_after_reboot")]
+    # An option that takes a value: the script that runs may be another.
+    other = f2b_server(cmdline="/usr/bin/python3 -X /usr/bin/fail2ban-server /tmp/x.py")
+    assert f2b_case(processes=[other]) == [("medium", "firewall")]
+    # Not an interpreter at all.
+    binary = f2b_server(exe="/usr/bin/fail2ban-server", cmdline="/usr/bin/fail2ban-server")
+    assert f2b_case(processes=[binary]) == [("medium", "firewall")]
+    # Rocky's system Python; a copy of Python elsewhere, or another interpreter, doesn't count.
+    rocky = f2b_server(exe="/usr/bin/python3.9")
+    assert f2b_case(processes=[rocky]) == [("info", "f2b_after_reboot")]
+    for exe in ("/tmp/python3", "/usr/bin/bash", "/usr/bin/perl", "/opt/py/bin/python3"):
+        fake = f2b_server(exe=exe, cmdline=f"{exe} /usr/bin/fail2ban-server -xf start")
+        assert f2b_case(processes=[fake]) == [("medium", "firewall")], exe
+
+
+def test_absent_at_the_previous_collection_too_in_the_same_boot():
+    # The baseline saw it; the previous collection, in this boot, didn't; nor does this one.
+    assert f2b_case(previous=dict(UFW), previous_at="2026-11-30T19:41:00+00:00") == [
+        ("info", "f2b_after_reboot")
+    ]
+
+
+def test_the_shutdowns_own_stop_just_before_the_boot_doesnt_count():
+    # A fast reboot: fail2ban's "Exiting" at the shutdown reads three seconds before the boot's
+    # whole-second time, and the new server starts a second after the boot.
+    shutdown = f2b_event("stop", "2026-11-30T19:40:37+00:00", pid=700)
+    quick = f2b_server(start_time="2026-11-30T19:40:41+00:00")
+    start = f2b_event("start", "2026-11-30T19:40:42+00:00")
+    assert f2b_case(events=(shutdown, start), processes=[quick]) == [("info", "f2b_after_reboot")]
+    # A stop after the start is a restart.
+    later = f2b_event("stop", "2026-11-30T19:41:30+00:00")
+    assert f2b_case(events=(shutdown, start, later), processes=[quick]) == [("medium", "firewall")]
+
+
+def test_the_live_log_must_carry_on_from_the_previous_collection():
+    info, medium = [("info", "f2b_after_reboot")], [("medium", "firewall")]
+    # Rotated once since: its old inode is now the uncompressed .1 (or a dateext copy), no smaller.
+    for name in ("/var/log/fail2ban.log.1", "/var/log/fail2ban.log-20261130"):
+        rotated = [f2b_log_file(inode=11, size=40), f2b_log_file(name, inode=10, size=1000)]
+        assert f2b_case(log_now=rotated) == info, name
+    # A dateext name with dashes (a `dateformat`) is one rotation too.
+    dashed = [f2b_log_file(inode=11), f2b_log_file("/var/log/fail2ban.log-2026-11-30", inode=10)]
+    assert f2b_case(log_now=dashed) == info
+    # The rotated copy smaller than the live log was; or renamed further than one rotation.
+    smaller = [f2b_log_file(inode=11), f2b_log_file("/var/log/fail2ban.log.1", inode=10, size=9)]
+    assert f2b_case(log_now=smaller) == medium
+    further = [f2b_log_file(inode=11), f2b_log_file("/var/log/fail2ban.log.2", inode=10)]
+    assert f2b_case(log_now=further) == medium
+    # Gone now; emptied in place, or replaced by a new file, or rotated twice (compressed).
+    assert f2b_case(log_now=[f2b_log_file("/var/log/fail2ban.log.1", inode=10)]) == medium
+    assert f2b_case(log_now=[f2b_log_file(size=0)]) == medium
+    assert f2b_case(log_now=[f2b_log_file(inode=11, size=5000)]) == medium
+    twice = [f2b_log_file(inode=12), f2b_log_file("/var/log/fail2ban.log.2.gz", inode=10)]
+    assert f2b_case(log_now=twice) == medium
+    # The old inode on another file, or not a regular file: not the log carrying on.
+    elsewhere = [f2b_log_file(inode=11), f2b_log_file("/var/log/other.log", inode=10)]
+    assert f2b_case(log_now=elsewhere) == medium
+    linked = [dict(f2b_log_file(), type="l")]
+    assert f2b_case(log_now=linked) == medium
+    # No listing then, or the live log not in it: can't tell, so a host collected rarely (or by
+    # an older listing) keeps the medium.
+    assert f2b_case(log_then=[]) == medium
+    assert f2b_case(log_then=[f2b_log_file(inode="10")]) == medium
+
+
+def test_fail2bans_database_must_hold_no_ban_since_the_boot():
+    info, medium = [("info", "f2b_after_reboot")], [("medium", "firewall")]
+    # A ban since the boot that the log doesn't show (its tail cut): the database still has it.
+    assert f2b_case(db={**F2B_DB, "newest_ban": "2026-11-30T19:41:05+00:00"}) == medium
+    # None ever kept, or the newest from before the boot.
+    assert f2b_case(db={**F2B_DB, "newest_ban": None}) == info
+    assert f2b_case(db={**F2B_DB, "newest_ban": "2026-11-30T19:40:00+00:00"}) == info
+    # Not there, not read, changes waiting beside it, or a time that can't be compared.
+    assert f2b_case(db=None) == medium
+    assert f2b_case(db={**F2B_DB, "found": False, "read": False}) == medium
+    assert f2b_case(db={**F2B_DB, "read": False}) == medium
+    assert f2b_case(db={**F2B_DB, "pending": True}) == medium
+    assert f2b_case(db={**F2B_DB, "newest_ban": "2026-11-30 19:41:05"}) == medium
+    assert f2b_case(db={**F2B_DB, "pending": None}) == medium
+
+
+def test_fail2bans_database_reaches_the_snapshot_strictly(tmp_path):
+    from test_snapshot import host_records, rec, snapshot_of_records
+
+    day = "2026-11-29T10:00:00+00:00"
+    whole = {"found": True, "read": True, "pending": False, "newest_ban": day}
+    cases = [
+        (whole, whole),
+        ({"found": True, "read": True}, {**whole, "pending": True, "newest_ban": None}),
+        ({**whole, "read": "yes"}, {**whole, "read": False}),
+        ({**whole, "newest_ban": 5}, {**whole, "read": False, "newest_ban": None}),
+        ({**whole, "read": False}, {**whole, "read": False}),
+    ]  # fmt: skip
+    for n, (sent, kept) in enumerate(cases):
+        (tmp_path / str(n)).mkdir()
+        records = host_records(extra=[rec("network", "fail2ban_db", path="x", **sent)])
+        assert snapshot_of_records(records, tmp_path / str(n)).live["fail2ban_db"] == kept, n

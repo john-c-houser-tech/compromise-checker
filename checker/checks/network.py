@@ -15,9 +15,10 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+from datetime import datetime, timedelta
 from typing import Any
 
-from checker.checks import COMPROMISE, Context, Finding, check
+from checker.checks import COMPROMISE, Context, Finding, check, parse_time
 from checker.checks.packaged import (
     NEW_VARIANT,
     VARIANT,
@@ -655,11 +656,210 @@ def _empty_chains(context: Context, how: str, lines: list[str]) -> Finding:
     )
 
 
+# fail2ban's nftables table, which it makes at its first ban, missing after a reboot
+# (plans/f2b-table-after-reboot-plan-2026-11-30.md; John, 2026-11-30): only a reboot explains
+# it, never a restart of fail2ban (decision 1), and only when fail2ban's own log shows it banned
+# no one since the boot (decision 4). Every other removal stays the medium it was.
+_F2B_TABLE = re.compile(r"(?:nft|nft-json): \[(\S+ f2b-[\w.-]*)(?: / [^\]]*)?\] ", re.IGNORECASE)
+# What fail2ban's own table gives: the table, and its chains and sets, which the snapshot
+# summarises. Any other line in such a table (a rule of its own) is never explained.
+_F2B_OWN = re.compile(
+    r"nft: \[(\S+ \S+)\] table \1 \{|nft-json: \[\S+ \S+\] \{\}"
+    r"|(?:nft|nft-json): \[\S+ \S+ / (?:chain|set) \S+\]"
+    r" \(managed by other software: rules not compared\)"
+)
+F2B_SLACK = timedelta(seconds=5)  # times read two ways (a process's start, a log's line)
+F2B_START_LINE = timedelta(minutes=2)  # from the process starting to its "Starting" line
+F2B_LIVE_LOG = "/var/log/fail2ban.log"
+# The live log renamed by one rotation, not compressed (logrotate's delaycompress), keeps its
+# inode: `.1`, or a dateext name (`-20261130`, or with dashes, as a `dateformat` may give).
+_F2B_RENAMED = re.compile(r"/var/log/fail2ban\.log(?:\.1|-\d[\d-]*)")
+# Where fail2ban's server script is installed (a distribution's package; pip's): a process
+# names itself, so `python3 /tmp/fail2ban-server` doesn't count.
+F2B_SERVERS = {"/usr/bin/fail2ban-server", "/usr/local/bin/fail2ban-server"}
+# Python's options that take no value (`#!/usr/bin/python3 -s`): any other option before the
+# script (`-X x`, `-c`, `-m`) means it may not be the script that runs.
+_PYTHON_FLAGS = re.compile(r"-[bBdEhiIOPqsSuvx]+")
+# The system's own Python, which runs the packaged script: not a copy elsewhere, nor another
+# interpreter given the script's name.
+_F2B_PYTHON = re.compile(r"/usr(?:/local)?/bin/python3(?:\.\d+)?")
+# Every fail2ban event that shows a ban could have been made (an action not known reads as one).
+_F2B_BANS = ("fail2ban.ban", "fail2ban.restore_ban", "fail2ban.unknown")
+
+
+def _f2b_table(key: str) -> str | None:
+    """The nftables table ("inet f2b-table") a firewall line belongs to, when fail2ban's."""
+    match = _F2B_TABLE.match(key)
+    return match.group(1) if match else None
+
+
+def _zoned(value: Any) -> datetime | None:
+    """A time with its zone, or None: anything else (a number, no zone) can't be compared."""
+    moment = parse_time(value) if isinstance(value, str) else None
+    return moment if moment is not None and moment.tzinfo is not None else None
+
+
+def _f2b_script(process: dict[str, Any]) -> str | None:
+    """The script the system's Python runs, when nothing but value-less options come before it."""
+    exe = str(process.get("exe") or "").removesuffix(" (deleted)")
+    if not _F2B_PYTHON.fullmatch(exe):
+        return None
+    args = str(process.get("cmdline") or "").split()[1:]
+    while args and _PYTHON_FLAGS.fullmatch(args[0]):
+        args = args[1:]
+    return args[0] if args else None
+
+
+def _f2b_log_carries_on(context: Context) -> bool:
+    """fail2ban's live log at the previous collection is still here, whole: the same file (its
+    inode) no smaller, or renamed by one rotation into an uncompressed copy, no smaller. Then
+    nothing it held since then was emptied or replaced (John, 2026-11-30). Anything else, or no
+    previous collection to compare with, can't show that: a host collected rarely, or rotated
+    more than once since, keeps the medium."""
+
+    def log_files(snapshot: Any) -> dict[str, dict[str, Any]]:
+        found = snapshot.live.get("log_files") if snapshot is not None else None
+        if not isinstance(found, list):
+            return {}
+        return {
+            f["path"]: f for f in found if isinstance(f, dict) and isinstance(f.get("path"), str)
+        }
+
+    def whole_file(entry: Any) -> bool:
+        return (
+            isinstance(entry, dict)
+            and entry.get("type") == "f"
+            and type(entry.get("inode")) is int
+            and type(entry.get("size")) is int
+        )
+
+    then = log_files(context.previous_snapshot).get(F2B_LIVE_LOG)
+    now = log_files(context.snapshot)
+    if not whole_file(then) or not whole_file(now.get(F2B_LIVE_LOG)):
+        return False
+    return any(
+        (path == F2B_LIVE_LOG or _F2B_RENAMED.fullmatch(path))
+        and whole_file(entry)
+        and entry["inode"] == then["inode"]
+        and entry["size"] >= then["size"]
+        for path, entry in now.items()
+    )
+
+
+def _f2b_after_reboot(context: Context, removed: list[str]) -> tuple[list[str], str | None, list]:
+    """Of the removed lines, those of a table of fail2ban's that a reboot explains: (the lines,
+    why, the evidence that shows it); ([], None, []) when nothing is explained.
+
+    Explained only when all hold: the table is gone whole, and only its own lines went (the
+    table, its summarised chains and sets); the host booted after every collection that saw it
+    (a different boot id, where both have one); one fail2ban-server runs, from its packaged
+    script, run by the system's Python, not hidden; fail2ban's live log was read, whole, from
+    before the boot, and carries on from the previous collection's; since the boot it shows
+    no ban (or restored ban, or anything it couldn't read) and one start only, this server's
+    own (by its process id, at its start), with no stop after it; and fail2ban's database, read
+    whole, holds no ban from the boot on."""
+    tables = {t for t in map(_f2b_table, removed) if t}
+    if not tables or any(_f2b_table(k) in tables for k in context.items("firewall_rules")):
+        return [], None, []
+    explained = [k for k in removed if _f2b_table(k) in tables]
+    if not all(_F2B_OWN.fullmatch(k) for k in explained):
+        return [], None, []
+    boot_live = context.snapshot.live.get("boot")
+    boot_live = boot_live if isinstance(boot_live, dict) else {}
+    boot = _zoned(boot_live.get("boot_time"))
+    if boot is None:
+        return [], None, []
+    for earlier in (context.baseline_snapshot, context.previous_snapshot):
+        if earlier is None:
+            continue
+        section = earlier.sections.get("firewall_rules")
+        if section is None or not any(_f2b_table(k) in tables for k in section.items):
+            continue
+        seen = _zoned(earlier.meta.get("host_time"))
+        if seen is None or boot <= seen + F2B_SLACK:
+            return [], None, []  # seen in this boot, or can't tell
+        then = earlier.live.get("boot")
+        then_id = then.get("boot_id") if isinstance(then, dict) else None
+        if then_id and then_id == boot_live.get("boot_id"):
+            return [], None, []  # the same boot: the clock moved, not the machine
+    servers = [
+        p
+        for p in _processes(context).values()
+        if _runs(p)[1] == "fail2ban-server" or p.get("comm") == "fail2ban-server"
+    ]
+    if len(servers) != 1 or servers[0].get("hidden"):
+        return [], None, []
+    server = servers[0]
+    started = _zoned(server.get("start_time"))
+    if _f2b_script(server) not in F2B_SERVERS or started is None or started < boot - F2B_SLACK:
+        return [], None, []
+    log = context.snapshot.live.get("fail2ban_log")
+    if not isinstance(log, dict) or log.get("cut") is not False:
+        return [], None, []
+    complete = _zoned(log.get("complete_from"))
+    files = log.get("files")
+    if not isinstance(files, list) or F2B_LIVE_LOG not in files or complete is None:
+        return [], None, []
+    if complete > boot - F2B_SLACK:
+        return [], None, []  # a ban could have come before the log begins
+    if not _f2b_log_carries_on(context):
+        return [], None, []
+    # fail2ban's database, the second witness (decision 8): read, nothing waiting beside it, and
+    # no ban it holds from the boot on. fail2ban records each ban there as well as in its log.
+    db = context.snapshot.live.get("fail2ban_db")
+    if not isinstance(db, dict) or db.get("read") is not True or db.get("pending") is not False:
+        return [], None, []
+    if db.get("newest_ban") is not None:
+        newest = _zoned(db.get("newest_ban"))
+        if newest is None or newest >= boot - F2B_SLACK:
+            return [], None, []
+
+    def since_boot(*kinds: str) -> list[tuple[int, Any]]:
+        """These events from the boot on; one whose time can't be read counts too."""
+        return [
+            (i, e)
+            for i, e in context.of(*kinds)
+            if (t := _zoned(e.time)) is None or t >= boot - F2B_SLACK
+        ]
+
+    if since_boot(*_F2B_BANS):
+        return [], None, []
+    starts = since_boot("fail2ban.start")
+    if len(starts) != 1:
+        return [], None, []  # restarted since the boot, or this server's start not in its log
+    index, start = starts[0]
+    at = _zoned(start.time)
+    if (
+        start.fields.get("pid") != server.get("pid")
+        or at is None
+        or not started - F2B_SLACK <= at <= started + F2B_START_LINE
+    ):
+        return [], None, []
+    # A stop after this start: it was restarted. (The shutdown before the boot logs its own stop
+    # seconds before the boot, close enough to count as "since the boot" with the slack.)
+    if any((t := _zoned(e.time)) is None or t >= at for _, e in context.of("fail2ban.stop")):
+        return [], None, []
+    why = (
+        f"{', '.join(sorted(tables))}: fail2ban makes it at its first ban; the host booted"
+        f" {boot.isoformat()}, fail2ban-server started {started.isoformat()}, and its log shows"
+        " no ban since the boot, nor does its database"
+    )
+    return explained, why, [{"event": index}]
+
+
 @check(
     "net.config",
     "Changes to hosts, resolver, TCP wrappers and the firewall",
     needs_baseline=True,
-    variants=("file", "firewall", "empty_chain", "json_lost", VARIANT, NEW_VARIANT),
+    variants=(
+        "file",
+        "firewall",
+        "empty_chain",
+        "json_lost",
+        "f2b_after_reboot",
+        VARIANT,
+        NEW_VARIANT,
+    ),
 )
 def config(context: Context) -> list[Finding]:
     findings = []
@@ -731,6 +931,27 @@ def config(context: Context) -> list[Finding]:
     for how in ("added", "removed"):
         # The text first: it has what JSON leaves out (iptables-nft's arguments).
         lines = sorted(rules[how], key=lambda k: (k.startswith(f"{NFT_JSON}: "), k))
+        if how == "removed":
+            gone, why, shown_by = _f2b_after_reboot(context, lines)
+            if gone:
+                findings.append(
+                    Finding(
+                        "net.config",
+                        "fail2ban's firewall table missing after a reboot, before its first ban",
+                        COMPROMISE,
+                        "info",
+                        why or "",
+                        [],
+                        [context.change_ref("firewall_rules", k, how) for k in gone[:50]]
+                        + shown_by[:5],
+                        new=any(context.new_since_previous("firewall_rules", k) for k in gone),
+                        uncertain=context.uncertain("firewall_rules"),
+                        variant="f2b_after_reboot",
+                        entities_complete=False,
+                    )
+                )
+                explained_lines = set(gone)
+                lines = [k for k in lines if k not in explained_lines]
         empty = [k for k in lines if index.no_effect(k)]
         kept_empty = set(empty)
         lines = [k for k in lines if k not in kept_empty]

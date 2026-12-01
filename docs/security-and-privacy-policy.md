@@ -157,6 +157,14 @@ that may include access tokens, and sometimes secrets typed into commands.
   PHP's configuration files (setting names and values, masked; comments
   left out), so a threat pack can tell when a fix arrived and whether a
   recommended setting is in place.
+- **fail2ban's starts and bans.** From fail2ban's own log, when its server
+  started and stopped and when it banned or unbanned: for each, the time (as
+  written, and in UTC, flagged when the clocks going back make it uncertain),
+  the jail's name when it is an ordinary one, fail2ban's process id and which
+  log file it came from; and from its database, only the time of the newest
+  ban it holds. Never the addresses it banned, nor anything else of its log
+  lines or its database. It shows whether fail2ban's part of the firewall is missing
+  because of a reboot or because it was removed.
 - **Sites' own PHP settings.** In the web folders the tool already examines,
   the PHP setting lines of `.user.ini` and `.htaccess` files (setting names
   and values, masked; nothing else from those files), because a site can

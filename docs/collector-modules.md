@@ -796,7 +796,40 @@ firewall changes, promiscuous interfaces.
 - whether a firewall is loaded: nf_tables (`/sys/module/nf_tables`, or
   built into the kernel per `modules.builtin`), nft_compat
   (`/sys/module/nft_compat`), and legacy tables
-  (`/proc/net/ip_tables_names`, `ip6_tables_names`).
+  (`/proc/net/ip_tables_names`, `ip6_tables_names`);
+- fail2ban's own log, `/var/log/fail2ban.log` and its rotated copies (`.1`,
+  `.2.gz`, dateext names; regular files only, never through a link), within
+  the look-back window and a day, in its own share of the module's time (half
+  of what is left): each start and stop of its server, and each ban, restored
+  ban and unban, whatever the jail is called, as `fail2ban_entry` records with
+  only the time, the jail (a plain name only: letters, digits, `.`, `_`, `-`,
+  up to 64), fail2ban's process id, which of those it was, and the file it came
+  from (the newest 20,000). **Never an address**: the line is parsed on the server and nothing
+  else of it is sent (decision 5 of
+  `plans/f2b-table-after-reboot-plan-2026-11-30.md`, John, 2026-11-30).
+  fail2ban writes the server's local time; the collector reads it in the same
+  zone and sends it as UTC too. In an hour that happens twice (the clocks going
+  back) the later reading is sent, with `time_uncertain`. Up to 256 MB of each
+  file is read, decompressed, and 512 MB in all; a line longer than 4 KB is
+  skipped whole, so no piece of one is ever read as a line of its own. Then one
+  `fail2ban_log` says which files were read, from when the entries are complete
+  (`complete_from`: the oldest line read, the window's start, or the oldest
+  entry kept, whichever is latest), and whether any file was cut short, couldn't
+  be read, or ran out of time, or a numbered copy is missing from between others
+  (`cut`, `missing`). With no log, `files` is empty. Why: fail2ban makes its
+  nftables table at its first ban, so after a reboot the table is missing until
+  something is banned; this tells that apart from a table deleted
+  (`net.config`'s `f2b_after_reboot`);
+- fail2ban's own database, `/var/lib/fail2ban/fail2ban.sqlite3` (a regular
+  file only, never through a link), opened immutable and read-only as rpm's is
+  (no locks, no `-wal`, `-shm` or journal file, nothing written; SQLite's open
+  can update its access time): only the newest `timeofban` in its `bans` and
+  `bips` tables (tables, not views a crafted file could put there), as one
+  `fail2ban_db` record with whether it was found and read, and `pending` when a
+  non-empty `-wal` or `-journal` file beside it may hold changes this read
+  doesn't see. **Never an address**, nor any other column (decision 8 of
+  `plans/f2b-table-after-reboot-plan-2026-11-30.md`, John, 2026-11-30). Why:
+  fail2ban records each ban there as well as in its log: a second record.
 
 **Runs** (decision 2 of the Phase 2 plan), only for a firewall that is
 already loaded, so listing it never loads a kernel module:

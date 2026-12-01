@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.9 (2026-11-30)
 
 - **No false alarm from fail2ban after a reboot.** fail2ban makes its
   firewall table only when it first blocks an address, so after a reboot

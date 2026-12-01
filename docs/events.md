@@ -82,6 +82,8 @@ recorded, which includes connecting and any prompt).
 | `web.error` | nginx, Apache and PHP-FPM error logs (the host's time zone) | level, message (500 characters), client, network, request |
 | `process.exec` | program starts from the audit log (`web_logs`) | pid, ppid, uid, euid, auid, session, comm, exe, cwd, argv (masked), success |
 | `mail.submitted` | Postfix's `pickup`, Exim's `<=` with `P=local` | queue_id, sender (fingerprinted), uid (Postfix) or user (Exim) |
+| `package.install`, `package.upgrade`, `package.downgrade`, `package.reinstall`, `package.remove`, `package.purge` | dpkg's log (the host's time zone), dnf's history (`software`) | manager, name, arch, version, previous; `zone_assumed` when dpkg's local time was read in an assumed zone, `time_uncertain` in an hour that happens twice |
+| `fail2ban.start`, `fail2ban.stop`, `fail2ban.ban`, `fail2ban.restore_ban`, `fail2ban.unban` (`fail2ban.unknown` for an action the parser doesn't know) | fail2ban's own log (`network`; its local time, read on the server in the same zone) | jail (a plain name only), pid, `time_uncertain` in an hour that happens twice; never an address |
 | `mail.sent`, `mail.deferred`, `mail.bounced` | Postfix's delivery agents (`status=sent`, `deferred`, `bounced` or `expired`); Exim's `=>`/`->`, `==`, `**` | queue_id, recipient (fingerprinted), domain, relay; `local` for a delivery into a mailbox on the host |
 
 Mail events come from the mail logs (`mail_log:<path>`) and the journal's

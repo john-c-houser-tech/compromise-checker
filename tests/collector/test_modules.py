@@ -6889,6 +6889,366 @@ class PhpIniTests(FixtureRoot):
         self.assertIn("/etc/php.d/20-session.ini", sent)
 
 
+def f2b_local(seconds_ago):
+    """A fail2ban log time for that many seconds ago, as fail2ban writes it (local time)."""
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(NOW) - seconds_ago))
+
+
+def f2b_line(seconds_ago, logger, level, message):
+    when = f2b_local(seconds_ago)
+    return f"{when},123 {logger:<24}[871]: {level:<7} {message}\n".encode()
+
+
+def f2b_iso(seconds_ago):
+    return datetime.datetime.fromtimestamp(
+        int(NOW) - seconds_ago, datetime.timezone.utc
+    ).isoformat()
+
+
+class Fail2banHistoryTests(FixtureRoot):
+    """fail2ban's starts and bans from its own log (GHSA-wvwj-88xw-vgqw): the time, jail and
+    kind of each, never an address."""
+
+    def setUp(self):
+        super().setUp()
+        # The fixtures write local times from the real clock: in UTC no hour happens twice, so
+        # they can't flake once a year. The test that wants such an hour sets its own zone.
+        if hasattr(time, "tzset"):
+            old = os.environ.get("TZ")
+
+            def restore():
+                if old is None:
+                    os.environ.pop("TZ", None)
+                else:
+                    os.environ["TZ"] = old
+                time.tzset()
+
+            self.addCleanup(restore)
+            os.environ["TZ"] = "UTC"
+            time.tzset()
+
+    def entries(self, records):
+        return [r["data"] for r in named(records, "fail2ban_entry")]
+
+    def summary(self, records):
+        [found] = named(records, "fail2ban_log")
+        return found["data"]
+
+    def test_starts_bans_and_unbans_without_addresses(self):
+        older = f2b_line(9 * DAY, "fail2ban.server", "INFO", "Starting Fail2ban v1.0.2")
+        older += f2b_line(9 * DAY - 60, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log.2.gz", gzip.compress(older), age_days=8)
+        rotated = f2b_line(5 * DAY, "fail2ban.actions", "NOTICE", "[sshd] Unban 203.0.113.9")
+        rotated += f2b_line(5 * DAY - 5, "fail2ban.server", "INFO", "Exiting Fail2ban")
+        self.write("var/log/fail2ban.log.1", rotated, age_days=4)
+        live = f2b_line(3600, "fail2ban.server", "INFO", "Starting Fail2ban v1.0.2")
+        live += f2b_line(3590, "fail2ban.filter", "INFO", "[sshd] Found 198.51.100.7")
+        live += f2b_line(3580, "fail2ban.actions", "NOTICE", "[sshd] Restore Ban 198.51.100.7")
+        live += f2b_line(60, "fail2ban.actions", "NOTICE", "[nginx-limit.req] Ban 198.51.100.8")
+        live += f2b_line(50, "fail2ban.actions", "NOTICE", "[sshd] 198.51.100.8 already banned")
+        live += b"not a fail2ban line\n"
+        self.write("var/log/fail2ban.log", live)
+        records = collect(self.root, ["network"])
+        self.assertEqual(
+            [(e["action"], e["jail"], e["time"]) for e in self.entries(records)],
+            [
+                ("start", None, f2b_iso(9 * DAY)),
+                ("ban", "sshd", f2b_iso(9 * DAY - 60)),
+                ("unban", "sshd", f2b_iso(5 * DAY)),
+                ("stop", None, f2b_iso(5 * DAY - 5)),
+                ("start", None, f2b_iso(3600)),
+                ("restore_ban", "sshd", f2b_iso(3580)),
+                ("ban", "nginx-limit.req", f2b_iso(60)),
+            ],
+        )
+        self.assertEqual(self.entries(records)[0]["local_time"], f2b_local(9 * DAY))
+        summary = self.summary(records)
+        self.assertEqual(
+            summary["files"],
+            ["/var/log/fail2ban.log.2.gz", "/var/log/fail2ban.log.1", "/var/log/fail2ban.log"],
+        )
+        self.assertEqual(summary["complete_from"], f2b_iso(9 * DAY))
+        self.assertFalse(summary["cut"])
+        sent = json.dumps(records)
+        self.assertNotIn("203.0.113.9", sent)
+        self.assertNotIn("198.51.100", sent)
+        self.assertNotIn("/var/log/fail2ban.log", sources(records))  # parsed here, not sent
+
+    def test_no_log(self):
+        summary = self.summary(collect(self.root, ["network"]))
+        self.assertEqual(summary["files"], [])
+        self.assertIsNone(summary["complete_from"])
+        self.assertFalse(summary["cut"])
+
+    def test_complete_only_from_the_window(self):
+        line = f2b_line(60 * DAY, "fail2ban.server", "INFO", "Starting Fail2ban v1.0.2")
+        line += f2b_line(60, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log", line)
+        records = collect(self.root, ["network"], days=30)
+        self.assertEqual([e["action"] for e in self.entries(records)], ["ban"])
+        complete = datetime.datetime.fromisoformat(self.summary(records)["complete_from"])
+        window = datetime.datetime.fromtimestamp(NOW - 31 * DAY, datetime.timezone.utc)
+        self.assertLess(abs((complete - window).total_seconds()), 60)
+
+    def test_a_long_lines_piece_is_never_a_line(self):
+        disguised = f2b_line(60, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        long = f2b_line(120, "fail2ban.filter", "INFO", "x" * 4096 + disguised.decode())
+        self.write("var/log/fail2ban.log", long)
+        records = collect(self.root, ["network"])
+        self.assertEqual(self.entries(records), [])
+
+    def test_the_newest_kept_and_complete_from_the_first_kept(self):
+        log = b"".join(
+            f2b_line(1000 - n, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+            for n in range(5)
+        )
+        self.write("var/log/fail2ban.log", log)
+        collector = load_collector(self.root)
+        collector.MAX_FAIL2BAN_ENTRIES = 2
+        out = io.BytesIO()
+        collector.main(settings(["network"]), out=out)
+        records = [json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()]
+        self.assertEqual([e["time"] for e in self.entries(records)], [f2b_iso(997), f2b_iso(996)])
+        summary = self.summary(records)
+        self.assertEqual(summary["complete_from"], f2b_iso(997))
+        self.assertEqual((summary["kept"], summary["found"]), (2, 5))
+
+    def test_a_copy_that_cant_be_read_says_so(self):
+        self.write("var/log/fail2ban.log.2.gz", b"not gzip at all", age_days=8)
+        self.write("var/log/fail2ban.log", f2b_line(60, "fail2ban.server", "INFO", "Starting"))
+        records = collect(self.root, ["network"])
+        self.assertTrue(self.summary(records)["cut"])
+
+    def test_a_link_isnt_followed(self):
+        start = f2b_line(60, "fail2ban.server", "INFO", "Starting Fail2ban v1.0.2")
+        target = self.write("var/tmp/elsewhere.log", start)
+        Path(self.root, "var/log").mkdir(parents=True, exist_ok=True)
+        os.symlink(target, Path(self.root, "var/log/fail2ban.log"))
+        records = collect(self.root, ["network"])
+        self.assertEqual(self.entries(records), [])
+        self.assertEqual(self.summary(records)["files"], [])
+
+    def run_with(self, **constants):
+        collector = load_collector(self.root)
+        for name, value in constants.items():
+            setattr(collector, name, value)
+        out = io.BytesIO()
+        collector.main(settings(["network"]), out=out)
+        return [json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()]
+
+    def test_any_jails_ban_counts_and_only_a_plain_name_is_sent(self):
+        names = ["sshd:2222", "my jail", "ssh/x", "j" * 65, "é", "", "a]b", "k" * 300]
+        log = b"".join(
+            f2b_line(600 - n, "fail2ban.actions", "NOTICE", f"[{name}] Ban 203.0.113.9")
+            for n, name in enumerate(names)
+        )
+        log += f2b_line(10, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log", log)
+        entries = self.entries(collect(self.root, ["network"]))
+        self.assertEqual([e["action"] for e in entries], ["ban"] * 9)
+        self.assertEqual([e["jail"] for e in entries], [None] * 8 + ["sshd"])
+        self.assertEqual({e["pid"] for e in entries}, {871})
+        self.assertNotIn("203.0.113.9", json.dumps(entries))
+
+    def test_fail2ban_0_11s_lines(self):
+        # Ubuntu 22.04's fail2ban 0.11.2, as it writes them.
+        when = f2b_local(120).encode()
+        log = (
+            when + b",412 fail2ban.server         [1203]: INFO    Starting Fail2ban v0.11.2\n"
+            + when + b",977 fail2ban.actions        [1203]: NOTICE  [sshd] Restore Ban"
+            b" 203.0.113.9\n"
+        )  # fmt: skip
+        self.write("var/log/fail2ban.log", log)
+        entries = self.entries(collect(self.root, ["network"]))
+        self.assertEqual(
+            [(e["action"], e["jail"], e["pid"]) for e in entries],
+            [("start", None, 1203), ("restore_ban", "sshd", 1203)],
+        )
+
+    def test_dateext_copies_and_a_numbered_copy_missing_from_the_middle(self):
+        ban = f2b_line(3 * DAY, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log-20261101.gz", gzip.compress(ban), age_days=2)
+        self.write("var/log/fail2ban.log", f2b_line(60, "fail2ban.server", "INFO", "Exiting"))
+        records = collect(self.root, ["network"])
+        self.assertEqual([e["action"] for e in self.entries(records)], ["ban"])
+        self.assertIn("/var/log/fail2ban.log-20261101.gz", self.summary(records)["files"])
+        self.assertFalse(self.summary(records)["cut"])
+        # .1 and .3 but no .2: whatever .2 held is gone.
+        self.write("var/log/fail2ban.log.1", ban, age_days=1)
+        self.write("var/log/fail2ban.log.3.gz", gzip.compress(ban), age_days=3)
+        summary = self.summary(collect(self.root, ["network"]))
+        self.assertTrue(summary["cut"])
+        self.assertEqual(summary["missing"], ["/var/log/fail2ban.log.2"])
+
+    def test_a_compression_this_python_cant_open_is_a_cut(self):
+        self.write("var/log/fail2ban.log.2.xz", b"\xfd7zXZ\x00", age_days=2)
+        self.write("var/log/fail2ban.log.1", b"", age_days=1)
+        self.write("var/log/fail2ban.log", b"")
+        openers = load_collector(self.root)._OPENERS
+        records = self.run_with(_OPENERS={k: v for k, v in openers.items() if k != ".xz"})
+        self.assertTrue(self.summary(records)["cut"])
+        examined = [r["data"]["path"] for r in named(records, "not_examined")]
+        self.assertIn("/var/log/fail2ban.log.2.xz", examined)
+
+    def test_each_file_and_all_of_them_are_capped(self):
+        line = f2b_line(60, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log", line * 50)
+        records = self.run_with(FAIL2BAN_LOG_BYTES=len(line) * 10)
+        self.assertTrue(self.summary(records)["cut"])
+        self.assertTrue(named(records, "listing_truncated"))
+        self.write("var/log/fail2ban.log.1", line * 5, age_days=1)
+        records = self.run_with(FAIL2BAN_TOTAL_BYTES=len(line) * 8)
+        self.assertTrue(self.summary(records)["cut"])
+
+    def test_out_of_its_time_share_it_says_cut_and_the_module_goes_on(self):
+        self.write("var/log/fail2ban.log", f2b_line(60, "fail2ban.server", "INFO", "Exiting"))
+        records = self.run_with(FAIL2BAN_TIME_SHARE=0.0)
+        self.assertEqual(named(records, "phase_time_limit")[0]["data"]["phase"], "fail2ban_log")
+        self.assertTrue(self.summary(records)["cut"])
+
+    def f2b_db(self, bans=(), bips=(), with_bips=True):
+        import sqlite3
+
+        db = Path(self.root, "var/lib/fail2ban/fail2ban.sqlite3")
+        db.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(db)
+        # fail2ban 1.x's own tables (0.10 and earlier have no bips).
+        connection.execute(
+            "CREATE TABLE bans (jail TEXT NOT NULL, ip TEXT, timeofban INTEGER NOT NULL,"
+            " bantime INTEGER NOT NULL, bancount INTEGER NOT NULL default 1, data JSON)"
+        )
+        connection.executemany("INSERT INTO bans VALUES (?, ?, ?, 600, 1, '{}')", bans)
+        if with_bips:
+            connection.execute(
+                "CREATE TABLE bips (ip TEXT NOT NULL, jail TEXT NOT NULL, timeofban INTEGER NOT"
+                " NULL, bantime INTEGER NOT NULL, bancount INTEGER NOT NULL default 1, data JSON)"
+            )
+            connection.executemany("INSERT INTO bips VALUES (?, ?, ?, 600, 1, '{}')", bips)
+        connection.commit()
+        connection.close()
+        return db
+
+    def database(self, records):
+        [found] = named(records, "fail2ban_db")
+        return found["data"]
+
+    def test_the_databases_newest_ban_and_nothing_else(self):
+        older, newer = int(NOW) - 3 * DAY, int(NOW) - 600
+        db = self.f2b_db(
+            bans=[("sshd", "203.0.113.9", older), ("sshd", "198.51.100.7", older + 60)],
+            bips=[("198.51.100.8", "nginx", newer)],
+        )
+        before = (db.read_bytes(), db.stat().st_mtime_ns)
+        records = collect(self.root, ["network"])
+        found = self.database(records)
+        self.assertEqual((found["found"], found["read"], found["pending"]), (True, True, False))
+        self.assertEqual(found["newest_ban"], f2b_iso(600))
+        sent = json.dumps(records)
+        self.assertNotIn("203.0.113.9", sent)
+        self.assertNotIn("198.51.100", sent)
+        # Read without writing: the same bytes and time, and nothing made beside it.
+        self.assertEqual((db.read_bytes(), db.stat().st_mtime_ns), before)
+        self.assertEqual(sorted(os.listdir(db.parent)), ["fail2ban.sqlite3"])
+
+    def test_an_older_fail2ban_without_bips_and_one_with_no_bans(self):
+        self.f2b_db(bans=[("sshd", "203.0.113.9", int(NOW) - 60)], with_bips=False)
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["read"], found["newest_ban"]), (True, f2b_iso(60)))
+        os.unlink(Path(self.root, "var/lib/fail2ban/fail2ban.sqlite3"))
+        self.f2b_db()
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["read"], found["newest_ban"]), (True, None))
+
+    def test_no_database_or_a_link_to_one(self):
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["found"], found["read"]), (False, False))
+        real = self.f2b_db(bans=[("sshd", "203.0.113.9", int(NOW) - 60)])
+        moved = real.with_name("elsewhere.sqlite3")
+        real.rename(moved)
+        os.symlink(moved, real)
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["found"], found["read"], found["newest_ban"]), (False, False, None))
+
+    def test_changes_waiting_beside_it_are_pending(self):
+        db = self.f2b_db(bans=[("sshd", "203.0.113.9", int(NOW) - 60)])
+        Path(str(db) + "-wal").write_bytes(b"\x00" * 32)
+        self.assertTrue(self.database(collect(self.root, ["network"]))["pending"])
+        os.unlink(str(db) + "-wal")
+        Path(str(db) + "-journal").write_bytes(b"")  # empty: nothing waiting
+        self.assertFalse(self.database(collect(self.root, ["network"]))["pending"])
+        Path(str(db) + "-journal").write_bytes(b"\x00" * 512)  # a rollback journal left behind
+        self.assertTrue(self.database(collect(self.root, ["network"]))["pending"])
+
+    def test_a_time_no_date_can_show_is_not_read(self):
+        self.f2b_db(bans=[("sshd", "203.0.113.9", 1e20)])  # a real: no integer is that big
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["read"], found["newest_ban"]), (False, None))
+
+    def test_no_sqlite3_or_a_path_that_changes_leaves_it_not_read_and_the_module_goes_on(self):
+        self.f2b_db(bans=[("sshd", "203.0.113.9", int(NOW) - 60)])
+        collector = load_collector(self.root)
+
+        def gone(run, database):
+            raise OSError("the path changed")
+
+        collector.sqlite_readonly = gone
+        out = io.BytesIO()
+        collector.main(settings(["network"]), out=out)
+        records = [json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()]
+        found = self.database(records)
+        self.assertEqual((found["found"], found["read"]), (True, False))
+        self.assertEqual(records[-1]["modules"]["network"]["status"], "ok")
+
+    def test_a_crafted_database_is_not_read(self):
+        import sqlite3
+
+        db = Path(self.root, "var/lib/fail2ban/fail2ban.sqlite3")
+        db.parent.mkdir(parents=True)
+        connection = sqlite3.connect(db)
+        connection.execute("CREATE TABLE real (timeofban INTEGER)")
+        connection.execute("CREATE VIEW bans AS SELECT timeofban FROM real")
+        connection.commit()
+        connection.close()
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["found"], found["read"]), (True, False))
+        os.unlink(db)
+        self.f2b_db(bans=[("sshd", "203.0.113.9", "yesterday")])
+        found = self.database(collect(self.root, ["network"]))
+        self.assertEqual((found["read"], found["newest_ban"]), (False, None))
+        os.unlink(db)
+        self.write("var/lib/fail2ban/fail2ban.sqlite3", b"not a database at all " * 100)
+        records = collect(self.root, ["network"])
+        self.assertFalse(self.database(records)["read"])
+        examined = [r["data"]["path"] for r in named(records, "not_examined")]
+        self.assertIn("/var/lib/fail2ban/fail2ban.sqlite3", examined)
+
+    def test_an_hour_that_happens_twice_reads_the_later_and_says_so(self):
+        if not hasattr(time, "tzset"):
+            self.skipTest("no time.tzset here")
+        old = os.environ.get("TZ")
+
+        def restore():
+            if old is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
+
+        self.addCleanup(restore)
+        # New York's rules as a POSIX string: no zone data needed (Ubuntu's images have none).
+        os.environ["TZ"] = "EST5EDT,M3.2.0,M11.1.0"
+        time.tzset()
+        collector = load_collector(self.root)
+        # 01:20 on 2026-11-01 is 05:20 UTC (EDT) and 06:20 UTC (EST): the later, every time,
+        # whatever was read before it.
+        later = datetime.datetime(2026, 11, 1, 6, 20, tzinfo=datetime.timezone.utc).timestamp()
+        for before in ("2026-11-01 02:10:00", "2026-10-31 12:00:00", "2026-11-01 00:30:00"):
+            collector._fail2ban_seconds(before)
+            self.assertEqual(collector._fail2ban_seconds("2026-11-01 01:20:00"), (later, True))
+        plain = datetime.datetime(2026, 11, 1, 7, 10, tzinfo=datetime.timezone.utc).timestamp()
+        self.assertEqual(collector._fail2ban_seconds("2026-11-01 02:10:00"), (plain, False))
+
+
 class PackageHistoryReviewTests(FixtureRoot):
     """The review of plan 4.4's collection."""
 

@@ -24,13 +24,14 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 24
+SNAPSHOT_VERSION = 25
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
 # 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers;
 # 21: authselect's profile and features, and its generated files' text (#250); 22-23: the
-# resolver; 24: PAM's vendor folders (/usr/lib/pam.d), and which PAM folders were looked in
+# resolver; 24: PAM's vendor folders (/usr/lib/pam.d), and which PAM folders were looked in;
+# 25: the boot's time, and how much of fail2ban's log was read (live: "boot", "fail2ban_log")
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -1425,6 +1426,9 @@ class SnapshotBuilder:
             host["kernel_taint"] = {"value": data.get("value")}
         elif name == "mandatory_access_control":
             host["mandatory_access_control"] = dict(data)
+        elif name == "uptime":
+            # Changes with every boot: seen, never compared (net.config's fail2ban table).
+            self.live["boot"] = {k: data.get(k) for k in ("boot_time", "boot_id")}
 
     def _occurrence(self, kind: str, name: str) -> str:
         """The item key for the nth entry of a name: the system uses the
@@ -1812,6 +1816,30 @@ class SnapshotBuilder:
             self.live.setdefault("routes", []).append(data)
         elif name == "firewall_loaded":
             self.live["firewall_loaded"] = data
+        elif name == "fail2ban_log":
+            # Which of fail2ban's logs were read, and from when its entries (events) are whole.
+            # Anything not as the collector sends it reads as cut (net.config then can't rely on
+            # it): never a missing `cut` taken for "not cut".
+            files = data.get("files")
+            complete = data.get("complete_from")
+            self.live["fail2ban_log"] = {
+                "files": [f for f in files if isinstance(f, str)][:64]
+                if isinstance(files, list)
+                else [],
+                "complete_from": complete if isinstance(complete, str) else None,
+                "cut": data.get("cut") is not False or not isinstance(files, list),
+            }
+        elif name == "fail2ban_db":
+            # fail2ban's database: found and read, the newest ban it holds, and whether changes
+            # may be waiting beside it. Anything not as the collector sends it reads as not read
+            # (or pending): never a missing value taken for the reassuring one.
+            newest = data.get("newest_ban")
+            self.live["fail2ban_db"] = {
+                "found": data.get("found") is True,
+                "read": data.get("read") is True and (newest is None or isinstance(newest, str)),
+                "pending": data.get("pending") is not False,
+                "newest_ban": newest if isinstance(newest, str) else None,
+            }
         elif name in ("command_unavailable", "command_failed", "set_unterminated"):
             self._module_gap(
                 "network", f"{name}: {data.get('command')} {data.get('reason') or ''}", name, data

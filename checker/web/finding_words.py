@@ -443,6 +443,10 @@ BY_VARIANT = {
         "Many messages are waiting to go out. A mail problem can cause this, and so can spam.",
         "Check what's waiting and which account sent it.",
     ),
+    ("net.config", "f2b_after_reboot"): (
+        "The part of the firewall that fail2ban, the program blocking addresses that keep failing to log in, keeps for itself is missing. The server restarted, and fail2ban only makes that part when it first blocks an address; its own log and its record of blocked addresses both show it hasn't blocked any since.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
     ("net.config", "json_lost"): (
         "The firewall rules can no longer be read in the reliable form, so a disguised rule could go unnoticed.",
         "Have someone read the firewall rules directly.",

@@ -9,6 +9,15 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **No false alarm from fail2ban after a reboot.** fail2ban makes its
+  firewall table only when it first blocks an address, so after a reboot
+  the table's absence read as removed firewall rules (medium). It is now
+  informational when fail2ban is running, came back with the boot, and
+  both its own log and its record of blocked addresses show no block
+  since. Anything less keeps the medium.
+
 ## 0.1.8 (2026-11-30)
 
 - **Deploy day.** An operator's notice for planned work can name the

@@ -817,7 +817,9 @@ firewall changes, promiscuous interfaces.
   (`complete_from`: the oldest line read, the window's start, or the oldest
   entry kept, whichever is latest), and whether any file was cut short, couldn't
   be read, or ran out of time, or a numbered copy is missing from between others
-  (`cut`, `missing`). With no log, `files` is empty. Why: fail2ban makes its
+  (`cut`, `missing`; only copies numbered up to 1,000, well above any usual
+  `rotate`, are counted: a larger number, as a `.%Y%m%d` dateformat gives, is
+  read but not counted, and no gap is looked for above 1,000). With no log, `files` is empty. Why: fail2ban makes its
   nftables table at its first ban, so after a reboot the table is missing until
   something is banned; this tells that apart from a table deleted
   (`net.config`'s `f2b_after_reboot`);

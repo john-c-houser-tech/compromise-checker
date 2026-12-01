@@ -30,7 +30,16 @@ from checker.checks.packaged import (
     updated,
 )
 from checker.checks.processes import own_processes
-from checker.snapshot import NFT_JSON, NFT_JSON_LOST, NFT_JSON_STARTED, read_without_json
+from checker.snapshot import (
+    F2B_SET_RULE_TEXT,
+    F2B_UNNAMED,
+    NFT_JSON,
+    NFT_JSON_LOST,
+    NFT_JSON_STARTED,
+    Snapshot,
+    f2b_set_rule,
+    read_without_json,
+)
 
 METADATA = {"169.254.169.254", "fd00:ec2::254"}
 # Cloud agents that talk to the metadata service for a living, by the name
@@ -662,12 +671,34 @@ def _empty_chains(context: Context, how: str, lines: list[str]) -> Finding:
 # no one since the boot (decision 4). Every other removal stays the medium it was.
 _F2B_TABLE = re.compile(r"(?:nft|nft-json): \[(\S+ f2b-[\w.-]*)(?: / [^\]]*)?\] ", re.IGNORECASE)
 # What fail2ban's own table gives: the table, and its chains and sets, which the snapshot
-# summarises. Any other line in such a table (a rule of its own) is never explained.
+# summarises, and, since plans/f2b-chain-rules-plan-2026-11-30.md, its chains' settings
+# (decision 7) and the rule its nftables action writes (decision 10). Any other line in such a
+# table (a rule of its own) is never explained.
 _F2B_OWN = re.compile(
     r"nft: \[(\S+ \S+)\] table \1 \{|nft-json: \[\S+ \S+\] \{\}"
     r"|(?:nft|nft-json): \[\S+ \S+ / (?:chain|set) \S+\]"
     r" \(managed by other software: rules not compared\)"
+    r"|nft: \[\S+ \S+ / chain f2b-[\w.-]*\] type [^\n]*"
+    r"|nft-json: \[\S+ \S+ / chain f2b-[\w.-]*\] settings \{[^\n]*\}"
+    rf"|nft: \[\S+ \S+ / chain f2b-[\w.-]*\] (?:{F2B_SET_RULE_TEXT})",
+    re.IGNORECASE,
 )
+_F2B_OWN_JSON = re.compile(r"nft-json: \[\S+ \S+ / chain f2b-[\w.-]*\] (\{.*\})", re.IGNORECASE)
+
+
+def _f2b_own(key: str) -> bool:
+    """A line fail2ban's own table gives (_F2B_OWN), or the rule its nftables action writes,
+    read from nft's JSON."""
+    if _F2B_OWN.fullmatch(key):
+        return True
+    match = _F2B_OWN_JSON.fullmatch(key)
+    try:
+        rule = json.loads(match.group(1)) if match else None
+    except ValueError:
+        return False
+    return isinstance(rule, dict) and set(rule) == {"expr"} and f2b_set_rule(rule["expr"])
+
+
 F2B_SLACK = timedelta(seconds=5)  # times read two ways (a process's start, a log's line)
 F2B_START_LINE = timedelta(minutes=2)  # from the process starting to its "Starting" line
 F2B_LIVE_LOG = "/var/log/fail2ban.log"
@@ -762,7 +793,7 @@ def _f2b_after_reboot(context: Context, removed: list[str]) -> tuple[list[str], 
     if not tables or any(_f2b_table(k) in tables for k in context.items("firewall_rules")):
         return [], None, []
     explained = [k for k in removed if _f2b_table(k) in tables]
-    if not all(_F2B_OWN.fullmatch(k) for k in explained):
+    if not all(_f2b_own(k) for k in explained):
         return [], None, []
     boot_live = context.snapshot.live.get("boot")
     boot_live = boot_live if isinstance(boot_live, dict) else {}
@@ -1075,6 +1106,106 @@ def managed_chains(context: Context) -> list[Finding]:
             )
         )
     return findings
+
+
+# Rules in fail2ban's chains that fail2ban doesn't write (plans/f2b-chain-rules-plan-2026-11-30.md,
+# John, 2026-11-30): reported whenever they're there, baseline or not (decision 2), since its
+# chains were summarised and no one reviewing a baseline saw them. The snapshot finds them in nft's
+# JSON and iptables-legacy-save's text; read from nft's text alone, or from a listing cut short,
+# the chains aren't checked (decision 4), and an extension nft doesn't name can't be judged
+# (decision 6): the coverage says so.
+_F2B_CHAIN_KEY = re.compile(
+    r"^(nft|nft-json|iptables-legacy-save|ip6tables-legacy-save): \[([^\]]* / chain f2b-[^\]]*)\]",
+    re.IGNORECASE,
+)
+_F2B_FIELDS = ("program", "where", "why", "rule")
+
+
+def _f2b_rules(snapshot: Snapshot | None) -> list[dict[str, str]]:
+    """What the snapshot found in fail2ban's chains; an entry not as the snapshot writes it is
+    reported as unread, never dropped."""
+    rules = snapshot.live.get("f2b_chain_rules") if snapshot else None
+    if rules is None:
+        return []
+    if not isinstance(rules, list):
+        rules = [rules]
+    return [
+        {k: r[k] for k in _F2B_FIELDS}
+        if isinstance(r, dict) and all(isinstance(r.get(k), str) for k in _F2B_FIELDS)
+        else {"program": "?", "where": "?", "why": "not read", "rule": str(r)[:300]}
+        for r in rules
+    ]
+
+
+def _f2b_unchecked(context: Context) -> list[str]:
+    """Why fail2ban's chains, where the rules show them, weren't checked."""
+    live = context.snapshot.live
+    sources = live.get("f2b_chain_sources")
+    sources = {s for s in sources if isinstance(s, str)} if isinstance(sources, list) else set()
+    if live.get("nft_json_unread"):
+        sources.discard(NFT_JSON)
+    chains: dict[str, set[str]] = {}
+    for key in context.items("firewall_rules"):
+        if match := _F2B_CHAIN_KEY.match(key):
+            chains.setdefault(match.group(1), set()).add(match.group(2))
+    why = []
+    # Every chain the text shows must be in the JSON read: a JSON that lost one checked nothing.
+    if chains.get("nft") and (
+        NFT_JSON not in sources or chains["nft"] - chains.get(NFT_JSON, set())
+    ):
+        why.append("nft's rules read only as text, or its JSON without them")
+    for program in ("iptables-legacy-save", "ip6tables-legacy-save"):
+        if chains.get(program) and program not in sources:
+            why.append(f"{program}'s output cut short")
+    return why
+
+
+@check("net.f2b_chain_rule", "Rules in fail2ban's chains that fail2ban doesn't write")
+def f2b_chain_rules(context: Context) -> list[Finding]:
+    """fail2ban's own rules only test, then reject, drop, return or log, or go to another of its
+    chains, and a return that tests nothing comes last: anything else there (an accept, a jump
+    elsewhere, a mark, NAT) wasn't written by fail2ban, and an accept in a chain INPUT jumps to
+    ends INPUT for that traffic."""
+    unchecked = _f2b_unchecked(context)
+    if unchecked:
+        context.gaps.append(
+            "fail2ban's chains weren't checked for rules fail2ban doesn't write: "
+            + "; ".join(unchecked)
+        )
+    found = _f2b_rules(context.snapshot)
+    unnamed = [r for r in found if r["why"] == F2B_UNNAMED]
+    if unnamed:
+        context.gaps.append(
+            f"{len(unnamed)} rule(s) in fail2ban's chains use {F2B_UNNAMED} (older nft, such as"
+            " Ubuntu 22.04's 1.0.2, names none) and its text didn't line up with its JSON, so"
+            " whether fail2ban wrote them can't be told"
+        )
+    rules = [r for r in found if r["why"] != F2B_UNNAMED]
+    if not rules:
+        return []
+    before = {(r["where"], r["rule"]) for r in _f2b_rules(context.previous_snapshot)}
+    shown = "; ".join(f"{r['where']}: {r['why']} ({r['rule']})" for r in rules[:3])
+    more = f" and {len(rules) - 3} more" if len(rules) > 3 else ""
+    items = context.items("firewall_rules")
+    summary = " (managed by other software: rules not compared)"
+    refs = []
+    for r in rules:
+        key = f"{r['program']}: [{r['where']}]{summary}"
+        if key in items and {"item": ["firewall_rules", key]} not in refs:
+            refs.append({"item": ["firewall_rules", key]})
+    return [
+        Finding(
+            "net.f2b_chain_rule",
+            "A firewall rule in fail2ban's chain that fail2ban doesn't write",
+            COMPROMISE,
+            "medium",
+            f"{len(rules)} rule(s) fail2ban doesn't write, in its chains: {shown}{more}"[:400],
+            [],
+            refs[:50],
+            new=context.previous_snapshot is None
+            or any((r["where"], r["rule"]) not in before for r in rules),
+        )
+    ]
 
 
 @check("net.promiscuous", "Interfaces in promiscuous mode (capturing all traffic)")

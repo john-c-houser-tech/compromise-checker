@@ -584,6 +584,18 @@ F2B_TABLE = {
     "nft-json: [inet f2b-table] {}": _F2B,
     f"nft-json: [inet f2b-table / chain f2b-chain] {_MANAGED}": _F2B,
     f"nft-json: [inet f2b-table / set addr-set-sshd] {_MANAGED}": _F2B,
+    # Its chain's settings, compared since plans/f2b-chain-rules-plan-2026-11-30.md (decision 7).
+    "nft: [inet f2b-table / chain f2b-chain] type filter hook input priority filter - 1;"
+    " policy accept;": _F2B,
+    'nft-json: [inet f2b-table / chain f2b-chain] settings {"hook": "input", "policy":'
+    ' "accept", "prio": -1, "type": "filter"}': _F2B,
+    # The rule its nftables action writes, compared since then too (decision 10).
+    "nft: [inet f2b-table / chain f2b-chain] tcp dport 22 ip saddr @addr-set-sshd reject with"
+    " icmp port-unreachable": _F2B,
+    'nft-json: [inet f2b-table / chain f2b-chain] {"expr": [{"match": {"left": {"payload":'
+    ' {"field": "dport", "protocol": "tcp"}}, "op": "==", "right": 22}}, {"match": {"left":'
+    ' {"payload": {"field": "saddr", "protocol": "ip"}}, "op": "==", "right":'
+    ' "@addr-set-sshd"}}, {"reject": {"expr": "port-unreachable", "type": "icmp"}}]}': _F2B,
 }
 UFW = {
     "nft: [ip filter / chain ufw-user-input] tcp dport 22 accept": _F2B,
@@ -854,6 +866,13 @@ def test_a_restart_since_the_boot_leaves_it_medium():
 def test_a_rule_of_its_own_in_a_table_named_like_fail2bans_leaves_it_medium():
     rule = {"nft: [inet f2b-table / chain input] tcp dport 22 drop": _F2B}
     assert f2b_case(before={**F2B_TABLE, **rule, **UFW}) == [("medium", "firewall")]
+    # A chain of its own there, however much its lines look like fail2ban's chain's.
+    chain = {"nft: [inet f2b-table / chain evil] type filter hook input priority 0; policy accept;":
+             _F2B}  # fmt: skip
+    found = f2b_case(before={**F2B_TABLE, **chain, **UFW})
+    assert ("medium", "firewall") in found and ("info", "f2b_after_reboot") not in found
+    accept = {'nft-json: [inet f2b-table / chain f2b-chain] {"expr": [{"accept": null}]}': _F2B}
+    assert f2b_case(before={**F2B_TABLE, **accept, **UFW}) == [("medium", "firewall")]
 
 
 def test_the_same_boot_by_its_id_or_by_a_few_seconds_leaves_it_medium():

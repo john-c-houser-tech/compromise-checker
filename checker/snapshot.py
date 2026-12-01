@@ -24,14 +24,17 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 25
+SNAPSHOT_VERSION = 26
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
 # 19: config and start-up files' owners (#250); 20: the bytes a text's hash covers;
 # 21: authselect's profile and features, and its generated files' text (#250); 22-23: the
 # resolver; 24: PAM's vendor folders (/usr/lib/pam.d), and which PAM folders were looked in;
-# 25: the boot's time, and how much of fail2ban's log was read (live: "boot", "fail2ban_log")
+# 25: the boot's time, and how much of fail2ban's log was read (live: "boot", "fail2ban_log");
+# 26: rules in fail2ban's chains that fail2ban doesn't write, and the listings they were looked
+# for in (live: "f2b_chain_rules", "f2b_chain_sources"); fail2ban's chains' settings, and the rule
+# its nftables action writes in its own table, compared
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -355,7 +358,18 @@ def firewall_lines(lines: list[str], literal: bool = False) -> list[str]:
             and _BANNED_TABLE.match(table.rsplit(" ", 1)[-1])
             and (table, name) not in used
         )
-        if not literal and (banned or (chain and _MANAGED_CHAIN.match(chain))):
+        # A fail2ban chain's settings (its hook, priority, policy) are compared: they don't
+        # change while fail2ban runs, and moved they stop its bans (decision 7).
+        settings = bool(chain and F2B_CHAIN.match(chain) and text.startswith("type "))
+        # The rule fail2ban's nftables action writes in its own table doesn't change with its
+        # bans: compared, so its going shows (decision 10).
+        settings = settings or bool(
+            chain
+            and F2B_CHAIN.match(chain)
+            and _BANNED_TABLE.match(table.rsplit(" ", 1)[-1])
+            and _F2B_SET_RULE.fullmatch(text)
+        )
+        if not literal and not settings and (banned or (chain and _MANAGED_CHAIN.match(chain))):
             text = _MANAGED
         where = " / ".join(p for p in (table, block or (f"chain {chain}" if chain else "")) if p)
         key = f"[{where}] {text}" if where else text
@@ -462,6 +476,16 @@ def firewall_json_lines(lines: list[str]) -> list[str]:
                 and _PLAIN_NAME.fullmatch(str(body.get("table")))
                 and (family, body.get("table"), name) not in used
             )
+            if (
+                managed
+                and kind == "rule"
+                and _BANNED_TABLE.match(str(body.get("table")))
+                and f2b_set_rule(body.get("expr"))
+            ):
+                managed = False  # fail2ban's own rule in its own table: compared (decision 10)
+            if managed and kind == "chain" and F2B_CHAIN.match(str(chain)):
+                # fail2ban's chain's settings are compared (decision 7), beside its summary.
+                out.append(f"[{where}] settings {what}")
             if managed or banned:
                 what = _MANAGED
         key = f"[{where}] {what}"
@@ -470,6 +494,433 @@ def firewall_json_lines(lines: list[str]) -> list[str]:
         seen[key] = seen.get(key, 0) + 1
         out.append(key if seen[key] == 1 else f"{key} #{seen[key]}")
     return out
+
+
+# Rules in fail2ban's chains that fail2ban doesn't write (plans/f2b-chain-rules-plan-2026-11-30.md,
+# John, 2026-11-30). Its chains' rules stay summarised in the compared lines; what isn't its own
+# is kept in the live part for net.f2b_chain_rule, whenever it is there (decision 2). fail2ban's
+# own rules only test the packet, then reject, drop, log, or jump to another of its chains
+# (decision 3); a return only as the bare rule ending its chain, or testing one source address
+# or a set, and never a goto (decision 9): read with an allowlist, so anything not known is
+# reported. An iptables extension older nft doesn't name (`{"xt": null}`) is read from the text
+# listing's line in the same place, when the text can be trusted to line up (decision 8), and is
+# otherwise left unjudged, a gap (decision 6). The rules fail2ban's nftables action writes in its
+# own tables never change with its bans, so they're compared (decision 10).
+F2B_CHAIN = re.compile(r"f2b-[\w.-]*", re.IGNORECASE)
+_F2B_RULE_SHOWN = 300  # characters of a rule kept
+# nft's JSON: statements that only test, or count, limit or log; the verdicts fail2ban gives.
+_F2B_NFT_PLAIN = {"match", "limit", "counter", "log", "drop", "reject"}
+# iptables extensions, by name: matches that only test, and the targets fail2ban gives
+# (DROP and RETURN are verdicts of their own; ACCEPT is never fail2ban's).
+_F2B_XT_MATCHES = {
+    "comment", "multiport", "limit", "tcp", "udp", "icmp", "icmp6", "set", "conntrack",
+    "state", "iprange",
+}  # fmt: skip
+_F2B_XT_TARGETS = {"REJECT", "LOG"}
+# iptables-save's options that only test, each with one value.
+_F2B_IPT_TESTS = {
+    "-s", "--source", "-d", "--destination", "-p", "--protocol", "-i", "--in-interface",
+    "-o", "--out-interface",
+}  # fmt: skip
+_F2B_IPT_JUMPS = {"-j", "--jump", "-g", "--goto"}
+_F2B_PORTS = {"tcp", "udp", "sctp", "dccp", "multiport"}  # matches of a protocol and its ports
+F2B_UNNAMED = "an iptables extension nft doesn't name"
+_RETURN = "a return fail2ban doesn't write"
+# What fail2ban's iptables rules read as in older nft's text (nft 1.0.2 translates each
+# extension), once cleaned: a ban (an address, then reject or drop), or the rate-limited log.
+_F2B_TEXT_LOG = re.compile(
+    r'limit rate \d+/\w+(?: burst \d+ packets)? (?:counter )?log prefix "[^"\n]*"(?: level \w+)?'
+)
+_F2B_TEXT_OWN = re.compile(
+    r"(?:ip6? saddr [0-9A-Fa-f.:]+(?:/\d+)? )?(?:counter )?"
+    r"(?:reject(?: with [\w-]+(?: [\w-]+){0,2})?|drop)"
+    r'|limit rate \d+/\w+(?: burst \d+ packets)? (?:counter )?log prefix "[^"\n]*"(?: level \w+)?'
+)
+# The rule fail2ban's nftables action writes in its own table, as nft's text has it, cleaned.
+F2B_SET_RULE_TEXT = (
+    r"(?:(?:tcp|udp|sctp|dccp) dport (?:\{ [\w, -]* \}|[\w,-]+) "
+    r"|meta l4proto (?:\{ [\w, -]* \}|\w+) )?"
+    r"ip6? saddr @addr6?-set-[\w.-]+ (?:counter )?"
+    r"(?:reject(?: with [\w-]+(?: [\w-]+)?)?|drop|return)"
+)
+_F2B_SET_RULE = re.compile(F2B_SET_RULE_TEXT)
+
+
+def _f2b_jump(target: Any) -> bool:
+    return isinstance(target, str) and F2B_CHAIN.fullmatch(target) is not None
+
+
+def _nft_test(body: Any, own_table: bool) -> str:
+    """What a match tests: "source" (one address, or, in fail2ban's own table, its banned
+    set: decision 11), "ports" (a protocol, its ports), or "other"."""
+    if not isinstance(body, dict) or body.get("op") != "==":
+        return "other"
+    left, right = body.get("left"), body.get("right")
+    payload = left.get("payload") if isinstance(left, dict) else None
+    if isinstance(payload, dict):
+        protocol, field = payload.get("protocol"), payload.get("field")
+        if protocol in ("ip", "ip6") and field == "saddr":
+            single = isinstance(right, str) and (
+                _BANNED_SET.match(right[1:]) and own_table
+                if right.startswith("@")
+                else "/" not in right
+            )
+            return "source" if single else "other"
+        if protocol in ("tcp", "udp", "sctp", "dccp") and field in ("dport", "sport"):
+            return "ports"
+        if (protocol, field) in (("ip", "protocol"), ("ip6", "nexthdr")):
+            return "ports"
+    if left == {"meta": {"key": "l4proto"}}:
+        return "ports"
+    return "other"
+
+
+def _nft_bare_return(expr: Any) -> bool:
+    return (
+        isinstance(expr, list)
+        and bool(expr)
+        and expr[-1] == {"return": None}
+        and all(isinstance(s, dict) and set(s) == {"counter"} for s in expr[:-1])
+    )
+
+
+def f2b_set_rule(expr: Any) -> bool:
+    """The rule fail2ban's nftables action writes: its jail's ports or protocol, the source in
+    its set, then reject, drop or return; counters aside, nothing else."""
+    if not isinstance(expr, list) or not expr:
+        return False
+    *tests, verdict = [s for s in expr if not (isinstance(s, dict) and set(s) == {"counter"})]
+    if not (
+        isinstance(verdict, dict)
+        and len(verdict) == 1
+        and set(verdict) & {"reject", "drop", "return"}
+    ):
+        return False
+    kinds = [
+        _nft_test(s.get("match"), True) if isinstance(s, dict) and set(s) == {"match"} else "x"
+        for s in tests
+    ]
+    sets = [
+        s for s in tests
+        if isinstance(s, dict) and isinstance(s.get("match"), dict)
+        and str(s["match"].get("right")).startswith("@addr")
+    ]  # fmt: skip
+    return bool(sets) and all(k in ("source", "ports") for k in kinds)
+
+
+def _f2b_nft_foreign(expr: Any, last: bool, own_table: bool = False) -> str | None:
+    """Why a rule in nft's JSON isn't fail2ban's own (F2B_UNNAMED when all that's in doubt is
+    an extension nft doesn't name), or None when it is."""
+    if not isinstance(expr, list):
+        return "not a list of statements"
+    unnamed = False
+    tests: set[str] = set()
+    for statement in expr:
+        if not isinstance(statement, dict) or len(statement) != 1:
+            return "not a statement"
+        ((kind, body),) = statement.items()
+        if kind == "return":
+            bare = not tests and not unnamed
+            if not ((bare and last) or ("source" in tests and "other" not in tests)):
+                return _RETURN
+            continue
+        if kind in _F2B_NFT_PLAIN:
+            if kind == "match":
+                tests.add(_nft_test(body, own_table))
+            elif kind == "limit":
+                tests.add("other")
+            continue
+        if kind == "jump":
+            target = body.get("target") if isinstance(body, dict) else None
+            if _f2b_jump(target):
+                continue
+            return f"jump {str(target)[:64]}"
+        if kind == "xt":
+            name, what = (
+                (body.get("name"), body.get("type")) if isinstance(body, dict) else (None, None)
+            )
+            if name is None and what is None:
+                unnamed = True
+                continue
+            if what == "match" and name in _F2B_XT_MATCHES:
+                tests.add("ports" if name in _F2B_PORTS else "other")
+                continue
+            if what == "target" and name in _F2B_XT_TARGETS:
+                continue
+            return f"xt {str(what)[:16]} {str(name)[:64]}"
+        if kind == "goto" and isinstance(body, dict):
+            return f"goto {str(body.get('target'))[:64]}"
+        return str(kind)[:64]
+    return F2B_UNNAMED if unnamed else None
+
+
+def _f2b_found(where: str, why: str, rule: str) -> dict[str, str]:
+    return {"where": where[:200], "why": why, "rule": rule[:_F2B_RULE_SHOWN]}
+
+
+# nft's named objects: what can open a block in a table, as its text and its JSON name them.
+_NFT_OBJECTS = (
+    "chain", "set", "map", "flowtable", "ct helper", "ct timeout", "ct expectation", "counter",
+    "quota", "limit", "secmark", "synproxy",
+)  # fmt: skip
+
+
+def _f2b_text_rules(
+    text: list[str] | None,
+    objects: Counter[tuple[str, str, str]] | None = None,
+    hooked: set[str] | None = None,
+) -> dict[str, list[str]]:
+    """The rules of fail2ban's chains in nft's text, cleaned, in order, by where they are.
+    None unless the whole listing has nft's own shape (a table's line, its blocks' headers one
+    tab in, their lines two tabs in, each closed where it opened), and only a chain whose every
+    line is a plain rule line (one line each, no comment, no block, no quote but a log prefix's)
+    is kept: a string printed raw (a match's argument with line breaks) always brings a quote,
+    and can't add, hide, move or end a line there unseen. Every table and block the text
+    opens must be one `objects` (from nft's JSON) has, as many times, so a line passing for a
+    header can't close a chain early. None when the text is odd."""
+    if not text or firewall_text_is_odd(text):
+        return {}
+    rules: dict[str, list[str]] = {}
+    spoilt: set[str] = set()
+    table = where = ""
+    depth = 0
+    opened: Counter[tuple[str, str, str]] = Counter()
+    for raw in text:
+        line = raw.rstrip("\n")
+        if depth == 0:
+            if not line.strip() or line.startswith("#"):
+                continue  # between tables (newer nft's warning; a blank line)
+            match = re.fullmatch(r"table (\S+ \S+) \{", line)
+            if not match:
+                return {}
+            table, depth = match.group(1), 1
+            opened[table, "table", ""] += 1
+        elif depth == 1:
+            if line == "}":
+                table, depth = "", 0
+            elif match := re.fullmatch(rf"\t({'|'.join(_NFT_OBJECTS)}) (\S+) \{{", line):
+                depth, where = 2, ""
+                opened[table, match.group(1), match.group(2).strip('"')] += 1
+                if match.group(1) == "chain" and F2B_CHAIN.match(match.group(2)):
+                    where = f"{table} / chain {match.group(2)}"
+                    if where in rules:
+                        spoilt.add(where)
+                    rules[where] = []
+            elif line and not re.fullmatch(r'\t(?:flags [\w, ]+|comment "[^"\n]*")', line):
+                return {}  # a table's own flags and comment are all a table line may be
+        elif line == "\t}":
+            depth, where = 1, ""
+        elif not line.startswith("\t\t"):
+            return {}
+        elif where:
+            body = line[2:]
+            plain = (
+                body
+                and not body.startswith(("\t", " "))
+                and not body.endswith(("{", "}"))
+                and "#" not in body
+                and ('"' not in body or _F2B_TEXT_LOG.fullmatch(_firewall_clean(body)))
+            )
+            if not plain:
+                spoilt.add(where)
+            elif not (not rules[where] and body.startswith("type ") and where in (hooked or ())):
+                rules[where].append(_firewall_clean(body))
+    if depth or objects is None or opened != objects:
+        return {}
+    return {where: lines for where, lines in rules.items() if where not in spoilt}
+
+
+def _f2b_pair_agrees(expr: Any, line: str) -> bool:
+    """Whether a text line can be the JSON's rule: the same source tested (or none), a counter
+    on both or neither, and the same verdict where the JSON names one."""
+    source = _json_source(expr)
+    if source is None or not (line.startswith(source + " ") if source else "saddr" not in line):
+        return False
+    statements = [s for s in expr if isinstance(s, dict)] if isinstance(expr, list) else []
+    counted = any(set(s) == {"counter"} for s in statements)
+    if counted != bool(re.search(r"(?:^| )counter(?: |$)", line)):
+        return False
+    verdict = statements[-1] if statements else {}
+    for name in ("drop", "return", "accept"):
+        if verdict == {name: None} and not line.endswith(" " + name) and line != name:
+            return False
+    for name in ("jump", "goto"):
+        target = verdict.get(name) if isinstance(verdict.get(name), dict) else None
+        if target is not None and not line.endswith(f"{name} {target.get('target')}"):
+            return False
+    if "reject" in verdict and " reject" not in f" {line}":
+        return False
+    return not re.search(r"\bxt (?:target|match)\b", line)
+
+
+def _json_source(expr: Any) -> str | None:
+    """The source address a rule in nft's JSON tests, as nft's text prints it ("ip saddr
+    203.0.113.7"); "" when it tests none; None when that can't be told."""
+    found = []
+    for statement in expr if isinstance(expr, list) else ():
+        match = statement.get("match") if isinstance(statement, dict) else None
+        left = match.get("left") if isinstance(match, dict) else None
+        payload = left.get("payload") if isinstance(left, dict) else None
+        if isinstance(payload, dict) and payload.get("field") == "saddr":
+            right = match.get("right")
+            if isinstance(right, dict) and isinstance(right.get("prefix"), dict):
+                right = f"{right['prefix'].get('addr')}/{right['prefix'].get('len')}"
+            if match.get("op") != "==" or not isinstance(right, str):
+                return None
+            found.append(f"{payload.get('protocol')} saddr {right}")
+    return found[0] if len(found) == 1 else ("" if not found else None)
+
+
+def _chain_ends(where: list[str], bare: list[bool]) -> list[bool]:
+    """For each rule, whether only bare returns follow it in its chain."""
+    return [
+        all(bare[j] for j in range(at + 1, len(where)) if where[j] == here)
+        for at, here in enumerate(where)
+    ]
+
+
+def f2b_chain_rules_json(
+    lines: list[str], text: list[str] | None = None
+) -> tuple[list[dict[str, str]], bool]:
+    """Rules in fail2ban's chains, in `nft -j`'s objects one a line, that aren't its own (where
+    each is, why, and its statements without counters' numbers), and whether the listing read
+    as nft's whole: its metainfo found, and every line an object. `text`, nft's text listing,
+    names what older nft's JSON leaves unnamed."""
+    whole = bool(lines)
+    metainfo = False
+    rules: list[tuple[str, Any]] = []
+    objects: Counter[tuple[str, str, str]] = Counter()
+    hooked: set[str] = set()  # base chains, whose text starts with their `type …` line
+    for line in lines:
+        try:
+            ((kind, body),) = json.loads(line).items()
+        except (ValueError, AttributeError):
+            whole = False  # kept, compared, by firewall_json_lines
+            continue
+        metainfo = metainfo or kind == "metainfo"
+        if isinstance(body, dict) and kind == "table":
+            objects[f"{body.get('family')} {body.get('name')}", "table", ""] += 1
+        elif isinstance(body, dict) and kind in _NFT_OBJECTS:
+            where = f"{body.get('family')} {body.get('table')}"
+            objects[where, kind, str(body.get("name"))] += 1
+            if kind == "chain" and body.get("hook"):
+                hooked.add(f"{where} / chain {body.get('name')}")
+        if kind != "rule" or not isinstance(body, dict):
+            continue
+        chain = body.get("chain")
+        if isinstance(chain, str) and F2B_CHAIN.match(chain):
+            rules.append((f"{body.get('family')} {body.get('table')} / chain {chain}", body))
+    wheres = [where for where, _ in rules]
+    ends = _chain_ends(wheres, [_nft_bare_return(body.get("expr")) for _, body in rules])
+    # A chain is read from its text only when it has as many rules there as in the JSON and
+    # every one of them agrees with its JSON rule: one that doesn't shows the two don't line up.
+    paired = {
+        where: lines
+        for where, lines in _f2b_text_rules(text, objects, hooked).items()
+        if len(lines) == wheres.count(where)
+        and all(
+            _f2b_pair_agrees(body.get("expr"), lines[wheres[:at].count(where)])
+            for at, (here, body) in enumerate(rules)
+            if here == where
+        )
+    }
+    found = []
+    for at, (where, body) in enumerate(rules):
+        own_table = bool(_BANNED_TABLE.match(str(body.get("table"))))
+        why = _f2b_nft_foreign(body.get("expr"), ends[at], own_table)
+        shown = json.dumps(_steady(body.get("expr")), sort_keys=True)
+        if why == F2B_UNNAMED and where in paired:
+            line = paired[where][wheres[:at].count(where)]
+            if _F2B_TEXT_OWN.fullmatch(line):
+                continue
+            why, shown = f"read from the text: {line[:80]}", line
+        if why:
+            found.append(_f2b_found(where, why, shown))
+    return found, whole and metainfo
+
+
+def _f2b_iptables_foreign(text: str, last: bool) -> str | None:
+    """Why an iptables-save rule (`-A <chain> …`) isn't fail2ban's own, or None. Any doubt
+    (quotes that don't close, two targets, an option not known, a value that reads as an
+    option) is a reason. A target is read wherever `-j` or `-g` stands, so a value (a comment)
+    can't hide one from the reading."""
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        return "not read"
+    jumps = [at for at, word in enumerate(words) if word in _F2B_IPT_JUMPS]
+    if len(jumps) > 1:
+        return "two targets"
+    for at in jumps:
+        target = words[at + 1] if at + 1 < len(words) else ""
+        if not target:
+            return "no target"
+        if words[at] in ("-g", "--goto"):
+            return f"goto {target[:64]}"
+        if not (_f2b_jump(target) or target in _F2B_XT_TARGETS or target in ("DROP", "RETURN")):
+            return f"jump {target[:64]}"
+    end = jumps[0] if jumps else len(words)
+    tests: set[str] = set()
+    negated = False
+    at = 2
+    while at < end:
+        word = words[at]
+        if word == "!":
+            negated, at = True, at + 1
+            continue
+        if word in ("-m", "--match"):
+            name = words[at + 1] if at + 1 < end else ""
+            if name not in _F2B_XT_MATCHES:
+                return f"match {name[:64]}"
+            if name != "comment":
+                tests.add("ports" if name in _F2B_PORTS and not negated else "other")
+            at += 2
+        elif word in _F2B_IPT_TESTS:
+            value = words[at + 1] if at + 1 < end else ""
+            if not value or value.startswith("-"):
+                return f"option {word} without a value"
+            if word in ("-s", "--source"):
+                single = "/" not in value or value.endswith(("/32", "/128"))
+                tests.add("source" if single and not negated else "other")
+            elif word in ("-p", "--protocol"):
+                tests.add("ports" if not negated else "other")
+            else:
+                tests.add("other")
+            at += 2
+        elif word.startswith("--"):
+            at += 1  # a match's option; its values follow
+            if negated:
+                tests.add("other")
+            while at < end and not words[at].startswith("-") and words[at] != "!":
+                at += 1
+        else:
+            return f"option {word[:64]}"
+        negated = False
+    if jumps and words[jumps[0] + 1] == "RETURN":
+        bare = not tests
+        if not ((bare and last) or ("source" in tests and "other" not in tests)):
+            return _RETURN
+    return None
+
+
+def _ipt_bare_return(text: str) -> bool:
+    return text.split()[2:] == ["-j", "RETURN"]
+
+
+def f2b_chain_rules_iptables(lines: list[str]) -> list[dict[str, str]]:
+    """Rules in fail2ban's chains, in iptables-save's text, that aren't its own."""
+    rules = [
+        (f"{table} / chain {chain}", text)
+        for table, _, chain, text in _placed(lines, False)
+        if text.startswith(("-A ", "-I ")) and F2B_CHAIN.match(chain)
+    ]
+    ends = _chain_ends([w for w, _ in rules], [_ipt_bare_return(t) for _, t in rules])
+    found = []
+    for at, (where, text) in enumerate(rules):
+        why = _f2b_iptables_foreign(text, ends[at])
+        if why:
+            found.append(_f2b_found(where, why, text))
+    return found
 
 
 def remote_network(address: str) -> str | None:
@@ -1249,6 +1700,16 @@ class SnapshotBuilder:
     def trailer(self, trailer: Trailer) -> None:
         self.trailer_data = trailer
 
+    def _f2b_chains(self, program: str, foreign: list[dict[str, str]], whole: bool) -> None:
+        """What in fail2ban's chains isn't fail2ban's (net.f2b_chain_rule), and, when the
+        listing was read whole, that its chains were checked in it."""
+        sources = self.live.setdefault("f2b_chain_sources", [])
+        if whole:
+            sources.append(program)
+        self.live.setdefault("f2b_chain_rules", []).extend(
+            {"program": program, **rule} for rule in foreign
+        )
+
     # Text sources
     def _close_text(self, start: SourceStart, cut: bool, masked: bool = False) -> None:
         held = self._text.pop(start.source_id, None)
@@ -1262,14 +1723,23 @@ class SnapshotBuilder:
             if program == "nft" and "-j" in words:
                 if cut:  # read in part proves nothing: the text listing has the rules
                     self.live["nft_json_unread"] = "output cut short"
+                    try:  # what fail2ban doesn't write, in the part read, still counts
+                        # Unpaired with the text: a JSON cut short can't vouch for it.
+                        self._f2b_chains(NFT_JSON, f2b_chain_rules_json(lines or [])[0], False)
+                    except (ValueError, TypeError, RecursionError):
+                        pass
                     return
                 try:
                     program, rules = NFT_JSON, firewall_json_lines(lines or [])
                     odd = nft_json_odd_strings(lines or [])
                     odd += nft_text_beyond_json(self._nft_text, lines or [])
+                    # Text a comment may pass for structure in names nothing (decision 8).
+                    text = None if odd else self._nft_text
+                    foreign, whole = f2b_chain_rules_json(lines or [], text)
                 except (ValueError, TypeError, RecursionError):
                     self.live["nft_json_unread"] = "not what nft gives"
                     return
+                self._f2b_chains(program, foreign, whole)
                 if odd:
                     # Seen in the data, whatever the text manages to look like.
                     self.live["nft_odd_comments"] = odd
@@ -1279,6 +1749,8 @@ class SnapshotBuilder:
                         section.items[f"nft: {text}"] = {"program": "nft"}
             else:
                 rules = firewall_lines(lines or [])
+                if program in ("iptables-legacy-save", "ip6tables-legacy-save"):
+                    self._f2b_chains(program, f2b_chain_rules_iptables(lines or []), not cut)
                 if program == "nft":
                     self._nft_text = lines or []
                     if firewall_text_is_odd(self._nft_text):
@@ -1847,6 +2319,9 @@ class SnapshotBuilder:
         elif name == "nft_json_unread":
             # Not a gap in the section: the text listing has the rules.
             self.live["nft_json_unread"] = str(data.get("reason"))[:200]
+            sources = self.live.get("f2b_chain_sources")
+            if isinstance(sources, list) and NFT_JSON in sources:
+                sources.remove(NFT_JSON)  # fail2ban's chains weren't checked in it
             rules = self.section("firewall_rules").items
             for key in [k for k in rules if k.startswith(f"{NFT_JSON}: ")]:
                 del rules[key]

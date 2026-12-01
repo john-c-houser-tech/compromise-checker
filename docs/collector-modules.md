@@ -798,7 +798,8 @@ firewall changes, promiscuous interfaces.
   (`/sys/module/nft_compat`), and legacy tables
   (`/proc/net/ip_tables_names`, `ip6_tables_names`);
 - fail2ban's own log, `/var/log/fail2ban.log` and its rotated copies (`.1`,
-  `.2.gz`, dateext names; regular files only, never through a link), within
+  `.2.gz`, dateext names such as `-20261130` or `-2026-11-30`; regular files
+  only, never through a link), within
   the look-back window and a day, in its own share of the module's time (half
   of what is left): each start and stop of its server, and each ban, restored
   ban and unban, whatever the jail is called, as `fail2ban_entry` records with
@@ -816,7 +817,9 @@ firewall changes, promiscuous interfaces.
   (`complete_from`: the oldest line read, the window's start, or the oldest
   entry kept, whichever is latest), and whether any file was cut short, couldn't
   be read, or ran out of time, or a numbered copy is missing from between others
-  (`cut`, `missing`). With no log, `files` is empty. Why: fail2ban makes its
+  (`cut`, `missing`; only copies numbered up to 1,000, well above any usual
+  `rotate`, are counted: a larger number, as a `.%Y%m%d` dateformat gives, is
+  read but not counted, and no gap is looked for above 1,000). With no log, `files` is empty. Why: fail2ban makes its
   nftables table at its first ban, so after a reboot the table is missing until
   something is banned; this tells that apart from a table deleted
   (`net.config`'s `f2b_after_reboot`);

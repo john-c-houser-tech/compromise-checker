@@ -7065,6 +7065,27 @@ class Fail2banHistoryTests(FixtureRoot):
             [("start", None, 1203), ("restore_ban", "sshd", 1203)],
         )
 
+    def test_a_copy_numbered_like_a_date_is_read_but_not_counted_among_the_numbered(self):
+        # A dateformat like `.%Y%m%d`: read, with no gap looked for up to it.
+        ban = f2b_line(3 * DAY, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
+        self.write("var/log/fail2ban.log.20261130", ban, age_days=1)
+        self.write("var/log/fail2ban.log.1001", ban, age_days=1)
+        self.write("var/log/fail2ban.log.1", ban, age_days=1)
+        self.write("var/log/fail2ban.log", f2b_line(60, "fail2ban.server", "INFO", "Exiting"))
+        records = collect(self.root, ["network"])
+        summary = self.summary(records)
+        self.assertIn("/var/log/fail2ban.log.20261130", summary["files"])
+        self.assertEqual(summary["missing"], [])
+        self.assertFalse(summary["cut"])
+        self.assertEqual([e["action"] for e in self.entries(records)], ["ban"] * 3)
+        # Within the cap, a gap still counts.
+        self.write("var/log/fail2ban.log.1000", ban, age_days=1)
+        summary = self.summary(collect(self.root, ["network"]))
+        self.assertTrue(summary["cut"])
+        self.assertEqual(  # the first few are named
+            summary["missing"][:2], ["/var/log/fail2ban.log.2", "/var/log/fail2ban.log.3"]
+        )
+
     def test_dateext_copies_and_a_numbered_copy_missing_from_the_middle(self):
         ban = f2b_line(3 * DAY, "fail2ban.actions", "NOTICE", "[sshd] Ban 203.0.113.9")
         self.write("var/log/fail2ban.log-20261101.gz", gzip.compress(ban), age_days=2)
@@ -7073,6 +7094,24 @@ class Fail2banHistoryTests(FixtureRoot):
         self.assertEqual([e["action"] for e in self.entries(records)], ["ban"])
         self.assertIn("/var/log/fail2ban.log-20261101.gz", self.summary(records)["files"])
         self.assertFalse(self.summary(records)["cut"])
+        # A dateformat with dashes names them so too, compressed or not; read, and not taken
+        # for numbered copies.
+        self.write("var/log/fail2ban.log-2026-11-02", ban, age_days=1)
+        self.write("var/log/fail2ban.log-2026-11-03.gz", gzip.compress(ban), age_days=1)
+        for name in ("fail2ban.log.2026-11-04", "fail2ban.log-2026-11-05.bak"):  # not dateext's
+            self.write(f"var/log/{name}", ban, age_days=1)
+        records = collect(self.root, ["network"])
+        summary = self.summary(records)
+        self.assertIn("/var/log/fail2ban.log-2026-11-02", summary["files"])
+        self.assertIn("/var/log/fail2ban.log-2026-11-03.gz", summary["files"])
+        self.assertNotIn("/var/log/fail2ban.log.2026-11-04", summary["files"])
+        self.assertNotIn("/var/log/fail2ban.log-2026-11-05.bak", summary["files"])
+        self.assertEqual([e["action"] for e in self.entries(records)], ["ban"] * 3)
+        self.assertFalse(summary["cut"])
+        self.assertEqual(summary["missing"], [])
+        for name in ("fail2ban.log-2026-11-02", "fail2ban.log-2026-11-03.gz",
+                     "fail2ban.log.2026-11-04", "fail2ban.log-2026-11-05.bak"):  # fmt: skip
+            os.remove(os.path.join(self.root, "var/log", name))
         # .1 and .3 but no .2: whatever .2 held is gone.
         self.write("var/log/fail2ban.log.1", ban, age_days=1)
         self.write("var/log/fail2ban.log.3.gz", gzip.compress(ban), age_days=3)

@@ -193,6 +193,10 @@ release time.
   under the read, leaves it not read and the module goes on. What this fix can't see is
   described in the private advisory (decision 6).
 
+- **Follow-up (#296, 2026-11-30):** the collector also reads dateext copies named with dashes
+  (`fail2ban.log-2026-11-30`), as the check's `_F2B_RENAMED` already accepted; without them a
+  reboot after such a rotation stayed medium. Raised in Copilot's review of #295.
+
 ## Not in this plan
 
 - Other managed prefixes (Docker, Kubernetes, CNI, Tailscale) and their tables.

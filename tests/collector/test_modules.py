@@ -7073,6 +7073,24 @@ class Fail2banHistoryTests(FixtureRoot):
         self.assertEqual([e["action"] for e in self.entries(records)], ["ban"])
         self.assertIn("/var/log/fail2ban.log-20261101.gz", self.summary(records)["files"])
         self.assertFalse(self.summary(records)["cut"])
+        # A dateformat with dashes names them so too, compressed or not; read, and not taken
+        # for numbered copies.
+        self.write("var/log/fail2ban.log-2026-11-02", ban, age_days=1)
+        self.write("var/log/fail2ban.log-2026-11-03.gz", gzip.compress(ban), age_days=1)
+        for name in ("fail2ban.log.2026-11-04", "fail2ban.log-2026-11-05.bak"):  # not dateext's
+            self.write(f"var/log/{name}", ban, age_days=1)
+        records = collect(self.root, ["network"])
+        summary = self.summary(records)
+        self.assertIn("/var/log/fail2ban.log-2026-11-02", summary["files"])
+        self.assertIn("/var/log/fail2ban.log-2026-11-03.gz", summary["files"])
+        self.assertNotIn("/var/log/fail2ban.log.2026-11-04", summary["files"])
+        self.assertNotIn("/var/log/fail2ban.log-2026-11-05.bak", summary["files"])
+        self.assertEqual([e["action"] for e in self.entries(records)], ["ban"] * 3)
+        self.assertFalse(summary["cut"])
+        self.assertEqual(summary["missing"], [])
+        for name in ("fail2ban.log-2026-11-02", "fail2ban.log-2026-11-03.gz",
+                     "fail2ban.log.2026-11-04", "fail2ban.log-2026-11-05.bak"):  # fmt: skip
+            os.remove(os.path.join(self.root, "var/log", name))
         # .1 and .3 but no .2: whatever .2 held is gone.
         self.write("var/log/fail2ban.log.1", ban, age_days=1)
         self.write("var/log/fail2ban.log.3.gz", gzip.compress(ban), age_days=3)

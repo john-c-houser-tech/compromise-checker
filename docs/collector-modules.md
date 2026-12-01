@@ -798,7 +798,8 @@ firewall changes, promiscuous interfaces.
   (`/sys/module/nft_compat`), and legacy tables
   (`/proc/net/ip_tables_names`, `ip6_tables_names`);
 - fail2ban's own log, `/var/log/fail2ban.log` and its rotated copies (`.1`,
-  `.2.gz`, dateext names; regular files only, never through a link), within
+  `.2.gz`, dateext names such as `-20261130` or `-2026-11-30`; regular files
+  only, never through a link), within
   the look-back window and a day, in its own share of the module's time (half
   of what is left): each start and stop of its server, and each ban, restored
   ban and unban, whatever the jail is called, as `fail2ban_entry` records with

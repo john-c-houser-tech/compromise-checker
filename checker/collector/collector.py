@@ -7649,8 +7649,10 @@ FAIL2BAN_LOG_BYTES = 256 * 1024 * 1024  # read of each file, decompressed
 FAIL2BAN_TOTAL_BYTES = 512 * 1024 * 1024  # read of them all
 FAIL2BAN_LINE_BYTES = 4096
 FAIL2BAN_TIME_SHARE = 0.5  # of the time the network module has left
-# fail2ban.log, fail2ban.log.1, fail2ban.log.2.gz, and logrotate's dateext names.
-_FAIL2BAN_LOG = re.compile(r"^fail2ban\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2))?$")
+# fail2ban.log, fail2ban.log.1, fail2ban.log.2.gz, and logrotate's dateext names (-20261130, or
+# with dashes as a `dateformat` may give them, -2026-11-30), as the check reads a rotated live log
+# (`_F2B_RENAMED` in checker/checks/network.py).
+_FAIL2BAN_LOG = re.compile(r"^fail2ban\.log(?:\.\d+|-\d[\d-]*)?(?:\.(?:gz|xz|bz2))?$")
 _FAIL2BAN_NUMBERED = re.compile(r"^fail2ban\.log\.(\d+)(?:\.(?:gz|xz|bz2))?$")
 _FAIL2BAN_TIME = re.compile(rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:[,.]\d+)? ")
 # fail2ban's own format: "%(asctime)s %(name)-24s[%(process)d]: %(levelname)-7s %(message)s".

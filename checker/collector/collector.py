@@ -7573,7 +7573,8 @@ def module_network(run):
     interfaces (flags, state, byte counters), routes; and the firewall's
     loaded rules, read with `nft` or `iptables-legacy-save` only when that
     firewall is already loaded (decision 2): listing an unloaded one could
-    make the kernel load its module."""
+    make the kernel load its module; and fail2ban's starts and bans, from
+    its own log."""
     module = "network"
     seen = set()
     for name in NETWORK_FILES:
@@ -7634,6 +7635,284 @@ def module_network(run):
         _firewall_command(run, module, "iptables-legacy-save", [])
     if loaded["ip6_tables"]:
         _firewall_command(run, module, "ip6tables-legacy-save", [])
+    fail2ban_history(run, module)
+    fail2ban_database(run, module)
+
+
+# fail2ban's own log (plans/f2b-table-after-reboot-plan-2026-11-30.md; John, 2026-11-30):
+# when its server started and stopped, and when it banned or unbanned, so that its nftables
+# table, which it makes at its first ban, missing after a reboot can be told from one deleted.
+# The lines are parsed here, and only each one's time, jail, process id and kind are sent:
+# never an address, nor anything else of the line (decision 5).
+MAX_FAIL2BAN_ENTRIES = 20000  # the newest kept
+FAIL2BAN_LOG_BYTES = 256 * 1024 * 1024  # read of each file, decompressed
+FAIL2BAN_TOTAL_BYTES = 512 * 1024 * 1024  # read of them all
+FAIL2BAN_LINE_BYTES = 4096
+FAIL2BAN_TIME_SHARE = 0.5  # of the time the network module has left
+# fail2ban.log, fail2ban.log.1, fail2ban.log.2.gz, and logrotate's dateext names.
+_FAIL2BAN_LOG = re.compile(r"^fail2ban\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2))?$")
+_FAIL2BAN_NUMBERED = re.compile(r"^fail2ban\.log\.(\d+)(?:\.(?:gz|xz|bz2))?$")
+_FAIL2BAN_TIME = re.compile(rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:[,.]\d+)? ")
+# fail2ban's own format: "%(asctime)s %(name)-24s[%(process)d]: %(levelname)-7s %(message)s".
+# Any jail's ban counts, whatever its name: only a plain name is sent.
+_FAIL2BAN_LINE = re.compile(
+    rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:[,.]\d+)? fail2ban\.(?:server|actions) *"
+    rb"\[(\d{1,10})\]: +[A-Z]+ +(?:\[([^\]\r\n]{0,256})\] +)?"
+    rb"(Restore Ban|Ban|Unban|Starting Fail2ban|Exiting Fail2ban)(?= |\r?\n|$)"
+)
+# A ban whose jail the line above can't read (a "]" in its name, or a very long one) is still
+# a ban: no jail is sent for it.
+_FAIL2BAN_ANY_BAN = re.compile(
+    rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:[,.]\d+)? fail2ban\.actions *"
+    rb"\[(\d{1,10})\]: .*?\] (Restore Ban|Ban)(?= |\r?\n|$)"
+)
+_FAIL2BAN_JAIL = re.compile(rb"[\w.-]{1,64}")
+_FAIL2BAN_ACTIONS = {
+    b"Restore Ban": "restore_ban",
+    b"Ban": "ban",
+    b"Unban": "unban",
+    b"Starting Fail2ban": "start",
+    b"Exiting Fail2ban": "stop",
+}
+_FAIL2BAN_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def _fail2ban_seconds(text):
+    """A fail2ban log time, written in the host's local time as this process
+    reads it (fail2ban is a Python program reading the same zone), as
+    (seconds since the epoch, uncertain); (None, False) if it isn't one. An
+    hour that happens twice (the clocks going back) is read as the later of
+    the two, and one the clocks skipped as mktime places it, both said to be
+    uncertain: a time read wrong can only seem later, which the check reads
+    cautiously. Both readings are tried every time, so the answer never
+    depends on what was read before."""
+    try:
+        parsed = tuple(time.strptime(text, _FAIL2BAN_TIME_FORMAT))
+    except ValueError:
+        return None, False
+    readings = set()
+    for dst in (0, 1):
+        try:
+            seconds = time.mktime(parsed[:8] + (dst,))
+        except (OverflowError, ValueError):
+            continue
+        if tuple(time.localtime(seconds))[:6] == parsed[:6]:
+            readings.add(seconds)
+    if readings:
+        return max(readings), len(readings) > 1
+    try:
+        return time.mktime(parsed[:8] + (-1,)), True
+    except (OverflowError, ValueError):
+        return None, False
+
+
+def fail2ban_history(run, module):
+    """fail2ban's log and its rotated copies, oldest first, in their own
+    share of the module's time: each start, stop, ban and unban within the
+    look-back window (a day's slack), the newest MAX_FAIL2BAN_ENTRIES kept as
+    `fail2ban_entry` records, then one `fail2ban_log` saying which files were
+    read, from when what was sent is complete (`complete_from`), and whether
+    anything was cut short, not read, or missing from the numbered copies
+    (`cut`, `missing`). No log: `files` is empty."""
+    since = run.since.timestamp() - 86400
+    cutoff = time.strftime(_FAIL2BAN_TIME_FORMAT, time.localtime(since)).encode("ascii")
+    try:
+        names = os.listdir(path("/var/log"))
+    except OSError:
+        names = []
+    logs = []
+    numbers = set()
+    for name in names:
+        if not _FAIL2BAN_LOG.match(name):
+            continue
+        numbered = _FAIL2BAN_NUMBERED.match(name)
+        if numbered:
+            numbers.add(int(numbered.group(1)))
+        absolute = "/var/log/" + name
+        try:
+            info = os.lstat(path(absolute))
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_mtime >= since:
+            logs.append((info.st_mtime, absolute == "/var/log/fail2ban.log", absolute))
+    # logrotate numbers its copies 1, 2, 3…: one gone from the middle took its lines with it.
+    missing = sorted(set(range(1, max(numbers) + 1)) - numbers) if numbers else []
+    entries = collections.deque(maxlen=MAX_FAIL2BAN_ENTRIES)  # (seconds, data): the newest stay
+    state = {"found": 0, "earliest": None, "problem": False, "budget": FAIL2BAN_TOTAL_BYTES}
+    read = []
+    finished = False
+    with time_share(run, module, "fail2ban_log", FAIL2BAN_TIME_SHARE):
+        # Oldest first; the live log is the newest of any written in the same second.
+        for _, _, absolute in sorted(logs):
+            read.append(absolute)
+            _fail2ban_log(run, module, absolute, cutoff, entries, state)
+        finished = True
+    for _, data in entries:
+        run.stream.record(module, "fail2ban_entry", data)
+    complete = None
+    if state["earliest"] is not None:
+        complete = max(state["earliest"], since)
+        if state["found"] > len(entries):  # the oldest were dropped: complete from the first kept
+            complete = max(complete, entries[0][0])
+    run.stream.record(
+        module,
+        "fail2ban_log",
+        {
+            "files": read,
+            "complete_from": iso_from_timestamp(complete) if complete is not None else None,
+            "cut": state["problem"] or not finished or bool(missing),
+            "missing": [f"/var/log/fail2ban.log.{n}" for n in missing[:20]],
+            "kept": len(entries),
+            "found": state["found"],
+        },
+    )
+
+
+def _fail2ban_log(run, module, absolute, cutoff, entries, state):
+    """One fail2ban log's matching lines from `cutoff` (local time, as
+    written) on. A line longer than FAIL2BAN_LINE_BYTES is skipped whole: a
+    piece of one is never read as a line of its own. Anything that stops the
+    file being read to its end sets state["problem"]."""
+    suffix = os.path.splitext(absolute)[1]
+    if suffix in (".gz", ".xz", ".bz2") and suffix not in _OPENERS:
+        state["problem"] = True
+        run.stream.record(
+            module, "not_examined", {"path": absolute, "reason": f"can't open {suffix} here"}
+        )
+        return
+    try:
+        raw, _ = open_regular_file(absolute)
+    except (OSError, ValueError) as exc:
+        state["problem"] = True
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+        return
+    budget = FAIL2BAN_LOG_BYTES
+    whole = True  # the previous read ended a line
+    try:
+        with raw, _OPENERS[suffix][1](raw) if suffix in _OPENERS else raw as opened:
+            while True:
+                run.check_time()
+                line = opened.readline(FAIL2BAN_LINE_BYTES)
+                if not line:
+                    return
+                budget -= len(line)
+                state["budget"] -= len(line)
+                if budget < 0 or state["budget"] < 0:
+                    state["problem"] = True
+                    run.stream.record(
+                        module, "listing_truncated", {"path": absolute, "bytes": FAIL2BAN_LOG_BYTES}
+                    )
+                    return
+                starts, whole = whole, line.endswith(b"\n")
+                if not starts or not whole and len(line) >= FAIL2BAN_LINE_BYTES:
+                    continue  # a long line's piece, or one cut at the read's limit
+                stamp = _FAIL2BAN_TIME.match(line)
+                if stamp is None:
+                    continue
+                if state["earliest"] is None:
+                    state["earliest"] = _fail2ban_seconds(stamp.group(1).decode("ascii"))[0]
+                if stamp.group(1) < cutoff:
+                    continue
+                found = _FAIL2BAN_LINE.match(line)
+                if found is not None:
+                    when, pid, jail, action = found.groups()
+                else:
+                    found = _FAIL2BAN_ANY_BAN.match(line)
+                    if found is None:
+                        continue
+                    (when, pid, action), jail = found.groups(), None
+                when = when.decode("ascii")
+                seconds, uncertain = _fail2ban_seconds(when)
+                if seconds is None:
+                    continue
+                state["found"] += 1
+                data = {
+                    "time": iso_from_timestamp(seconds),
+                    "local_time": when,
+                    "action": _FAIL2BAN_ACTIONS[action],
+                    "jail": jail.decode("ascii")
+                    if jail is not None and _FAIL2BAN_JAIL.fullmatch(jail)
+                    else None,
+                    "pid": int(pid),
+                    "source": absolute,
+                }
+                if uncertain:
+                    data["time_uncertain"] = True
+                entries.append((seconds, data))
+    except _DECOMPRESS_ERRORS as exc:
+        state["problem"] = True
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+
+
+# fail2ban's own database (decision 8 of plans/f2b-table-after-reboot-plan-2026-11-30.md; John,
+# 2026-11-30): fail2ban records each ban there as well as in its log, a second record of a ban
+# since a reboot. Only the newest ban's time is sent: never an address,
+# nor any other column.
+FAIL2BAN_DB = "/var/lib/fail2ban/fail2ban.sqlite3"
+_FAIL2BAN_DB_TABLES = ("bans", "bips")  # bips: fail2ban 0.11 and later, one row per address
+
+
+def fail2ban_database(run, module):
+    """The time of the newest ban fail2ban's database holds (its `bans` and `bips` tables),
+    read as `sqlite_readonly` reads the package databases: immutable, read-only, nothing
+    written. Sent as one `fail2ban_db`: whether it was found (a regular file, not through a
+    link) and read (its `bans` table there, a table and not a view), the newest ban's time
+    (None if it holds none), and `pending` when a `-wal` or `-journal` file beside it may hold
+    changes the immutable read doesn't see. Anything that stops the read (no sqlite3 in this
+    Python, the path changing under it) leaves it not read: never the module's failure."""
+    try:
+        import sqlite3
+
+        problems = (sqlite3.Error, ValueError, OverflowError, OSError)
+    except ImportError:
+        sqlite3, problems = None, (ValueError, OverflowError, OSError)
+    data = {"path": FAIL2BAN_DB, "found": False, "read": False, "pending": False}
+    data["newest_ban"] = None
+    try:
+        info = os.lstat(path(FAIL2BAN_DB))
+    except OSError:
+        info = None
+    if info is None or not stat.S_ISREG(info.st_mode):
+        run.stream.record(module, "fail2ban_db", data)
+        return
+    data["found"] = True
+    for suffix in ("-wal", "-journal"):
+        try:
+            beside = os.lstat(path(FAIL2BAN_DB + suffix))
+        except OSError:
+            continue
+        if not stat.S_ISREG(beside.st_mode) or beside.st_size:
+            data["pending"] = True
+    newest = None
+    try:
+        if sqlite3 is None:
+            raise OSError("this Python has no sqlite3")
+        connection = sqlite_readonly(run, FAIL2BAN_DB)
+        try:
+            if _tables(connection, ("bans",)):
+                for table in _FAIL2BAN_DB_TABLES:
+                    if not _tables(connection, (table,)):
+                        continue
+                    (value,) = connection.execute(
+                        f"SELECT MAX(timeofban) FROM {table}"  # noqa: S608 - a fixed name
+                    ).fetchone()
+                    if value is None:
+                        continue
+                    if not isinstance(value, (int, float)) or isinstance(value, bool):
+                        raise ValueError(f"{table}.timeofban isn't a number")
+                    newest = value if newest is None else max(newest, value)
+                data["read"] = True
+        finally:
+            connection.close()
+    except problems as exc:
+        data["read"] = False
+        newest = None
+        run.stream.record(module, "not_examined", {"path": FAIL2BAN_DB, "reason": str(exc)})
+    if newest is not None:
+        data["newest_ban"] = iso_from_timestamp(newest)
+        if data["newest_ban"] is None:
+            data["read"] = False  # a time no date can show: not a time to rely on
+    run.stream.record(module, "fail2ban_db", data)
 
 
 # --- Logging, audit and mandatory access control (DESIGN.md §8.10) --------------------

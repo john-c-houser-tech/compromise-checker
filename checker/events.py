@@ -22,8 +22,8 @@ from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Tr
 # 3: clock_changed; 4: unit.starting/finished; 5: mail; 6: web; 7: useradd shell;
 # 8: package history; 9: PHP's own error log, dates a clock can't hold; 10: syslog dates
 # read in an assumed zone say so (zone_assumed); 11: one line two logs time either side of a
-# second is one record (#256)
-PARSER_VERSION = 11
+# second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*)
+PARSER_VERSION = 12
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -465,6 +465,8 @@ class EventBuilder:
             self._exec_record(record.data)
         elif (record.module, record.name) == ("software", "package_change"):
             self._package_change(record.data)
+        elif (record.module, record.name) == ("network", "fail2ban_entry"):
+            self._fail2ban_entry(record.data)
 
     def source_start(self, start: SourceStart) -> None:
         if _log_kind(start) is not None:
@@ -728,6 +730,33 @@ class EventBuilder:
             fields["time_uncertain"] = True
         self._add(moment, f"software:{data.get('source') or 'package history'}",
                   f"package.{action}", fields)  # fmt: skip
+
+    _FAIL2BAN_ACTIONS = ("start", "stop", "ban", "restore_ban", "unban")
+
+    def _fail2ban_entry(self, data: dict[str, Any]) -> None:
+        """A start, stop, ban or unban from fail2ban's own log: `fail2ban.<action>`. The
+        collector reads fail2ban's local time in the host's zone, as fail2ban wrote it, and
+        sends it as UTC; no address comes with it. An action this doesn't know is kept as
+        `fail2ban.unknown`, which net.config reads as it would a ban: never dropped."""
+        action = data.get("action")
+        kind = action if action in self._FAIL2BAN_ACTIONS else "unknown"
+        try:
+            moment = datetime.fromisoformat(data["time"]) if data.get("time") else None
+        except (ValueError, TypeError):
+            moment = None
+        if moment is not None and moment.tzinfo is None:
+            moment = None  # never a naive time: it would be read in the controller's zone
+        fields: dict[str, Any] = {}
+        if isinstance(data.get("jail"), str) and data["jail"]:
+            fields["jail"] = data["jail"][:64]
+        if isinstance(data.get("pid"), int) and not isinstance(data["pid"], bool):
+            fields["pid"] = data["pid"]
+        if data.get("time_uncertain"):
+            fields["time_uncertain"] = True
+        if kind == "unknown":
+            fields["action"] = str(action)[:64]
+        self._add(moment, f"network:{data.get('source') or 'fail2ban log'}",
+                  f"fail2ban.{kind}", fields)  # fmt: skip
 
     def _login_record(self, data: dict[str, Any]) -> None:
         path = data.get("path") or ""

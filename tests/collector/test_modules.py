@@ -7073,6 +7073,13 @@ class Fail2banHistoryTests(FixtureRoot):
         self.assertEqual([e["action"] for e in self.entries(records)], ["ban"])
         self.assertIn("/var/log/fail2ban.log-20261101.gz", self.summary(records)["files"])
         self.assertFalse(self.summary(records)["cut"])
+        # A dateformat with dashes names them so too.
+        self.write("var/log/fail2ban.log-2026-11-02", ban, age_days=1)
+        self.write("var/log/fail2ban.log-x", ban, age_days=1)  # not a rotation's name
+        files = self.summary(collect(self.root, ["network"]))["files"]
+        self.assertIn("/var/log/fail2ban.log-2026-11-02", files)
+        self.assertNotIn("/var/log/fail2ban.log-x", files)
+        os.remove(os.path.join(self.root, "var/log/fail2ban.log-2026-11-02"))
         # .1 and .3 but no .2: whatever .2 held is gone.
         self.write("var/log/fail2ban.log.1", ban, age_days=1)
         self.write("var/log/fail2ban.log.3.gz", gzip.compress(ban), age_days=3)

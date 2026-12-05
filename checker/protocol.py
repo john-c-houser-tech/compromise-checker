@@ -307,8 +307,11 @@ MAX_DEPTH = 100
 # millions of empty lists costs seconds to read, on the thread every host's
 # collection shares (GHSA-fx89-rw83-qx2q).
 MAX_CONTAINERS = 100_000
-# A JSON string, quotes and escapes included: what's inside one isn't structure.
-_JSON_STRING = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"')
+# A JSON string, quotes and escapes included: what's inside one isn't
+# structure. Possessive, so it never backtracks (a run of escaped quotes made
+# the plain form take time growing with the square of the line), and an
+# unterminated string runs to the end of the line.
+_JSON_STRING = re.compile(rb'"(?:[^"\\]++|\\.)*+"?', re.S)
 
 
 def _containers(raw: bytes) -> int:

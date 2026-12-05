@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from checker.database import DATABASE_ERRORS
 from checker.evidence import (
     BundleWriter,
     Config,
@@ -194,7 +195,7 @@ async def collect_hosts(
         }
         try:
             store.record_bundle(row)
-        except ValueError as exc:
+        except (ValueError, *DATABASE_ERRORS) as exc:
             # A value from the stream the store couldn't take (text no
             # protocol check foresaw): the bundle is recorded all the same,
             # without the collector's version, as broken, so the evidence is

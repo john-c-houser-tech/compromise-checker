@@ -420,3 +420,16 @@ def test_web_roots_setting():
             make_settings(web_roots=bad)
     records = read_stream(run_program(build_program(make_settings(web_roots=["/srv/app"]))))
     assert records[0].settings["web_roots"] == ["/srv/app"]
+
+
+def test_counting_text_in_strings_takes_time_in_step_with_the_line():
+    # A run of escaped quotes once made the count take time growing with the
+    # square of the line: 4 s here, days at 16 MiB (GHSA-fx89-rw83-qx2q).
+    import time
+
+    from checker.protocol import _containers
+
+    line = b"[" * (MAX_CONTAINERS + 1) + b'"' + b'\\"' * 16_000
+    started = time.monotonic()
+    assert _containers(line) == MAX_CONTAINERS + 1
+    assert time.monotonic() - started < 0.5

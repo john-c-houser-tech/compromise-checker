@@ -645,6 +645,13 @@ def cmd_bundle_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _shown(value: object) -> str:
+    """Text from a server, for the terminal: anything that isn't printable
+    (control and escape characters, direction marks, lone surrogates) shown
+    as its escape (GHSA-fx89-rw83-qx2q)."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(value))
+
+
 def cmd_bundle_show(args: argparse.Namespace) -> int:
     base = home()
     store = Store(database_file(base))
@@ -666,25 +673,30 @@ def cmd_bundle_show(args: argparse.Namespace) -> int:
     problem = open_text(row["problem"], identity)
     if problem:
         print(f"Problem    {problem}")
-    print(f"Host       {host.get('hostname')}  {host.get('os_pretty_name')}  {host.get('kernel')}")
-    print(f"Collector  {manifest.get('collector_version')}  sha256 {row['collector_sha256']}")
-    print(f"Started    {manifest.get('started_at')}  ({trailer.get('duration_seconds')} s)")
+    print(
+        f"Host       {_shown(host.get('hostname'))}  {_shown(host.get('os_pretty_name'))}"
+        f"  {_shown(host.get('kernel'))}"
+    )
+    print(
+        f"Collector  {_shown(manifest.get('collector_version'))}  sha256 {row['collector_sha256']}"
+    )
+    print(f"Started    {_shown(manifest.get('started_at'))}  ({trailer.get('duration_seconds')} s)")
     for name, result in (trailer.get("modules") or {}).items():
-        print(f"  module {name:16} {result['status']:8} {result['seconds']} s")
+        print(f"  module {_shown(name):16} {result['status']:8} {result['seconds']} s")
     for source in summary.as_dict()["sources"]:
         flags = []
         if source.get("truncated"):
-            flags.append(f"truncated ({source.get('truncated_reason')})")
+            flags.append(f"truncated ({_shown(source.get('truncated_reason'))})")
         if source.get("masked"):
-            masked = ", ".join(f"{k} {v}" for k, v in source["masked"].items())
+            masked = ", ".join(f"{_shown(k)} {v}" for k, v in source["masked"].items())
             flags.append(f"masked: {masked}")
         if source.get("error"):
-            flags.append(f"error: {source['error']}")
+            flags.append(f"error: {_shown(source['error'])}")
         extra = f"  [{'; '.join(flags)}]" if flags else ""
         size = "unknown size" if source.get("bytes") is None else f"{source['bytes']:,} bytes"
-        print(f"  source {source.get('name')}  {size}{extra}")
+        print(f"  source {_shown(source.get('name'))}  {size}{extra}")
     for error in summary.errors:
-        print(f"  error  {error['module']}: {error['message']}")
+        print(f"  error  {_shown(error['module'])}: {_shown(error['message'])}")
     for kind, count in summary.dropped.items():
         print(f"  ({count} more {kind.replace('_', ' ')} not listed)")
     return 0

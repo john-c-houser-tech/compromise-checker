@@ -897,3 +897,62 @@ async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, m
     store = Store(database_file(checker_home))
     assert store.bundle(outcome.bundle_id)["status"] == "broken"
     assert [c["action"] for c in store.custody_of(outcome.bundle_id)] == ["collected"]
+
+
+def test_a_write_still_reading_at_seal_stops_and_the_bundle_matches_its_hash(checker_home):
+    # A collection timed out mid-write: its thread runs on after the caller
+    # is cancelled. Seal waits for it, it stops at its next record, and the
+    # hash and size are of exactly what was encrypted.
+    import threading
+
+    config, identity_path = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    reading = threading.Event()
+    real_add = writer.observer.summary.add
+
+    def slow_add(record):
+        reading.set()
+        time.sleep(0.3)
+        real_add(record)
+
+    writer.observer.summary.add = slow_add
+    data = real_stream()
+    worker = threading.Thread(target=writer._write_through, args=(data,))
+    worker.start()
+    reading.wait(5)
+    sealed = writer.seal()
+    worker.join()
+    writer._write_through(b"late")  # after the seal: ignored
+    assert sealed.status == "incomplete"
+    assert sealed.summary.records == {}
+    opened = open_bundle(sealed.path, load_identity(identity_path))
+    assert opened.bytes == sealed.plaintext_bytes == len(data)
+    assert opened.sha256.hexdigest() == sealed.plaintext_sha256
+
+
+def test_an_errors_module_name_is_cut():
+    summary = Summary()
+    summary.add(_record("Error", type="error", module="m" * 100_000, message="x"))
+    assert len(summary.errors[0]["module"]) == Summary.MAX_TEXT
+
+
+def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
+    from tests.test_protocol import MANIFEST, lines, trailer
+
+    host = dict(MANIFEST["host"], hostname="web\x1b[2J\u202e01", kernel="\ud800")
+    data = gzip.compress(b"\n".join(lines(dict(MANIFEST, host=host), trailer(0, 0))) + b"\n")
+    sealed, config = seal(checker_home, data)
+    store = Store(database_file(checker_home))
+    row = dict.fromkeys(BUNDLE_COLUMNS)
+    row.update(id="b1", host="h", run_id="r", path=str(sealed.path), status="complete",
+               started_at="2026-12-05T00:00:00+00:00", ended_at="2026-12-05T00:00:00+00:00",
+               collector_sha256="x", plaintext_sha256=sealed.plaintext_sha256,
+               plaintext_bytes=sealed.plaintext_bytes, ciphertext_sha256=sealed.ciphertext_sha256,
+               ciphertext_bytes=sealed.ciphertext_bytes, recipients=json.dumps(config.recipients))  # fmt: skip
+    store.record_bundle(row)
+    store.close()
+    args = cli.build_parser().parse_args(["bundle", "show", "b1"])
+    assert cli.cmd_bundle_show(args) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\u202e" not in out
+    assert "web\\x1b[2J\\u202e01" in out and "\\ud800" in out

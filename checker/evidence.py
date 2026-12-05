@@ -750,7 +750,8 @@ class Summary:
         elif isinstance(record, Error):
             if len(self.errors) < self.MAX_ERRORS:
                 message = record.message[: self.MAX_MESSAGE]
-                self.errors.append({"module": record.module, "message": message})
+                module = _cut(record.module, self.MAX_TEXT)
+                self.errors.append({"module": module, "message": message})
             else:
                 self._drop("errors")
         elif record.type == "record":
@@ -788,13 +789,21 @@ class _Observer:
         self.reader = StreamReader()
         self.summary = Summary()
         self.problem: str | None = None
+        # Set by BundleWriter.seal: a write still reading when the bundle is
+        # sealed (its collection timed out or was stopped) stops at its next
+        # record, and the stream counts as cut short.
+        self.stopping = False
+        self.cut_short = False
 
     def write(self, data: bytes) -> int:
         self.sha256.update(data)
         self.bytes += len(data)
-        if self.problem is None:
+        if self.problem is None and not self.cut_short:
             try:
                 for record in self.reader.feed(data):
+                    if self.stopping:
+                        self.cut_short = True
+                        break
                     self.summary.add(record)
             except ProtocolError as exc:
                 self.problem = str(exc)
@@ -810,6 +819,8 @@ class _Observer:
             return "broken"
         if self.bytes == 0:
             return "empty"
+        if self.cut_short:
+            return "incomplete"
         try:
             for record in self.reader.finish():
                 self.summary.add(record)
@@ -869,6 +880,10 @@ class BundleWriter:
         read_fd, write_fd = os.pipe()
         self._pipe = os.fdopen(write_fd, "wb")
         self._failure: BaseException | None = None
+        # One write at a time, and none once sealed: a write whose caller was
+        # cancelled still runs in its thread (GHSA-fx89-rw83-qx2q).
+        self._lock = threading.Lock()
+        self._sealed = False
 
         def encrypt() -> None:
             try:
@@ -884,15 +899,22 @@ class BundleWriter:
         await asyncio.to_thread(self._write_through, data)
 
     def _write_through(self, data: bytes) -> None:
-        # Checked here, in a worker thread, not on the event loop: one host's
-        # stream, however hard to read, mustn't hold up every other host's
-        # collection (GHSA-fx89-rw83-qx2q).
-        self.observer.write(data)
-        self._pipe.write(data)
-        self._pipe.flush()
+        with self._lock:
+            if self._sealed:
+                return
+            self._pipe.write(data)
+            self._pipe.flush()
+            # Checked here, in a worker thread, not on the event loop: one
+            # host's stream, however hard to read, mustn't hold up every other
+            # host's collection (GHSA-fx89-rw83-qx2q). After the pipe, so the
+            # hash and size count only what was encrypted.
+            self.observer.write(data)
 
     def seal(self) -> Sealed:
-        self._pipe.close()
+        self.observer.stopping = True
+        with self._lock:
+            self._sealed = True
+            self._pipe.close()
         self._thread.join()
         self._file.flush()
         os.fsync(self._file.fileno())

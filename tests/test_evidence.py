@@ -2,7 +2,9 @@
 
 import asyncio
 import gzip
+import hashlib
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -74,6 +76,12 @@ def seal(home, data: bytes, pieces: int = 7):
     return writer.seal(), config
 
 
+def summary_of(sealed, home) -> dict:
+    """The summary a sealed bundle's reader encrypted."""
+    identity = load_identity(home / "keys" / "evidence-identity.txt")
+    return json.loads(open_text(sealed.summary_sealed, identity))
+
+
 # --- init -------------------------------------------------------------------------
 
 
@@ -115,7 +123,8 @@ def test_bundle_is_encrypted_hashed_and_checked(checker_home):
     opened = open_bundle(sealed.path, load_identity(checker_home / "keys/evidence-identity.txt"))
     assert opened.sha256.hexdigest() == sealed.plaintext_sha256
     assert opened.status() == "complete"
-    assert sealed.summary.manifest["run_id"] == "evidence-run"
+    assert sealed.manifest["run_id"] == "evidence-run"
+    assert summary_of(sealed, checker_home)["manifest"]["run_id"] == "evidence-run"
 
 
 def test_no_plaintext_reaches_the_controllers_disk(checker_home):
@@ -554,7 +563,7 @@ def test_summary_is_bounded_however_many_errors_a_target_sends(checker_home):
         "modules": {},
     }
     sealed, _ = seal(checker_home, stream_of(manifest, *errors, trailer), pieces=3)
-    summary = sealed.summary.as_dict()
+    summary = summary_of(sealed, checker_home)
     assert len(summary["errors"]) == Summary.MAX_ERRORS
     assert summary["dropped"] == {"errors": 500}
     assert all(len(e["message"]) == Summary.MAX_MESSAGE for e in summary["errors"])
@@ -573,7 +582,7 @@ def test_a_source_cut_off_midway_stays_in_the_summary(checker_home):
     }
     chunk = {"type": "chunk", "source_id": 1, "seq": 0, "encoding": "utf-8", "data": "abc"}
     sealed, _ = seal(checker_home, stream_of(manifest, start, chunk))  # no end, no trailer
-    [source] = sealed.summary.as_dict()["sources"]
+    [source] = summary_of(sealed, checker_home)["sources"]
     assert source["name"] == "/var/log/secure"
     assert source["truncated_reason"] == "unfinished" and source["bytes"] is None
 
@@ -858,22 +867,54 @@ def test_the_manifest_and_trailer_keep_only_their_own_fields_bounded():
     assert summary.as_dict()["dropped"]["modules"] == 1000 - Summary.MAX_MODULES
 
 
-def test_the_stream_is_checked_off_the_event_loop(checker_home):
-    import threading
+def test_the_stream_is_read_in_a_process_of_its_own(checker_home, monkeypatch):
+    # Nothing in this process reads the stream (GHSA-rxrq-m72j-wm7v).
+    import checker.bundle_reader
 
+    def nowhere(self, data):
+        raise AssertionError("read in the controller's own process")
+
+    monkeypatch.setattr(checker.bundle_reader._Observer, "write", nowhere)
+    sealed, _ = seal(checker_home, real_stream())
+    assert sealed.status == "complete"
+
+
+def test_a_stream_hard_to_read_holds_nothing_else_up(checker_home):
+    # Lines of numbers thousands of digits long once held the interpreter's
+    # lock for most of a second each; read elsewhere, the event loop runs on.
+    # (Refused by the digits limit too, but only once read.)
     config, _ = initialise(checker_home)
     writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
-    seen = []
-    real = writer.observer.write
+    manifest = gzip.decompress(real_stream()).splitlines()[0]
+    line = (
+        b'{"type":"record","module":"m","name":"n","data":{"x":['
+        + b",".join([b"7" * 4299] * 3800)
+        + b"]}}"
+    )
+    data = gzip.compress(manifest + b"\n" + (b"\n".join([line] * 4)) + b"\n")
+    gaps = []
 
-    def write(data):
-        seen.append(threading.current_thread() is threading.main_thread())
-        return real(data)
+    async def main():
+        loop = asyncio.get_running_loop()
 
-    writer.observer.write = write
-    asyncio.run(writer.write(real_stream()))
-    writer.seal()
-    assert seen == [False]
+        async def tick():
+            last = loop.time()
+            while True:
+                await asyncio.sleep(0.01)
+                now = loop.time()
+                gaps.append(now - last)
+                last = now
+
+        ticker = asyncio.create_task(tick())
+        for start in range(0, len(data), 4096):
+            await writer.write(data[start : start + 4096])
+        sealed = await asyncio.to_thread(writer.seal)
+        ticker.cancel()
+        return sealed
+
+    sealed = asyncio.run(main())
+    assert sealed.status == "broken"
+    assert max(gaps) < 0.25
 
 
 async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, monkeypatch):
@@ -900,74 +941,96 @@ async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, m
     assert [c["action"] for c in store.custody_of(outcome.bundle_id)] == ["collected"]
 
 
-def test_a_write_still_reading_at_seal_stops_and_the_bundle_matches_its_hash(checker_home):
-    # A collection timed out mid-write: its thread runs on after the caller
-    # is cancelled. Seal waits for it; it stops summarising at its next
-    # record but checks the rest, so the status is of every byte hashed (as
-    # verify finds it), and the hash and size are of exactly what was
-    # encrypted. (collect's judge() makes it incomplete: no exit status.)
+def test_a_write_waiting_on_a_stalled_reader_at_seal_still_seals(checker_home, monkeypatch):
+    # A collection timed out while its write waited on a reader that never
+    # caught up: seal stops the reader after SEAL_SECONDS, and the bundle is
+    # recorded, broken, with everything this process passed on counted.
+    import signal
     import threading
 
-    config, identity_path = initialise(checker_home)
+    import checker.evidence as evidence
+
+    monkeypatch.setattr(evidence, "SEAL_SECONDS", 1)
+    config, _ = initialise(checker_home)
     writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
-    reading = threading.Event()
-    real_add = writer.observer.summary.add
-
-    def slow_add(record):
-        reading.set()
-        time.sleep(0.3)
-        real_add(record)
-
-    writer.observer.summary.add = slow_add
-    data = real_stream()
+    os.kill(writer._child.pid, signal.SIGSTOP)
+    data = os.urandom(1 << 20)
     worker = threading.Thread(target=writer._write_through, args=(data,))
     worker.start()
-    reading.wait(5)
     sealed = writer.seal()
     worker.join()
     writer._write_through(b"late")  # after the seal: ignored
-    assert sealed.status == opened_status(sealed, identity_path)
-    assert writer.observer.cut_short and sealed.summary.records == {}
-    opened = open_bundle(sealed.path, load_identity(identity_path))
-    assert opened.bytes == sealed.plaintext_bytes == len(data)
-    assert opened.sha256.hexdigest() == sealed.plaintext_sha256
+    assert sealed.status == "broken"
+    assert sealed.problem == "the stream's reader failed (stopped by signal 9)"
+    assert sealed.plaintext_bytes == len(data)
+    assert sealed.ciphertext_bytes == sealed.path.stat().st_size
+    assert summary_of(sealed, checker_home)["sources"] == []
 
 
-def opened_status(sealed, identity_path):
-    return open_bundle(sealed.path, load_identity(identity_path)).status()
+def test_a_reader_that_dies_leaves_its_bundle_recorded_as_broken(checker_home):
+    import signal
 
-
-def test_a_failed_pipe_close_at_seal_still_seals(checker_home):
-    # The encryptor stopped reading: closing the pipe fails, and seal must
-    # still finish (its own failure, if any, is the one reported), never
-    # leave the bundle unrecorded.
     config, _ = initialise(checker_home)
     writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    data = real_stream()
+    asyncio.run(writer.write(data[:1000]))
+    os.kill(writer._child.pid, signal.SIGKILL)
+    writer._child.wait()
+    asyncio.run(writer.write(data[1000:]))
+    sealed = writer.seal()
+    assert sealed.status == "broken" and "stopped by signal 9" in sealed.problem
+    assert sealed.plaintext_bytes == len(data)
+    assert sealed.plaintext_sha256 == hashlib.sha256(data).hexdigest()
+
+
+def test_a_reader_out_of_memory_leaves_its_bundle_recorded_as_broken(checker_home, monkeypatch):
+    import checker.bundle_reader
+
+    monkeypatch.setattr(checker.bundle_reader, "MEMORY_LIMIT", 120 * 1024 * 1024)
+    manifest = gzip.decompress(real_stream()).splitlines()[0]
+    line = (
+        b'{"type":"record","module":"m","name":"n","data":{"x":['
+        + b",".join([b"1.5"] * 4_000_000)
+        + b"]}}"
+    )
+    sealed, _ = seal(checker_home, gzip.compress(manifest + b"\n" + line + b"\n"))
+    assert sealed.status == "broken"
+    assert "MemoryError" in sealed.problem
+
+
+def test_a_reader_that_fails_to_start_leaves_its_bundle_recorded_as_broken(checker_home):
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients + ["age1x"])
     asyncio.run(writer.write(real_stream()))
-    real_close = writer._pipe.close
-
-    def close():
-        real_close()
-        raise BrokenPipeError
-
-    writer._pipe.close = close
-    assert writer.seal().status == "complete"
+    sealed = writer.seal()
+    assert sealed.status == "broken"
+    assert sealed.problem.startswith("the stream's reader failed (")
 
 
-def test_anything_else_a_stream_raises_makes_it_broken(checker_home):
-    from checker.evidence import UNREADABLE
+def test_anything_else_a_stream_raises_makes_it_broken():
+    from checker.evidence import UNREADABLE, _Observer
 
-    config, _ = initialise(checker_home)
-    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    observer = _Observer()
 
     def add(record):
         raise KeyError("x")
 
-    writer.observer.summary.add = add
-    asyncio.run(writer.write(real_stream()))
-    sealed = writer.seal()
-    assert sealed.status == "broken"
-    assert sealed.problem == f"{UNREADABLE}: KeyError"
+    observer.summary.add = add
+    observer.write(real_stream())
+    assert observer.status() == "broken"
+    assert observer.problem == f"{UNREADABLE}: KeyError"
+
+
+def test_counts_too_big_to_be_real_are_left_out_of_the_summary():
+    summary = Summary()
+    big = 10**19
+    summary.add(_record("SourceStart", type="source_start", source_id=1, module="m",
+                        kind="file", name="f", meta={"size": big}))  # fmt: skip
+    summary.add(_record("SourceEnd", type="source_end", source_id=1, chunks=0, bytes=big,
+                        truncated=False, masked={"a": big, "b": 3}))  # fmt: skip
+    [source] = summary.as_dict()["sources"]
+    assert source["size"] is None and source["bytes"] is None
+    assert source["masked"] == {"a": None, "b": 3}
 
 
 def test_an_errors_module_name_is_cut():

@@ -160,10 +160,10 @@ async def collect_hosts(
             # Joining the encryptor and fsync can be slow: keep other hosts moving.
             sealed, stopped_meanwhile = await _uninterrupted(writer.seal)
             stopped = stopped or stopped_meanwhile
-        manifest = sealed.summary.manifest or {}
+        manifest = sealed.manifest or {}
         status, verdict = judge(
             sealed.status,
-            sealed.summary.manifest,
+            sealed.manifest,
             settings.run_id,
             session.exit_status if session else None,
         )
@@ -190,7 +190,8 @@ async def collect_hosts(
             "session": seal_text(
                 json.dumps(asdict(session), default=str) if session else None, config.recipients
             ),
-            "summary": seal_text(json.dumps(sealed.summary.as_dict()), config.recipients),
+            # Encrypted by the stream's own reader, out of this process.
+            "summary": sealed.summary_sealed,
             "problem": seal_text(problem, config.recipients),
         }
         try:
@@ -220,7 +221,7 @@ async def collect_hosts(
                     key,
                     host.name,
                     f"{host.address}:{host.port}",
-                    sealed.summary.sudo_input_logging,
+                    sealed.sudo_input_logging,
                 )
             except OSError as exc:
                 problem = f"{problem + '; ' if problem else ''}mail gate not recorded: {exc}"

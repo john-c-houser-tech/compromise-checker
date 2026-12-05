@@ -8,6 +8,7 @@ an append-only chain of custody. Bundles are never modified once written.
 """
 
 import asyncio
+import base64
 import functools
 import getpass
 import hashlib
@@ -20,6 +21,7 @@ import secrets
 import shlex
 import socket
 import sqlite3
+import subprocess
 import sys
 import threading
 from collections.abc import Iterator
@@ -37,7 +39,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 from pyrage import x25519
 
 # Moved to bundle_reader.py; also used from here.
-from checker.bundle_reader import UNREADABLE, Summary, _Observer  # noqa: F401
+from checker import bundle_reader
+from checker.bundle_reader import CHILD_PROGRAM, UNREADABLE, Summary, _Observer  # noqa: F401
 from checker.database import (
     DATABASE_ERRORS,
     PostgresDatabase,
@@ -650,21 +653,6 @@ def load_identity(path: Path) -> x25519.Identity:
 # --- What a bundle contains ---------------------------------------------------------
 
 
-class _HashingFile:
-    def __init__(self, f) -> None:
-        self._f = f
-        self.sha256 = hashlib.sha256()
-        self.bytes = 0
-
-    def write(self, data: bytes) -> int:
-        self.sha256.update(data)
-        self.bytes += len(data)
-        return self._f.write(data)
-
-    def flush(self) -> None:
-        self._f.flush()
-
-
 @dataclass
 class Sealed:
     """A finished bundle: where it is, what it hashes to, what it held."""
@@ -675,43 +663,69 @@ class Sealed:
     plaintext_bytes: int
     ciphertext_sha256: str
     ciphertext_bytes: int
-    summary: Summary
+    # From the summary, bounded: what the controller needs at once.
+    manifest: dict[str, Any] | None
+    sudo_input_logging: str | None
+    # The whole summary, already encrypted to the evidence key.
+    summary_sealed: bytes
     problem: str | None
+
+
+# How long a stream's reader may take to finish once the stream has ended,
+# and the most it may answer with. An honest reader is a little behind the
+# stream at most (a pipe's worth), and its summary is bounded.
+SEAL_SECONDS = 120
+RESULT_LIMIT = 64 * 1024 * 1024
+_STATUSES = ("complete", "partial", "refused", "incomplete", "broken", "empty")
+
+
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
 class BundleWriter:
     """Receives a collection as it streams in and stores it encrypted.
 
-    Plaintext goes through an OS pipe straight into `age` encryption in a
-    worker thread; it is never written to disk. `write` waits for each piece
-    to be accepted, so a slow disk slows the download instead of filling
-    memory."""
+    The stream is checked, summarised and encrypted by a process of its own
+    (bundle_reader.child_main), never in this one: the JSON reader holds the
+    interpreter's lock while it reads a line, so here one host's stream, however
+    hard to read, would hold up every other host's collection
+    (GHSA-rxrq-m72j-wm7v). Plaintext only ever passes through a pipe; it is
+    never written to disk. `write` waits for each piece to be accepted, so a
+    slow reader slows the download instead of filling memory."""
 
     def __init__(self, path: Path, recipients: list[str]) -> None:
         self.path = path
+        self._recipients = recipients
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self._file = open(path, "xb")  # noqa: SIM115 - closed in seal()
-        os.chmod(path, 0o600)
-        self._out = _HashingFile(self._file)
-        self.observer = _Observer()
-        keys = [x25519.Recipient.from_str(r) for r in recipients]
-        read_fd, write_fd = os.pipe()
-        self._pipe = os.fdopen(write_fd, "wb")
-        self._failure: BaseException | None = None
+        # This process's own count of what it passed on: the record if the
+        # reader fails.
+        self._sha256 = hashlib.sha256()
+        self._bytes = 0
         # One write at a time, and none once sealed: a write whose caller was
         # cancelled still runs in its thread (GHSA-fx89-rw83-qx2q).
         self._lock = threading.Lock()
         self._sealed = False
-
-        def encrypt() -> None:
-            try:
-                with os.fdopen(read_fd, "rb") as source:
-                    pyrage.encrypt_io(source, self._out, keys)
-            except BaseException as exc:  # reported by seal()
-                self._failure = exc
-
-        self._thread = threading.Thread(target=encrypt, name=f"encrypt {path.name}")
-        self._thread.start()
+        self._reader_gone = False
+        with open(path, "xb") as bundle:
+            os.chmod(path, 0o600)
+            self._child = subprocess.Popen(  # noqa: S603 - our own interpreter and program
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    CHILD_PROGRAM,
+                    str(Path(__file__).resolve().parent.parent),
+                    str(bundle.fileno()),
+                    json.dumps(recipients),
+                    str(bundle_reader.MEMORY_LIMIT),
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                pass_fds=(bundle.fileno(),),
+                bufsize=0,
+            )
 
     async def write(self, data: bytes) -> None:
         await asyncio.to_thread(self._write_through, data)
@@ -720,40 +734,92 @@ class BundleWriter:
         with self._lock:
             if self._sealed:
                 return
-            self._pipe.write(data)
-            self._pipe.flush()
-            # Checked here, in a worker thread, not on the event loop: one
-            # host's stream, however hard to read, mustn't hold up every other
-            # host's collection (GHSA-fx89-rw83-qx2q). After the pipe, so the
-            # hash and size count only what was encrypted.
-            self.observer.write(data)
+            self._sha256.update(data)
+            self._bytes += len(data)
+            if self._reader_gone:
+                return
+            view = memoryview(data)
+            try:
+                while view:
+                    view = view[os.write(self._child.stdin.fileno(), view) :]
+            except OSError:
+                # The reader stopped (its answer, or its exit, says why):
+                # the rest is still counted, and the stream is broken.
+                self._reader_gone = True
 
     def seal(self) -> Sealed:
-        self.observer.stopping = True
-        with self._lock:
-            self._sealed = True
-            try:
-                self._pipe.close()
-            except OSError:
-                # The encryptor stopped reading (it failed: its own error,
-                # in _failure, is the one reported below).
-                pass
-        self._thread.join()
-        self._file.flush()
-        os.fsync(self._file.fileno())
-        self._file.close()
-        if self._failure is not None:
-            raise EvidenceError(f"encrypting {self.path} failed: {self._failure}")
-        status = self.observer.status()
+        # Started first: a write still waiting on a slow reader holds the lock.
+        timer = threading.Timer(SEAL_SECONDS, self._child.kill)
+        timer.start()
+        try:
+            with self._lock:
+                self._sealed = True
+                try:
+                    self._child.stdin.close()
+                except OSError:
+                    pass
+            answer = self._child.stdout.read(RESULT_LIMIT + 1)
+            if len(answer) > RESULT_LIMIT:
+                self._child.kill()
+            code = self._child.wait()
+            self._child.stdout.close()
+        finally:
+            timer.cancel()
+        return self._sealed_from(answer, code)
+
+    def _sealed_from(self, answer: bytes, code: int) -> Sealed:
+        try:
+            result = json.loads(answer) if len(answer) <= RESULT_LIMIT else {}
+        except ValueError:
+            result = {}
+        if not isinstance(result, dict):
+            result = {}
+        fields = (
+            result.get("status") in _STATUSES
+            and isinstance(result.get("summary"), str)
+            and all(isinstance(result.get(k), int) for k in ("plaintext_bytes", "ciphertext_bytes"))
+            and all(_is_sha256(result.get(k)) for k in ("plaintext_sha256", "ciphertext_sha256"))
+            and isinstance(result.get("manifest"), dict | None)
+        )
+        if code == 0 and fields and not self._reader_gone:
+            return Sealed(
+                path=self.path,
+                status=result["status"],
+                plaintext_sha256=result["plaintext_sha256"],
+                plaintext_bytes=result["plaintext_bytes"],
+                ciphertext_sha256=result["ciphertext_sha256"],
+                ciphertext_bytes=result["ciphertext_bytes"],
+                manifest=result["manifest"],
+                sudo_input_logging=result.get("sudo_input_logging"),
+                summary_sealed=base64.b64decode(result["summary"]),
+                problem=result.get("problem"),
+            )
+        # The reader failed: the bundle is still recorded, as broken, with
+        # what this process passed on and what is on disk.
+        if isinstance(result.get("failure"), str):
+            why = result["failure"][:100]
+        elif code < 0:
+            why = f"stopped by signal {-code}"
+        else:
+            why = f"exit status {code}"
+        ciphertext = hashlib.sha256()
+        size = 0
+        with open(self.path, "rb") as bundle:
+            while block := bundle.read(1024 * 1024):
+                ciphertext.update(block)
+                size += len(block)
+        summary = json.dumps(Summary().as_dict())
         return Sealed(
             path=self.path,
-            status=status,
-            plaintext_sha256=self.observer.sha256.hexdigest(),
-            plaintext_bytes=self.observer.bytes,
-            ciphertext_sha256=self._out.sha256.hexdigest(),
-            ciphertext_bytes=self._out.bytes,
-            summary=self.observer.summary,
-            problem=self.observer.problem,
+            status="broken",
+            plaintext_sha256=self._sha256.hexdigest(),
+            plaintext_bytes=self._bytes,
+            ciphertext_sha256=ciphertext.hexdigest(),
+            ciphertext_bytes=size,
+            manifest=None,
+            sudo_input_logging=None,
+            summary_sealed=seal_text(summary, self._recipients) or b"",
+            problem=f"the stream's reader failed ({why})",
         )
 
 

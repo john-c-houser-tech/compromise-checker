@@ -4,7 +4,11 @@ few imports, because each host's stream is read in a process of its own
 (bundle_child.py), so no stream, however hard to read, holds up another
 host's collection (GHSA-rxrq-m72j-wm7v)."""
 
+import base64
 import hashlib
+import json
+import os
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,6 +27,12 @@ from checker.protocol import (
 
 def _cut(text: str | None, limit: int) -> str | None:
     return None if text is None else text[:limit]
+
+
+def _count(value: Any) -> int | None:
+    """A count or size from the stream, if it is an ordinary one: a number of
+    thousands of digits costs seconds to write out (GHSA-rxrq-m72j-wm7v)."""
+    return value if type(value) is int and 0 <= value < 2**63 else None
 
 
 def _bounded(value: Any, limit: int) -> Any:
@@ -92,16 +102,16 @@ class Summary:
                 "module": record.module[: self.MAX_TEXT],
                 "kind": record.kind,
                 "name": record.name[: self.MAX_TEXT],
-                "size": size if type(size) is int and size >= 0 else None,
+                "size": _count(size),
             }
         elif isinstance(record, SourceEnd):
             source = self._open.pop(record.source_id, {})
             masked = {
-                kind[:64]: count
+                kind[:64]: _count(count)
                 for kind, count in list(record.masked.items())[: self.MAX_MASKED_KINDS]
             }
             source.update(
-                bytes=record.bytes,
+                bytes=_count(record.bytes),
                 truncated=record.truncated,
                 truncated_reason=_cut(record.truncated_reason, self.MAX_TEXT),
                 masked=masked,
@@ -158,11 +168,6 @@ class _Observer:
         self.reader = StreamReader()
         self.summary = Summary()
         self.problem: str | None = None
-        # Set by BundleWriter.seal: a write still reading when the bundle is
-        # sealed (its collection timed out or was stopped) stops summarising
-        # at its next record.
-        self.stopping = False
-        self.cut_short = False
 
     def write(self, data: bytes) -> int:
         self.sha256.update(data)
@@ -170,13 +175,7 @@ class _Observer:
         if self.problem is None:
             try:
                 for record in self.reader.feed(data):
-                    # Cut short by the seal: the rest is still checked, so the
-                    # status is of every byte hashed, as verify finds it, but
-                    # no longer summarised.
-                    if self.stopping:
-                        self.cut_short = True
-                    else:
-                        self.summary.add(record)
+                    self.summary.add(record)
             except ProtocolError as exc:
                 self.problem = str(exc)
             except Exception as exc:  # noqa: BLE001 - see below
@@ -198,8 +197,7 @@ class _Observer:
             return "empty"
         try:
             for record in self.reader.finish():
-                if not self.cut_short:
-                    self.summary.add(record)
+                self.summary.add(record)
         except IncompleteStream:
             return "incomplete"
         except ProtocolError as exc:
@@ -208,5 +206,98 @@ class _Observer:
         except Exception as exc:  # noqa: BLE001 - as in write()
             self.problem = f"{UNREADABLE}: {type(exc).__name__}"
             return "broken"
-        # The reader's trailer: a stream cut short has none in its summary.
-        return self.reader.checker.trailer.status
+        return self.summary.trailer["status"]
+
+
+# --- A host's stream, read in a process of its own --------------------------------
+#
+# evidence.BundleWriter starts one of these for each host it collects from,
+# passes it the stream on its stdin and the bundle's file, and reads one line
+# of JSON from its stdout when the stream ends. Run as
+#     python -I -c <CHILD_PROGRAM> <package folder> <file descriptor>
+#         <recipients as JSON> <memory limit>
+
+# Address space for one reader (passed to it): a stream's lines, its summary
+# and the interpreter. A reader that runs out stops with its stream broken,
+# and the kernel's out-of-memory killer picks a reader before anything else.
+MEMORY_LIMIT = 1024 * 1024 * 1024
+
+CHILD_PROGRAM = (
+    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+    "from checker.bundle_reader import child_main; child_main()"
+)
+
+
+class _Checked:
+    """The stream as the encryptor reads it, each piece checked first."""
+
+    def __init__(self, source: Any, observer: "_Observer") -> None:
+        self._source = source
+        self._observer = observer
+
+    def read(self, size: int = -1) -> bytes:
+        data = self._source.read1(size if size > 0 else 64 * 1024)
+        if data:
+            self._observer.write(data)
+        return data
+
+
+class _Counted:
+    """The bundle file, hashed as it is written."""
+
+    def __init__(self, f: Any) -> None:
+        self._f = f
+        self.sha256 = hashlib.sha256()
+        self.bytes = 0
+
+    def write(self, data: bytes) -> int:
+        self.sha256.update(data)
+        self.bytes += len(data)
+        return self._f.write(data)
+
+    def flush(self) -> None:
+        self._f.flush()
+
+
+def _limit_self(memory: int) -> None:
+    import resource
+
+    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    try:
+        with open("/proc/self/oom_score_adj", "w") as f:
+            f.write("1000")
+    except OSError:
+        pass  # not Linux, or not allowed: the limit above still holds
+
+
+def child_main() -> None:
+    import pyrage
+    from pyrage import x25519
+
+    try:
+        _limit_self(int(sys.argv[3]))
+        fd = int(sys.argv[1])
+        keys = [x25519.Recipient.from_str(r) for r in json.loads(sys.argv[2])]
+        observer = _Observer()
+        with os.fdopen(fd, "wb") as bundle:
+            out = _Counted(bundle)
+            pyrage.encrypt_io(_Checked(sys.stdin.buffer, observer), out, keys)
+            bundle.flush()
+            os.fsync(bundle.fileno())
+        status = observer.status()
+        summary = json.dumps(observer.summary.as_dict()).encode()
+        result: dict[str, Any] = {
+            "status": status,
+            "problem": observer.problem,
+            "plaintext_sha256": observer.sha256.hexdigest(),
+            "plaintext_bytes": observer.bytes,
+            "ciphertext_sha256": out.sha256.hexdigest(),
+            "ciphertext_bytes": out.bytes,
+            "manifest": observer.summary.manifest,
+            "sudo_input_logging": observer.summary.sudo_input_logging,
+            "summary": base64.b64encode(pyrage.encrypt(summary, keys)).decode("ascii"),
+        }
+    except BaseException as exc:  # noqa: BLE001 - reported to the parent, by its type
+        result = {"failure": type(exc).__name__}
+    sys.stdout.buffer.write(json.dumps(result).encode() + b"\n")
+    sys.stdout.buffer.flush()

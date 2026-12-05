@@ -948,7 +948,8 @@ def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
                started_at="2026-12-05T00:00:00+00:00", ended_at="2026-12-05T00:00:00+00:00",
                collector_sha256="x", plaintext_sha256=sealed.plaintext_sha256,
                plaintext_bytes=sealed.plaintext_bytes, ciphertext_sha256=sealed.ciphertext_sha256,
-               ciphertext_bytes=sealed.ciphertext_bytes, recipients=json.dumps(config.recipients))  # fmt: skip
+               ciphertext_bytes=sealed.ciphertext_bytes,
+               recipients=json.dumps(config.recipients))  # fmt: skip
     store.record_bundle(row)
     store.close()
     args = cli.build_parser().parse_args(["bundle", "show", "b1"])

@@ -3,7 +3,7 @@
 Draft 1. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
 proofs are manual … and there is no third-party audit or fuzzing evidence. … it is still
 self-verification." Step 1, the deploy-day work, is done (`plans/deploy-day-plan-2026-11-26.md`).
-John chose this step on 2026-12-05. Decisions 1 and 2 are settled; three are open, below.
+John chose this step on 2026-12-05. Decisions 1 to 3 are settled; two are open, below.
 
 ## The problem
 
@@ -91,7 +91,8 @@ are public, and atheris prints the input that failed.
    with `scripts/fuzz.py`), with any failures written to a folder outside the repository. Public
    CI only replays the committed corpus. The alternative is a scheduled job in a private copy of
    the repository, which would cost Actions minutes from the account's monthly allowance.
-3. **Publish the Scorecard.** Recommended: yes. A workflow runs the Scorecard on each push to
+3. **Publish the Scorecard.** Settled: yes, published to scorecard.dev with a README badge (John,
+   2026-12-05). Recommended: yes. A workflow runs the Scorecard on each push to
    `main` and once a week, and publishes the results to scorecard.dev, with a badge in the README.
    The score is public, low checks included. "Code-Review" will stay low because the one maintainer
    merges every pull request without a second person's approval, and that's honest.

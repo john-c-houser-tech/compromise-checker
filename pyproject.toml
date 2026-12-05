@@ -23,6 +23,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The fuzzer (docs/fuzzing.md): wheels for Python 3.12 to 3.14, so it goes in
+# its own environment, .venv-fuzz/.
+fuzz = ["atheris>=3.1"]
 dev = ["pytest>=9", "pytest-asyncio>=1.3", "pytest-xdist>=3.8", "ruff>=0.14", "anthropic>=2.3", "Django>=5.2.17,<6", "django-otp[segno]>=1.7.3", "gunicorn>=23", "weasyprint>=70,<71", "psycopg[binary]>=3.2"]
 # The web interface (Phase 5).
 web = ["Django>=5.2.17,<6", "django-otp[segno]>=1.7.3", "gunicorn>=23"]

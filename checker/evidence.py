@@ -767,31 +767,41 @@ class BundleWriter:
                 self._reader_gone = True
 
     def seal(self) -> Sealed:
-        answer, code = b"", None
+        answer, code, finished = b"", None, False
         try:
             try:
                 answer, code = self._finish()
+                finished = True
             finally:
                 if code is None:  # something here failed: never leave the reader running
                     self._child.kill()
                     code = self._child.wait()
-        except Exception:  # noqa: BLE001 - recorded all the same, as a failed reader
-            return self._failed(b"", code)
+        except Exception:  # noqa: BLE001, S110 - recorded all the same, as a failed reader
+            pass
         # The bundle's own hash and size, and its flush to disk, here: out of
         # the reader's time limit (a slow disk isn't a failed reader).
-        ciphertext, size = self._file_hash()
-        sealed = self._answered(answer, code, ciphertext, size)
-        return sealed if sealed is not None else self._failed(answer, code)
+        ciphertext, size, disk_error = self._file_hash()
+        if disk_error is not None:
+            why = f"the bundle couldn't be written to disk ({disk_error})"
+            return self._failed(answer, code, ciphertext, size, why)
+        sealed = self._answered(answer, code, ciphertext, size) if finished else None
+        return sealed if sealed is not None else self._failed(answer, code, ciphertext, size)
 
-    def _file_hash(self) -> tuple[str, int]:
+    def _file_hash(self) -> tuple[str, int, str | None]:
+        """The bundle file's hash and size, once flushed to disk, and the
+        error if it couldn't be read or flushed (the hash then of what could
+        be read: never a reason to leave the bundle unrecorded)."""
         digest = hashlib.sha256()
         size = 0
-        with open(self.path, "rb") as bundle:
-            while block := bundle.read(1024 * 1024):
-                digest.update(block)
-                size += len(block)
-            os.fsync(bundle.fileno())
-        return digest.hexdigest(), size
+        try:
+            with open(self.path, "rb") as bundle:
+                while block := bundle.read(1024 * 1024):
+                    digest.update(block)
+                    size += len(block)
+                os.fsync(bundle.fileno())
+        except OSError as exc:
+            return digest.hexdigest(), size, type(exc).__name__
+        return digest.hexdigest(), size, None
 
     def _finish(self) -> tuple[bytes, int]:
         """Ends the reader's input and waits for its answer, at most
@@ -869,14 +879,21 @@ class BundleWriter:
             problem=_cut(result["problem"], 1000),
         )
 
-    def _failed(self, answer: bytes, code: int | None) -> Sealed:
+    def _failed(
+        self,
+        answer: bytes,
+        code: int | None,
+        ciphertext: str,
+        size: int,
+        problem: str | None = None,
+    ) -> Sealed:
         try:
             result = json.loads(answer)
         except ValueError:
             result = None
         failure = result.get("failure") if isinstance(result, dict) else None
-        # The reader failed: the bundle is still recorded, as broken, with
-        # what this process passed on and what is on disk.
+        # The reader (or the disk) failed: the bundle is still recorded, as
+        # broken, with what this process passed on and what is on disk.
         if isinstance(failure, str):
             why = failure[:100]
         elif code is None:
@@ -887,7 +904,6 @@ class BundleWriter:
             why = f"exit status {code}"
         else:
             why = "no good answer"
-        ciphertext, size = self._file_hash()
         summary = json.dumps(Summary().as_dict())
         return Sealed(
             path=self.path,
@@ -899,7 +915,7 @@ class BundleWriter:
             manifest=None,
             sudo_input_logging=None,
             summary_sealed=seal_text(summary, self._recipients) or b"",
-            problem=f"{READER_FAILED} ({why})",
+            problem=problem or f"{READER_FAILED} ({why})",
         )
 
 

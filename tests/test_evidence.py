@@ -1053,6 +1053,14 @@ async def test_verify_says_when_a_readers_failure_means_the_content_cant_be_chec
     assert cli.cmd_bundle_verify(args) == 1
     assert "FAIL  recorded status is broken" in capsys.readouterr().out
 
+    # A recorded problem that doesn't decrypt is a failed check, not a crash.
+    def garbled(self, ident):
+        return dict(real(self, ident), problem=b"not age")
+
+    monkeypatch.setattr(Store, "bundle", garbled)
+    assert cli.cmd_bundle_verify(args) == 1
+    assert "FAIL  recorded problem decrypts (EvidenceError)" in capsys.readouterr().out
+
 
 async def test_a_readers_failure_stays_first_in_the_problem_when_the_run_also_failed(
     checker_home, monkeypatch, capsys
@@ -1075,18 +1083,50 @@ async def test_a_readers_failure_stays_first_in_the_problem_when_the_run_also_fa
 
 
 def test_a_slow_disk_doesnt_count_against_the_reader(checker_home, monkeypatch):
+    # Slow flushes in the reader too: were it to flush, it would be killed.
     import checker.evidence as evidence
 
+    slow = "import os, time; _f = os.fsync; os.fsync = lambda fd: (time.sleep(1.5), _f(fd))[1]; "
     real = os.fsync
 
-    def slow(fd):
+    def slow_here(fd):
         time.sleep(1.5)
         real(fd)
 
     monkeypatch.setattr(evidence, "SEAL_SECONDS", 1)
-    monkeypatch.setattr(evidence.os, "fsync", slow)
+    monkeypatch.setattr(evidence, "CHILD_PROGRAM", slow + evidence.CHILD_PROGRAM)
+    monkeypatch.setattr(evidence.os, "fsync", slow_here)
     sealed, _ = seal(checker_home, real_stream())
     assert sealed.status == "complete" and sealed.problem is None
+
+
+def test_a_disk_error_at_seal_still_leaves_the_bundle_recorded(checker_home, monkeypatch):
+    import checker.evidence as evidence
+
+    def fail(fd):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(evidence.os, "fsync", fail)
+    data = real_stream()
+    sealed, _ = seal(checker_home, data)
+    assert sealed.status == "broken"
+    assert sealed.problem == "the bundle couldn't be written to disk (OSError)"
+    on_disk = sealed.path.read_bytes()
+    assert sealed.ciphertext_sha256 == hashlib.sha256(on_disk).hexdigest()
+    assert sealed.plaintext_bytes == len(data)
+
+
+def test_a_reader_whose_figures_dont_match_the_file_is_a_failed_reader(checker_home, monkeypatch):
+    real = BundleWriter._file_hash
+
+    def off_by_one(self):
+        digest, size, error = real(self)
+        return digest, size + 1, error
+
+    monkeypatch.setattr(BundleWriter, "_file_hash", off_by_one)
+    sealed, _ = seal(checker_home, real_stream())
+    assert sealed.status == "broken"
+    assert sealed.problem == "the stream's reader failed (no good answer)"
 
 
 def test_a_reader_that_cant_start_leaves_no_file(checker_home, monkeypatch):

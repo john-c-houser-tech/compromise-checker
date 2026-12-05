@@ -1,9 +1,9 @@
 # Fuzzing the parsers, and the OpenSSF Scorecard (2026-12-05)
 
-Draft 1. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
+Draft 2. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
 proofs are manual … and there is no third-party audit or fuzzing evidence. … it is still
 self-verification." Step 1, the deploy-day work, is done (`plans/deploy-day-plan-2026-11-26.md`).
-John chose this step on 2026-12-05. Decisions 1 to 4 are settled; one is open, below.
+John chose this step on 2026-12-05. All five decisions were settled by John on 2026-12-05, below.
 
 ## The problem
 
@@ -103,7 +103,9 @@ are public, and atheris prints the input that failed.
    CodeQL's default setup. Each is small, and each closes a real gap. A moved tag on a
    third-party Action, for one, could run someone else's code in CI. The repository's ruleset
    on `main` stays as it is.
-5. **The OpenSSF Best Practices badge.** Recommended: yes, after the Scorecard. It's a
+5. **The OpenSSF Best Practices badge.** Settled: yes, after the Scorecard; I draft the answers,
+   John enters them, and any criterion not yet met comes back to him as a question (John,
+   2026-12-05). Recommended: yes, after the Scorecard. It's a
    questionnaire at bestpractices.dev that John fills in, signed in with GitHub. I draft every
    answer, with links to where the repository shows it.
 

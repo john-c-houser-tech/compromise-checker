@@ -3,7 +3,7 @@
 Draft 1. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
 proofs are manual … and there is no third-party audit or fuzzing evidence. … it is still
 self-verification." Step 1, the deploy-day work, is done (`plans/deploy-day-plan-2026-11-26.md`).
-John chose this step on 2026-12-05. Decisions 1 to 3 are settled; two are open, below.
+John chose this step on 2026-12-05. Decisions 1 to 4 are settled; one is open, below.
 
 ## The problem
 
@@ -96,7 +96,8 @@ are public, and atheris prints the input that failed.
    `main` and once a week, and publishes the results to scorecard.dev, with a badge in the README.
    The score is public, low checks included. "Code-Review" will stay low because the one maintainer
    merges every pull request without a second person's approval, and that's honest.
-4. **What to change for the Scorecard.** Recommended: pin every GitHub Action to a commit hash
+4. **What to change for the Scorecard.** Settled: all three, Actions pinned to commit hashes,
+   Dependabot for the Actions only, CodeQL's default setup (John, 2026-12-05). Recommended: pin every GitHub Action to a commit hash
    rather than a tag, add Dependabot for the Actions only (the Python lock is already refreshed
    and audited at each release, so Dependabot pip pull requests would be noise), and turn on
    CodeQL's default setup. Each is small, and each closes a real gap. A moved tag on a

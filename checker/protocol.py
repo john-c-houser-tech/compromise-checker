@@ -293,6 +293,29 @@ def _describe(exc: ValidationError) -> str:
 # 6 MiB once JSON-escaped); anything bigger is refused, not buffered.
 MAX_RECORD = 16 * 1024 * 1024
 _INFLATE_STEP = 1024 * 1024
+# The deepest nesting a record may have. Real records nest a few levels (a
+# container's settings, the deepest, about ten); everything that reads them
+# later (the snapshot, the checks, json.dumps when storing) may recurse, so a
+# record past this is refused here, once (GHSA-fx89-rw83-qx2q).
+MAX_DEPTH = 100
+
+
+def _too_deep(value: Any) -> bool:
+    """Whether `value` nests more than MAX_DEPTH lists or objects deep.
+    Iterative: the check itself must not recurse."""
+    pending = [(value, 1)]
+    while pending:
+        item, depth = pending.pop()
+        if isinstance(item, dict):
+            children = item.values()
+        elif isinstance(item, list):
+            children = item
+        else:
+            continue
+        if depth > MAX_DEPTH:
+            return True
+        pending.extend((child, depth + 1) for child in children if isinstance(child, dict | list))
+    return False
 
 
 class StreamChecker:
@@ -320,6 +343,12 @@ class StreamChecker:
             data = json.loads(raw)
         except ValueError as exc:  # JSONDecodeError messages carry positions, not content
             raise ProtocolError(f"line {number}: not valid JSON ({exc})") from None
+        except RecursionError:
+            # Nested past what the JSON reader can follow: a record no real
+            # collector sends (GHSA-fx89-rw83-qx2q).
+            raise ProtocolError(f"line {number}: nested too deeply to read") from None
+        if _too_deep(data):
+            raise ProtocolError(f"line {number}: nested more than {MAX_DEPTH} levels deep")
         try:
             record = _record_adapter.validate_python(data)
         except ValidationError as exc:

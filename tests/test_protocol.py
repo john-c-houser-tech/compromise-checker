@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from checker.protocol import (
+    MAX_DEPTH,
     Chunk,
     Error,
     IncompleteStream,
@@ -202,6 +203,46 @@ def test_valid_source_sequence():
 def test_broken_streams_are_rejected(stream, message):
     with pytest.raises(ProtocolError, match=message):
         list(parse_lines(lines(*stream)))
+
+
+def record_nested(depth):
+    """A record nesting `depth` levels in all: the record itself, its data,
+    then lists."""
+    data = {"x": json.loads("[" * (depth - 2) + "]" * (depth - 2))} if depth > 2 else {}
+    return {"type": "record", "module": "m", "name": "n", "data": data}
+
+
+def test_nesting_up_to_the_limit_is_read():
+    records = list(parse_lines(lines(MANIFEST, record_nested(MAX_DEPTH), trailer(0, 0, 1))))
+    assert records[1].data["x"]
+
+
+def test_nesting_past_the_limit_is_a_protocol_error():
+    stream = lines(MANIFEST, record_nested(MAX_DEPTH + 1), trailer(0, 0, 1))
+    with pytest.raises(ProtocolError, match=f"line 2: nested more than {MAX_DEPTH} levels"):
+        list(parse_lines(stream))
+
+
+def test_nesting_past_what_json_reads_is_a_protocol_error():
+    # Deeper than Python's JSON reader can follow: once a RecursionError that
+    # escaped the reader (GHSA-fx89-rw83-qx2q).
+    depth = 200_000
+    raw = b'{"type": "record", "module": "m", "name": "n", "data": {"x": '
+    raw += b"[" * depth + b"]" * depth + b"}}"
+    with pytest.raises(ProtocolError, match="line 2: nested too deeply to read"):
+        list(parse_lines([lines(MANIFEST)[0], raw]))
+
+
+def test_a_deeply_nested_stream_is_stored_as_broken():
+    from checker.evidence import _Observer
+
+    depth = 200_000
+    raw = b'{"type": "record", "module": "m", "name": "n", "data": {"x": '
+    raw += b"[" * depth + b"]" * depth + b"}}"
+    observer = _Observer()
+    observer.write(gzip.compress(lines(MANIFEST)[0] + b"\n" + raw + b"\n"))
+    assert observer.status() == "broken"
+    assert "nested too deeply" in observer.problem
 
 
 def test_invalid_base64_chunk_is_rejected():

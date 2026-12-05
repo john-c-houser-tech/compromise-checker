@@ -107,7 +107,10 @@ stores it with the evidence; the manifest carries the version string only.
 ## 3. Result stream
 
 stdout carries a single **gzip** stream. Decompressed, it is **UTF-8 JSON
-Lines**: one JSON object per line, each with a `type` field.
+Lines**: one JSON object per line, each with a `type` field. A line is at
+most 16 MiB, and nests at most 100 objects or lists deep, counting the line's
+own object; the controller refuses a stream with a longer or deeper line as
+broken.
 
 **Names that aren't UTF-8.** A file name (or other text) may hold bytes that
 aren't UTF-8. Every text outside a chunk's data is written so that it can

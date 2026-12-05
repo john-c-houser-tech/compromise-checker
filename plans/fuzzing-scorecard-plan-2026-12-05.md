@@ -3,7 +3,7 @@
 Draft 1. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
 proofs are manual … and there is no third-party audit or fuzzing evidence. … it is still
 self-verification." Step 1, the deploy-day work, is done (`plans/deploy-day-plan-2026-11-26.md`).
-John chose this step on 2026-12-05. Five decisions are open, below.
+John chose this step on 2026-12-05. Decision 1 is settled; four are open, below.
 
 ## The problem
 
@@ -78,9 +78,9 @@ operator writes (a whitelist layer) is an ordinary bug and gets an ordinary pull
 That's why decision 2 asks where the fuzzer runs. Logs from GitHub Actions on a public repository
 are public, and atheris prints the input that failed.
 
-## Decisions (open)
+## Decisions
 
-1. **Which fuzzer.** Recommended: atheris, Google's coverage-guided fuzzer for Python (libFuzzer
+1. **Which fuzzer.** Settled: atheris (John, 2026-12-05). Recommended: atheris, Google's coverage-guided fuzzer for Python (libFuzzer
    underneath). It keeps the inputs that reach new code, which matters for the binary formats
    (rpm headers, `.deb` archives, gzip) and for the nested records, and the Scorecard recognises
    it. The cost is a second environment, since it has no Python 3.15 wheel. The alternative is

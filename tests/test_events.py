@@ -490,7 +490,7 @@ def synthetic_records():
             },
         )
     )
-    records += source(3, "auth_journal", "journalctl", auth, kind="command")
+    records += source(2, "auth_journal", "journalctl", auth, kind="command")
     journal = "\n".join(
         json.dumps(entry)
         for entry in (
@@ -511,7 +511,7 @@ def synthetic_records():
             },
         )
     )
-    records += source(2, "system_journal", "journalctl", journal, kind="command")
+    records += source(3, "system_journal", "journalctl", journal, kind="command")
     records.append(
         {
             "type": "record",
@@ -1121,3 +1121,16 @@ def test_a_syslog_date_read_in_an_assumed_zone_says_so(tmp_path, link):
     assert bool(created.fields.get("zone_assumed")) is (link is None)
     finding = {"evidence": [{"event": builder.events.index(created)}]}
     assert _times_vouched(finding, builder.events) is (link is not None)
+
+
+def test_a_journal_line_nested_past_what_json_reads_is_skipped():
+    # Chunk text, so the stream reader's nesting limit doesn't see it
+    # (GHSA-fx89-rw83-qx2q): once a RecursionError out of the analysis.
+    from checker.protocol import SourceStart
+
+    start = SourceStart(
+        type="source_start", source_id=1, module="system_journal", kind="command", name="j"
+    )
+    builder = EventBuilder()
+    builder.line(start, b"[" * 100_000 + b"]" * 100_000 + b"\n")
+    assert builder.events == []

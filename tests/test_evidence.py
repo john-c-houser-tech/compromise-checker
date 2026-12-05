@@ -801,3 +801,99 @@ async def test_a_password_a_server_repeats_is_taken_out_before_anything_cuts_it(
         )
     assert secret not in str(caught.value) and "[password]" in str(caught.value)
     assert secret not in seen["session"].error and secret not in seen["session"].stderr
+
+
+# --- A server's stream can't fill memory, stall other hosts or go unrecorded --------
+# (GHSA-fx89-rw83-qx2q)
+
+
+def _record(cls, **values):
+    from checker import protocol
+
+    return getattr(protocol, cls).model_validate(values)
+
+
+def test_a_sources_texts_and_counts_are_kept_bounded():
+    summary = Summary()
+    summary.add(
+        _record("SourceStart", type="source_start", source_id=1, module="m" * 5000,
+                kind="file", name="/" + "n" * 100_000, meta={"size": [{}] * 1000})
+    )  # fmt: skip
+    summary.add(
+        _record("SourceEnd", type="source_end", source_id=1, chunks=0, bytes=0, truncated=True,
+                truncated_reason="r" * 100_000, error="e" * 100_000,
+                masked={f"kind{i}" + "k" * 1000: i for i in range(5000)})
+    )  # fmt: skip
+    [source] = summary.as_dict()["sources"]
+    assert source["size"] is None
+    assert len(source["name"]) == len(source["module"]) == Summary.MAX_TEXT
+    assert len(source["truncated_reason"]) == len(source["error"]) == Summary.MAX_TEXT
+    assert len(source["masked"]) == Summary.MAX_MASKED_KINDS
+    assert all(len(kind) == 64 for kind in source["masked"])
+
+
+@pytest.mark.parametrize("size", [True, -1, 1.5, "12", None])
+def test_only_a_whole_size_is_kept(size):
+    summary = Summary()
+    summary.add(_record("SourceStart", type="source_start", source_id=1, module="m",
+                        kind="file", name="/f", meta={"size": size}))  # fmt: skip
+    assert summary._open[1]["size"] is None
+    summary.add(_record("SourceStart", type="source_start", source_id=2, module="m",
+                        kind="file", name="/f", meta={"size": 12}))  # fmt: skip
+    assert summary._open[2]["size"] == 12
+
+
+def test_the_manifest_and_trailer_keep_only_their_own_fields_bounded():
+    from tests.test_protocol import MANIFEST, trailer
+
+    summary = Summary()
+    host = dict(MANIFEST["host"], hostname="h" * 100_000)
+    summary.add(_record("Manifest", **dict(MANIFEST, host=host, extra="x" * 100_000)))
+    many = {f"module{i}": {"status": "ok", "seconds": 0.1} for i in range(1000)}
+    summary.add(_record("Trailer", **dict(trailer(0, 0), modules=many, extra=[1] * 100_000)))
+    assert "extra" not in summary.manifest and "extra" not in summary.trailer
+    assert len(summary.manifest["host"]["hostname"]) == Summary.MAX_TEXT
+    assert len(summary.trailer["modules"]) == Summary.MAX_MODULES
+    assert summary.as_dict()["dropped"]["modules"] == 1000 - Summary.MAX_MODULES
+
+
+def test_the_stream_is_checked_off_the_event_loop(checker_home):
+    import threading
+
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    seen = []
+    real = writer.observer.write
+
+    def write(data):
+        seen.append(threading.current_thread() is threading.main_thread())
+        return real(data)
+
+    writer.observer.write = write
+    asyncio.run(writer.write(real_stream()))
+    writer.seal()
+    assert seen == [False]
+
+
+async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, monkeypatch):
+    config, _ = initialise(checker_home)
+    real = Store.record_bundle
+    rows = []
+
+    def refuse_once(self, row):
+        rows.append(dict(row))
+        if len(rows) == 1:
+            raise UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
+        return real(self, row)
+
+    monkeypatch.setattr(Store, "record_bundle", refuse_once)
+    [outcome] = await collect_hosts(
+        checker_home, config, [target_host(server)], known_hosts=server.known,
+        limits=LIMITS, modules=MODULES,
+    )  # fmt: skip
+    assert outcome.status == "broken"
+    assert "record was refused (UnicodeEncodeError)" in outcome.error
+    assert rows[1]["collector_version"] is None and rows[1]["path"] == rows[0]["path"]
+    store = Store(database_file(checker_home))
+    assert store.bundle(outcome.bundle_id)["status"] == "broken"
+    assert [c["action"] for c in store.custody_of(outcome.bundle_id)] == ["collected"]

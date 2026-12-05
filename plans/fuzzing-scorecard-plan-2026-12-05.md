@@ -1,0 +1,130 @@
+# Fuzzing the parsers, and the OpenSSF Scorecard (2026-12-05)
+
+Draft 2. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
+proofs are manual … and there is no third-party audit or fuzzing evidence. … it is still
+self-verification." Step 1, the deploy-day work, is done (`plans/deploy-day-plan-2026-11-26.md`).
+John chose this step on 2026-12-05. All five decisions were settled by John on 2026-12-05, below.
+
+## The problem
+
+Everything the checker concludes rests on code that reads bytes it can't trust. The worst case
+is the collector's stream. On a server that has been broken into, root controls every byte the
+controller receives: the gzip, the JSON Lines, and every log line, file and listing inside them.
+If a crafted stream crashes the parser, makes it hang, or makes it read a value wrongly, the
+intruder has blinded the checker on exactly the server where it matters. Today the parsers are
+tested with inputs we wrote ourselves, and nothing searches for the inputs we didn't think of.
+
+A fuzzer does that search. It feeds a parser millions of generated inputs, keeps those that reach
+new code, and reports any input that crashes the parser or runs over a time limit.
+
+Fuzzing also answers part of the evaluation's "self-verification" point in a form an outsider can
+check: the harnesses and their corpus are public, anyone can run them, and the OpenSSF Scorecard
+counts them. The Scorecard is a public, automated rating of a repository's security practices
+(pinned dependencies, code review, signed releases, fuzzing and more). Security reviewers at
+institutions read it before they read anything else.
+
+## What reads untrusted bytes
+
+In order of exposure:
+
+| Input | Who controls it | Entry points |
+|---|---|---|
+| The collector's stream | root on the server (a log line: any local user) | `protocol.read_stream`, `StreamReader.feed` / `finish` |
+| Records into events and the snapshot | the same | `EventBuilder` and `SnapshotBuilder` fed by `Tee`, as `analysis.parse_bundle` does; `events.classify`, `classify_mail`, `classify_exim`; `snapshot.firewall_lines`, `firewall_json_lines`, `f2b_chain_rules_json`, `f2b_chain_rules_iptables`, `pam_lines`, `sshd_lines`, `sudoers_lines`, `php_settings`, `resolver_directives` |
+| The checks over that snapshot and those events | the same | `checks.run_checks` over a `Context` built from a parsed snapshot and events |
+| Packs, the pack index, the key list | anyone who can serve the pack URL, until the signature is checked; the signature parsing itself always | `packs.format.read`, `packs.pull.read_index`, `packs.trust.read_key_list` |
+| Release manifests | anyone on the network path, until the signature is checked | `releases.read_manifest` |
+| Distribution package data | a mirror, until gpgv and the hashes are checked | `verify.deb`: `release_hashes`, `decompress`, `packages_index`, `ar_members`, `deb_files`; `verify.rpm`: `split_package`, `header_files`, `payload_files`; `verify.gpg.dearmor` |
+| The advisor's answers | the model, which read the server's log text | `schema.model_validate_json` in `advisor/client.py`, then `advisor.proposals.judge` |
+| Whitelist layers | the operator | `whitelist.read_layer` |
+
+## What counts as a failure
+
+Each harness lists the exceptions its parser is allowed to raise on bad input: `ProtocolError`
+and `IncompleteStream` for the stream, `PackError` for packs, and so on. Anything else counts as
+a failure, as does an input that runs past the per-input time limit (5 seconds, the same for
+every harness), or past a memory limit (2 GiB). The time limit is what catches a regular
+expression that a crafted log line can make run for minutes.
+
+Where it's cheap, a harness also checks a property: the stream read in random pieces gives the
+same records as the stream read whole, and the same records always give the same snapshot.
+
+## How the harnesses are built
+
+- One file per input under `fuzz/`, each with a `test_one_input(data: bytes)` function. The same
+  function serves the fuzzer and the ordinary test suite.
+- A committed corpus per harness under `fuzz/corpus/<harness>/`. The seeds come from real
+  shapes: streams from the collector's own tests, the golden cases' records, the packs that are
+  live, Ubuntu and Rocky package data already used in `tests/test_verify.py`. Every failure the
+  fuzzer finds becomes a corpus file when its fix ships.
+- `tests/test_fuzz_corpus.py` runs every corpus file through its harness on every CI run, on
+  Python 3.12 and 3.15. It needs no fuzzer, so a fixed failure can't come back unnoticed.
+- The stream harnesses can't get far on random bytes, since nearly every input fails the gzip
+  check first. They use a mutator that unpacks a seed stream, changes its records (fields,
+  lengths, order, nesting, odd characters, invalid UTF-8) and packs it again, so most inputs
+  reach the builders and the checks.
+- `scripts/fuzz.py <harness> --minutes N` runs one harness or all of them. The fuzzer is atheris
+  (decision 1). It publishes wheels for Python 3.12 to 3.14 and none for 3.15, so it goes in its
+  own `fuzz` extra in `pyproject.toml`, installed into a separate virtual environment
+  (`.venv-fuzz/`, ignored by git).
+
+## Failures found are weaknesses
+
+A crafted stream that crashes or stalls the parser is a way to hide from the checker. Under
+AGENTS.md's hard rule, it stays private until fixed: each one goes into a security advisory and
+is fixed in its private fork, the way the fail2ban fixes were. A failure in an input only the
+operator writes (a whitelist layer) is an ordinary bug and gets an ordinary pull request.
+
+That's why decision 2 asks where the fuzzer runs. Logs from GitHub Actions on a public repository
+are public, and atheris prints the input that failed.
+
+## Decisions
+
+1. **Which fuzzer.** Settled: atheris (John, 2026-12-05). Recommended: atheris, Google's coverage-guided fuzzer for Python (libFuzzer
+   underneath). It keeps the inputs that reach new code, which matters for the binary formats
+   (rpm headers, `.deb` archives, gzip) and for the nested records, and the Scorecard recognises
+   it. The cost is a second environment, since it has no Python 3.15 wheel. The alternative is
+   Hypothesis, which runs inside pytest on any Python version. It generates inputs from strategies
+   we would write, but it doesn't follow coverage, so it finds less in the binary parsers.
+2. **Where the fuzzer runs.** Settled: on the laptop only, failures saved outside the repository
+   (`~/fuzz-findings/`); public CI replays the committed corpus (John, 2026-12-05). Recommended: on this laptop (by me, during sessions, or by John
+   with `scripts/fuzz.py`), with any failures written to a folder outside the repository. Public
+   CI only replays the committed corpus. The alternative is a scheduled job in a private copy of
+   the repository, which would cost Actions minutes from the account's monthly allowance.
+3. **Publish the Scorecard.** Settled: yes, published to scorecard.dev with a README badge (John,
+   2026-12-05). Recommended: yes. A workflow runs the Scorecard on each push to
+   `main` and once a week, and publishes the results to scorecard.dev, with a badge in the README.
+   The score is public, low checks included. "Code-Review" will stay low because the one maintainer
+   merges every pull request without a second person's approval, and that's honest.
+4. **What to change for the Scorecard.** Settled: all three, Actions pinned to commit hashes,
+   Dependabot for the Actions only, CodeQL's default setup (John, 2026-12-05). Recommended: pin every GitHub Action to a commit hash
+   rather than a tag, add Dependabot for the Actions only (the Python lock is already refreshed
+   and audited at each release, so Dependabot pip pull requests would be noise), and turn on
+   CodeQL's default setup. Each is small, and each closes a real gap. A moved tag on a
+   third-party Action, for one, could run someone else's code in CI. The repository's ruleset
+   on `main` stays as it is.
+5. **The OpenSSF Best Practices badge.** Settled: yes, after the Scorecard; I draft the answers,
+   John enters them, and any criterion not yet met comes back to him as a question (John,
+   2026-12-05). Recommended: yes, after the Scorecard. It's a
+   questionnaire at bestpractices.dev that John fills in, signed in with GitHub. I draft every
+   answer, with links to where the repository shows it.
+
+## Steps
+
+One pull request each, into `dev`, each with two independent reviews before John merges it.
+
+- **F.1** The frame: `fuzz/`, `scripts/fuzz.py`, the `fuzz` extra, `tests/test_fuzz_corpus.py`,
+  and the first harness, the collector's stream (`protocol`), with its mutator and seeds.
+- **F.2** Records into events and the snapshot, the line parsers listed above, and the checks
+  over the result.
+- **F.3** Packs, the pack index, the key list and release manifests.
+- **F.4** Distribution package data (`verify.deb`, `verify.rpm`, `verify.gpg`).
+- **F.5** The advisor's answers and whitelist layers.
+- **S.1** The Scorecard workflow and the README badge (decision 3).
+- **S.2** The changes from decision 4.
+- **S.3** The Best Practices answers, for John to enter (decision 5).
+
+Each F step ends with a fuzzing run of its harnesses. Failures go to advisories (above). The
+pull request says how long the harnesses ran and how much code they reached, never what failed.
+A new `docs/fuzzing.md` arrives with F.1 (how to run the harnesses, what each covers) and grows
+with each step.

@@ -30,6 +30,7 @@ from checker.evidence import (
     load_identity,
     open_bundle,
     open_text,
+    seal_text,
 )
 from checker.inventory import Host
 from checker.protocol import MAX_RECORD, Limits, Settings, StreamReader, build_program
@@ -801,3 +802,200 @@ async def test_a_password_a_server_repeats_is_taken_out_before_anything_cuts_it(
         )
     assert secret not in str(caught.value) and "[password]" in str(caught.value)
     assert secret not in seen["session"].error and secret not in seen["session"].stderr
+
+
+# --- A server's stream can't fill memory, stall other hosts or go unrecorded --------
+# (GHSA-fx89-rw83-qx2q)
+
+
+def _record(cls, **values):
+    from checker import protocol
+
+    return getattr(protocol, cls).model_validate(values)
+
+
+def test_a_sources_texts_and_counts_are_kept_bounded():
+    summary = Summary()
+    summary.add(
+        _record("SourceStart", type="source_start", source_id=1, module="m" * 5000,
+                kind="file", name="/" + "n" * 100_000, meta={"size": [{}] * 1000})
+    )  # fmt: skip
+    summary.add(
+        _record("SourceEnd", type="source_end", source_id=1, chunks=0, bytes=0, truncated=True,
+                truncated_reason="r" * 100_000, error="e" * 100_000,
+                masked={f"kind{i}" + "k" * 1000: i for i in range(5000)})
+    )  # fmt: skip
+    [source] = summary.as_dict()["sources"]
+    assert source["size"] is None
+    assert len(source["name"]) == len(source["module"]) == Summary.MAX_TEXT
+    assert len(source["truncated_reason"]) == len(source["error"]) == Summary.MAX_TEXT
+    assert len(source["masked"]) == Summary.MAX_MASKED_KINDS
+    assert all(len(kind) == 64 for kind in source["masked"])
+
+
+@pytest.mark.parametrize("size", [True, -1, 1.5, "12", None])
+def test_only_a_whole_size_is_kept(size):
+    summary = Summary()
+    summary.add(_record("SourceStart", type="source_start", source_id=1, module="m",
+                        kind="file", name="/f", meta={"size": size}))  # fmt: skip
+    assert summary._open[1]["size"] is None
+    summary.add(_record("SourceStart", type="source_start", source_id=2, module="m",
+                        kind="file", name="/f", meta={"size": 12}))  # fmt: skip
+    assert summary._open[2]["size"] == 12
+
+
+def test_the_manifest_and_trailer_keep_only_their_own_fields_bounded():
+    from tests.test_protocol import MANIFEST, trailer
+
+    summary = Summary()
+    host = dict(MANIFEST["host"], hostname="h" * 100_000)
+    summary.add(_record("Manifest", **dict(MANIFEST, host=host, extra="x" * 100_000)))
+    many = {f"module{i}": {"status": "ok", "seconds": 0.1} for i in range(1000)}
+    summary.add(_record("Trailer", **dict(trailer(0, 0), modules=many, extra=[1] * 100_000)))
+    assert "extra" not in summary.manifest and "extra" not in summary.trailer
+    assert len(summary.manifest["host"]["hostname"]) == Summary.MAX_TEXT
+    assert len(summary.trailer["modules"]) == Summary.MAX_MODULES
+    assert summary.as_dict()["dropped"]["modules"] == 1000 - Summary.MAX_MODULES
+
+
+def test_the_stream_is_checked_off_the_event_loop(checker_home):
+    import threading
+
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    seen = []
+    real = writer.observer.write
+
+    def write(data):
+        seen.append(threading.current_thread() is threading.main_thread())
+        return real(data)
+
+    writer.observer.write = write
+    asyncio.run(writer.write(real_stream()))
+    writer.seal()
+    assert seen == [False]
+
+
+async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, monkeypatch):
+    config, _ = initialise(checker_home)
+    real = Store.record_bundle
+    rows = []
+
+    def refuse_once(self, row):
+        rows.append(dict(row))
+        if len(rows) == 1:
+            raise UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
+        return real(self, row)
+
+    monkeypatch.setattr(Store, "record_bundle", refuse_once)
+    [outcome] = await collect_hosts(
+        checker_home, config, [target_host(server)], known_hosts=server.known,
+        limits=LIMITS, modules=MODULES,
+    )  # fmt: skip
+    assert outcome.status == "broken"
+    assert "record was refused (UnicodeEncodeError)" in outcome.error
+    assert rows[1]["collector_version"] is None and rows[1]["path"] == rows[0]["path"]
+    store = Store(database_file(checker_home))
+    assert store.bundle(outcome.bundle_id)["status"] == "broken"
+    assert [c["action"] for c in store.custody_of(outcome.bundle_id)] == ["collected"]
+
+
+def test_a_write_still_reading_at_seal_stops_and_the_bundle_matches_its_hash(checker_home):
+    # A collection timed out mid-write: its thread runs on after the caller
+    # is cancelled. Seal waits for it; it stops summarising at its next
+    # record but checks the rest, so the status is of every byte hashed (as
+    # verify finds it), and the hash and size are of exactly what was
+    # encrypted. (collect's judge() makes it incomplete: no exit status.)
+    import threading
+
+    config, identity_path = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    reading = threading.Event()
+    real_add = writer.observer.summary.add
+
+    def slow_add(record):
+        reading.set()
+        time.sleep(0.3)
+        real_add(record)
+
+    writer.observer.summary.add = slow_add
+    data = real_stream()
+    worker = threading.Thread(target=writer._write_through, args=(data,))
+    worker.start()
+    reading.wait(5)
+    sealed = writer.seal()
+    worker.join()
+    writer._write_through(b"late")  # after the seal: ignored
+    assert sealed.status == opened_status(sealed, identity_path)
+    assert writer.observer.cut_short and sealed.summary.records == {}
+    opened = open_bundle(sealed.path, load_identity(identity_path))
+    assert opened.bytes == sealed.plaintext_bytes == len(data)
+    assert opened.sha256.hexdigest() == sealed.plaintext_sha256
+
+
+def opened_status(sealed, identity_path):
+    return open_bundle(sealed.path, load_identity(identity_path)).status()
+
+
+def test_a_failed_pipe_close_at_seal_still_seals(checker_home):
+    # The encryptor stopped reading: closing the pipe fails, and seal must
+    # still finish (its own failure, if any, is the one reported), never
+    # leave the bundle unrecorded.
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    asyncio.run(writer.write(real_stream()))
+    real_close = writer._pipe.close
+
+    def close():
+        real_close()
+        raise BrokenPipeError
+
+    writer._pipe.close = close
+    assert writer.seal().status == "complete"
+
+
+def test_anything_else_a_stream_raises_makes_it_broken(checker_home):
+    from checker.evidence import UNREADABLE
+
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+
+    def add(record):
+        raise KeyError("x")
+
+    writer.observer.summary.add = add
+    asyncio.run(writer.write(real_stream()))
+    sealed = writer.seal()
+    assert sealed.status == "broken"
+    assert sealed.problem == f"{UNREADABLE}: KeyError"
+
+
+def test_an_errors_module_name_is_cut():
+    summary = Summary()
+    summary.add(_record("Error", type="error", module="m" * 100_000, message="x"))
+    assert len(summary.errors[0]["module"]) == Summary.MAX_TEXT
+
+
+def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
+    from tests.test_protocol import MANIFEST, lines, trailer
+
+    host = dict(MANIFEST["host"], hostname="web\x1b[2J\u202e01", kernel="\ud800")
+    data = gzip.compress(b"\n".join(lines(dict(MANIFEST, host=host), trailer(0, 0))) + b"\n")
+    sealed, config = seal(checker_home, data)
+    store = Store(database_file(checker_home))
+    row = dict.fromkeys(BUNDLE_COLUMNS)
+    row.update(id="b1", host="h", run_id="r", path=str(sealed.path), status="complete",
+               started_at="2026-12-05T00:00:00+00:00", ended_at="2026-12-05T00:00:00+00:00",
+               collector_sha256="x", plaintext_sha256=sealed.plaintext_sha256,
+               plaintext_bytes=sealed.plaintext_bytes, ciphertext_sha256=sealed.ciphertext_sha256,
+               ciphertext_bytes=sealed.ciphertext_bytes,
+               recipients=json.dumps(config.recipients),
+               problem=seal_text("sudo: \x1b[31mok\\x1b", config.recipients))  # fmt: skip
+    store.record_bundle(row)
+    store.close()
+    args = cli.build_parser().parse_args(["bundle", "show", "b1"])
+    assert cli.cmd_bundle_show(args) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\u202e" not in out
+    assert "web\\x1b[2J\\u202e01" in out and "\\ud800" in out
+    assert "Problem    sudo: \\x1b[31mok\\\\x1b" in out

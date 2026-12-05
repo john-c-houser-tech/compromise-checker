@@ -657,6 +657,23 @@ def load_identity(path: Path) -> x25519.Identity:
 # --- What a bundle contains ---------------------------------------------------------
 
 
+def _cut(text: str | None, limit: int) -> str | None:
+    return None if text is None else text[:limit]
+
+
+def _bounded(value: Any, limit: int) -> Any:
+    """`value` with every text in it cut to `limit` characters, and every
+    list and object to `limit` entries. Called only on the manifest's and
+    trailer's own fields, which nest a few levels."""
+    if isinstance(value, str):
+        return value[:limit]
+    if isinstance(value, dict):
+        return {k[:limit]: _bounded(v, limit) for k, v in list(value.items())[:limit]}
+    if isinstance(value, list):
+        return [_bounded(v, limit) for v in value[:limit]]
+    return value
+
+
 @dataclass
 class Summary:
     """The shape of a collection, without its content: enough to list and
@@ -680,30 +697,51 @@ class Summary:
     MAX_ERRORS = 1_000
     MAX_RECORD_NAMES = 1_000
     MAX_MESSAGE = 500
+    # Each kept source's texts, and its masked counts, are bounded too: a line
+    # may be 16 MiB, and 10,000 sources of that would fill memory
+    # (GHSA-fx89-rw83-qx2q).
+    MAX_TEXT = 512
+    MAX_MASKED_KINDS = 32
+    MAX_MODULES = 200
 
     def _drop(self, kind: str) -> None:
         self.dropped[kind] = self.dropped.get(kind, 0) + 1
 
     def add(self, record: StreamRecord) -> None:
         if isinstance(record, Manifest):
-            self.manifest = record.model_dump(mode="json", exclude={"settings"})
+            # The fields this protocol defines, texts cut: fields a newer
+            # collector adds stay in the bundle itself.
+            self.manifest = _bounded(
+                record.model_dump(mode="json", exclude={"settings", *(record.model_extra or {})}),
+                self.MAX_TEXT,
+            )
         elif isinstance(record, Trailer):
-            self.trailer = record.model_dump(mode="json")
+            trailer = record.model_dump(mode="json", exclude=set(record.model_extra or {}))
+            modules = trailer["modules"]
+            if len(modules) > self.MAX_MODULES:
+                trailer["modules"] = dict(list(modules.items())[: self.MAX_MODULES])
+                self.dropped["modules"] = len(modules) - self.MAX_MODULES
+            self.trailer = _bounded(trailer, self.MAX_TEXT)
         elif isinstance(record, SourceStart):
+            size = record.meta.get("size")
             self._open[record.source_id] = {
-                "module": record.module,
+                "module": record.module[: self.MAX_TEXT],
                 "kind": record.kind,
-                "name": record.name,
-                "size": record.meta.get("size"),
+                "name": record.name[: self.MAX_TEXT],
+                "size": size if type(size) is int and size >= 0 else None,
             }
         elif isinstance(record, SourceEnd):
             source = self._open.pop(record.source_id, {})
+            masked = {
+                kind[:64]: count
+                for kind, count in list(record.masked.items())[: self.MAX_MASKED_KINDS]
+            }
             source.update(
                 bytes=record.bytes,
                 truncated=record.truncated,
-                truncated_reason=record.truncated_reason,
-                masked=record.masked,
-                error=record.error,
+                truncated_reason=_cut(record.truncated_reason, self.MAX_TEXT),
+                masked=masked,
+                error=_cut(record.error, self.MAX_TEXT),
             )
             if len(self.sources) < self.MAX_SOURCES:
                 self.sources.append(source)
@@ -712,7 +750,8 @@ class Summary:
         elif isinstance(record, Error):
             if len(self.errors) < self.MAX_ERRORS:
                 message = record.message[: self.MAX_MESSAGE]
-                self.errors.append({"module": record.module, "message": message})
+                module = _cut(record.module, self.MAX_TEXT)
+                self.errors.append({"module": module, "message": message})
             else:
                 self._drop("errors")
         elif record.type == "record":
@@ -741,6 +780,11 @@ class Summary:
         }
 
 
+# The start of an _Observer's problem when reading the stream raised
+# something other than a ProtocolError: a bug to fix (fuzz/stream.py).
+UNREADABLE = "the stream couldn't be read"
+
+
 class _Observer:
     """Hashes plaintext and checks it against the protocol as it passes."""
 
@@ -750,6 +794,11 @@ class _Observer:
         self.reader = StreamReader()
         self.summary = Summary()
         self.problem: str | None = None
+        # Set by BundleWriter.seal: a write still reading when the bundle is
+        # sealed (its collection timed out or was stopped) stops summarising
+        # at its next record.
+        self.stopping = False
+        self.cut_short = False
 
     def write(self, data: bytes) -> int:
         self.sha256.update(data)
@@ -757,9 +806,20 @@ class _Observer:
         if self.problem is None:
             try:
                 for record in self.reader.feed(data):
-                    self.summary.add(record)
+                    # Cut short by the seal: the rest is still checked, so the
+                    # status is of every byte hashed, as verify finds it, but
+                    # no longer summarised.
+                    if self.stopping:
+                        self.cut_short = True
+                    else:
+                        self.summary.add(record)
             except ProtocolError as exc:
                 self.problem = str(exc)
+            except Exception as exc:  # noqa: BLE001 - see below
+                # Anything else from a server's stream is still a broken
+                # stream, never a collection left unrecorded
+                # (GHSA-fx89-rw83-qx2q). The fuzz harness fails on this text.
+                self.problem = f"{UNREADABLE}: {type(exc).__name__}"
         return len(data)
 
     def flush(self) -> None:
@@ -774,13 +834,18 @@ class _Observer:
             return "empty"
         try:
             for record in self.reader.finish():
-                self.summary.add(record)
+                if not self.cut_short:
+                    self.summary.add(record)
         except IncompleteStream:
             return "incomplete"
         except ProtocolError as exc:
             self.problem = str(exc)
             return "broken"
-        return self.summary.trailer["status"]
+        except Exception as exc:  # noqa: BLE001 - as in write()
+            self.problem = f"{UNREADABLE}: {type(exc).__name__}"
+            return "broken"
+        # The reader's trailer: a stream cut short has none in its summary.
+        return self.reader.checker.trailer.status
 
 
 class _HashingFile:
@@ -831,6 +896,10 @@ class BundleWriter:
         read_fd, write_fd = os.pipe()
         self._pipe = os.fdopen(write_fd, "wb")
         self._failure: BaseException | None = None
+        # One write at a time, and none once sealed: a write whose caller was
+        # cancelled still runs in its thread (GHSA-fx89-rw83-qx2q).
+        self._lock = threading.Lock()
+        self._sealed = False
 
         def encrypt() -> None:
             try:
@@ -843,15 +912,30 @@ class BundleWriter:
         self._thread.start()
 
     async def write(self, data: bytes) -> None:
-        self.observer.write(data)
         await asyncio.to_thread(self._write_through, data)
 
     def _write_through(self, data: bytes) -> None:
-        self._pipe.write(data)
-        self._pipe.flush()
+        with self._lock:
+            if self._sealed:
+                return
+            self._pipe.write(data)
+            self._pipe.flush()
+            # Checked here, in a worker thread, not on the event loop: one
+            # host's stream, however hard to read, mustn't hold up every other
+            # host's collection (GHSA-fx89-rw83-qx2q). After the pipe, so the
+            # hash and size count only what was encrypted.
+            self.observer.write(data)
 
     def seal(self) -> Sealed:
-        self._pipe.close()
+        self.observer.stopping = True
+        with self._lock:
+            self._sealed = True
+            try:
+                self._pipe.close()
+            except OSError:
+                # The encryptor stopped reading (it failed: its own error,
+                # in _failure, is the one reported below).
+                pass
         self._thread.join()
         self._file.flush()
         os.fsync(self._file.fileno())

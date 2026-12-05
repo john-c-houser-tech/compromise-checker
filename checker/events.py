@@ -610,7 +610,7 @@ class EventBuilder:
     def _journal_line(self, start: SourceStart, text: str, source=None, rules=None) -> None:
         try:
             entry = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):  # nested past what json reads (GHSA-fx89-rw83-qx2q)
             return
         if not isinstance(entry, dict):
             return

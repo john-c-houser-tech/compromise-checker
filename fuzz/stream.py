@@ -131,7 +131,11 @@ def _unpack(data: bytes) -> list[bytes] | None:
 
 
 def _pack(lines: list[bytes]) -> bytes:
-    return gzip.compress(b"\n".join(lines) + b"\n", compresslevel=1, mtime=0)
+    packed = gzip.compress(b"\n".join(lines) + b"\n", compresslevel=1, mtime=0)
+    # The header's system byte varies with the Python version (3.12 writes
+    # 255, later ones what zlib says); fixed, so the seeds are the same
+    # bytes wherever they're made.
+    return packed[:9] + b"\xff" + packed[10:]
 
 
 def _paths(value: Any, limit: int = 10_000) -> list[tuple]:

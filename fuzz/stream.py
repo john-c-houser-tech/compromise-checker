@@ -7,8 +7,8 @@ and the protocol's order checked by `checker.protocol.StreamReader`, each
 record added to the bundle's summary, the summary written out as JSON. A
 `ProtocolError` is the expected answer to a bad stream; any other exception
 is a failure, including one the reader catches and records as "the stream
-couldn't be read", as is a summary that can't be stored (not strict JSON,
-or not UTF-8). The reader process itself (its pipe, memory limit and answer)
+couldn't be read", as is a summary that can't be stored as strict JSON.
+The reader process itself (its pipe, memory limit and answer)
 is tested by tests/test_fuzz_corpus.py, which runs the corpus through it.
 
 Property: the stream fed in random pieces (as SSH delivers it) gives the same
@@ -83,9 +83,9 @@ def _read(pieces: list[bytes]) -> tuple[str, str | None, dict[str, Any] | None]:
     if observer.problem is not None and observer.problem.startswith(UNREADABLE):
         raise AssertionError(observer.problem)
     # Stored as JSON beside the bundle, broken or not (child_main): strict
-    # JSON, and UTF-8.
+    # JSON (ASCII, as json.dumps writes it, so any text can be stored).
     summary = observer.summary.as_dict()
-    json.dumps(summary, allow_nan=False).encode("utf-8")
+    json.dumps(summary, allow_nan=False)
     if observer.problem is not None:
         return status, None, None
     return status, records.hexdigest(), summary
@@ -456,5 +456,8 @@ def seeds() -> dict[str, bytes]:
                 trailer(0, 0, 0, 1, status="refused"),
             ]
         ),
+        # Cut in the packed bytes, so how much text survives depends on the
+        # compressor; the seeds test compares what unpacks, which zlib and
+        # zlib-ng agree on today. If this seed changes, check it under both.
         "seed-cut-off": _stream([manifest, log, log_lines[0]])[:-12],
     }

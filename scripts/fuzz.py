@@ -19,9 +19,9 @@ environment, made once:
 """
 
 import argparse
+import faulthandler
 import importlib.util
 import resource
-import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -166,15 +166,15 @@ def replay(name: str, path: Path) -> None:
         limit = min(limit, hard)
     resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
 
-    def too_long(*_):
-        raise TimeoutError(f"over {TIMEOUT_SECONDS} s")
-
-    signal.signal(signal.SIGALRM, too_long)
-    signal.alarm(TIMEOUT_SECONDS)
+    # A watchdog thread, not a signal: it fires during C code (json's parser)
+    # too, and the reader can't catch it. It prints where the input was and
+    # ends the process.
+    print(f"(stopped, with a traceback, if over {TIMEOUT_SECONDS} s)", file=sys.stderr)
+    faulthandler.dump_traceback_later(TIMEOUT_SECONDS, exit=True)
     try:
         harness.one_input(data)
     finally:
-        signal.alarm(0)
+        faulthandler.cancel_dump_traceback_later()
 
 
 def _artifacts(folder: Path) -> set[Path]:

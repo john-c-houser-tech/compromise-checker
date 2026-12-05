@@ -41,6 +41,8 @@ def test_every_harness_has_a_corpus():
 
 
 # Far above any input's honest time, far below a stall like GHSA-rxrq's.
+# Checked once the input finishes: a slow input fails; one that never ends
+# would hang until CI's own job time limit.
 SECONDS_PER_INPUT = 5
 
 STREAM = sorted((FUZZ / "corpus" / "stream").glob("*"))

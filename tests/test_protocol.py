@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -225,14 +226,36 @@ def test_nesting_past_the_limit_is_a_protocol_error():
         list(parse_lines(stream))
 
 
+# Refused one way or the other: Python 3.14's JSON reader runs out of
+# recursion first, 3.15's reads it and the depth check refuses it.
+TOO_DEEP = "line 2: nested (too deeply to read|more than 100 levels deep)"
+
+
 def test_nesting_past_what_json_reads_is_a_protocol_error():
     # Deeper than Python's JSON reader can follow: once a RecursionError that
     # escaped the reader (GHSA-fx89-rw83-qx2q).
     depth = 50_000
     raw = b'{"type": "record", "module": "m", "name": "n", "data": {"x": '
     raw += b"[" * depth + b"]" * depth + b"}}"
-    with pytest.raises(ProtocolError, match="line 2: nested too deeply to read"):
+    with pytest.raises(ProtocolError, match=TOO_DEEP):
         list(parse_lines([lines(MANIFEST)[0], raw]))
+
+
+def test_a_recursion_error_from_the_json_reader_is_a_protocol_error(monkeypatch):
+    # Whichever Python runs it: the reader's own RecursionError is caught.
+    import checker.protocol
+
+    real = json.loads
+
+    def loads(text):
+        if '"type": "record"' in text or '"type":"record"' in text:
+            raise RecursionError
+        return real(text)
+
+    stream = lines(MANIFEST, record_nested(2), trailer(0, 0, 1))
+    monkeypatch.setattr(checker.protocol.json, "loads", loads)
+    with pytest.raises(ProtocolError, match="line 2: nested too deeply to read"):
+        list(parse_lines(stream))
 
 
 def test_a_deeply_nested_stream_is_stored_as_broken():
@@ -244,7 +267,7 @@ def test_a_deeply_nested_stream_is_stored_as_broken():
     observer = _Observer()
     observer.write(gzip.compress(lines(MANIFEST)[0] + b"\n" + raw + b"\n"))
     assert observer.status() == "broken"
-    assert "nested too deeply" in observer.problem
+    assert re.search(TOO_DEEP, observer.problem)
 
 
 def record_nested_objects(depth):

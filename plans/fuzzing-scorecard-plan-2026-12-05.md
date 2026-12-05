@@ -3,7 +3,7 @@
 Draft 1. Step 2 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26): "the
 proofs are manual … and there is no third-party audit or fuzzing evidence. … it is still
 self-verification." Step 1, the deploy-day work, is done (`plans/deploy-day-plan-2026-11-26.md`).
-John chose this step on 2026-12-05. Decision 1 is settled; four are open, below.
+John chose this step on 2026-12-05. Decisions 1 and 2 are settled; three are open, below.
 
 ## The problem
 
@@ -86,7 +86,8 @@ are public, and atheris prints the input that failed.
    it. The cost is a second environment, since it has no Python 3.15 wheel. The alternative is
    Hypothesis, which runs inside pytest on any Python version. It generates inputs from strategies
    we would write, but it doesn't follow coverage, so it finds less in the binary parsers.
-2. **Where the fuzzer runs.** Recommended: on this laptop (by me, during sessions, or by John
+2. **Where the fuzzer runs.** Settled: on the laptop only, failures saved outside the repository
+   (`~/fuzz-findings/`); public CI replays the committed corpus (John, 2026-12-05). Recommended: on this laptop (by me, during sessions, or by John
    with `scripts/fuzz.py`), with any failures written to a folder outside the repository. Public
    CI only replays the committed corpus. The alternative is a scheduled job in a private copy of
    the repository, which would cost Actions minutes from the account's monthly allowance.

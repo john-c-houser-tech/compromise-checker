@@ -9,6 +9,21 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.1.10 (2026-12-05)
+
+- **A server's collection is read within firm limits.** A server whose
+  root account was taken over could send a collection that made its own
+  collection fail or go unrecorded, or that slowed other servers in the
+  same run. The controller now treats as broken a collection whose lines
+  nest more than 100 levels deep, hold more than 100,000 objects or lists,
+  or aren't UTF-8; keeps only bounded text from each source in a bundle's
+  summary; reads each server's collection off the thread every server
+  shares; and always records a bundle, as broken if it must. See advisory
+  GHSA-fx89-rw83-qx2q.
+- **A server's text is escaped in the terminal.** `checker bundle show`
+  and `checker collect` print control characters, direction marks and
+  similar from a server as escapes.
+
 ## 0.1.9 (2026-11-30)
 
 - **No false alarm from fail2ban after a reboot.** fail2ban makes its

@@ -10,6 +10,7 @@ import re
 import signal
 import sys
 import threading
+import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -440,7 +441,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
         )
     )
     for outcome in outcomes:
-        note = f"  ({outcome.error})" if outcome.error else ""
+        note = f"  ({_shown(outcome.error)})" if outcome.error else ""
         print(f"{outcome.host:20} {outcome.status:12} {outcome.bundle_id or '-'}{note}")
     succeeded = len(outcomes) == len(hosts) and all(
         outcome.status in ("complete", "partial") and outcome.error is None for outcome in outcomes
@@ -645,6 +646,25 @@ def cmd_bundle_list(args: argparse.Namespace) -> int:
     return 0
 
 
+# Printable but blank, or drawn onto the character before: shown escaped too.
+_UNSEEN = frozenset("\u115f\u1160\u3164\uffa0\u2800")
+
+
+def _shown(value: object) -> str:
+    """Text from a server, for the terminal: anything that isn't printable
+    (control and escape characters, direction marks, lone surrogates), blank
+    letters and combining marks shown as escapes, and a backslash doubled so
+    no text can pass for an escape (GHSA-fx89-rw83-qx2q)."""
+    return "".join(
+        "\\\\"
+        if c == "\\"
+        else c
+        if c.isprintable() and c not in _UNSEEN and unicodedata.category(c) not in ("Mn", "Me")
+        else c.encode("unicode_escape").decode("ascii")
+        for c in str(value)
+    )
+
+
 def cmd_bundle_show(args: argparse.Namespace) -> int:
     base = home()
     store = Store(database_file(base))
@@ -665,26 +685,31 @@ def cmd_bundle_show(args: argparse.Namespace) -> int:
     print(f"Status     {row['status']}")
     problem = open_text(row["problem"], identity)
     if problem:
-        print(f"Problem    {problem}")
-    print(f"Host       {host.get('hostname')}  {host.get('os_pretty_name')}  {host.get('kernel')}")
-    print(f"Collector  {manifest.get('collector_version')}  sha256 {row['collector_sha256']}")
-    print(f"Started    {manifest.get('started_at')}  ({trailer.get('duration_seconds')} s)")
+        print(f"Problem    {_shown(problem)}")
+    print(
+        f"Host       {_shown(host.get('hostname'))}  {_shown(host.get('os_pretty_name'))}"
+        f"  {_shown(host.get('kernel'))}"
+    )
+    print(
+        f"Collector  {_shown(manifest.get('collector_version'))}  sha256 {row['collector_sha256']}"
+    )
+    print(f"Started    {_shown(manifest.get('started_at'))}  ({trailer.get('duration_seconds')} s)")
     for name, result in (trailer.get("modules") or {}).items():
-        print(f"  module {name:16} {result['status']:8} {result['seconds']} s")
+        print(f"  module {_shown(name):16} {result['status']:8} {result['seconds']} s")
     for source in summary.as_dict()["sources"]:
         flags = []
         if source.get("truncated"):
-            flags.append(f"truncated ({source.get('truncated_reason')})")
+            flags.append(f"truncated ({_shown(source.get('truncated_reason'))})")
         if source.get("masked"):
-            masked = ", ".join(f"{k} {v}" for k, v in source["masked"].items())
+            masked = ", ".join(f"{_shown(k)} {v}" for k, v in source["masked"].items())
             flags.append(f"masked: {masked}")
         if source.get("error"):
-            flags.append(f"error: {source['error']}")
+            flags.append(f"error: {_shown(source['error'])}")
         extra = f"  [{'; '.join(flags)}]" if flags else ""
         size = "unknown size" if source.get("bytes") is None else f"{source['bytes']:,} bytes"
-        print(f"  source {source.get('name')}  {size}{extra}")
+        print(f"  source {_shown(source.get('name'))}  {size}{extra}")
     for error in summary.errors:
-        print(f"  error  {error['module']}: {error['message']}")
+        print(f"  error  {_shown(error['module'])}: {_shown(error['message'])}")
     for kind, count in summary.dropped.items():
         print(f"  ({count} more {kind.replace('_', ' ')} not listed)")
     return 0

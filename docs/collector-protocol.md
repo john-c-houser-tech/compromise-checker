@@ -107,7 +107,15 @@ stores it with the evidence; the manifest carries the version string only.
 ## 3. Result stream
 
 stdout carries a single **gzip** stream. Decompressed, it is **UTF-8 JSON
-Lines**: one JSON object per line, each with a `type` field.
+Lines**: one JSON object per line, each with a `type` field. The controller
+refuses a stream as broken if a line:
+
+- is longer than 16 MiB, or isn't strict UTF-8;
+- nests more than 100 objects or lists deep, counting the line's own object;
+- holds more than 100,000 objects or lists (brackets inside text don't
+  count).
+
+A record describes one item and stays far inside these limits.
 
 **Names that aren't UTF-8.** A file name (or other text) may hold bytes that
 aren't UTF-8. Every text outside a chunk's data is written so that it can
@@ -158,6 +166,8 @@ says so in the report.
  "commands_allowed": {"journalctl": ["/usr/bin/journalctl", "/bin/journalctl"]}}
 ```
 
+- `collector_version` — 1 to 64 characters from `0-9 A-Z a-z . + _ -`. It
+  is kept in the bundle index, readable without the evidence key.
 - `masking_version` — version of the secret-masking rules applied to every
   text chunk (DESIGN.md §3.4); reports cite it.
 - `priority` — what the collector achieved when lowering its own priority:
@@ -197,8 +207,9 @@ chunks.
  "truncated": false, "masked": {"password": 2}}
 ```
 
-- `source_id` — unique within the stream, starting at 1. Sources do not
-  interleave: a source's chunks all come between its start and end.
+- `source_id` — from 1, each source's above the one before (numbers may be
+  skipped). Sources do not interleave: a source's chunks all come between its
+  start and end.
 - `kind` — `file`, `command` (`name` is the command line), or `proc` (a file
   under `/proc`, read as it was at that moment).
 - `meta` — for files: size, modification time, mode, owner, inode, and the
@@ -246,6 +257,7 @@ such as a refusal.
 - `counts` — totals of each record type in the stream, so the controller can
   check nothing was lost.
 - `modules` — per module: `ok`, `error`, `timeout` or `skipped`, and seconds.
+  `duration_seconds` and each module's `seconds` are finite numbers.
 - `resources` — the collector's own peak memory (KiB) and CPU time, and
   separately the largest peak and total CPU time of the commands it ran;
   `null` where the server's Python lacks the `resource` module.

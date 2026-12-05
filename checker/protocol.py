@@ -9,6 +9,7 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 import zlib
 from collections.abc import Iterable, Iterator
 from datetime import datetime
@@ -131,7 +132,9 @@ class PythonInfo(_Model):
 class Manifest(_Model):
     type: Literal["manifest"]
     protocol: int
-    collector_version: str
+    # Kept in the bundle index, readable without the key (policy §8): only a
+    # short version text (GHSA-fx89-rw83-qx2q).
+    collector_version: str = Field(pattern=r"^[0-9A-Za-z.+_-]{1,64}$")
     run_id: str | None
     started_at: datetime
     host: Host
@@ -210,13 +213,13 @@ class Counts(_Model):
 
 class ModuleResult(_Model):
     status: Literal["ok", "error", "timeout", "skipped"]
-    seconds: float
+    seconds: float = Field(allow_inf_nan=False)
 
 
 class Trailer(_Model):
     type: Literal["trailer"]
     finished_at: datetime
-    duration_seconds: float
+    duration_seconds: float = Field(allow_inf_nan=False)
     status: Literal["complete", "partial", "refused"]
     counts: Counts
     modules: dict[str, ModuleResult]
@@ -293,6 +296,53 @@ def _describe(exc: ValidationError) -> str:
 # 6 MiB once JSON-escaped); anything bigger is refused, not buffered.
 MAX_RECORD = 16 * 1024 * 1024
 _INFLATE_STEP = 1024 * 1024
+# The deepest nesting a record may have, counting the line's own object. Real
+# records nest a few levels (a container's record, the deepest, four); what
+# reads them later (the snapshot, the checks, json.dumps when storing) may
+# recurse, so a record past this is refused here, once (GHSA-fx89-rw83-qx2q;
+# the limit kept by John, 2026-12-05).
+MAX_DEPTH = 100
+# The most objects and lists one line may hold. A record is one item (a
+# file, a process, a package) and holds at most a few hundred; a line with
+# millions of empty lists costs seconds to read, on the thread every host's
+# collection shares (GHSA-fx89-rw83-qx2q).
+MAX_CONTAINERS = 100_000
+# A JSON string, quotes and escapes included: what's inside one isn't
+# structure. Possessive, so it never backtracks (a run of escaped quotes made
+# the plain form take time growing with the square of the line), and an
+# unterminated string runs to the end of the line.
+_JSON_STRING = re.compile(rb'"(?:[^"\\]++|\\.)*+"?', re.S)
+
+
+def _containers(raw: bytes) -> int:
+    """How many objects and lists a JSON line holds, without parsing it.
+    Brackets are counted first as they stand (fast); only if there are too
+    many is the count redone without the text inside strings (a log line full
+    of brackets is text, not structure)."""
+    count = raw.count(b"{") + raw.count(b"[")
+    if count <= MAX_CONTAINERS:
+        return count
+    bare = _JSON_STRING.sub(b"", raw)
+    return bare.count(b"{") + bare.count(b"[")
+
+
+def _too_deep(value: Any) -> bool:
+    """Whether `value` nests more than MAX_DEPTH lists or objects deep.
+    Iterative, its stack never more than MAX_DEPTH deep, and it stops at the
+    first container too deep."""
+    if not isinstance(value, dict | list):
+        return False
+    stack = [iter(value.values() if isinstance(value, dict) else value)]
+    while stack:
+        for child in stack[-1]:
+            if isinstance(child, dict | list):
+                if len(stack) >= MAX_DEPTH:
+                    return True
+                stack.append(iter(child.values() if isinstance(child, dict) else child))
+                break
+        else:
+            stack.pop()
+    return False
 
 
 class StreamChecker:
@@ -304,7 +354,9 @@ class StreamChecker:
         self.trailer: Trailer | None = None
         self._open_source: SourceStart | None = None
         self._next_seq = 0
-        self._seen_source_ids: set[int] = set()
+        # Sources are numbered upwards (the collector's new_source_id), so
+        # only the last number is kept, however many sources a stream has.
+        self._last_source_id = 0
         self._number = 0
         self.counts = {"records": 0, "sources": 0, "chunks": 0, "errors": 0}
 
@@ -316,10 +368,20 @@ class StreamChecker:
             return None
         if self.trailer is not None:
             raise ProtocolError(f"line {number}: data after the trailer")
+        if _containers(raw) > MAX_CONTAINERS:
+            raise ProtocolError(f"line {number}: more than {MAX_CONTAINERS} objects or lists")
         try:
-            data = json.loads(raw)
+            # Strict UTF-8 first: json.loads would also take UTF-16 or UTF-32
+            # bytes, which no collector writes.
+            data = json.loads(raw.decode("utf-8"))
         except ValueError as exc:  # JSONDecodeError messages carry positions, not content
             raise ProtocolError(f"line {number}: not valid JSON ({exc})") from None
+        except RecursionError:
+            # Nested past what the JSON reader can follow: a record no real
+            # collector sends (GHSA-fx89-rw83-qx2q).
+            raise ProtocolError(f"line {number}: nested too deeply to read") from None
+        if _too_deep(data):
+            raise ProtocolError(f"line {number}: nested more than {MAX_DEPTH} levels deep")
         try:
             record = _record_adapter.validate_python(data)
         except ValidationError as exc:
@@ -343,9 +405,11 @@ class StreamChecker:
         elif isinstance(record, Error):
             counts["errors"] += 1
         elif isinstance(record, SourceStart):
-            if record.source_id in self._seen_source_ids:
-                raise ProtocolError(f"line {number}: source_id {record.source_id} reused")
-            self._seen_source_ids.add(record.source_id)
+            if record.source_id <= self._last_source_id:
+                raise ProtocolError(
+                    f"line {number}: source_id not above the previous one ({self._last_source_id})"
+                )
+            self._last_source_id = record.source_id
             self._open_source, self._next_seq = record, 0
             counts["sources"] += 1
         elif isinstance(record, Chunk):

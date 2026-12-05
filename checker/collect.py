@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from checker.database import DATABASE_ERRORS
 from checker.evidence import (
     BundleWriter,
     Config,
@@ -192,7 +193,21 @@ async def collect_hosts(
             "summary": seal_text(json.dumps(sealed.summary.as_dict()), config.recipients),
             "problem": seal_text(problem, config.recipients),
         }
-        store.record_bundle(row)
+        try:
+            store.record_bundle(row)
+        except (ValueError, *DATABASE_ERRORS) as exc:
+            # A value from the stream the store couldn't take (text no
+            # protocol check foresaw): the bundle is recorded all the same,
+            # without the collector's version, as broken, so the evidence is
+            # never left on disk unrecorded (GHSA-fx89-rw83-qx2q).
+            problem = f"the collection's record was refused ({type(exc).__name__})"
+            status = "broken"
+            row.update(
+                status=status,
+                collector_version=None,
+                problem=seal_text(problem, config.recipients),
+            )
+            store.record_bundle(row)
         write_sidecar(sealed, row)
         # What this collection showed about sudo's input logging decides
         # whether the next one gets the mail key; a run that didn't read

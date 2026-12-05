@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -10,6 +11,8 @@ from datetime import UTC, datetime
 import pytest
 
 from checker.protocol import (
+    MAX_CONTAINERS,
+    MAX_DEPTH,
     Chunk,
     Error,
     IncompleteStream,
@@ -17,6 +20,7 @@ from checker.protocol import (
     Manifest,
     ProtocolError,
     Settings,
+    StreamReader,
     Trailer,
     build_program,
     collector_sha256,
@@ -204,6 +208,156 @@ def test_broken_streams_are_rejected(stream, message):
         list(parse_lines(lines(*stream)))
 
 
+def record_nested(depth):
+    """A record nesting `depth` levels in all: the record itself, its data,
+    then lists."""
+    data = {"x": json.loads("[" * (depth - 2) + "]" * (depth - 2))} if depth > 2 else {}
+    return {"type": "record", "module": "m", "name": "n", "data": data}
+
+
+def test_nesting_up_to_the_limit_is_read():
+    records = list(parse_lines(lines(MANIFEST, record_nested(MAX_DEPTH), trailer(0, 0, 1))))
+    assert records[1].data["x"]
+
+
+def test_nesting_past_the_limit_is_a_protocol_error():
+    stream = lines(MANIFEST, record_nested(MAX_DEPTH + 1), trailer(0, 0, 1))
+    with pytest.raises(ProtocolError, match=f"line 2: nested more than {MAX_DEPTH} levels"):
+        list(parse_lines(stream))
+
+
+# Refused one way or the other: Python 3.14's JSON reader runs out of
+# recursion first, 3.15's reads it and the depth check refuses it.
+TOO_DEEP = "line 2: nested (too deeply to read|more than 100 levels deep)"
+
+
+def test_nesting_past_what_json_reads_is_a_protocol_error():
+    # Deeper than Python's JSON reader can follow: once a RecursionError that
+    # escaped the reader (GHSA-fx89-rw83-qx2q).
+    depth = 50_000
+    raw = b'{"type": "record", "module": "m", "name": "n", "data": {"x": '
+    raw += b"[" * depth + b"]" * depth + b"}}"
+    with pytest.raises(ProtocolError, match=TOO_DEEP):
+        list(parse_lines([lines(MANIFEST)[0], raw]))
+
+
+def test_a_recursion_error_from_the_json_reader_is_a_protocol_error(monkeypatch):
+    # Whichever Python runs it: the reader's own RecursionError is caught.
+    import checker.protocol
+
+    real = json.loads
+
+    def loads(text):
+        if '"type": "record"' in text or '"type":"record"' in text:
+            raise RecursionError
+        return real(text)
+
+    stream = lines(MANIFEST, record_nested(2), trailer(0, 0, 1))
+    monkeypatch.setattr(checker.protocol.json, "loads", loads)
+    with pytest.raises(ProtocolError, match="line 2: nested too deeply to read"):
+        list(parse_lines(stream))
+
+
+def test_a_deeply_nested_stream_is_stored_as_broken():
+    from checker.evidence import _Observer
+
+    depth = 50_000
+    raw = b'{"type": "record", "module": "m", "name": "n", "data": {"x": '
+    raw += b"[" * depth + b"]" * depth + b"}}"
+    observer = _Observer()
+    observer.write(gzip.compress(lines(MANIFEST)[0] + b"\n" + raw + b"\n"))
+    assert observer.status() == "broken"
+    assert re.search(TOO_DEEP, observer.problem)
+
+
+def record_nested_objects(depth):
+    data = {}
+    for _ in range(depth - 2):
+        data = {"k": data}
+    return {"type": "record", "module": "m", "name": "n", "data": data}
+
+
+def test_nesting_objects_is_held_to_the_same_limit():
+    ok = lines(MANIFEST, record_nested_objects(MAX_DEPTH), trailer(0, 0, 1))
+    assert len(list(parse_lines(ok))) == 3
+    too_deep = lines(MANIFEST, record_nested_objects(MAX_DEPTH + 1), trailer(0, 0, 1))
+    with pytest.raises(ProtocolError, match=f"nested more than {MAX_DEPTH} levels"):
+        list(parse_lines(too_deep))
+
+
+def test_nesting_past_pythons_own_recursion_limit_is_judged_without_recursing():
+    # Deeper than Python recurses (1000) but readable by json: only an
+    # iterative check gets to say "more than 100".
+    stream = lines(MANIFEST, record_nested_objects(3000), trailer(0, 0, 1))
+    with pytest.raises(ProtocolError, match=f"line 2: nested more than {MAX_DEPTH} levels"):
+        list(parse_lines(stream))
+
+
+def test_a_deep_last_line_without_its_newline_is_refused_too():
+    deep = json.dumps(record_nested(MAX_DEPTH + 1)).encode()
+    reader = StreamReader()
+    data = gzip.compress(lines(MANIFEST)[0] + b"\n" + deep)
+    with pytest.raises(ProtocolError, match="nested more than"):
+        list(reader.feed(data))
+        reader.finish()
+
+
+def test_a_line_of_too_many_lists_is_refused_before_it_is_read():
+    count = MAX_CONTAINERS + 1
+    raw = b'{"type":"record","module":"m","name":"n","data":{"x":['
+    raw += b"[]," * (count - 3) + b"[]]}}"
+    with pytest.raises(ProtocolError, match=f"line 2: more than {MAX_CONTAINERS} objects"):
+        list(parse_lines([lines(MANIFEST)[0], raw]))
+
+
+def test_brackets_inside_text_are_not_structure():
+    # A log line full of brackets (any local user can write one) is text.
+    text = '[{"\\"' * (MAX_CONTAINERS // 2 + 1) + "]"
+    stream = lines(MANIFEST, START, dict(chunk(0), data=text), end(1), trailer(chunks=1))
+    records = list(parse_lines(stream))
+    assert records[2].data == text
+
+
+def test_a_line_that_is_not_utf_8_is_refused():
+    utf16 = json.dumps(MANIFEST).encode("utf-16")
+    with pytest.raises(ProtocolError, match="line 1: not valid JSON"):
+        list(parse_lines([utf16]))
+
+
+@pytest.mark.parametrize("second", [5, 3])
+def test_sources_are_numbered_upwards(second):
+    first = dict(START, source_id=5)
+    stream = lines(
+        MANIFEST, first, chunk(0, source_id=5), end(1, source_id=5), dict(START, source_id=second),
+        chunk(0, source_id=second), end(1, source_id=second), trailer(sources=2, chunks=2),
+    )  # fmt: skip
+    with pytest.raises(ProtocolError, match="source_id not above the previous one"):
+        list(parse_lines(stream))
+
+
+def test_sources_may_skip_numbers():
+    stream = lines(
+        MANIFEST, START, chunk(0), end(1), dict(START, source_id=7),
+        chunk(0, source_id=7), end(1, source_id=7), trailer(sources=2, chunks=2),
+    )  # fmt: skip
+    assert len(list(parse_lines(stream))) == 8
+
+
+@pytest.mark.parametrize("version", ["\ud800", "x" * 65, "", "0.1 9", "0.1.9\n"])
+def test_the_collector_version_is_a_short_version_text(version):
+    with pytest.raises(ProtocolError, match="collector_version"):
+        list(parse_lines(lines(dict(MANIFEST, collector_version=version))))
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_durations_are_numbers(value):
+    raw = json.dumps(trailer(0, 0)).replace(
+        '"duration_seconds": 1.0', f'"duration_seconds": {value}'
+    )
+    with pytest.raises(ProtocolError, match="duration_seconds"):
+        list(parse_lines([lines(MANIFEST)[0], raw.encode()]))
+
+
 def test_invalid_base64_chunk_is_rejected():
     bad = dict(chunk(0), encoding="base64", data="!!!")
     with pytest.raises(ProtocolError, match="base64"):
@@ -289,3 +443,16 @@ def test_web_roots_setting():
             make_settings(web_roots=bad)
     records = read_stream(run_program(build_program(make_settings(web_roots=["/srv/app"]))))
     assert records[0].settings["web_roots"] == ["/srv/app"]
+
+
+def test_counting_text_in_strings_takes_time_in_step_with_the_line():
+    # A run of escaped quotes once made the count take time growing with the
+    # square of the line: 4 s here, days at 16 MiB (GHSA-fx89-rw83-qx2q).
+    import time
+
+    from checker.protocol import _containers
+
+    line = b"[" * (MAX_CONTAINERS + 1) + b'"' + b'\\"' * 16_000
+    started = time.monotonic()
+    assert _containers(line) == MAX_CONTAINERS + 1
+    assert time.monotonic() - started < 0.5

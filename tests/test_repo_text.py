@@ -8,7 +8,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SUFFIXES = {".py", ".md", ".j2", ".toml", ".yml", ".yaml", ".txt", ".cfg"}
-SKIP = {".git", ".venv", ".venv-fuzz", "node_modules", "__pycache__", ".pytest_cache", ".ruff_cache"}
+SKIP = {
+    ".git",
+    ".venv",
+    ".venv-fuzz",
+    "node_modules",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+}
 
 
 def hidden(char: str) -> bool:

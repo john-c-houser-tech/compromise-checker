@@ -128,8 +128,16 @@ def main() -> int:
         before = _artifacts(findings / name)
         print(f"--- {name}: {options.minutes:g} min", flush=True)
         subprocess.run(  # noqa: S603 (this same script)
-            [sys.executable, __file__, "--one", name, "--minutes", str(options.minutes),
-             "--findings", str(findings)],
+            [
+                sys.executable,
+                __file__,
+                "--one",
+                name,
+                "--minutes",
+                str(options.minutes),
+                "--findings",
+                str(findings),
+            ],
             check=False,
         )
         new = _artifacts(findings / name) - before

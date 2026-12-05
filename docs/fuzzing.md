@@ -40,7 +40,8 @@ None of them imports atheris, so the test suite can run them.
 ## The corpus
 
 `fuzz/corpus/<harness>/` holds each harness's seeds (`seed-*`) and every
-input that once made it fail, added with that failure's fix.
+input that once made it fail (`fixed-*`), added once that failure's fix has
+shipped.
 `tests/test_fuzz_corpus.py` runs every one through its harness on every CI
 run, on each Python version CI uses, so a fixed failure can't come back
 unnoticed. After changing a harness's `seeds()`, rewrite the files with
@@ -80,5 +81,6 @@ read. To see a failure again, with its traceback (no atheris needed):
 
 A failure on input from a server is a weakness under AGENTS.md's rule: it
 goes into a private security advisory (`SECURITY.md`) and is fixed in the
-advisory's private fork. The failing input joins the corpus with the fix.
+advisory's private fork. The failing input joins the corpus when the
+advisory is published, never before: it shows how to cause the failure.
 A failure on input only the operator writes is an ordinary bug.

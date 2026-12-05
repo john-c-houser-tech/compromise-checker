@@ -153,7 +153,9 @@ def _dumps(value: Any, rng: random.Random) -> bytes:
     text = json.dumps(value)
     # Nesting deeper than json.dumps itself would go.
     depth = rng.choice((50, 1000, 100_000))
-    return text.replace(json.dumps(_DEEP), "[" * depth + "]" * depth).encode("utf-8", "surrogatepass")
+    return text.replace(json.dumps(_DEEP), "[" * depth + "]" * depth).encode(
+        "utf-8", "surrogatepass"
+    )
 
 
 def _change_json(rng: random.Random, line: bytes) -> bytes | None:
@@ -190,8 +192,10 @@ def _change_json_or_raise(rng: random.Random, line: bytes) -> bytes | None:
             text = parent[key]
             at = rng.randrange(len(text) + 1)
             parent[key] = text[:at] + rng.choice(_VALUES[13:21]) + text[at:]
-        elif choice < 0.6 and isinstance(parent[key], int | float) and not isinstance(
-            parent[key], bool
+        elif (
+            choice < 0.6
+            and isinstance(parent[key], int | float)
+            and not isinstance(parent[key], bool)
         ):
             parent[key] = parent[key] + rng.choice((-1, 1, -(2**32), 2**32))
         else:
@@ -399,7 +403,11 @@ def seeds() -> dict[str, bytes]:
             ]
         ),
         "seed-refused": _stream(
-            [manifest, Error(type="error", module=None, message="not root"), trailer(0, 0, 0, 1, status="refused")]
+            [
+                manifest,
+                Error(type="error", module=None, message="not root"),
+                trailer(0, 0, 0, 1, status="refused"),
+            ]
         ),
         "seed-cut-off": _stream([manifest, log, log_lines[0]])[:-12],
     }

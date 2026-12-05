@@ -30,6 +30,7 @@ from checker.evidence import (
     load_identity,
     open_bundle,
     open_text,
+    seal_text,
 )
 from checker.inventory import Host
 from checker.protocol import MAX_RECORD, Limits, Settings, StreamReader, build_program
@@ -901,8 +902,10 @@ async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, m
 
 def test_a_write_still_reading_at_seal_stops_and_the_bundle_matches_its_hash(checker_home):
     # A collection timed out mid-write: its thread runs on after the caller
-    # is cancelled. Seal waits for it, it stops at its next record, and the
-    # hash and size are of exactly what was encrypted.
+    # is cancelled. Seal waits for it; it stops summarising at its next
+    # record but checks the rest, so the status is of every byte hashed (as
+    # verify finds it), and the hash and size are of exactly what was
+    # encrypted. (collect's judge() makes it incomplete: no exit status.)
     import threading
 
     config, identity_path = initialise(checker_home)
@@ -923,11 +926,48 @@ def test_a_write_still_reading_at_seal_stops_and_the_bundle_matches_its_hash(che
     sealed = writer.seal()
     worker.join()
     writer._write_through(b"late")  # after the seal: ignored
-    assert sealed.status == "incomplete"
-    assert sealed.summary.records == {}
+    assert sealed.status == opened_status(sealed, identity_path)
+    assert writer.observer.cut_short and sealed.summary.records == {}
     opened = open_bundle(sealed.path, load_identity(identity_path))
     assert opened.bytes == sealed.plaintext_bytes == len(data)
     assert opened.sha256.hexdigest() == sealed.plaintext_sha256
+
+
+def opened_status(sealed, identity_path):
+    return open_bundle(sealed.path, load_identity(identity_path)).status()
+
+
+def test_a_failed_pipe_close_at_seal_still_seals(checker_home):
+    # The encryptor stopped reading: closing the pipe fails, and seal must
+    # still finish (its own failure, if any, is the one reported), never
+    # leave the bundle unrecorded.
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    asyncio.run(writer.write(real_stream()))
+    real_close = writer._pipe.close
+
+    def close():
+        real_close()
+        raise BrokenPipeError
+
+    writer._pipe.close = close
+    assert writer.seal().status == "complete"
+
+
+def test_anything_else_a_stream_raises_makes_it_broken(checker_home):
+    from checker.evidence import UNREADABLE
+
+    config, _ = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+
+    def add(record):
+        raise KeyError("x")
+
+    writer.observer.summary.add = add
+    asyncio.run(writer.write(real_stream()))
+    sealed = writer.seal()
+    assert sealed.status == "broken"
+    assert sealed.problem == f"{UNREADABLE}: KeyError"
 
 
 def test_an_errors_module_name_is_cut():
@@ -949,7 +989,8 @@ def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
                collector_sha256="x", plaintext_sha256=sealed.plaintext_sha256,
                plaintext_bytes=sealed.plaintext_bytes, ciphertext_sha256=sealed.ciphertext_sha256,
                ciphertext_bytes=sealed.ciphertext_bytes,
-               recipients=json.dumps(config.recipients))  # fmt: skip
+               recipients=json.dumps(config.recipients),
+               problem=seal_text("sudo: \x1b[31mok\\x1b", config.recipients))  # fmt: skip
     store.record_bundle(row)
     store.close()
     args = cli.build_parser().parse_args(["bundle", "show", "b1"])
@@ -957,3 +998,4 @@ def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\u202e" not in out
     assert "web\\x1b[2J\\u202e01" in out and "\\ud800" in out
+    assert "Problem    sudo: \\x1b[31mok\\\\x1b" in out

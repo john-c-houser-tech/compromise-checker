@@ -10,6 +10,7 @@ import re
 import signal
 import sys
 import threading
+import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -440,7 +441,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
         )
     )
     for outcome in outcomes:
-        note = f"  ({outcome.error})" if outcome.error else ""
+        note = f"  ({_shown(outcome.error)})" if outcome.error else ""
         print(f"{outcome.host:20} {outcome.status:12} {outcome.bundle_id or '-'}{note}")
     succeeded = len(outcomes) == len(hosts) and all(
         outcome.status in ("complete", "partial") and outcome.error is None for outcome in outcomes
@@ -645,11 +646,23 @@ def cmd_bundle_list(args: argparse.Namespace) -> int:
     return 0
 
 
+# Printable but blank, or drawn onto the character before: shown escaped too.
+_UNSEEN = frozenset("\u115f\u1160\u3164\uffa0\u2800")
+
+
 def _shown(value: object) -> str:
     """Text from a server, for the terminal: anything that isn't printable
-    (control and escape characters, direction marks, lone surrogates) shown
-    as its escape (GHSA-fx89-rw83-qx2q)."""
-    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in str(value))
+    (control and escape characters, direction marks, lone surrogates), blank
+    letters and combining marks shown as escapes, and a backslash doubled so
+    no text can pass for an escape (GHSA-fx89-rw83-qx2q)."""
+    return "".join(
+        "\\\\"
+        if c == "\\"
+        else c
+        if c.isprintable() and c not in _UNSEEN and unicodedata.category(c) not in ("Mn", "Me")
+        else c.encode("unicode_escape").decode("ascii")
+        for c in str(value)
+    )
 
 
 def cmd_bundle_show(args: argparse.Namespace) -> int:
@@ -672,7 +685,7 @@ def cmd_bundle_show(args: argparse.Namespace) -> int:
     print(f"Status     {row['status']}")
     problem = open_text(row["problem"], identity)
     if problem:
-        print(f"Problem    {problem}")
+        print(f"Problem    {_shown(problem)}")
     print(
         f"Host       {_shown(host.get('hostname'))}  {_shown(host.get('os_pretty_name'))}"
         f"  {_shown(host.get('kernel'))}"

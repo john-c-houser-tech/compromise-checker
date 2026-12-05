@@ -780,6 +780,11 @@ class Summary:
         }
 
 
+# The start of an _Observer's problem when reading the stream raised
+# something other than a ProtocolError: a bug to fix (fuzz/stream.py).
+UNREADABLE = "the stream couldn't be read"
+
+
 class _Observer:
     """Hashes plaintext and checks it against the protocol as it passes."""
 
@@ -790,23 +795,31 @@ class _Observer:
         self.summary = Summary()
         self.problem: str | None = None
         # Set by BundleWriter.seal: a write still reading when the bundle is
-        # sealed (its collection timed out or was stopped) stops at its next
-        # record, and the stream counts as cut short.
+        # sealed (its collection timed out or was stopped) stops summarising
+        # at its next record.
         self.stopping = False
         self.cut_short = False
 
     def write(self, data: bytes) -> int:
         self.sha256.update(data)
         self.bytes += len(data)
-        if self.problem is None and not self.cut_short:
+        if self.problem is None:
             try:
                 for record in self.reader.feed(data):
+                    # Cut short by the seal: the rest is still checked, so the
+                    # status is of every byte hashed, as verify finds it, but
+                    # no longer summarised.
                     if self.stopping:
                         self.cut_short = True
-                        break
-                    self.summary.add(record)
+                    else:
+                        self.summary.add(record)
             except ProtocolError as exc:
                 self.problem = str(exc)
+            except Exception as exc:  # noqa: BLE001 - see below
+                # Anything else from a server's stream is still a broken
+                # stream, never a collection left unrecorded
+                # (GHSA-fx89-rw83-qx2q). The fuzz harness fails on this text.
+                self.problem = f"{UNREADABLE}: {type(exc).__name__}"
         return len(data)
 
     def flush(self) -> None:
@@ -819,17 +832,20 @@ class _Observer:
             return "broken"
         if self.bytes == 0:
             return "empty"
-        if self.cut_short:
-            return "incomplete"
         try:
             for record in self.reader.finish():
-                self.summary.add(record)
+                if not self.cut_short:
+                    self.summary.add(record)
         except IncompleteStream:
             return "incomplete"
         except ProtocolError as exc:
             self.problem = str(exc)
             return "broken"
-        return self.summary.trailer["status"]
+        except Exception as exc:  # noqa: BLE001 - as in write()
+            self.problem = f"{UNREADABLE}: {type(exc).__name__}"
+            return "broken"
+        # The reader's trailer: a stream cut short has none in its summary.
+        return self.reader.checker.trailer.status
 
 
 class _HashingFile:
@@ -914,7 +930,12 @@ class BundleWriter:
         self.observer.stopping = True
         with self._lock:
             self._sealed = True
-            self._pipe.close()
+            try:
+                self._pipe.close()
+            except OSError:
+                # The encryptor stopped reading (it failed: its own error,
+                # in _failure, is the one reported below).
+                pass
         self._thread.join()
         self._file.flush()
         os.fsync(self._file.fileno())

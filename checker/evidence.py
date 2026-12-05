@@ -40,7 +40,14 @@ from pyrage import x25519
 
 # Moved to bundle_reader.py; also used from here.
 from checker import bundle_reader
-from checker.bundle_reader import CHILD_PROGRAM, UNREADABLE, Summary, _Observer  # noqa: F401
+from checker.bundle_reader import (  # noqa: F401
+    CHILD_PROGRAM,
+    READER_FAILED,
+    UNREADABLE,
+    Summary,
+    _cut,
+    _Observer,
+)
 from checker.database import (
     DATABASE_ERRORS,
     PostgresDatabase,
@@ -673,8 +680,10 @@ class Sealed:
 
 # How long a stream's reader may take to finish once the stream has ended,
 # and the most it may answer with. An honest reader is a little behind the
-# stream at most (a pipe's worth), and its summary is bounded.
-SEAL_SECONDS = 120
+# stream at most (a pipe's worth), and its summary is bounded. Shorter than
+# the time a stopped run is given to record its bundles (web/runs.py's
+# STOP_SECONDS, systemd's stop timeout).
+SEAL_SECONDS = 30
 RESULT_LIMIT = 64 * 1024 * 1024
 _STATUSES = ("complete", "partial", "refused", "incomplete", "broken", "empty")
 
@@ -715,7 +724,9 @@ class BundleWriter:
                     "-I",
                     "-c",
                     CHILD_PROGRAM,
-                    str(Path(__file__).resolve().parent.parent),
+                    # Not resolved: the same link as sys.executable's (an
+                    # update moves it), so both are the same version.
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     str(bundle.fileno()),
                     json.dumps(recipients),
                     str(bundle_reader.MEMORY_LIMIT),
@@ -748,66 +759,98 @@ class BundleWriter:
                 self._reader_gone = True
 
     def seal(self) -> Sealed:
-        # Started first: a write still waiting on a slow reader holds the lock.
-        timer = threading.Timer(SEAL_SECONDS, self._child.kill)
-        timer.start()
+        answer, code = b"", None
         try:
-            with self._lock:
-                self._sealed = True
-                try:
-                    self._child.stdin.close()
-                except OSError:
-                    pass
-            # Read to the end (each read is one system call: the answer may be
-            # bigger than a pipe holds), no further than the limit.
-            pieces, size = [], 0
-            while size <= RESULT_LIMIT and (piece := self._child.stdout.read(1024 * 1024)):
-                pieces.append(piece)
-                size += len(piece)
-            answer = b"".join(pieces)
-            if size > RESULT_LIMIT:
-                self._child.kill()
-            code = self._child.wait()
-            self._child.stdout.close()
+            # Started first: a write still waiting on a slow reader holds the lock.
+            timer = threading.Timer(SEAL_SECONDS, self._child.kill)
+            timer.start()
+            try:
+                with self._lock:
+                    self._sealed = True
+                    try:
+                        self._child.stdin.close()
+                    except OSError:
+                        pass
+                # Read to the end (each read is one system call: the answer may
+                # be bigger than a pipe holds), no further than the limit.
+                pieces, size = [], 0
+                while size <= RESULT_LIMIT and (piece := self._child.stdout.read(1024 * 1024)):
+                    pieces.append(piece)
+                    size += len(piece)
+                answer = b"".join(pieces)
+                if size > RESULT_LIMIT:
+                    self._child.kill()
+                code = self._child.wait()
+                self._child.stdout.close()
+            finally:
+                timer.cancel()
         finally:
-            timer.cancel()
-        return self._sealed_from(answer, code)
+            if code is None:  # something here failed: never leave the reader running
+                self._child.kill()
+                code = self._child.wait()
+        sealed = self._answered(answer, code)
+        return sealed if sealed is not None else self._failed(answer, code)
 
-    def _sealed_from(self, answer: bytes, code: int) -> Sealed:
+    def _answered(self, answer: bytes, code: int) -> Sealed | None:
+        """The reader's answer, if it is a whole, good one, else None."""
+        if code != 0 or self._reader_gone or len(answer) > RESULT_LIMIT:
+            return None
         try:
-            result = json.loads(answer) if len(answer) <= RESULT_LIMIT else {}
-        except ValueError:
-            result = {}
-        if not isinstance(result, dict):
-            result = {}
-        fields = (
+            result = json.loads(answer)
+            summary = base64.b64decode(result["summary"], validate=True)
+        except (ValueError, TypeError, KeyError):
+            return None
+        counts = ("plaintext_bytes", "ciphertext_bytes")
+        texts = ("run_id", "collector_version")
+        good = (
             result.get("status") in _STATUSES
-            and isinstance(result.get("summary"), str)
-            and all(isinstance(result.get(k), int) for k in ("plaintext_bytes", "ciphertext_bytes"))
-            and all(_is_sha256(result.get(k)) for k in ("plaintext_sha256", "ciphertext_sha256"))
-            and isinstance(result.get("manifest"), dict | None)
+            and all(type(result.get(k)) is int for k in counts)
+            and _is_sha256(result.get("plaintext_sha256"))
+            and _is_sha256(result.get("ciphertext_sha256"))
+            and all(isinstance(result.get(k), str | None) for k in texts)
+            and isinstance(result.get("has_manifest"), bool)
+            and result.get("sudo_input_logging") in (None, "on", "off", "unknown")
+            and isinstance(result.get("problem"), str | None)
+            # What it read is what this process passed on.
+            and result["plaintext_sha256"] == self._sha256.hexdigest()
+            and result["plaintext_bytes"] == self._bytes
         )
-        if code == 0 and fields and not self._reader_gone:
-            return Sealed(
-                path=self.path,
-                status=result["status"],
-                plaintext_sha256=result["plaintext_sha256"],
-                plaintext_bytes=result["plaintext_bytes"],
-                ciphertext_sha256=result["ciphertext_sha256"],
-                ciphertext_bytes=result["ciphertext_bytes"],
-                manifest=result["manifest"],
-                sudo_input_logging=result.get("sudo_input_logging"),
-                summary_sealed=base64.b64decode(result["summary"]),
-                problem=result.get("problem"),
-            )
+        if not good:
+            return None
+        manifest = (
+            {k: result[k] for k in texts if result[k] is not None}
+            if result["has_manifest"]
+            else None
+        )
+        return Sealed(
+            path=self.path,
+            status=result["status"],
+            plaintext_sha256=result["plaintext_sha256"],
+            plaintext_bytes=result["plaintext_bytes"],
+            ciphertext_sha256=result["ciphertext_sha256"],
+            ciphertext_bytes=result["ciphertext_bytes"],
+            manifest=manifest,
+            sudo_input_logging=result["sudo_input_logging"],
+            summary_sealed=summary,
+            problem=_cut(result["problem"], 1000),
+        )
+
+    def _failed(self, answer: bytes, code: int) -> Sealed:
+        try:
+            result = json.loads(answer)
+        except ValueError:
+            result = None
+        failure = result.get("failure") if isinstance(result, dict) else None
         # The reader failed: the bundle is still recorded, as broken, with
         # what this process passed on and what is on disk.
-        if isinstance(result.get("failure"), str):
-            why = result["failure"][:100]
+        if isinstance(failure, str):
+            why = failure[:100]
         elif code < 0:
             why = f"stopped by signal {-code}"
-        else:
+        elif code > 0:
             why = f"exit status {code}"
+        else:
+            why = "no good answer"
         ciphertext = hashlib.sha256()
         size = 0
         with open(self.path, "rb") as bundle:
@@ -825,7 +868,7 @@ class BundleWriter:
             manifest=None,
             sudo_input_logging=None,
             summary_sealed=seal_text(summary, self._recipients) or b"",
-            problem=f"the stream's reader failed ({why})",
+            problem=f"{READER_FAILED} ({why})",
         )
 
 

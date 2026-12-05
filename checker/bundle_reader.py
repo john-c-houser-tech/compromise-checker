@@ -1,7 +1,7 @@
 """Reading a collection's stream as it arrives: checking it against the
 protocol, hashing it and summarising it. Kept apart from evidence.py, with
 few imports, because each host's stream is read in a process of its own
-(bundle_child.py), so no stream, however hard to read, holds up another
+(child_main, below), so no stream, however hard to read, holds up another
 host's collection (GHSA-rxrq-m72j-wm7v)."""
 
 import base64
@@ -35,16 +35,35 @@ def _count(value: Any) -> int | None:
     return value if type(value) is int and 0 <= value < 2**63 else None
 
 
-def _bounded(value: Any, limit: int) -> Any:
-    """`value` with every text in it cut to `limit` characters, and every
-    list and object to `limit` entries. Called only on the manifest's and
-    trailer's own fields, which nest a few levels."""
+# The most entries (texts, numbers, list items, keys) _bounded keeps in all:
+# `limit` per list or object alone still let nested ones hold millions.
+MAX_ENTRIES = 4096
+
+
+def _bounded(value: Any, limit: int, left: list[int] | None = None) -> Any:
+    """`value` with every text in it cut to `limit` characters, every list
+    and object to `limit` entries, and MAX_ENTRIES entries in all, in order.
+    Called only on the manifest's and trailer's own fields, which nest a few
+    levels."""
+    if left is None:
+        left = [MAX_ENTRIES]
+    left[0] -= 1
     if isinstance(value, str):
         return value[:limit]
     if isinstance(value, dict):
-        return {k[:limit]: _bounded(v, limit) for k, v in list(value.items())[:limit]}
+        kept = {}
+        for k, v in list(value.items())[:limit]:
+            if left[0] <= 0:
+                break
+            kept[k[:limit]] = _bounded(v, limit, left)
+        return kept
     if isinstance(value, list):
-        return [_bounded(v, limit) for v in value[:limit]]
+        items = []
+        for v in value[:limit]:
+            if left[0] <= 0:
+                break
+            items.append(_bounded(v, limit, left))
+        return items
     return value
 
 
@@ -225,8 +244,24 @@ class _Observer:
 # before anything else.
 MEMORY_LIMIT = 512 * 1024 * 1024
 
+# First, before anything else can be interrupted: stopping a run (the web
+# page's Stop, Ctrl-C, systemctl stop) signals the whole process group or
+# cgroup, and the reader must outlive that to finish what it was given, so
+# the bundle is sealed as far as it got. It still ends: at the end of its
+# input, when the parent dies, or by the parent's kill. The package folder
+# goes before site-packages (an installed copy there is another version) but
+# after the standard library.
+# The start of a bundle's problem when its reader failed or ran out of
+# memory: its content can't show the status it was given (bundle verify says
+# so instead of checking it).
+READER_FAILED = "the stream's reader failed"
+
 CHILD_PROGRAM = (
-    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+    "import signal; [signal.signal(s, signal.SIG_IGN) for s in "
+    "(signal.SIGINT, signal.SIGTERM, signal.SIGHUP)]; "
+    "import sys; here = sys.argv.pop(1); "
+    "sys.path.insert(next((i for i, p in enumerate(sys.path) "
+    "if p.endswith(('site-packages', 'dist-packages'))), len(sys.path)), here); "
     "from checker.bundle_reader import child_main; child_main()"
 )
 
@@ -263,14 +298,29 @@ class _Counted:
 
 
 def _limit_self(memory: int) -> None:
+    """Best effort: a limit that can't be set never stops the collection."""
     import resource
 
-    resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    try:
+        _, hard = resource.getrlimit(resource.RLIMIT_AS)
+        if hard != resource.RLIM_INFINITY:
+            memory = min(memory, hard)
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+    except (ValueError, OSError):
+        pass  # not allowed here (macOS, a lower hard limit): no limit of its own
     try:
         with open("/proc/self/oom_score_adj", "w") as f:
             f.write("1000")
     except OSError:
-        pass  # not Linux, or not allowed: the limit above still holds
+        pass  # not Linux, or not allowed
+    try:
+        os.nice(5)  # the controller's own work (SSH, the event loop) first
+    except OSError:
+        pass
+
+
+def _short(value: Any) -> str | None:
+    return value[:128] if isinstance(value, str) else None
 
 
 def child_main() -> None:
@@ -288,15 +338,25 @@ def child_main() -> None:
             bundle.flush()
             os.fsync(bundle.fileno())
         status = observer.status()
+        manifest = observer.summary.manifest or {}
         summary = json.dumps(observer.summary.as_dict()).encode()
+        problem = observer.problem
+        if problem == f"{UNREADABLE}: MemoryError":
+            # Out of this process's memory, not a fault of the stream: a
+            # check without that limit would read it differently.
+            problem = f"{READER_FAILED} (MemoryError)"
         result: dict[str, Any] = {
             "status": status,
-            "problem": observer.problem,
+            "problem": problem,
             "plaintext_sha256": observer.sha256.hexdigest(),
             "plaintext_bytes": observer.bytes,
             "ciphertext_sha256": out.sha256.hexdigest(),
             "ciphertext_bytes": out.bytes,
-            "manifest": observer.summary.manifest,
+            # Only what the controller needs at once, bounded: the rest is in
+            # the encrypted summary.
+            "run_id": _short(manifest.get("run_id")),
+            "collector_version": _short(manifest.get("collector_version")),
+            "has_manifest": observer.summary.manifest is not None,
             "sudo_input_logging": observer.summary.sudo_input_logging,
             "summary": base64.b64encode(pyrage.encrypt(summary, keys)).decode("ascii"),
         }

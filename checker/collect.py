@@ -126,7 +126,6 @@ async def collect_hosts(
     async def one(host: Host) -> Session:
         run_started = datetime.now(UTC)
         identifier = bundle_id(host.name, run_started, settings.run_id)
-        writer = BundleWriter(bundle_path(home, host.name, identifier), config.recipients)
         host_key, withheld = mail_key_for(
             home, host, key, reads_sudo=modules is None or "sudoers" in modules
         )
@@ -140,6 +139,9 @@ async def collect_hosts(
                 }
             )
         )
+        # Last before the collection: from here on its bundle is always
+        # sealed and recorded, and its reader always ends.
+        writer = BundleWriter(bundle_path(home, host.name, identifier), config.recipients)
         session: Session | None = None
         error: TransportError | None = None
         stopped = False

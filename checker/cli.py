@@ -35,6 +35,7 @@ from checker.collect import collect_hosts
 from checker.credentials import password_for
 from checker.database import DATABASE_ERRORS, check_database_url, configured_url
 from checker.evidence import (
+    READER_FAILED,
     Advisor,
     EvidenceError,
     Store,
@@ -745,7 +746,12 @@ def cmd_bundle_verify(args: argparse.Namespace) -> int:
             checks.append((f"evidence key loaded ({exc})", False))
     else:
         print("note: no evidence key here, so the content was not checked")
-    if identity is not None and actual is not None:
+    problem = open_text(row["problem"], identity) if identity is not None else None
+    if identity is not None and (problem or "").startswith(READER_FAILED):
+        # Its reader stopped (failed, ran out, or was stopped): the bundle may
+        # be cut off, and its content can't show the status it was given.
+        print(f"note: {_shown(problem)}, so the content was not checked")
+    elif identity is not None and actual is not None:
         try:
             observer = open_bundle(path, identity)
             session = json.loads(open_text(row["session"], identity) or "{}")

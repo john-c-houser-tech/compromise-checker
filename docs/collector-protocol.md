@@ -122,8 +122,9 @@ A record describes one item and stays far inside these limits.
 The controller reads each host's stream in a process of its own, which
 checks, summarises and encrypts it, so no stream can hold up another host's
 collection. That process may use 512 MiB; one that fails, runs out or is
-still working two minutes after the stream ends leaves its bundle recorded
-as broken.
+still working 30 seconds after the stream ends leaves its bundle recorded
+as broken, and `checker bundle verify` then checks the file's hash but not
+its content.
 
 **Names that aren't UTF-8.** A file name (or other text) may hold bytes that
 aren't UTF-8. Every text outside a chunk's data is written so that it can

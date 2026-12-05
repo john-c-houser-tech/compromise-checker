@@ -880,15 +880,15 @@ def test_the_stream_is_read_in_a_process_of_its_own(checker_home, monkeypatch):
 
 
 def test_a_stream_hard_to_read_holds_nothing_else_up(checker_home):
-    # Lines of numbers thousands of digits long once held the interpreter's
-    # lock for most of a second each; read elsewhere, the event loop runs on.
-    # (Refused by the digits limit too, but only once read.)
+    # Lines of millions of numbers, within every limit, each hold the
+    # interpreter's lock for about 0.4 s while read in this process (the
+    # loop then waits as long); read elsewhere, it waits about 0.01 s.
     config, _ = initialise(checker_home)
     writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
     manifest = gzip.decompress(real_stream()).splitlines()[0]
     line = (
         b'{"type":"record","module":"m","name":"n","data":{"x":['
-        + b",".join([b"7" * 4299] * 3800)
+        + b",".join([b"1.5e300"] * 2_000_000)
         + b"]}}"
     )
     data = gzip.compress(manifest + b"\n" + (b"\n".join([line] * 4)) + b"\n")
@@ -913,8 +913,8 @@ def test_a_stream_hard_to_read_holds_nothing_else_up(checker_home):
         return sealed
 
     sealed = asyncio.run(main())
-    assert sealed.status == "broken"
-    assert max(gaps) < 0.25
+    assert sealed.status == "incomplete"  # no trailer
+    assert max(gaps) < 0.2
 
 
 async def test_a_row_the_store_refuses_is_still_recorded(server, checker_home, monkeypatch):
@@ -967,6 +967,81 @@ def test_a_write_waiting_on_a_stalled_reader_at_seal_still_seals(checker_home, m
     assert summary_of(sealed, checker_home)["sources"] == []
 
 
+@pytest.mark.parametrize("signal_name", ["SIGTERM", "SIGINT", "SIGHUP"])
+def test_stopping_a_run_leaves_each_reader_to_seal_what_it_was_given(checker_home, signal_name):
+    # Stop signals the run's whole process group or cgroup (web Stop, Ctrl-C,
+    # systemctl stop): the reader ignores them, so the bundle is sealed as
+    # far as it got, readable, as before readers had processes of their own.
+    import signal
+
+    config, identity_path = initialise(checker_home)
+    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients)
+    data = real_stream()
+    asyncio.run(writer.write(data[: len(data) // 2]))
+    time.sleep(0.3)  # the reader is running its program, past start-up
+    os.kill(writer._child.pid, getattr(signal, signal_name))
+    time.sleep(0.1)
+    sealed = writer.seal()
+    assert sealed.status == "incomplete" and sealed.problem is None
+    opened = open_bundle(sealed.path, load_identity(identity_path))
+    assert opened.bytes == len(data) // 2 and opened.status() == "incomplete"
+
+
+def test_a_memory_limit_that_cant_be_set_doesnt_stop_the_reader(monkeypatch):
+    import resource
+
+    from checker.bundle_reader import _limit_self
+
+    def refuse(*args):
+        raise ValueError("not allowed")
+
+    monkeypatch.setattr(resource, "setrlimit", refuse)
+    monkeypatch.setattr(os, "nice", lambda n: (_ for _ in ()).throw(OSError()))
+    _limit_self(1 << 29)
+
+
+def test_only_what_the_controller_needs_comes_back_in_clear(checker_home):
+    sealed, _ = seal(checker_home, real_stream())
+    assert set(sealed.manifest) == {"run_id", "collector_version"}
+    assert sealed.manifest["run_id"] == "evidence-run"
+
+
+def test_a_manifest_holds_a_bounded_number_of_entries_in_its_summary():
+    from checker.bundle_reader import MAX_ENTRIES, _bounded
+
+    nested = {f"k{i}": [["ab"] * 512] * 512 for i in range(12)}
+    kept = _bounded(nested, 512)
+    entries = 0
+    stack = [kept]
+    while stack:
+        value = stack.pop()
+        entries += 1
+        if isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    assert entries <= MAX_ENTRIES
+
+
+async def test_verify_says_when_a_readers_failure_means_the_content_cant_be_checked(
+    server, checker_home, monkeypatch, capsys
+):
+    import checker.evidence as evidence
+
+    monkeypatch.setattr(evidence, "CHILD_PROGRAM", "import sys; sys.exit(3)")
+    config, _ = initialise(checker_home)
+    [outcome] = await collect_hosts(
+        checker_home, config, [target_host(server)], known_hosts=server.known,
+        limits=LIMITS, modules=MODULES,
+    )  # fmt: skip
+    assert outcome.status == "broken"
+    args = cli.build_parser().parse_args(["bundle", "verify", outcome.bundle_id])
+    assert cli.cmd_bundle_verify(args) == 0
+    out = capsys.readouterr().out
+    assert "note: the stream's reader failed (exit status 3), so the content was not checked" in out
+    assert "ok    encrypted file matches its recorded hash" in out
+
+
 def test_a_reader_that_dies_leaves_its_bundle_recorded_as_broken(checker_home):
     import signal
 
@@ -1002,8 +1077,17 @@ def test_a_reader_out_of_memory_leaves_its_bundle_recorded_as_broken(checker_hom
     ("program", "why"),
     [
         ("import sys; sys.exit(3)", "exit status 3"),
-        ("import sys; sys.stdin.buffer.read(); print('not json')", "exit status 0"),
+        ("import sys; sys.stdin.buffer.read(); print('not json')", "no good answer"),
         ('import sys; sys.stdin.buffer.read(); print(\'{"failure": "OSError"}\')', "OSError"),
+        # A whole answer, but not of what it was given.
+        (
+            "import sys, json; sys.stdin.buffer.read(); print(json.dumps({'status': 'complete', "
+            "'problem': None, 'plaintext_sha256': '0' * 64, 'plaintext_bytes': 1, "
+            "'ciphertext_sha256': '0' * 64, 'ciphertext_bytes': 1, 'run_id': None, "
+            "'collector_version': None, 'has_manifest': False, 'sudo_input_logging': None, "
+            "'summary': ''}))",
+            "no good answer",
+        ),
     ],
 )
 def test_a_reader_with_no_good_answer_leaves_its_bundle_recorded_as_broken(

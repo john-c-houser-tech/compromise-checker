@@ -5,6 +5,7 @@
 __pycache__/
 *.egg-info/
 .venv/
+.venv-fuzz/
 .pytest_cache/
 .ruff_cache/
 build/

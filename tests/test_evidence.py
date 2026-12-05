@@ -1040,6 +1040,66 @@ async def test_verify_says_when_a_readers_failure_means_the_content_cant_be_chec
     out = capsys.readouterr().out
     assert "note: the stream's reader failed (exit status 3), so the content was not checked" in out
     assert "ok    encrypted file matches its recorded hash" in out
+    assert "ok    recorded status is broken, as its reader failed" in out
+
+    # A row whose status was changed (by someone who can write to the
+    # database alone) doesn't pass on that note.
+    real = Store.bundle
+
+    def changed(self, ident):
+        return dict(real(self, ident), status="complete")
+
+    monkeypatch.setattr(Store, "bundle", changed)
+    assert cli.cmd_bundle_verify(args) == 1
+    assert "FAIL  recorded status is broken" in capsys.readouterr().out
+
+
+async def test_a_readers_failure_stays_first_in_the_problem_when_the_run_also_failed(
+    checker_home, monkeypatch, capsys
+):
+    import checker.evidence as evidence
+
+    async def refused(host, program, sink, **kwargs):
+        await sink(b"\x1f\x8b")  # something reached the reader
+        raise TransportError(f"{host.name}: connection lost", None)
+
+    monkeypatch.setattr(evidence, "CHILD_PROGRAM", "import sys; sys.exit(3)")
+    monkeypatch.setattr("checker.collect.collect", refused)
+    config, _ = initialise(checker_home)
+    host = Host(name="h0", address="192.0.2.1", user="u", auth="agent")
+    [outcome] = await collect_hosts(checker_home, config, [host], limits=LIMITS, modules=MODULES)
+    args = cli.build_parser().parse_args(["bundle", "verify", outcome.bundle_id])
+    assert cli.cmd_bundle_verify(args) == 0
+    out = capsys.readouterr().out
+    assert "note: the stream's reader failed (exit status 3); h0: connection lost, so" in out
+
+
+def test_a_slow_disk_doesnt_count_against_the_reader(checker_home, monkeypatch):
+    import checker.evidence as evidence
+
+    real = os.fsync
+
+    def slow(fd):
+        time.sleep(1.5)
+        real(fd)
+
+    monkeypatch.setattr(evidence, "SEAL_SECONDS", 1)
+    monkeypatch.setattr(evidence.os, "fsync", slow)
+    sealed, _ = seal(checker_home, real_stream())
+    assert sealed.status == "complete" and sealed.problem is None
+
+
+def test_a_reader_that_cant_start_leaves_no_file(checker_home, monkeypatch):
+    config, _ = initialise(checker_home)
+
+    def fail(*args, **kwargs):
+        raise OSError("too many open files")
+
+    monkeypatch.setattr(BundleWriter, "_start", staticmethod(fail))
+    path = checker_home / "evidence" / "h" / "b.age"
+    with pytest.raises(OSError):
+        BundleWriter(path, config.recipients)
+    assert not path.exists()
 
 
 def test_a_reader_that_dies_leaves_its_bundle_recorded_as_broken(checker_home):

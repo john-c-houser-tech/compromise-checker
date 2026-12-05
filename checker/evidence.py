@@ -718,25 +718,33 @@ class BundleWriter:
         self._reader_gone = False
         with open(path, "xb") as bundle:
             os.chmod(path, 0o600)
-            self._child = subprocess.Popen(  # noqa: S603 - our own interpreter and program
-                [
-                    sys.executable,
-                    "-I",
-                    "-c",
-                    CHILD_PROGRAM,
-                    # Not resolved: the same link as sys.executable's (an
-                    # update moves it), so both are the same version.
-                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    str(bundle.fileno()),
-                    json.dumps(recipients),
-                    str(bundle_reader.MEMORY_LIMIT),
-                ],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                pass_fds=(bundle.fileno(),),
-                bufsize=0,
-            )
+            try:
+                self._child = self._start(bundle.fileno(), recipients)
+            except BaseException:
+                path.unlink()  # empty, and nothing will ever record it
+                raise
+
+    @staticmethod
+    def _start(fd: int, recipients: list[str]) -> subprocess.Popen:
+        return subprocess.Popen(  # noqa: S603 - our own interpreter and program
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                CHILD_PROGRAM,
+                # Not resolved: the same link as sys.executable's (an
+                # update moves it), so both are the same version.
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                str(fd),
+                json.dumps(recipients),
+                str(bundle_reader.MEMORY_LIMIT),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            pass_fds=(fd,),
+            bufsize=0,
+        )
 
     async def write(self, data: bytes) -> None:
         await asyncio.to_thread(self._write_through, data)
@@ -761,37 +769,60 @@ class BundleWriter:
     def seal(self) -> Sealed:
         answer, code = b"", None
         try:
-            # Started first: a write still waiting on a slow reader holds the lock.
-            timer = threading.Timer(SEAL_SECONDS, self._child.kill)
-            timer.start()
             try:
-                with self._lock:
-                    self._sealed = True
-                    try:
-                        self._child.stdin.close()
-                    except OSError:
-                        pass
-                # Read to the end (each read is one system call: the answer may
-                # be bigger than a pipe holds), no further than the limit.
-                pieces, size = [], 0
-                while size <= RESULT_LIMIT and (piece := self._child.stdout.read(1024 * 1024)):
-                    pieces.append(piece)
-                    size += len(piece)
-                answer = b"".join(pieces)
-                if size > RESULT_LIMIT:
-                    self._child.kill()
-                code = self._child.wait()
-                self._child.stdout.close()
+                answer, code = self._finish()
             finally:
-                timer.cancel()
-        finally:
-            if code is None:  # something here failed: never leave the reader running
-                self._child.kill()
-                code = self._child.wait()
-        sealed = self._answered(answer, code)
+                if code is None:  # something here failed: never leave the reader running
+                    self._child.kill()
+                    code = self._child.wait()
+        except Exception:  # noqa: BLE001 - recorded all the same, as a failed reader
+            return self._failed(b"", code)
+        # The bundle's own hash and size, and its flush to disk, here: out of
+        # the reader's time limit (a slow disk isn't a failed reader).
+        ciphertext, size = self._file_hash()
+        sealed = self._answered(answer, code, ciphertext, size)
         return sealed if sealed is not None else self._failed(answer, code)
 
-    def _answered(self, answer: bytes, code: int) -> Sealed | None:
+    def _file_hash(self) -> tuple[str, int]:
+        digest = hashlib.sha256()
+        size = 0
+        with open(self.path, "rb") as bundle:
+            while block := bundle.read(1024 * 1024):
+                digest.update(block)
+                size += len(block)
+            os.fsync(bundle.fileno())
+        return digest.hexdigest(), size
+
+    def _finish(self) -> tuple[bytes, int]:
+        """Ends the reader's input and waits for its answer, at most
+        SEAL_SECONDS."""
+        answer, code = b"", None
+        # Started first: a write still waiting on a slow reader holds the lock.
+        timer = threading.Timer(SEAL_SECONDS, self._child.kill)
+        timer.start()
+        try:
+            with self._lock:
+                self._sealed = True
+                try:
+                    self._child.stdin.close()
+                except OSError:
+                    pass
+            # Read to the end (each read is one system call: the answer may
+            # be bigger than a pipe holds), no further than the limit.
+            pieces, size = [], 0
+            while size <= RESULT_LIMIT and (piece := self._child.stdout.read(1024 * 1024)):
+                pieces.append(piece)
+                size += len(piece)
+            answer = b"".join(pieces)
+            if size > RESULT_LIMIT:
+                self._child.kill()
+            code = self._child.wait()
+            self._child.stdout.close()
+        finally:
+            timer.cancel()
+        return answer, code
+
+    def _answered(self, answer: bytes, code: int, ciphertext: str, size: int) -> Sealed | None:
         """The reader's answer, if it is a whole, good one, else None."""
         if code != 0 or self._reader_gone or len(answer) > RESULT_LIMIT:
             return None
@@ -814,6 +845,9 @@ class BundleWriter:
             # What it read is what this process passed on.
             and result["plaintext_sha256"] == self._sha256.hexdigest()
             and result["plaintext_bytes"] == self._bytes
+            # And what it wrote is what is on disk.
+            and result["ciphertext_sha256"] == ciphertext
+            and result["ciphertext_bytes"] == size
         )
         if not good:
             return None
@@ -835,7 +869,7 @@ class BundleWriter:
             problem=_cut(result["problem"], 1000),
         )
 
-    def _failed(self, answer: bytes, code: int) -> Sealed:
+    def _failed(self, answer: bytes, code: int | None) -> Sealed:
         try:
             result = json.loads(answer)
         except ValueError:
@@ -845,25 +879,22 @@ class BundleWriter:
         # what this process passed on and what is on disk.
         if isinstance(failure, str):
             why = failure[:100]
+        elif code is None:
+            why = "not ended"
         elif code < 0:
             why = f"stopped by signal {-code}"
         elif code > 0:
             why = f"exit status {code}"
         else:
             why = "no good answer"
-        ciphertext = hashlib.sha256()
-        size = 0
-        with open(self.path, "rb") as bundle:
-            while block := bundle.read(1024 * 1024):
-                ciphertext.update(block)
-                size += len(block)
+        ciphertext, size = self._file_hash()
         summary = json.dumps(Summary().as_dict())
         return Sealed(
             path=self.path,
             status="broken",
             plaintext_sha256=self._sha256.hexdigest(),
             plaintext_bytes=self._bytes,
-            ciphertext_sha256=ciphertext.hexdigest(),
+            ciphertext_sha256=ciphertext,
             ciphertext_bytes=size,
             manifest=None,
             sudo_input_logging=None,

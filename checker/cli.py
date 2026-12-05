@@ -746,11 +746,21 @@ def cmd_bundle_verify(args: argparse.Namespace) -> int:
             checks.append((f"evidence key loaded ({exc})", False))
     else:
         print("note: no evidence key here, so the content was not checked")
-    problem = open_text(row["problem"], identity) if identity is not None else None
+    problem = None
+    if identity is not None:
+        try:
+            problem = open_text(row["problem"], identity)
+        except (EvidenceError, UnicodeDecodeError) as exc:
+            checks.append((f"recorded problem decrypts ({type(exc).__name__})", False))
+            identity = None
     if identity is not None and (problem or "").startswith(READER_FAILED):
         # Its reader stopped (failed, ran out, or was stopped): the bundle may
         # be cut off, and its content can't show the status it was given.
+        # Always recorded as broken, so that much is checked.
         print(f"note: {_shown(problem)}, so the content was not checked")
+        checks.append(
+            ("recorded status is broken, as its reader failed", row["status"] == "broken")
+        )
     elif identity is not None and actual is not None:
         try:
             observer = open_bundle(path, identity)

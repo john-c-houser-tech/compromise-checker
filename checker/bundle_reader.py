@@ -335,8 +335,7 @@ def child_main() -> None:
         with os.fdopen(fd, "wb") as bundle:
             out = _Counted(bundle)
             pyrage.encrypt_io(_Checked(sys.stdin.buffer, observer), out, keys)
-            bundle.flush()
-            os.fsync(bundle.fileno())
+            bundle.flush()  # to disk by the parent, out of this process's time limit
         status = observer.status()
         manifest = observer.summary.manifest or {}
         summary = json.dumps(observer.summary.as_dict()).encode()

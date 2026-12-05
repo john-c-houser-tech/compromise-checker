@@ -10,6 +10,7 @@ from pathlib import Path
 
 from checker.database import DATABASE_ERRORS
 from checker.evidence import (
+    READER_FAILED,
     BundleWriter,
     Config,
     Store,
@@ -172,6 +173,14 @@ async def collect_hosts(
         problem = str(error) if error else (sealed.problem or verdict)
         if stopped:
             problem = "stopped before it finished"
+        if (
+            sealed.problem
+            and sealed.problem.startswith(READER_FAILED)
+            and problem != sealed.problem
+        ):
+            # First, always: bundle verify reads it to know the content can't
+            # show the status.
+            problem = f"{sealed.problem}; {problem}"
         row = {
             "id": identifier,
             "host": host.name,

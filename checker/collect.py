@@ -10,6 +10,7 @@ from pathlib import Path
 
 from checker.database import DATABASE_ERRORS
 from checker.evidence import (
+    READER_FAILED,
     BundleWriter,
     Config,
     Store,
@@ -126,7 +127,6 @@ async def collect_hosts(
     async def one(host: Host) -> Session:
         run_started = datetime.now(UTC)
         identifier = bundle_id(host.name, run_started, settings.run_id)
-        writer = BundleWriter(bundle_path(home, host.name, identifier), config.recipients)
         host_key, withheld = mail_key_for(
             home, host, key, reads_sudo=modules is None or "sudoers" in modules
         )
@@ -140,6 +140,9 @@ async def collect_hosts(
                 }
             )
         )
+        # Last before the collection: from here on its bundle is always
+        # sealed and recorded, and its reader always ends.
+        writer = BundleWriter(bundle_path(home, host.name, identifier), config.recipients)
         session: Session | None = None
         error: TransportError | None = None
         stopped = False
@@ -160,16 +163,24 @@ async def collect_hosts(
             # Joining the encryptor and fsync can be slow: keep other hosts moving.
             sealed, stopped_meanwhile = await _uninterrupted(writer.seal)
             stopped = stopped or stopped_meanwhile
-        manifest = sealed.summary.manifest or {}
+        manifest = sealed.manifest or {}
         status, verdict = judge(
             sealed.status,
-            sealed.summary.manifest,
+            sealed.manifest,
             settings.run_id,
             session.exit_status if session else None,
         )
         problem = str(error) if error else (sealed.problem or verdict)
         if stopped:
             problem = "stopped before it finished"
+        if (
+            sealed.problem
+            and sealed.problem.startswith(READER_FAILED)
+            and problem != sealed.problem
+        ):
+            # First, always: bundle verify reads it to know the content can't
+            # show the status.
+            problem = f"{sealed.problem}; {problem}"
         row = {
             "id": identifier,
             "host": host.name,
@@ -190,7 +201,8 @@ async def collect_hosts(
             "session": seal_text(
                 json.dumps(asdict(session), default=str) if session else None, config.recipients
             ),
-            "summary": seal_text(json.dumps(sealed.summary.as_dict()), config.recipients),
+            # Encrypted by the stream's own reader, out of this process.
+            "summary": sealed.summary_sealed,
             "problem": seal_text(problem, config.recipients),
         }
         try:
@@ -220,7 +232,7 @@ async def collect_hosts(
                     key,
                     host.name,
                     f"{host.address}:{host.port}",
-                    sealed.summary.sudo_input_logging,
+                    sealed.sudo_input_logging,
                 )
             except OSError as exc:
                 problem = f"{problem + '; ' if problem else ''}mail gate not recorded: {exc}"

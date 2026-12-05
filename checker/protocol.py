@@ -314,16 +314,26 @@ MAX_CONTAINERS = 100_000
 _JSON_STRING = re.compile(rb'"(?:[^"\\]++|\\.)*+"?', re.S)
 
 
-def _containers(raw: bytes) -> int:
-    """How many objects and lists a JSON line holds, without parsing it.
-    Brackets are counted first as they stand (fast); only if there are too
-    many is the count redone without the text inside strings (a log line full
-    of brackets is text, not structure)."""
+# The most digits in a row a number may have. Reading a number of thousands
+# of digits, and writing it out again, takes time growing with the square of
+# its length (GHSA-rxrq-m72j-wm7v); the collector's largest are sizes and
+# times, 20 digits at most.
+MAX_DIGITS = 20
+_LONG_NUMBER = re.compile(rb"[0-9]{%d}" % (MAX_DIGITS + 1))
+
+
+def _structure(raw: bytes) -> tuple[int, bool]:
+    """How many objects and lists a JSON line holds, and whether it has a
+    number longer than MAX_DIGITS, without parsing it. Counted first as the
+    line stands (fast); only if either is over its limit is the line looked
+    at again, once, without the text inside strings (a log line full of
+    brackets or digits is text, not structure)."""
     count = raw.count(b"{") + raw.count(b"[")
-    if count <= MAX_CONTAINERS:
-        return count
+    long_number = _LONG_NUMBER.search(raw) is not None
+    if count <= MAX_CONTAINERS and not long_number:
+        return count, False
     bare = _JSON_STRING.sub(b"", raw)
-    return bare.count(b"{") + bare.count(b"[")
+    return bare.count(b"{") + bare.count(b"["), _LONG_NUMBER.search(bare) is not None
 
 
 def _too_deep(value: Any) -> bool:
@@ -368,8 +378,11 @@ class StreamChecker:
             return None
         if self.trailer is not None:
             raise ProtocolError(f"line {number}: data after the trailer")
-        if _containers(raw) > MAX_CONTAINERS:
+        containers, long_number = _structure(raw)
+        if containers > MAX_CONTAINERS:
             raise ProtocolError(f"line {number}: more than {MAX_CONTAINERS} objects or lists")
+        if long_number:
+            raise ProtocolError(f"line {number}: a number longer than {MAX_DIGITS} digits")
         try:
             # Strict UTF-8 first: json.loads would also take UTF-16 or UTF-32
             # bytes, which no collector writes.

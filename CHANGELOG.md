@@ -9,6 +9,18 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.1.11 (2026-12-05)
+
+- **Each server's collection is read in a process of its own.** A server
+  whose root account was taken over could send a collection that was slow
+  to read, holding up the other servers collected in the same run. The
+  controller now reads, checks and encrypts each server's collection in a
+  separate process with its own memory limit, so one server can no longer
+  hold up another; a collection whose reader fails is recorded as broken,
+  and `checker bundle verify` says so. Stopping a run leaves each server's
+  bundle sealed as far as it got. Numbers in a collection are limited to
+  20 digits. See advisory GHSA-rxrq-m72j-wm7v.
+
 ## 0.1.10 (2026-12-05)
 
 - **A server's collection is read within firm limits.** A server whose

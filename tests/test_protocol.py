@@ -310,6 +310,25 @@ def test_a_line_of_too_many_lists_is_refused_before_it_is_read():
         list(parse_lines([lines(MANIFEST)[0], raw]))
 
 
+def test_a_number_longer_than_twenty_digits_is_refused():
+    # Thousands of digits take time growing with the square of their length
+    # to read and to write out again (GHSA-rxrq-m72j-wm7v).
+    record = {"type": "record", "module": "m", "name": "n", "data": {"x": 1}}
+    raw = json.dumps(record).encode().replace(b'"x": 1', b'"x": -' + b"9" * 21)
+    with pytest.raises(ProtocolError, match="line 2: a number longer than 20 digits"):
+        list(parse_lines([lines(MANIFEST)[0], raw]))
+    raw = json.dumps(record).encode().replace(b'"x": 1', b'"x": 0.' + b"1" * 21)
+    with pytest.raises(ProtocolError, match="longer than 20 digits"):
+        list(parse_lines([lines(MANIFEST)[0], raw]))
+
+
+def test_twenty_digits_and_long_digits_in_text_are_read():
+    data = {"x": 2**64 - 1, "y": -(10**19), "text": "1" * 5000}
+    record = {"type": "record", "module": "m", "name": "n", "data": data}
+    records = list(parse_lines(lines(MANIFEST, record, trailer(0, 0, 1))))
+    assert records[1].data == data
+
+
 def test_brackets_inside_text_are_not_structure():
     # A log line full of brackets (any local user can write one) is text.
     text = '[{"\\"' * (MAX_CONTAINERS // 2 + 1) + "]"
@@ -450,9 +469,9 @@ def test_counting_text_in_strings_takes_time_in_step_with_the_line():
     # square of the line: 4 s here, days at 16 MiB (GHSA-fx89-rw83-qx2q).
     import time
 
-    from checker.protocol import _containers
+    from checker.protocol import _structure
 
     line = b"[" * (MAX_CONTAINERS + 1) + b'"' + b'\\"' * 16_000
     started = time.monotonic()
-    assert _containers(line) == MAX_CONTAINERS + 1
+    assert _structure(line) == (MAX_CONTAINERS + 1, False)
     assert time.monotonic() - started < 0.5

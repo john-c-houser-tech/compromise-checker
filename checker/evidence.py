@@ -758,8 +758,14 @@ class BundleWriter:
                     self._child.stdin.close()
                 except OSError:
                     pass
-            answer = self._child.stdout.read(RESULT_LIMIT + 1)
-            if len(answer) > RESULT_LIMIT:
+            # Read to the end (each read is one system call: the answer may be
+            # bigger than a pipe holds), no further than the limit.
+            pieces, size = [], 0
+            while size <= RESULT_LIMIT and (piece := self._child.stdout.read(1024 * 1024)):
+                pieces.append(piece)
+                size += len(piece)
+            answer = b"".join(pieces)
+            if size > RESULT_LIMIT:
                 self._child.kill()
             code = self._child.wait()
             self._child.stdout.close()

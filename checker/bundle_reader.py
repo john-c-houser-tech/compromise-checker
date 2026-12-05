@@ -218,9 +218,12 @@ class _Observer:
 #         <recipients as JSON> <memory limit>
 
 # Address space for one reader (passed to it): a stream's lines, its summary
-# and the interpreter. A reader that runs out stops with its stream broken,
-# and the kernel's out-of-memory killer picks a reader before anything else.
-MEMORY_LIMIT = 1024 * 1024 * 1024
+# and the interpreter. A reader peaks at about 35 MiB on a real 30 MiB stream
+# (it reads as the stream arrives), and at about 240 MiB on the most a line
+# within the protocol's limits can take. A reader that runs out stops with
+# its stream broken, and the kernel's out-of-memory killer picks a reader
+# before anything else.
+MEMORY_LIMIT = 512 * 1024 * 1024
 
 CHILD_PROGRAM = (
     "import sys; sys.path.insert(0, sys.argv.pop(1)); "

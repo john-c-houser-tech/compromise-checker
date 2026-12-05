@@ -998,13 +998,26 @@ def test_a_reader_out_of_memory_leaves_its_bundle_recorded_as_broken(checker_hom
     assert "MemoryError" in sealed.problem
 
 
-def test_a_reader_that_fails_to_start_leaves_its_bundle_recorded_as_broken(checker_home):
-    config, _ = initialise(checker_home)
-    writer = BundleWriter(checker_home / "evidence" / "h" / "b.age", config.recipients + ["age1x"])
-    asyncio.run(writer.write(real_stream()))
-    sealed = writer.seal()
+@pytest.mark.parametrize(
+    ("program", "why"),
+    [
+        ("import sys; sys.exit(3)", "exit status 3"),
+        ("import sys; sys.stdin.buffer.read(); print('not json')", "exit status 0"),
+        ('import sys; sys.stdin.buffer.read(); print(\'{"failure": "OSError"}\')', "OSError"),
+    ],
+)
+def test_a_reader_with_no_good_answer_leaves_its_bundle_recorded_as_broken(
+    checker_home, monkeypatch, program, why
+):
+    import checker.evidence as evidence
+
+    monkeypatch.setattr(evidence, "CHILD_PROGRAM", "import sys; sys.argv.pop(1); " + program)
+    data = real_stream()
+    sealed, _ = seal(checker_home, data)
     assert sealed.status == "broken"
-    assert sealed.problem.startswith("the stream's reader failed (")
+    assert sealed.problem == f"the stream's reader failed ({why})"
+    assert sealed.plaintext_sha256 == hashlib.sha256(data).hexdigest()
+    assert summary_of(sealed, checker_home)["errors"] == []
 
 
 def test_anything_else_a_stream_raises_makes_it_broken():

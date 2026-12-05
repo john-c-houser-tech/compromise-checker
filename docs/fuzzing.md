@@ -23,7 +23,7 @@ it arrives whole or in pieces.
 
 | Harness | What it reads | As the controller does in |
 |---|---|---|
-| `fuzz/stream.py` | The collector's stream: gzip, JSON Lines, the protocol's order, the bundle's summary | `checker.evidence._Observer`, while a collection is stored |
+| `fuzz/stream.py` | The collector's stream: gzip, JSON Lines, the protocol's order, the bundle's summary | `checker.bundle_reader._Observer`, in each host's reader process, while a collection is stored |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:
@@ -37,14 +37,23 @@ It may also have:
 
 None of them imports atheris, so the test suite can run them.
 
+The stream harness reads in the fuzzer's own process. What the reader
+process adds around that (its pipe, its 512 MiB memory limit, its answer to
+the controller) isn't fuzzed: the corpus test runs every stream input
+through the reader process as well and checks it comes to the same status.
+The fuzzer's memory limit is 2 GiB, so an input that needs more than the
+reader's 512 MiB but less than 2 GiB isn't caught as a failure; such a
+stream is sealed as broken when collected.
+
 ## The corpus
 
 `fuzz/corpus/<harness>/` holds each harness's seeds (`seed-*`) and every
 input that once made it fail (`fixed-*`), added once that failure's fix has
 shipped.
 `tests/test_fuzz_corpus.py` runs every one through its harness on every CI
-run, on each Python version CI uses, so a fixed failure can't come back
-unnoticed. After changing a harness's `seeds()`, rewrite the files with
+run, on each Python version CI uses, within 5 seconds each, and checks each
+`fixed-*` stream is still refused, as broken, with its reason, so a fixed
+failure can't come back unnoticed. After changing a harness's `seeds()`, rewrite the files with
 `scripts/fuzz.py --seeds`; a test checks they match.
 
 ## Running it
@@ -58,7 +67,7 @@ made once:
 
 ```
 uv venv --python 3.14 .venv-fuzz
-uv pip install --python .venv-fuzz/bin/python -e '.[fuzz]'
+uv pip install --python .venv-fuzz/bin/python --only-binary atheris -e '.[fuzz]'
 ```
 
 Then:
@@ -71,10 +80,11 @@ Then:
 Failing inputs (`crash-*`, `timeout-*`, `oom-*`) and the inputs libFuzzer
 keeps along the way go to `~/fuzz-findings/<harness>/` (`--findings` to
 change it; it must be outside the repository). The committed corpus is only
-read. To see a failure again, with its traceback (no atheris needed):
+read. To see a failure again, with its traceback (no atheris needed; within
+the same 5 seconds and 2 GiB):
 
 ```
-.venv/bin/python scripts/fuzz.py stream --replay ~/fuzz-findings/stream/crash-…
+.venv/bin/python -I scripts/fuzz.py stream --replay ~/fuzz-findings/stream/crash-…
 ```
 
 ## When it finds something

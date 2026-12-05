@@ -3,7 +3,7 @@
     .venv-fuzz/bin/python scripts/fuzz.py                 every harness, 10 minutes each
     .venv-fuzz/bin/python scripts/fuzz.py stream --minutes 60
     .venv-fuzz/bin/python scripts/fuzz.py --seeds         rewrite the seed files in fuzz/corpus/
-    python scripts/fuzz.py stream --replay FILE           run one saved input, without atheris
+    python -I scripts/fuzz.py stream --replay FILE        run one saved input, without atheris
 
 Laptop only (plan decision 2, John, 2026-12-05): an input that makes a parser
 fail is a way to blind the checker, so it is written under --findings
@@ -15,11 +15,13 @@ atheris has wheels for Python 3.12 to 3.14, so it lives in its own
 environment, made once:
 
     uv venv --python 3.14 .venv-fuzz
-    uv pip install --python .venv-fuzz/bin/python -e '.[fuzz]'
+    uv pip install --python .venv-fuzz/bin/python --only-binary atheris -e '.[fuzz]'
 """
 
 import argparse
 import importlib.util
+import resource
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -104,19 +106,21 @@ def main() -> int:
     if options.replay:
         if len(options.names) != 1:
             parser.error("--replay needs one harness")
-        load(options.names[0]).one_input(options.replay.read_bytes())
+        replay(options.names[0], options.replay)
         print("no failure")
         return 0
     findings = options.findings.expanduser().resolve()
     if ROOT in findings.parents or findings == ROOT:
         parser.error("--findings must be outside the repository")
     if options.one:
-        fuzz_one(options.one, int(options.minutes * 60), findings)
+        # At least a second: libFuzzer reads 0 as no limit.
+        fuzz_one(options.one, max(1, round(options.minutes * 60)), findings)
         return 0
     try:
         import atheris  # noqa: F401
     except ImportError:
-        print(__doc__.split("\n\n", 4)[-1], file=sys.stderr)
+        print("atheris isn't installed in this Python. " + __doc__.split("\n\n", 4)[-1],
+              file=sys.stderr)  # fmt: skip
         return 2
 
     names = options.names or harnesses()
@@ -127,7 +131,7 @@ def main() -> int:
     for name in names:
         before = _artifacts(findings / name)
         print(f"--- {name}: {options.minutes:g} min", flush=True)
-        subprocess.run(  # noqa: S603 (this same script)
+        run = subprocess.run(  # noqa: S603 (this same script)
             [
                 sys.executable,
                 __file__,
@@ -144,8 +148,33 @@ def main() -> int:
         if new:
             failed.append(name)
             print(f"{name}: {len(new)} failing input(s) in {findings / name}/", flush=True)
+        elif run.returncode != 0:
+            failed.append(name)
+            print(f"{name}: didn't run (exit status {run.returncode})", flush=True)
     print("failures in: " + ", ".join(failed) if failed else "no failures", flush=True)
     return 1 if failed else 0
+
+
+def replay(name: str, path: Path) -> None:
+    """One input through its harness, within the fuzzer's own limits: a
+    saved input may be one that ran too long or used too much memory."""
+    data = path.read_bytes()
+    harness = load(name)
+    _, hard = resource.getrlimit(resource.RLIMIT_AS)
+    limit = RSS_LIMIT_MB * 1024 * 1024
+    if hard != resource.RLIM_INFINITY:
+        limit = min(limit, hard)
+    resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+
+    def too_long(*_):
+        raise TimeoutError(f"over {TIMEOUT_SECONDS} s")
+
+    signal.signal(signal.SIGALRM, too_long)
+    signal.alarm(TIMEOUT_SECONDS)
+    try:
+        harness.one_input(data)
+    finally:
+        signal.alarm(0)
 
 
 def _artifacts(folder: Path) -> set[Path]:

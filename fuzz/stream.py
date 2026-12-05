@@ -1,27 +1,31 @@
 """Fuzz harness: the collector's stream, as the controller takes it in.
 
 On a server that has been broken into, root controls every byte of this
-stream. It is read exactly as `checker.evidence._Observer` reads it while a
-collection is stored: gzip, JSON Lines and the protocol's order checked by
-`checker.protocol.StreamReader`, each record added to the bundle's summary,
-the summary written out as JSON. A `ProtocolError` is the expected answer to
-a bad stream; any other exception is a failure, including one the reader
-catches and records as "the stream couldn't be read".
+stream. It is read exactly as `checker.bundle_reader._Observer` reads it in
+each host's reader process while a collection is stored: gzip, JSON Lines
+and the protocol's order checked by `checker.protocol.StreamReader`, each
+record added to the bundle's summary, the summary written out as JSON. A
+`ProtocolError` is the expected answer to a bad stream; any other exception
+is a failure, including one the reader catches and records as "the stream
+couldn't be read", as is a summary that can't be stored (not strict JSON,
+or not UTF-8). The reader process itself (its pipe, memory limit and answer)
+is tested by tests/test_fuzz_corpus.py, which runs the corpus through it.
 
 Property: the stream fed in random pieces (as SSH delivers it) gives the same
-status and the same summary as the stream fed whole.
+status, the same records and the same summary as the stream fed whole.
 
 See docs/fuzzing.md and plans/fuzzing-scorecard-plan-2026-12-05.md.
 """
 
 import gzip
+import hashlib
 import json
 import random
 import zlib
 from datetime import UTC, datetime
 from typing import Any
 
-from checker.evidence import UNREADABLE, _Observer
+from checker.bundle_reader import UNREADABLE, _Observer
 from checker.protocol import (
     PROTOCOL,
     Chunk,
@@ -42,21 +46,49 @@ from checker.protocol import (
 MAX_LEN = 1 << 20
 
 
-def _read(pieces: list[bytes]) -> tuple[str, dict[str, Any] | None]:
-    observer = _Observer()
+STATUSES = ("complete", "partial", "refused", "incomplete", "broken", "empty")
+
+
+def outcome(data: bytes) -> tuple[str, str | None]:
+    """The stream's status and problem, fed whole."""
+    observer = _read_into(_Observer(), [data])
+    return observer.status(), observer.problem
+
+
+def _read_into(observer: _Observer, pieces: list[bytes]) -> _Observer:
     for piece in pieces:
         observer.write(piece)
+    return observer
+
+
+def _read(pieces: list[bytes]) -> tuple[str, str | None, dict[str, Any] | None]:
+    """Status, a hash of the records read, and the summary (None when the
+    stream is broken: how far it got may differ with where it was cut)."""
+    records = hashlib.sha256()
+    observer = _Observer()
+    add = observer.summary.add
+
+    def counted(record):
+        # repr, not JSON: never raises, whatever text the record holds.
+        records.update(repr(record).encode("utf-8", "surrogatepass") + b"\n")
+        add(record)
+
+    observer.summary.add = counted
+    _read_into(observer, pieces)
     status = observer.status()
-    if observer.problem is not None:
-        # The reader turns anything unexpected into a broken stream, so a
-        # collection is never lost; here it is a failure to find and fix.
-        if observer.problem.startswith(UNREADABLE):
-            raise AssertionError(observer.problem)
-        return status, None
+    if status not in STATUSES:
+        raise AssertionError(f"status {status!r}")
+    # The reader turns anything unexpected into a broken stream, so a
+    # collection is never lost; here it is a failure to find and fix.
+    if observer.problem is not None and observer.problem.startswith(UNREADABLE):
+        raise AssertionError(observer.problem)
+    # Stored as JSON beside the bundle, broken or not (child_main): strict
+    # JSON, and UTF-8.
     summary = observer.summary.as_dict()
-    # Stored as JSON beside the bundle (checker.collect).
-    json.dumps(summary)
-    return status, summary
+    json.dumps(summary, allow_nan=False).encode("utf-8")
+    if observer.problem is not None:
+        return status, None, None
+    return status, records.hexdigest(), summary
 
 
 def _pieces(data: bytes) -> list[bytes]:
@@ -86,6 +118,21 @@ def one_input(data: bytes) -> None:
 
 _UNPACK_LIMIT = 8 << 20
 _DEEP = "__fuzz_deep__"
+# Written with chr(): never as a character or an escape a tool might turn
+# into the real one (AGENTS.md).
+_TEXTS: tuple[str, ...] = (
+    "",
+    " ",
+    "x" * 4096,
+    "\n",
+    chr(0),
+    chr(0xDCFF),  # a lone surrogate
+    chr(0x202E),  # right-to-left override
+    "../../etc/passwd",
+    "1" * 25,  # digits in text: allowed, unlike a number that long
+    "[" * 100_001,  # brackets in text: not structure
+    '\\"' * 1000,  # escaped quotes, which a scan for strings must skip
+)
 _VALUES: tuple[Any, ...] = (
     None,
     True,
@@ -97,16 +144,12 @@ _VALUES: tuple[Any, ...] = (
     2**63,
     2**64 + 1,
     -(2**63) - 1,
+    10**20,  # 21 digits: refused
+    -(10**20),
+    10**19,  # 20 digits: read
     1e308,
     -0.0,
-    "",
-    " ",
-    "x" * 4096,
-    "\n",
-    "\x00",
-    "\udcff",
-    "\u202e",
-    "../../etc/passwd",
+    *_TEXTS,
     "2026-02-30T25:61:61Z",
     "1970-01-01T00:00:00",
     "9999-12-31T23:59:59+14:00",
@@ -195,7 +238,7 @@ def _change_json_or_raise(rng: random.Random, line: bytes) -> bytes | None:
         elif choice < 0.5 and isinstance(parent[key], str):
             text = parent[key]
             at = rng.randrange(len(text) + 1)
-            parent[key] = text[:at] + rng.choice(_VALUES[13:21]) + text[at:]
+            parent[key] = text[:at] + rng.choice(_TEXTS) + text[at:]
         elif (
             choice < 0.6
             and isinstance(parent[key], int | float)

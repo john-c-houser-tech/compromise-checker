@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.15 (2026-12-06)
 
 - **Each host's analysis has a time limit.** It runs in a process of its own
   and is stopped after 15 minutes (`analysis.minutes_per_host`, 1 to 60), so

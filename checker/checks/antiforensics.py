@@ -24,7 +24,30 @@ LOGGING_UNITS = re.compile(
     re.IGNORECASE,
 )
 NEAR_SHUTDOWN = timedelta(minutes=15)
-AUDIT_DISABLED = re.compile(r"\baudit_enabled=0\b|\bop=set\b.*\benabled=0\b")
+_AUDIT_OFF = re.compile(r"\baudit_enabled=0\b")
+_OP_SET = re.compile(r"\bop=set\b")
+_ENABLED_OFF = re.compile(r"\benabled=0\b")
+
+
+def audit_disabled(line: str) -> bool:
+    r"""Whether a CONFIG_CHANGE record switches auditing off, as
+    `\baudit_enabled=0\b|\bop=set\b.*\benabled=0\b` found: that pattern read the
+    rest of the line from each op=set, a square of a line of them
+    (GHSA-385g-frwq-wq4j). Here each stretch between line breaks (which `.*`
+    doesn't cross) is read from its first op=set, once."""
+    if _AUDIT_OFF.search(line):
+        return True
+    at = 0
+    while op := _OP_SET.search(line, at):
+        end = line.find("\n", op.end())
+        if _ENABLED_OFF.search(line, op.end(), len(line) if end < 0 else end):
+            return True
+        if end < 0:
+            return False
+        at = end + 1
+    return False
+
+
 REMOVE_RULE = re.compile(r"\bop=remove_rule\b")
 ADD_RULE = re.compile(r"^type=CONFIG_CHANGE\b.*\bop=add_rule\b")
 RESTART = timedelta(minutes=2)
@@ -48,6 +71,8 @@ def enforcing_off(line: str) -> bool:
         if _ENFORCING_0.search(line, status.end(), looked):
             return True
     return False
+
+
 AUDIT_DAEMON_END = re.compile(r"^type=DAEMON_(?:END|ABORT)\b")
 _AUDIT_TIME = re.compile(r"msg=audit\((\d+)\.\d+:\d+\)")
 # Time synchronisation, including hypervisors' (Hyper-V, VMware, KVM).
@@ -252,7 +277,7 @@ def stopped(context: Context) -> list[Finding]:
                     "The audit daemon stopped, not during a shutdown", line, when, "audit_daemon"
                 )
             )
-        elif line.startswith("type=CONFIG_CHANGE") and AUDIT_DISABLED.search(line):
+        elif line.startswith("type=CONFIG_CHANGE") and audit_disabled(line):
             findings.append(_audit("Auditing was switched off", line, when, "audit_rules"))
         elif line.startswith("type=CONFIG_CHANGE") and REMOVE_RULE.search(line):
             # augenrules deletes every rule before loading them again: a

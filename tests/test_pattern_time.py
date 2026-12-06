@@ -11,7 +11,10 @@ import importlib
 import importlib.util
 import pkgutil
 import re
+import signal
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from re import _parser  # type: ignore[attr-defined]
 from types import ModuleType
@@ -19,13 +22,40 @@ from types import ModuleType
 import pytest
 
 import checker
-from checker import events
+from checker import authselect, events, releases
+from checker.advisor import roles
+from checker.packs import format as packs_format
 
 FILLS = (
     "a", " ", "1", "a ", "a1", "[", "a[", "[1", "a:", ": ", "-", "a-", ".", "a.", "/", "=",
     "a=", '"', "x\t", "@", "a@", "(", "1.", "1:", "%", "a,", " ,", "\\",
 )  # fmt: skip
 Pattern = re.Pattern[str] | re.Pattern[bytes]
+# Seconds one pattern may take over all its lines. A pattern in step with the
+# line's length takes well under one; one growing with the square can take
+# hours, so the test stops it here instead of hanging.
+LIMIT = 10
+
+
+class _TooSlow(BaseException):  # not caught by code under test that catches Exception
+    pass
+
+
+@contextmanager
+def _time_limit(seconds: float = LIMIT) -> Iterator[None]:
+    """Stops whatever runs inside after `seconds`, a regex search included: the
+    search checks for signals as it goes."""
+
+    def stop(signum, frame):
+        raise _TooSlow
+
+    old = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
 
 
 def _patterns(module: ModuleType) -> dict[str | bytes, Pattern]:
@@ -46,6 +76,19 @@ def _patterns(module: ModuleType) -> dict[str | bytes, Pattern]:
     return found
 
 
+def _load_collector() -> ModuleType:
+    """The collector is a script sent to servers, not a package module."""
+    path = Path(checker.__file__).parent / "collector" / "collector.py"
+    spec = importlib.util.spec_from_file_location("collector_for_timing", path)
+    assert spec is not None and spec.loader is not None
+    collector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(collector)
+    return collector
+
+
+COLLECTOR = _load_collector()
+
+
 def _every_pattern() -> dict[str | bytes, Pattern]:
     """Every compiled pattern any module of the controller keeps, the collector's
     included: walked, not listed, so a new module's are timed too."""
@@ -56,29 +99,30 @@ def _every_pattern() -> dict[str | bytes, Pattern]:
         if info.name.startswith("checker.web"):  # reads its own users' forms, not servers
             continue
         found.update(_patterns(importlib.import_module(info.name)))
-    # The collector is a script sent to servers, not a package module.
-    path = Path(checker.__file__).parent / "collector" / "collector.py"
-    spec = importlib.util.spec_from_file_location("collector_for_timing", path)
-    assert spec is not None and spec.loader is not None
-    collector = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(collector)
-    found.update(_patterns(collector))
+    found.update(_patterns(COLLECTOR))
     return found
 
 
-# Patterns only ever tried at a line's start (`match`, `fullmatch`), timed that way:
-# a search from every position isn't how they read.
-ANCHORED = {
-    r'[ \t]*(?:([nN][oO][tT])[ \t]*)?"([^"]+)"[ \t]*': "fullmatch",  # authselect _CONDITION
-    r"[ \t\r\f\v]*([^ \t\n\r\f\v:]+):": "match",  # authselect _MAP_LINE
-    r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+": "fullmatch",  # packs.format _CHECK
-    r"(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+[A-Za-z]{2,63}": "fullmatch",  # packs.format _HOST
+# Patterns only ever tried at one place (`match`, `fullmatch`), timed that way: a
+# search from every position isn't how they read. Each read where it is used in one
+# pass of the line (the sudo user list's names one after another, from where the last
+# ended; a mysql password after each -p).
+ANCHORED: dict[str | bytes, str] = {
+    authselect._CONDITION.pattern: "fullmatch",
+    authselect._MAP_LINE.pattern: "match",
+    packs_format._CHECK.pattern: "fullmatch",
+    packs_format._HOST.pattern: "fullmatch",
+    releases._VERSION.pattern: "fullmatch",
+    COLLECTOR._NSS_LINE.pattern: "fullmatch",
+    COLLECTOR._NSS_COMMENTED.pattern: "fullmatch",
+    COLLECTOR._SUDO_FIRST_USER.pattern: "match",
+    COLLECTOR._SUDO_NEXT_USER.pattern: "match",
+    COLLECTOR._LOGIN_VALUE.pattern: "match",
 }
 # Patterns that never read text from a server, and why.
 NOT_FROM_SERVERS = {
     # The advisor's check of its own replies, which the model's token limit keeps short.
-    r"\b(?:IP|DOMAIN|EMAIL|HOST)[-\u2010-\u2015\u2212\u2011]\d+|https?://|ftp://|"
-    r"[\w.-]+@[\w.-]+|\b[\w-]+(?:\.[\w-]+)+/[\w./%?=&-]*",
+    roles.DESTINATION.pattern,
 }
 
 
@@ -129,11 +173,29 @@ def _search_time(pattern: Pattern, text: str) -> float:
     return best
 
 
+def _lines(pattern: Pattern, length: int) -> Iterator[tuple[str, str]]:
+    """Long lines a pattern could stall on, each with how it was made: a fill
+    repeated, or a fill once and then one long run (`name = x`, blanks, a last
+    word: a lazy value up to trailing blanks reads a square of it)."""
+    fills = FILLS + tuple(p + " " for p in _pieces(pattern)) + tuple(_pieces(pattern))
+    for fill in fills:
+        yield f"{fill!r} repeated", (fill * (length // len(fill) + 1))[:length]
+    for fill in fills:
+        for first, run, last in (("", " ", "x"), ("x", " ", "x"), ("", "a", " ")):
+            head = fill + first
+            yield (
+                f"{head!r}, {run!r}s, {last!r}",
+                head + run * (length - len(head) - len(last)) + last,
+            )
+
+
 def _worst(pattern: Pattern, length: int) -> float:
     worst = 0.0
-    for fill in FILLS + tuple(p + " " for p in _pieces(pattern)) + tuple(_pieces(pattern)):
-        text = (fill * (length // len(fill) + 1))[:length]
-        worst = max(worst, _search_time(pattern, text))
+    for made, text in _lines(pattern, length):
+        try:
+            worst = max(worst, _search_time(pattern, text))
+        except _TooSlow:
+            pytest.fail(f"still searching after {LIMIT} s: {made} to {length:,}")
     return worst
 
 
@@ -151,11 +213,34 @@ def test_the_rules_are_found():
 )
 def test_a_long_line_takes_time_in_step_with_its_length(pattern):
     compiled = PATTERNS[pattern]
-    short, long = _worst(compiled, 8_000), _worst(compiled, 32_000)
     # Four times the length: about four times the time for a pattern in step
     # with it, sixteen for one growing with the square. A floor keeps the
-    # timer's noise out of patterns that take next to nothing.
-    assert long < max(0.02, short * 8), f"{short:.4f}s at 8,000, {long:.4f}s at 32,000"
+    # timer's noise out of patterns that take next to nothing; measured again
+    # when it fails, as a pattern growing with the square fails every time and
+    # a busy machine (the whole suite in parallel) only now and then.
+    for _ in range(3):
+        with _time_limit():
+            short, long = _worst(compiled, 8_000), _worst(compiled, 32_000)
+        if long < max(0.02, short * 8):
+            return
+    pytest.fail(f"{short:.4f}s at 8,000, {long:.4f}s at 32,000")
+
+
+# A lazy value up to blanks at the line's end, `(.*?)\s*$` and the like.
+LAZY_TO_END = re.compile(r"\.[*+]\?\)?(?:\\\"\?)?(?:\\s\*;\?)?\(?\\s\*\)?\$")
+
+
+def test_no_lazy_value_reads_up_to_blanks_at_the_line_end():
+    r"""`name = (.*?)\s*$` retries the blanks at the end from each blank before a
+    last word, a square of their number; the timed lines can't build every name
+    before it, so no pattern may have it. A value to the line's end is read with
+    snapshot._to_end or the collector's to_line_end."""
+    found = [
+        p
+        for p in PATTERNS
+        if LAZY_TO_END.search(p.decode("latin-1") if isinstance(p, bytes) else p)
+    ]
+    assert not found
 
 
 def test_the_kernel_rules_match_as_before():
@@ -179,7 +264,11 @@ def test_a_sudoers_line_of_spaces_takes_time_in_step_with_its_length():
         _sudo_who("eve" + " " * length + "x ALL=(ALL) ALL")
         return time.perf_counter() - started
 
-    assert took(128_000) < max(0.02, took(32_000) * 8)
+    try:
+        with _time_limit():
+            assert took(128_000) < max(0.02, took(32_000) * 8)
+    except _TooSlow:
+        pytest.fail(f"still searching after {LIMIT} s")
     assert _sudo_who("eve , %wheel ,bob\tALL=(ALL) ALL") == _sudo_who(
         "eve,%wheel,bob ALL=(ALL) ALL"
     )

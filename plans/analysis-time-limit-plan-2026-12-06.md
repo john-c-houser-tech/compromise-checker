@@ -110,3 +110,13 @@ analysis time limit as a backstop").
   with `selectors` (no limit on file descriptor numbers), the child opens the database the
   parent found, and SQLite gets an index on custody's action. Full bar on SQLite, and both CI
   test jobs on a scratch PostgreSQL 18.
+- 2026-12-06, after the second re-review: an earlier bundle is blamed for a stop only if the
+  child had been reading it for half the limit or more, where an honest bundle takes seconds.
+  Otherwise a collection that used almost all the time itself could have an honest earlier one
+  (its baseline, say) blamed and left out, and the baseline chosen again from newer collections.
+  Stopped hosts take turns at the back: the one that waited longest goes first among them, a
+  stopped host the run didn't reach (or couldn't collect from) keeps its place there, and the
+  others always go ahead of them. A stall in a check, not in reading a bundle, is blamed on the
+  bundle analysed only: the patterns found slow so far were all in the parsers, where the next
+  is most likely too. The advisor's list of hosts leaves out a host whose every collection was
+  stopped, since it has no analysis to advise on.

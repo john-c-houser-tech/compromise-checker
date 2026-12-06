@@ -576,14 +576,17 @@ def run(
         not_reached: list[str] = []
         stopped: list[str] = []
         reached_last = {n for n in state.get("not_reached") or [] if isinstance(n, str)}
-        stopped_last = {n for n in state.get("stopped") or [] if isinstance(n, str)}
+        # In turn: those that waited longest first, so stopped hosts take turns
+        # among themselves at the back, and never ahead of the others.
+        stopped_last = [n for n in state.get("stopped") or [] if isinstance(n, str)]
+        waiting: list[str] = []  # stopped before, and not analysed this run either
 
         def kept() -> dict[str, Any]:
             return {
                 "hosts": seen,
                 "pack_problems": pack_problems,
                 "not_reached": not_reached,
-                "stopped": stopped,
+                "stopped": [*waiting, *stopped],
             }
 
         result.earlier = [
@@ -651,9 +654,11 @@ def run(
             # results in the inventory's order again afterwards.
             order = {host.name: number for number, host in enumerate(hosts)}
 
-            def turn(host) -> tuple[int, bool]:
-                place = 0 if host.name in reached_last else 2 if host.name in stopped_last else 1
-                return place, not (before.get(host.name) or {}).get("unfinished")
+            def turn(host) -> tuple[int, int, bool]:
+                if host.name in stopped_last:
+                    return 2, stopped_last.index(host.name), False
+                place = 0 if host.name in reached_last else 1
+                return place, 0, not (before.get(host.name) or {}).get("unfinished")
 
             for host in sorted(hosts, key=turn):
                 outcome = by_host.get(host.name)
@@ -672,13 +677,15 @@ def run(
                         f": {detail}" if detail else ""
                     )
                     item.alerts.append(f"{host.name}: not collected ({item.collected})")
+                    if host.name in stopped_last:
+                        waiting.append(host.name)  # still stopped: its place at the back is kept
                     continue
                 if time.monotonic() - started >= ANALYSIS_DEADLINE:
                     item.problem = f"not analysed: {RUN_OUT}"
                     item.alerts.append(f"{host.name}: not analysed ({RUN_OUT})")
                     # One stopped last time stays last: stalled hosts mustn't take turns
                     # with the others at the front.
-                    (stopped if host.name in stopped_last else not_reached).append(host.name)
+                    (waiting if host.name in stopped_last else not_reached).append(host.name)
                     continue
                 try:
                     assessment = analyze(
@@ -702,7 +709,7 @@ def run(
                     if exc.run_out:
                         item.problem = f"not analysed: {RUN_OUT}"
                         item.alerts.append(f"{host.name}: not analysed ({RUN_OUT})")
-                        (stopped if host.name in stopped_last else not_reached).append(host.name)
+                        (waiting if host.name in stopped_last else not_reached).append(host.name)
                     else:
                         # Its own status, told every time, with no band (D5; John, 2026-12-06).
                         item.problem = f"analysis stopped after {exc.limit}"

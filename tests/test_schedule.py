@@ -782,3 +782,32 @@ def test_a_stalled_host_not_reached_stays_last(fleet, tmp_path, monkeypatch):
     order.clear()
     one_run(fleet, collector(fleet, CLEAN))
     assert order == ["web02", "web01"]  # not both at the front, taking turns with web02
+
+
+def test_stopped_hosts_take_turns_at_the_back(fleet, tmp_path, monkeypatch):
+    from checker import analysis_limit
+    from checker.analysis_limit import AnalysisStopped
+
+    for name in ("web02", "web03"):
+        with inventory_transaction() as hosts:
+            hosts.add(keyed_host(tmp_path, name))
+    real, order = analysis_limit.analyze, []
+
+    def stalls(store, host, *args, **kwargs):
+        order.append(host)
+        if host in ("web01", "web02"):
+            # Only the first stalled host fits in this run's time.
+            monkeypatch.setattr(schedule, "ANALYSIS_DEADLINE", 0)
+            raise AnalysisStopped("the analysis was stopped after 15 minutes", "15 minutes")
+        return real(store, host, *args, **kwargs)
+
+    monkeypatch.setattr(analysis_limit, "analyze", stalls)
+    one_run(fleet, collector(fleet, CLEAN))
+    assert order == ["web01"]  # then out of time
+    # web02 isn't known to stall until it does; from then on web03 goes first,
+    # and the stalled hosts take turns behind it.
+    for expected in (["web02"], ["web03", "web01"], ["web03", "web02"], ["web03", "web01"]):
+        monkeypatch.setattr(schedule, "ANALYSIS_DEADLINE", 3 * 3600)
+        order.clear()
+        one_run(fleet, collector(fleet, CLEAN))
+        assert order == expected

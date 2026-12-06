@@ -249,7 +249,7 @@ def _run_child(
     was stopped at the limit) and the bundle it was reading then, if any."""
     ends = time.monotonic() + seconds
     child = _start()
-    answer, used, stopped, reading = None, 0.0, False, None
+    answer, used, stopped, reading, since = None, 0.0, False, None, 0.0
     try:
         body = pickle.dumps((__version__, pickle.dumps(job)))
         payload = memoryview(_LENGTH.pack(len(body)) + body)
@@ -273,7 +273,7 @@ def _run_child(
                     if message[0] == "used":
                         used = message[1]
                     elif message[0] == "reading":
-                        reading = message[1]
+                        reading, since = message[1], time.monotonic()
                     else:
                         answer, used = message[:2], message[2]
     finally:
@@ -286,6 +286,12 @@ def _run_child(
             child.kill()
         code = child.wait()
         child.stdout.close()
+    # The bundle being read is to blame only if the time went into reading it:
+    # half the limit or more, where an honest bundle takes seconds. Otherwise a
+    # collection that takes almost all of it itself could have an honest
+    # earlier one (its baseline, say) blamed in its place.
+    if not stopped or reading is None or time.monotonic() - since < seconds / 2:
+        reading = None
     return answer, used, None if stopped else code, reading
 
 

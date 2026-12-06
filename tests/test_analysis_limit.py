@@ -69,7 +69,7 @@ def _no_children(children=()):
     return all(child.poll() is not None for child in children)
 
 
-# The child, with reading bundle b1 never ending.
+# The child, with reading some bundles slow (SLEEPS: id to seconds).
 SLOW_READING = """
 import pathlib, time
 import checker.analysis as analysis
@@ -78,9 +78,9 @@ import checker.analysis_limit as limit
 real = analysis._parse_bundle
 
 def slow(row, identity):
-    if row["id"] == "b1":
-        pathlib.Path(__file__).with_name("started").write_text("started")
-        time.sleep(120)
+    if row["id"] in SLEEPS:
+        pathlib.Path(__file__).with_name("started").write_text(row["id"])
+        time.sleep(SLEEPS[row["id"]])
     return real(row, identity)
 
 analysis._parse_bundle = slow
@@ -115,8 +115,8 @@ def slow(tmp_path, monkeypatch):
             monkeypatch.setattr(analysis_limit, "CHILD_PROGRAM", original)
 
         @staticmethod
-        def reading_b1():
-            (folder / "slow_child.py").write_text(SLOW_READING)
+        def reading(sleeps):
+            (folder / "slow_child.py").write_text(f"SLEEPS = {sleeps!r}\n" + SLOW_READING)
             Slow.on()
 
     return Slow
@@ -390,7 +390,7 @@ def test_a_stop_while_reading_an_earlier_bundle_is_kept_with_that_one_too(home, 
     add_bundle(home, "b2", 20, host_records())
     add_bundle(home, "b3", 30, host_records())
     analysis_limit.analyze(store, "web01", identity, config.recipients, "b0")
-    slow.reading_b1()
+    slow.reading({"b1": 120})
     with pytest.raises(AnalysisStopped):
         analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=3)
     assert slow.started.exists()
@@ -424,3 +424,19 @@ def test_checker_analyze_says_which_newer_collections_were_stopped(home, capsys)
     err = capsys.readouterr().err
     assert "checker: web01: The collection from " in err
     assert "wasn't analysed: its analysis was stopped after 15 minutes" in err
+
+
+def test_an_honest_earlier_bundle_isn_t_blamed_for_time_another_used(home, slow, children):
+    """The bundle analysed takes almost all the time, and the kill lands while an
+    earlier one is read: only the one analysed is kept as stopped."""
+    _, store, identity, config = home
+    add_bundle(home, "b0", 0, host_records())
+    add_bundle(home, "b1", 10, host_records())  # never analysed: read after b2's own reading
+    add_bundle(home, "b2", 20, host_records())
+    analysis_limit.analyze(store, "web01", identity, config.recipients, "b0")
+    slow.reading({"b2": 5, "b1": 120})
+    with pytest.raises(AnalysisStopped):
+        analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=6)
+    assert slow.started.read_text() == "b1"  # stopped while reading b1
+    assert set(store.stopped("web01")) == {"b2"}
+    assert _no_children(children)

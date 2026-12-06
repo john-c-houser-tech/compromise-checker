@@ -62,7 +62,7 @@ try:
 except ImportError:
     resource = None
 
-COLLECTOR_VERSION = "0.1.12"
+COLLECTOR_VERSION = "0.1.14"
 PROTOCOL = 1
 MASKING_VERSION = 8
 
@@ -2393,9 +2393,32 @@ HISTORY_FILES = (
 # can reach the directory server and write SSSD's cache on the target.
 HOME_ROOTS = ("/home",)
 MAX_HOME_ENTRIES = 20000
-_SSSD_HOMEDIR = re.compile(
-    r"^\s*(override_homedir|fallback_homedir|homedir_substring)\s*=\s*(.+?)\s*$", re.I
-)
+_SSSD_HOMEDIR = re.compile(r"^\s*(override_homedir|fallback_homedir|homedir_substring)\s*=", re.I)
+
+
+def to_line_end(head, line, blank=False):
+    r"""`head` at the line's start, then `\s*(.+?)\s*$` (`\s+(.+?)\s*$` with blank):
+    head's groups and the value, without blanks at either end, or None where that
+    pattern doesn't match. Read as one pattern, a lazy value up to the blanks at the
+    end retried them from each blank before a last word: a square of their number
+    (GHSA-385g-frwq-wq4j)."""
+    found = head.match(line)
+    if found is None:
+        return None
+    rest = line[found.end() :]
+    value = rest.strip()  # str's blanks are the pattern's \s
+    if "\n" in value or (blank and not rest[:1].isspace()):
+        return None
+    if not value:
+        # Nothing but blanks: (.+?) takes the last that isn't a line break, leaving
+        # the one `\s+` needs.
+        last = len(rest) - 1
+        while last >= blank and rest[last] == "\n":
+            last -= 1
+        if last < blank:
+            return None
+        value = rest[last]
+    return found.groups() + (value,)
 
 
 def sssd_home_roots():
@@ -2405,10 +2428,10 @@ def sssd_home_roots():
     roots = []
     for absolute in ["/etc/sssd/sssd.conf"] + glob_absolute("/etc/sssd/conf.d/*.conf"):
         for line in (read_small(absolute, CONFIG_FILE_BYTES) or "").splitlines():
-            match = _SSSD_HOMEDIR.match(line)
+            match = to_line_end(_SSSD_HOMEDIR, line)
             if not match:
                 continue
-            value = match.group(2).replace("%H", "/home")
+            value = match[1].replace("%H", "/home")
             fixed = []
             for part in value.split("/")[1:]:
                 if "%" in part or not part:
@@ -2658,7 +2681,7 @@ def module_accounts(run):
                 record(module, "shell_history", facts)
 
 
-_SUDO_INCLUDE = re.compile(r"^\s*[#@](include|includedir)\s+(.+?)\s*$")
+_SUDO_INCLUDE = re.compile(r"^\s*[#@](include|includedir)(?=\s)")  # a head for to_line_end
 
 
 # --- Mounts that must not be touched ---------------------------------------------
@@ -2828,7 +2851,7 @@ def _sudo_reads(name):
 # cancels pairs of !, so !!log_input sets it), or a LOG_INPUT tag on a rule
 # (blanks may precede its colon; NOLOG_INPUT turns it off). Where sudo logs
 # its input, it writes the collector's program, and so the mail key, to disk.
-_SUDO_INPUT_FLAG = re.compile(r"(?<![\w!])(!*)\s*(?:log_input|log_stdin)\b")
+_SUDO_INPUT_WORD = re.compile(r"(?:log_input|log_stdin)\b")
 _SUDO_INPUT_TAG = re.compile(r"(?<!NO)LOG_INPUT\s*:")
 # A sudoers comment: # not followed by a digit (#1000 is a user ID) and not
 # an #include or #includedir.
@@ -2863,7 +2886,26 @@ def sudo_logs_input(line):
         return False
     if _SUDO_INPUT_TAG.search(line):
         return True
-    return any(len(m.group(1)) % 2 == 0 for m in _SUDO_INPUT_FLAG.finditer(line))
+    return any(_sudo_input_flag_on(line, m.start()) for m in _SUDO_INPUT_WORD.finditer(line))
+
+
+def _sudo_input_flag_on(line, at):
+    r"""Whether the flag at `at` is set, as `(?<![\w!])(!*)\s*` before it found: an
+    even number of "!" (none included) after something that isn't a word's. Looked
+    for back from the flag, over blanks and "!" only, so each part of the line is
+    read once (that pattern searched from each blank of a long run of them read
+    the rest of the run each time: GHSA-385g-frwq-wq4j)."""
+    blanks = at
+    while blanks and line[blanks - 1].isspace():
+        blanks -= 1
+    bangs = blanks
+    while bangs and line[bangs - 1] == "!":
+        bangs -= 1
+    before = line[bangs - 1] if bangs else ""
+    if not (before.isalnum() or before == "_"):  # \w: a letter, a digit or "_"
+        return (blanks - bangs) % 2 == 0
+    # After a word, only from a blank on, with no "!" taken.
+    return blanks < at
 
 
 # Local, fully qualified (scanner@corp.example.com) and domain (CORP\scanner)
@@ -3026,17 +3068,17 @@ def module_sudoers(run):
         except OSError:
             complete = False
         for line in text.splitlines():
-            match = _SUDO_INCLUDE.match(line)
+            match = to_line_end(_SUDO_INCLUDE, line, blank=True)
             if not match:
                 continue
-            target = _sudo_include_path(match.group(2), absolute)
+            target = _sudo_include_path(match[1], absolute)
             if depth + 1 > MAX_INCLUDE_DEPTH:
                 complete = False
                 run.stream.record(
                     module, "include_not_followed", {"path": target, "reason": "depth"}
                 )
                 continue
-            if match.group(1) == "include":
+            if match[0] == "include":
                 pending.append((target, depth + 1))
                 continue
             directory, risk = resolve_links(target)
@@ -3079,6 +3121,14 @@ _SUDO_RULE_USERS = re.compile(
 )
 
 
+def sudo_rule_users(line):
+    """_SUDO_RULE_USERS matched on the line up to its last "=": a match ends at an
+    "=", so none is lost. Each user the list gives back read on to the line's end
+    looking for an "=" past the last one, a square of a long list
+    (GHSA-385g-frwq-wq4j); up to it, the first "=" ends the search."""
+    return _SUDO_RULE_USERS.match(line, 0, line.rfind("=") + 1)
+
+
 def _sudo_tokens(text):
     """A sudoers list split at commas outside double quotes, each entry with
     its quotes and backslash escapes removed: "bob", domain\\ admins."""
@@ -3119,10 +3169,10 @@ def sudo_grantees(run):
         text = read_small(resolved, CONFIG_FILE_BYTES) or ""
         text = re.sub(r"\\\n", " ", text)  # continued lines
         for line in text.splitlines():
-            include = _SUDO_INCLUDE.match(line)
+            include = to_line_end(_SUDO_INCLUDE, line, blank=True)
             if include:
-                target = _sudo_include_path(include.group(2), absolute)
-                if include.group(1) == "include":
+                target = _sudo_include_path(include[1], absolute)
+                if include[0] == "include":
                     pending.append((target, depth + 1))
                     continue
                 directory, risk = resolve_links(target)
@@ -3143,7 +3193,7 @@ def sudo_grantees(run):
                 continue
             if _SUDO_NOT_A_RULE.match(line):
                 continue
-            rule = _SUDO_RULE_USERS.match(line)
+            rule = sudo_rule_users(line)
             if rule:
                 rule_tokens.extend(_sudo_tokens(rule.group(1)))
     everyone = False
@@ -6388,7 +6438,7 @@ def walk_place(
 SITE_PHP_FILES = (".user.ini", ".htaccess")
 MAX_SITE_PHP_FILES = 500
 _HTACCESS_PHP = re.compile(rb"^\s*php_(?:admin_)?(?:value|flag)\s+([A-Za-z0-9_.\[\]-]+)", re.I)
-_HTACCESS_SETENV = re.compile(rb"^(\s*SetEnv\s+PHP_(?:ADMIN_)?VALUE\s+)(.*?)(\s*)$", re.I)
+_HTACCESS_SETENV = re.compile(rb"^(\s*SetEnv\s+PHP_(?:ADMIN_)?VALUE\s+)", re.I)
 _HTACCESS_PHP_VALUE = re.compile(rb"\bPHP_(?:ADMIN_)?VALUE\b", re.I)
 # Directives that can set PHP_VALUE some other way (conditionally, or as a
 # rewrite's environment flag): named, their values never sent.
@@ -6426,9 +6476,13 @@ def htaccess_php_line(line, masker):
             masker.counts["php_secret"] = masker.counts.get("php_secret", 0) + 1
             return line[: found.end(1)] + b" [MASKED:php_secret]\n"
         return masker.line(line)
-    setenv = _HTACCESS_SETENV.match(line.rstrip(b"\r\n"))
-    if setenv:
-        return masker.line(setenv.group(1) + _php_value_masked(setenv.group(2), masker) + b"\n")
+    text = line.rstrip(b"\r\n")
+    setenv = _HTACCESS_SETENV.match(text)
+    # Its value, up to the blanks at the end: found in one pass, as a lazy value before
+    # them took a square of their number (GHSA-385g-frwq-wq4j).
+    value = text[setenv.end() :].rstrip() if setenv else None
+    if value is not None and b"\n" not in value:
+        return masker.line(setenv.group(1) + _php_value_masked(value, masker) + b"\n")
     if _HTACCESS_PHP_VALUE.search(line):
         other = _HTACCESS_OTHER.match(line)
         what = other.group(1) if other else b"another directive"
@@ -9375,9 +9429,11 @@ WEB_LOG_DIRS = ("/var/log/nginx", "/var/log/apache2", "/var/log/httpd", "/var/lo
 _PHP_FPM_LOG = re.compile(r"^php[\d.]*-fpm\.log(?:[-.][\w.-]+)?$")
 # Log directives: nginx's access_log and error_log, Apache's CustomLog,
 # TransferLog and ErrorLog, PHP-FPM's error_log, slowlog and access.log.
+# One run of blanks or two around an "=": as `\s*=?\s*` the two runs could share a long
+# run of blanks every way, a square of its length (GHSA-385g-frwq-wq4j).
 _WEB_LOG_DIRECTIVE = re.compile(
     r"^\s*(access_log|error_log|CustomLog|TransferLog|ErrorLog|slowlog|access\.log)"
-    r"\s*=?\s*\"?([^\"\s;]+)",
+    r"\s*(?:=\s*)?\"?([^\"\s;]+)",
     re.IGNORECASE,
 )
 _WEB_ACCESS_DIRECTIVES = ("access_log", "customlog", "transferlog", "access.log")
@@ -9389,7 +9445,9 @@ WEB_EXPLOITS = (
     ("php_wrapper", re.compile(rb"\b(?:php|phar|expect|zip|data)://")),
     ("php_code", re.compile(rb"<\?(?:php|=)")),
     ("jndi", re.compile(rb"\$\{\s*(?:jndi|lower|upper|env|sys)\s*:")),
-    ("shellshock", re.compile(rb"\(\s*\)\s*\{\s*:?\s*;?\s*\}\s*;")),
+    # Its blanks one run each: as \s*:?\s*;?\s* they could trade characters, and a long
+    # run of blanks (a "+" decodes to one) took time growing with its cube.
+    ("shellshock", re.compile(rb"\(\s*\)\s*\{\s*(?::\s*)?(?:;\s*)?\}\s*;")),
     ("shell", re.compile(rb"[;|`&]\s*(?:sh|bash|curl|wget|nc|python3?|perl|id|whoami)\b|\$\(")),
     ("nul", re.compile(rb"\x00")),
     ("sql", re.compile(rb"\bunion\b[\s+/*]+(?:all[\s+/*]+)?select\b|\bsleep\s*\(\s*\d")),
@@ -9648,7 +9706,10 @@ EXEC_TYPES = (b"type=SYSCALL ", b"type=EXECVE ", b"type=CWD ")
 MAX_EXEC_RECORDS = 20000
 MAX_EXEC_ARGV = 4096
 _AUDIT_SERIAL = re.compile(rb"msg=audit\((\d+)\.(\d+):(\d+)\)")
-_AUDIT_FIELD = re.compile(rb'(\w+(?:\[\d+\])?)=("[^"]*"|\S+)')
+# A field starts where a word does: tried from inside a long word, the name read
+# the rest of it each time (GHSA-385g-frwq-wq4j). A start inside a word finds no
+# field the word's start doesn't.
+_AUDIT_FIELD = re.compile(rb'(?<!\w)(\w+(?:\[\d+\])?)=("[^"]*"|\S+)')
 
 
 def audit_files():

@@ -306,6 +306,10 @@ def nft_text_beyond_json(text: list[str], lines: list[str]) -> int:
         if not line.startswith("{"):
             continue
         ((kind, body),) = json.loads(line).items()
+        if not isinstance(
+            body, dict
+        ):  # nft never prints one; it lists nothing (GHSA-jg55-443r-wj9p)
+            continue
         if kind == "table":
             listed["", f"table {body.get('family')} {body.get('name')}"] += 1
         elif kind in ("chain", "set", "map"):
@@ -383,6 +387,10 @@ def firewall_lines(lines: list[str], literal: bool = False) -> list[str]:
     return out
 
 
+# What the collector sends for a big set's elements: their number and hash.
+_LARGE_SET = frozenset({"count", "sha256"})
+
+
 def _steady(value: Any, kind: str = "") -> Any:
     """A parsed nft object without what changes while the rules don't:
     counters, quotas used, timeouts running down, last-used times, a big set's
@@ -391,7 +399,7 @@ def _steady(value: Any, kind: str = "") -> Any:
         return [_steady(item) for item in value]
     if not isinstance(value, dict):
         return value
-    if set(value) == {"count", "sha256"}:
+    if set(value) == _LARGE_SET:
         return "[a large set: elements not compared]"
     gone = {"handle", "expires", "used", "used_unit", "packets", "last", "count"}
     if kind != "quota":
@@ -423,7 +431,10 @@ def firewall_json_lines(lines: list[str]) -> list[str]:
         try:
             parsed = json.loads(line)
             ((kind, body),) = parsed.items()
-            if not isinstance(body, dict):
+            # nft prints a mapping, and never one shaped as a big set's elements (which
+            # _steady makes a string): either is kept as a line not read
+            # (GHSA-jg55-443r-wj9p).
+            if not isinstance(body, dict) or set(body) == _LARGE_SET:
                 raise ValueError
         except (ValueError, AttributeError):
             if line.strip():
@@ -775,11 +786,15 @@ def _json_source(expr: Any) -> str | None:
 
 
 def _chain_ends(where: list[str], bare: list[bool]) -> list[bool]:
-    """For each rule, whether only bare returns follow it in its chain."""
-    return [
-        all(bare[j] for j in range(at + 1, len(where)) if where[j] == here)
-        for at, here in enumerate(where)
-    ]
+    """For each rule, whether only bare returns follow it in its chain. In one
+    pass from the end: a chain of many rules took time growing with the square
+    of their number (GHSA-385g-frwq-wq4j)."""
+    ends = [True] * len(where)
+    rest: dict[str, bool] = {}  # each chain: whether every rule after this one is bare
+    for at in range(len(where) - 1, -1, -1):
+        ends[at] = rest.get(where[at], True)
+        rest[where[at]] = ends[at] and bare[at]
+    return ends
 
 
 def f2b_chain_rules_json(
@@ -815,16 +830,21 @@ def f2b_chain_rules_json(
             rules.append((f"{body.get('family')} {body.get('table')} / chain {chain}", body))
     wheres = [where for where, _ in rules]
     ends = _chain_ends(wheres, [_nft_bare_return(body.get("expr")) for _, body in rules])
+    # Each rule's place in its chain, and each chain's rules, counted once.
+    by_chain: dict[str, list[Any]] = {}
+    place = []
+    for where, body in rules:
+        place.append(len(by_chain.setdefault(where, [])))
+        by_chain[where].append(body)
     # A chain is read from its text only when it has as many rules there as in the JSON and
     # every one of them agrees with its JSON rule: one that doesn't shows the two don't line up.
     paired = {
         where: lines
         for where, lines in _f2b_text_rules(text, objects, hooked).items()
-        if len(lines) == wheres.count(where)
+        if len(lines) == len(by_chain.get(where, []))
         and all(
-            _f2b_pair_agrees(body.get("expr"), lines[wheres[:at].count(where)])
-            for at, (here, body) in enumerate(rules)
-            if here == where
+            _f2b_pair_agrees(body.get("expr"), lines[n])
+            for n, body in enumerate(by_chain.get(where, []))
         )
     }
     found = []
@@ -833,7 +853,7 @@ def f2b_chain_rules_json(
         why = _f2b_nft_foreign(body.get("expr"), ends[at], own_table)
         shown = json.dumps(_steady(body.get("expr")), sort_keys=True)
         if why == F2B_UNNAMED and where in paired:
-            line = paired[where][wheres[:at].count(where)]
+            line = paired[where][place[at]]
             if _F2B_TEXT_OWN.fullmatch(line):
                 continue
             why, shown = f"read from the text: {line[:80]}", line
@@ -1046,28 +1066,92 @@ _GAPS = {
 }
 
 
+def _to_end(head: re.Pattern[str], line: str) -> tuple[str, ...] | None:
+    r"""`head` at the line's start and then `\s*(.*?)\s*$`: head's groups and the value
+    after it, without blanks at either end, or None where that pattern doesn't match
+    (a line break left inside the value). Read as one pattern, a lazy value up to the
+    blanks at the end retried them from each blank before a last word: a square of
+    their number (GHSA-385g-frwq-wq4j)."""
+    found = head.match(line)
+    if found is None:
+        return None
+    value = line[found.end() :].strip()  # str's blanks are the pattern's \s
+    return None if "\n" in value else (*found.groups(), value)
+
+
 # PHP's ini files (decision D4: directive names and values; the collector
-# sends no comments) and PHP-FPM pools' per-pool settings.
-_INI_DIRECTIVE = re.compile(r"^\s*([A-Za-z0-9_.\[\]-]+)\s*=\s*(.*?)\s*$")
+# sends no comments) and PHP-FPM pools' per-pool settings. Each a head for
+# _to_end: the value follows it.
+_INI_DIRECTIVE = re.compile(r"^\s*([A-Za-z0-9_.\[\]-]+)\s*=")
 _INI_SECTION = re.compile(r"^\s*\[([^\]]*)\]\s*$")
-_POOL_SETTING = re.compile(
-    r"^\s*(php_(?:admin_)?(?:value|flag))\[([A-Za-z0-9_.-]+)\]\s*=\s*(.*?)\s*$"
-)
+_POOL_SETTING = re.compile(r"^\s*(php_(?:admin_)?(?:value|flag))\[([A-Za-z0-9_.-]+)\]\s*=")
+
+
 # PHP-FPM's configuration: php-fpm.conf (which can hold pools itself) and
 # every .conf under pool.d or php-fpm.d, however deep.
-_FPM_FILE = re.compile(r"/(?:pool\.d|php-fpm\.d)/.+\.conf$|/php-fpm\.conf$")
-_FPM_INCLUDE = re.compile(r"^\s*include\s*=\s*(.*?)\s*$")
+def _fpm_file(path: str) -> bool:
+    r"""A PHP-FPM pool or main file, as `/(?:pool\.d|php-fpm\.d)/.+\.conf$|/php-fpm\.conf$`
+    found it: that search took time growing with the square of a path with many
+    pool.d parts (GHSA-385g-frwq-wq4j). `$` is the end or before a final line
+    break; `.+` stops at a line break, so the folder must be after the last one
+    before `.conf`, and its first place there leaves the most room for a name."""
+    ends = [len(path)] + ([len(path) - 1] if path.endswith("\n") else [])
+    for end in ends:
+        head = path[:end]
+        if head.endswith("/php-fpm.conf"):
+            return True
+        if not head.endswith(".conf"):
+            continue
+        name = head[: -len(".conf")]
+        after = name.rfind("\n") + 1
+        for folder in ("/pool.d/", "/php-fpm.d/"):
+            at = name.find(folder, after)
+            if at >= 0 and at + len(folder) < len(name):
+                return True
+    return False
+
+
+_FPM_INCLUDE = re.compile(r"^\s*include\s*=")
 # PHP settings a web server's own configuration sets: Apache's module
 # (php_value, php_flag, php_admin_value, php_admin_flag), FastCGI
 # parameters (nginx's fastcgi_param, Apache's SetEnv) that PHP-FPM applies
 # per request, and PHP_INI_SCAN_DIR, which adds folders of ini files.
 _SERVER_SETTING = re.compile(
-    r"^\s*(php_(?:admin_)?(?:value|flag))\s+([A-Za-z0-9_.-]+)\s+(.*?)\s*$", re.IGNORECASE
+    r"^\s*(php_(?:admin_)?(?:value|flag))\s+([A-Za-z0-9_.-]+)(?=\s)", re.IGNORECASE
 )
 _SERVER_PARAM = re.compile(
-    r"\b(?:fastcgi_param|SetEnv|proxy_set_header)\s+(PHP_(?:ADMIN_)?VALUE)\s+\"?(.*?)\"?\s*;?\s*$",
-    re.IGNORECASE,
+    r"\b(?:fastcgi_param|SetEnv|proxy_set_header)\s+(PHP_(?:ADMIN_)?VALUE)(?=\s)", re.IGNORECASE
 )
+
+
+def _server_param(text: str) -> tuple[str, str] | None:
+    r"""A FastCGI parameter's PHP_VALUE or PHP_ADMIN_VALUE and its value, as
+    `<_SERVER_PARAM>\s+"?(.*?)"?\s*;?\s*$` searched for them: the value after blanks
+    and a quote, up to a quote, a semicolon and blanks at the end. Each of those ends
+    is found once for the whole text, so a text with many parameters is read in time
+    in step with its length (GHSA-385g-frwq-wq4j)."""
+    end1 = len(text.rstrip())  # the value's end before blanks, ";", blanks, '"'
+    end2 = end1 - 1 if text[end1 - 1 : end1] == ";" else end1
+    end3 = len(text[:end2].rstrip())
+    line_break = -1  # the first line break at or after a value's start
+    for found in _SERVER_PARAM.finditer(text):
+        start = found.end()
+        while start < len(text) and text[start].isspace():
+            start += 1  # a run of blanks after one parameter, read once
+        start += text.startswith('"', start)
+        if start >= end1:
+            end = start  # nothing but blanks after it
+        else:
+            end = max(end3, start)
+            end -= end > start and text[end - 1] == '"'
+        if line_break < start:
+            line_break = text.find("\n", start)
+            line_break = len(text) if line_break < 0 else line_break
+        if line_break >= end:  # no line break inside the value
+            return found[1], text[start:end]
+    return None
+
+
 _SCAN_DIR = re.compile(r"\bPHP_INI_SCAN_DIR\b\s*[= ]\s*\"?([^\"\s;]*)", re.IGNORECASE)
 # A site's own PHP settings, read in the web roots walked (plan 4.4c).
 SITE_PHP_FILES = (".user.ini", ".htaccess")
@@ -1095,7 +1179,7 @@ def is_php_config(path: str) -> bool:
     return bool(
         path == "/etc/php.ini"
         or (path.endswith(".ini") and path.startswith(("/etc/php", "/etc/opt/remi/")))
-        or _FPM_FILE.search(path)
+        or _fpm_file(path)
     )
 
 
@@ -1124,8 +1208,8 @@ def php_settings(
     if site and path.endswith("/.user.ini"):
         for line in lines:
             # No [PATH=]/[HOST=] sections here: those are php.ini's alone.
-            if not _INI_SECTION.match(line) and (directive := _INI_DIRECTIVE.match(line)):
-                name, value = directive.group(1), _ini_value(directive.group(2))
+            if not _INI_SECTION.match(line) and (directive := _to_end(_INI_DIRECTIVE, line)):
+                name, value = directive[0], _ini_value(directive[1])
                 add(f"{path}: {name}",
                     {"kind": "site", "how": ".user.ini", "name": name, "value": value})  # fmt: skip
     elif path.endswith(".ini") and not site:
@@ -1133,27 +1217,27 @@ def php_settings(
         for line in lines:
             if heading := _INI_SECTION.match(line):
                 section = heading.group(1)
-            elif directive := _INI_DIRECTIVE.match(line):
-                name, value = directive.group(1), _ini_value(directive.group(2))
+            elif directive := _to_end(_INI_DIRECTIVE, line):
+                name, value = directive[0], _ini_value(directive[1])
                 # [PATH=…] and [HOST=…] apply only there: keyed apart.
                 scoped = section and section.upper().startswith(("PATH=", "HOST="))
                 add(f"{path}{f' [{section}]' if scoped else ''}: {name}",
                     {"kind": "ini", "name": name, "value": value, "section": section})  # fmt: skip
-    elif _FPM_FILE.search(path) and not site:
+    elif _fpm_file(path) and not site:
         pool = None
         for line in lines:
             if heading := _INI_SECTION.match(line):
                 pool = heading.group(1)
                 if pool.lower() != "global":
                     add(f"{path} [{pool}]", {"kind": "pool_header", "name": "", "section": pool})
-            elif setting := _POOL_SETTING.match(line):
-                how, name, value = setting.group(1), setting.group(2), _ini_value(setting.group(3))
+            elif setting := _to_end(_POOL_SETTING, line):
+                how, name, value = setting[0], setting[1], _ini_value(setting[2])
                 add(f"{path} [{pool}]: {how} {name}",
                     {"kind": "pool", "how": how, "name": name, "value": value, "section": pool,
                      "admin": "admin" in how})  # fmt: skip
-            elif include := _FPM_INCLUDE.match(line):
+            elif include := _to_end(_FPM_INCLUDE, line):
                 add(f"{path}: include", {"kind": "include", "name": "include",
-                                         "value": _ini_value(include.group(1))})  # fmt: skip
+                                         "value": _ini_value(include[0])})  # fmt: skip
     else:
         kind = "site" if site else "server"
         for line in lines:
@@ -1163,18 +1247,18 @@ def php_settings(
                 # other way (SetEnvIf, a rewrite's E= flag), not its values.
                 how = unread.group(1)
                 add(f"{path}: {how}", {"kind": "site_unread", "how": how, "name": "PHP_VALUE"})
-            elif setting := _SERVER_SETTING.match(text):
-                how, name = setting.group(1).lower(), setting.group(2)
-                value = _ini_value(setting.group(3))
+            elif setting := _to_end(_SERVER_SETTING, text):
+                how, name = setting[0].lower(), setting[1]
+                value = _ini_value(setting[2])
                 add(f"{path}: {how} {name}",
                     {"kind": kind, "how": how, "name": name, "value": value})  # fmt: skip
-            elif param := _SERVER_PARAM.search(text):
+            elif param := _server_param(text):
                 # PHP_VALUE "a=1\nb=2": each setting it holds.
-                for pair in re.split(r"\\n|\n|;", param.group(2)):
+                for pair in re.split(r"\\n|\n|;", param[1]):
                     name, sep, value = pair.partition("=")
                     if sep and name.strip():
-                        add(f"{path}: {param.group(1).upper()} {name.strip()}",
-                            {"kind": kind, "how": param.group(1).upper(),
+                        add(f"{path}: {param[0].upper()} {name.strip()}",
+                            {"kind": kind, "how": param[0].upper(),
                              "name": name.strip(), "value": _ini_value(value)})  # fmt: skip
             # Read when PHP starts, not per request: a site can't set it.
             if not site and (scan := _SCAN_DIR.search(text)):
@@ -1411,7 +1495,23 @@ def pam_lines(lines: list[str]) -> list[str]:
     return out
 
 
-_SSHD_LINE = re.compile(r"^\s*(?P<key>[A-Za-z][A-Za-z0-9]*)\s*(?:=\s*|\s+)(?P<value>.*?)\s*$")
+# A keyword, then "=" or a blank, then its value (`\s*(?:=\s*|\s+)(.*?)\s*$` after it,
+# read by _sshd_line in one pass: GHSA-385g-frwq-wq4j).
+_SSHD_KEY = re.compile(r"^\s*([A-Za-z][A-Za-z0-9]*)")
+
+
+def _sshd_line(line: str) -> tuple[str, str] | None:
+    found = _SSHD_KEY.match(line)
+    if found is None:
+        return None
+    rest = line[found.end() :]
+    after = rest.lstrip()
+    if after.startswith("="):
+        rest = after[1:]
+    elif not rest[:1].isspace():
+        return None
+    value = rest.strip()
+    return None if "\n" in value else (found[1], value)
 
 
 def sshd_lines(lines: list[str]) -> list[tuple[str, str, str]]:
@@ -1423,11 +1523,11 @@ def sshd_lines(lines: list[str]) -> list[tuple[str, str, str]]:
         stripped = raw.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        match = _SSHD_LINE.match(stripped)
+        match = _sshd_line(stripped)
         if not match:
             out.append((block, "?", " ".join(stripped.split())))
             continue
-        key, value = match["key"].lower(), " ".join(match["value"].split())
+        key, value = match[0].lower(), " ".join(match[1].split())
         if key == "match":
             block = "" if value.lower() == "all" else value
         out.append((block, key, value))
@@ -1438,9 +1538,10 @@ def sshd_lines(lines: list[str]) -> list[tuple[str, str, str]]:
 # kept elsewhere), several to a line or inside a block on one line.
 _NGINX_SERVED = re.compile(r"(?:^|[{;\s])(root|alias|include)\s+(\"[^\"]*\"|'[^']*'|[^\s;{}]+)\s*;")
 # Apache's: the folder is the last argument (Alias's first is the URL).
+# A head for _to_end: the arguments follow a blank.
 _APACHE_SERVED = re.compile(
     r"^\s*(DocumentRoot|Alias|ScriptAlias|AliasMatch|ScriptAliasMatch|Include|IncludeOptional)"
-    r"\s+(.*?)\s*$",
+    r"(?=\s)",
     re.I,
 )
 
@@ -1474,12 +1575,12 @@ def web_served(path: str, lines: list[str]) -> list[tuple[str, str]]:
         if nginx:
             found = [(m[1], m[2]) for m in _NGINX_SERVED.finditer(line)]
         else:
-            match = _APACHE_SERVED.match(line)
+            match = _to_end(_APACHE_SERVED, line)
             try:
-                args = shlex.split(match[2]) if match else []
+                args = shlex.split(match[1]) if match else []
             except ValueError:  # an unclosed quote
-                args = match[2].split()
-            found = [(match[1], args[-1])] if args else []
+                args = match[1].split()
+            found = [(match[0], args[-1])] if args else []
         out.extend((directive.lower(), folder.strip("\"'")) for directive, folder in found)
     return out
 
@@ -2592,11 +2693,9 @@ def postfix_services(lines: list[str]) -> list[tuple[str, str]]:
 
 
 _EXIM_DEBIAN = re.compile(r"^(dc_\w+)=(['\"]?)(.*)\2\s*$")
-_EXIM_LIST = re.compile(r"^\s*((?:host|domain|address|localpart)list)\s+(\w+)\s*=\s*(.*?)\s*$")
-_EXIM_OPTION = re.compile(
-    r"^\s*(route_list|route_data|local_interfaces|daemon_smtp_ports)"
-    r"\s*=\s*(.*?)\s*$"
-)
+# Heads for _to_end: the value follows the "=".
+_EXIM_LIST = re.compile(r"^\s*((?:host|domain|address|localpart)list)\s+(\w+)\s*=")
+_EXIM_OPTION = re.compile(r"^\s*(route_list|route_data|local_interfaces|daemon_smtp_ports)\s*=")
 
 
 def exim_settings(path: str, lines: list[str]) -> list[tuple[str, str]]:
@@ -2612,13 +2711,13 @@ def exim_settings(path: str, lines: list[str]) -> list[tuple[str, str]]:
             if match:
                 found.append((match[1], match[3]))
             continue
-        match = _EXIM_LIST.match(line)
+        match = _to_end(_EXIM_LIST, line)
         if match:
-            found.append((f"{match[1]} {match[2]}", match[3]))
+            found.append((f"{match[0]} {match[1]}", match[2]))
             continue
-        match = _EXIM_OPTION.match(line)
+        match = _to_end(_EXIM_OPTION, line)
         if match:
-            found.append((match[1], match[2]))
+            found.append((match[0], match[1]))
     return found
 
 

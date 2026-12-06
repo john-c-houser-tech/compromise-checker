@@ -26,8 +26,10 @@ from checker.record_shapes import misshapen, misshapen_meta
 # read in an assumed zone say so (zone_assumed); 11: one line two logs time either side of a
 # second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*);
 # 13: records and lines that can't be read are noted (record_problems), not the end of the parse,
-# and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c)
-PARSER_VERSION = 13
+# and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c); 14: a log
+# line that can't be read is skipped alone, not its source, and long numbers and programs that
+# aren't text are read (GHSA-6crw-9x4p-h2r5)
+PARSER_VERSION = 14
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -39,6 +41,24 @@ _RFC3339 = re.compile(
     r"^(?P<ts>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) "
     r"(?P<host>\S+) (?P<prog>[^:\[\s]+)(?:\[(?P<pid>\d+)\])?: ?(?P<msg>.*)$"
 )
+
+
+def _whole(text: str) -> int | None:
+    """A number a log line gives (a port, a pid, a uid), or None when it has
+    more digits than any such number: Python refuses to read more than 4,300,
+    and one line that can't be read mustn't cost its source (GHSA-6crw-9x4p-h2r5)."""
+    if len(text) > 18:
+        return None
+    try:
+        return int(text)
+    except ValueError:  # a digit int() doesn't read (superscript two is a digit to isdigit)
+        return None
+
+
+def _program(program: Any) -> str:
+    """A log line's program name, or "" when it isn't text: the journal gives
+    a list for a field set twice or not UTF-8 (GHSA-6crw-9x4p-h2r5)."""
+    return program if isinstance(program, str) else ""
 
 
 @dataclass
@@ -59,7 +79,110 @@ class Event:
 
 # --- What a log message means ------------------------------------------------------
 
-_RULES: list[tuple[str | None, re.Pattern[str], str]] = [
+
+class _Fields(dict[str, str | None]):
+    """A rule's groups, found without a pattern: what classify reads of a match."""
+
+    def groupdict(self) -> dict[str, str | None]:
+        return dict(self)
+
+
+class _SudoCommand:
+    r"""sudo's line for a command, found as the pattern
+    `^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?>\S+=[^;]*; )*)`
+    `COMMAND=(?P<command>.*)$` finds it. In that pattern, an item's `\S+` stepped
+    back to each "=" of a long word and read on from each to the line's end: a
+    square of the line (and, before the item was atomic, more). Here each item is
+    read once, from its last "=" back: the first split of it the pattern took."""
+
+    _user = re.compile(r"\s*(?P<user>\S+) : ")
+    _reason = re.compile(r"(?P<reason>[^;=]+?) ; ")  # lazy, but each step looks at 3 characters
+
+    def search(self, text: str) -> _Fields | None:
+        user = self._user.match(text)
+        if user is None:
+            return None
+        reason = self._reason.match(text, user.end())
+        starts = [(reason.end(), reason["reason"])] if reason else []
+        # The last line break but a final one: a command can only start after it.
+        line_break = text.rfind("\n", 0, len(text) - 1)
+        for start, why in starts + [(user.end(), None)]:
+            ends = self._items(text, start)
+            for end in reversed(ends):  # the most items first, as `*` gives them back
+                command = self._command(text, end, line_break)
+                if command is not None:
+                    return _Fields(
+                        user=user["user"], reason=why, details=text[start:end], command=command
+                    )
+        return None
+
+    @staticmethod
+    def _items(text: str, at: int) -> list[int]:
+        """Where each run of `NAME=value; ` items from `at` could end, none first.
+        An item's name is a word (no blanks) reaching an "=" in it; its value runs
+        to the first ";" after that "=", which a blank must follow. Of a word's
+        "="s the last that works is the split taken, and is kept (atomic)."""
+        ends = [at]
+        while True:
+            word = at
+            while word < len(text) and not text[word].isspace():
+                word += 1  # the word's end: the item's \S+ stays inside it
+            semicolon = text.find(";", word)  # the first ";" at or after the word's end
+            end = None
+            for i in range(
+                word - 1, at, -1
+            ):  # each "=" past the word's first character, last first
+                if text[i] == ";":
+                    semicolon = i  # the first ";" after any "=" before this one
+                elif (
+                    text[i] == "=" and semicolon >= 0 and text[semicolon + 1 : semicolon + 2] == " "
+                ):
+                    end = semicolon + 2
+                    break
+            if end is None:
+                return ends
+            ends.append(end)
+            at = end
+
+    @staticmethod
+    def _command(text: str, at: int, line_break: int) -> str | None:
+        """`COMMAND=(.*)$` at `at`: the rest of the line, a line break only at its end.
+        `line_break` is the text's last line break but a final one, found once: looking
+        at the rest from each item read a square of a line of them."""
+        start = at + len("COMMAND=")
+        if not text.startswith("COMMAND=", at) or line_break >= start:
+            return None
+        return text[start:].removesuffix("\n")
+
+
+class _ToFirstClose:
+    r"""`head`, a name of one character or more up to the first ")", then `tail` (which
+    starts with that ")"), searched for as the one pattern
+    `head(?P<comm>[^)]+)tail` finds it. That search read from each start of
+    head to the next ")": many starts before one took time growing with the
+    square of their number (GHSA-385g-frwq-wq4j). Here each ")" is found, and
+    tail tried there, once; the match itself comes from the pattern, at the start
+    found."""
+
+    def __init__(self, head: str, tail: str) -> None:
+        self.pattern = re.compile(head + r"(?P<comm>[^)]+)" + tail)
+        self._head = re.compile(head)
+        self._tail = re.compile(tail)
+
+    def search(self, text: str) -> re.Match[str] | None:
+        close, fits = -1, False
+        for head in self._head.finditer(text):
+            if close < head.end():  # the first ")" after this start, and whether tail fits
+                close = text.find(")", head.end())
+                if close < 0:
+                    return None  # none after this start, so none after any later one
+                fits = self._tail.match(text, close) is not None
+            if fits and close > head.end():
+                return self.pattern.match(text, head.start())
+        return None
+
+
+_RULES: list[tuple[str | None, re.Pattern[str] | _ToFirstClose | _SudoCommand, str]] = [
     # (program, pattern, event type); program None matches any.
     (
         "sshd",
@@ -118,10 +241,7 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
         # A refusal or failure puts its reason first ("3 incorrect password
         # attempts", "command not allowed", "user NOT in sudoers").
         "sudo",
-        re.compile(
-            r"^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?:\S+=[^;]*; )*)"
-            r"COMMAND=(?P<command>.*)$"
-        ),
+        _SudoCommand(),
         "sudo.command",
     ),
     ("sudo", re.compile(r"^\s*(?P<user>\S+) : (?P<reason>user NOT in sudoers)"), "sudo.denied"),
@@ -198,12 +318,15 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "kernel",
-        re.compile(r"Out of memory: Killed process (?P<pid>\d+) \((?P<comm>[^)]+)\)"),
+        _ToFirstClose(r"Out of memory: Killed process (?P<pid>\d+) \(", r"\)"),
         "kernel.oom_kill",
     ),
     (
         "kernel",
-        re.compile(r"(?P<comm>\S+)\[(?P<pid>\d+)\]: segfault at"),
+        # Each starts only where a word does: searched from every position of
+        # a long run, these took time growing with the square of its length
+        # (GHSA-385g-frwq-wq4j).
+        re.compile(r"(?<!\S)(?P<comm>\S+)\[(?P<pid>\d+)\]: segfault at"),
         "kernel.segfault",
     ),
     ("kernel", re.compile(r"(?:BUG: |Oops|general protection fault)"), "kernel.oops"),
@@ -212,14 +335,15 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     (
         "kernel",
         re.compile(
-            r"(?P<module>[\w-]+): (?:module verification failed|loading out-of-tree module"
+            r"(?<![\w-])(?P<module>[\w-]+): "
+            r"(?:module verification failed|loading out-of-tree module"
             r"|module license '[^']*' taints kernel)"
         ),
         "kernel.module_taint",
     ),
     (
         "systemd-coredump",
-        re.compile(r"Process (?P<pid>\d+) \((?P<comm>[^)]+)\) of user (?P<uid>\d+) dumped core"),
+        _ToFirstClose(r"Process (?P<pid>\d+) \(", r"\) of user (?P<uid>\d+) dumped core"),
         "process.core_dump",
     ),
     (
@@ -240,12 +364,26 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
         "system.shutdown",
     ),
 ]
-_SUDO_DETAIL = re.compile(r"(TTY|PWD|USER)=([^;]*?) ;")
+_SUDO_KEY = re.compile(r"(TTY|PWD|USER)=")
+
+
+def _sudo_details(text: str) -> dict[str, str]:
+    """TTY=, PWD= and USER= from a sudo line's details, as a search for
+    `(TTY|PWD|USER)=([^;]*?) ;` over them finds them, in one pass: the value
+    can't cross a `;`, so each match is the first key in a stretch between
+    two that ends in a space. The search itself took time growing with the
+    square of a stretch with many keys and no " ;" (GHSA-385g-frwq-wq4j)."""
+    found = {}
+    for stretch in text.split(";")[:-1]:  # each one followed by a ";"
+        key = _SUDO_KEY.search(stretch)
+        if key and stretch.endswith(" ") and key.end() < len(stretch):
+            found[key[1]] = stretch[key.end() : -1]
+    return found
 
 
 def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | None:
     """(event type, fields) for a log message a check can use, else None."""
-    name = (program or "").rsplit("/", 1)[-1]
+    name = _program(program).rsplit("/", 1)[-1]
     for wanted, pattern, kind in _RULES:
         if wanted is not None and name != wanted and not name.startswith(wanted + "-"):
             continue
@@ -253,8 +391,10 @@ def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | 
         if not match:
             continue
         fields = {k: v for k, v in match.groupdict().items() if v is not None}
-        if "port" in fields and fields["port"].isdigit():
-            fields["port"] = int(fields["port"])
+        if "port" in fields:
+            port = _whole(fields.pop("port"))
+            if port is not None:
+                fields["port"] = port
         if kind == "system.shutdown_requested" and "what2" in fields:
             fields["what"] = fields.pop("what2")
         if kind == "logind.session_end" and "session2" in fields:
@@ -266,7 +406,7 @@ def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | 
             if reason:  # refused or failed: the command did not run
                 failed = "incorrect password" in reason or "password is required" in reason
                 kind = "sudo.failed" if failed else "sudo.denied"
-            details = dict(_SUDO_DETAIL.findall(fields.pop("details", "") + " ;"))
+            details = _sudo_details(fields.pop("details", "") + " ;")
             # sudo's USER= is who the command runs as, not who ran sudo.
             names = {"TTY": "tty", "PWD": "pwd", "USER": "runas"}
             fields.update({names[k]: v.strip() for k, v in details.items()})
@@ -316,14 +456,16 @@ def classify_mail(program: str | None, message: str) -> tuple[str, dict[str, Any
     """(event type, fields) for a Postfix log message about outgoing mail:
     a local submission (pickup, with the submitting UID), and each
     delivery attempt sent, deferred or bounced."""
-    daemon = _POSTFIX.match(program or "")
+    daemon = _POSTFIX.match(_program(program))
     if daemon is None:
         return None
     if daemon["daemon"] == "pickup":
         found = _POSTFIX_PICKUP.search(message)
         if found:
             fields = found.groupdict()
-            fields["uid"] = int(fields["uid"])
+            uid = _whole(fields.pop("uid"))
+            if uid is not None:
+                fields["uid"] = uid
             return "mail.submitted", fields
         return None
     found = _POSTFIX_DELIVERY.search(message)
@@ -443,6 +585,9 @@ class EventBuilder:
         self.problems: list[str] = []
         self.problems_more = 0  # past the 20 listed (GHSA-96cr-658g-hm2c)
         self._set_aside: set[int] = set()  # sources not read (GHSA-96cr-658g-hm2c)
+        # Each source's lines skipped as unreadable: how many, and the first one's error
+        # (GHSA-6crw-9x4p-h2r5), noted when the source ends.
+        self._unread: dict[int, tuple[int, str]] = {}
         # Per open auth_log source: the classified lines with traditional
         # syslog dates, waiting for the source's end to learn their years.
         self._syslog: dict[int, list[tuple[tuple[int, int, str], tuple]]] = {}
@@ -511,14 +656,21 @@ class EventBuilder:
         self._problem(why)
 
     def line(self, start: SourceStart, line: bytes) -> None:
-        # A line that can't be read ends its source, not the analysis
-        # (GHSA-96cr-658g-hm2c).
+        # A line that can't be read is skipped and noted, not its source:
+        # anyone can write a log line, and one mustn't cost the others
+        # (GHSA-96cr-658g-hm2c, GHSA-6crw-9x4p-h2r5).
         if start.source_id in self._set_aside:
             return
         try:
             self._line(start, line)
         except Exception as exc:  # noqa: BLE001 - noted, the rest is read
-            self._source_failed(start, exc)
+            self._line_failed(start, exc)
+
+    def _line_failed(self, start: SourceStart, exc: Exception) -> None:
+        if record_shapes.STRICT:
+            raise exc
+        count, kind = self._unread.get(start.source_id, (0, type(exc).__name__))
+        self._unread[start.source_id] = (count + 1, kind)
 
     def _line(self, start: SourceStart, line: bytes) -> None:
         text = line.decode("utf-8", "replace")
@@ -547,6 +699,10 @@ class EventBuilder:
                 self._flush_syslog(start, cut=cut)
             except Exception as exc:  # noqa: BLE001 - noted, the rest is read
                 self._source_failed(start, exc)
+        if unread := self._unread.pop(start.source_id, None):
+            count, kind = unread
+            lines = "a line" if count == 1 else f"{count} lines"
+            self._problem(f"{start.name[:200]}: {lines} couldn't be read ({kind})")
 
     def error(self, error: Error) -> None:
         pass
@@ -625,7 +781,10 @@ class EventBuilder:
                 extra["zone_assumed"] = True
             if cut:
                 extra["source_cut"] = True
-            self._emit(moment, source, program, found, pid, text, extra)
+            try:  # one entry that can't be read costs only itself (GHSA-6crw-9x4p-h2r5)
+                self._emit(moment, source, program, found, pid, text, extra)
+            except Exception as exc:  # noqa: BLE001 - noted, the rest is kept
+                self._line_failed(start, exc)
 
     def _exim_line(self, start: SourceStart, text: str) -> None:
         found = classify_exim(text.rstrip("\n"))
@@ -651,8 +810,8 @@ class EventBuilder:
 
     def _emit(self, moment, source, program, found, pid, text, extra=None):
         kind, fields = found
-        if pid:
-            fields.setdefault("pid", int(pid))
+        if pid and (number := _whole(pid)) is not None:
+            fields.setdefault("pid", number)
         if extra:
             fields.update(extra)
         self._add(moment, source, kind, fields, program, text)
@@ -674,14 +833,16 @@ class EventBuilder:
         stamp = entry.get("_SOURCE_REALTIME_TIMESTAMP") or entry.get("__REALTIME_TIMESTAMP")
         try:
             moment = datetime.fromtimestamp(int(stamp) / 1e6, UTC) if stamp else None
-        except (ValueError, OverflowError, OSError):
+        except (ValueError, TypeError, OverflowError, OSError):  # a list: GHSA-6crw-9x4p-h2r5
             moment = None
         if entry.get("_TRANSPORT") == "kernel":
             program = "kernel"
         elif str(entry.get("_PID")) == "1":
             program = "systemd"
         else:
-            program = entry.get("SYSLOG_IDENTIFIER") or entry.get("_COMM")
+            program = (
+                _program(entry.get("SYSLOG_IDENTIFIER")) or _program(entry.get("_COMM")) or None
+            )
         extra = {}
         for key, name in (("_AUDIT_SESSION", "audit_session"), ("_BOOT_ID", "boot_id")):
             if isinstance(entry.get(key), str):
@@ -733,7 +894,10 @@ class EventBuilder:
             first = datetime.fromisoformat(match["first"]).replace(tzinfo=self.zone)
         except ValueError:
             first = None
-        fields = {"index": int(match["index"]), "boot_id": match["boot_id"]}
+        index = _whole(match["index"])
+        if index is None:
+            return
+        fields = {"index": index, "boot_id": match["boot_id"]}
         if match["last"]:
             fields["last_entry"] = match["last"]
         self._add(first, "boots", "system.boot_journal", fields, None, text)
@@ -874,7 +1038,9 @@ WEB_PATH_ATTACKS = (
     ("traversal", re.compile(r"\.\.[/\\]|[/\\]\.\.(?:[/\\]|$)|%2e%2e(?:%2f|%5c|/)", re.I)),
     ("php_code", re.compile(r"<\?(?:php|=)", re.I)),
     ("jndi", re.compile(r"\$\{\s*(?:jndi|lower|upper|env|sys)\s*:", re.I)),
-    ("shellshock", re.compile(r"\(\s*\)\s*\{\s*:?\s*;?\s*\}\s*;")),
+    # Its blanks one run each: as `\s*:?\s*;?\s*` they could trade characters, and a long
+    # run of blanks took time growing with its cube (GHSA-385g-frwq-wq4j).
+    ("shellshock", re.compile(r"\(\s*\)\s*\{\s*(?::\s*)?(?:;\s*)?\}\s*;")),
     ("nul", re.compile(r"%00|\x00")),
 )
 WEB_ATTACK_NAMES = frozenset(
@@ -983,8 +1149,8 @@ class WebLogs:
             "path": target,
             "status": status,
         }
-        if found["size"].isdigit():
-            fields["size"] = int(found["size"])
+        if (size := _whole(found["size"])) is not None:  # "-" when none was sent
+            fields["size"] = size
         if found["referrer"] not in (None, "-", ""):
             fields["referrer"] = found["referrer"]
         if found["agent"]:

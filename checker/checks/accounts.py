@@ -465,7 +465,9 @@ def _sudo_who(rule: str) -> list[str]:
     head = rule.split("=", 1)[0]
     if not head.strip() or head.split(None, 1)[0] in ("Defaults", "#include", "#includedir"):
         return []
-    users = re.sub(r"\s*,\s*", ",", head.strip()).split(None, 1)[0]
+    # Not re.sub(r"\s*,\s*"): on a long run of spaces it took time growing with
+    # the square of its length (GHSA-385g-frwq-wq4j).
+    users = ",".join(part.strip() for part in head.strip().split(",")).split(None, 1)[0]
     found = []
     for member in users.split(","):
         if member.startswith("%") and _SUDO_USER.fullmatch(member[1:]):

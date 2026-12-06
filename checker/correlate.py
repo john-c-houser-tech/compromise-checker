@@ -334,17 +334,32 @@ def find_chains(
     own = {e.fields.get("user") for e in events if e.own_session and e.type == "ssh.login.accepted"}
     live = [(i, f) for i, f in enumerate(findings) if _counted(f)]
     accounts = sorted(set().union(*(_accounts(f) for _, f in live)) - own) if live else []
+    # Each account's findings and events, in order, found once: looking through them
+    # all for each account took time growing with accounts times findings and events,
+    # and anyone who can make accounts or log lines adds to both (GHSA-385g-frwq-wq4j).
+    by_account: dict[str, list[tuple[int, dict[str, Any]]]] = {a: [] for a in accounts}
+    for i, f in live:
+        for account in _accounts(f):
+            if account in by_account:
+                by_account[account].append((i, f))
+    logins: dict[tuple[str, str], list[tuple[int, Event]]] = {}
+    for i, e in enumerate(events):
+        user = e.fields.get("user")
+        if not e.own_session and isinstance(user, str) and user in by_account:
+            logins.setdefault((e.type, user), []).append((i, e))
     found = []
     for chain in chains:
         for account in accounts:
-            hit = _complete(chain, account, live, events, time_of(previous_time))
+            hit = _complete(chain, account, by_account[account], logins, time_of(previous_time))
             if hit is not None:
                 found.append(hit.as_dict())
                 break
     return found
 
 
-def _complete(chain, account, live, events, previous: datetime | None) -> Found | None:
+def _complete(chain, account, live, logins, previous: datetime | None) -> Found | None:
+    """The chain for this account, from its counted findings (`live`, in order) and the
+    events by type and account (`logins`), or None."""
     hit = Found(chain, account)
     anchor: datetime | None = None
     until: datetime | None = None  # ordered chains: the first step's last event
@@ -357,9 +372,7 @@ def _complete(chain, account, live, events, previous: datetime | None) -> Found 
             if after is None:
                 return None
             login = None
-            for i, e in enumerate(events):
-                if e.type != step.event or e.own_session or e.fields.get("user") != account:
-                    continue
+            for i, e in logins.get((step.event, account), []):
                 when = time_of(e.corrected)
                 if when is not None and after <= when <= after + chain.within:
                     login = i
@@ -370,7 +383,7 @@ def _complete(chain, account, live, events, previous: datetime | None) -> Found 
             continue
         matching = []
         for i, f in live:
-            if not step.takes(f) or account not in _accounts(f) or i in hit.findings:
+            if not step.takes(f) or i in hit.findings:
                 continue
             cites = {r["event"] for r in f.get("evidence") or [] if "event" in r}
             if cites & used_events:
@@ -392,12 +405,8 @@ def _complete(chain, account, live, events, previous: datetime | None) -> Found 
         used_events |= cites
         if anchor is None and when is not None:
             anchor = when
-            until = time_of(live_by_index(live, index).get("last_seen")) or when
+            until = time_of(dict(live)[index].get("last_seen")) or when
     return hit
-
-
-def live_by_index(live, index):
-    return next(f for i, f in live if i == index)
 
 
 def chain_contribution(found: dict[str, Any]) -> float:

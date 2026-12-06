@@ -1584,6 +1584,37 @@ def test_text_is_checked_against_each_table_not_just_any_with_that_chain():
     assert nft_text_beyond_json(quoted, nft_objects(_REAL[0], named)) == 0
 
 
+_ODD_VALUES = (
+    1, 1.5, "x", None, True, [], [1], {}, {"name": 1}, {"family": []}, {"expr": 1},
+    {"count": 1, "sha256": "x"},  # a large set's summary, which _steady makes a string
+)  # fmt: skip
+
+
+def test_nft_json_of_another_shape_is_refused_as_the_builder_expects():
+    """Each reader of nft's JSON raises only what the snapshot builder catches
+    there, so one odd object can't make the network module unread
+    (GHSA-jg55-443r-wj9p)."""
+    from checker.snapshot import f2b_chain_rules_json
+
+    text = ["table inet f {", "\tchain input {", "\t}", "}"]
+    readers = (
+        lambda lines: nft_text_beyond_json(text, lines),
+        nft_json_odd_strings,
+        firewall_json_lines,
+        lambda lines: f2b_chain_rules_json(lines, text),
+    )
+    for kind in ("table", "chain", "set", "map", "rule", "element", "metainfo", "nftables"):
+        for value in _ODD_VALUES:
+            for line in (json.dumps({kind: value}), json.dumps({"nftables": [{kind: value}]})):
+                for read in readers:
+                    try:
+                        read([line])
+                    except (ValueError, TypeError, RecursionError):
+                        pass
+    # One that isn't a mapping lists nothing: the text's table shows as beyond it.
+    assert nft_text_beyond_json(text, ['{"table": 1}']) == 2
+
+
 def test_an_owned_table_is_an_ordinary_table():
     text = ["table inet firewalld { # progname firewalld", "\tflags owner,persist", "}"]
     assert not firewall_text_is_odd(text + ["table inet other {", "\tchain input {", "\t}", "}"])

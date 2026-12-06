@@ -5,9 +5,12 @@ On a server that has been broken into, root writes every record and line this
 reads. It runs what `checker.analysis.parse_bundle` and `checker.assess`
 run, without the store or the encryption: the stream walked (gzip, JSON
 Lines, the protocol's order, each source's chunks into lines) into the event
-builder and the snapshot builder together, the events merged and sorted, the
-snapshot finished, then every check over them, compared with a baseline, and
-the score. tests/test_fuzz_corpus.py checks the corpus reads here as
+builder and the snapshot builder together, the events merged, the tool's own
+session marked and the events sorted, the snapshot finished; then every check
+over them with a threat pack in force, compared with an honest collection,
+the score, the coverage and the official checks' targets; then the same again
+with the crafted collection as the one before the honest one (each collection
+is that for the next). tests/test_fuzz_corpus.py checks the corpus reads here as
 `parse_bundle` reads it.
 
 A walk stops at a `ProtocolError` and keeps what it read; nothing else may
@@ -30,10 +33,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from checker.assess import evaluate
+from checker.assess import coverage, evaluate, official_notes
 from checker.bundle import Tee, _Walk
 from checker.checks import Context
 from checker.events import EventBuilder, mark_own_session, merge_duplicates
+from checker.official import authselect_targets, config_targets
+from checker.official import targets as official_targets
+from checker.packs.format import read as read_pack
 from checker.snapshot import FULL, Snapshot, SnapshotBuilder, compare
 
 
@@ -56,12 +62,60 @@ HOST_START = datetime(2027, 1, 2, 12, 0, 30, tzinfo=UTC)  # the host's clock
 CONTROLLER_START = HOST_START - timedelta(seconds=30)
 
 
-try:  # what the builders' guards set aside as unreadable is a failure here
+# The tool's own run as the controller stores it (made up): the seeds' login
+# of `scanner` and its sudo fall inside it. The controller writes this, not the
+# server, but what it is matched against is the server's.
+SESSION = {
+    "user": "scanner",
+    "started_at": CONTROLLER_START.isoformat(),
+    "ended_at": (CONTROLLER_START + timedelta(minutes=10)).isoformat(),
+    "local_port": 41000,
+    "client_key_fingerprint": "SHA256:scannerkey",
+}
+
+# A made-up threat pack in force, for the seed host's PHP: its exposure is
+# judged from the packages and their changes, its mitigation from php.ini.
+PACK = read_pack(b"""\
+format: 1
+id: fuzz-2026-12
+version: 1
+title: "Fuzz: a made-up threat for the harness"
+published: 2026-12-21
+cves: [CVE-2026-100001]
+exposure:
+  window_start: 2026-12-20T00:00:00Z
+  first_seen_in_wild: 2026-12-21T00:00:00Z
+  likelihood_ratio: 5
+  packages:
+    - release: "ubuntu:24.04"
+      binary_names: [php8.3-fpm]
+      fixed: "8.3.6-0ubuntu0.24.04.6"
+      source: https://example.com/notice
+  stale_code: {programs: ["php-fpm*"]}
+mitigations:
+  - id: upload-progress-off
+    setting: {kind: php_ini, name: session.upload_progress.enabled}
+    expect: "off"
+    default: "on"
+    covers: [CVE-2026-100001]
+    text: Turn off upload progress tracking.
+detections:
+  - id: worker-child
+    check: web.worker_child
+    likelihood_ratio: 20
+remediation:
+  - Upgrade PHP.
+references:
+  - https://example.com/advisory
+""")
+
+try:  # what the analysis's guards catch is a failure here
     from checker import record_shapes
 
     record_shapes.STRICT = True
+    _GUARDED = True
 except ImportError:  # before GHSA-96cr-658g-hm2c
-    pass
+    _GUARDED = False
 
 
 def walk(pieces: list[bytes]) -> tuple[EventBuilder, Snapshot, str | None]:
@@ -77,14 +131,15 @@ def walk(pieces: list[bytes]) -> tuple[EventBuilder, Snapshot, str | None]:
 
 def parsed(pieces: list[bytes]) -> tuple[list, Snapshot, str | None]:
     builder, snapshot, problem = walk(pieces)
-    # The builders note a record they couldn't read and go on; to the fuzzer
-    # that is a failure all the same (a record set aside for its shape isn't).
-    unread = list(getattr(builder, "problems", []))
-    unread += [g for s in snapshot.sections.values() for g in s.gaps if "couldn't be read" in g]
-    if unread:
-        raise AssertionError(unread[0])
+    if not _GUARDED:
+        # Before the guards, a builder noted a source it couldn't read and went
+        # on; with them, STRICT makes it raise. (Gaps hold the server's text, so
+        # they are read only here.)
+        unread = [g for s in snapshot.sections.values() for g in s.gaps if "couldn't be read" in g]
+        if unread:
+            raise AssertionError(unread[0])
     events = merge_duplicates(builder.events)
-    mark_own_session(events, None, builder.sudo_lookup)
+    mark_own_session(events, SESSION, builder.sudo_lookup)
     events.sort(key=lambda e: (e.corrected or "", e.source))
     if builder.web.lines:
         snapshot.live["web_requests"] = builder.web.summary()
@@ -101,21 +156,23 @@ def _pieces(data: bytes) -> list[bytes]:
     return pieces
 
 
-def _baseline() -> Snapshot:
-    return parsed([seeds()["seed-host-state"]])[1]
+_BASELINE: list[tuple[list, Snapshot]] = []
 
 
-_BASELINE: list[Snapshot] = []
-
-
-def assess(events: list, snapshot: Snapshot) -> tuple[list, list]:
-    """Every check over them, as assess does with a baseline that is the
-    host-state seed's: the findings and what each check did."""
+def _baseline() -> tuple[list, Snapshot]:
+    """The host-state seed's events and snapshot: the honest collection the
+    crafted one is compared with, as baseline and as the one before or after."""
     if not _BASELINE:
-        _BASELINE.append(_baseline())
-    baseline = _BASELINE[0]
-    differences = compare(baseline, snapshot)
-    earlier = (CONTROLLER_START - timedelta(days=1)).isoformat()
+        events, snapshot, _ = parsed([seeds()["seed-host-state"]])
+        _BASELINE.append((events, snapshot))
+    return _BASELINE[0]
+
+
+def _evaluate(events: list, snapshot: Snapshot, before: list, earlier: Snapshot) -> tuple:
+    """Every check over a collection, as assess.analyze runs them: `earlier`
+    is both the baseline and the collection before this one."""
+    differences = compare(earlier, snapshot)
+    at = (CONTROLLER_START - timedelta(days=1)).isoformat()
     context = Context(
         host="fuzz-host",
         bundle_id="fuzz-bundle",
@@ -124,17 +181,40 @@ def assess(events: list, snapshot: Snapshot) -> tuple[list, list]:
         baseline_id="fuzz-baseline",
         since_baseline=differences,
         since_previous=differences,
-        previous_time=earlier,
-        previous_snapshot=baseline,
-        baseline_time=earlier,
-        baseline_snapshot=baseline,
+        earlier_events=lambda: [before],
+        baseline_events=lambda: before,
+        scanner=SESSION["user"],
+        previous_time=at,
+        previous_snapshot=earlier,
+        baseline_time=at,
+        baseline_snapshot=earlier,
+        packs=[PACK],
         collected_at=CONTROLLER_START.isoformat(),
     )
     found, ran, _, _ = evaluate(context, (0.05, "configuration"))
     failed = [r["status"] for r in ran if r["status"].startswith("failed")]
-    failed += [gap for gap in context.gaps if "failed" in gap]
+    # The one failure evaluate notes as a gap rather than a check's status.
+    failed += [g for g in context.gaps if g.startswith("threat packs' references to checks failed")]
     if failed:
         raise AssertionError(failed[0])
+    # What analyze works out beside the checks: the official checks' targets
+    # (the files to compare with the packages' own) and the coverage.
+    official_notes(None, len(official_targets(snapshot, differences)))
+    official_targets(snapshot, differences, every=True)
+    config_targets(snapshot, differences, earlier)
+    authselect_targets(snapshot, differences)
+    coverage({"summary": None, "status": "complete"}, None, events, {}, snapshot)
+    return found, ran
+
+
+def assess(events: list, snapshot: Snapshot) -> tuple[list, list]:
+    """Every check over the crafted collection, compared with the honest one;
+    then over the honest one, with the crafted one as the collection before it
+    and its baseline: the crafted collection's findings and what each check
+    did."""
+    honest_events, honest = _baseline()
+    found, ran = _evaluate(events, snapshot, honest_events, honest)
+    _evaluate(honest_events, honest, events, snapshot)
     return found, ran
 
 
@@ -162,7 +242,9 @@ def mutate(data: bytes, max_size: int, seed: int, mutate_bytes) -> bytes:
         changed = _change_text(data, rng, mutate_bytes)
         if changed is not None and len(changed) <= max_size:
             return changed
-    return _stream.mutate(data, max_size, seed, mutate_bytes)
+    # A seed of its own: the stream mutator's first draw would be the one that
+    # just chose not to change text.
+    return _stream.mutate(data, max_size, rng.getrandbits(32), mutate_bytes)
 
 
 def _change_text(data: bytes, rng: random.Random, mutate_bytes) -> bytes | None:
@@ -473,6 +555,16 @@ def _host_state() -> bytes:
              result="changed"),
         _rec("software", "package", manager="dpkg", name="openssh-server", version="1:9.6",
              arch="amd64", installed=1.0e9),
+        _rec("software", "package", manager="dpkg", name="php8.3-fpm", arch="amd64",
+             version="8.3.6-0ubuntu0.24.04.5", installed=1.0e9),
+        _rec("software", "package_change", manager="dpkg", action="upgrade", name="php8.3-fpm",
+             arch="amd64", previous="8.3.6-0ubuntu0.24.04.4", version="8.3.6-0ubuntu0.24.04.5",
+             local_time="2026-12-22 18:20:02", source="/var/log/dpkg.log"),
+        _rec("network", "fail2ban_entry", time=(HOST_START - timedelta(hours=2)).isoformat(),
+             action="ban", jail="sshd", pid=871, ip="198.51.100.9",
+             source="/var/log/fail2ban.log"),
+        _rec("package_verify", "conffile_changed", package="openssh-server",
+             path="/etc/ssh/sshd_config", result="changed"),
         _rec("startup", "file", path="/etc/ld.so.preload", type="-", mode="0644", uid=0, gid=0,
              size=12, sha256="ef" * 32),
         _rec("cron", "walk_summary", top="/etc/cron.d", entries=1, errors=0,

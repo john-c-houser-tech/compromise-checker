@@ -7,6 +7,7 @@ needed: the harnesses' own functions run the inputs."""
 import asyncio
 import hashlib
 import importlib.util
+import json
 import time
 import zlib
 from pathlib import Path
@@ -120,7 +121,7 @@ def test_the_analysis_harness_reads_as_parse_bundle_does(path, tmp_path):
     row = {
         "id": "b",
         "path": str(bundle),
-        "session": None,
+        "session": pyrage.encrypt(json.dumps(harness.SESSION).encode(), [identity.to_public()]),
         "started_at": harness.CONTROLLER_START.isoformat(),
         "ciphertext_sha256": hashlib.sha256(bundle.read_bytes()).hexdigest(),
         "plaintext_sha256": hashlib.sha256(data).hexdigest(),  # what was decrypted
@@ -131,18 +132,21 @@ def test_the_analysis_harness_reads_as_parse_bundle_does(path, tmp_path):
     assert stored.snapshot.as_dict() == snapshot.as_dict()
 
 
+@pytest.mark.lenient  # as the fuzzer runs: a mutation may be set aside for its shape
 def test_analysis_mutations_reach_the_checks():
     """Mutated seeds must still parse into events and state the checks read,
-    and none may fail (each runs the whole analysis)."""
+    most of them whole, and none may fail (each runs the whole analysis)."""
     harness = load("analysis")
     seeds = [p.read_bytes() for p in ANALYSIS if p.name.startswith("seed-")]
-    reached = 0
+    reached = whole = 0
     for number in range(120):
         data = harness.mutate(seeds[number % len(seeds)], 1 << 20, number, lambda d, _s: d[::-1])
         harness.one_input(data)
-        events, snapshot, _ = harness.parsed([data])
+        events, snapshot, problem = harness.parsed([data])
         reached += bool(events) or len(snapshot.sections) > 10
+        whole += problem is None
     assert reached > 80
+    assert whole > 30
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -184,11 +188,39 @@ def test_stream_mutator_reaches_the_records():
     assert sum(status != "broken" for status, _, _ in whole) > 60
 
 
+# Why each fixed-* collection is now set aside or refused (GHSA-96cr-658g-hm2c).
+FIXED_COLLECTIONS = {
+    "fixed-log-time-not-text": (
+        "set aside",
+        "auth_log: /var/log/auth.log: its facts not as the collector sends them (mtime)",
+    ),
+    "fixed-number-for-text": (
+        "set aside",
+        "accounts: account record not as the collector sends it (name)",
+    ),
+    "fixed-start-time-no-zone": ("refused", "line 1: ?.started_at: timezone_aware"),
+    "fixed-text-for-a-mapping": (
+        "set aside",
+        "accounts: account record not as the collector sends it (password)",
+    ),
+}
+
+
+def test_every_fixed_collection_has_its_reason():
+    assert {p.name for p in ANALYSIS if p.name.startswith("fixed-")} == set(FIXED_COLLECTIONS)
+
+
 @pytest.mark.lenient
-@pytest.mark.parametrize("path", [p for p in ANALYSIS if p.name.startswith("fixed-")], ids=str)
-def test_fixed_collections_are_set_aside_or_refused(path):
+@pytest.mark.parametrize("name", sorted(FIXED_COLLECTIONS))
+def test_fixed_collections_are_set_aside_or_refused(name):
     """Each once stopped an analysis or failed checks; now what isn't as the
-    collector sends it is set aside, or the stream is refused, with the reason."""
+    collector sends it is set aside, or the stream is refused, for its reason.
+    (Each also stops later on a protocol error, so the reason is matched.)"""
     harness = load("analysis")
-    _, snapshot, problem = harness.parsed(harness._pieces(path.read_bytes()))
-    assert problem or snapshot.live.get("set_aside")
+    data = (FUZZ / "corpus" / "analysis" / name).read_bytes()
+    _, snapshot, problem = harness.parsed(harness._pieces(data))
+    how, why = FIXED_COLLECTIONS[name]
+    if how == "refused":
+        assert problem == why
+    else:
+        assert why in (snapshot.live.get("set_aside") or [])

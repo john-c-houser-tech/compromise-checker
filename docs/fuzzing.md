@@ -33,8 +33,8 @@ one as well, since its findings are missing.
 | Harness | What it reads | As the controller does in |
 |---|---|---|
 | `fuzz/stream.py` | The collector's stream: gzip, JSON Lines, the protocol's order, the bundle's summary | `checker.bundle_reader._Observer`, in each host's reader process, while a collection is stored |
-| `fuzz/analysis.py` | A collection's records into events and the snapshot, then every check over them, compared with a baseline, and the score | `checker.analysis.parse_bundle` and `checker.assess` |
-| `fuzz/lines.py` | The line parsers, fed lines directly: log lines into events, firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver and web server configuration | the snapshot and event builders, which call them line by line |
+| `fuzz/analysis.py` | A collection's records into events and the snapshot, the tool's own session marked, then every check over them with a threat pack in force, the score, the coverage and the official checks' targets; then again with the collection as the one before an honest one | `checker.analysis.parse_bundle` and `checker.assess.analyze` |
+| `fuzz/lines.py` | The line parsers, fed lines directly: log messages into events by program, whole log lines through the event builder's sources (syslog and RFC 3339 headers, the journal's JSON, Exim's log, boots, web access and error logs), firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver and web server configuration | the snapshot and event builders, which call them line by line |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:
@@ -48,8 +48,14 @@ It may also have:
 
 None of them imports atheris, so the test suite can run them.
 
-The analysis harness uses the stream harness's mutator, and its seeds are
-made up to hold every record kind the checks read. The line-parser harness
+The analysis harness uses the stream harness's mutator, adding its own
+changes to the sources' text. Its seeds are made up. They hold the record
+kinds the checks read most, not every one: the mutator changes records
+but doesn't make new kinds, so a check whose kind is missing only ever sees
+none. The tool's own session and the threat pack are made up too. What the
+analysis needs from the store (the official checks' results, which compare
+files with the packages' own, and earlier collections beyond the honest
+one) isn't fuzzed here. The line-parser harness
 is the fast one: fed lines, each parser gets far more inputs a second than
 through whole collections, which is what finds a regular expression a
 crafted line makes run for minutes.

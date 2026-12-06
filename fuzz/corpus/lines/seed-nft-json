@@ -1,4 +1,4 @@
-{"metainfo": {"json_schema_version": 1, "version": "1.0.9"}}
+{"metainfo": {"json_schema_version": 1, "version": "1.0.9"}}
 {"table": {"family": "inet", "handle": 1, "name": "filter"}}
 {"chain": {"family": "inet", "handle": 1, "hook": "input", "name": "input", "policy": "drop", "table": "filter"}}
 {"rule": {"chain": "input", "comment": "web", "expr": [{"accept": null}], "family": "inet", "handle": 4, "table": "filter"}}

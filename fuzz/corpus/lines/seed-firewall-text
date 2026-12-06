@@ -1,4 +1,4 @@
-table inet filter {
+table inet filter {
 	chain input {
 		type filter hook input priority filter; policy drop;
 		tcp dport 22 counter packets 10 bytes 600 accept

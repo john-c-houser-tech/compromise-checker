@@ -1,4 +1,4 @@
-[PHP]
+[PHP]
 disable_functions = exec,system
 php_value auto_prepend_file /tmp/x.php
 auto_prepend_file = /var/www/site/pre.php

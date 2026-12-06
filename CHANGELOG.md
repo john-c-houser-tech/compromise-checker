@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.13 (2026-12-05)
 
 - **One log line no longer costs the lines around it.** A line anyone on a
   server can write (an SSH port or a process id of thousands of digits, a

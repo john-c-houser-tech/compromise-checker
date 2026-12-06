@@ -15,10 +15,11 @@ reviewed.
   whose root account was taken over could send a collection whose values
   were of another type than the collector writes (an account's name as a
   number, say), which stopped that server's analysis or made some of its
-  checks fail. The analysis now sets aside a record or file of that kind as
-  a gap in what its module saw, a record it can't read no longer stops the
-  rest, and the collection's start and end times must carry their time
-  zone. See advisory GHSA-96cr-658g-hm2c.
+  checks fail. The analysis now sets aside a record or file of that kind,
+  marks what it fed as incomplete and lists it in the report's coverage;
+  something it still can't read is listed the same way instead of stopping
+  the rest; and the collection's start and end times must carry their time
+  zone. Stored analyses are redone. See advisory GHSA-96cr-658g-hm2c.
 
 ## 0.1.11 (2026-12-05)
 

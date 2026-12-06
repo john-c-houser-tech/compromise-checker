@@ -17,14 +17,17 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from checker import record_shapes
 from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Trailer
 from checker.record_shapes import misshapen, misshapen_meta
 
 # 3: clock_changed; 4: unit.starting/finished; 5: mail; 6: web; 7: useradd shell;
 # 8: package history; 9: PHP's own error log, dates a clock can't hold; 10: syslog dates
 # read in an assumed zone say so (zone_assumed); 11: one line two logs time either side of a
-# second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*)
-PARSER_VERSION = 12
+# second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*);
+# 13: records and lines that can't be read are noted (record_problems), not the end of the parse,
+# and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c)
+PARSER_VERSION = 13
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -465,6 +468,8 @@ class EventBuilder:
         try:
             self._record(record)
         except Exception as exc:  # noqa: BLE001 - noted, the rest is read
+            if record_shapes.STRICT:
+                raise
             why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
             if why not in self.problems and len(self.problems) < 20:
                 self.problems.append(why)
@@ -490,6 +495,8 @@ class EventBuilder:
             self._syslog[start.source_id] = []
 
     def _source_failed(self, start: SourceStart, exc: Exception) -> None:
+        if record_shapes.STRICT:
+            raise exc
         self._syslog.pop(start.source_id, None)
         self._set_aside.add(start.source_id)
         why = f"{start.name[:200]}: couldn't be read ({type(exc).__name__})"

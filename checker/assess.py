@@ -15,6 +15,7 @@ from typing import Any
 import pyrage
 from pyrage import x25519
 
+from checker import record_shapes
 from checker.analysis import (
     load_events,
     load_official,
@@ -132,6 +133,8 @@ def coverage(
         gaps.append(f"the host's clock is {offset:+.0f} s off the controller's")
     for problem in (events_summary.get("record_problems") or [])[:20]:
         gaps.append(f"logins and logs: {problem}")
+    for note in (snapshot.live.get("set_aside") or [])[:20]:
+        gaps.append(f"set aside: {note}")  # GHSA-96cr-658g-hm2c
     if events_summary.get("time_zone_assumed"):
         gaps.append("the host's time zone is unknown: UTC assumed for syslog dates")
     if events_summary.get("own_login_found") is False:
@@ -514,6 +517,20 @@ def _install_record(install: Any) -> dict[str, Any]:
     }
 
 
+def _coverage(row: Any, identity: x25519.Identity, parsed: Any, snapshot: Snapshot) -> dict:
+    """coverage, which a collection it can't make sense of doesn't stop
+    (GHSA-96cr-658g-hm2c)."""
+    try:
+        return coverage(row, identity, parsed.events, parsed.summary, snapshot)
+    except Exception as exc:  # noqa: BLE001 - said in the coverage
+        if record_shapes.STRICT:
+            raise
+        return {
+            "gaps": [f"coverage couldn't be worked out ({type(exc).__name__})"],
+            "log_reach": {},
+        }
+
+
 def analyze(
     store: Store,
     host: str,
@@ -661,7 +678,7 @@ def analyze(
         "exposures": exposure_records(context.exposures),
         "findings": found_dicts,
         "checks": ran,
-        "coverage": coverage(row, identity, parsed.events, parsed.summary, snapshot),
+        "coverage": _coverage(row, identity, parsed, snapshot),
     }
     assessment["coverage"]["gaps"] += [
         f"threat pack not applied: {problem}" for problem in pack_problems or []

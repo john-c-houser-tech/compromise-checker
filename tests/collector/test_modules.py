@@ -27,6 +27,8 @@ import types
 import unittest
 from pathlib import Path
 
+from checker.record_shapes import misshapen, misshapen_meta
+
 COLLECTOR = Path(__file__).resolve().parents[2] / "checker" / "collector" / "collector.py"
 NOW = time.time()
 DAY = 86400
@@ -64,11 +66,24 @@ def settings(
     return json.dumps(value)
 
 
+def shaped(records):
+    """Every record as the analysis expects the collector to send it: a
+    field of another type would be set aside as a gap (record_shapes)."""
+    for record in records:
+        if record.get("type") == "record":
+            field = misshapen(record["module"], record["name"], record["data"])
+            assert field is None, (record["module"], record["name"], field, record["data"])
+        elif record.get("type") == "source_start":
+            field = misshapen_meta(record.get("meta") or {})
+            assert field is None, (record["name"], field, record["meta"])
+    return records
+
+
 def collect(root, modules, **kwargs):
     collector = load_collector(root)
     out = io.BytesIO()
     collector.main(settings(modules, **kwargs), out=out)
-    return [json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()]
+    return shaped([json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()])
 
 
 def collect_with(root, modules, **extra):
@@ -78,7 +93,7 @@ def collect_with(root, modules, **extra):
     value.update(extra)
     out = io.BytesIO()
     collector.main(json.dumps(value), out=out)
-    return [json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()]
+    return shaped([json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()])
 
 
 def sources(records):

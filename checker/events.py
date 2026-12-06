@@ -17,13 +17,17 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from checker import record_shapes
 from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Trailer
+from checker.record_shapes import misshapen, misshapen_meta
 
 # 3: clock_changed; 4: unit.starting/finished; 5: mail; 6: web; 7: useradd shell;
 # 8: package history; 9: PHP's own error log, dates a clock can't hold; 10: syslog dates
 # read in an assumed zone say so (zone_assumed); 11: one line two logs time either side of a
-# second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*)
-PARSER_VERSION = 12
+# second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*);
+# 13: records and lines that can't be read are noted (record_problems), not the end of the parse,
+# and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c)
+PARSER_VERSION = 13
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -437,6 +441,8 @@ class EventBuilder:
         self.offset = timedelta(0)
         self.offset_known = False
         self.problems: list[str] = []
+        self.problems_more = 0  # past the 20 listed (GHSA-96cr-658g-hm2c)
+        self._set_aside: set[int] = set()  # sources not read (GHSA-96cr-658g-hm2c)
         # Per open auth_log source: the classified lines with traditional
         # syslog dates, waiting for the source's end to learn their years.
         self._syslog: dict[int, list[tuple[tuple[int, int, str], tuple]]] = {}
@@ -455,6 +461,20 @@ class EventBuilder:
             self.offset_known = True
 
     def record(self, record: Record) -> None:
+        # Set aside when not as the collector sends it (the snapshot records
+        # that gap), and a record that can't be read ends nothing: it is noted
+        # and the rest is read (GHSA-96cr-658g-hm2c).
+        if misshapen(record.module, record.name, record.data) is not None:
+            return
+        try:
+            self._record(record)
+        except Exception as exc:  # noqa: BLE001 - noted, the rest is read
+            if record_shapes.STRICT:
+                raise
+            why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
+            self._problem(why)
+
+    def _record(self, record: Record) -> None:
         if record.module == "host_facts" and record.name == "clock":
             self.zone, self.zone_assumed = host_zone(record.data.get("localtime_link"))
         elif record.module == "login_records" and record.name == "login_record":
@@ -469,10 +489,38 @@ class EventBuilder:
             self._fail2ban_entry(record.data)
 
     def source_start(self, start: SourceStart) -> None:
-        if _log_kind(start) is not None:
+        if misshapen_meta(start.meta or {}) is not None:
+            self._set_aside.add(start.source_id)  # the snapshot records the gap
+        elif _log_kind(start) is not None:
             self._syslog[start.source_id] = []
 
+    def _problem(self, why: str) -> None:
+        if why in self.problems:
+            return
+        if len(self.problems) < 20:
+            self.problems.append(why)
+        else:
+            self.problems_more += 1
+
+    def _source_failed(self, start: SourceStart, exc: Exception) -> None:
+        if record_shapes.STRICT:
+            raise exc
+        self._syslog.pop(start.source_id, None)
+        self._set_aside.add(start.source_id)
+        why = f"{start.name[:200]}: couldn't be read ({type(exc).__name__})"
+        self._problem(why)
+
     def line(self, start: SourceStart, line: bytes) -> None:
+        # A line that can't be read ends its source, not the analysis
+        # (GHSA-96cr-658g-hm2c).
+        if start.source_id in self._set_aside:
+            return
+        try:
+            self._line(start, line)
+        except Exception as exc:  # noqa: BLE001 - noted, the rest is read
+            self._source_failed(start, exc)
+
+    def _line(self, start: SourceStart, line: bytes) -> None:
         text = line.decode("utf-8", "replace")
         if start.module == "web_logs" and start.kind == "file":
             if start.name.startswith("/var/log/"):
@@ -491,12 +539,14 @@ class EventBuilder:
             self._boot_line(start, text)
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
-        if start.source_id in self._syslog:
-            self._flush_syslog(start)
+        self.source_cut(start, cut=False)
 
-    def source_cut(self, start: SourceStart) -> None:
+    def source_cut(self, start: SourceStart, cut: bool = True) -> None:
         if start.source_id in self._syslog:
-            self._flush_syslog(start, cut=True)
+            try:
+                self._flush_syslog(start, cut=cut)
+            except Exception as exc:  # noqa: BLE001 - noted, the rest is read
+                self._source_failed(start, exc)
 
     def error(self, error: Error) -> None:
         pass

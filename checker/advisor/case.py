@@ -61,6 +61,7 @@ shouldn't name people).
 
 from __future__ import annotations
 
+import bisect
 import copy
 import ipaddress
 import json
@@ -788,9 +789,14 @@ class Pseudonyms:
             )
             found = None
             if can_start:
-                for end in reversed(ends):
-                    if end <= start or end > start + MAX_ADDRESS:
-                        continue
+                # Only the ends within reach (the list is in order): walking every end
+                # from every start took a square of a long run (GHSA-385g-frwq-wq4j).
+                near = ends[
+                    bisect.bisect_right(ends, start) : bisect.bisect_right(
+                        ends, start + MAX_ADDRESS
+                    )
+                ]
+                for end in reversed(near):
                     piece = run[start:end]
                     if ":::" in piece or ".." in piece:
                         continue

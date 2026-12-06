@@ -127,7 +127,7 @@ def host_records(
                 gid=uid,
                 home=f"/home/{name}",
                 shell="/bin/bash",
-                password="shadowed",
+                password={"status": "shadowed"},
                 line=1,
             )
         )

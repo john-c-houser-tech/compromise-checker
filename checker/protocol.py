@@ -12,7 +12,6 @@ import json
 import re
 import zlib
 from collections.abc import Iterable, Iterator
-from datetime import datetime
 from importlib.resources import files
 from typing import Annotated, Any, Literal
 
@@ -136,7 +135,7 @@ class Manifest(_Model):
     # short version text (GHSA-fx89-rw83-qx2q).
     collector_version: str = Field(pattern=r"^[0-9A-Za-z.+_-]{1,64}$")
     run_id: str | None
-    started_at: datetime
+    started_at: AwareDatetime  # with its offset, as the collector writes it
     host: Host
     python: PythonInfo
     effective_uid: int
@@ -218,7 +217,7 @@ class ModuleResult(_Model):
 
 class Trailer(_Model):
     type: Literal["trailer"]
-    finished_at: datetime
+    finished_at: AwareDatetime
     duration_seconds: float = Field(allow_inf_nan=False)
     status: Literal["complete", "partial", "refused"]
     counts: Counts

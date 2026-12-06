@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Trailer
+from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
@@ -1541,6 +1542,21 @@ class SnapshotBuilder:
         self.manifest_data = manifest
 
     def record(self, record: Record) -> None:
+        # A record not as the collector sends it, or one that can't be read,
+        # is a gap in what its module saw, not the end of the analysis, and
+        # never reaches the checks (GHSA-96cr-658g-hm2c).
+        field = misshapen(record.module, record.name, record.data)
+        if field is not None:
+            why = f"{record.name[:100]} record not as the collector sends it ({field})"
+            self._module_gap(record.module, why)
+            return
+        try:
+            self._record(record)
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
+            self._module_gap(record.module, why)
+
+    def _record(self, record: Record) -> None:
         module, name, data = record.module, record.name, record.data
         if name == "unreadable_file" and module in _FILE_SECTIONS and data.get("path"):
             self._unread.append((module, data))  # settled once every file is listed
@@ -1655,6 +1671,22 @@ class SnapshotBuilder:
             refused.setdefault(service, reason)  # the first reason says why (a link to X)
 
     def source_start(self, start: SourceStart) -> None:
+        field = misshapen_meta(start.meta or {})
+        if field is not None:  # set aside: its lines and end are ignored (GHSA-96cr-658g-hm2c)
+            why = f"{start.name[:200]}: its facts not as the collector sends them ({field})"
+            self._module_gap(start.module, why, "source", {"path": start.name})
+            return
+        try:
+            self._source_start(start)
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._source_failed(start, exc)
+
+    def _source_failed(self, start: SourceStart, exc: Exception) -> None:
+        self._text.pop(start.source_id, None)
+        why = f"{start.name[:200]}: couldn't be read ({type(exc).__name__})"
+        self._module_gap(start.module, why, "source", {"path": start.name})
+
+    def _source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":
             # The firewall's loaded rules (nft, iptables-legacy-save).
             self._text[start.source_id] = ((start, _Counted()), [])
@@ -1688,10 +1720,16 @@ class SnapshotBuilder:
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
         masked = getattr(end, "masked", None) or {}
-        self._close_text(start, cut=end.truncated, masked=any(masked.values()))
+        try:
+            self._close_text(start, cut=end.truncated, masked=any(masked.values()))
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._source_failed(start, exc)
 
     def source_cut(self, start: SourceStart) -> None:
-        self._close_text(start, cut=True)
+        try:
+            self._close_text(start, cut=True)
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._source_failed(start, exc)
 
     def error(self, error: Error) -> None:
         if error.module:

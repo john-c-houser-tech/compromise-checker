@@ -130,6 +130,8 @@ def coverage(
     offset = events_summary.get("clock_offset_seconds")
     if offset is not None and abs(offset) > LARGE_CLOCK_OFFSET:
         gaps.append(f"the host's clock is {offset:+.0f} s off the controller's")
+    for problem in (events_summary.get("record_problems") or [])[:20]:
+        gaps.append(f"logins and logs: {problem}")
     if events_summary.get("time_zone_assumed"):
         gaps.append("the host's time zone is unknown: UTC assumed for syslog dates")
     if events_summary.get("own_login_found") is False:

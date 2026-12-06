@@ -81,6 +81,7 @@ def parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
         "time_zone": str(builder.zone),
         "time_zone_assumed": builder.zone_assumed,
         "problem": walked.problem,
+        "record_problems": builder.problems,
     }
     snapshot = state.finish()
     # Ordinary web requests are counted, not kept as events: the counts are

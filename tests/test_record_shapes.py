@@ -153,6 +153,7 @@ WRONG = [
     ("web_logs", "exec_record", "euid", {}),
     ("unusual_files", "unusual_file", "size", {}),
     ("unusual_files", "unusual_file", "name_flags", 7),
+    ("unusual_files", "unusual_file", "changed_after_modified_seconds", "x"),
     ("login_records", "login_record", "user", 5),
     ("login_records", "login_record", "time", 5),
     ("package_verify", "package_file_changed", "result", ["changed"]),
@@ -315,3 +316,16 @@ def test_the_collectors_modules_are_known():
     from collector.test_modules import load_collector
 
     assert set(load_collector("/").MODULES) == record_shapes.COLLECTOR_MODULES
+
+
+@pytest.mark.lenient
+@pytest.mark.sqlite_only
+def test_a_changed_package_file_without_its_result_fails_no_check(home):
+    _, store, identity, config = home
+    add_bundle(home, "b1", 0, _records())
+    analyze(store, "web01", identity, config.recipients)
+    bare = rec("package_verify", "conffile_changed", package="openssh-server", path="/etc/ssh/x")
+    add_bundle(home, "b2", 10, host_records(extra=[*EXTRA, bare]))
+    second = analyze(store, "web01", identity, config.recipients)
+    assert _failed(second) == []
+    assert "conffile_changed record not as the collector sends it (result)" in _gaps(second)

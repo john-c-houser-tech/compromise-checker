@@ -11,7 +11,8 @@ them is set aside, as a gap in what its module saw.
 
 Listed: the fields the snapshot keeps for the checks or the events builder
 reads, by record kind, and the file facts every record shares. A field that
-is missing is left to the code that reads it, which already allows for that.
+is missing is left to the code that reads it, which already allows for that,
+except the few in REQUIRED.
 tests/collector checks that every record and source the collector writes
 fits.
 """
@@ -115,6 +116,7 @@ COMMON: dict[str, Check] = {
     "mode": OPT_TEXT,
     "sha256": OPT_TEXT,
     "name_flags": _or_none(TEXTS),
+    "changed_after_modified_seconds": OPT_WHOLE,
 }
 
 _PROCESS: dict[str, Check] = {
@@ -297,6 +299,13 @@ def misshapen_meta(meta: dict[str, Any]) -> str | None:
     return _first_misfit(SOURCE_META, meta)
 
 
+# Fields the collector always sends with a kind, which the checks read
+# without allowing for their absence.
+REQUIRED: dict[tuple[str, str], tuple[str, ...]] = {
+    ("package_verify", "package_file_changed"): ("result",),
+    ("package_verify", "conffile_changed"): ("result",),
+}
+
 # Kinds whose fields are named by a file on the server (os-release's keys):
 # the common file facts don't apply.
 FREE_KEYS = frozenset({("host_facts", "os_release")})
@@ -306,6 +315,9 @@ def misshapen(module: str, name: str, data: dict[str, Any]) -> str | None:
     """The first field of a record that isn't as the collector sends it, or
     None. A kind's own rule for a field comes before the common one."""
     shape = SHAPES.get((module, name)) or SHAPES.get(("*", name)) or {}
+    for field in REQUIRED.get((module, name), ()):
+        if field not in data:
+            return field
     if (module, name) in FREE_KEYS:
         return _first_misfit(shape, data)
     common = {f: c for f, c in COMMON.items() if f not in shape}

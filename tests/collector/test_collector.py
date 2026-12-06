@@ -18,6 +18,8 @@ import unittest
 import zlib
 from pathlib import Path
 
+from checker.record_shapes import misshapen, misshapen_meta
+
 COLLECTOR = Path(__file__).resolve().parents[2] / "checker" / "collector" / "collector.py"
 
 GOOD_SETTINGS = {
@@ -42,6 +44,12 @@ def run_collector(settings):
         timeout=60,
     )
     records = [json.loads(line) for line in gzip.decompress(result.stdout).splitlines()]
+    for record in records:  # as the analysis expects (record_shapes)
+        if record.get("type") == "record":
+            field = misshapen(record["module"], record["name"], record["data"])
+            assert field is None, (record["module"], record["name"], field)
+        elif record.get("type") == "source_start":
+            assert misshapen_meta(record.get("meta") or {}) is None, record["name"]
     return result, records
 
 

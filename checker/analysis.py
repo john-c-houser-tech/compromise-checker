@@ -15,6 +15,7 @@ from typing import Any
 import pyrage
 from pyrage import x25519
 
+from checker import record_shapes
 from checker.bundle import Tee, walk_bundle
 from checker.events import (
     PARSER_VERSION,
@@ -60,7 +61,13 @@ def parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
     if walked.plaintext_sha256 != row["plaintext_sha256"]:
         raise EvidenceError(f"bundle {row['id']}'s content doesn't match its recorded hash")
     events = merge_duplicates(builder.events)
-    own = mark_own_session(events, session, builder.sudo_lookup)
+    try:
+        own = mark_own_session(events, session, builder.sudo_lookup)
+    except Exception as exc:  # noqa: BLE001 - noted: nothing is marked as this tool's own
+        if record_shapes.STRICT:
+            raise
+        own = None
+        builder._problem(f"this tool's own session couldn't be marked ({type(exc).__name__})")
     events.sort(key=lambda e: (e.corrected or "", e.source))
     counts: dict[str, int] = {}
     for event in events:
@@ -81,6 +88,8 @@ def parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
         "time_zone": str(builder.zone),
         "time_zone_assumed": builder.zone_assumed,
         "problem": walked.problem,
+        "record_problems": builder.problems,
+        "record_problems_more": builder.problems_more,
     }
     snapshot = state.finish()
     # Ordinary web requests are counted, not kept as events: the counts are

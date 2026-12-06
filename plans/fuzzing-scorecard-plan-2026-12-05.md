@@ -128,3 +128,27 @@ Each F step ends with a fuzzing run of its harnesses. Failures go to advisories 
 pull request says how long the harnesses ran and how much code they reached, never what failed.
 A new `docs/fuzzing.md` arrives with F.1 (how to run the harnesses, what each covers) and grows
 with each step.
+
+## As built
+
+- **F.1** (2026-12-05). Each harness's function is `one_input(data)`, not `test_one_input`, so
+  pytest doesn't collect it as a test. The stream harness feeds each input whole and in pieces
+  and fails if the two disagree; it also fails when the reader records "the stream couldn't be
+  read", since the reader turns any unexpected error into a broken stream. The first run found
+  that deep nesting crashed the reader. That became advisory GHSA-fx89-rw83-qx2q, widened by its
+  reviews to the stream's size and shape, fixed in its private fork and released in 0.1.10.
+  Its inputs are in the corpus as `fixed-*`, added after the advisory was published. Fuzzing
+  after the fix: about 14.8 million inputs over three runs, the stream path's coverage level at
+  about 200 edges, no failures. The seeds are made up in `seeds()`, not taken from the
+  collector's tests or the golden cases as planned: those hold real-looking hosts' data, and
+  made-up seeds cover every record type all the same.
+
+  In 0.1.11 (GHSA-rxrq-m72j-wm7v) each host's stream moved to a reader process of its own
+  (`checker.bundle_reader`); the harness reads through the same `_Observer`, and the corpus
+  test runs every stream input through the reader process too. The reviews of F.1 added: the
+  `fixed-*` inputs must stay refused for their reason (four of five passed on 0.1.9 as
+  `partial`), a time limit per corpus input, a reproducer of GHSA-rxrq (`fixed-long-number`),
+  values in the mutator aimed at the 20-digit rule and the scan for strings, the summary
+  written as strict JSON for broken streams too, and the records compared between whole and
+  pieces, not only the status and summary. Fuzzing after those changes, on 0.1.11's reader:
+  2.07 million inputs in 10 minutes, 205 edges, no failures.

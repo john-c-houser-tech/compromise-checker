@@ -20,11 +20,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from checker import record_shapes
 from checker.protocol import Error, Manifest, Record, SourceEnd, SourceStart, Trailer
+from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 26
+SNAPSHOT_VERSION = 27
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -34,7 +36,8 @@ SNAPSHOT_VERSION = 26
 # 25: the boot's time, and how much of fail2ban's log was read (live: "boot", "fail2ban_log");
 # 26: rules in fail2ban's chains that fail2ban doesn't write, and the listings they were looked
 # for in (live: "f2b_chain_rules", "f2b_chain_sources"); fail2ban's chains' settings, and the rule
-# its nftables action writes in its own table, compared
+# its nftables action writes in its own table, compared; 27: records and files whose values aren't
+# as the collector sends them set aside as gaps (live: "set_aside"; GHSA-96cr-658g-hm2c)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -1536,11 +1539,47 @@ class SnapshotBuilder:
     def _module_gap(self, module: str, why: str, name: str = "", data: Any = None) -> None:
         self._gaps.setdefault(module, []).append((why, _gap_sections(module, name, data or {})))
 
+    def _set_aside(self, module: str, why: str, exc: Exception | None = None) -> None:
+        """What wasn't read because it isn't as the collector sends it, or
+        couldn't be read: a gap in all of its module's sections, and a note
+        the coverage lists whether or not the module has a section
+        (GHSA-96cr-658g-hm2c)."""
+        if exc is not None and record_shapes.STRICT:
+            raise exc
+        if exc is None and record_shapes.STRICT_SHAPES:  # the tests: honest data fits
+            raise ValueError(f"set aside: {module}: {why}")
+        why = f"{module[:50]}: {why}"
+        self._module_gap(module, why)
+        notes = self.live.setdefault("set_aside", [])
+        if why in notes:
+            return
+        if len(notes) < record_shapes.MAX_NOTES:
+            notes.append(why)
+            return
+        counts = self.live.setdefault("set_aside_more", {})
+        key = module if module in record_shapes.COLLECTOR_MODULES else "other"
+        counts[key] = counts.get(key, 0) + 1
+
     # Consumer interface
     def manifest(self, manifest: Manifest) -> None:
         self.manifest_data = manifest
 
     def record(self, record: Record) -> None:
+        # A record not as the collector sends it, or one that can't be read,
+        # is a gap in what its module saw, not the end of the analysis, and
+        # never reaches the checks (GHSA-96cr-658g-hm2c).
+        field = misshapen(record.module, record.name, record.data)
+        if field is not None:
+            why = f"{record.name[:100]} record not as the collector sends it ({field[:50]})"
+            self._set_aside(record.module, why)
+            return
+        try:
+            self._record(record)
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
+            self._set_aside(record.module, why, exc)
+
+    def _record(self, record: Record) -> None:
         module, name, data = record.module, record.name, record.data
         if name == "unreadable_file" and module in _FILE_SECTIONS and data.get("path"):
             self._unread.append((module, data))  # settled once every file is listed
@@ -1655,6 +1694,22 @@ class SnapshotBuilder:
             refused.setdefault(service, reason)  # the first reason says why (a link to X)
 
     def source_start(self, start: SourceStart) -> None:
+        field = misshapen_meta(start.meta or {})
+        if field is not None:  # set aside: its lines and end are ignored (GHSA-96cr-658g-hm2c)
+            why = f"{start.name[:200]}: its facts not as the collector sends them ({field})"
+            self._set_aside(start.module, why)
+            return
+        try:
+            self._source_start(start)
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._source_failed(start, exc)
+
+    def _source_failed(self, start: SourceStart, exc: Exception) -> None:
+        self._text.pop(start.source_id, None)
+        why = f"{start.name[:200]}: couldn't be read ({type(exc).__name__})"
+        self._set_aside(start.module, why, exc)
+
+    def _source_start(self, start: SourceStart) -> None:
         if start.kind == "command" and start.module == "network":
             # The firewall's loaded rules (nft, iptables-legacy-save).
             self._text[start.source_id] = ((start, _Counted()), [])
@@ -1688,10 +1743,16 @@ class SnapshotBuilder:
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
         masked = getattr(end, "masked", None) or {}
-        self._close_text(start, cut=end.truncated, masked=any(masked.values()))
+        try:
+            self._close_text(start, cut=end.truncated, masked=any(masked.values()))
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._source_failed(start, exc)
 
     def source_cut(self, start: SourceStart) -> None:
-        self._close_text(start, cut=True)
+        try:
+            self._close_text(start, cut=True)
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._source_failed(start, exc)
 
     def error(self, error: Error) -> None:
         if error.module:
@@ -2437,8 +2498,18 @@ class SnapshotBuilder:
                     module, f"unreadable_file: {data['path']}", "unreadable_file", data
                 )
 
+    def _finish_step(self, step: Any, modules: Any) -> None:
+        """One of finish's steps over what the records left; one that fails
+        is a gap in its modules, and the rest is finished (GHSA-96cr-658g-hm2c)."""
+        try:
+            step()
+        except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            for module in modules:
+                why = f"what it sent couldn't be put together ({type(exc).__name__})"
+                self._set_aside(module, why, exc)
+
     def finish(self) -> Snapshot:
-        self._settle_unread()
+        self._finish_step(self._settle_unread, sorted(_FILE_SECTIONS))
         result = (self.trailer_data.modules if self.trailer_data else {}).get("unusual_files")
         if result is not None and result.status == "ok" and not self._site_php_read:
             # An older collector: no site's .user.ini or .htaccess was read.
@@ -2447,10 +2518,10 @@ class SnapshotBuilder:
         if self._authselect_unsaid:
             # An older collector never looked for authselect.conf: absent here says nothing.
             self.section("authselect").gap("authselect.conf wasn't looked for (an older collector)")
-        self._listeners()
-        self._peers()
-        self._logging()
-        self._mail()
+        self._finish_step(self._listeners, ["processes"])
+        self._finish_step(self._peers, ["processes"])
+        self._finish_step(self._logging, ["logging_state"])
+        self._finish_step(self._mail, ["mail"])
         planned = self._planned()
         results = self.trailer_data.modules if self.trailer_data else {}
         for section_name, (_, modules) in SECTIONS.items():

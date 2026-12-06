@@ -21,6 +21,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "sqlite_only: looks at SQLite's own file or tables, or names its errors"
     )
+    config.addinivalue_line(
+        "markers", "lenient: tests the analysis's guards, which then set aside what they can't read"
+    )
 
 
 def pytest_collection_modifyitems(config, items):
@@ -66,6 +69,18 @@ def _store_on_postgres(monkeypatch):
     with psycopg.connect(server, autocommit=True) as admin:
         for schema in schemas:
             admin.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
+@pytest.fixture(autouse=True)
+def _strict_reading(monkeypatch, request):
+    """A record, file or step the analysis's guards would set aside as
+    unreadable fails the test instead (GHSA-96cr-658g-hm2c): honest data must
+    never reach them. Tests of the guards themselves are marked lenient."""
+    from checker import record_shapes
+
+    strict = request.node.get_closest_marker("lenient") is None
+    monkeypatch.setattr(record_shapes, "STRICT", strict)
+    monkeypatch.setattr(record_shapes, "STRICT_SHAPES", strict)
 
 
 @pytest.fixture(autouse=True)

@@ -81,7 +81,7 @@ def test_change_evidence_shows_before_and_after(home):
             gid=33,
             home="/var/www",
             shell=shell,
-            password="shadowed",
+            password={"status": "shadowed"},
             line=9,
         )
 

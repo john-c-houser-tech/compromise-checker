@@ -186,7 +186,7 @@ says so in the report.
   (docs/collector-modules.md, "Commands").
 
 The collector flushes the stream right after the manifest, so it reaches the
-controller before any module runs. `started_at` is the **target's** clock. The controller records its own clock
+controller before any module runs. `started_at` is the **target's** clock, with its UTC offset (as is the trailer's `finished_at`; a time without one is a protocol error). The controller records its own clock
 when the manifest arrives; the difference (less half the connection's round
 trip) is the clock offset used to correct timelines (DESIGN.md §5.3).
 

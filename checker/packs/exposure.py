@@ -140,7 +140,10 @@ def _matches(entry: Any, version: str) -> bool:
 # (a Remi or Sury build that sorts above the vendor's fix is someone else's
 # numbering: "can't judge" unless an entry with a pattern covers it).
 _VENDOR_MARKS = (re.compile(r"ubuntu"), re.compile(r"\.el\d+"))
-_PROGRAM_VERSION = re.compile(r"\d+\.\d+")
+# From the start of a run of digits only: the same matches, as a later start in
+# a run never matches first, without each digit of a long run with no "."
+# scanning the rest of it (GHSA-385g-frwq-wq4j).
+_PROGRAM_VERSION = re.compile(r"(?<!\d)\d+\.\d+")
 
 
 def _vendor_mark(fixed: str) -> re.Pattern | None:

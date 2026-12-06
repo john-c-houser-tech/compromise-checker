@@ -119,7 +119,10 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
         # attempts", "command not allowed", "user NOT in sudoers").
         "sudo",
         re.compile(
-            r"^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?:\S+=[^;]*; )*)"
+            # Each NAME=value item atomic: every way an item with several = could
+            # split ends at the same "; ", and trying each one took time growing
+            # exponentially with the items (GHSA-385g-frwq-wq4j).
+            r"^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?>\S+=[^;]*; )*)"
             r"COMMAND=(?P<command>.*)$"
         ),
         "sudo.command",
@@ -198,7 +201,9 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "kernel",
-        re.compile(r"Out of memory: Killed process (?P<pid>\d+) \((?P<comm>[^)]+)\)"),
+        # A process name is at most 16 characters to the kernel: capped, so a long
+        # run of "(" can't make each start scan to the end (GHSA-385g-frwq-wq4j).
+        re.compile(r"Out of memory: Killed process (?P<pid>\d+) \((?P<comm>[^)]{1,64})\)"),
         "kernel.oom_kill",
     ),
     (
@@ -223,7 +228,9 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "systemd-coredump",
-        re.compile(r"Process (?P<pid>\d+) \((?P<comm>[^)]+)\) of user (?P<uid>\d+) dumped core"),
+        re.compile(
+            r"Process (?P<pid>\d+) \((?P<comm>[^)]{1,64})\) of user (?P<uid>\d+) dumped core"
+        ),
         "process.core_dump",
     ),
     (
@@ -244,7 +251,21 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
         "system.shutdown",
     ),
 ]
-_SUDO_DETAIL = re.compile(r"(TTY|PWD|USER)=([^;]*?) ;")
+_SUDO_KEY = re.compile(r"(TTY|PWD|USER)=")
+
+
+def _sudo_details(text: str) -> dict[str, str]:
+    """TTY=, PWD= and USER= from a sudo line's details, as a search for
+    `(TTY|PWD|USER)=([^;]*?) ;` over them finds them, in one pass: the value
+    can't cross a `;`, so each match is the first key in a stretch between
+    two that ends in a space. The search itself took time growing with the
+    square of a stretch with many keys and no " ;" (GHSA-385g-frwq-wq4j)."""
+    found = {}
+    for stretch in text.split(";")[:-1]:  # each one followed by a ";"
+        key = _SUDO_KEY.search(stretch)
+        if key and stretch.endswith(" ") and key.end() < len(stretch):
+            found[key[1]] = stretch[key.end() : -1]
+    return found
 
 
 def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | None:
@@ -270,7 +291,7 @@ def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | 
             if reason:  # refused or failed: the command did not run
                 failed = "incorrect password" in reason or "password is required" in reason
                 kind = "sudo.failed" if failed else "sudo.denied"
-            details = dict(_SUDO_DETAIL.findall(fields.pop("details", "") + " ;"))
+            details = _sudo_details(fields.pop("details", "") + " ;")
             # sudo's USER= is who the command runs as, not who ran sudo.
             names = {"TTY": "tty", "PWD": "pwd", "USER": "runas"}
             fields.update({names[k]: v.strip() for k, v in details.items()})
@@ -878,7 +899,9 @@ WEB_PATH_ATTACKS = (
     ("traversal", re.compile(r"\.\.[/\\]|[/\\]\.\.(?:[/\\]|$)|%2e%2e(?:%2f|%5c|/)", re.I)),
     ("php_code", re.compile(r"<\?(?:php|=)", re.I)),
     ("jndi", re.compile(r"\$\{\s*(?:jndi|lower|upper|env|sys)\s*:", re.I)),
-    ("shellshock", re.compile(r"\(\s*\)\s*\{\s*:?\s*;?\s*\}\s*;")),
+    # Its blanks one run each: as `\s*:?\s*;?\s*` they could trade characters, and a long
+    # run of blanks took time growing with its cube (GHSA-385g-frwq-wq4j).
+    ("shellshock", re.compile(r"\(\s*\)\s*\{\s*(?::\s*)?(?:;\s*)?\}\s*;")),
     ("nul", re.compile(r"%00|\x00")),
 )
 WEB_ATTACK_NAMES = frozenset(

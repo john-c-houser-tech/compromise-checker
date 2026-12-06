@@ -775,11 +775,15 @@ def _json_source(expr: Any) -> str | None:
 
 
 def _chain_ends(where: list[str], bare: list[bool]) -> list[bool]:
-    """For each rule, whether only bare returns follow it in its chain."""
-    return [
-        all(bare[j] for j in range(at + 1, len(where)) if where[j] == here)
-        for at, here in enumerate(where)
-    ]
+    """For each rule, whether only bare returns follow it in its chain. In one
+    pass from the end: a chain of many rules took time growing with the square
+    of their number (GHSA-385g-frwq-wq4j)."""
+    ends = [True] * len(where)
+    rest: dict[str, bool] = {}  # each chain: whether every rule after this one is bare
+    for at in range(len(where) - 1, -1, -1):
+        ends[at] = rest.get(where[at], True)
+        rest[where[at]] = ends[at] and bare[at]
+    return ends
 
 
 def f2b_chain_rules_json(
@@ -815,16 +819,21 @@ def f2b_chain_rules_json(
             rules.append((f"{body.get('family')} {body.get('table')} / chain {chain}", body))
     wheres = [where for where, _ in rules]
     ends = _chain_ends(wheres, [_nft_bare_return(body.get("expr")) for _, body in rules])
+    # Each rule's place in its chain, and each chain's rules, counted once.
+    by_chain: dict[str, list[Any]] = {}
+    place = []
+    for where, body in rules:
+        place.append(len(by_chain.setdefault(where, [])))
+        by_chain[where].append(body)
     # A chain is read from its text only when it has as many rules there as in the JSON and
     # every one of them agrees with its JSON rule: one that doesn't shows the two don't line up.
     paired = {
         where: lines
         for where, lines in _f2b_text_rules(text, objects, hooked).items()
-        if len(lines) == wheres.count(where)
+        if len(lines) == len(by_chain.get(where, []))
         and all(
-            _f2b_pair_agrees(body.get("expr"), lines[wheres[:at].count(where)])
-            for at, (here, body) in enumerate(rules)
-            if here == where
+            _f2b_pair_agrees(body.get("expr"), lines[n])
+            for n, body in enumerate(by_chain.get(where, []))
         )
     }
     found = []
@@ -833,7 +842,7 @@ def f2b_chain_rules_json(
         why = _f2b_nft_foreign(body.get("expr"), ends[at], own_table)
         shown = json.dumps(_steady(body.get("expr")), sort_keys=True)
         if why == F2B_UNNAMED and where in paired:
-            line = paired[where][wheres[:at].count(where)]
+            line = paired[where][place[at]]
             if _F2B_TEXT_OWN.fullmatch(line):
                 continue
             why, shown = f"read from the text: {line[:80]}", line
@@ -1053,9 +1062,32 @@ _INI_SECTION = re.compile(r"^\s*\[([^\]]*)\]\s*$")
 _POOL_SETTING = re.compile(
     r"^\s*(php_(?:admin_)?(?:value|flag))\[([A-Za-z0-9_.-]+)\]\s*=\s*(.*?)\s*$"
 )
+
+
 # PHP-FPM's configuration: php-fpm.conf (which can hold pools itself) and
 # every .conf under pool.d or php-fpm.d, however deep.
-_FPM_FILE = re.compile(r"/(?:pool\.d|php-fpm\.d)/.+\.conf$|/php-fpm\.conf$")
+def _fpm_file(path: str) -> bool:
+    r"""A PHP-FPM pool or main file, as `/(?:pool\.d|php-fpm\.d)/.+\.conf$|/php-fpm\.conf$`
+    found it: that search took time growing with the square of a path with many
+    pool.d parts (GHSA-385g-frwq-wq4j). `$` is the end or before a final line
+    break; `.+` stops at a line break, so the folder must be after the last one
+    before `.conf`, and its first place there leaves the most room for a name."""
+    ends = [len(path)] + ([len(path) - 1] if path.endswith("\n") else [])
+    for end in ends:
+        head = path[:end]
+        if head.endswith("/php-fpm.conf"):
+            return True
+        if not head.endswith(".conf"):
+            continue
+        name = head[: -len(".conf")]
+        after = name.rfind("\n") + 1
+        for folder in ("/pool.d/", "/php-fpm.d/"):
+            at = name.find(folder, after)
+            if at >= 0 and at + len(folder) < len(name):
+                return True
+    return False
+
+
 _FPM_INCLUDE = re.compile(r"^\s*include\s*=\s*(.*?)\s*$")
 # PHP settings a web server's own configuration sets: Apache's module
 # (php_value, php_flag, php_admin_value, php_admin_flag), FastCGI
@@ -1095,7 +1127,7 @@ def is_php_config(path: str) -> bool:
     return bool(
         path == "/etc/php.ini"
         or (path.endswith(".ini") and path.startswith(("/etc/php", "/etc/opt/remi/")))
-        or _FPM_FILE.search(path)
+        or _fpm_file(path)
     )
 
 
@@ -1139,7 +1171,7 @@ def php_settings(
                 scoped = section and section.upper().startswith(("PATH=", "HOST="))
                 add(f"{path}{f' [{section}]' if scoped else ''}: {name}",
                     {"kind": "ini", "name": name, "value": value, "section": section})  # fmt: skip
-    elif _FPM_FILE.search(path) and not site:
+    elif _fpm_file(path) and not site:
         pool = None
         for line in lines:
             if heading := _INI_SECTION.match(line):

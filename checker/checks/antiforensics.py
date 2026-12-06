@@ -29,7 +29,25 @@ REMOVE_RULE = re.compile(r"\bop=remove_rule\b")
 ADD_RULE = re.compile(r"^type=CONFIG_CHANGE\b.*\bop=add_rule\b")
 RESTART = timedelta(minutes=2)
 RELOAD = timedelta(seconds=30)
-ENFORCING_OFF = re.compile(r"\btype=MAC_STATUS\b.*\benforcing=0\b")
+# A MAC_STATUS record turning enforcement off: as `\btype=MAC_STATUS\b.*\benforcing=0\b`
+# found it, whose search took time growing with the square of a line repeating
+# its start, and an execve record carries the arguments anyone ran
+# (GHSA-385g-frwq-wq4j). The same in linear time: on each line, the first
+# type=MAC_STATUS leaves the most room for enforcing=0 after it.
+_MAC_STATUS = re.compile(r"\btype=MAC_STATUS\b")
+_ENFORCING_0 = re.compile(r"\benforcing=0\b")
+
+
+def enforcing_off(line: str) -> bool:
+    looked = -1  # the end of the last line looked at
+    for status in _MAC_STATUS.finditer(line):
+        if status.start() < looked:
+            continue
+        looked = line.find("\n", status.end())
+        looked = len(line) if looked < 0 else looked
+        if _ENFORCING_0.search(line, status.end(), looked):
+            return True
+    return False
 AUDIT_DAEMON_END = re.compile(r"^type=DAEMON_(?:END|ABORT)\b")
 _AUDIT_TIME = re.compile(r"msg=audit\((\d+)\.\d+:\d+\)")
 # Time synchronisation, including hypervisors' (Hyper-V, VMware, KVM).
@@ -419,7 +437,7 @@ def history(context: Context) -> list[Finding]:
 def mac(context: Context) -> list[Finding]:
     findings = []
     for line in context.snapshot.live.get("audit_records", []):
-        if ENFORCING_OFF.search(line):
+        if enforcing_off(line):
             findings.append(
                 Finding(
                     "mac.disabled",

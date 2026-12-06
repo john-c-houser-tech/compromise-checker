@@ -9389,7 +9389,9 @@ WEB_EXPLOITS = (
     ("php_wrapper", re.compile(rb"\b(?:php|phar|expect|zip|data)://")),
     ("php_code", re.compile(rb"<\?(?:php|=)")),
     ("jndi", re.compile(rb"\$\{\s*(?:jndi|lower|upper|env|sys)\s*:")),
-    ("shellshock", re.compile(rb"\(\s*\)\s*\{\s*:?\s*;?\s*\}\s*;")),
+    # Its blanks one run each: as \s*:?\s*;?\s* they could trade characters, and a long
+    # run of blanks (a "+" decodes to one) took time growing with its cube.
+    ("shellshock", re.compile(rb"\(\s*\)\s*\{\s*(?::\s*)?(?:;\s*)?\}\s*;")),
     ("shell", re.compile(rb"[;|`&]\s*(?:sh|bash|curl|wget|nc|python3?|perl|id|whoami)\b|\$\(")),
     ("nul", re.compile(rb"\x00")),
     ("sql", re.compile(rb"\bunion\b[\s+/*]+(?:all[\s+/*]+)?select\b|\bsleep\s*\(\s*\d")),

@@ -99,3 +99,14 @@ analysis time limit as a backstop").
   and deadline, the fleet's status and the report's notes. The child exits with `os._exit` once
   it has answered: the interpreter's own exit aborted while the thread watching stdin held its
   buffer's lock.
+- 2026-12-06, after the re-review: `Store.stopped` reads rows by name, as PostgreSQL's rows are
+  mappings (it found nothing there before). A stop is also kept with an earlier bundle the child
+  was reading when it was stopped (`checker.analysis.READING` tells the parent), so a previous
+  bundle or baseline read again after a parser change is left out too, not only the bundle
+  analysed. A host stopped last time stays last when the run's time runs out before it, so
+  stalled hosts don't take turns at the front with the others. `checker report --all` and
+  `checker analyze --all` name a host whose every collection was stopped (`OnlyStopped`), and
+  `checker analyze` names newer stopped collections. The job is written whole, the parent waits
+  with `selectors` (no limit on file descriptor numbers), the child opens the database the
+  parent found, and SQLite gets an index on custody's action. Full bar on SQLite, and both CI
+  test jobs on a scratch PostgreSQL 18.

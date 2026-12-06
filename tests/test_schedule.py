@@ -759,3 +759,26 @@ def test_no_analysis_starts_once_the_run_s_time_is_up(fleet, tmp_path, monkeypat
     order.clear()
     one_run(fleet, collector(fleet, CLEAN))
     assert order == ["web02", "web01"]  # not reached last time: first now
+
+
+def test_a_stalled_host_not_reached_stays_last(fleet, tmp_path, monkeypatch):
+    from checker import analysis_limit
+    from checker.analysis_limit import AnalysisStopped
+
+    _two_hosts(fleet, tmp_path)
+    real, order = analysis_limit.analyze, []
+
+    def stops_web01(store, host, *args, **kwargs):
+        order.append(host)
+        if host == "web01":
+            raise AnalysisStopped("the analysis was stopped after 15 minutes", "15 minutes")
+        return real(store, host, *args, **kwargs)
+
+    monkeypatch.setattr(analysis_limit, "analyze", stops_web01)
+    one_run(fleet, collector(fleet, CLEAN))
+    monkeypatch.setattr(schedule, "ANALYSIS_DEADLINE", 0)
+    one_run(fleet, collector(fleet, CLEAN))  # neither reached
+    monkeypatch.setattr(schedule, "ANALYSIS_DEADLINE", 3 * 3600)
+    order.clear()
+    one_run(fleet, collector(fleet, CLEAN))
+    assert order == ["web02", "web01"]  # not both at the front, taking turns with web02

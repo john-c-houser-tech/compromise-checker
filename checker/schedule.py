@@ -676,7 +676,9 @@ def run(
                 if time.monotonic() - started >= ANALYSIS_DEADLINE:
                     item.problem = f"not analysed: {RUN_OUT}"
                     item.alerts.append(f"{host.name}: not analysed ({RUN_OUT})")
-                    not_reached.append(host.name)
+                    # One stopped last time stays last: stalled hosts mustn't take turns
+                    # with the others at the front.
+                    (stopped if host.name in stopped_last else not_reached).append(host.name)
                     continue
                 try:
                     assessment = analyze(
@@ -700,7 +702,7 @@ def run(
                     if exc.run_out:
                         item.problem = f"not analysed: {RUN_OUT}"
                         item.alerts.append(f"{host.name}: not analysed ({RUN_OUT})")
-                        not_reached.append(host.name)
+                        (stopped if host.name in stopped_last else not_reached).append(host.name)
                     else:
                         # Its own status, told every time, with no band (D5; John, 2026-12-06).
                         item.problem = f"analysis stopped after {exc.limit}"

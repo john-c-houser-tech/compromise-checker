@@ -69,6 +69,25 @@ def _no_children(children=()):
     return all(child.poll() is not None for child in children)
 
 
+# The child, with reading bundle b1 never ending.
+SLOW_READING = """
+import pathlib, time
+import checker.analysis as analysis
+import checker.analysis_limit as limit
+
+real = analysis._parse_bundle
+
+def slow(row, identity):
+    if row["id"] == "b1":
+        pathlib.Path(__file__).with_name("started").write_text("started")
+        time.sleep(120)
+    return real(row, identity)
+
+analysis._parse_bundle = slow
+limit.child_main()
+"""
+
+
 @pytest.fixture
 def slow(tmp_path, monkeypatch):
     """Makes the next children slow; returns where each marks that it started."""
@@ -94,6 +113,11 @@ def slow(tmp_path, monkeypatch):
         @staticmethod
         def off():
             monkeypatch.setattr(analysis_limit, "CHILD_PROGRAM", original)
+
+        @staticmethod
+        def reading_b1():
+            (folder / "slow_child.py").write_text(SLOW_READING)
+            Slow.on()
 
     return Slow
 
@@ -355,3 +379,48 @@ def test_a_report_on_several_hosts_leaves_out_one_whose_analysis_is_stopped(
     assert left_out == ["web02: the analysis was stopped after 15 minutes"]
     with pytest.raises(AnalysisStopped, match="^web02: the analysis was stopped"):
         report.write_report(store, ["web02"], identity, config.recipients, tmp_path / "reports")
+
+
+def test_a_stop_while_reading_an_earlier_bundle_is_kept_with_that_one_too(home, slow, children):
+    """After a parser change, say, an analysis reads its previous bundle again: if that
+    is what never ends, it is left out too, and the next analysis goes ahead."""
+    _, store, identity, config = home
+    add_bundle(home, "b0", 0, host_records())
+    add_bundle(home, "b1", 10, host_records())  # never analysed: read again by b2's
+    add_bundle(home, "b2", 20, host_records())
+    add_bundle(home, "b3", 30, host_records())
+    analysis_limit.analyze(store, "web01", identity, config.recipients, "b0")
+    slow.reading_b1()
+    with pytest.raises(AnalysisStopped):
+        analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=3)
+    assert slow.started.exists()
+    stopped = store.stopped("web01")
+    assert set(stopped) == {"b1", "b2"}
+    assert stopped["b1"]["reading it for"] == "b2"
+    found = analysis_limit.analyze(store, "web01", identity, config.recipients, "b3")
+    assert found["bundle_id"] == "b3"  # the same slow child, which no longer meets b1
+    assert _no_children(children)
+
+
+def test_checker_report_all_names_a_host_with_only_stopped_collections(home, capsys):
+    _, store, identity, config = home
+    add_bundle(home, "a1", 0, host_records())
+    add_bundle(home, "w1", 0, host_records(), host="web02")
+    analysis_limit.analyze(store, "web01", identity, config.recipients, "a1")
+    store.custody("w1", ANALYSIS_STOPPED, {"limit": "15 minutes"})
+    assert cli.main(["report", "--all"]) == 0
+    err = capsys.readouterr().err
+    assert "left out of the report: every usable collection of web02 had its analysis" in err
+    assert cli.main(["analyze", "--all"]) == 1
+    assert "checker: web02: every usable collection of web02" in capsys.readouterr().err
+
+
+def test_checker_analyze_says_which_newer_collections_were_stopped(home, capsys):
+    _, store, identity, config = home
+    add_bundle(home, "b1", 0, host_records())
+    add_bundle(home, "b2", 10, host_records())
+    store.custody("b2", ANALYSIS_STOPPED, {"limit": "15 minutes"})
+    cli.main(["analyze", "web01"])
+    err = capsys.readouterr().err
+    assert "checker: web01: The collection from " in err
+    assert "wasn't analysed: its analysis was stopped after 15 minutes" in err

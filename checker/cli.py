@@ -30,7 +30,7 @@ from checker.advisor.keys import (
 from checker.analysis import load_events, parse_bundle, store_parsed
 from checker.analysis_limit import Verifying, analyze
 from checker.assess import prior_for
-from checker.baseline import accept, changes, usable_bundles
+from checker.baseline import accept, changes, stopped_since, usable_bundles
 from checker.checks import BANDS, CATEGORIES
 from checker.collect import collect_hosts
 from checker.credentials import password_for
@@ -1687,7 +1687,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         if args.all:
             if args.bundle:
                 raise EvidenceError("--bundle names one host's bundle: give the host instead")
-            hosts = [h for h in store.hosts() if usable_bundles(store, h)]
+            hosts = [h for h in store.hosts() if usable_bundles(store, h, stopped=True)]
             if not hosts:
                 raise EvidenceError("no host has a usable bundle yet: collect first")
         else:
@@ -2158,7 +2158,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         recipients = config.recipients
         inventory = _inventory_for_priors()
         if args.all:
-            hosts = [h for h in store.hosts() if usable_bundles(store, h)]
+            hosts = [h for h in store.hosts() if usable_bundles(store, h, stopped=True)]
             if args.bundle:
                 raise EvidenceError("--bundle names one host's bundle: give the host instead")
             if not hosts:
@@ -2189,7 +2189,12 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                 print(f"checker: {name}: {done[name]}", file=sys.stderr)
                 status = 1
             else:
-                _print_assessment(done.pop(name), args)
+                assessment = done.pop(name)
+                _print_assessment(assessment, args)
+                if not args.bundle:  # the latest not stopped: say which were
+                    row = store.bundle(assessment["bundle_id"])
+                    for note in stopped_since(store, name, row):
+                        print(f"checker: {name}: {note}", file=sys.stderr)
 
         try:
             for host in order:

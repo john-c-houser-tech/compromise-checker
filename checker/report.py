@@ -44,7 +44,7 @@ from checker.assess import (
     packs_applied,
     store_assessment,
 )
-from checker.baseline import USABLE, no_usable, usable_bundles, when
+from checker.baseline import USABLE, OnlyStopped, no_usable, stopped_since, usable_bundles
 from checker.checks import BANDS, CATEGORIES, CHECKS_VERSION
 from checker.correlate import find_chains
 from checker.evidence import EvidenceError, Store, open_text, who_and_where
@@ -331,7 +331,7 @@ def host_report(
     only the whitelist or prior changed."""
     rows = usable_bundles(store, host)
     if bundle_id is None and not rows:
-        raise EvidenceError(no_usable(store, host))
+        raise no_usable(store, host)
     row = store.bundle(bundle_id) if bundle_id else rows[-1]
     if row["host"] != host:
         raise EvidenceError(f"bundle {row['id']} is from {row['host']}, not {host}")
@@ -351,23 +351,10 @@ def host_report(
         parsed = load_events(store, row, identity)
         events = parsed.events if parsed else events_of(store, row, identity, recipients)
         assessment = reassess(store, row, recipients, assessment, prior, whitelist, events)
-    if bundle_id is None:
+    if bundle_id is None and (notes := stopped_since(store, host, row)):
         # Newer collections whose analysis was stopped: this is the latest that
         # wasn't, and the report says so first (D5; John, 2026-12-06).
-        stopped = store.stopped(host)
-        newer = [
-            (b, stopped[b["id"]])
-            for b in store.bundles(host)
-            if b["id"] in stopped and b["started_at"] > row["started_at"]
-        ]
-        if newer:
-            notes = [
-                f"The collection from {when(b)} wasn't analysed: its analysis was stopped"
-                f" after {str(stop.get('limit') or 'its time limit')[:40]}. Someone in"
-                " control of the server can make a collection take this long: check this server."
-                for b, stop in newer
-            ]
-            assessment = {**assessment, "notes": [*notes, *(assessment.get("notes") or [])]}
+        assessment = {**assessment, "notes": [*notes, *(assessment.get("notes") or [])]}
     parsed = load_events(store, row, identity)
     events = parsed.events if parsed else events_of(store, row, identity, recipients)
     snapshot = snapshot_of(store, row, identity, recipients)
@@ -744,6 +731,11 @@ def write_report(
                 raise AnalysisStopped(f"{h}: {exc}", exc.limit, exc.run_out) from exc
             if left_out is not None:
                 left_out.append(f"{h}: {exc}")
+        except OnlyStopped as exc:
+            if len(hosts) == 1:
+                raise
+            if left_out is not None:
+                left_out.append(str(exc))
     if not reports:
         raise EvidenceError("every host's analysis was stopped past its time: nothing to report")
     hosts = [report.host for report in reports]

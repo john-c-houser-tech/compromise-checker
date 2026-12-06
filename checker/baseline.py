@@ -79,19 +79,36 @@ def _pick(store: Store, host: str, bundle_id: str | None) -> Any:
         return row
     rows = usable_bundles(store, host)
     if not rows:
-        raise EvidenceError(no_usable(store, host))
+        raise no_usable(store, host)
     return rows[-1]
 
 
-def no_usable(store: Store, host: str) -> str:
+class OnlyStopped(EvidenceError):
+    """Every usable bundle of the host had its analysis stopped past its time."""
+
+
+def no_usable(store: Store, host: str) -> EvidenceError:
     """Why a host has no bundle to analyse or report on."""
     if store.stopped(host):
-        return (
+        return OnlyStopped(
             f"every usable collection of {host} had its analysis stopped past its time."
             " Someone in control of the server can make a collection take this long:"
             " check this server"
         )
-    return f"no usable bundle for {host}"
+    return EvidenceError(f"no usable bundle for {host}")
+
+
+def stopped_since(store: Store, host: str, row: Any) -> list[str]:
+    """A note for each collection of the host newer than `row` whose analysis
+    was stopped: `row` is then the latest that wasn't (D5; John, 2026-12-06)."""
+    stopped = store.stopped(host)
+    return [
+        f"The collection from {when(b)} wasn't analysed: its analysis was stopped after"
+        f" {str(stopped[b['id']].get('limit') or 'its time limit')[:40]}. Someone in control"
+        " of the server can make a collection take this long: check this server."
+        for b in store.bundles(host)
+        if b["id"] in stopped and b["started_at"] > row["started_at"]
+    ]
 
 
 def changes(

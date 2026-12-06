@@ -1020,6 +1020,8 @@ CREATE TABLE IF NOT EXISTS custody (
     controller TEXT NOT NULL,
     detail TEXT
 );
+-- Stopped analyses are looked for on every listing of a host's bundles (Store.stopped).
+CREATE INDEX IF NOT EXISTS custody_action ON custody (action);
 -- What the controller derived from a bundle (events, snapshots): files
 -- encrypted to the evidence key like the bundle, regenerable from it, so
 -- replaced when a newer parser runs (not append-only, unlike the bundle).
@@ -1222,12 +1224,13 @@ class Store:
         no upgrade and nothing created, and a write is an error. `create`: setting up. Otherwise a
         home with no settings and no store isn't set up, and making one here could be making an
         empty store beside evidence whose store is elsewhere."""
-        # What another process opens the same store with (checker.analysis_limit).
-        self.opened_with = (path, url, read_only)
         try:
             url = url or configured_url(path.parent)
         except ValueError as exc:
             raise EvidenceError(str(exc)) from exc
+        # What another process opens the same store with (checker.analysis_limit):
+        # the database found now, not whatever the settings say later.
+        self.opened_with = (path, url, read_only)
         if url:
             self._open_postgres(url, read_only)
             return
@@ -1408,14 +1411,16 @@ class Store:
         if not stops:
             return {}
         analysed = {
-            row[0]: row[1]
+            row["bundle_id"]: row["at"]
             for row in self._db.execute(
-                "SELECT bundle_id, MAX(at) FROM assessments WHERE host = ? GROUP BY bundle_id",
+                "SELECT bundle_id, MAX(at) AS at FROM assessments WHERE host = ?"
+                " GROUP BY bundle_id",
                 (host,),
             )
         }
         found: dict[str, dict[str, Any]] = {}
-        for bundle_id, at, detail in stops:
+        for row in stops:  # by name: PostgreSQL's rows are mappings
+            bundle_id, at, detail = row["bundle_id"], row["at"], row["detail"]
             if analysed.get(bundle_id, "") < at:
                 try:
                     recorded = json.loads(detail) if detail else {}

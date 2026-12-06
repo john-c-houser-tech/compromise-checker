@@ -23,7 +23,7 @@ from __future__ import annotations
 import contextlib
 import os
 import pickle
-import select
+import selectors
 import struct
 import subprocess
 import sys
@@ -190,7 +190,7 @@ def analyze(
         run_seconds=run.seconds if run is not None else None,
         run_used=run.used if run is not None else 0.0,
     )
-    answer, used, code = _run_child(job, seconds)
+    answer, used, code, reading = _run_child(job, seconds)
     if run is not None:
         run.used += used  # downloads count, however the analysis ended
     if answer is None and code is None:
@@ -198,8 +198,15 @@ def analyze(
             raise AnalysisStopped(
                 "the analysis was stopped because the run's time ran out", limit, run_out=True
             )
+        # Kept with the bundle analysed, and with an earlier one if it was
+        # stopped reading that (a previous bundle or the baseline, read again
+        # after a parser change): later analyses leave both out (D3).
         with contextlib.suppress(EvidenceError, OSError, *DATABASE_ERRORS):
             store.custody(bundle_id, ANALYSIS_STOPPED, {"limit": limit})
+            if reading is not None and reading != bundle_id:
+                store.custody(
+                    reading, ANALYSIS_STOPPED, {"limit": limit, "reading it for": bundle_id}
+                )
         raise AnalysisStopped(
             f"the analysis was stopped after {limit} (analysis.minutes_per_host)."
             " Someone in control of the server can make a collection take this long:"
@@ -234,33 +241,41 @@ def _start() -> subprocess.Popen:
     )
 
 
-def _run_child(job: _Job, seconds: float) -> tuple[tuple[str, Any] | None, float, int | None]:
+def _run_child(
+    job: _Job, seconds: float
+) -> tuple[tuple[str, Any] | None, float, int | None, str | None]:
     """Runs the job in a child for at most `seconds`. Returns its answer (or
-    None), the download seconds it said it used, and its exit code: None if
-    it was stopped at the limit."""
+    None), the download seconds it said it used, its exit code (None if it
+    was stopped at the limit) and the bundle it was reading then, if any."""
     ends = time.monotonic() + seconds
     child = _start()
-    answer, used, stopped = None, 0.0, False
+    answer, used, stopped, reading = None, 0.0, False, None
     try:
-        payload = pickle.dumps((__version__, pickle.dumps(job)))
+        body = pickle.dumps((__version__, pickle.dumps(job)))
+        payload = memoryview(_LENGTH.pack(len(body)) + body)
         with contextlib.suppress(OSError):  # it ended already: its exit code says so
-            child.stdin.write(_LENGTH.pack(len(payload)) + payload)
+            while payload:  # all of it, though a signal cut a write short
+                payload = payload[child.stdin.write(payload) :]
         frames = _Frames(child.stdout.fileno())
-        while answer is None:
-            left = ends - time.monotonic()
-            if left <= 0:
-                stopped = True
-                break
-            if not select.select([frames.fd], [], [], left)[0]:
-                continue
-            messages = frames.read()
-            if messages is None:
-                break  # it ended, or said more than an answer can be
-            for message in messages:
-                if message[0] == "used":
-                    used = message[1]
-                else:
-                    answer, used = message[:2], message[2]
+        with selectors.DefaultSelector() as waiting:
+            waiting.register(frames.fd, selectors.EVENT_READ)
+            while answer is None:
+                left = ends - time.monotonic()
+                if left <= 0:
+                    stopped = True
+                    break
+                if not waiting.select(left):
+                    continue
+                messages = frames.read()
+                if messages is None:
+                    break  # it ended, or said more than an answer can be
+                for message in messages:
+                    if message[0] == "used":
+                        used = message[1]
+                    elif message[0] == "reading":
+                        reading = message[1]
+                    else:
+                        answer, used = message[:2], message[2]
     finally:
         with contextlib.suppress(OSError):
             child.stdin.close()  # its cue to end, if it hasn't
@@ -271,7 +286,7 @@ def _run_child(job: _Job, seconds: float) -> tuple[tuple[str, Any] | None, float
             child.kill()
         code = child.wait()
         child.stdout.close()
-    return answer, used, None if stopped else code
+    return answer, used, None if stopped else code, reading
 
 
 class _Frames:
@@ -356,7 +371,8 @@ def _end_with_parent() -> None:
 
 def child_main() -> None:
     """The analysis, in the process started for it: sends ("used", download
-    seconds so far) as downloads are made, then ("done", the assessment,
+    seconds so far) as downloads are made, ("reading", a bundle's id, then
+    None) around reading each bundle, then ("done", the assessment,
     seconds), ("evidence", its text, seconds) or ("failed", the error's type
     and text, seconds)."""
     from checker.verify.fetch import RunClock
@@ -394,6 +410,9 @@ def child_main() -> None:
         def spent(self) -> float:
             return self._used - self.start
 
+    import checker.analysis
+
+    checker.analysis.READING = lambda bundle_id: sender.send(("reading", bundle_id))
     run = None
     try:
         job: _Job = pickle.loads(packed)  # noqa: S301 - from our parent

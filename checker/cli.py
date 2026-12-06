@@ -28,7 +28,8 @@ from checker.advisor.keys import (
     read_api_key,
 )
 from checker.analysis import load_events, parse_bundle, store_parsed
-from checker.assess import analyze, prior_for
+from checker.analysis_limit import Verifying, analyze
+from checker.assess import prior_for
 from checker.baseline import accept, changes, usable_bundles
 from checker.checks import BANDS, CATEGORIES
 from checker.collect import collect_hosts
@@ -63,7 +64,7 @@ from checker.inventory import (
     load_inventory,
     new_host_problems,
 )
-from checker.official import run_clock, unfinished, unfinished_first, unreachable, verifier_for
+from checker.official import run_clock, unfinished, unfinished_first, unreachable
 from checker.purge import execute, expired_count, leftovers, parse_before
 from checker.purge import plan as purge_plan
 from checker.releases import ReleaseError
@@ -2187,9 +2188,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                     done[host] = analyze(
                         store, host, identity, recipients, args.bundle, prior, whitelists[host],
                         *packs_for(host),
-                        verifier=verifier_for(
-                            config.verify, base, cached_only=verify_down, run=clock
-                        ),
+                        verifying=Verifying(config.verify, base, verify_down, clock),
                     )  # fmt: skip
                     verify_down = verify_down or unreachable(done[host])
                 except EvidenceError as exc:

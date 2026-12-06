@@ -184,6 +184,7 @@ def test_older_configuration_files_get_the_advisor_off(base):
         ("verify.enabled", "off", False),
         ("verify.seconds_per_server", "120", 120),
         ("verify.seconds_per_run", "1800", 1800),
+        ("analysis.minutes_per_host", "30", 30),
         ("verify.older_versions", "off", False),
         (
             "verify.ubuntu_archive",
@@ -227,7 +228,7 @@ def test_every_setting_round_trips(base, key, text, value):
 
 def test_the_table_lists_every_setting_tested():
     # advisor.api is tested with base_url, which it needs (test_advisor_endpoints).
-    assert len(SETTABLE) == 32
+    assert len(SETTABLE) == 33
 
 
 @pytest.mark.parametrize(
@@ -249,6 +250,8 @@ def test_the_table_lists_every_setting_tested():
         ("advisor.max_cost_per_run", "-1", "greater than 0"),
         ("verify.seconds_per_server", "1", "greater than or equal to 5"),
         ("verify.seconds_per_run", "30", "greater than or equal to 60"),
+        ("analysis.minutes_per_host", "0", "greater than or equal to 1"),
+        ("analysis.minutes_per_host", "241", "less than or equal to 240"),
         ("verify.rocky", "ftp://mirror.example.org/", "should match pattern"),
     ],
 )

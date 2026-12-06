@@ -35,6 +35,16 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def _analysis_in_process(monkeypatch):
+    """Analyses run in the test's own process, so that the test's fakes and
+    patches apply; tests/test_analysis_limit.py runs them as the tool does, each
+    in a process of its own (checker.analysis_limit)."""
+    from checker import analysis_limit
+
+    monkeypatch.setattr(analysis_limit, "IN_PROCESS", True)
+
+
+@pytest.fixture(autouse=True)
 def _store_on_postgres(monkeypatch):
     """CHECKER_TEST_POSTGRES_EVERYWHERE: every store any test sets up is on that server, in a schema
     of its own (a throwaway server: tests/test_store_backends.py says more)."""

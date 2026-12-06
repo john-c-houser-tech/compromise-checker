@@ -341,6 +341,17 @@ class Updates(BaseModel):
     check: bool = True
 
 
+class Analysis(BaseModel):
+    """Each host's analysis runs in a process of its own and is stopped past
+    this (checker.analysis_limit; John, 2026-12-06): the worst honest case is
+    the PAM check's downloads for a whole run (verify.seconds_per_run) and
+    seconds of analysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    minutes_per_host: int = Field(default=15, ge=1, le=240)
+
+
 class Verify(BaseModel):
     """PAM modules checked against the distribution's own packages,
     fetched by the checker's machine (#189; policy: what leaves the machine is
@@ -405,6 +416,7 @@ class Config(BaseModel):
     database: str | None = None
     updates: Updates = Field(default_factory=Updates)
     verify: Verify = Field(default_factory=Verify)
+    analysis: Analysis = Field(default_factory=Analysis)
 
     @field_validator("database")
     @classmethod
@@ -1202,6 +1214,8 @@ class Store:
         no upgrade and nothing created, and a write is an error. `create`: setting up. Otherwise a
         home with no settings and no store isn't set up, and making one here could be making an
         empty store beside evidence whose store is elsewhere."""
+        # What another process opens the same store with (checker.analysis_limit).
+        self.opened_with = (path, url)
         try:
             url = url or configured_url(path.parent)
         except ValueError as exc:

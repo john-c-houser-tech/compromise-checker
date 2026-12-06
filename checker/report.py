@@ -36,8 +36,8 @@ from pyrage import x25519
 
 from checker import __version__
 from checker.analysis import load_events, snapshot_of
+from checker.analysis_limit import analyze
 from checker.assess import (
-    analyze,
     count,
     events_of,
     load_assessment,

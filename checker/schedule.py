@@ -526,12 +526,13 @@ def run(
     and the notification still happen. Raises Busy if another run holds the
     lock. `typed_passwords` are what someone gave for this run, by host, from
     the web interface: an unattended run uses them and asks for nothing."""
-    from checker.assess import analyze, prior_for
+    from checker.analysis_limit import Verifying, analyze
+    from checker.assess import prior_for
     from checker.baseline import USABLE
     from checker.collect import collect_hosts
     from checker.credentials import password_for
     from checker.evidence import Store, database_file
-    from checker.official import run_clock, unfinished_first, unreachable, verifier_for
+    from checker.official import run_clock, unfinished_first, unreachable
     from checker.packs.choice import for_host
     from checker.packs.store import in_force
     from checker.report import visible, write_report
@@ -646,10 +647,9 @@ def run(
                         *packs_for(host.name),
                         # Each host its own time, the caches and the run's time
                         # shared; none once the distributions' servers proved out
-                        # of reach this run.
-                        verifier=verifier_for(
-                            config.verify, base, cached_only=verify_down, run=clock
-                        ),
+                        # of reach this run. The analysis is stopped past
+                        # analysis.minutes_per_host (checker.analysis_limit).
+                        verifying=Verifying(config.verify, base, verify_down, clock),
                     )
                     verify_down = verify_down or unreachable(assessment)
                 except Exception as exc:  # noqa: BLE001 - one host's trouble isn't the others'

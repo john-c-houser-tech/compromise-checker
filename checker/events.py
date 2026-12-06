@@ -26,8 +26,10 @@ from checker.record_shapes import misshapen, misshapen_meta
 # read in an assumed zone say so (zone_assumed); 11: one line two logs time either side of a
 # second is one record (#256); 12: fail2ban's starts, stops, bans and unbans (fail2ban.*);
 # 13: records and lines that can't be read are noted (record_problems), not the end of the parse,
-# and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c)
-PARSER_VERSION = 13
+# and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c); 14: a log
+# line that can't be read is skipped alone, not its source, and long numbers and programs that
+# aren't text are read (GHSA-6crw-9x4p-h2r5)
+PARSER_VERSION = 14
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -39,6 +41,24 @@ _RFC3339 = re.compile(
     r"^(?P<ts>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) "
     r"(?P<host>\S+) (?P<prog>[^:\[\s]+)(?:\[(?P<pid>\d+)\])?: ?(?P<msg>.*)$"
 )
+
+
+def _whole(text: str) -> int | None:
+    """A number a log line gives (a port, a pid, a uid), or None when it has
+    more digits than any such number: Python refuses to read more than 4,300,
+    and one line that can't be read mustn't cost its source (GHSA-6crw-9x4p-h2r5)."""
+    if len(text) > 18:
+        return None
+    try:
+        return int(text)
+    except ValueError:  # a digit int() doesn't read (superscript two is a digit to isdigit)
+        return None
+
+
+def _program(program: Any) -> str:
+    """A log line's program name, or "" when it isn't text: the journal gives
+    a list for a field set twice or not UTF-8 (GHSA-6crw-9x4p-h2r5)."""
+    return program if isinstance(program, str) else ""
 
 
 @dataclass
@@ -245,7 +265,7 @@ _SUDO_DETAIL = re.compile(r"(TTY|PWD|USER)=([^;]*?) ;")
 
 def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | None:
     """(event type, fields) for a log message a check can use, else None."""
-    name = (program or "").rsplit("/", 1)[-1]
+    name = _program(program).rsplit("/", 1)[-1]
     for wanted, pattern, kind in _RULES:
         if wanted is not None and name != wanted and not name.startswith(wanted + "-"):
             continue
@@ -253,8 +273,10 @@ def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | 
         if not match:
             continue
         fields = {k: v for k, v in match.groupdict().items() if v is not None}
-        if "port" in fields and fields["port"].isdigit():
-            fields["port"] = int(fields["port"])
+        if "port" in fields:
+            port = _whole(fields.pop("port"))
+            if port is not None:
+                fields["port"] = port
         if kind == "system.shutdown_requested" and "what2" in fields:
             fields["what"] = fields.pop("what2")
         if kind == "logind.session_end" and "session2" in fields:
@@ -316,14 +338,16 @@ def classify_mail(program: str | None, message: str) -> tuple[str, dict[str, Any
     """(event type, fields) for a Postfix log message about outgoing mail:
     a local submission (pickup, with the submitting UID), and each
     delivery attempt sent, deferred or bounced."""
-    daemon = _POSTFIX.match(program or "")
+    daemon = _POSTFIX.match(_program(program))
     if daemon is None:
         return None
     if daemon["daemon"] == "pickup":
         found = _POSTFIX_PICKUP.search(message)
         if found:
             fields = found.groupdict()
-            fields["uid"] = int(fields["uid"])
+            uid = _whole(fields.pop("uid"))
+            if uid is not None:
+                fields["uid"] = uid
             return "mail.submitted", fields
         return None
     found = _POSTFIX_DELIVERY.search(message)
@@ -511,14 +535,17 @@ class EventBuilder:
         self._problem(why)
 
     def line(self, start: SourceStart, line: bytes) -> None:
-        # A line that can't be read ends its source, not the analysis
-        # (GHSA-96cr-658g-hm2c).
+        # A line that can't be read is skipped and noted, not its source:
+        # anyone can write a log line, and one mustn't cost the others
+        # (GHSA-96cr-658g-hm2c, GHSA-6crw-9x4p-h2r5).
         if start.source_id in self._set_aside:
             return
         try:
             self._line(start, line)
         except Exception as exc:  # noqa: BLE001 - noted, the rest is read
-            self._source_failed(start, exc)
+            if record_shapes.STRICT:
+                raise
+            self._problem(f"{start.name[:200]}: a line couldn't be read ({type(exc).__name__})")
 
     def _line(self, start: SourceStart, line: bytes) -> None:
         text = line.decode("utf-8", "replace")
@@ -625,7 +652,12 @@ class EventBuilder:
                 extra["zone_assumed"] = True
             if cut:
                 extra["source_cut"] = True
-            self._emit(moment, source, program, found, pid, text, extra)
+            try:  # one entry that can't be read costs only itself (GHSA-6crw-9x4p-h2r5)
+                self._emit(moment, source, program, found, pid, text, extra)
+            except Exception as exc:  # noqa: BLE001 - noted, the rest is kept
+                if record_shapes.STRICT:
+                    raise
+                self._problem(f"{start.name[:200]}: a line couldn't be read ({type(exc).__name__})")
 
     def _exim_line(self, start: SourceStart, text: str) -> None:
         found = classify_exim(text.rstrip("\n"))
@@ -651,8 +683,8 @@ class EventBuilder:
 
     def _emit(self, moment, source, program, found, pid, text, extra=None):
         kind, fields = found
-        if pid:
-            fields.setdefault("pid", int(pid))
+        if pid and _whole(pid) is not None:
+            fields.setdefault("pid", _whole(pid))
         if extra:
             fields.update(extra)
         self._add(moment, source, kind, fields, program, text)
@@ -674,14 +706,14 @@ class EventBuilder:
         stamp = entry.get("_SOURCE_REALTIME_TIMESTAMP") or entry.get("__REALTIME_TIMESTAMP")
         try:
             moment = datetime.fromtimestamp(int(stamp) / 1e6, UTC) if stamp else None
-        except (ValueError, OverflowError, OSError):
+        except (ValueError, TypeError, OverflowError, OSError):  # a list: GHSA-6crw-9x4p-h2r5
             moment = None
         if entry.get("_TRANSPORT") == "kernel":
             program = "kernel"
         elif str(entry.get("_PID")) == "1":
             program = "systemd"
         else:
-            program = entry.get("SYSLOG_IDENTIFIER") or entry.get("_COMM")
+            program = _program(entry.get("SYSLOG_IDENTIFIER")) or _program(entry.get("_COMM"))
         extra = {}
         for key, name in (("_AUDIT_SESSION", "audit_session"), ("_BOOT_ID", "boot_id")):
             if isinstance(entry.get(key), str):
@@ -733,7 +765,10 @@ class EventBuilder:
             first = datetime.fromisoformat(match["first"]).replace(tzinfo=self.zone)
         except ValueError:
             first = None
-        fields = {"index": int(match["index"]), "boot_id": match["boot_id"]}
+        index = _whole(match["index"])
+        if index is None:
+            return
+        fields = {"index": index, "boot_id": match["boot_id"]}
         if match["last"]:
             fields["last_entry"] = match["last"]
         self._add(first, "boots", "system.boot_journal", fields, None, text)
@@ -983,8 +1018,8 @@ class WebLogs:
             "path": target,
             "status": status,
         }
-        if found["size"].isdigit():
-            fields["size"] = int(found["size"])
+        if found["size"].isdigit() and _whole(found["size"]) is not None:
+            fields["size"] = _whole(found["size"])
         if found["referrer"] not in (None, "-", ""):
             fields["referrer"] = found["referrer"]
         if found["agent"]:

@@ -1584,7 +1584,10 @@ def test_text_is_checked_against_each_table_not_just_any_with_that_chain():
     assert nft_text_beyond_json(quoted, nft_objects(_REAL[0], named)) == 0
 
 
-_ODD_VALUES = (1, 1.5, "x", None, True, [], [1], {}, {"name": 1}, {"family": []}, {"expr": 1})
+_ODD_VALUES = (
+    1, 1.5, "x", None, True, [], [1], {}, {"name": 1}, {"family": []}, {"expr": 1},
+    {"count": 1, "sha256": "x"},  # a large set's summary, which _steady makes a string
+)  # fmt: skip
 
 
 def test_nft_json_of_another_shape_is_refused_as_the_builder_expects():

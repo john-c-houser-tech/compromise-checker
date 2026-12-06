@@ -387,6 +387,10 @@ def firewall_lines(lines: list[str], literal: bool = False) -> list[str]:
     return out
 
 
+# What the collector sends for a big set's elements: their number and hash.
+_LARGE_SET = frozenset({"count", "sha256"})
+
+
 def _steady(value: Any, kind: str = "") -> Any:
     """A parsed nft object without what changes while the rules don't:
     counters, quotas used, timeouts running down, last-used times, a big set's
@@ -395,7 +399,7 @@ def _steady(value: Any, kind: str = "") -> Any:
         return [_steady(item) for item in value]
     if not isinstance(value, dict):
         return value
-    if set(value) == {"count", "sha256"}:
+    if set(value) == _LARGE_SET:
         return "[a large set: elements not compared]"
     gone = {"handle", "expires", "used", "used_unit", "packets", "last", "count"}
     if kind != "quota":
@@ -427,7 +431,10 @@ def firewall_json_lines(lines: list[str]) -> list[str]:
         try:
             parsed = json.loads(line)
             ((kind, body),) = parsed.items()
-            if not isinstance(body, dict):
+            # nft prints a mapping, and never one shaped as a big set's elements (which
+            # _steady makes a string): either is kept as a line not read
+            # (GHSA-jg55-443r-wj9p).
+            if not isinstance(body, dict) or set(body) == _LARGE_SET:
                 raise ValueError
         except (ValueError, AttributeError):
             if line.strip():

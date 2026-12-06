@@ -8,8 +8,10 @@ import asyncio
 import hashlib
 import importlib.util
 import json
-import time
+import signal
 import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pyrage
@@ -53,18 +55,41 @@ def test_every_harness_has_a_corpus():
 
 
 # Far above any input's honest time, far below a stall like GHSA-rxrq's.
-# Checked once the input finishes: a slow input fails; one that never ends
-# would hang until CI's own job time limit.
+# An alarm stops an input that runs longer, a regular expression's search
+# included (it checks for signals as it goes), so one that would never end
+# fails by name instead of hanging CI.
 SECONDS_PER_INPUT = 5
+
+
+class _TooSlow(BaseException):  # not caught by code under test that catches Exception
+    pass
+
+
+@contextmanager
+def _time_limit(seconds: float) -> Iterator[None]:
+    def stop(signum, frame):
+        raise _TooSlow
+
+    old = signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+
 
 STREAM = sorted((FUZZ / "corpus" / "stream").glob("*"))
 
 
 @pytest.mark.parametrize(("name", "path"), CASES)
 def test_corpus_input(name, path):
-    started = time.monotonic()
-    load(name).one_input(path.read_bytes())
-    assert time.monotonic() - started < SECONDS_PER_INPUT
+    harness, data = load(name), path.read_bytes()
+    try:
+        with _time_limit(SECONDS_PER_INPUT):
+            harness.one_input(data)
+    except _TooSlow:
+        pytest.fail(f"{name}/{path.name} still running after {SECONDS_PER_INPUT} s")
 
 
 @pytest.mark.parametrize("path", [p for p in STREAM if p.name.startswith("fixed-")], ids=str)

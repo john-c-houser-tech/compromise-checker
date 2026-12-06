@@ -1,0 +1,6 @@
+[Journal]
+Storage=persistent
+unset HISTFILE
+[Journal]
+Storage=volatile
+export HISTSIZE=0

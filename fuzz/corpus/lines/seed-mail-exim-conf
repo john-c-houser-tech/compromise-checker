@@ -1,0 +1,4 @@
+domainlist local_domains = @ : example.com
+hostlist relay_from_hosts = 127.0.0.1 : 192.0.2.0/24
+daemon_smtp_ports = 25 : 587
+local_interfaces = <; 127.0.0.1 ; ::1

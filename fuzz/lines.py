@@ -6,7 +6,8 @@ is what finds a regular expression a crafted line makes run for minutes.
 Every line comes from a server's files, logs or command output, so root on
 that server writes them (a log line: any local user).
 
-The first byte picks the parser, the second the program a log line is from;
+The first byte picks the parser, the second the program a log line is from
+(or the file a configuration's lines are from);
 the rest is the text, one line per newline, read as the controller reads it
 (UTF-8, bad bytes replaced). A parser may raise only what its caller in the
 snapshot builder catches; anything else is a failure.
@@ -17,17 +18,22 @@ See docs/fuzzing.md and plans/fuzzing-scorecard-plan-2026-12-05.md.
 from datetime import UTC, datetime
 
 from checker.events import EventBuilder, classify, classify_exim, classify_mail
-from checker.protocol import SourceEnd, SourceStart
+from checker.protocol import PROTOCOL, Host, Manifest, PythonInfo, SourceEnd, SourceStart
 from checker.snapshot import (
+    HISTORY_OFF,
+    exim_settings,
     f2b_chain_rules_iptables,
     f2b_chain_rules_json,
     firewall_json_lines,
     firewall_lines,
     firewall_text_is_odd,
+    journald_storage,
     nft_json_odd_strings,
     nft_text_beyond_json,
     pam_lines,
     php_settings,
+    postfix_services,
+    postfix_settings,
     resolver_directives,
     sshd_lines,
     sudoers_lines,
@@ -96,13 +102,45 @@ def _source(name: str, module: str) -> str:
     return PROGRAMS[[(m, n) for m, _, n in _SOURCES].index((module, name))]
 
 
+# As a collection gives them, so that the host's clock offset is applied and
+# a syslog line's year comes from the file's time, not today's date: an input
+# reads the same whenever it runs.
+_CONTROLLER_STARTED = datetime(2027, 1, 2, 12, 0, tzinfo=UTC)
+_MANIFEST = Manifest(
+    type="manifest",
+    protocol=PROTOCOL,
+    collector_version="0.1.14",
+    run_id="run-fuzz",
+    started_at=datetime(2027, 1, 2, 12, 0, 3, tzinfo=UTC),  # the host's clock 3 s ahead
+    host=Host(
+        hostname="fuzz-host",
+        os_id="ubuntu",
+        os_version_id="24.04",
+        os_pretty_name="Ubuntu 24.04.3 LTS",
+        kernel="6.8.0-90-generic",
+        machine="x86_64",
+        boot_id="00000000-0000-4000-8000-000000000000",
+    ),
+    python=PythonInfo(version="3.12.3", executable="/usr/bin/python3"),
+    effective_uid=0,
+    settings=None,
+    modules_planned=["auth_log", "mail", "web_logs"],
+    masking_version=8,
+)
+_MTIME = {"mtime": "2027-01-02T11:59:00+00:00"}
+
+
 def _sources(program: str, lines: list[str]) -> None:
     module, kind, name = _SOURCES[PROGRAMS.index(program) % len(_SOURCES)]
-    builder = EventBuilder(controller_started=datetime(2027, 1, 2, 12, 0, tzinfo=UTC))
-    start = SourceStart(type="source_start", source_id=1, module=module, kind=kind, name=name)
+    builder = EventBuilder(controller_started=_CONTROLLER_STARTED)
+    builder.manifest(_MANIFEST)
+    meta = _MTIME if kind == "file" else {}
+    start = SourceStart(
+        type="source_start", source_id=1, module=module, kind=kind, name=name, meta=meta
+    )
     builder.source_start(start)
-    for line in lines:
-        builder.line(start, line.encode() + b"\n")
+    for line in lines:  # without its newline, as the bundle reader gives it
+        builder.line(start, line.encode())
     builder.source_end(
         start, SourceEnd(type="source_end", source_id=1, chunks=1, bytes=0, truncated=False)
     )
@@ -148,7 +186,46 @@ def _web(program: str, lines: list[str]) -> None:
     web_served(path, lines)
 
 
-# (name, parse, exceptions it may raise)
+_MAIL_PATHS = (
+    "/etc/postfix/main.cf",
+    "/etc/postfix/master.cf",
+    "/etc/exim4/update-exim4.conf.conf",
+    "/etc/exim4/exim4.conf.template",
+)
+
+
+def _mail(program: str, lines: list[str]) -> None:
+    postfix_settings(lines)
+    postfix_services(lines)
+    exim_settings(_MAIL_PATHS[PROGRAMS.index(program) % len(_MAIL_PATHS)], lines)
+
+
+_JOURNALD_PATHS = (
+    "/etc/systemd/journald.conf",
+    "/etc/systemd/journald.conf.d/50-site.conf",
+    "/run/systemd/journald.conf.d/50-site.conf",
+    "/usr/lib/systemd/journald.conf.d/50-site.conf",
+)
+
+
+def _logging(program: str, lines: list[str]) -> None:
+    # journald's settings, the first half as the packaged main file and the
+    # rest as the file the program picks; and the shell startup files' scan
+    # for history switched off.
+    half = len(lines) // 2
+    path = _JOURNALD_PATHS[PROGRAMS.index(program) % len(_JOURNALD_PATHS)]
+    journald_storage([("/usr/lib/systemd/journald.conf", lines[:half]), (path, lines[half:])])
+    for line in lines:
+        HISTORY_OFF.search(line)
+
+
+def _path_program(paths: tuple[str, ...], path: str) -> str:
+    """The program byte that picks this path (for the seeds)."""
+    return PROGRAMS[paths.index(path)]
+
+
+# (name, parse, exceptions it may raise); new parsers go last, so the corpus's
+# inputs keep reaching the parser they were made for.
 PARSERS = (
     ("logs", _logs, ()),
     ("nft-json", _nft_json, _JSON_ERRORS),
@@ -156,6 +233,8 @@ PARSERS = (
     ("config", _config, ()),
     ("web", _web, ()),
     ("sources", _sources, ()),
+    ("mail-config", _mail, ()),
+    ("logging", _logging, ()),
 )
 
 
@@ -359,6 +438,48 @@ _SEEDS = {
         " error: x\n"
         "2027/01/02 12:00:20 [error] 6#6: *1 open() failed, client: 192.0.2.8, request:"
         ' "GET /x HTTP/1.1"\n',
+    ),
+    "mail-postfix-main": (
+        "mail-config",
+        _path_program(_MAIL_PATHS, "/etc/postfix/main.cf"),
+        "myhostname = mx.example.com\n"
+        "relayhost = [192.0.2.25]:587\n"
+        "smtpd_recipient_restrictions =\n"
+        "    permit_mynetworks,\n"
+        "    reject_unauth_destination\n",
+    ),
+    "mail-postfix-master": (
+        "mail-config",
+        _path_program(_MAIL_PATHS, "/etc/postfix/master.cf"),
+        "smtp      inet  n       -       y       -       -       smtpd\n"
+        "submission inet n       -       y       -       -       smtpd\n"
+        "  -o syslog_name=postfix/submission\n",
+    ),
+    "mail-exim-debian": (
+        "mail-config",
+        _path_program(_MAIL_PATHS, "/etc/exim4/update-exim4.conf.conf"),
+        "dc_eximconfig_configtype='internet'\n"
+        "dc_other_hostnames='example.com'\n"
+        "dc_local_interfaces='127.0.0.1 ; ::1'\n"
+        "dc_smarthost='mx.example.com::587'\n",
+    ),
+    "mail-exim-conf": (
+        "mail-config",
+        _path_program(_MAIL_PATHS, "/etc/exim4/exim4.conf.template"),
+        "domainlist local_domains = @ : example.com\n"
+        "hostlist relay_from_hosts = 127.0.0.1 : 192.0.2.0/24\n"
+        "daemon_smtp_ports = 25 : 587\n"
+        "local_interfaces = <; 127.0.0.1 ; ::1\n",
+    ),
+    "logging": (
+        "logging",
+        _path_program(_JOURNALD_PATHS, "/run/systemd/journald.conf.d/50-site.conf"),
+        "[Journal]\n"
+        "Storage=persistent\n"
+        "unset HISTFILE\n"
+        "[Journal]\n"
+        "Storage=volatile\n"
+        "export HISTSIZE=0\n",
     ),
 }
 

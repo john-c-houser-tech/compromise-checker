@@ -174,3 +174,9 @@ with each step.
   advisories GHSA-6crw-9x4p-h2r5, GHSA-385g-frwq-wq4j and GHSA-jg55-443r-wj9p found, not from
   fuzzing: on the release before each fix, five take 15 seconds to forever and three raise; each
   now takes milliseconds.
+  A re-review then found four gaps, all closed: the threat pack had no application, so the
+  judging of version folders in web roots wasn't fuzzed (it has one now, and the seed a version
+  folder); Postfix, Exim and journald settings and the shell-history scan weren't in the line
+  harness (they are now); a corpus input that never ends would have hung CI rather than failed
+  (an alarm now stops each after 5 seconds); and the line harness's log sources took a syslog
+  line's year from today's date (they now have a manifest and file times, as a collection does).

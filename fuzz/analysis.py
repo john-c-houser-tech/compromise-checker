@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from checker.assess import coverage, evaluate, official_notes
+from checker.assess import coverage, evaluate, exposure_records, official_notes
 from checker.bundle import Tee, _Walk
 from checker.checks import Context
 from checker.events import EventBuilder, mark_own_session, merge_duplicates
@@ -73,8 +73,10 @@ SESSION = {
     "client_key_fingerprint": "SHA256:scannerkey",
 }
 
-# A made-up threat pack in force, for the seed host's PHP: its exposure is
-# judged from the packages and their changes, its mitigation from php.ini.
+# A made-up threat pack in force, for the seed host's PHP and a made-up web
+# application: its exposure is judged from the packages and their changes and
+# from the application's version folders in the web root, its mitigation from
+# php.ini.
 PACK = read_pack(b"""\
 format: 1
 id: fuzz-2026-12
@@ -92,6 +94,12 @@ exposure:
       fixed: "8.3.6-0ubuntu0.24.04.6"
       source: https://example.com/notice
   stale_code: {programs: ["php-fpm*"]}
+  applications:
+    - name: ExampleApp
+      folder: "exampleapp_v*"
+      versions: "2.3.*"
+      fixed: "2.3.4"
+      source: https://example.com/notice
 mitigations:
   - id: upload-progress-off
     setting: {kind: php_ini, name: session.upload_progress.enabled}
@@ -192,6 +200,7 @@ def _evaluate(events: list, snapshot: Snapshot, before: list, earlier: Snapshot)
         collected_at=CONTROLLER_START.isoformat(),
     )
     found, ran, _, _ = evaluate(context, (0.05, "configuration"))
+    exposure_records(context.exposures)  # what analyze stores of them
     failed = [r["status"] for r in ran if r["status"].startswith("failed")]
     # The one failure evaluate notes as a gap rather than a check's status.
     failed += [g for g in context.gaps if g.startswith("threat packs' references to checks failed")]
@@ -551,6 +560,23 @@ def _host_state() -> bytes:
              size=1, name_flags=["hidden"], sha256="ab" * 32),
         _rec("unusual_files", "web_file", path="/var/www/site/up.php", type="-", mode="0644",
              uid=33, size=1, sha256="cd" * 32),
+        # The web root's walk, tagged, and an application's version folder in it.
+        _rec("unusual_files", "web_roots", roots=["/var/www"], source="default", walks="tagged"),
+        *(
+            _rec("unusual_files", "web_file", path=f"/var/www/app/{name}", place="/var/www",
+                 type="-", mode="0644", uid=33, gid=33, size=10, nlink=1, inode=200 + n,
+                 mtime="2026-12-01T00:00:00+00:00", ctime="2026-12-01T00:00:00+00:00",
+                 sha256="0" * 64)
+            for n, name in enumerate(
+                ("index.php", "exampleapp_v2.3.0/index.php", "exampleapp_v2.3.0/lib/a.php")
+            )
+        ),
+        _rec("unusual_files", "walk_summary", top="/var/www", place="/var/www",
+             resolved="/var/www", entries=5, errors=0,
+             not_descended={"depth": 0, "other_filesystem": 0, "pruned": 0}, truncated=False,
+             truncated_reason=None, sent=3, not_listed=0, whole=True,
+             first={"patterns": ["exampleapp_v*"], "found": 1, "whole": True, "levels_whole": 3},
+             phase="web_roots", seen_whole=True),
         _rec("package_verify", "package_file_changed", package="coreutils", path="/usr/bin/ps",
              result="changed"),
         _rec("software", "package", manager="dpkg", name="openssh-server", version="1:9.6",

@@ -34,7 +34,7 @@ one as well, since its findings are missing.
 |---|---|---|
 | `fuzz/stream.py` | The collector's stream: gzip, JSON Lines, the protocol's order, the bundle's summary | `checker.bundle_reader._Observer`, in each host's reader process, while a collection is stored |
 | `fuzz/analysis.py` | A collection's records into events and the snapshot, the tool's own session marked, then every check over them with a threat pack in force, the score, the coverage and the official checks' targets; then again with the collection as the one before an honest one | `checker.analysis.parse_bundle` and `checker.assess.analyze` |
-| `fuzz/lines.py` | The line parsers, fed lines directly: log messages into events by program, whole log lines through the event builder's sources (syslog and RFC 3339 headers, the journal's JSON, Exim's log, boots, web access and error logs), firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver and web server configuration | the snapshot and event builders, which call them line by line |
+| `fuzz/lines.py` | The line parsers, fed lines directly: log messages into events by program, whole log lines through the event builder's sources (syslog and RFC 3339 headers, the journal's JSON, Exim's log, boots, web access and error logs), firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver, web server, Postfix, Exim and journald configuration, and the scan of shell startup files for history switched off | the snapshot and event builders, which call them line by line |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:

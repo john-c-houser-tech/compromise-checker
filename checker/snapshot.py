@@ -306,6 +306,10 @@ def nft_text_beyond_json(text: list[str], lines: list[str]) -> int:
         if not line.startswith("{"):
             continue
         ((kind, body),) = json.loads(line).items()
+        if not isinstance(
+            body, dict
+        ):  # nft never prints one; it lists nothing (GHSA-jg55-443r-wj9p)
+            continue
         if kind == "table":
             listed["", f"table {body.get('family')} {body.get('name')}"] += 1
         elif kind in ("chain", "set", "map"):

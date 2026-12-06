@@ -1,0 +1,2 @@
+2027-01-02 12:00:00 1abcDE-000001-AB <= root@web01 U=root P=local S=400
+2027-01-02 12:00:01 1abcDE-000001-AB ** x@example.com R=dnslookup: unrouteable

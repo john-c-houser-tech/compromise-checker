@@ -152,3 +152,31 @@ with each step.
   written as strict JSON for broken streams too, and the records compared between whole and
   pieces, not only the status and summary. Fuzzing after those changes, on 0.1.11's reader:
   2.07 million inputs in 10 minutes, 205 edges, no failures.
+- **F.2** (2026-12-05). Two harnesses: `fuzz/analysis.py` (a collection's records through the
+  event and snapshot builders, the tool's own session marked, every check with a made-up threat
+  pack in force, the score, the coverage and the official checks' targets; then again with the
+  crafted collection as the one before an honest one) and `fuzz/lines.py` (each line parser fed
+  lines directly, and whole log lines through the event builder's sources). The checks are
+  fuzzed through the analysis harness, not one of their own. Its seeds are made up, like F.1's. Within its first
+  minute it found that record fields of another type than the collector sends could stop an
+  analysis or make checks fail. That became advisory GHSA-96cr-658g-hm2c, fixed in its private
+  fork and released in 0.1.12. The fix's reviews widened it from the fields found to a table of
+  every field the analysis reads (`checker/record_shapes.py`): a record or file that doesn't fit
+  is set aside, marked incomplete and listed in the coverage, and the analysis guards what it
+  still can't read. With `record_shapes.STRICT` set, the harness treats a guard catching
+  anything as a failure. The four inputs that failed on 0.1.11 are in the corpus as `fixed-*`,
+  added after the advisory was published, and a test checks each is set aside or refused for
+  its reason. The reviews of F.2 widened what the analysis harness runs to all of the above
+  (at first it skipped the own-session marking, the packs, the coverage and the second pass),
+  split the line seeds by program so each reaches its rules, and added the event builder's
+  sources to the line harness. Fuzzing numbers are in the pull request.
+  After 0.1.14 shipped, the line harness's corpus gained eight `fixed-*` inputs built from what
+  advisories GHSA-6crw-9x4p-h2r5, GHSA-385g-frwq-wq4j and GHSA-jg55-443r-wj9p found, not from
+  fuzzing: on the release before each fix, five take 15 seconds to forever and three raise; each
+  now takes milliseconds.
+  A re-review then found four gaps, all closed: the threat pack had no application, so the
+  judging of version folders in web roots wasn't fuzzed (it has one now, and the seed a version
+  folder); Postfix, Exim and journald settings and the shell-history scan weren't in the line
+  harness (they are now); a corpus input that never ends would have hung CI rather than failed
+  (an alarm now stops each after 5 seconds); and the line harness's log sources took a syslog
+  line's year from today's date (they now have a manifest and file times, as a collection does).

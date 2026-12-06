@@ -1,0 +1,2 @@
+[Sat Jan 02 12:00:19.000000 2027] [php:error] [pid 5] [client 192.0.2.8:5] PHP Fatal error: x
+2027/01/02 12:00:20 [error] 6#6: *1 open() failed, client: 192.0.2.8, request: "GET /x HTTP/1.1"

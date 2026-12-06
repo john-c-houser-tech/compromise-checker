@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.12 (2026-12-05)
 
 - **A collection's values are read as the collector sends them.** A server
   whose root account was taken over could send a collection whose values

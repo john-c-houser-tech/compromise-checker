@@ -112,6 +112,11 @@ class _Walk:
                 else item.data.encode("utf-8", "surrogateescape")
             )
             pending.extend(data)
+            if b"\n" not in data and len(pending) <= MAX_LINE:
+                # A line still arriving: kept, not copied and split again with each chunk,
+                # which took time growing with the square of a long line's chunks
+                # (GHSA-385g-frwq-wq4j).
+                return
             *lines, rest = bytes(pending).split(b"\n")
             for line in lines:
                 self.consumer.line(start, line)

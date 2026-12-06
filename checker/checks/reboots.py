@@ -5,16 +5,49 @@ before) or unexplained."""
 
 from __future__ import annotations
 
+import bisect
 import re
 from datetime import timedelta
 
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
 
 SHUTDOWN = ("system.shutdown", "system.shutdown_record", "system.shutdown_requested")
-REBOOT_COMMAND = re.compile(
-    r"(?:^|/)(?:reboot|shutdown|poweroff|halt|telinit\s+[06]|init\s+[06])(?:\s|$)"
-    r"|(?:^|/)systemctl\s+(?:.*\s)?(?:reboot|poweroff|halt|kexec)(?:\s|$)"
-)
+# A command that reboots or powers off: as REBOOT_COMMAND matched,
+#   (?:^|/)(?:reboot|shutdown|poweroff|halt|telinit\s+[06]|init\s+[06])(?:\s|$)
+#   |(?:^|/)systemctl\s+(?:.*\s)?(?:reboot|poweroff|halt|kexec)(?:\s|$)
+# whose second half took time growing with the square of a command's
+# blanks (GHSA-385g-frwq-wq4j). The same, in linear time: after systemctl
+# and its run of blanks (ending at q), the verb follows a blank at or after
+# q - 1 with no line break between q and that blank (`.` stops at one); of
+# several systemctls whose runs end on the same line, the first leaves the
+# most room, so each line is looked at once.
+_HALT = re.compile(r"(?:^|/)(?:reboot|shutdown|poweroff|halt|telinit\s+[06]|init\s+[06])(?:\s|$)")
+_SYSTEMCTL = re.compile(r"(?:^|/)systemctl\s+")
+_SYSTEMCTL_VERB = re.compile(r"\s(?:reboot|poweroff|halt|kexec)(?=\s|$)")
+
+
+def reboot_command(command: str) -> bool:
+    if _HALT.search(command):
+        return True
+    breaks = [at for at, c in enumerate(command) if c == "\n"]
+    looked: set[int] = set()
+    for found in _SYSTEMCTL.finditer(command):
+        q = found.end()
+        k = bisect.bisect_left(breaks, q)
+        line_end = breaks[k] if k < len(breaks) else len(command)
+        if line_end in looked:
+            continue
+        looked.add(line_end)
+        # The blank before the verb may be the line's own break: the verb then
+        # starts the next line, so the search runs a verb's length past it.
+        for verb in _SYSTEMCTL_VERB.finditer(command, q - 1, min(len(command), line_end + 10)):
+            if verb.start() > line_end:
+                break
+            if verb.end() == len(command) or command[verb.end()].isspace():
+                return True
+    return False
+
+
 UPDATERS = re.compile(r"unattended[- ]upgrade|dnf[- ]automatic|yum-cron|apt-daily-upgrade", re.I)
 OPERATOR_WINDOW = timedelta(minutes=15)
 UPDATER_WINDOW = timedelta(minutes=60)
@@ -56,7 +89,7 @@ def reboots(context: Context) -> list[Finding]:
     commands = [
         (parse_time(e.corrected), i, e)
         for i, e in context.of("sudo.command")
-        if e.corrected and REBOOT_COMMAND.search(str(e.fields.get("command") or ""))
+        if e.corrected and reboot_command(str(e.fields.get("command") or ""))
     ]
     updates = [
         (parse_time(e.corrected), i, e)

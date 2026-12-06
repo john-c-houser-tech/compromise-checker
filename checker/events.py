@@ -79,7 +79,110 @@ class Event:
 
 # --- What a log message means ------------------------------------------------------
 
-_RULES: list[tuple[str | None, re.Pattern[str], str]] = [
+
+class _Fields(dict[str, str | None]):
+    """A rule's groups, found without a pattern: what classify reads of a match."""
+
+    def groupdict(self) -> dict[str, str | None]:
+        return dict(self)
+
+
+class _SudoCommand:
+    r"""sudo's line for a command, found as the pattern
+    `^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?>\S+=[^;]*; )*)`
+    `COMMAND=(?P<command>.*)$` finds it. In that pattern, an item's `\S+` stepped
+    back to each "=" of a long word and read on from each to the line's end: a
+    square of the line (and, before the item was atomic, more). Here each item is
+    read once, from its last "=" back: the first split of it the pattern took."""
+
+    _user = re.compile(r"\s*(?P<user>\S+) : ")
+    _reason = re.compile(r"(?P<reason>[^;=]+?) ; ")  # lazy, but each step looks at 3 characters
+
+    def search(self, text: str) -> _Fields | None:
+        user = self._user.match(text)
+        if user is None:
+            return None
+        reason = self._reason.match(text, user.end())
+        starts = [(reason.end(), reason["reason"])] if reason else []
+        # The last line break but a final one: a command can only start after it.
+        line_break = text.rfind("\n", 0, len(text) - 1)
+        for start, why in starts + [(user.end(), None)]:
+            ends = self._items(text, start)
+            for end in reversed(ends):  # the most items first, as `*` gives them back
+                command = self._command(text, end, line_break)
+                if command is not None:
+                    return _Fields(
+                        user=user["user"], reason=why, details=text[start:end], command=command
+                    )
+        return None
+
+    @staticmethod
+    def _items(text: str, at: int) -> list[int]:
+        """Where each run of `NAME=value; ` items from `at` could end, none first.
+        An item's name is a word (no blanks) reaching an "=" in it; its value runs
+        to the first ";" after that "=", which a blank must follow. Of a word's
+        "="s the last that works is the split taken, and is kept (atomic)."""
+        ends = [at]
+        while True:
+            word = at
+            while word < len(text) and not text[word].isspace():
+                word += 1  # the word's end: the item's \S+ stays inside it
+            semicolon = text.find(";", word)  # the first ";" at or after the word's end
+            end = None
+            for i in range(
+                word - 1, at, -1
+            ):  # each "=" past the word's first character, last first
+                if text[i] == ";":
+                    semicolon = i  # the first ";" after any "=" before this one
+                elif (
+                    text[i] == "=" and semicolon >= 0 and text[semicolon + 1 : semicolon + 2] == " "
+                ):
+                    end = semicolon + 2
+                    break
+            if end is None:
+                return ends
+            ends.append(end)
+            at = end
+
+    @staticmethod
+    def _command(text: str, at: int, line_break: int) -> str | None:
+        """`COMMAND=(.*)$` at `at`: the rest of the line, a line break only at its end.
+        `line_break` is the text's last line break but a final one, found once: looking
+        at the rest from each item read a square of a line of them."""
+        start = at + len("COMMAND=")
+        if not text.startswith("COMMAND=", at) or line_break >= start:
+            return None
+        return text[start:].removesuffix("\n")
+
+
+class _ToFirstClose:
+    r"""`head`, a name of one character or more up to the first ")", then `tail` (which
+    starts with that ")"), searched for as the one pattern
+    `head(?P<comm>[^)]+)tail` finds it. That search read from each start of
+    head to the next ")": many starts before one took time growing with the
+    square of their number (GHSA-385g-frwq-wq4j). Here each ")" is found, and
+    tail tried there, once; the match itself comes from the pattern, at the start
+    found."""
+
+    def __init__(self, head: str, tail: str) -> None:
+        self.pattern = re.compile(head + r"(?P<comm>[^)]+)" + tail)
+        self._head = re.compile(head)
+        self._tail = re.compile(tail)
+
+    def search(self, text: str) -> re.Match[str] | None:
+        close, fits = -1, False
+        for head in self._head.finditer(text):
+            if close < head.end():  # the first ")" after this start, and whether tail fits
+                close = text.find(")", head.end())
+                if close < 0:
+                    return None  # none after this start, so none after any later one
+                fits = self._tail.match(text, close) is not None
+            if fits and close > head.end():
+                return self.pattern.match(text, head.start())
+        return None
+
+
+_RULES: list[tuple[str | None, re.Pattern[str] | _ToFirstClose | _SudoCommand, str]] = [
     # (program, pattern, event type); program None matches any.
     (
         "sshd",
@@ -138,10 +241,7 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
         # A refusal or failure puts its reason first ("3 incorrect password
         # attempts", "command not allowed", "user NOT in sudoers").
         "sudo",
-        re.compile(
-            r"^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?:\S+=[^;]*; )*)"
-            r"COMMAND=(?P<command>.*)$"
-        ),
+        _SudoCommand(),
         "sudo.command",
     ),
     ("sudo", re.compile(r"^\s*(?P<user>\S+) : (?P<reason>user NOT in sudoers)"), "sudo.denied"),
@@ -218,12 +318,15 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "kernel",
-        re.compile(r"Out of memory: Killed process (?P<pid>\d+) \((?P<comm>[^)]+)\)"),
+        _ToFirstClose(r"Out of memory: Killed process (?P<pid>\d+) \(", r"\)"),
         "kernel.oom_kill",
     ),
     (
         "kernel",
-        re.compile(r"(?P<comm>\S+)\[(?P<pid>\d+)\]: segfault at"),
+        # Each starts only where a word does: searched from every position of
+        # a long run, these took time growing with the square of its length
+        # (GHSA-385g-frwq-wq4j).
+        re.compile(r"(?<!\S)(?P<comm>\S+)\[(?P<pid>\d+)\]: segfault at"),
         "kernel.segfault",
     ),
     ("kernel", re.compile(r"(?:BUG: |Oops|general protection fault)"), "kernel.oops"),
@@ -232,14 +335,15 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     (
         "kernel",
         re.compile(
-            r"(?P<module>[\w-]+): (?:module verification failed|loading out-of-tree module"
+            r"(?<![\w-])(?P<module>[\w-]+): "
+            r"(?:module verification failed|loading out-of-tree module"
             r"|module license '[^']*' taints kernel)"
         ),
         "kernel.module_taint",
     ),
     (
         "systemd-coredump",
-        re.compile(r"Process (?P<pid>\d+) \((?P<comm>[^)]+)\) of user (?P<uid>\d+) dumped core"),
+        _ToFirstClose(r"Process (?P<pid>\d+) \(", r"\) of user (?P<uid>\d+) dumped core"),
         "process.core_dump",
     ),
     (
@@ -260,7 +364,21 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
         "system.shutdown",
     ),
 ]
-_SUDO_DETAIL = re.compile(r"(TTY|PWD|USER)=([^;]*?) ;")
+_SUDO_KEY = re.compile(r"(TTY|PWD|USER)=")
+
+
+def _sudo_details(text: str) -> dict[str, str]:
+    """TTY=, PWD= and USER= from a sudo line's details, as a search for
+    `(TTY|PWD|USER)=([^;]*?) ;` over them finds them, in one pass: the value
+    can't cross a `;`, so each match is the first key in a stretch between
+    two that ends in a space. The search itself took time growing with the
+    square of a stretch with many keys and no " ;" (GHSA-385g-frwq-wq4j)."""
+    found = {}
+    for stretch in text.split(";")[:-1]:  # each one followed by a ";"
+        key = _SUDO_KEY.search(stretch)
+        if key and stretch.endswith(" ") and key.end() < len(stretch):
+            found[key[1]] = stretch[key.end() : -1]
+    return found
 
 
 def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | None:
@@ -288,7 +406,7 @@ def classify(program: str | None, message: str) -> tuple[str, dict[str, Any]] | 
             if reason:  # refused or failed: the command did not run
                 failed = "incorrect password" in reason or "password is required" in reason
                 kind = "sudo.failed" if failed else "sudo.denied"
-            details = dict(_SUDO_DETAIL.findall(fields.pop("details", "") + " ;"))
+            details = _sudo_details(fields.pop("details", "") + " ;")
             # sudo's USER= is who the command runs as, not who ran sudo.
             names = {"TTY": "tty", "PWD": "pwd", "USER": "runas"}
             fields.update({names[k]: v.strip() for k, v in details.items()})
@@ -920,7 +1038,9 @@ WEB_PATH_ATTACKS = (
     ("traversal", re.compile(r"\.\.[/\\]|[/\\]\.\.(?:[/\\]|$)|%2e%2e(?:%2f|%5c|/)", re.I)),
     ("php_code", re.compile(r"<\?(?:php|=)", re.I)),
     ("jndi", re.compile(r"\$\{\s*(?:jndi|lower|upper|env|sys)\s*:", re.I)),
-    ("shellshock", re.compile(r"\(\s*\)\s*\{\s*:?\s*;?\s*\}\s*;")),
+    # Its blanks one run each: as `\s*:?\s*;?\s*` they could trade characters, and a long
+    # run of blanks took time growing with its cube (GHSA-385g-frwq-wq4j).
+    ("shellshock", re.compile(r"\(\s*\)\s*\{\s*(?::\s*)?(?:;\s*)?\}\s*;")),
     ("nul", re.compile(r"%00|\x00")),
 )
 WEB_ATTACK_NAMES = frozenset(

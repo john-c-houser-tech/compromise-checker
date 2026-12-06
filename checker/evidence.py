@@ -345,11 +345,13 @@ class Analysis(BaseModel):
     """Each host's analysis runs in a process of its own and is stopped past
     this (checker.analysis_limit; John, 2026-12-06): the worst honest case is
     the PAM check's downloads for a whole run (verify.seconds_per_run) and
-    seconds of analysis."""
+    seconds of analysis. At most an hour, so a run that meets stopped hosts
+    still reports within the scheduled unit's 4 hours (checker.schedule's
+    ANALYSIS_DEADLINE; John, 2026-12-06)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    minutes_per_host: int = Field(default=15, ge=1, le=240)
+    minutes_per_host: int = Field(default=15, ge=1, le=60)
 
 
 class Verify(BaseModel):
@@ -1205,6 +1207,12 @@ def store_exists(home: Path) -> bool:
         raise EvidenceError(str(exc)) from exc
 
 
+# The custody action that records an analysis stopped past its time
+# (checker.analysis_limit). Such a bundle is left out of later comparisons
+# until an analysis of it finishes (Store.stopped; John, 2026-12-06).
+ANALYSIS_STOPPED = "analysis stopped"
+
+
 class Store:
     def __init__(
         self, path: Path, read_only: bool = False, url: str | None = None, create: bool = False
@@ -1215,7 +1223,7 @@ class Store:
         home with no settings and no store isn't set up, and making one here could be making an
         empty store beside evidence whose store is elsewhere."""
         # What another process opens the same store with (checker.analysis_limit).
-        self.opened_with = (path, url)
+        self.opened_with = (path, url, read_only)
         try:
             url = url or configured_url(path.parent)
         except ValueError as exc:
@@ -1386,6 +1394,37 @@ class Store:
         return self._db.execute(
             "SELECT * FROM baselines WHERE host = ? ORDER BY seq", (host,)
         ).fetchall()
+
+    def stopped(self, host: str) -> dict[str, dict[str, Any]]:
+        """The host's bundles whose last analysis was stopped past its time
+        (checker.analysis_limit), with what the stop recorded: those stopped
+        since they were last analysed (plans/analysis-time-limit-plan-2026-12-06.md,
+        D3; John, 2026-12-06)."""
+        stops = self._db.execute(
+            "SELECT c.bundle_id, c.at, c.detail FROM custody c JOIN bundles b"
+            " ON b.id = c.bundle_id WHERE b.host = ? AND c.action = ? ORDER BY c.seq",
+            (host, ANALYSIS_STOPPED),
+        ).fetchall()
+        if not stops:
+            return {}
+        analysed = {
+            row[0]: row[1]
+            for row in self._db.execute(
+                "SELECT bundle_id, MAX(at) FROM assessments WHERE host = ? GROUP BY bundle_id",
+                (host,),
+            )
+        }
+        found: dict[str, dict[str, Any]] = {}
+        for bundle_id, at, detail in stops:
+            if analysed.get(bundle_id, "") < at:
+                try:
+                    recorded = json.loads(detail) if detail else {}
+                except ValueError:
+                    recorded = {}
+                found[bundle_id] = {"at": at, **(recorded if isinstance(recorded, dict) else {})}
+            else:
+                found.pop(bundle_id, None)
+        return found
 
     def custody_of(self, bundle_id: str) -> list[Any]:
         return self._db.execute(

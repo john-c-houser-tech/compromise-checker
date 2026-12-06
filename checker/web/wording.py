@@ -291,6 +291,20 @@ def _row(host: FleetHost, now: datetime) -> Row:
             notes.append(
                 _said("The last result that could be read showed", host.last_readable_band)
             )
+    elif host.state == "analysis_stopped":
+        # Its own status, with no band (D5; John, 2026-12-06).
+        tone, verdict = "unknown", "Its analysis was stopped"
+        action = (
+            "Someone in control of this server can make a collection take this long."
+            " Check this server."
+        )
+        notes.insert(
+            0,
+            f"The analysis of its latest collection was stopped after"
+            f" {host.stopped_after or 'its time limit'}.",
+        )
+        if host.last_readable_band:
+            notes.append(_said("Its result before that showed", host.last_readable_band))
     elif host.state != "analysed":
         tone = "unknown"
         verdict, action = NOT_ANALYSED.get(host.state, ("Nothing to go on yet", FRESH_CHECK))

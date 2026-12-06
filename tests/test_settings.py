@@ -251,7 +251,7 @@ def test_the_table_lists_every_setting_tested():
         ("verify.seconds_per_server", "1", "greater than or equal to 5"),
         ("verify.seconds_per_run", "30", "greater than or equal to 60"),
         ("analysis.minutes_per_host", "0", "greater than or equal to 1"),
-        ("analysis.minutes_per_host", "241", "less than or equal to 240"),
+        ("analysis.minutes_per_host", "61", "less than or equal to 60"),
         ("verify.rocky", "ftp://mirror.example.org/", "should match pattern"),
     ],
 )

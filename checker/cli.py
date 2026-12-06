@@ -1682,6 +1682,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     if args.open is not None:
         return _open_report(args, base)
     store = Store(database_file(base))
+    left_out: list[str] = []
     try:
         if args.all:
             if args.bundle:
@@ -1709,12 +1710,15 @@ def cmd_report(args: argparse.Namespace) -> int:
             args.plain,
             packs_for,
             args.format,
+            left_out,
         )
     except (EvidenceError, OSError) as exc:
         print(f"checker: {exc}", file=sys.stderr)
         return 1
     finally:
         store.close()
+    for why in left_out:
+        print(f"checker: left out of the report: {why}", file=sys.stderr)
     print(f"Report written to {path}")
     if args.plain:
         print(
@@ -1761,6 +1765,12 @@ def cmd_fleet(args: argparse.Namespace) -> int:
         name = visible(item.host, 80)
         if item.state == "unreadable":
             print(f"{name}  {UNREADABLE[item.unreadable_why or 'internal']}")
+        elif item.state == "analysis_stopped":
+            print(
+                f"{name}  analysis stopped after {visible(item.stopped_after or '', 40)}:"
+                " someone in control of the server can make a collection take this long;"
+                " check this server"
+            )
         elif item.state != "analysed":
             print(f"{name}  {words[item.state]}")
         else:

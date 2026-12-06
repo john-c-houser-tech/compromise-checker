@@ -286,10 +286,10 @@ def _run_child(
             child.kill()
         code = child.wait()
         child.stdout.close()
-    # The bundle being read is to blame only if the time went into reading it:
-    # half the limit or more, where an honest bundle takes seconds. Otherwise a
-    # collection that takes almost all of it itself could have an honest
-    # earlier one (its baseline, say) blamed in its place.
+    # The bundle being read is to blame only if the time went into reading it
+    # (D6; John, 2026-12-06): half the limit or more, where an honest bundle
+    # takes seconds. Otherwise a collection that takes almost all of it itself
+    # could have an honest earlier one (its baseline, say) blamed in its place.
     if not stopped or reading is None or time.monotonic() - since < seconds / 2:
         reading = None
     return answer, used, None if stopped else code, reading

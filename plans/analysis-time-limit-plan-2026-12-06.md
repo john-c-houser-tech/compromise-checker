@@ -37,6 +37,11 @@ analysis time limit as a backstop").
   the server can make a collection take this long, and to check the server. The store keeps the
   stop, so the fleet and host pages show "analysis stopped" in place of the last band. A fixed
   band was the other way; it would claim evidence the checker didn't find.
+- **D6. A stop is also kept with an earlier collection when most of the time went into reading
+  it** (John, 2026-12-06): half the limit or more, where an honest read takes seconds. That
+  collection is then left out like any stopped one, so a slow earlier collection, read again
+  after a parser change, doesn't stop every later analysis. Blaming only the collection analysed
+  was the other way.
 
 ## How
 

@@ -203,7 +203,10 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "kernel",
-        re.compile(r"(?P<comm>\S+)\[(?P<pid>\d+)\]: segfault at"),
+        # Each starts only where a word does: searched from every position of
+        # a long run, these took time growing with the square of its length
+        # (GHSA-385g-frwq-wq4j).
+        re.compile(r"(?<!\S)(?P<comm>\S+)\[(?P<pid>\d+)\]: segfault at"),
         "kernel.segfault",
     ),
     ("kernel", re.compile(r"(?:BUG: |Oops|general protection fault)"), "kernel.oops"),
@@ -212,7 +215,8 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     (
         "kernel",
         re.compile(
-            r"(?P<module>[\w-]+): (?:module verification failed|loading out-of-tree module"
+            r"(?<![\w-])(?P<module>[\w-]+): "
+            r"(?:module verification failed|loading out-of-tree module"
             r"|module license '[^']*' taints kernel)"
         ),
         "kernel.module_taint",

@@ -272,3 +272,39 @@ def test_a_sudoers_line_of_spaces_takes_time_in_step_with_its_length():
     assert _sudo_who("eve , %wheel ,bob\tALL=(ALL) ALL") == _sudo_who(
         "eve,%wheel,bob ALL=(ALL) ALL"
     )
+
+
+def test_a_process_name_up_to_its_bracket_takes_time_in_step_with_the_line():
+    """The OOM and core-dump rules read a name up to the first ")": many starts
+    before one, or none after them, read once (GHSA-385g-frwq-wq4j)."""
+    lines = [
+        ("kernel", "Out of memory: Killed process 1 (", ""),
+        ("kernel", "Out of memory: Killed process 1 (", ")"),
+        ("systemd-coredump", "Process 1 (", ""),
+        ("systemd-coredump", "Process 1 (", ") of user 0 dumped cor"),
+        ("systemd-coredump", "Process 1 (x) of user ", "1"),
+    ]
+
+    def took(program: str, piece: str, end: str, length: int) -> float:
+        text = piece * (length // len(piece)) + end
+        best = float("inf")
+        for _ in range(3):
+            started = time.perf_counter()
+            events.classify(program, text)
+            best = min(best, time.perf_counter() - started)
+        return best
+
+    for program, piece, end in lines:
+        for _ in range(3):  # measured again on a busy machine, as above
+            try:
+                with _time_limit():
+                    short, long = (
+                        took(program, piece, end, 32_000),
+                        took(program, piece, end, 128_000),
+                    )
+            except _TooSlow:
+                pytest.fail(f"still searching after {LIMIT} s: {piece!r} repeated")
+            if long < max(0.02, short * 8):
+                break
+        else:
+            pytest.fail(f"{piece!r}: {short:.4f}s at 32,000, {long:.4f}s at 128,000")

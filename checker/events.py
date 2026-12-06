@@ -59,7 +59,35 @@ class Event:
 
 # --- What a log message means ------------------------------------------------------
 
-_RULES: list[tuple[str | None, re.Pattern[str], str]] = [
+
+class _ToFirstClose:
+    r"""`head`, a name of one character or more up to the first ")", then `tail` (which
+    starts with that ")"), searched for as the one pattern
+    `head(?P<comm>[^)]+)tail` finds it. That search read from each start of
+    head to the next ")": many starts before one took time growing with the
+    square of their number (GHSA-385g-frwq-wq4j). Here each ")" is found, and
+    tail tried there, once; the match itself comes from the pattern, at the start
+    found."""
+
+    def __init__(self, head: str, tail: str) -> None:
+        self.pattern = re.compile(head + r"(?P<comm>[^)]+)" + tail)
+        self._head = re.compile(head)
+        self._tail = re.compile(tail)
+
+    def search(self, text: str) -> re.Match[str] | None:
+        close, fits = -1, False
+        for head in self._head.finditer(text):
+            if close < head.end():  # the first ")" after this start, and whether tail fits
+                close = text.find(")", head.end())
+                if close < 0:
+                    return None  # none after this start, so none after any later one
+                fits = self._tail.match(text, close) is not None
+            if fits and close > head.end():
+                return self.pattern.match(text, head.start())
+        return None
+
+
+_RULES: list[tuple[str | None, re.Pattern[str] | _ToFirstClose, str]] = [
     # (program, pattern, event type); program None matches any.
     (
         "sshd",
@@ -201,9 +229,7 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "kernel",
-        # A process name is at most 16 characters to the kernel: capped, so a long
-        # run of "(" can't make each start scan to the end (GHSA-385g-frwq-wq4j).
-        re.compile(r"Out of memory: Killed process (?P<pid>\d+) \((?P<comm>[^)]{1,64})\)"),
+        _ToFirstClose(r"Out of memory: Killed process (?P<pid>\d+) \(", r"\)"),
         "kernel.oom_kill",
     ),
     (
@@ -228,9 +254,7 @@ _RULES: list[tuple[str | None, re.Pattern[str], str]] = [
     ),
     (
         "systemd-coredump",
-        re.compile(
-            r"Process (?P<pid>\d+) \((?P<comm>[^)]{1,64})\) of user (?P<uid>\d+) dumped core"
-        ),
+        _ToFirstClose(r"Process (?P<pid>\d+) \(", r"\) of user (?P<uid>\d+) dumped core"),
         "process.core_dump",
     ),
     (

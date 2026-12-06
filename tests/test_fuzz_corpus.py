@@ -5,14 +5,17 @@ The corpus holds the seeds and every input that once made a parser fail
 needed: the harnesses' own functions run the inputs."""
 
 import asyncio
+import hashlib
 import importlib.util
 import time
 import zlib
 from pathlib import Path
 
+import pyrage
 import pytest
 from pyrage import x25519
 
+from checker.analysis import parse_bundle
 from checker.bundle_reader import READER_FAILED, UNREADABLE
 from checker.evidence import BundleWriter
 
@@ -27,8 +30,16 @@ def load(name: str):
     return module
 
 
+def _set_aside(name: str, path: Path) -> tuple:
+    """The analysis's fixed-* inputs hold records the analysis sets aside, by
+    design (GHSA-96cr-658g-hm2c): the tests' strictness about shapes is off
+    for them. The harness sets record_shapes.STRICT itself, so what a guard
+    catches still fails."""
+    return (pytest.mark.lenient,) if name == "analysis" and path.name.startswith("fixed-") else ()
+
+
 CASES = [
-    pytest.param(name, path, id=f"{name}/{path.name}")
+    pytest.param(name, path, id=f"{name}/{path.name}", marks=_set_aside(name, path))
     for name in NAMES
     for path in sorted((FUZZ / "corpus" / name).glob("*"))
 ]
@@ -92,6 +103,48 @@ def test_the_reader_process_reads_the_corpus_as_the_harness_does(path, tmp_path)
     assert not (sealed.problem or "").startswith(READER_FAILED)
 
 
+ANALYSIS = sorted((FUZZ / "corpus" / "analysis").glob("*"))
+
+
+@pytest.mark.parametrize(
+    "path", [pytest.param(p, id=p.name, marks=_set_aside("analysis", p)) for p in ANALYSIS]
+)
+def test_the_analysis_harness_reads_as_parse_bundle_does(path, tmp_path):
+    """The harness walks the stream itself; analyses decrypt a stored bundle
+    (parse_bundle). Both must give the same events and snapshot."""
+    harness = load("analysis")
+    data = path.read_bytes()
+    identity = x25519.Identity.generate()
+    bundle = tmp_path / "b.age"
+    bundle.write_bytes(pyrage.encrypt(data, [identity.to_public()]))
+    row = {
+        "id": "b",
+        "path": str(bundle),
+        "session": None,
+        "started_at": harness.CONTROLLER_START.isoformat(),
+        "ciphertext_sha256": hashlib.sha256(bundle.read_bytes()).hexdigest(),
+        "plaintext_sha256": hashlib.sha256(data).hexdigest(),  # what was decrypted
+    }
+    stored = parse_bundle(row, identity)
+    events, snapshot, _ = harness.parsed([data])
+    assert [e.as_dict() for e in stored.events] == [e.as_dict() for e in events]
+    assert stored.snapshot.as_dict() == snapshot.as_dict()
+
+
+def test_analysis_mutations_reach_the_checks():
+    """Mutated seeds must still parse into events and state the checks read,
+    and none may fail (each runs the whole analysis)."""
+    harness = load("analysis")
+    seeds = [p.read_bytes() for p in ANALYSIS if p.name.startswith("seed-")]
+    reached = 0
+    for number in range(120):
+        data = harness.mutate(seeds[number % len(seeds)], 1 << 20, number, lambda d, _s: d[::-1])
+        harness.one_input(data)
+        events, snapshot, _ = harness.parsed([data])
+        reached += bool(events) or len(snapshot.sections) > 10
+    assert reached > 80
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_seeds_are_the_committed_ones(name):
     """The seed files are what the harness's seeds() makes
@@ -129,3 +182,13 @@ def test_stream_mutator_reaches_the_records():
     assert len(set(outputs)) > 200
     whole = [harness._read([o]) for o in outputs]
     assert sum(status != "broken" for status, _, _ in whole) > 60
+
+
+@pytest.mark.lenient
+@pytest.mark.parametrize("path", [p for p in ANALYSIS if p.name.startswith("fixed-")], ids=str)
+def test_fixed_collections_are_set_aside_or_refused(path):
+    """Each once stopped an analysis or failed checks; now what isn't as the
+    collector sends it is set aside, or the stream is refused, with the reason."""
+    harness = load("analysis")
+    _, snapshot, problem = harness.parsed(harness._pieces(path.read_bytes()))
+    assert problem or snapshot.live.get("set_aside")

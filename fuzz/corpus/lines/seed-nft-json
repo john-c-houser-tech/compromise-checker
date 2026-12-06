@@ -1,0 +1,12 @@
+{"metainfo": {"json_schema_version": 1, "version": "1.0.9"}}
+{"table": {"family": "inet", "handle": 1, "name": "filter"}}
+{"chain": {"family": "inet", "handle": 1, "hook": "input", "name": "input", "policy": "drop", "table": "filter"}}
+{"rule": {"chain": "input", "comment": "web", "expr": [{"accept": null}], "family": "inet", "handle": 4, "table": "filter"}}
+{"set": {"elem": ["192.0.2.1"], "family": "inet", "handle": 2, "name": "addr-set-sshd", "table": "f2b-table", "type": "ipv4_addr"}}
+{"rule": {"chain": "f2b-chain", "expr": [{"match": {"right": "@addr-set-sshd"}}], "family": "inet", "table": "f2b-table"}}
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		accept comment "web"
+	}
+}

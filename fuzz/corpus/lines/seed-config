@@ -1,0 +1,13 @@
+# comment
+auth required pam_unix.so \
+  nullok
+@include common-auth
+PermitRootLogin no
+Match User backup
+  PasswordAuthentication=yes
+Defaults env_reset
+jch ALL=(ALL) NOPASSWD: ALL
+#includedir /etc/sudoers.d
+nameserver 192.0.2.53
+search example.com
+options edns0 trust-ad

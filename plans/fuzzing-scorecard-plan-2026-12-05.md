@@ -152,3 +152,16 @@ with each step.
   written as strict JSON for broken streams too, and the records compared between whole and
   pieces, not only the status and summary. Fuzzing after those changes, on 0.1.11's reader:
   2.07 million inputs in 10 minutes, 205 edges, no failures.
+- **F.2** (2026-12-05). Two harnesses: `fuzz/analysis.py` (a collection's records through the
+  event and snapshot builders, every check against a baseline, and the score) and
+  `fuzz/lines.py` (each line parser fed lines directly). The checks are fuzzed through the
+  analysis harness, not one of their own. Its seeds are made up, like F.1's. Within its first
+  minute it found that record fields of another type than the collector sends could stop an
+  analysis or make checks fail. That became advisory GHSA-96cr-658g-hm2c, fixed in its private
+  fork and released in 0.1.12. The fix's reviews widened it from the fields found to a table of
+  every field the analysis reads (`checker/record_shapes.py`): a record or file that doesn't fit
+  is set aside, marked incomplete and listed in the coverage, and the analysis guards what it
+  still can't read. With `record_shapes.STRICT` set, the harness treats a guard catching
+  anything as a failure. The four inputs that failed on 0.1.11 are in the corpus as `fixed-*`,
+  added after the advisory was published. Fuzzing on the fix: no failures (numbers in the pull
+  request).

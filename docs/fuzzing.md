@@ -19,11 +19,22 @@ runs longer than 5 seconds or uses more than 2 GiB of memory. Some harnesses
 also check a property, such as the stream giving the same result whether
 it arrives whole or in pieces.
 
+The analysis reads a record or file that isn't as the collector sends it
+(a field of another type, say) by setting it aside: its sections are marked
+incomplete and the report's coverage says so. That is a correct answer, not
+a failure. What the analysis's guards catch beyond that (a builder or a
+step that still raised) is turned into a gap too, so a real server's report
+still comes out; the analysis harness sets `record_shapes.STRICT`, which
+makes those raise, so they count as failures. A check that fails counts as
+one as well, since its findings are missing.
+
 ## The harnesses
 
 | Harness | What it reads | As the controller does in |
 |---|---|---|
 | `fuzz/stream.py` | The collector's stream: gzip, JSON Lines, the protocol's order, the bundle's summary | `checker.bundle_reader._Observer`, in each host's reader process, while a collection is stored |
+| `fuzz/analysis.py` | A collection's records into events and the snapshot, then every check over them, compared with a baseline, and the score | `checker.analysis.parse_bundle` and `checker.assess` |
+| `fuzz/lines.py` | The line parsers, fed lines directly: log lines into events, firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver and web server configuration | the snapshot and event builders, which call them line by line |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:
@@ -36,6 +47,12 @@ It may also have:
 - `MAX_LEN`, the longest input to build.
 
 None of them imports atheris, so the test suite can run them.
+
+The analysis harness uses the stream harness's mutator, and its seeds are
+made up to hold every record kind the checks read. The line-parser harness
+is the fast one: fed lines, each parser gets far more inputs a second than
+through whole collections, which is what finds a regular expression a
+crafted line makes run for minutes.
 
 The stream harness reads in the fuzzer's own process. What the reader
 process adds around that (its pipe, its 512 MiB memory limit, its answer to

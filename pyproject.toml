@@ -76,3 +76,4 @@ select = ["E", "F", "W", "I", "UP", "B", "S"]
 "checker/web/finding_words.py" = ["E501"]  # sentences for people, kept whole so they can be read
 "checker/checks/*.py" = ["S108"]  # /tmp and the like are places on the target, matched as data
 "tests/**" = ["S101", "S104", "S105", "S106", "S108", "S603", "S604"]  # asserts; addresses, made-up passwords, /tmp paths and shells as data; own commands
+"fuzz/**" = ["S104", "S106", "S108", "S604"]  # made-up seeds: addresses, password fields, temp paths and shells as data

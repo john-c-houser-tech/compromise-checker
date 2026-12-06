@@ -467,6 +467,9 @@ class EventBuilder:
         self.problems: list[str] = []
         self.problems_more = 0  # past the 20 listed (GHSA-96cr-658g-hm2c)
         self._set_aside: set[int] = set()  # sources not read (GHSA-96cr-658g-hm2c)
+        # Each source's lines skipped as unreadable: how many, and the first one's error
+        # (GHSA-6crw-9x4p-h2r5), noted when the source ends.
+        self._unread: dict[int, tuple[int, str]] = {}
         # Per open auth_log source: the classified lines with traditional
         # syslog dates, waiting for the source's end to learn their years.
         self._syslog: dict[int, list[tuple[tuple[int, int, str], tuple]]] = {}
@@ -543,9 +546,13 @@ class EventBuilder:
         try:
             self._line(start, line)
         except Exception as exc:  # noqa: BLE001 - noted, the rest is read
-            if record_shapes.STRICT:
-                raise
-            self._problem(f"{start.name[:200]}: a line couldn't be read ({type(exc).__name__})")
+            self._line_failed(start, exc)
+
+    def _line_failed(self, start: SourceStart, exc: Exception) -> None:
+        if record_shapes.STRICT:
+            raise exc
+        count, kind = self._unread.get(start.source_id, (0, type(exc).__name__))
+        self._unread[start.source_id] = (count + 1, kind)
 
     def _line(self, start: SourceStart, line: bytes) -> None:
         text = line.decode("utf-8", "replace")
@@ -574,6 +581,10 @@ class EventBuilder:
                 self._flush_syslog(start, cut=cut)
             except Exception as exc:  # noqa: BLE001 - noted, the rest is read
                 self._source_failed(start, exc)
+        if unread := self._unread.pop(start.source_id, None):
+            count, kind = unread
+            lines = "a line" if count == 1 else f"{count} lines"
+            self._problem(f"{start.name[:200]}: {lines} couldn't be read ({kind})")
 
     def error(self, error: Error) -> None:
         pass
@@ -655,9 +666,7 @@ class EventBuilder:
             try:  # one entry that can't be read costs only itself (GHSA-6crw-9x4p-h2r5)
                 self._emit(moment, source, program, found, pid, text, extra)
             except Exception as exc:  # noqa: BLE001 - noted, the rest is kept
-                if record_shapes.STRICT:
-                    raise
-                self._problem(f"{start.name[:200]}: a line couldn't be read ({type(exc).__name__})")
+                self._line_failed(start, exc)
 
     def _exim_line(self, start: SourceStart, text: str) -> None:
         found = classify_exim(text.rstrip("\n"))
@@ -683,8 +692,8 @@ class EventBuilder:
 
     def _emit(self, moment, source, program, found, pid, text, extra=None):
         kind, fields = found
-        if pid and _whole(pid) is not None:
-            fields.setdefault("pid", _whole(pid))
+        if pid and (number := _whole(pid)) is not None:
+            fields.setdefault("pid", number)
         if extra:
             fields.update(extra)
         self._add(moment, source, kind, fields, program, text)
@@ -713,7 +722,9 @@ class EventBuilder:
         elif str(entry.get("_PID")) == "1":
             program = "systemd"
         else:
-            program = _program(entry.get("SYSLOG_IDENTIFIER")) or _program(entry.get("_COMM"))
+            program = (
+                _program(entry.get("SYSLOG_IDENTIFIER")) or _program(entry.get("_COMM")) or None
+            )
         extra = {}
         for key, name in (("_AUDIT_SESSION", "audit_session"), ("_BOOT_ID", "boot_id")):
             if isinstance(entry.get(key), str):
@@ -1018,8 +1029,8 @@ class WebLogs:
             "path": target,
             "status": status,
         }
-        if found["size"].isdigit() and _whole(found["size"]) is not None:
-            fields["size"] = _whole(found["size"])
+        if (size := _whole(found["size"])) is not None:  # "-" when none was sent
+            fields["size"] = size
         if found["referrer"] not in (None, "-", ""):
             fields["referrer"] = found["referrer"]
         if found["agent"]:

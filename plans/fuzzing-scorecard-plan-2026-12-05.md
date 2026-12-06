@@ -170,3 +170,7 @@ with each step.
   (at first it skipped the own-session marking, the packs, the coverage and the second pass),
   split the line seeds by program so each reaches its rules, and added the event builder's
   sources to the line harness. Fuzzing numbers are in the pull request.
+  After 0.1.14 shipped, the line harness's corpus gained eight `fixed-*` inputs built from what
+  advisories GHSA-6crw-9x4p-h2r5, GHSA-385g-frwq-wq4j and GHSA-jg55-443r-wj9p found, not from
+  fuzzing: on the release before each fix, five take 15 seconds to forever and three raise; each
+  now takes milliseconds.

@@ -78,7 +78,9 @@ def _strict_reading(monkeypatch, request):
     never reach them. Tests of the guards themselves are marked lenient."""
     from checker import record_shapes
 
-    monkeypatch.setattr(record_shapes, "STRICT", request.node.get_closest_marker("lenient") is None)
+    strict = request.node.get_closest_marker("lenient") is None
+    monkeypatch.setattr(record_shapes, "STRICT", strict)
+    monkeypatch.setattr(record_shapes, "STRICT_SHAPES", strict)
 
 
 @pytest.fixture(autouse=True)

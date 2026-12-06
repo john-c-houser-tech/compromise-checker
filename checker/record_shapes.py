@@ -25,9 +25,12 @@ from typing import Any
 
 Check = Callable[[Any], bool]
 
-# The builders' guards turn a record they can't read into a gap; the tests
-# set this, so a bug that honest data reaches fails loudly there instead.
+# The builders' guards turn a record they can't read into a gap. The tests
+# and the fuzzer set STRICT, so a bug a record reaches fails loudly there
+# instead; the tests also set STRICT_SHAPES, so a record of theirs set aside
+# for its shape fails too (every fixture is then a shape check).
 STRICT = False
+STRICT_SHAPES = False
 MAX_NOTES = 20  # set-aside notes kept for the report; past that, counted by module
 
 # The collector's modules (its MODULES; tests/test_record_shapes.py keeps them

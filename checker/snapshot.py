@@ -1544,8 +1544,10 @@ class SnapshotBuilder:
         couldn't be read: a gap in all of its module's sections, and a note
         the coverage lists whether or not the module has a section
         (GHSA-96cr-658g-hm2c)."""
-        if record_shapes.STRICT:  # the tests: honest data is never set aside
-            raise exc if exc is not None else ValueError(f"set aside: {module}: {why}")
+        if exc is not None and record_shapes.STRICT:
+            raise exc
+        if exc is None and record_shapes.STRICT_SHAPES:  # the tests: honest data fits
+            raise ValueError(f"set aside: {module}: {why}")
         why = f"{module[:50]}: {why}"
         self._module_gap(module, why)
         notes = self.live.setdefault("set_aside", [])

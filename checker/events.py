@@ -84,10 +84,12 @@ class _SudoCommand:
             return None
         reason = self._reason.match(text, user.end())
         starts = [(reason.end(), reason["reason"])] if reason else []
+        # The last line break but a final one: a command can only start after it.
+        line_break = text.rfind("\n", 0, len(text) - 1)
         for start, why in starts + [(user.end(), None)]:
             ends = self._items(text, start)
             for end in reversed(ends):  # the most items first, as `*` gives them back
-                command = self._command(text, end)
+                command = self._command(text, end, line_break)
                 if command is not None:
                     return _Fields(
                         user=user["user"], reason=why, details=text[start:end], command=command
@@ -123,15 +125,14 @@ class _SudoCommand:
             at = end
 
     @staticmethod
-    def _command(text: str, at: int) -> str | None:
-        """`COMMAND=(.*)$` at `at`: the rest of the line, a line break only at its end."""
-        if not text.startswith("COMMAND=", at):
+    def _command(text: str, at: int, line_break: int) -> str | None:
+        """`COMMAND=(.*)$` at `at`: the rest of the line, a line break only at its end.
+        `line_break` is the text's last line break but a final one, found once: looking
+        at the rest from each item read a square of a line of them."""
+        start = at + len("COMMAND=")
+        if not text.startswith("COMMAND=", at) or line_break >= start:
             return None
-        rest = text[at + len("COMMAND=") :]
-        line_break = rest.find("\n")
-        if line_break < 0:
-            return rest
-        return rest[:line_break] if line_break == len(rest) - 1 else None
+        return text[start:].removesuffix("\n")
 
 
 class _ToFirstClose:

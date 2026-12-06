@@ -203,15 +203,17 @@ def _lines(pattern: Pattern, length: int) -> Iterator[tuple[str, str]]:
             )
 
 
-def _worst(pattern: Pattern, length: int) -> float:
-    worst = 0.0
+def _times(pattern: Pattern, length: int) -> dict[str, float]:
+    """Each line's time, by how it was made: compared line by line, a slow line
+    in step with its length can't hide a quick one growing with the square."""
+    times = {}
     for made, text in _lines(pattern, length):
         try:
             with _time_limit(LINE_LIMIT):
-                worst = max(worst, _search_time(pattern, text))
+                times[made] = _search_time(pattern, text)
         except _TooSlow:
             pytest.fail(f"still searching after {LINE_LIMIT} s: {made} to {length:,}")
-    return worst
+    return times
 
 
 def test_the_rules_are_found():
@@ -234,10 +236,12 @@ def test_a_long_line_takes_time_in_step_with_its_length(pattern):
     # when it fails, as a pattern growing with the square fails every time and
     # a busy machine (the whole suite in parallel) only now and then.
     for _ in range(3):
-        short, long = _worst(compiled, 8_000), _worst(compiled, 32_000)
-        if long < max(0.02, short * 8):
+        short, long = _times(compiled, 8_000), _times(compiled, 32_000)
+        slow = [made for made in short if long[made] >= max(0.02, short[made] * 8)]
+        if not slow:
             return
-    pytest.fail(f"{short:.4f}s at 8,000, {long:.4f}s at 32,000")
+    made = slow[0]
+    pytest.fail(f"{made}: {short[made]:.4f}s at 8,000, {long[made]:.4f}s at 32,000")
 
 
 # A lazy value up to blanks at the line's end, `(.*?)\s*$` and the like.
@@ -322,3 +326,40 @@ def test_a_process_name_up_to_its_bracket_takes_time_in_step_with_the_line():
                 break
         else:
             pytest.fail(f"{piece!r}: {short:.4f}s at 32,000, {long:.4f}s at 128,000")
+
+
+def test_a_sudo_line_takes_time_in_step_with_its_length():
+    """sudo's command line is read by _SudoCommand, not a pattern the walk above
+    times: its own hostile lines, long enough that one growing with the square
+    can't stay under the floor (GHSA-385g-frwq-wq4j)."""
+    lines = [
+        ("u : ", "a=", ""),
+        ("u : r ; ", "a=", ""),
+        ("u : ", "a=b; ", ""),
+        ("u : ", "a=b;", " "),
+        ("u : ", "COMMAND=x; ", "\ny"),
+        ("u : ", "x", " ; "),
+        ("u : ", " ", "COMMAND=x"),
+    ]
+
+    def took(lead: str, piece: str, end: str, length: int) -> float:
+        text = lead + piece * (length // len(piece)) + end
+        best = float("inf")
+        for _ in range(3):
+            started = time.perf_counter()
+            events.classify("sudo", text)
+            best = min(best, time.perf_counter() - started)
+        return best
+
+    for lead, piece, end in lines:
+        for _ in range(3):  # measured again on a busy machine, as above
+            try:
+                with _time_limit():
+                    short = took(lead, piece, end, 128_000)
+                    long = took(lead, piece, end, 512_000)
+            except _TooSlow:
+                pytest.fail(f"still reading after {LIMIT} s: {piece!r} repeated")
+            if long < max(0.02, short * 8):
+                break
+        else:
+            pytest.fail(f"{piece!r}: {short:.4f}s at 128,000, {long:.4f}s at 512,000")

@@ -46,8 +46,22 @@ class Changes:
         return self.baseline_set_now and not self.after_purge and self.baseline_id == self.bundle_id
 
 
-def usable_bundles(store: Store, host: str) -> list[Any]:
-    return [row for row in store.bundles(host) if row["status"] in USABLE]
+def usable_bundles(store: Store, host: str, stopped: bool = False) -> list[Any]:
+    """The host's bundles a snapshot can come from, oldest first. Without
+    `stopped`, not those whose analysis was stopped past its time: a later
+    analysis that read one again would be stopped too, so they are left out
+    of comparisons, baselines and earlier events until an analysis of one
+    finishes (Store.stopped; John, 2026-12-06)."""
+    rows = [row for row in store.bundles(host) if row["status"] in USABLE]
+    if stopped:
+        return rows
+    left_out = store.stopped(host)
+    return [row for row in rows if row["id"] not in left_out] if left_out else rows
+
+
+def when(row: Any) -> str:
+    """When a bundle was collected, for a note: to the minute, in UTC."""
+    return f"{str(row['started_at'])[:16].replace('T', ' ')} UTC"
 
 
 def current_baseline(store: Store, host: str) -> Any | None:
@@ -65,8 +79,36 @@ def _pick(store: Store, host: str, bundle_id: str | None) -> Any:
         return row
     rows = usable_bundles(store, host)
     if not rows:
-        raise EvidenceError(f"no usable bundle for {host}")
+        raise no_usable(store, host)
     return rows[-1]
+
+
+class OnlyStopped(EvidenceError):
+    """Every usable bundle of the host had its analysis stopped past its time."""
+
+
+def no_usable(store: Store, host: str) -> EvidenceError:
+    """Why a host has no bundle to analyse or report on."""
+    if store.stopped(host):
+        return OnlyStopped(
+            f"every usable collection of {host} had its analysis stopped past its time."
+            " Someone in control of the server can make a collection take this long:"
+            " check this server"
+        )
+    return EvidenceError(f"no usable bundle for {host}")
+
+
+def stopped_since(store: Store, host: str, row: Any) -> list[str]:
+    """A note for each collection of the host newer than `row` whose analysis
+    was stopped: `row` is then the latest that wasn't (D5; John, 2026-12-06)."""
+    stopped = store.stopped(host)
+    return [
+        f"The collection from {when(b)} wasn't analysed: its analysis was stopped after"
+        f" {str(stopped[b['id']].get('limit') or 'its time limit')[:40]}. Someone in control"
+        " of the server can make a collection take this long: check this server."
+        for b in store.bundles(host)
+        if b["id"] in stopped and b["started_at"] > row["started_at"]
+    ]
 
 
 def changes(
@@ -83,14 +125,29 @@ def changes(
     baseline = current_baseline(store, host)
     set_now, after_purge, notes = False, False, []
     after_purge = store.baseline_purged(host, baseline["at"] if baseline else None)
-    if baseline is None or after_purge:
+    stopped = store.stopped(host)
+    # One chosen automatically from a bundle whose analysis was then stopped is
+    # chosen again from the others; one an operator accepted stays.
+    chosen_stopped = (
+        baseline is not None
+        and baseline["how"] in ("first", "after purge")
+        and baseline["bundle_id"] in stopped
+        and baseline["bundle_id"] != target["id"]
+    )
+    if baseline is None or after_purge or chosen_stopped:
         # The oldest full collection; a run limited to some modules can't
         # stand for the whole host. If there is none, the oldest at all.
-        rows = usable_bundles(store, host)
+        rows = usable_bundles(store, host) or [target]
         chosen = next(
             (r for r in rows if snapshot_of(store, r, identity, recipients).meta.get("full")),
             None,
         )
+        if chosen_stopped:
+            left_out = when(store.bundle(baseline["bundle_id"]))
+            notes.append(
+                f"the host's first baseline, the collection from {left_out}, was left out"
+                " because its analysis was stopped, so another was chosen"
+            )
         if chosen is None:
             chosen = rows[0]
             notes.append(
@@ -109,6 +166,13 @@ def changes(
     result = Changes(host, target["id"], baseline["bundle_id"], set_now, after_purge, notes=notes)
     snapshot = snapshot_of(store, target, identity, recipients)
     earlier = [r for r in usable_bundles(store, host) if r["started_at"] < target["started_at"]]
+    # The gap a stopped bundle leaves between this one and the one it's compared with.
+    since = earlier[-1]["started_at"] if earlier else ""
+    for row in store.bundles(host):
+        if row["id"] in stopped and since < row["started_at"] < target["started_at"]:
+            notes.append(
+                f"the collection from {when(row)} was left out because its analysis was stopped"
+            )
     others = []
     if earlier:
         others.append(("previous", earlier[-1]))

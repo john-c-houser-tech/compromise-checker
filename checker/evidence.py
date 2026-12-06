@@ -341,6 +341,19 @@ class Updates(BaseModel):
     check: bool = True
 
 
+class Analysis(BaseModel):
+    """Each host's analysis runs in a process of its own and is stopped past
+    this (checker.analysis_limit; John, 2026-12-06): the worst honest case is
+    the PAM check's downloads for a whole run (verify.seconds_per_run) and
+    seconds of analysis. At most an hour, so a run that meets stopped hosts
+    still reports within the scheduled unit's 4 hours (checker.schedule's
+    ANALYSIS_DEADLINE; John, 2026-12-06)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    minutes_per_host: int = Field(default=15, ge=1, le=60)
+
+
 class Verify(BaseModel):
     """PAM modules checked against the distribution's own packages,
     fetched by the checker's machine (#189; policy: what leaves the machine is
@@ -405,6 +418,7 @@ class Config(BaseModel):
     database: str | None = None
     updates: Updates = Field(default_factory=Updates)
     verify: Verify = Field(default_factory=Verify)
+    analysis: Analysis = Field(default_factory=Analysis)
 
     @field_validator("database")
     @classmethod
@@ -1006,6 +1020,8 @@ CREATE TABLE IF NOT EXISTS custody (
     controller TEXT NOT NULL,
     detail TEXT
 );
+-- Stopped analyses are looked for on every listing of a host's bundles (Store.stopped).
+CREATE INDEX IF NOT EXISTS custody_action ON custody (action);
 -- What the controller derived from a bundle (events, snapshots): files
 -- encrypted to the evidence key like the bundle, regenerable from it, so
 -- replaced when a newer parser runs (not append-only, unlike the bundle).
@@ -1193,6 +1209,12 @@ def store_exists(home: Path) -> bool:
         raise EvidenceError(str(exc)) from exc
 
 
+# The custody action that records an analysis stopped past its time
+# (checker.analysis_limit). Such a bundle is left out of later comparisons
+# until an analysis of it finishes (Store.stopped; John, 2026-12-06).
+ANALYSIS_STOPPED = "analysis stopped"
+
+
 class Store:
     def __init__(
         self, path: Path, read_only: bool = False, url: str | None = None, create: bool = False
@@ -1206,6 +1228,9 @@ class Store:
             url = url or configured_url(path.parent)
         except ValueError as exc:
             raise EvidenceError(str(exc)) from exc
+        # What another process opens the same store with (checker.analysis_limit):
+        # the database found now, not whatever the settings say later.
+        self.opened_with = (path, url, read_only)
         if url:
             self._open_postgres(url, read_only)
             return
@@ -1372,6 +1397,39 @@ class Store:
         return self._db.execute(
             "SELECT * FROM baselines WHERE host = ? ORDER BY seq", (host,)
         ).fetchall()
+
+    def stopped(self, host: str) -> dict[str, dict[str, Any]]:
+        """The host's bundles whose last analysis was stopped past its time
+        (checker.analysis_limit), with what the stop recorded: those stopped
+        since they were last analysed (plans/analysis-time-limit-plan-2026-12-06.md,
+        D3; John, 2026-12-06)."""
+        stops = self._db.execute(
+            "SELECT c.bundle_id, c.at, c.detail FROM custody c JOIN bundles b"
+            " ON b.id = c.bundle_id WHERE b.host = ? AND c.action = ? ORDER BY c.seq",
+            (host, ANALYSIS_STOPPED),
+        ).fetchall()
+        if not stops:
+            return {}
+        analysed = {
+            row["bundle_id"]: row["at"]
+            for row in self._db.execute(
+                "SELECT bundle_id, MAX(at) AS at FROM assessments WHERE host = ?"
+                " GROUP BY bundle_id",
+                (host,),
+            )
+        }
+        found: dict[str, dict[str, Any]] = {}
+        for row in stops:  # by name: PostgreSQL's rows are mappings
+            bundle_id, at, detail = row["bundle_id"], row["at"], row["detail"]
+            if analysed.get(bundle_id, "") < at:
+                try:
+                    recorded = json.loads(detail) if detail else {}
+                except ValueError:
+                    recorded = {}
+                found[bundle_id] = {"at": at, **(recorded if isinstance(recorded, dict) else {})}
+            else:
+                found.pop(bundle_id, None)
+        return found
 
     def custody_of(self, bundle_id: str) -> list[Any]:
         return self._db.execute(

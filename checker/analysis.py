@@ -41,10 +41,26 @@ def derived_path(bundle_path: Path, kind: str, cipher: bytes) -> Path:
     return bundle_path.with_name(bundle_path.name.removesuffix(".age") + f".{kind}-{digest}.age")
 
 
+# Told the id of each bundle as reading it starts, and None once it's read:
+# checker.analysis_limit's child, so a stop is kept with the bundle that was
+# being read, whichever bundle was being analysed.
+READING: Any = None
+
+
 def parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
     """Events and the snapshot from one stored bundle, the tool's own
     session marked. The bundle must still be the one recorded: its hashes
     are checked."""
+    if READING is None:
+        return _parse_bundle(row, identity)
+    READING(row["id"])
+    try:
+        return _parse_bundle(row, identity)
+    finally:
+        READING(None)
+
+
+def _parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
     session_text = open_text(row["session"], identity)
     session = json.loads(session_text) if session_text else None
     # The controller's side of the clock-offset measurement: when the

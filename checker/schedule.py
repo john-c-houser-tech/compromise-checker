@@ -54,6 +54,15 @@ EXIT_BUSY = 3  # another run holds the lock
 NOTIFY_SECONDS = 120
 KEYRING_SECONDS = 60
 STATE_FILE = "run-state.age"
+# The scheduled unit is stopped after 4 hours (TimeoutStartSec below, and the
+# web interface's runs.LONGEST_SECONDS), and a run stopped then writes no
+# report and sends no notification. So no analysis starts once a run is this
+# old, and one under way is stopped by ANALYSIS_ENDS: the report and the
+# notification always have time (plans/analysis-time-limit-plan-2026-12-06.md,
+# D4; John, 2026-12-06).
+ANALYSIS_DEADLINE = 3 * 3600
+ANALYSIS_ENDS = 3.5 * 3600
+RUN_OUT = "the run's time ran out"
 EARLIER = "(from an earlier run) "
 # Kept from the notify command: the advisor's keys, for one.
 SECRET_VARIABLES = (
@@ -506,6 +515,14 @@ class RunResult:
         return EXIT_BAND[max(bands, key=BANDS.index)] if bands else 0
 
 
+def stopped_alert(host: str, limit: str) -> str:
+    """The alert for a host whose analysis was stopped past its time."""
+    return (
+        f"{host}: analysis stopped after {limit}. Someone in control of the server can make"
+        " a collection take this long: check this server"
+    )
+
+
 def run(
     base: Path,
     config,
@@ -526,12 +543,13 @@ def run(
     and the notification still happen. Raises Busy if another run holds the
     lock. `typed_passwords` are what someone gave for this run, by host, from
     the web interface: an unattended run uses them and asks for nothing."""
-    from checker.assess import analyze, prior_for
+    from checker.analysis_limit import AnalysisStopped, Verifying, analyze
+    from checker.assess import prior_for
     from checker.baseline import USABLE
     from checker.collect import collect_hosts
     from checker.credentials import password_for
     from checker.evidence import Store, database_file
-    from checker.official import run_clock, unfinished_first, unreachable, verifier_for
+    from checker.official import run_clock, unreachable
     from checker.packs.choice import for_host
     from checker.packs.store import in_force
     from checker.report import visible, write_report
@@ -548,9 +566,29 @@ def run(
     else:
         provider = password_for
     result = RunResult([])
+    started = time.monotonic()
     with run_lock(base):
         state = load_state(base, identity)
         seen = state.get("hosts") if isinstance(state.get("hosts"), dict) else {}
+        # Hosts this run didn't reach in time go first next run, and those whose
+        # analysis was stopped go last, so one can't hold up the others run after
+        # run (D4; John, 2026-12-06).
+        not_reached: list[str] = []
+        stopped: list[str] = []
+        reached_last = {n for n in state.get("not_reached") or [] if isinstance(n, str)}
+        # In turn: those that waited longest first, so stopped hosts take turns
+        # among themselves at the back, and never ahead of the others.
+        stopped_last = [n for n in state.get("stopped") or [] if isinstance(n, str)]
+        waiting: list[str] = []  # stopped before, and not analysed this run either
+
+        def kept() -> dict[str, Any]:
+            return {
+                "hosts": seen,
+                "pack_problems": pack_problems,
+                "not_reached": not_reached,
+                "stopped": [*waiting, *stopped],
+            }
+
         result.earlier = [
             line if line.startswith(EARLIER) else EARLIER + line
             for line in state.get("pending") or []
@@ -611,12 +649,18 @@ def run(
             analysed = []
             verify_down = False  # the distributions' servers out of reach: stop asking
             clock = run_clock(config.verify)  # the run's time for downloads, all hosts
-            # Those left unfinished last time first; the results in the
-            # inventory's order again afterwards.
+            # Those not reached last time first, then those whose PAM check was
+            # left unfinished, and those whose analysis was stopped last; the
+            # results in the inventory's order again afterwards.
             order = {host.name: number for number, host in enumerate(hosts)}
-            for host in unfinished_first(
-                hosts, lambda h: bool((before.get(h.name) or {}).get("unfinished"))
-            ):
+
+            def turn(host) -> tuple[int, int, bool]:
+                if host.name in stopped_last:
+                    return 2, stopped_last.index(host.name), False
+                place = 0 if host.name in reached_last else 1
+                return place, 0, not (before.get(host.name) or {}).get("unfinished")
+
+            for host in sorted(hosts, key=turn):
                 outcome = by_host.get(host.name)
                 item = HostResult(host.name, outcome.status if outcome else "not run")
                 result.hosts.append(item)
@@ -633,6 +677,15 @@ def run(
                         f": {detail}" if detail else ""
                     )
                     item.alerts.append(f"{host.name}: not collected ({item.collected})")
+                    if host.name in stopped_last:
+                        waiting.append(host.name)  # still stopped: its place at the back is kept
+                    continue
+                if time.monotonic() - started >= ANALYSIS_DEADLINE:
+                    item.problem = f"not analysed: {RUN_OUT}"
+                    item.alerts.append(f"{host.name}: not analysed ({RUN_OUT})")
+                    # One stopped last time stays last: stalled hosts mustn't take turns
+                    # with the others at the front.
+                    (waiting if host.name in stopped_last else not_reached).append(host.name)
                     continue
                 try:
                     assessment = analyze(
@@ -646,12 +699,23 @@ def run(
                         *packs_for(host.name),
                         # Each host its own time, the caches and the run's time
                         # shared; none once the distributions' servers proved out
-                        # of reach this run.
-                        verifier=verifier_for(
-                            config.verify, base, cached_only=verify_down, run=clock
-                        ),
+                        # of reach this run. The analysis is stopped past
+                        # analysis.minutes_per_host (checker.analysis_limit).
+                        verifying=Verifying(config.verify, base, verify_down, clock),
+                        until=started + ANALYSIS_ENDS,
                     )
                     verify_down = verify_down or unreachable(assessment)
+                except AnalysisStopped as exc:
+                    if exc.run_out:
+                        item.problem = f"not analysed: {RUN_OUT}"
+                        item.alerts.append(f"{host.name}: not analysed ({RUN_OUT})")
+                        (waiting if host.name in stopped_last else not_reached).append(host.name)
+                    else:
+                        # Its own status, told every time, with no band (D5; John, 2026-12-06).
+                        item.problem = f"analysis stopped after {exc.limit}"
+                        item.alerts.append(stopped_alert(host.name, exc.limit))
+                        stopped.append(host.name)
+                    continue
                 except Exception as exc:  # noqa: BLE001 - one host's trouble isn't the others'
                     item.problem = f"not analysed ({type(exc).__name__}: {visible(str(exc), 300)})"
                     item.alerts.append(f"{host.name}: not analysed ({type(exc).__name__})")
@@ -692,11 +756,7 @@ def run(
             # What this run found mustn't be lost to the next: it would compare against this run's
             # results and see nothing new to say.
             with contextlib.suppress(OSError):
-                save_state(
-                    base,
-                    {"hosts": seen, "pending": result.alerting, "pack_problems": pack_problems},
-                    config.recipients,
-                )
+                save_state(base, {**kept(), "pending": result.alerting}, config.recipients)
             raise
         finally:
             store.close()
@@ -706,11 +766,7 @@ def run(
             if result.notified:
                 pending = result.alerting  # sent with the next run's
         try:
-            save_state(
-                base,
-                {"hosts": seen, "pending": pending, "pack_problems": pack_problems},
-                config.recipients,
-            )
+            save_state(base, {**kept(), "pending": pending}, config.recipients)
         except OSError as exc:
             result.problems.append(f"the run's state couldn't be kept ({exc})")
     return result

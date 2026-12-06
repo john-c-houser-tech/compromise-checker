@@ -9,6 +9,22 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.1.14 (2026-12-06)
+
+- **Long lines no longer stall an analysis or a collection.** Lines built for
+  it, in a server's logs, configuration files or command output, made some of
+  the patterns that read them take minutes to hours: the sudo and kernel log
+  rules, settings read from PHP, web server, Exim and sshd configuration, and
+  in the collector the web server log directives and sudoers rules. Each now
+  reads a line once, with the same results as before, and a test times every
+  pattern over long lines. See advisory GHSA-385g-frwq-wq4j.
+- **An odd nft JSON line no longer leaves the firewall rules unread.** A
+  server whose root account was taken over could send nft JSON the
+  controller couldn't read, and the network module's firewall rules and
+  fail2ban chains then went unread. Such an object is now kept as a line not
+  read, and the report shows the firewall output as odd. See advisory
+  GHSA-jg55-443r-wj9p.
+
 ## 0.1.13 (2026-12-05)
 
 - **One log line no longer costs the lines around it.** A line anyone on a

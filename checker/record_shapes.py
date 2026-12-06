@@ -27,7 +27,17 @@ Check = Callable[[Any], bool]
 # The builders' guards turn a record they can't read into a gap; the tests
 # set this, so a bug that honest data reaches fails loudly there instead.
 STRICT = False
-MAX_NOTES = 20  # set-aside notes kept for the report
+MAX_NOTES = 20  # set-aside notes kept for the report; past that, counted by module
+
+# The collector's modules (its MODULES; tests/test_record_shapes.py keeps them
+# in step): what's set aside past MAX_NOTES is counted under one of these, or
+# "other", so names a forged stream makes up can't crowd a real module out.
+COLLECTOR_MODULES = frozenset(
+    "host_facts auth_log auth_journal accounts sudoers ssh pam cron systemd startup hooks"
+    " system_journal boots login_records crash_dumps kernel_modules package_verify"
+    " system_files unusual_files processes network logging_state software mail web_logs"
+    " containers".split()
+)
 
 
 def _text(value: Any) -> bool:
@@ -287,9 +297,16 @@ def misshapen_meta(meta: dict[str, Any]) -> str | None:
     return _first_misfit(SOURCE_META, meta)
 
 
+# Kinds whose fields are named by a file on the server (os-release's keys):
+# the common file facts don't apply.
+FREE_KEYS = frozenset({("host_facts", "os_release")})
+
+
 def misshapen(module: str, name: str, data: dict[str, Any]) -> str | None:
     """The first field of a record that isn't as the collector sends it, or
     None. A kind's own rule for a field comes before the common one."""
     shape = SHAPES.get((module, name)) or SHAPES.get(("*", name)) or {}
+    if (module, name) in FREE_KEYS:
+        return _first_misfit(shape, data)
     common = {f: c for f, c in COMMON.items() if f not in shape}
     return _first_misfit(shape, data) or _first_misfit(common, data)

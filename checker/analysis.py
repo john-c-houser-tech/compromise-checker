@@ -67,9 +67,7 @@ def parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
         if record_shapes.STRICT:
             raise
         own = None
-        builder.problems.append(
-            f"this tool's own session couldn't be marked ({type(exc).__name__})"
-        )
+        builder._problem(f"this tool's own session couldn't be marked ({type(exc).__name__})")
     events.sort(key=lambda e: (e.corrected or "", e.source))
     counts: dict[str, int] = {}
     for event in events:
@@ -91,6 +89,7 @@ def parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
         "time_zone_assumed": builder.zone_assumed,
         "problem": walked.problem,
         "record_problems": builder.problems,
+        "record_problems_more": builder.problems_more,
     }
     snapshot = state.finish()
     # Ordinary web requests are counted, not kept as events: the counts are

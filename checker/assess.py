@@ -131,10 +131,18 @@ def coverage(
     offset = events_summary.get("clock_offset_seconds")
     if offset is not None and abs(offset) > LARGE_CLOCK_OFFSET:
         gaps.append(f"the host's clock is {offset:+.0f} s off the controller's")
+    # What the collection held that wasn't read (GHSA-96cr-658g-hm2c).
     for problem in (events_summary.get("record_problems") or [])[:20]:
         gaps.append(f"logins and logs: {problem}")
+    if events_summary.get("record_problems_more"):
+        more = events_summary["record_problems_more"]
+        gaps.append(f"logins and logs: {more} more that couldn't be read")
     for note in (snapshot.live.get("set_aside") or [])[:20]:
-        gaps.append(f"set aside: {note}")  # GHSA-96cr-658g-hm2c
+        gaps.append(f"set aside: {note}")
+    more = snapshot.live.get("set_aside_more") or {}
+    if more:
+        counted = ", ".join(f"{module} {count}" for module, count in sorted(more.items())[:30])
+        gaps.append(f"set aside, more than listed: {counted}")
     if events_summary.get("time_zone_assumed"):
         gaps.append("the host's time zone is unknown: UTC assumed for syslog dates")
     if events_summary.get("own_login_found") is False:

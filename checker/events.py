@@ -441,6 +441,7 @@ class EventBuilder:
         self.offset = timedelta(0)
         self.offset_known = False
         self.problems: list[str] = []
+        self.problems_more = 0  # past the 20 listed (GHSA-96cr-658g-hm2c)
         self._set_aside: set[int] = set()  # sources not read (GHSA-96cr-658g-hm2c)
         # Per open auth_log source: the classified lines with traditional
         # syslog dates, waiting for the source's end to learn their years.
@@ -471,8 +472,7 @@ class EventBuilder:
             if record_shapes.STRICT:
                 raise
             why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
-            if why not in self.problems and len(self.problems) < 20:
-                self.problems.append(why)
+            self._problem(why)
 
     def _record(self, record: Record) -> None:
         if record.module == "host_facts" and record.name == "clock":
@@ -494,14 +494,21 @@ class EventBuilder:
         elif _log_kind(start) is not None:
             self._syslog[start.source_id] = []
 
+    def _problem(self, why: str) -> None:
+        if why in self.problems:
+            return
+        if len(self.problems) < 20:
+            self.problems.append(why)
+        else:
+            self.problems_more += 1
+
     def _source_failed(self, start: SourceStart, exc: Exception) -> None:
         if record_shapes.STRICT:
             raise exc
         self._syslog.pop(start.source_id, None)
         self._set_aside.add(start.source_id)
         why = f"{start.name[:200]}: couldn't be read ({type(exc).__name__})"
-        if why not in self.problems and len(self.problems) < 20:
-            self.problems.append(why)
+        self._problem(why)
 
     def line(self, start: SourceStart, line: bytes) -> None:
         # A line that can't be read ends its source, not the analysis

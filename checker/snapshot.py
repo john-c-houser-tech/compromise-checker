@@ -1544,13 +1544,19 @@ class SnapshotBuilder:
         couldn't be read: a gap in all of its module's sections, and a note
         the coverage lists whether or not the module has a section
         (GHSA-96cr-658g-hm2c)."""
-        if exc is not None and record_shapes.STRICT:
-            raise exc
+        if record_shapes.STRICT:  # the tests: honest data is never set aside
+            raise exc if exc is not None else ValueError(f"set aside: {module}: {why}")
         why = f"{module[:50]}: {why}"
         self._module_gap(module, why)
         notes = self.live.setdefault("set_aside", [])
-        if why not in notes and len(notes) < record_shapes.MAX_NOTES:
+        if why in notes:
+            return
+        if len(notes) < record_shapes.MAX_NOTES:
             notes.append(why)
+            return
+        counts = self.live.setdefault("set_aside_more", {})
+        key = module if module in record_shapes.COLLECTOR_MODULES else "other"
+        counts[key] = counts.get(key, 0) + 1
 
     # Consumer interface
     def manifest(self, manifest: Manifest) -> None:

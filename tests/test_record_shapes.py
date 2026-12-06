@@ -6,7 +6,7 @@ every check with it."""
 import pytest
 from test_snapshot import START, add_bundle, host_records, rec, stream, text_source
 
-from checker import analysis, assess
+from checker import analysis, assess, record_shapes
 from checker.assess import analyze
 from checker.bundle import Tee, _Walk
 from checker.events import EventBuilder
@@ -161,6 +161,7 @@ WRONG = [
 ]
 
 
+@pytest.mark.lenient
 @pytest.mark.sqlite_only
 @pytest.mark.parametrize(("module", "name", "field", "value"), WRONG)
 def test_a_value_not_as_the_collector_sends_it_is_set_aside_and_every_check_runs(
@@ -195,6 +196,7 @@ def _walk(records):
     return builder, state.finish(), walker.problem
 
 
+@pytest.mark.lenient
 def test_a_file_whose_facts_are_not_as_the_collector_sends_them_is_set_aside():
     records = host_records()
     for record in records:
@@ -207,6 +209,7 @@ def test_a_file_whose_facts_are_not_as_the_collector_sends_them_is_set_aside():
     assert any("(mtime)" in note for note in snapshot.live["set_aside"])
 
 
+@pytest.mark.lenient
 @pytest.mark.sqlite_only
 def test_a_log_set_aside_is_in_the_coverage(home):
     """A module that feeds no section of the snapshot (a log) still has its
@@ -266,6 +269,12 @@ def test_own_session_and_coverage_that_fail_are_said(home, monkeypatch):
     assert "this tool's own session couldn't be marked" in parsed.summary["record_problems"][0]
 
 
+def test_with_the_tests_strictness_a_value_set_aside_is_raised():
+    records = _records("accounts", "account", "name", 7)
+    with pytest.raises(ValueError, match="set aside: accounts"):
+        _walk(records)
+
+
 def test_with_the_tests_strictness_a_handler_bug_is_raised(monkeypatch):
     def broken(*_args):
         raise RuntimeError("a bug")
@@ -280,3 +289,29 @@ def test_a_manifest_time_without_its_offset_is_a_protocol_error():
     records[0]["started_at"] = START.replace(tzinfo=None).isoformat()
     _, _, problem = _walk(records)
     assert problem is not None and "started_at" in problem
+
+
+@pytest.mark.lenient
+@pytest.mark.sqlite_only
+def test_what_is_set_aside_past_the_listed_notes_is_counted_by_module(home):
+    """A flood of made-up records can't hide a log set aside after it."""
+    _, store, identity, config = home
+    junk = [rec("zz", f"junk{n}", size="x") for n in range(25)]
+    line = (
+        "Jan  2 12:00:01 web01 sshd[10]: Accepted password for jch from 203.0.113.5 port 5 ssh2\n"
+    )
+    log = text_source(90, "auth_log", "/var/log/auth.log.1", line)
+    log[0]["meta"]["mtime"] = ["x"]
+    add_bundle(home, "b1", 0, host_records(extra=junk + log))
+    first = analyze(store, "web01", identity, config.recipients)
+    assert "set aside, more than listed: auth_log 1, other 5" in _gaps(first)
+
+
+def test_os_release_keys_are_the_files_own():
+    assert misshapen("host_facts", "os_release", {"ID": "ubuntu", "size": "large"}) is None
+
+
+def test_the_collectors_modules_are_known():
+    from collector.test_modules import load_collector
+
+    assert set(load_collector("/").MODULES) == record_shapes.COLLECTOR_MODULES

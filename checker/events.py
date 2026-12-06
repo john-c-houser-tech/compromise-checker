@@ -60,6 +60,80 @@ class Event:
 # --- What a log message means ------------------------------------------------------
 
 
+class _Fields(dict[str, str | None]):
+    """A rule's groups, found without a pattern: what classify reads of a match."""
+
+    def groupdict(self) -> dict[str, str | None]:
+        return dict(self)
+
+
+class _SudoCommand:
+    r"""sudo's line for a command, found as the pattern
+    `^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?>\S+=[^;]*; )*)`
+    `COMMAND=(?P<command>.*)$` finds it. In that pattern, an item's `\S+` stepped
+    back to each "=" of a long word and read on from each to the line's end: a
+    square of the line (and, before the item was atomic, more). Here each item is
+    read once, from its last "=" back: the first split of it the pattern took."""
+
+    _user = re.compile(r"\s*(?P<user>\S+) : ")
+    _reason = re.compile(r"(?P<reason>[^;=]+?) ; ")  # lazy, but each step looks at 3 characters
+
+    def search(self, text: str) -> _Fields | None:
+        user = self._user.match(text)
+        if user is None:
+            return None
+        reason = self._reason.match(text, user.end())
+        starts = [(reason.end(), reason["reason"])] if reason else []
+        for start, why in starts + [(user.end(), None)]:
+            ends = self._items(text, start)
+            for end in reversed(ends):  # the most items first, as `*` gives them back
+                command = self._command(text, end)
+                if command is not None:
+                    return _Fields(
+                        user=user["user"], reason=why, details=text[start:end], command=command
+                    )
+        return None
+
+    @staticmethod
+    def _items(text: str, at: int) -> list[int]:
+        """Where each run of `NAME=value; ` items from `at` could end, none first.
+        An item's name is a word (no blanks) reaching an "=" in it; its value runs
+        to the first ";" after that "=", which a blank must follow. Of a word's
+        "="s the last that works is the split taken, and is kept (atomic)."""
+        ends = [at]
+        while True:
+            word = at
+            while word < len(text) and not text[word].isspace():
+                word += 1  # the word's end: the item's \S+ stays inside it
+            semicolon = text.find(";", word)  # the first ";" at or after the word's end
+            end = None
+            for i in range(
+                word - 1, at, -1
+            ):  # each "=" past the word's first character, last first
+                if text[i] == ";":
+                    semicolon = i  # the first ";" after any "=" before this one
+                elif (
+                    text[i] == "=" and semicolon >= 0 and text[semicolon + 1 : semicolon + 2] == " "
+                ):
+                    end = semicolon + 2
+                    break
+            if end is None:
+                return ends
+            ends.append(end)
+            at = end
+
+    @staticmethod
+    def _command(text: str, at: int) -> str | None:
+        """`COMMAND=(.*)$` at `at`: the rest of the line, a line break only at its end."""
+        if not text.startswith("COMMAND=", at):
+            return None
+        rest = text[at + len("COMMAND=") :]
+        line_break = rest.find("\n")
+        if line_break < 0:
+            return rest
+        return rest[:line_break] if line_break == len(rest) - 1 else None
+
+
 class _ToFirstClose:
     r"""`head`, a name of one character or more up to the first ")", then `tail` (which
     starts with that ")"), searched for as the one pattern
@@ -87,7 +161,7 @@ class _ToFirstClose:
         return None
 
 
-_RULES: list[tuple[str | None, re.Pattern[str] | _ToFirstClose, str]] = [
+_RULES: list[tuple[str | None, re.Pattern[str] | _ToFirstClose | _SudoCommand, str]] = [
     # (program, pattern, event type); program None matches any.
     (
         "sshd",
@@ -146,13 +220,7 @@ _RULES: list[tuple[str | None, re.Pattern[str] | _ToFirstClose, str]] = [
         # A refusal or failure puts its reason first ("3 incorrect password
         # attempts", "command not allowed", "user NOT in sudoers").
         "sudo",
-        re.compile(
-            # Each NAME=value item atomic: every way an item with several = could
-            # split ends at the same "; ", and trying each one took time growing
-            # exponentially with the items (GHSA-385g-frwq-wq4j).
-            r"^\s*(?P<user>\S+) : (?:(?P<reason>[^;=]+?) ; )?(?P<details>(?>\S+=[^;]*; )*)"
-            r"COMMAND=(?P<command>.*)$"
-        ),
+        _SudoCommand(),
         "sudo.command",
     ),
     ("sudo", re.compile(r"^\s*(?P<user>\S+) : (?P<reason>user NOT in sudoers)"), "sudo.denied"),

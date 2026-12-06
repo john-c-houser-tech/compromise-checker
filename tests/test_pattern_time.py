@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from re import _parser  # type: ignore[attr-defined]
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -28,12 +29,14 @@ from checker.packs import format as packs_format
 
 FILLS = (
     "a", " ", "1", "a ", "a1", "[", "a[", "[1", "a:", ": ", "-", "a-", ".", "a.", "/", "=",
-    "a=", '"', "x\t", "@", "a@", "(", "1.", "1:", "%", "a,", " ,", "\\",
+    "a=", '"', "x\t", "@", "a@", "(", "1.", "1:", "%", "a,", " ,", "\\", "a , ", "u : ",
 )  # fmt: skip
 Pattern = re.Pattern[str] | re.Pattern[bytes]
-# Seconds one pattern may take over all its lines. A pattern in step with the
-# line's length takes well under one; one growing with the square can take
-# hours, so the test stops it here instead of hanging.
+# Seconds one search of one line may take (LINE_LIMIT), and one of the other
+# tests' cases. A pattern in step with the line's length takes well under them;
+# one growing with the square can take hours, so the test stops it there
+# instead of hanging.
+LINE_LIMIT = 2
 LIMIT = 10
 
 
@@ -107,7 +110,7 @@ def _every_pattern() -> dict[str | bytes, Pattern]:
 # search from every position isn't how they read. Each read where it is used in one
 # pass of the line (the sudo user list's names one after another, from where the last
 # ended; a mysql password after each -p).
-ANCHORED: dict[str | bytes, str] = {
+ANCHORED: dict[str | bytes, Any] = {
     authselect._CONDITION.pattern: "fullmatch",
     authselect._MAP_LINE.pattern: "match",
     packs_format._CHECK.pattern: "fullmatch",
@@ -118,6 +121,10 @@ ANCHORED: dict[str | bytes, str] = {
     COLLECTOR._SUDO_FIRST_USER.pattern: "match",
     COLLECTOR._SUDO_NEXT_USER.pattern: "match",
     COLLECTOR._LOGIN_VALUE.pattern: "match",
+    events._SudoCommand._user.pattern: "match",
+    events._SudoCommand._reason.pattern: "match",
+    # Matched only up to the line's last "=" (sudo_rule_users).
+    COLLECTOR._SUDO_RULE_USERS.pattern: COLLECTOR.sudo_rule_users,
 }
 # Patterns that never read text from a server, and why.
 NOT_FROM_SERVERS = {
@@ -164,7 +171,8 @@ def _pieces(pattern: Pattern) -> list[str]:
 
 def _search_time(pattern: Pattern, text: str) -> float:
     subject = text.encode("latin-1", "replace") if isinstance(pattern.pattern, bytes) else text
-    read = getattr(pattern, ANCHORED.get(pattern.pattern, "search"))  # type: ignore[arg-type]
+    how = ANCHORED.get(pattern.pattern, "search")
+    read = how if callable(how) else getattr(pattern, how)
     best = float("inf")
     for _ in range(3):  # the least of three: a pause elsewhere isn't the pattern's
         started = time.perf_counter()
@@ -175,11 +183,17 @@ def _search_time(pattern: Pattern, text: str) -> float:
 
 def _lines(pattern: Pattern, length: int) -> Iterator[tuple[str, str]]:
     """Long lines a pattern could stall on, each with how it was made: a fill
-    repeated, or a fill once and then one long run (`name = x`, blanks, a last
-    word: a lazy value up to trailing blanks reads a square of it)."""
-    fills = FILLS + tuple(p + " " for p in _pieces(pattern)) + tuple(_pieces(pattern))
+    repeated; one of the pattern's own pieces and then a fill repeated (its start
+    met, `access_log` then blanks); or a fill once and then one long run
+    (`name = x`, blanks, a last word: a lazy value up to trailing blanks reads a
+    square of it)."""
+    pieces = _pieces(pattern)
+    fills = FILLS + tuple(p + " " for p in pieces) + tuple(pieces)
     for fill in fills:
         yield f"{fill!r} repeated", (fill * (length // len(fill) + 1))[:length]
+    for lead in ["x"] + pieces + ["x" + p for p in pieces]:  # a word before it too: `u : `
+        for fill in FILLS:
+            yield f"{lead!r}, {fill!r} repeated", lead + (fill * (length // len(fill) + 1))[:length]
     for fill in fills:
         for first, run, last in (("", " ", "x"), ("x", " ", "x"), ("", "a", " ")):
             head = fill + first
@@ -193,9 +207,10 @@ def _worst(pattern: Pattern, length: int) -> float:
     worst = 0.0
     for made, text in _lines(pattern, length):
         try:
-            worst = max(worst, _search_time(pattern, text))
+            with _time_limit(LINE_LIMIT):
+                worst = max(worst, _search_time(pattern, text))
         except _TooSlow:
-            pytest.fail(f"still searching after {LIMIT} s: {made} to {length:,}")
+            pytest.fail(f"still searching after {LINE_LIMIT} s: {made} to {length:,}")
     return worst
 
 
@@ -219,8 +234,7 @@ def test_a_long_line_takes_time_in_step_with_its_length(pattern):
     # when it fails, as a pattern growing with the square fails every time and
     # a busy machine (the whole suite in parallel) only now and then.
     for _ in range(3):
-        with _time_limit():
-            short, long = _worst(compiled, 8_000), _worst(compiled, 32_000)
+        short, long = _worst(compiled, 8_000), _worst(compiled, 32_000)
         if long < max(0.02, short * 8):
             return
     pytest.fail(f"{short:.4f}s at 8,000, {long:.4f}s at 32,000")

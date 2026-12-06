@@ -3121,6 +3121,14 @@ _SUDO_RULE_USERS = re.compile(
 )
 
 
+def sudo_rule_users(line):
+    """_SUDO_RULE_USERS matched on the line up to its last "=": a match ends at an
+    "=", so none is lost. Each user the list gives back read on to the line's end
+    looking for an "=" past the last one, a square of a long list
+    (GHSA-385g-frwq-wq4j); up to it, the first "=" ends the search."""
+    return _SUDO_RULE_USERS.match(line, 0, line.rfind("=") + 1)
+
+
 def _sudo_tokens(text):
     """A sudoers list split at commas outside double quotes, each entry with
     its quotes and backslash escapes removed: "bob", domain\\ admins."""
@@ -3185,7 +3193,7 @@ def sudo_grantees(run):
                 continue
             if _SUDO_NOT_A_RULE.match(line):
                 continue
-            rule = _SUDO_RULE_USERS.match(line)
+            rule = sudo_rule_users(line)
             if rule:
                 rule_tokens.extend(_sudo_tokens(rule.group(1)))
     everyone = False
@@ -9421,9 +9429,11 @@ WEB_LOG_DIRS = ("/var/log/nginx", "/var/log/apache2", "/var/log/httpd", "/var/lo
 _PHP_FPM_LOG = re.compile(r"^php[\d.]*-fpm\.log(?:[-.][\w.-]+)?$")
 # Log directives: nginx's access_log and error_log, Apache's CustomLog,
 # TransferLog and ErrorLog, PHP-FPM's error_log, slowlog and access.log.
+# One run of blanks or two around an "=": as `\s*=?\s*` the two runs could share a long
+# run of blanks every way, a square of its length (GHSA-385g-frwq-wq4j).
 _WEB_LOG_DIRECTIVE = re.compile(
     r"^\s*(access_log|error_log|CustomLog|TransferLog|ErrorLog|slowlog|access\.log)"
-    r"\s*=?\s*\"?([^\"\s;]+)",
+    r"\s*(?:=\s*)?\"?([^\"\s;]+)",
     re.IGNORECASE,
 )
 _WEB_ACCESS_DIRECTIVES = ("access_log", "customlog", "transferlog", "access.log")

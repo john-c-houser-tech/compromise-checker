@@ -233,14 +233,17 @@ def test_a_long_line_takes_time_in_step_with_its_length(pattern):
     # Four times the length: about four times the time for a pattern in step
     # with it, sixteen for one growing with the square. A floor keeps the
     # timer's noise out of patterns that take next to nothing; measured again
-    # when it fails, as a pattern growing with the square fails every time and
-    # a busy machine (the whole suite in parallel) only now and then.
+    # when it fails, as a pattern growing with the square is slow on the same
+    # line every time, and a busy machine (the whole suite in parallel) slows
+    # one line or another now and then. A line fails only if slow every time.
+    slow = None
     for _ in range(3):
         short, long = _times(compiled, 8_000), _times(compiled, 32_000)
-        slow = [made for made in short if long[made] >= max(0.02, short[made] * 8)]
+        now = {made for made in short if long[made] >= max(0.02, short[made] * 8)}
+        slow = now if slow is None else slow & now
         if not slow:
             return
-    made = slow[0]
+    made = sorted(slow)[0]
     pytest.fail(f"{made}: {short[made]:.4f}s at 8,000, {long[made]:.4f}s at 32,000")
 
 

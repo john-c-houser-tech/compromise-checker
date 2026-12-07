@@ -1,0 +1,38 @@
+# Adds the skip-release-notes label to pull requests that should not appear
+# in the release notes GitHub writes (see .github/release.yml):
+#   - a pull request from dev into main, which only carries changes already
+#     listed by their own pull requests;
+#   - the docs pull request that follows each release, titled
+#     "Docs: <version> is the published release".
+# It checks nothing out and runs no code from the pull request; the title is
+# only read by the condition below, never passed to a shell.
+name: Release notes label
+
+on:
+  pull_request:
+    # synchronize: GitHub does not run this while a pull request has merge
+    # conflicts, so a new push after fixing them gets it labelled after all.
+    types: [opened, reopened, edited, synchronize]
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    name: Add skip-release-notes
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'dev') ||
+       (startsWith(github.event.pull_request.title, 'Docs: ') &&
+        contains(github.event.pull_request.title, ' is the published release')))
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Add the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=skip-release-notes" --silent

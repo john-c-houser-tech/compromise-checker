@@ -6,7 +6,3 @@ changelog:
   exclude:
     labels:
       - skip-release-notes
-  categories:
-    - title: What's Changed
-      labels:
-        - "*"

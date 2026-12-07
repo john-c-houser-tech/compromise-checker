@@ -1,0 +1,12 @@
+# Settings for the release notes GitHub writes when a release is published.
+# A pull request labelled skip-release-notes is left out of them: for
+# example, the docs update that follows each release and points the README
+# and install guide at the version just published.
+changelog:
+  exclude:
+    labels:
+      - skip-release-notes
+  categories:
+    - title: What's Changed
+      labels:
+        - "*"

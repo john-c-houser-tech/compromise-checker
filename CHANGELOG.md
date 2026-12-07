@@ -9,6 +9,16 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.1.15 (2026-12-06)
+
+- **Each host's analysis has a time limit.** It runs in a process of its own
+  and is stopped after 15 minutes (`analysis.minutes_per_host`, 1 to 60), so
+  a collection made to take hours to read holds up only its own host. A
+  stopped analysis has its own status and alert, with no band, and that
+  collection is left out of later comparisons. A scheduled run starts no
+  analysis once it is 3 hours old, so its report and notification always go
+  out.
+
 ## 0.1.14 (2026-12-06)
 
 - **Long lines no longer stall an analysis or a collection.** Lines built for

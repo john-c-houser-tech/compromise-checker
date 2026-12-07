@@ -223,6 +223,13 @@ def test_the_rules_are_found():
     assert set(ANCHORED) <= set(PATTERNS) and NOT_FROM_SERVERS <= set(PATTERNS)
 
 
+# Below this at 32,000 characters, a line isn't slow whatever its ratio: the
+# mildest of GHSA-385g's patterns growing with the square took about a third
+# of a second there, while on a busy CI runner a linear one has measured 36 ms
+# (Python 3.15, #313).
+FLOOR = 0.05
+
+
 @pytest.mark.parametrize(
     "pattern",
     sorted(set(PATTERNS) - NOT_FROM_SERVERS, key=repr),
@@ -231,16 +238,19 @@ def test_the_rules_are_found():
 def test_a_long_line_takes_time_in_step_with_its_length(pattern):
     compiled = PATTERNS[pattern]
     # Four times the length: about four times the time for a pattern in step
-    # with it, sixteen for one growing with the square. A floor keeps the
-    # timer's noise out of patterns that take next to nothing; measured again
-    # when it fails, as a pattern growing with the square fails every time and
-    # a busy machine (the whole suite in parallel) only now and then.
+    # with it, sixteen for one growing with the square, above a floor (FLOOR).
+    # Measured again when it fails, as a pattern growing with the square is
+    # slow on the same line every time, and a busy machine (the whole suite in
+    # parallel) slows one line or another now and then. A line fails only if
+    # slow every time.
+    slow = None
     for _ in range(3):
         short, long = _times(compiled, 8_000), _times(compiled, 32_000)
-        slow = [made for made in short if long[made] >= max(0.02, short[made] * 8)]
+        now = {made for made in short if long[made] >= max(FLOOR, short[made] * 8)}
+        slow = now if slow is None else slow & now
         if not slow:
             return
-    made = slow[0]
+    made = sorted(slow)[0]
     pytest.fail(f"{made}: {short[made]:.4f}s at 8,000, {long[made]:.4f}s at 32,000")
 
 

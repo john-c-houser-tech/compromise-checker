@@ -385,6 +385,11 @@ SETTABLE: dict[str, Setting] = {
         Setting(("verify", "ubuntu_archive"), _optional, "your own Ubuntu mirror, or none"),
         Setting(("verify", "rocky"), _optional, "your own Rocky Linux mirror, or none"),
         Setting(("verify", "almalinux"), _optional, "your own AlmaLinux mirror, or none"),
+        Setting(
+            ("analysis", "minutes_per_host"),
+            int,
+            "the time each host's analysis gets before it's stopped, in minutes (default 15)",
+        ),
         Setting(("advisor", "enabled"), _bool, "on or off"),
         Setting(("advisor", "model"), str, "the model's name (default claude-opus-5-5)"),
         Setting(

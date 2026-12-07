@@ -16,7 +16,7 @@ from typing import Any
 import pyrage
 
 from checker.assess import load_assessment
-from checker.baseline import usable_bundles
+from checker.baseline import USABLE, usable_bundles
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, store_unreadable
 from checker.report import OLDER_CHECKS, out_of_date, visible
@@ -62,7 +62,9 @@ class FleetHost:
     # no_evidence: nothing has been collected;
     # collections_failed: collections were tried, and none was usable;
     # purged: all its evidence was purged, so nothing is known now;
-    # unreadable: its stored analysis can't be read or doesn't match its hash.
+    # unreadable: its stored analysis can't be read or doesn't match its hash;
+    # analysis_stopped: its latest collection's analysis was stopped past its
+    # time, its own status with no band (D5; John, 2026-12-06).
     state: str = "no_evidence"
     band: str | None = None
     probability: float | None = None
@@ -85,6 +87,8 @@ class FleetHost:
     # never shown as current.
     unreadable_why: str | None = None
     last_readable_band: str | None = None
+    # With a stopped analysis: the limit it was stopped at, as words.
+    stopped_after: str | None = None
     # No longer in the inventory, so no longer collected.
     removed: bool = False
     # The separate hygiene and exposure rating (DESIGN.md §2 principle 9).
@@ -355,9 +359,22 @@ def fleet_host(
     rows = store.bundles(host)
     usable = usable_bundles(store, host)
     last_failed = None
-    if rows and (not usable or rows[-1]["id"] != usable[-1]["id"]):
+    if rows and rows[-1]["status"] not in USABLE:
         last_failed = (rows[-1]["status"], rows[-1]["started_at"])
     found = _analyses(store, usable, identity)
+    stopped = store.stopped(host)
+    newest = [r for r in rows if r["status"] in USABLE]
+    if newest and newest[-1]["id"] in stopped:
+        return FleetHost(
+            host,
+            group,
+            "analysis_stopped",
+            collected_at=newest[-1]["started_at"],
+            last_failed=last_failed,
+            last_readable_band=None if found.newest_unreadable else _band_of(found.after),
+            stopped_after=str(stopped[newest[-1]["id"]].get("limit") or "its time limit")[:40],
+            removed=removed,
+        )
     if found.newest_unreadable:
         return FleetHost(
             host,
@@ -511,7 +528,7 @@ def serious(item: FleetHost) -> int:
 
 
 def sort_key(item: FleetHost) -> tuple:
-    if item.state == "unreadable":
+    if item.state in ("unreadable", "analysis_stopped"):
         rank = _UNREADABLE
     elif item.band not in BANDS:
         rank = _UNKNOWN

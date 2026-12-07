@@ -36,15 +36,15 @@ from pyrage import x25519
 
 from checker import __version__
 from checker.analysis import load_events, snapshot_of
+from checker.analysis_limit import AnalysisStopped, analyze
 from checker.assess import (
-    analyze,
     count,
     events_of,
     load_assessment,
     packs_applied,
     store_assessment,
 )
-from checker.baseline import USABLE, usable_bundles
+from checker.baseline import USABLE, OnlyStopped, no_usable, stopped_since, usable_bundles
 from checker.checks import BANDS, CATEGORIES, CHECKS_VERSION
 from checker.correlate import find_chains
 from checker.evidence import EvidenceError, Store, open_text, who_and_where
@@ -331,7 +331,7 @@ def host_report(
     only the whitelist or prior changed."""
     rows = usable_bundles(store, host)
     if bundle_id is None and not rows:
-        raise EvidenceError(f"no usable bundle for {host}")
+        raise no_usable(store, host)
     row = store.bundle(bundle_id) if bundle_id else rows[-1]
     if row["host"] != host:
         raise EvidenceError(f"bundle {row['id']} is from {row['host']}, not {host}")
@@ -351,6 +351,10 @@ def host_report(
         parsed = load_events(store, row, identity)
         events = parsed.events if parsed else events_of(store, row, identity, recipients)
         assessment = reassess(store, row, recipients, assessment, prior, whitelist, events)
+    if bundle_id is None and (notes := stopped_since(store, host, row)):
+        # Newer collections whose analysis was stopped: this is the latest that
+        # wasn't, and the report says so first (D5; John, 2026-12-06).
+        assessment = {**assessment, "notes": [*notes, *(assessment.get("notes") or [])]}
     parsed = load_events(store, row, identity)
     events = parsed.events if parsed else events_of(store, row, identity, recipients)
     snapshot = snapshot_of(store, row, identity, recipients)
@@ -695,12 +699,15 @@ def write_report(
     plain: bool = False,
     packs: Callable[[str], tuple[list, list[str]]] | None = None,
     kind: str = "html",
+    left_out: list[str] | None = None,
 ) -> Path:
     """Write the report as HTML, PDF or JSON (`kind`), encrypted to the evidence key
     (`report-….html.age`; read_report() reads the HTML) unless `plain`, owner-only either
     way, and add a `reported` entry, with the hash of the file as written, to each
     bundle's custody. `packs` gives a host's threat packs and why any
-    isn't applied (checker.packs.choice.for_host)."""
+    isn't applied (checker.packs.choice.for_host). A host whose analysis, needed
+    again, is stopped past its time is left out of a report on several, and
+    added to `left_out` with why; the others are still reported."""
     if output is not None and not plain and not output.name.endswith(f".{kind}.age"):
         raise EvidenceError(
             f"an encrypted report's name ends in .{kind}.age ({output.name}); --plain writes"
@@ -711,10 +718,27 @@ def write_report(
     priors = priors or (lambda _: (DEFAULT_PRIOR, "default"))
     whitelists = whitelists or (lambda _: None)
     packs = packs or (lambda _: ([], []))
-    reports = [
-        host_report(store, h, identity, recipients, bundle_id, priors(h), whitelists(h), *packs(h))
-        for h in hosts
-    ]
+    reports = []
+    for h in hosts:
+        try:
+            reports.append(
+                host_report(
+                    store, h, identity, recipients, bundle_id, priors(h), whitelists(h), *packs(h)
+                )
+            )
+        except AnalysisStopped as exc:
+            if len(hosts) == 1:
+                raise AnalysisStopped(f"{h}: {exc}", exc.limit, exc.run_out) from exc
+            if left_out is not None:
+                left_out.append(f"{h}: {exc}")
+        except OnlyStopped as exc:
+            if len(hosts) == 1:
+                raise
+            if left_out is not None:
+                left_out.append(str(exc))
+    if not reports:
+        raise EvidenceError("every host's analysis was stopped past its time: nothing to report")
+    hosts = [report.host for report in reports]
     if kind == "json":
         html = report_json(reports, who_and_where())
     else:

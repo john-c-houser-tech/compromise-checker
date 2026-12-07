@@ -1,0 +1,2 @@
+{"__REALTIME_TIMESTAMP": "1798890005000000", "MESSAGE": "Accepted password for jch from 203.0.113.5 port 5 ssh2", "SYSLOG_IDENTIFIER": "sshd", "_PID": "11"}
+{"__REALTIME_TIMESTAMP": "1798890006000000", "MESSAGE": [106, 99, 104], "SYSLOG_IDENTIFIER": "sudo", "_PID": "12"}

@@ -60,7 +60,19 @@ still going (a slow host, a timer firing twice) stops at once.
   back from a host by its rule (docs/checks.md) is neither;
 - a check failed that didn't at the last run;
 - a host wasn't collected (it would have needed a prompt, or the
-  collection failed), was collected only in part, or couldn't be analysed;
+  collection failed), was collected only in part, or couldn't be analysed.
+  Each host's analysis runs in a process of its own and is stopped after
+  15 minutes (`checker config set analysis.minutes_per_host N`, 1 to 60),
+  so a collection made to take hours to read holds up only its own host;
+  the run goes on to the next. A stopped analysis is told every time, with
+  no band: someone in control of the server can make a collection take
+  that long, so check the server. That collection is left out of later
+  comparisons (the next analysis notes the gap), and the fleet page shows
+  "analysis stopped" until a newer collection is analysed;
+- the run's time ran out. No analysis starts once a run is 3 hours old,
+  since the scheduled run is stopped at 4 and a stopped run reports
+  nothing; the hosts it didn't reach go first next time, and a host whose
+  analysis was stopped goes last;
 - a step of the run failed (the report, the purge);
 - the purge took a host's baseline (changes made before the next one no
   longer show) or all of a host's evidence.

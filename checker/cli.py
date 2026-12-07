@@ -28,8 +28,9 @@ from checker.advisor.keys import (
     read_api_key,
 )
 from checker.analysis import load_events, parse_bundle, store_parsed
-from checker.assess import analyze, prior_for
-from checker.baseline import accept, changes, usable_bundles
+from checker.analysis_limit import Verifying, analyze
+from checker.assess import prior_for
+from checker.baseline import accept, changes, stopped_since, usable_bundles
 from checker.checks import BANDS, CATEGORIES
 from checker.collect import collect_hosts
 from checker.credentials import password_for
@@ -63,7 +64,7 @@ from checker.inventory import (
     load_inventory,
     new_host_problems,
 )
-from checker.official import run_clock, unfinished, unfinished_first, unreachable, verifier_for
+from checker.official import run_clock, unfinished, unfinished_first, unreachable
 from checker.purge import execute, expired_count, leftovers, parse_before
 from checker.purge import plan as purge_plan
 from checker.releases import ReleaseError
@@ -1681,11 +1682,12 @@ def cmd_report(args: argparse.Namespace) -> int:
     if args.open is not None:
         return _open_report(args, base)
     store = Store(database_file(base))
+    left_out: list[str] = []
     try:
         if args.all:
             if args.bundle:
                 raise EvidenceError("--bundle names one host's bundle: give the host instead")
-            hosts = [h for h in store.hosts() if usable_bundles(store, h)]
+            hosts = [h for h in store.hosts() if usable_bundles(store, h, stopped=True)]
             if not hosts:
                 raise EvidenceError("no host has a usable bundle yet: collect first")
         else:
@@ -1708,12 +1710,15 @@ def cmd_report(args: argparse.Namespace) -> int:
             args.plain,
             packs_for,
             args.format,
+            left_out,
         )
     except (EvidenceError, OSError) as exc:
         print(f"checker: {exc}", file=sys.stderr)
         return 1
     finally:
         store.close()
+    for why in left_out:
+        print(f"checker: left out of the report: {why}", file=sys.stderr)
     print(f"Report written to {path}")
     if args.plain:
         print(
@@ -1760,6 +1765,12 @@ def cmd_fleet(args: argparse.Namespace) -> int:
         name = visible(item.host, 80)
         if item.state == "unreadable":
             print(f"{name}  {UNREADABLE[item.unreadable_why or 'internal']}")
+        elif item.state == "analysis_stopped":
+            print(
+                f"{name}  analysis stopped after {visible(item.stopped_after or '', 40)}:"
+                " someone in control of the server can make a collection take this long;"
+                " check this server"
+            )
         elif item.state != "analysed":
             print(f"{name}  {words[item.state]}")
         else:
@@ -2147,7 +2158,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         recipients = config.recipients
         inventory = _inventory_for_priors()
         if args.all:
-            hosts = [h for h in store.hosts() if usable_bundles(store, h)]
+            hosts = [h for h in store.hosts() if usable_bundles(store, h, stopped=True)]
             if args.bundle:
                 raise EvidenceError("--bundle names one host's bundle: give the host instead")
             if not hosts:
@@ -2178,7 +2189,12 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                 print(f"checker: {name}: {done[name]}", file=sys.stderr)
                 status = 1
             else:
-                _print_assessment(done.pop(name), args)
+                assessment = done.pop(name)
+                _print_assessment(assessment, args)
+                if not args.bundle:  # the latest not stopped: say which were
+                    row = store.bundle(assessment["bundle_id"])
+                    for note in stopped_since(store, name, row):
+                        print(f"checker: {name}: {note}", file=sys.stderr)
 
         try:
             for host in order:
@@ -2187,9 +2203,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                     done[host] = analyze(
                         store, host, identity, recipients, args.bundle, prior, whitelists[host],
                         *packs_for(host),
-                        verifier=verifier_for(
-                            config.verify, base, cached_only=verify_down, run=clock
-                        ),
+                        verifying=Verifying(config.verify, base, verify_down, clock),
                     )  # fmt: skip
                     verify_down = verify_down or unreachable(done[host])
                 except EvidenceError as exc:

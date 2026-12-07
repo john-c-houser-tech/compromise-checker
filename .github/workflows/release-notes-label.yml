@@ -10,7 +10,9 @@ name: Release notes label
 
 on:
   pull_request:
-    types: [opened, reopened, edited]
+    # synchronize: GitHub does not run this while a pull request has merge
+    # conflicts, so a new push after fixing them gets it labelled after all.
+    types: [opened, reopened, edited, synchronize]
     branches: [main, dev]
 
 permissions:

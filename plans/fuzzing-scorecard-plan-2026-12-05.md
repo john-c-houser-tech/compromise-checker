@@ -143,6 +143,10 @@ with each step.
   `dev`. CodeQL's default setup is a repository setting, not a file: turned on for Python and
   the workflows on 2026-12-10.
 
+- **S.3** (2026-12-10). The draft answers for all 67 passing-level criteria are in
+  `plans/best-practices-answers-2026-12-10.md`, with seven questions for John at the top. One
+  blocks the badge: a written rule in CONTRIBUTING.md that new work comes with tests.
+
 ## As built
 
 - **F.1** (2026-12-05). Each harness's function is `one_input(data)`, not `test_one_input`, so

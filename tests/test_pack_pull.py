@@ -4,6 +4,7 @@ for NouriLoop's root and pack keys; nothing is downloaded."""
 
 import hashlib
 import io
+import ssl
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -269,6 +270,25 @@ def opener_giving(result):
             return Answer(result)
 
     return lambda *handlers: Opener()
+
+
+def test_pulling_uses_tls_1_2_or_newer_and_keeps_a_stricter_system_minimum(monkeypatch):
+    def tls_minimum():
+        handler = next(
+            h for h in pulling.opener().handlers if isinstance(h, urllib.request.HTTPSHandler)
+        )
+        return handler._context.minimum_version
+
+    assert tls_minimum() >= ssl.TLSVersion.TLSv1_2
+    real = ssl.create_default_context
+
+    def strict():
+        context = real()
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        return context
+
+    monkeypatch.setattr(ssl, "create_default_context", strict)
+    assert tls_minimum() == ssl.TLSVersion.TLSv1_3
 
 
 def test_fetch_only_over_https_and_within_its_limit(monkeypatch):

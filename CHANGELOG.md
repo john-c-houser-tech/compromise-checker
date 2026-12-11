@@ -11,6 +11,12 @@ reviewed.
 
 ## Unreleased
 
+- **Every connection the tool and its installer make asks for TLS 1.2 or
+  newer.** The installer runs on Python 3.9 too, whose own defaults leave
+  the oldest allowed version to the system; it now refuses anything older
+  than 1.2 when it downloads a release or reads the web server's
+  certificate, as pack pulling now does as well. A system set to ask for
+  more, such as TLS 1.3 only, keeps its stricter setting.
 - **A release manifest nested very deeply is refused like any other that
   can't be read.** On Python 3.12 and 3.13 it stopped the update with an
   unexpected error instead. Only a manifest signed by the release key is

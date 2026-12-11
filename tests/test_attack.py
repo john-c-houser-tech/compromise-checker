@@ -34,6 +34,8 @@ def test_every_check_has_a_decision_and_only_real_checks_are_named():
         for check, listed in table.items():
             if isinstance(listed, dict):
                 assert set(listed) - {"*"} <= set(checks[check].variants), check
+                if "*" not in listed:  # then every kind the check declares is named
+                    assert set(listed) == set(checks[check].variants), check
 
 
 def test_every_check_that_raises_an_exposure_has_a_decision_for_it():
@@ -222,3 +224,53 @@ def test_the_answer_is_a_fresh_list(category):
     first = attack.techniques("kernel.taint", category)
     first.append("T0000")
     assert "T0000" not in attack.techniques("kernel.taint", category)
+
+
+def test_shown_describes_ids_and_drops_what_isnt_one():
+    # Not an ID, digits that aren't ASCII, an ID the names file doesn't hold: left out.
+    shown = attack.shown(["T1098.004", "javascript:alert(1)", 7, "T1", "T\u0661234", "T9999"])
+    assert shown == [
+        {
+            "id": "T1098.004",
+            "name": "Account Manipulation: SSH Authorized Keys",
+            "tactics": ["Persistence", "Privilege Escalation"],
+            "url": "https://attack.mitre.org/techniques/T1098/004/",
+        }
+    ]
+    assert attack.shown(None) == [] and attack.shown("T1098") == []
+
+
+def test_the_docs_table_is_the_mapping():
+    """docs/checks.md's table is what the mapping makes (`scripts/attack_names.py --docs`)."""
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "checks.md").read_text()
+    assert attack.docs_table() in doc
+    for technique in attack.all_ids():
+        assert attack.describe(technique)["url"] in doc
+
+
+def test_the_docs_table_names_every_check_once_and_its_other_kinds():
+    table = attack.docs_table()
+    for check, listed in attack.COMPROMISE_TECHNIQUES.items():
+        assert table.count(f"| `{check}` |") == 1, check
+        if isinstance(listed, dict) and "*" in listed and len(listed) > 1:
+            assert "any other" in table
+
+
+def test_a_check_with_only_a_default_kind_still_has_its_name(monkeypatch):
+    monkeypatch.setattr(attack, "COMPROMISE_TECHNIQUES", {"x.only": {"*": ("T1105",)}})
+    assert "| `x.only` |  | [T1105]" in attack.docs_table()
+
+
+def test_the_script_refuses_docs_without_their_markers(tmp_path, monkeypatch):
+    script = names_script
+    doc = tmp_path / "checks.md"
+    monkeypatch.setattr(script, "DOCS", doc)
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+    doc.write_text("# Checks\n")
+    assert "marker lines once" in script.docs_markers()
+    doc.write_text(f"{attack.DOCS_END}\n{attack.DOCS_START}\n")
+    assert "wrong way round" in script.docs_markers()
+    doc.write_text(f"a\n{attack.DOCS_START}\nold\n{attack.DOCS_END}\nb\n")
+    assert script.docs_markers() is None
+    script.write_docs()
+    assert doc.read_text() == f"a\n{attack.docs_table()}\nb\n"

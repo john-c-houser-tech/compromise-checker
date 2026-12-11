@@ -1,11 +1,16 @@
 """Write checker/attack_techniques.json from MITRE's published ATT&CK data.
 
     python scripts/attack_names.py [--version 20.1] [--stix enterprise-attack-20.1.json]
+    python scripts/attack_names.py --docs
+
 
 Without --stix it downloads that version's enterprise data (about 55 MB) from MITRE's
 attack-stix-data repository. It keeps only the techniques checker/attack.py names: ID, name (a
 sub-technique's with its parent's, as ATT&CK shows it), tactics and platforms. It stops, writing
 nothing, if one of them is missing, revoked or deprecated, and names what replaced it.
+
+It then writes the table of techniques in docs/checks.md; --docs writes only that, from the names
+file there is, after a change to the mapping.
 
 To move to a new ATT&CK release: run it with the new version, fix any ID it refuses, and read
 the file's diff (plans/attack-ids-plan-2026-12-11.md)."""
@@ -29,6 +34,26 @@ SOURCE = (
     "enterprise-attack/enterprise-attack-{}.json"
 )
 LIMIT = 200 * 1024 * 1024
+DOCS = ROOT / "docs" / "checks.md"
+
+
+def docs_markers() -> str | None:
+    """Why docs/checks.md has no place for the table, or None when it has."""
+    text = DOCS.read_text(encoding="utf-8")
+    if text.count(attack.DOCS_START) != 1 or text.count(attack.DOCS_END) != 1:
+        return f"{DOCS.relative_to(ROOT)} needs each of the table's two marker lines once"
+    if text.index(attack.DOCS_START) > text.index(attack.DOCS_END):
+        return f"{DOCS.relative_to(ROOT)} has the table's marker lines the wrong way round"
+    return None
+
+
+def write_docs() -> None:
+    """Put attack.docs_table() between its marker lines in docs/checks.md."""
+    text = DOCS.read_text(encoding="utf-8")
+    start = text.index(attack.DOCS_START)
+    end = text.index(attack.DOCS_END) + len(attack.DOCS_END)
+    DOCS.write_text(text[:start] + attack.docs_table() + text[end:], encoding="utf-8")
+    print(f"{DOCS.relative_to(ROOT)}: the ATT&CK table written")
 
 
 def _external_id(item: dict) -> str | None:
@@ -116,7 +141,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--version", default="20.1", help="the ATT&CK release, such as 20.1")
     parser.add_argument("--stix", type=Path, help="that release's enterprise data, already here")
+    parser.add_argument("--docs", action="store_true", help="only write docs/checks.md's table")
     args = parser.parse_args()
+    if docs_markers():
+        print(f"Nothing written: {docs_markers()}", file=sys.stderr)
+        return 1
+    if args.docs:
+        write_docs()
+        return 0
     if args.stix:
         data = args.stix.read_bytes()
     else:
@@ -145,6 +177,8 @@ def main() -> int:
     target = ROOT / "checker" / attack.NAMES_FILE
     target.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{target.relative_to(ROOT)}: {len(written)} techniques from ATT&CK v{args.version}")
+    attack.names.cache_clear()
+    write_docs()
     return 0
 
 

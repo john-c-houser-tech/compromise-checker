@@ -274,6 +274,17 @@ with each step.
   headers before any check here runs, so one large pax header or sparse map costs up to 25
   times the archive in memory (415 MiB from 16 MiB), and the archive may be 512 MiB. Closing
   that means refusing sparse members and archive-wide headers outright and capping a header's
-  size, or a lower limit: a decision for John, asked in the pull request. Not fuzzed: gpgv itself, the downloads, a
+  size, or a lower limit: a decision for John, asked in the pull request. John chose the
+  first (2026-12-10), done as its own pull request after this one: `deb._Member` refuses a
+  sparse file, an archive-wide header, and a long name or extended header over 1 MiB at the
+  point `tarfile` is about to read it. That hangs on methods of `tarfile`'s that aren't its
+  public interface (`_proc_member`, `_proc_sparse`, `_proc_gnusparse_*`), chosen over a scan
+  of our own because a second reading of the headers can disagree with `tarfile`'s about
+  where they are, and a crafted archive could hide a header in the difference. So that a
+  Python which renames them can't drop the refusals without a sign, the reader first tries
+  three small archives of its own, and reads no `.deb` at all if any isn't refused. Checked
+  against 244 packages from Ubuntu 24.04 (226 zstd, 15 xz, 3 plain; 56,522 tar entries, all
+  of them directories, files, symlinks and GNU long names): every one read, with the same
+  result as the reader before the change. Not fuzzed: gpgv itself, the downloads, a
   whole Ubuntu lookup, the verifier's cache, and the names and versions a lookup is asked for
   (the harness asks for one fixed package). Fuzzing numbers are in the pull request.

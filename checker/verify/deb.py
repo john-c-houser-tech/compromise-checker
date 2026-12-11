@@ -13,6 +13,7 @@ date: nothing Launchpad says is trusted.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import io
 import json
@@ -57,7 +58,7 @@ MAX_STREAMS = 64  # compressed streams one after another in one file
 LISTS_MAX_AGE = 6 * 3600  # seconds the archive's InRelease is kept on disk
 MAX_DATA = 512 * 1024 * 1024  # a .deb's unpacked data archive
 MAX_LAUNCHPAD = 4 * 1024 * 1024
-MAX_GLOBAL_HEADERS = 64  # records in a data archive's archive-wide pax headers
+MAX_TAR_HEADER = 1024 * 1024  # one long name or one member's extended header in a data archive
 MAX_XZ_MEMORY = 256 * 1024 * 1024  # what unpacking one xz stream may take
 
 
@@ -194,6 +195,72 @@ def ar_members(deb: bytes) -> dict[str, bytes]:
     return members
 
 
+class _Member(tarfile.TarInfo):
+    """A data archive's member, read as dpkg-deb writes them and no wider.
+
+    tarfile reads a member's special headers whole before a caller sees
+    the member: a sparse file's map, an archive-wide header (whose records
+    it copies into every member after it), an extended header or long name
+    of any size. Each can cost many times the archive in memory (25 times,
+    measured), and a data archive may be 512 MiB. dpkg-deb writes no sparse
+    file and no archive-wide header, and its long names are a path's length,
+    so those are refused here, where tarfile is about to read them. The
+    methods are tarfile's own, not its public interface: _strict() tries
+    them before any package is read."""
+
+    def _proc_member(self, tar):
+        if self.type == tarfile.XGLTYPE:
+            raise PackageError("an archive-wide header in the data archive")
+        special = (
+            tarfile.XHDTYPE,
+            tarfile.SOLARIS_XHDTYPE,
+            tarfile.GNUTYPE_LONGNAME,
+            tarfile.GNUTYPE_LONGLINK,
+        )
+        if self.type in special and not 0 <= self.size <= MAX_TAR_HEADER:
+            raise PackageError("an extended header or long name larger than the limit")
+        return super()._proc_member(tar)
+
+    def _sparse(self, *args):
+        raise PackageError("a sparse file in the data archive")
+
+    _proc_sparse = _proc_gnusparse_00 = _proc_gnusparse_01 = _proc_gnusparse_10 = _sparse
+
+
+def _tar(body: bytes) -> list[tarfile.TarInfo]:
+    with tarfile.open(fileobj=io.BytesIO(body), mode="r:", tarinfo=_Member) as tar:
+        return tar.getmembers()
+
+
+@functools.cache
+def _strict() -> bool:
+    """Whether this Python's tarfile still reads through the methods _Member
+    replaces: three small archives (a sparse file written two ways, an
+    archive-wide header) must each be refused. On a Python that reads them
+    another way the refusals would be gone without a sign, so no .deb is
+    read there at all."""
+
+    def block(kind: bytes, body: bytes = b"") -> bytes:
+        info = tarfile.TarInfo("x")
+        info.type, info.size = kind, len(body)
+        return info.tobuf(tarfile.GNU_FORMAT) + body + b"\0" * (-len(body) % 512)
+
+    pax_sparse = b"22 GNU.sparse.major=1\n22 GNU.sparse.minor=0\n"
+    for archive in (
+        block(tarfile.GNUTYPE_SPARSE),
+        block(tarfile.XHDTYPE, pax_sparse) + block(tarfile.REGTYPE, b"1\n0\n1\n"),
+        block(tarfile.XGLTYPE, b"12 comment=x\n") + block(tarfile.REGTYPE),
+    ):
+        try:
+            _tar(archive)
+        except PackageError:
+            continue
+        except Exception:  # noqa: BLE001, S110 - any other outcome is the same answer
+            pass
+        return False
+    return True
+
+
 def deb_files(deb: bytes) -> dict[str, dict]:
     """{absolute path: {"sha256": hex, "mode": "0644"} or {"link": target}} for what the
     .deb's data archive holds, read in memory: nothing is written out, no
@@ -202,21 +269,19 @@ def deb_files(deb: bytes) -> dict[str, dict]:
     names = [n for n in members if n.startswith("data.tar")]
     if len(names) != 1:
         raise PackageError("a .deb without exactly one data archive")
+    if not _strict():
+        raise PackageError(
+            "this Python reads tar archives another way than the checker knows:"
+            " .deb packages can't be read safely with it"
+        )
     blob = decompress(members[names[0]], names[0], MAX_DATA)
     files: dict[str, dict] = {}
     read = 0
     try:
-        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:") as tar:
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:", tarinfo=_Member) as tar:
             for member in tar:
-                if len(tar.pax_headers) > MAX_GLOBAL_HEADERS:
-                    # tarfile copies an archive-wide header's records into
-                    # every member after it and keeps them all: thousands of
-                    # records and thousands of members are gigabytes.
-                    # dpkg-deb writes none.
-                    raise PackageError("too many archive-wide headers in the data archive")
                 if member.size < 0:
-                    # tarfile takes a sparse file's size with a minus sign,
-                    # which would make room in the sum below for the rest.
+                    # Would make room in the sum below for the files after it.
                     raise PackageError("a file of a negative size in the data archive")
                 path = _clean(member.name)
                 if path is None:
@@ -224,11 +289,10 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                 if member.isfile():
                     read += member.size
                     if read > len(blob):
-                        # A sparse member can say it holds far more than the
-                        # archive does; reading it would fill memory with
-                        # zeros, and thousands of smaller ones would take
-                        # hours. dpkg-deb writes none, and files that aren't
-                        # sparse can't add up to more than their archive.
+                        # Files that aren't sparse can't add up to more than
+                        # their archive, and sparse ones are refused above:
+                        # this is here in case tarfile comes to read them
+                        # some other way.
                         raise PackageError("files larger than the data archive that holds them")
                     handle = tar.extractfile(member)
                     files[path] = {

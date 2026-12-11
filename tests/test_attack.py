@@ -1,5 +1,6 @@
 """MITRE ATT&CK IDs for findings (checker/attack.py, plans/attack-ids-plan-2026-12-11.md)."""
 
+import ast
 import importlib.util
 import json
 import re
@@ -33,6 +34,17 @@ def test_every_check_has_a_decision_and_only_real_checks_are_named():
         for check, listed in table.items():
             if isinstance(listed, dict):
                 assert set(listed) - {"*"} <= set(checks[check].variants), check
+
+
+def test_every_check_that_raises_an_exposure_has_a_decision_for_it():
+    raising = set()
+    for path in (ROOT / "checker" / "checks").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Finding":
+                if any(isinstance(a, ast.Name) and a.id == "EXPOSURE" for a in node.args):
+                    raising.add(ast.literal_eval(node.args[0]))
+    assert raising == {"files.web", "mail.relay", "pack.exposure"}
+    assert raising <= set(attack.EXPOSURE_TECHNIQUES)
 
 
 def test_ids_are_well_formed_few_and_without_repeats():
@@ -88,11 +100,22 @@ def test_every_golden_finding_gets_ids_it_can_show():
                 assert attack.describe(technique)["name"] != technique
 
 
+def test_golden_findings_get_the_techniques_they_show():
+    seen = {}
+    for path in sorted((ROOT / "tests" / "golden").glob("*.expected.json")):
+        for finding in json.loads(path.read_text())["findings"]:
+            key = (finding["check"], finding["category"], finding.get("variant"))
+            seen[key] = attack.techniques(*key)
+    assert seen[("ssh.authorized_keys", COMPROMISE, "new_key")] == ["T1098.004"]
+    assert seen[("web.exploit", COMPROMISE, "refused")] == ["T1595.002"]
+    assert all(ids == [] for (_, category, _), ids in seen.items() if category == HYGIENE)
+
+
 def test_describe_names_a_sub_technique_with_its_parent_and_links_to_it():
     described = attack.describe("T1098.004")
     assert described["name"] == "Account Manipulation: SSH Authorized Keys"
     assert described["url"] == "https://attack.mitre.org/techniques/T1098/004/"
-    assert "persistence" in described["tactics"]
+    assert "Persistence" in described["tactics"]
     assert attack.describe("T1529")["url"] == "https://attack.mitre.org/techniques/T1529/"
 
 
@@ -139,6 +162,26 @@ def test_the_script_refuses_a_revoked_missing_or_deprecated_technique_and_names_
         "T1562 Impair Defenses is revoked; replaced by T1685 Disable or Modify Tools",
         "T9999 isn't in this release",
     ]
+
+
+def test_the_script_refuses_a_sub_technique_whose_parent_is_gone_and_reads_the_release():
+    bundle = {
+        "objects": [
+            {"type": "x-mitre-collection", "x_mitre_version": "20.1"},
+            {"type": "x-mitre-tactic", "x_mitre_shortname": "stealth", "name": "Stealth"},
+            _pattern("a", "T1562", "Impair Defenses", revoked=True),
+            _pattern("b", "T1562.001", "Disable or Modify Tools"),
+            _pattern("c", "T1070.004", "File Deletion"),
+        ]
+    }
+    written, problems = names_script.techniques_from(bundle, {"T1562.001", "T1070.004"})
+    assert written == {}
+    assert problems == [
+        "T1070.004's parent isn't in this release",
+        "T1562.001's parent T1562 Impair Defenses is revoked",
+    ]
+    assert names_script.release_of(bundle) == "20.1"
+    assert names_script.tactic_names(bundle) == {"stealth": "Stealth"}
 
 
 @pytest.mark.parametrize("category", [COMPROMISE, EXPOSURE, HYGIENE])

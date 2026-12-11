@@ -2,6 +2,23 @@
   "attack_version": "20.1",
   "source": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.1.json",
   "source_sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5",
+  "tactics": {
+    "credential-access": "Credential Access",
+    "defense-impairment": "Defense Impairment",
+    "execution": "Execution",
+    "impact": "Impact",
+    "persistence": "Persistence",
+    "privilege-escalation": "Privilege Escalation",
+    "lateral-movement": "Lateral Movement",
+    "stealth": "Stealth",
+    "exfiltration": "Exfiltration",
+    "discovery": "Discovery",
+    "collection": "Collection",
+    "resource-development": "Resource Development",
+    "reconnaissance": "Reconnaissance",
+    "command-and-control": "Command and Control",
+    "initial-access": "Initial Access"
+  },
   "techniques": {
     "T1014": {
       "name": "Rootkit",
@@ -34,17 +51,6 @@
       ],
       "platforms": [
         "ESXi",
-        "Linux",
-        "Windows",
-        "macOS"
-      ]
-    },
-    "T1027.004": {
-      "name": "Obfuscated Files or Information: Compile After Delivery",
-      "tactics": [
-        "stealth"
-      ],
-      "platforms": [
         "Linux",
         "Windows",
         "macOS"
@@ -153,21 +159,6 @@
         "ESXi",
         "Linux",
         "Network Devices",
-        "macOS"
-      ]
-    },
-    "T1070": {
-      "name": "Indicator Removal",
-      "tactics": [
-        "stealth"
-      ],
-      "platforms": [
-        "Containers",
-        "ESXi",
-        "Linux",
-        "Network Devices",
-        "Office Suite",
-        "Windows",
         "macOS"
       ]
     },

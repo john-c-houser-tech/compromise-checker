@@ -38,6 +38,36 @@ def _external_id(item: dict) -> str | None:
     return None
 
 
+def release_of(bundle: dict) -> str | None:
+    """The ATT&CK release the data says it is."""
+    for item in bundle.get("objects", []):
+        if item.get("type") == "x-mitre-collection":
+            return item.get("x_mitre_version")
+    return None
+
+
+def tactic_names(bundle: dict) -> dict[str, str]:
+    """Each tactic's short name, as techniques list it, with the name ATT&CK shows."""
+    return {
+        item["x_mitre_shortname"]: item["name"]
+        for item in bundle.get("objects", [])
+        if item.get("type") == "x-mitre-tactic"
+        and not item.get("revoked")
+        and not item.get("x_mitre_deprecated")
+    }
+
+
+def _unusable(item: dict, replaced: dict[str, str]) -> str | None:
+    if not (item.get("revoked") or item.get("x_mitre_deprecated")):
+        return None
+    instead = replaced.get(item["id"])
+    return (
+        f"{_external_id(item)} {item.get('name')} is "
+        + ("revoked" if item.get("revoked") else "deprecated")
+        + (f"; replaced by {instead}" if instead else "")
+    )
+
+
 def techniques_from(bundle: dict, wanted: set[str]) -> tuple[dict[str, dict], list[str]]:
     """What the names file holds for `wanted`, and why any of them can't be used."""
     items = bundle.get("objects", [])
@@ -57,19 +87,19 @@ def techniques_from(bundle: dict, wanted: set[str]) -> tuple[dict[str, dict], li
         if item is None:
             problems.append(f"{technique} isn't in this release")
             continue
-        if item.get("revoked") or item.get("x_mitre_deprecated"):
-            instead = replaced.get(item["id"])
-            problems.append(
-                f"{technique} {item.get('name')} is "
-                + ("revoked" if item.get("revoked") else "deprecated")
-                + (f"; replaced by {instead}" if instead else "")
-            )
+        if problem := _unusable(item, replaced):
+            problems.append(problem)
             continue
         name = item["name"]
         if "." in technique:
             parent = patterns.get(technique.split(".")[0])
-            if parent is not None:
-                name = f"{parent['name']}: {name}"
+            if parent is None:
+                problems.append(f"{technique}'s parent isn't in this release")
+                continue
+            if problem := _unusable(parent, replaced):
+                problems.append(f"{technique}'s parent {problem}")
+                continue
+            name = f"{parent['name']}: {name}"
         written[technique] = {
             "name": name,
             "tactics": [
@@ -96,9 +126,12 @@ def main() -> int:
         if len(data) > LIMIT:
             print(f"{url} is larger than {LIMIT} bytes", file=sys.stderr)
             return 1
-    written, problems = techniques_from(json.loads(data), attack.all_ids())
+    bundle = json.loads(data)
+    written, problems = techniques_from(bundle, attack.all_ids())
+    if release_of(bundle) != args.version:
+        problems.insert(0, f"the data is ATT&CK {release_of(bundle)}, not {args.version}")
     if problems:
-        print("Nothing written. Fix these in checker/attack.py:", file=sys.stderr)
+        print("Nothing written. Fix these:", file=sys.stderr)
         for problem in problems:
             print(f"  {problem}", file=sys.stderr)
         return 1
@@ -106,6 +139,7 @@ def main() -> int:
         "attack_version": args.version,
         "source": SOURCE.format(args.version),
         "source_sha256": hashlib.sha256(data).hexdigest(),
+        "tactics": tactic_names(bundle),
         "techniques": written,
     }
     target = ROOT / "checker" / attack.NAMES_FILE

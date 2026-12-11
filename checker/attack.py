@@ -41,7 +41,10 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     # Web
     "web.worker_child": ("T1505.003", "T1059.004"),  # Web Shell; Unix Shell
     "web.new_script_hit": ("T1505.003",),  # Web Shell
-    "web.exploit": ("T1190",),  # Exploit Public-Facing Application
+    "web.exploit": {
+        "refused": ("T1595.002",),  # refused: scanners send these to every site
+        "*": ("T1190",),  # answered: Exploit Public-Facing Application
+    },
     "web.errors": ("T1595.002",),  # Vulnerability Scanning
     "web.noise": ("T1595.003",),  # Wordlist Scanning
     # Accounts and logins
@@ -70,8 +73,30 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "account.password": ("T1098", "T1078.003", "T1548.003"),  # passwords changed; su; sudo
     "sshd.config": ("T1556", "T1098.004"),  # Modify Authentication Process; SSH keys
     "pam.changes": {
+        # Explained by the distribution's own packages, or a folder looked in for the first time.
         **dict.fromkeys(
-            ("official_update", "package_update", "package_new", "authselect_config"), ()
+            (
+                "official_update",
+                "package_update",
+                "package_new",
+                "authselect_config",
+                "new_package",
+                "version_unknown",
+                "first_look",
+            ),
+            (),
+        ),
+        # What couldn't be checked: a gap, not evidence of a change.
+        **dict.fromkeys(
+            (
+                "unexamined",
+                "owners_cut",
+                "owners_unread",
+                "packages_unread",
+                "owner_unverified",
+                "version_unverified",
+            ),
+            (),
         ),
         "*": ("T1556.003",),  # Pluggable Authentication Modules
     },
@@ -80,8 +105,9 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "logs.stopped": {
         "audit_daemon": ("T1685.004",),  # Disable or Modify Linux Audit System Log
         "audit_rules": ("T1685.004",),
-        "not_running": ("T1685.004",),
-        "*": ("T1685",),  # Disable or Modify Tools: a logging unit stopped or moved
+        # A fake with its name running from elsewhere: Match Legitimate Resource Name.
+        "moved": ("T1036.005", "T1685"),
+        "*": ("T1685",),  # Disable or Modify Tools: a logging unit or service stopped
     },
     "logs.journald_config": ("T1685",),  # Disable or Modify Tools
     "history.disabled": {
@@ -90,21 +116,22 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "*": ("T1690",),  # Prevent Command History Logging
     },
     "mac.disabled": ("T1685",),  # Disable or Modify Tools
-    "agent.stopped": ("T1685",),
-    "clock.jump": ("T1070",),  # Indicator Removal
+    "agent.stopped": {"moved": ("T1036.005", "T1685"), "*": ("T1685",)},
+    "clock.jump": (),  # setting the clock by hand has ordinary reasons; no technique fits
     # Containers
     "container.privileged": ("T1611",),  # Escape to Host
     "container.host_namespace": ("T1611",),
     "container.new": ("T1610",),  # Deploy Container
     # Kernel
     "kernel.oom_kill": (),
-    "kernel.segfault": ("T1190",),  # crashes in network-facing services: exploitation tried
+    "kernel.segfault": (),  # a crash may be an exploit tried, or a bug: too weak to name one
     "kernel.errors": (),
-    "kernel.taint": ("T1547.006", "T1014"),  # Kernel Modules and Extensions; Rootkit
-    "kernel.core_dump": ("T1190",),
+    # Kernel Modules and Extensions; a Rootkit only where no loaded module explains the taint.
+    "kernel.taint": {"unexplained": ("T1014", "T1547.006"), "*": ("T1547.006",)},
+    "kernel.core_dump": (),
     # Mail
     "mail.web_user": ("T1496.002",),  # Bandwidth Hijacking: the server sending others' mail
-    "mail.relay": {"open_relay": (), "*": ("T1496.002",)},
+    "mail.relay": (),  # a changed relay host routes the mail elsewhere: no technique fits
     "mail.volume": ("T1496.002",),
     "mail.domains": ("T1496.002",),
     # Processes
@@ -113,7 +140,12 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "process.executable": ("T1036", "T1620", "T1070.004"),
     "process.reverse_shell": ("T1059.004",),  # Unix Shell
     "process.miner": ("T1496.001",),  # Compute Hijacking
-    "process.injected": {"libffi": (), "*": ("T1055", "T1620")},  # Process Injection
+    "process.injected": {
+        "libffi": (),
+        "memory": ("T1055", "T1620"),  # Process Injection; Reflective Code Loading
+        "shared": ("T1055", "T1620"),
+        "*": ("T1055",),  # mapped from a file: scratch, deleted or replaced
+    },
     # Network
     "net.listener": (),
     "net.peer": {"tor": ("T1090.003",), "*": ()},  # Multi-hop Proxy
@@ -126,8 +158,9 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "net.tunnel": ("T1572", "T1021.004"),  # Protocol Tunneling; SSH
     "net.config": {
         "firewall": ("T1686",),  # Disable or Modify System Firewall
-        "empty_chain": ("T1686",),
-        "*": (),  # hosts, resolver and TCP wrappers files; what the collection itself changed
+        # An empty chain that blocks nothing; hosts, resolver and TCP wrappers files; what the
+        # collection itself changed.
+        "*": (),
     },
     "net.firewall_comment": ("T1686",),
     "net.managed_chain": ("T1686", "T1036"),  # and Masquerading
@@ -135,7 +168,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "net.promiscuous": ("T1040",),  # Network Sniffing
     "net.transfer": {
         "archive": ("T1560.001", "T1074.001"),  # Archive via Utility; Local Data Staging
-        "*": ("T1048",),  # Exfiltration Over Alternative Protocol
+        "tool": ("T1105", "T1048"),  # a transfer tool talking out: either way
+        "*": (),  # traffic counters: normal for a server that serves files
     },
     # Threat packs: the technique depends on the threat, so it comes from the pack (plan, A.4).
     "pack.detection": (),
@@ -155,12 +189,13 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "*": ("T1543.002", "T1547.013"),  # Systemd Service; XDG Autostart Entries
     },
     # Reboots and software
-    "system.reboot": {"unclean": ("T1529",), "unexplained": ("T1529",), "*": ()},
+    # Shutdown/Reboot only when nothing explains it; an unclean one is a crash or power loss.
+    "system.reboot": {"unexplained": ("T1529",), "*": ()},
     "software.packages": (),
     "software.repository": {"key": ("T1553",), "*": ()},  # Subvert Trust Controls
     "software.tools": {
         "attack_tool": ("T1105",),  # Ingress Tool Transfer
-        "compiler": ("T1027.004",),  # Compile After Delivery
+        "compiler": (),  # a compiler installed: nothing was compiled yet
         "*": ("T1105",),
     },
     "software.global": (),
@@ -210,11 +245,12 @@ def names() -> dict[str, Any]:
 
 
 def describe(technique: str) -> dict[str, Any]:
-    """An ID with its name, tactics and page, for reports."""
-    known = names()["techniques"].get(technique, {})
+    """An ID with its name, its tactics' names and its page, for reports."""
+    held = names()
+    known = held["techniques"].get(technique, {})
     return {
         "id": technique,
         "name": known.get("name", technique),
-        "tactics": known.get("tactics", []),
+        "tactics": [held["tactics"].get(tactic, tactic) for tactic in known.get("tactics", [])],
         "url": URL.format(technique.replace(".", "/")),
     }

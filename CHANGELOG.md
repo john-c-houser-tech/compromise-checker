@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.16 (2026-12-11)
 
 - **Each finding names the MITRE ATT&CK techniques it is evidence of.** The
   JSON report has a new `attack` field on findings: technique IDs from ATT&CK

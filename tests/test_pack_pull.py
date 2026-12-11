@@ -272,23 +272,31 @@ def opener_giving(result):
     return lambda *handlers: Opener()
 
 
-def test_pulling_uses_tls_1_2_or_newer_and_keeps_a_stricter_system_minimum(monkeypatch):
-    def tls_minimum():
-        handler = next(
-            h for h in pulling.opener().handlers if isinstance(h, urllib.request.HTTPSHandler)
-        )
-        return handler._context.minimum_version
-
-    assert tls_minimum() >= ssl.TLSVersion.TLSv1_2
+@pytest.mark.parametrize(
+    ("system", "expected"),
+    [
+        (None, None),
+        (ssl.TLSVersion.MINIMUM_SUPPORTED, ssl.TLSVersion.TLSv1_2),
+        (ssl.TLSVersion.TLSv1_3, ssl.TLSVersion.TLSv1_3),
+    ],
+)
+def test_pulling_asks_for_tls_1_2_or_newer_and_keeps_a_stricter_system_minimum(
+    monkeypatch, system, expected
+):
     real = ssl.create_default_context
 
-    def strict():
+    def system_default():
         context = real()
-        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        if system is not None:
+            context.minimum_version = system
         return context
 
-    monkeypatch.setattr(ssl, "create_default_context", strict)
-    assert tls_minimum() == ssl.TLSVersion.TLSv1_3
+    monkeypatch.setattr(ssl, "create_default_context", system_default)
+    handler = next(
+        h for h in pulling.opener().handlers if isinstance(h, urllib.request.HTTPSHandler)
+    )
+    minimum = handler._context.minimum_version
+    assert minimum >= ssl.TLSVersion.TLSv1_2 if expected is None else minimum == expected
 
 
 def test_fetch_only_over_https_and_within_its_limit(monkeypatch):

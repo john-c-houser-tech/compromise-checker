@@ -2969,8 +2969,8 @@ def stored_certificate(web: Web, apache: Apache, where: str = "domains") -> Opti
 def served_certificate(name: str) -> Optional[bytes]:
     """What Apache hands someone asking for `name`, read without judging it: a test certificate
     isn't trusted, and the comparison with what mod_md stored is what counts here."""
-    context = tls_client(verify=False)
     try:
+        context = tls_client(verify=False)
         with socket.create_connection(("127.0.0.1", 443), timeout=10) as raw:
             with context.wrap_socket(raw, server_hostname=name) as tls:
                 return tls.getpeercert(binary_form=True)

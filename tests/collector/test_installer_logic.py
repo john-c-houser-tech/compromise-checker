@@ -2379,20 +2379,25 @@ class Fetching(unittest.TestCase):
             self.assertEqual(context.check_hostname, verify)
             self.assertEqual(context.verify_mode == installer.ssl.CERT_REQUIRED, verify)
 
-    def test_a_stricter_system_minimum_is_kept(self):
+    def test_a_system_without_a_minimum_gets_1_2_and_a_stricter_one_is_kept(self):
         real = installer.ssl.create_default_context
+        versions = installer.ssl.TLSVersion
+        for system, expected in (
+            (versions.MINIMUM_SUPPORTED, versions.TLSv1_2),
+            (versions.TLSv1_3, versions.TLSv1_3),
+        ):
 
-        def strict():
-            context = real()
-            context.minimum_version = installer.ssl.TLSVersion.TLSv1_3
-            return context
+            def system_default(system=system):
+                context = real()
+                context.minimum_version = system
+                return context
 
-        installer.ssl.create_default_context = strict
-        try:
-            context = installer.tls_client()
-        finally:
-            installer.ssl.create_default_context = real
-        self.assertEqual(context.minimum_version, installer.ssl.TLSVersion.TLSv1_3)
+            installer.ssl.create_default_context = system_default
+            try:
+                for verify in (True, False):
+                    self.assertEqual(installer.tls_client(verify).minimum_version, expected)
+            finally:
+                installer.ssl.create_default_context = real
 
     def test_the_download_and_the_certificate_read_use_tls_1_2_or_newer(self):
         seen = []
@@ -2429,6 +2434,7 @@ class Fetching(unittest.TestCase):
         for context in seen:
             self.assertGreaterEqual(context.minimum_version, installer.ssl.TLSVersion.TLSv1_2)
         self.assertFalse(seen[2].check_hostname)
+        self.assertEqual(seen[2].verify_mode, installer.ssl.CERT_NONE)
 
     def test_a_local_file_larger_than_it_should_be_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:

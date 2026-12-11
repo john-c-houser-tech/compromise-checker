@@ -21,40 +21,19 @@ form allows it), and every SHOULD Met or answered with a reason.
 Addresses below point at `main`. Some of what they cite (the fuzzing docs for F.3 to F.5, the
 Scorecard workflow) is on `dev` until the next release, so enter the answers after that.
 
-## Questions for John first
+## John's answers (2026-12-11)
 
-Seven answers depend on you. The first is the only one that blocks the badge today.
+All seven questions are settled; the table rows below carry the answers.
 
-1. **A written rule that new work comes with tests** (`test_policy`, a MUST, and
-   `tests_documented_added`). We do this on every pull request, and AGENTS.md says it, but
-   CONTRIBUTING.md doesn't state it for contributors. I recommend adding one sentence to
-   CONTRIBUTING.md under "Building and testing": "A change in what the tool does comes with
-   tests for it, in the same pull request." With that both answers are Met, citing
-   CONTRIBUTING.md. Say yes and I'll open that small pull request.
-2. **Replies to bug reports and ideas** (`report_responses`, a MUST, and
-   `enhancement_responses`). The form asks whether most reports from the last 2 to 12 months
-   were acknowledged. If you have answered what outside people filed, or nobody outside has
-   filed yet, the answer is Met; with no outside reports, write "No reports from outside the
-   project yet; the maintainer's own issues are all answered."
-3. **Replies to vulnerability reports** (`vulnerability_report_response`). Met if every private
-   report in the last 6 months was acknowledged within 14 days. If none has come from outside,
-   pick N/A.
-4. **Test coverage** (`test_most`, only SUGGESTED). It asks for 80% of statements. We have
-   never measured it. I can measure it once (a few minutes, no change to the repository) so
-   the answer is a number. Until then pick Unmet or leave it; it doesn't block the badge.
-5. **Your own knowledge** (`know_secure_design`, `know_common_errors`, both MUST). These ask
-   whether the primary developer knows secure design and the common kinds of vulnerability.
-   Only you can attest to it. A justification that fits: "The maintainer designs for least
-   privilege (a read-only collector, a scanner account without root by default), treats
-   everything a checked server sends as hostile, and has each change reviewed twice with an
-   attacker's view; SECURITY.md and docs/security-and-privacy-policy.md describe the design."
-6. **Secret scanning** is off for the repository. It's free for public repositories, and it
-   backs the `no_leaked_credentials` answer. I recommend turning it on with push protection
-   (Settings, then Advanced Security). It isn't needed for the badge.
-7. **CodeQL's first results.** The default setup went on today. `static_analysis_fixed` asks
-   that medium and higher findings get fixed, so look at Security, then Code scanning, after
-   the first run. I can't see those results from here unless you tell me to read them through
-   the API.
+1. The written test rule is in CONTRIBUTING.md (#339).
+2. Bug reports and ideas: Met, none from outside yet.
+3. Vulnerability reports: N/A, none from outside yet; the advisories came from the project's
+   own reviews, and the answer names the AI models used for them.
+4. Coverage: 91% of statements, measured with coverage.py over the full suite on 2026-12-10.
+5. Secure design and common errors: Met, with John's justification listing the layers of testing.
+6. Secret scanning and push protection are both on (push protection since 2026-12-11).
+7. CodeQL: all 32 first findings looked at on 2026-12-11; 30 dismissed with reasons (none was a
+   real weakness), the other 2 fixed by requiring TLS 1.2 or newer (#340).
 
 ## The answers
 
@@ -96,12 +75,12 @@ Seven answers depend on you. The first is the only one that blocks the badge tod
 |---|---|---|
 | `report_process` | Met | https://github.com/john-c-houser-tech/compromise-checker/blob/main/CONTRIBUTING.md ("Reporting, before coding") |
 | `report_tracker` | Met | GitHub Issues: https://github.com/john-c-houser-tech/compromise-checker/issues |
-| `report_responses` | **John** | Question 2 below. |
-| `enhancement_responses` | **John** | Question 2 below. |
+| `report_responses` | Met | No reports from outside the project yet; the maintainer's own issues are all answered. |
+| `enhancement_responses` | Met | No reports from outside the project yet; the maintainer's own issues are all answered. |
 | `report_archive` | Met | https://github.com/john-c-houser-tech/compromise-checker/issues |
 | `vulnerability_report_process` | Met | https://github.com/john-c-houser-tech/compromise-checker/blob/main/SECURITY.md |
 | `vulnerability_report_private` | Met | https://github.com/john-c-houser-tech/compromise-checker/blob/main/SECURITY.md (GitHub's private reporting, or security@nouriloop.com) |
-| `vulnerability_report_response` | **John** | Question 3 below. SECURITY.md commits to 3 business days. |
+| `vulnerability_report_response` | N/A | No vulnerability reports from outside the project yet. The published advisories all came from the project's own security reviews, done with several AI models: Claude Opus 5.5, Claude Fable 5.2, GitHub Copilot, Kimi K3.1 Pro and GLM 5.3. |
 
 ### Quality
 
@@ -110,13 +89,13 @@ Seven answers depend on you. The first is the only one that blocks the badge tod
 | `build` | Met | `pip install -e ".[dev]"`; releases are built by `scripts/release.py` (docs/releasing.md). |
 | `build_common_tools` | Met | pip and setuptools. |
 | `build_floss_tools` | Met | Python, pip, setuptools: all FLOSS. |
-| `test` | Met | pytest, about 5,900 tests, in https://github.com/john-c-houser-tech/compromise-checker/tree/main/tests. CONTRIBUTING.md says how to run them. |
+| `test` | Met | pytest, about 5,950 tests, in https://github.com/john-c-houser-tech/compromise-checker/tree/main/tests. CONTRIBUTING.md says how to run them. |
 | `test_invocation` | Met | `pytest -n auto`, the standard way for Python. |
-| `test_most` | **?** | Question 4 below (coverage has never been measured). |
+| `test_most` | Met | 91% of statements, measured with coverage.py over the full test suite (2026-12-10). |
 | `test_continuous_integration` | Met | GitHub Actions on every pull request and push: https://github.com/john-c-houser-tech/compromise-checker/blob/main/.github/workflows/ci.yml |
-| `test_policy` | **Not yet** | Question 1 below. |
+| `test_policy` | Met | https://github.com/john-c-houser-tech/compromise-checker/blob/main/CONTRIBUTING.md ("A change in what the tool does comes with tests for it, in the same pull request.") |
 | `tests_are_added` | Met | Recent pull requests each carry tests for what they change (for example #323, #313). |
-| `tests_documented_added` | **Not yet** | Question 1 below. |
+| `tests_documented_added` | Met | The same sentence in CONTRIBUTING.md. |
 | `warnings` | Met | ruff (pycodestyle, pyflakes, bugbear, bandit's rules) on every CI run. |
 | `warnings_fixed` | Met | CI fails on any ruff warning, so none are left. |
 | `warnings_strict` | Met | Seven ruff rule sets, including the security set (S), and the formatter's check. |
@@ -125,8 +104,8 @@ Seven answers depend on you. The first is the only one that blocks the badge tod
 
 | Criterion | Answer | What to enter |
 |---|---|---|
-| `know_secure_design` | **John** | Question 5 below. |
-| `know_common_errors` | **John** | Question 5 below. |
+| `know_secure_design` | Met | The maintainer designs for least privilege (a read-only collector, a scanner account without root by default) and treats everything a checked server sends as hostile. The project tests at several layers. Every code change runs about 5,950 unit and integration tests (several Python versions, the store on SQLite and on PostgreSQL), 31 golden reports that pin findings and scores, web interface tests, collector tests on Rocky 9 and 10 and Ubuntu 22.04, 24.04 and 26.04, a reproducible release build installed from its files alone, the fuzzing corpus and lint, and a Claude agent review with an attacker's view (GitHub Copilot on most). Alongside those: coverage-guided fuzzing runs, CodeQL, OpenSSF Scorecard, Dependabot, pip-audit at each release, and secret scanning with push protection; proofs on throwaway Linode servers (install, read-only access, PAM updates, proxy, detection of real attacks, a deploy-day false-alarm test) and a multi-day demo fleet run when a change calls for them; and wider reviews by other models (Claude Fable 5.2, Kimi K3.1 Pro, GLM 5.3). SECURITY.md and docs/security-and-privacy-policy.md describe the design. |
+| `know_common_errors` | Met | The maintainer designs for least privilege (a read-only collector, a scanner account without root by default) and treats everything a checked server sends as hostile. The project tests at several layers. Every code change runs about 5,950 unit and integration tests (several Python versions, the store on SQLite and on PostgreSQL), 31 golden reports that pin findings and scores, web interface tests, collector tests on Rocky 9 and 10 and Ubuntu 22.04, 24.04 and 26.04, a reproducible release build installed from its files alone, the fuzzing corpus and lint, and a Claude agent review with an attacker's view (GitHub Copilot on most). Alongside those: coverage-guided fuzzing runs, CodeQL, OpenSSF Scorecard, Dependabot, pip-audit at each release, and secret scanning with push protection; proofs on throwaway Linode servers (install, read-only access, PAM updates, proxy, detection of real attacks, a deploy-day false-alarm test) and a multi-day demo fleet run when a change calls for them; and wider reviews by other models (Claude Fable 5.2, Kimi K3.1 Pro, GLM 5.3). SECURITY.md and docs/security-and-privacy-policy.md describe the design. |
 | `crypto_published` | Met | Ed25519 (minisign signatures), age (X25519, ChaCha20-Poly1305) for stored evidence, SSH, TLS, PBKDF2-SHA256, SHA-256. All published and reviewed. |
 | `crypto_call` | Met, with a note | The tool calls the `cryptography` library, pyrage, asyncssh, Python's ssl and Django. One exception to state: the installer verifies the release's signature with its own short Ed25519 check, because it runs before anything is installed and may use only Python's standard library. It verifies and never signs. |
 | `crypto_floss` | Met | Every library above is FLOSS. |
@@ -140,7 +119,7 @@ Seven answers depend on you. The first is the only one that blocks the badge tod
 | `delivery_unsigned` | Met | File hashes come from the signed manifest, never from an unsigned page. |
 | `vulnerabilities_fixed_60_days` | Met | Every published advisory was fixed before it was published: https://github.com/john-c-houser-tech/compromise-checker/security/advisories |
 | `vulnerabilities_critical_fixed` | Met | As above; fixes have shipped within days. |
-| `no_leaked_credentials` | Met | No credentials are in the repository. Question 6 below would have GitHub watch for it. |
+| `no_leaked_credentials` | Met | No credentials are in the repository. GitHub secret scanning is on, with push protection refusing a push that holds one. |
 
 ### Analysis
 
@@ -148,7 +127,7 @@ Seven answers depend on you. The first is the only one that blocks the badge tod
 |---|---|---|
 | `static_analysis` | Met | ruff with the bandit rule set on every CI run, and GitHub CodeQL (default setup, Python and Actions) since 2026-12-10. |
 | `static_analysis_common_vulnerabilities` | Met | CodeQL and ruff's S rules look for common vulnerabilities. |
-| `static_analysis_fixed` | Met | ruff findings fail CI. CodeQL's first results need a look once its first run finishes (question 7). |
+| `static_analysis_fixed` | Met | ruff findings fail CI. CodeQL's first 32 findings were each looked at (2026-12-11): 2 fixed (#340), 30 dismissed with a reason, none a real weakness. |
 | `static_analysis_often` | Met | On every commit. |
 | `dynamic_analysis` | Met | Coverage-guided fuzzing (atheris, libFuzzer underneath) of every parser of untrusted input: https://github.com/john-c-houser-tech/compromise-checker/blob/main/docs/fuzzing.md |
 | `dynamic_analysis_unsafe` | N/A | Python, a memory-safe language. |

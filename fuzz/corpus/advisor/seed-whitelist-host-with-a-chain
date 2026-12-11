@@ -1,0 +1,18 @@
+!{
+ "proposals": [
+  {
+   "findings": [
+    "F-14"
+   ],
+   "layer": "host",
+   "id": "fuzz-rule-14",
+   "match": {
+    "check": "pam.changes",
+    "path": "/etc/pam.d/sshd"
+   },
+   "reason": "the monitoring agent, installed on purpose",
+   "expires_in_days": 30
+  }
+ ],
+ "left_alone": []
+}

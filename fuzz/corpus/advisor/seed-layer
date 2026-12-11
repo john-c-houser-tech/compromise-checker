@@ -1,0 +1,53 @@
+profiles: [web]
+rules:
+  - id: site-pam-sshd
+    match:
+      check: pam.changes
+      path: /etc/pam.d/sshd
+    reason: the hardening role edits it
+    owner: ops
+    expires: 2027-06-01
+  - id: site-injected
+    match:
+      check: process.injected
+      variant: scratch
+      program: php-fpm
+      exe: /usr/sbin/php-fpm*
+    reason: the profiler attaches to the workers
+    owner: ops
+    expires: never
+  - id: site-container
+    match:
+      check: container.privileged
+      variant: standing
+      container: "docker: web"
+      image: docker.io/library/nginx
+    reason: the ingress needs it
+    owner: ops
+    expires: 2027-03-01
+disable:
+  - id: web-app-mail-www-data
+    reason: it hid too much here
+    owner: ops
+maintenance:
+  - id: weekly-patching
+    every: [sun]
+    from: "02:00"
+    to: "04:00"
+    tz: Europe/Berlin
+    reason: patch night
+    owner: ops
+    expires: never
+  - id: deploy-day
+    start: 2027-01-02T01:00:00+00:00
+    end: 2027-01-02T20:00:00+00:00
+    reason: the new application goes in
+    owner: ops
+    expires: 2027-02-01
+accounts:
+  - id: deploy-user
+    account: deploy
+    during: deploy-day
+    reason: the deploy's own account
+    owner: ops
+    expires: 2027-02-01

@@ -31,6 +31,8 @@ pip install -e ".[dev]"
 ruff check . && ruff format --check . && pytest -n auto
 ```
 
+- A change in what the tool does comes with tests for it, in the same pull
+  request.
 - `-n auto` mirrors CI and runs every test. `pytest` (no flag) runs one at a
   time and is fine for a quick check.
 - The collector (`checker/collector/collector.py`) must stay Python 3.9

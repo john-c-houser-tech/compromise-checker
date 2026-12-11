@@ -176,9 +176,13 @@ def _baseline() -> tuple[list, Snapshot]:
     return _BASELINE[0]
 
 
-def _evaluate(events: list, snapshot: Snapshot, before: list, earlier: Snapshot) -> tuple:
+def _evaluate(
+    events: list, snapshot: Snapshot, before: list, earlier: Snapshot, packs: list | None = None
+) -> tuple:
     """Every check over a collection, as assess.analyze runs them: `earlier`
-    is both the baseline and the collection before this one."""
+    is both the baseline and the collection before this one. `packs`: the
+    threat packs in force (the made-up PACK unless given; fuzz/packs.py gives
+    its own)."""
     differences = compare(earlier, snapshot)
     at = (CONTROLLER_START - timedelta(days=1)).isoformat()
     context = Context(
@@ -196,7 +200,7 @@ def _evaluate(events: list, snapshot: Snapshot, before: list, earlier: Snapshot)
         previous_snapshot=earlier,
         baseline_time=at,
         baseline_snapshot=earlier,
-        packs=[PACK],
+        packs=[PACK] if packs is None else packs,
         collected_at=CONTROLLER_START.isoformat(),
     )
     found, ran, _, _ = evaluate(context, (0.05, "configuration"))

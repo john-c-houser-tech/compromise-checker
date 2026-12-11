@@ -213,6 +213,93 @@ def test_stream_mutator_reaches_the_records():
     assert sum(status != "broken" for status, _, _ in whole) > 60
 
 
+PACKS = sorted((FUZZ / "corpus" / "packs").glob("*"))
+
+
+def _reads(harness, data: bytes) -> bool:
+    """Whether the harness's reader for this input took it or refused it."""
+    _, reader, allowed = harness.MODES[data[0] % len(harness.MODES)]
+    try:
+        reader(data[1], data[2:])
+    except allowed:
+        return False
+    return True
+
+
+def test_the_pack_seeds_read_or_are_refused_as_meant():
+    """Each seed is read whole, but for the two made to be refused: a key
+    list signed by a key that isn't the root key, and a signature under a key
+    id two trusted keys share."""
+    harness = load("packs")
+    refused = {p.name for p in PACKS if not _reads(harness, p.read_bytes())}
+    assert refused == {
+        "fixed-manifest-deep-nesting",
+        "seed-key-list-other-signer",
+        "seed-signature-shared-key-id",
+    }
+
+
+def test_the_seed_packs_reach_their_detections():
+    """A pack that reads is put in force over a made-up collection. The
+    seeds' packs must apply to it and their own rules find something there,
+    or a changed pack's rules would be fuzzed against nothing."""
+    harness = load("packs")
+    found = {}
+    for path in PACKS:
+        if path.name.startswith("seed-pack-"):
+            pack = harness.read_pack(path.read_bytes()[2:])
+            findings, _ = harness.in_force(pack)
+            found[path.name] = sorted(
+                (f["check"], f["title"]) for f in findings if f["check"].startswith("pack.")
+            )
+    assert found == {
+        "seed-pack-application": [
+            ("pack.detection", "A script in the web root"),
+            ("pack.detection", "A script in the web root changed"),
+            ("pack.detection", "A script was removed from the web root"),
+            ("pack.detection", "An SSH key added since the baseline"),
+            ("pack.detection", "No listener on a port"),
+            ("pack.exposure", "An application is vulnerable to a threat a pack describes"),
+        ],
+        "seed-pack-packages": [
+            ("pack.detection", "Password logins while the host was exposed"),
+            ("pack.exposure", "A package is vulnerable to a threat a pack describes"),
+            ("pack.exposure", "A threat pack's mitigation isn't in place"),
+        ],
+    }
+
+
+def test_pack_mutations_reach_the_readers():
+    """A mutator whose every output failed the first check would test nothing
+    past it: for each kind of file, some changed inputs must still read and
+    some be refused, and none may fail."""
+    harness = load("packs")
+    seeds = [p.read_bytes() for p in PACKS if p.name.startswith("seed-")]
+    read, refused = set(), set()
+    for number in range(1200):
+        data = harness.mutate(
+            seeds[number % len(seeds)], harness.MAX_LEN, number, lambda d, _size: d + b" "
+        )
+        harness.one_input(data)
+        name = harness.MODES[data[0] % len(harness.MODES)][0]
+        (read if _reads(harness, data) else refused).add(name)
+    names = {name for name, _, _ in harness.MODES}
+    assert read == names
+    assert refused == names
+
+
+def test_the_pack_harness_leaves_the_root_keys_alone():
+    """It trusts a made-up root key for one call only."""
+    from checker.packs import trust
+
+    kept = trust.ROOT_KEYS
+    harness = load("packs")
+    for path in PACKS:
+        harness.one_input(path.read_bytes())
+    assert trust.ROOT_KEYS == kept
+    assert harness.ROOT.line not in kept
+
+
 # Why each fixed-* collection is now set aside or refused (GHSA-96cr-658g-hm2c).
 FIXED_COLLECTIONS = {
     "fixed-log-time-not-text": (

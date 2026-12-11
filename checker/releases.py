@@ -154,6 +154,8 @@ def read_manifest(data: bytes, signature: bytes, keys: list[PublicKey] | None = 
         raise ReleaseError(f"{MANIFEST}: {exc}") from None
     try:
         return Manifest.model_validate(json.loads(data))
+    except RecursionError:  # Python 3.12 and 3.13 raise it at some 30,000 levels
+        raise ReleaseError(f"{MANIFEST} can't be read: nested too deeply") from None
     except (ValueError, ValidationError) as exc:
         raise ReleaseError(f"{MANIFEST} can't be read: {exc}") from None
 

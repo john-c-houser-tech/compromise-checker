@@ -180,3 +180,23 @@ with each step.
   harness (they are now); a corpus input that never ends would have hung CI rather than failed
   (an alarm now stops each after 5 seconds); and the line harness's log sources took a syslog
   line's year from today's date (they now have a manifest and file times, as a collection does).
+- **F.3** (2026-12-10). One harness, `fuzz/packs.py`, for packs, the index, the key list,
+  release manifests, and the minisign signatures and public keys. The plan's table had these
+  files as untrusted "until the signature is checked". As built, the tool checks the signature
+  before it reads any of them, so only the signature's parsing reads an outsider's bytes. That
+  parsing is fuzzed as it stands, with a property: a signature is accepted only if a made-up
+  key really made it, over that file, with that comment, and that key is trusted. The files
+  are fuzzed past the signature too, signed by the harness with a made-up key trusted for one
+  call, because a mistake in a signed file reaches every site that pulls it. A pack that reads
+  is put in force over a made-up collection with every check run (through the analysis
+  harness's `_evaluate`), so the version comparisons, globs, and event and snapshot rules a
+  pack carries are fuzzed with it; the seeds' packs apply to that collection and their own
+  rules find something there, which a test checks. The mutator changes values and shape in the
+  YAML or JSON and writes it out again, and changes what a signature's base64 holds. It found
+  one failure, on the first input aimed at it: a release manifest nested some 30,000 levels
+  deep raised `RecursionError` out of `releases.read_manifest` on Python 3.12 and 3.13. Only a
+  manifest signed by the release key is read, so this was an ordinary bug, not a weakness: it
+  is fixed in the same pull request, with its input in the corpus as
+  `fixed-manifest-deep-nesting`. Not fuzzed: the downloads, the store that keeps packs in
+  force and its state file, an organization's own keys in the configuration. Fuzzing numbers
+  are in the pull request.

@@ -184,6 +184,11 @@ def test_a_manifest_that_is_not_json_or_is_too_large_is_refused(tmp_path):
     data = b" " * (releases.MAX_MANIFEST_BYTES + 1)
     with pytest.raises(ReleaseError, match="too large"):
         read_manifest(data, key.sign(data), public(key, tmp_path))
+    # Nested as deeply as the size allows: Python 3.12's json gives up with a
+    # RecursionError, later ones with a ValueError. Either way a refusal.
+    for data in (b"[" * 60000, b'{"a":' * 12000):
+        with pytest.raises(ReleaseError, match="can't be read"):
+            read_manifest(data, key.sign(data), public(key, tmp_path))
 
 
 def test_a_whole_release_checks_out(tmp_path):

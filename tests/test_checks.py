@@ -898,7 +898,7 @@ def test_a_new_accounts_copies_of_etc_skel_are_one_low_finding():
     copies = {"/home/deploy/.bashrc": copy(bashrc), "/home/deploy/.profile": copy(profile)}
     assert found(copies) == [("low", "skel_copy")]
     # Not a new account's fresh home, or not its own file: each keeps its medium.
-    medium = [("medium", "")]
+    medium = [("medium", "startup")]  # a start-up file, by its kind
     assert found({"/root/.bashrc": copy(bashrc, home="/root", uid=0)},
                  accounts_now={"r": {"uid": 0, "home": "/root"}}) == medium  # fmt: skip
     existing = {"/home/ops/.profile": copy("c" * 64, home="/home/ops", uid=1002)}

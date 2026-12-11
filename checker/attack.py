@@ -70,7 +70,13 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "ssh.guessed": ("T1110.001", "T1021.004"),  # Password Guessing; Remote Services: SSH
     "ssh.login": ("T1078.003", "T1021.004"),  # Valid Accounts: Local Accounts; SSH
     "ssh.login_hours": ("T1078.003", "T1021.004"),
-    "account.password": ("T1098", "T1078.003", "T1548.003"),  # passwords changed; su; sudo
+    "account.password": {
+        "password_changed": ("T1098",),  # Account Manipulation
+        "su": ("T1078.003",),  # Valid Accounts: Local Accounts
+        "su_failed": ("T1078.003",),
+        "sudo_failed": ("T1548.003",),  # Sudo and Sudo Caching
+        "sudo_denied": ("T1548.003",),
+    },
     "sshd.config": ("T1556", "T1098.004"),  # Modify Authentication Process; SSH keys
     "pam.changes": {
         # Explained by the distribution's own packages, or a folder looked in for the first time.
@@ -136,8 +142,13 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "mail.domains": ("T1496.002",),
     # Processes
     "process.hidden": ("T1014",),  # Rootkit
-    # Masquerading; Reflective Code Loading; File Deletion
-    "process.executable": ("T1036", "T1620", "T1070.004"),
+    "process.executable": {
+        "memory": ("T1620",),  # Reflective Code Loading
+        "scratch": ("T1105",),  # Ingress Tool Transfer
+        "deleted": ("T1070.004",),  # File Deletion
+        "kernel_thread": ("T1036.005",),  # Match Legitimate Resource Name or Location
+        "*": (),  # a program an update replaced (hygiene)
+    },
     "process.reverse_shell": ("T1059.004",),  # Unix Shell
     "process.miner": ("T1496.001",),  # Compute Hijacking
     "process.injected": {
@@ -181,7 +192,12 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "home_bin": ("T1574.007",),  # Path Interception by PATH Environment Variable
         "home_bin_system": ("T1574.007",),
         "home_bin_unchecked": ("T1574.007",),
-        "*": ("T1053.003", "T1543.002", "T1546.004"),  # Cron; Systemd Service; shell start-up
+        "cron": ("T1053.003",),  # Cron
+        "systemd": ("T1543.002", "T1053.006"),  # Systemd Service; Systemd Timers
+        # Unix Shell Configuration Modification; RC Scripts; XDG Autostart Entries
+        "startup": ("T1546.004", "T1037.004", "T1547.013"),
+        "hooks": ("T1546.016", "T1546.017"),  # Installer Packages; Udev Rules
+        "*": (),
     },
     "persistence.at_jobs": ("T1053.002",),  # At
     "persistence.homes": {

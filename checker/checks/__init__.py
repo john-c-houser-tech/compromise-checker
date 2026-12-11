@@ -42,8 +42,10 @@ from checker.snapshot import Snapshot
 # permissions away, is its package's update (mode_put_back); 33: fail2ban's nftables table
 # missing after a reboot, before its first ban, is informational (f2b_after_reboot); 34: a rule
 # in fail2ban's chain that fail2ban doesn't write (net.f2b_chain_rule); f2b_after_reboot counts
-# fail2ban's chains' settings and its nftables rule as its table's own.
-CHECKS_VERSION = 34
+# fail2ban's chains' settings and its nftables rule as its table's own; 35: variants for
+# account.password (by event), process.executable (by kind) and persistence.changes' added and
+# changed files (by section), so each can carry its own ATT&CK techniques.
+CHECKS_VERSION = 35
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

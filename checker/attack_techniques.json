@@ -82,6 +82,19 @@
         "macOS"
       ]
     },
+    "T1037.004": {
+      "name": "Boot or Logon Initialization Scripts: RC Scripts",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "macOS"
+      ]
+    },
     "T1040": {
       "name": "Network Sniffing",
       "tactics": [
@@ -136,6 +149,17 @@
         "ESXi",
         "Linux",
         "macOS"
+      ]
+    },
+    "T1053.006": {
+      "name": "Scheduled Task/Job: Systemd Timers",
+      "tactics": [
+        "execution",
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux"
       ]
     },
     "T1055": {
@@ -442,6 +466,28 @@
       "platforms": [
         "Linux",
         "macOS"
+      ]
+    },
+    "T1546.016": {
+      "name": "Event Triggered Execution: Installer Packages",
+      "tactics": [
+        "privilege-escalation",
+        "persistence"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1546.017": {
+      "name": "Event Triggered Execution: Udev Rules",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux"
       ]
     },
     "T1547.006": {

@@ -205,7 +205,7 @@
   {
    "id": "F-15",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "hooks",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -463,7 +463,7 @@
   {
    "id": "F-16",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -490,7 +490,7 @@
   {
    "id": "F-17",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -517,7 +517,7 @@
   {
    "id": "F-18",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -544,7 +544,7 @@
   {
    "id": "F-19",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -571,7 +571,7 @@
   {
    "id": "F-20",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -598,7 +598,7 @@
   {
    "id": "F-21",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -625,7 +625,7 @@
   {
    "id": "F-22",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -984,7 +984,7 @@
   {
    "id": "F-34",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1011,7 +1011,7 @@
   {
    "id": "F-35",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1038,7 +1038,7 @@
   {
    "id": "F-36",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1065,7 +1065,7 @@
   {
    "id": "F-37",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1092,7 +1092,7 @@
   {
    "id": "F-38",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1119,7 +1119,7 @@
   {
    "id": "F-39",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1146,7 +1146,7 @@
   {
    "id": "F-40",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1173,7 +1173,7 @@
   {
    "id": "F-41",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1200,7 +1200,7 @@
   {
    "id": "F-42",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1227,7 +1227,7 @@
   {
    "id": "F-43",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1254,7 +1254,7 @@
   {
    "id": "F-44",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1281,7 +1281,7 @@
   {
    "id": "F-45",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1308,7 +1308,7 @@
   {
    "id": "F-46",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1335,7 +1335,7 @@
   {
    "id": "F-47",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1362,7 +1362,7 @@
   {
    "id": "F-48",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1389,7 +1389,7 @@
   {
    "id": "F-49",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1416,7 +1416,7 @@
   {
    "id": "F-50",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1443,7 +1443,7 @@
   {
    "id": "F-51",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1470,7 +1470,7 @@
   {
    "id": "F-52",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1497,7 +1497,7 @@
   {
    "id": "F-53",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1524,7 +1524,7 @@
   {
    "id": "F-54",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1551,7 +1551,7 @@
   {
    "id": "F-55",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1578,7 +1578,7 @@
   {
    "id": "F-56",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -1754,7 +1754,7 @@
   {
    "id": "F-68",
    "check": "account.password",
-   "variant": null,
+   "variant": "su",
    "band": "info",
    "category": "compromise indicator",
    "new": true,

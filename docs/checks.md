@@ -21,10 +21,16 @@ Each finding has:
   DESIGN.md §8's ★ checks. Each band has a likelihood ratio, and the
   findings' ratios make the host's score ([scoring](scoring.md)).
 - **variant**: which of a check's kinds of finding this is, where they
-  weigh differently, declared by the check; used by scoring's per-check
-  overrides and by whitelist rules. So far: `ssh.login` (`root_login`,
+  weigh differently or mean different things, declared by the check; used
+  by scoring's per-check overrides, by whitelist rules and to pick a
+  finding's ATT&CK techniques. For example: `ssh.login` (`root_login`,
   `new_address`), `system.reboot` (`unclean`, `operator`, `power_button`,
-  `planned`, `unexplained`), `kernel.taint` (`unexplained`, `unloaded`).
+  `planned`, `unexplained`), `kernel.taint` (`unexplained`, `unloaded`),
+  `account.password` (`su`, `su_failed`, `password_changed`,
+  `sudo_failed`, `sudo_denied`), `process.executable` (`memory`,
+  `scratch`, `deleted`, `replaced`, `kernel_thread`), and
+  `persistence.changes`' added and changed files by kind (`cron`,
+  `systemd`, `startup`, `hooks`).
 - **suppressed_by**: set when a whitelist rule matched: the rule, its
   layer and file, its reason and owner ([whitelists](whitelists.md)).
 - **entities**: what it involves (`account:eve`, `address:203.0.113.9`,

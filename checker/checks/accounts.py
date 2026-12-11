@@ -834,15 +834,23 @@ def _hour_ranges(hours: set[int]) -> str:
     return ", ".join(f"{r[0]:02d}" if len(r) == 1 else f"{r[0]:02d}-{r[-1]:02d}" for r in ranges)
 
 
-@check("account.password", "su use, password changes and refused sudo")
+# Each kind of event: its title, band and the finding's variant.
+_SU_AND_PASSWORDS = {
+    "su.switch": ("su was used", "info", "su"),
+    "su.failed": ("su failed", "low", "su_failed"),
+    "account.password_changed": ("A password was changed", "info", "password_changed"),
+    "sudo.failed": ("sudo failed (wrong password)", "low", "sudo_failed"),
+    "sudo.denied": ("sudo refused a command", "low", "sudo_denied"),
+}
+
+
+@check(
+    "account.password",
+    "su use, password changes and refused sudo",
+    variants=tuple(variant for _, _, variant in _SU_AND_PASSWORDS.values()),
+)
 def su_and_passwords(context: Context) -> list[Finding]:
-    kinds = {
-        "su.switch": ("su was used", "info"),
-        "su.failed": ("su failed", "low"),
-        "account.password_changed": ("A password was changed", "info"),
-        "sudo.failed": ("sudo failed (wrong password)", "low"),
-        "sudo.denied": ("sudo refused a command", "low"),
-    }
+    kinds = _SU_AND_PASSWORDS
     groups = defaultdict(list)
     for index, event in context.of(*kinds):
         f = event.fields
@@ -851,7 +859,7 @@ def su_and_passwords(context: Context) -> list[Finding]:
         groups[(event.type, who, target)].append((index, event))
     findings = []
     for (kind, who, target), hits in sorted(groups.items()):
-        title, band = kinds[kind]
+        title, band, variant = kinds[kind]
         first, last = span([e for _, e in hits])
         findings.append(
             Finding(
@@ -864,6 +872,7 @@ def su_and_passwords(context: Context) -> list[Finding]:
                 [{"event": i} for i, _ in hits],
                 first,
                 last,
+                variant=variant,
             )
         )
     return findings

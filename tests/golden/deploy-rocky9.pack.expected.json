@@ -1263,7 +1263,7 @@
    "summary": "/etc/ld.so.conf.d/postgresql-pgdg-libs.conf",
    "title": "A new startup file",
    "uncertain": null,
-   "variant": null
+   "variant": "startup"
   },
   {
    "band": "medium",
@@ -1294,7 +1294,7 @@
    "summary": "/etc/systemd/system/app-backup.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1325,7 +1325,7 @@
    "summary": "/etc/systemd/system/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1356,7 +1356,7 @@
    "summary": "/etc/systemd/system/app.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1387,7 +1387,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1418,7 +1418,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql-17.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1449,7 +1449,7 @@
    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1480,7 +1480,7 @@
    "summary": "/var/lib/pgsql/.bash_profile",
    "title": "A new startup file",
    "uncertain": null,
-   "variant": null
+   "variant": "startup"
   },
   {
    "band": "medium",
@@ -2511,7 +2511,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2542,7 +2542,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2573,7 +2573,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2604,7 +2604,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2635,7 +2635,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc: sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2666,7 +2666,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc: sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2697,7 +2697,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2728,7 +2728,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2759,7 +2759,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py: content_sha256, sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -2790,7 +2790,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-bless-boot-generator: sha256, size",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2821,7 +2821,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2852,7 +2852,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2883,7 +2883,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2914,7 +2914,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2945,7 +2945,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256, size",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2976,7 +2976,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256, size",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3007,7 +3007,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3038,7 +3038,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3069,7 +3069,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3100,7 +3100,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3131,7 +3131,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3162,7 +3162,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3193,7 +3193,7 @@
    "summary": "/usr/lib/systemd/system/postgresql-17.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3224,7 +3224,7 @@
    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -3255,7 +3255,7 @@
    "summary": "/usr/lib/udev/rules.d/60-block.rules: content_sha256, sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -3286,7 +3286,7 @@
    "summary": "/usr/lib/udev/rules.d/60-persistent-storage.rules: content_sha256, sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",
@@ -3317,7 +3317,7 @@
    "summary": "/usr/lib/udev/rules.d/82-net-auto-link-local.rules",
    "title": "A new hooks file",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "low",

@@ -977,7 +977,7 @@
    "summary": "/etc/ld.so.preload",
    "title": "A new startup file",
    "uncertain": null,
-   "variant": null
+   "variant": "startup"
   },
   {
    "band": "high",
@@ -1007,7 +1007,7 @@
    "summary": "cc-sleep (pid 11399): /root/cc-sleep (deleted)",
    "title": "A process whose program was deleted",
    "uncertain": null,
-   "variant": null
+   "variant": "deleted"
   },
   {
    "band": "high",
@@ -2383,7 +2383,7 @@
    "summary": "/etc/cron.d/cc-proof",
    "title": "A new cron file",
    "uncertain": null,
-   "variant": null
+   "variant": "cron"
   },
   {
    "band": "medium",
@@ -2414,7 +2414,7 @@
    "summary": "/etc/systemd/system/cc-proof.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -2445,7 +2445,7 @@
    "summary": "/etc/systemd/system/cc-proof.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",

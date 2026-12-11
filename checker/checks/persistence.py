@@ -289,6 +289,7 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
     "New and changed cron, systemd, start-up and hook files",
     needs_baseline=True,
     variants=(
+        *SECTIONS,  # a file of that kind added or changed
         VARIANT,
         NEW_VARIANT,
         "skel_copy",
@@ -348,6 +349,7 @@ def changes(context: Context) -> list[Finding]:
                     [context.change_ref(section, path, "added")],
                     new=context.new_since_previous(section, path),
                     uncertain=note if unseen == "since" else uncertain,
+                    variant=section,
                 )
             )
         for path, fields in diff["changed"].items():
@@ -376,6 +378,7 @@ def changes(context: Context) -> list[Finding]:
                     [context.change_ref(section, path, "changed")],
                     new=context.new_since_previous(section, path),
                     uncertain=uncertain,
+                    variant=section,
                 )
             )
     if in_bin:

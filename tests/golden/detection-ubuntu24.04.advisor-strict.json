@@ -151,7 +151,7 @@
   {
    "id": "F-17",
    "check": "process.executable",
-   "variant": null,
+   "variant": "deleted",
    "band": "high",
    "category": "compromise indicator",
    "new": false,
@@ -221,7 +221,7 @@
   {
    "id": "F-16",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "startup",
    "band": "high",
    "category": "compromise indicator",
    "new": true,
@@ -381,7 +381,7 @@
   {
    "id": "F-42",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "cron",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -491,7 +491,7 @@
   {
    "id": "F-43",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,
@@ -501,7 +501,7 @@
   {
    "id": "F-44",
    "check": "persistence.changes",
-   "variant": null,
+   "variant": "systemd",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,

@@ -826,7 +826,7 @@
    "summary": "/etc/apt/apt.conf.d/02autoremove-postgresql",
    "title": "A new hooks file",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
    "band": "medium",
@@ -857,7 +857,7 @@
    "summary": "/etc/systemd/system/app-backup.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -888,7 +888,7 @@
    "summary": "/etc/systemd/system/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -919,7 +919,7 @@
    "summary": "/etc/systemd/system/app.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -950,7 +950,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -981,7 +981,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1012,7 +1012,7 @@
    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1043,7 +1043,7 @@
    "summary": "/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -1447,7 +1447,7 @@
    "summary": "/usr/lib/systemd/system-generators/postgresql-generator",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1478,7 +1478,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1509,7 +1509,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1540,7 +1540,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1571,7 +1571,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1602,7 +1602,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1633,7 +1633,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1664,7 +1664,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1695,7 +1695,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1726,7 +1726,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1757,7 +1757,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1788,7 +1788,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1819,7 +1819,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1850,7 +1850,7 @@
    "summary": "/usr/lib/systemd/system/pg_basebackup@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1881,7 +1881,7 @@
    "summary": "/usr/lib/systemd/system/pg_basebackup@.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1912,7 +1912,7 @@
    "summary": "/usr/lib/systemd/system/pg_compresswal@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1943,7 +1943,7 @@
    "summary": "/usr/lib/systemd/system/pg_compresswal@.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -1974,7 +1974,7 @@
    "summary": "/usr/lib/systemd/system/pg_dump@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2005,7 +2005,7 @@
    "summary": "/usr/lib/systemd/system/pg_dump@.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2036,7 +2036,7 @@
    "summary": "/usr/lib/systemd/system/pg_receivewal@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2067,7 +2067,7 @@
    "summary": "/usr/lib/systemd/system/postgresql.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2098,7 +2098,7 @@
    "summary": "/usr/lib/systemd/system/postgresql@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2129,7 +2129,7 @@
    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "low",
@@ -2639,7 +2639,7 @@
    "summary": "root \u2192 postgres: 1 time(s)",
    "title": "su was used",
    "uncertain": null,
-   "variant": null
+   "variant": "su"
   },
   {
    "band": "info",

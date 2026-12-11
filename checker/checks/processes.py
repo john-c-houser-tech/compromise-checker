@@ -177,7 +177,7 @@ def _processes(context: Context):
             yield process
 
 
-def _finding(check_id, title, band, process, detail, category=COMPROMISE) -> Finding:
+def _finding(check_id, title, band, process, detail, category=COMPROMISE, variant=None) -> Finding:
     pid = process.get("pid")
     comm = process.get("comm") or "?"
     exe = str(process.get("exe") or "")
@@ -193,6 +193,7 @@ def _finding(check_id, title, band, process, detail, category=COMPROMISE) -> Fin
         process.get("start_time"),
         process.get("start_time"),
         uncertain=None,
+        variant=variant,
     )
 
 
@@ -215,6 +216,7 @@ def hidden(context: Context) -> list[Finding]:
 @check(
     "process.executable",
     "Processes running from deleted, memory-only or scratch files, or posing as kernel threads",
+    variants=("memory", "scratch", "deleted", "replaced", "kernel_thread"),
 )
 def executable(context: Context) -> list[Finding]:
     findings = []
@@ -223,7 +225,14 @@ def executable(context: Context) -> list[Finding]:
         path = exe.removesuffix(" (deleted)")
         if p.get("exe_memfd"):
             findings.append(
-                _finding("process.executable", "A process running from memory only", "high", p, exe)
+                _finding(
+                    "process.executable",
+                    "A process running from memory only",
+                    "high",
+                    p,
+                    exe,
+                    variant="memory",
+                )
             )
         elif path.startswith(SCRATCH):
             findings.append(
@@ -233,13 +242,19 @@ def executable(context: Context) -> list[Finding]:
                     "high",
                     p,
                     exe,
+                    variant="scratch",
                 )
             )
         elif p.get("exe_deleted"):
             if path.startswith(HOMES):
                 findings.append(
                     _finding(
-                        "process.executable", "A process whose program was deleted", "high", p, exe
+                        "process.executable",
+                        "A process whose program was deleted",
+                        "high",
+                        p,
+                        exe,
+                        variant="deleted",
                     )
                 )
             elif path.startswith(SYSTEM) and _updated_since(context, p):
@@ -252,6 +267,7 @@ def executable(context: Context) -> list[Finding]:
                         p,
                         exe,
                         HYGIENE,
+                        variant="replaced",
                     )
                 )
             else:
@@ -262,6 +278,7 @@ def executable(context: Context) -> list[Finding]:
                         "medium",
                         p,
                         exe,
+                        variant="deleted",
                     )
                 )
         cmdline = str(p.get("cmdline") or "").strip()
@@ -274,6 +291,7 @@ def executable(context: Context) -> list[Finding]:
                     "high",
                     p,
                     f"called {name!r} but runs {exe}",
+                    variant="kernel_thread",
                 )
             )
     return findings

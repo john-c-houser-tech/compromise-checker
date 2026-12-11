@@ -472,6 +472,33 @@ def test_the_verify_mutator_writes_no_more_than_a_few_values():
         assert len(changed) < 1024 * 1024
 
 
+def test_the_verify_mutator_asks_the_fuzzer_for_no_more_than_an_input_holds():
+    """The fuzzer's own byte mutator makes a buffer of the size it is asked
+    for. A cpio entry that said it held 1.7 GiB had the mutator ask for
+    that: the fuzzer stopped on memory once in half a million inputs."""
+    import random
+
+    harness = load("verify")
+    asked = []
+
+    def bytes_changed(piece: bytes, size: int) -> bytes:
+        asked.append(size)
+        return piece
+
+    archive = bytearray(harness._cpio([("./etc/x", 0o100644, b"hello")]))
+    archive[54:62] = b"6F000000"
+    for number in range(300):
+        rng = random.Random(number)  # noqa: S311 - repeatable choices, nothing secret
+        harness._change_cpio(bytes(archive), rng, bytes_changed)
+    assert max(asked) <= len(archive) + 64
+    asked.clear()
+    for path in VERIFY:
+        data = path.read_bytes()
+        for number in range(60):
+            data = harness.mutate(data, harness.MAX_LEN, number, bytes_changed) or data
+    assert asked and max(asked) <= harness.MAX_LEN
+
+
 def test_the_verify_harness_leaves_the_tool_as_it_found_it():
     """It answers for gpgv, and lowers what a package may unpack to, during
     one call only."""

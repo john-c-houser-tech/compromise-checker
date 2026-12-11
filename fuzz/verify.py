@@ -426,6 +426,14 @@ _NAMES_IN_ARCHIVES = (
 
 def mutate(data: bytes, max_size: int, seed: int, mutate_bytes) -> bytes:
     rng = random.Random(seed)  # noqa: S311 (not for security)
+    whole = mutate_bytes
+
+    def mutate_bytes(piece: bytes, size: int) -> bytes:
+        # The fuzzer makes a buffer of the size asked for. A size worked out
+        # from a file's own fields (a cpio entry that says it holds 1.7 GiB)
+        # must not reach it.
+        return whole(piece, max(1, min(size, max_size)))
+
     if len(data) < 2 or rng.random() < 0.3:
         return mutate_bytes(data, max_size)
     if rng.random() < 0.05:
@@ -554,7 +562,8 @@ def _cpio_entries(data: bytes) -> list[tuple[int, int, int, int]]:
             break
         body_at = (at + 110 + name_size + 3) & ~3
         end = (body_at + size + 3) & ~3
-        found.append((at, at + 110, body_at, end))
+        # Within the data, whatever the entry says of itself.
+        found.append((at, at + 110, min(body_at, len(data)), min(end, len(data))))
         if end <= at or end > len(data):
             break
         at = end

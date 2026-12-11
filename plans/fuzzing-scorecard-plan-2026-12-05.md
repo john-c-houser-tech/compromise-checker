@@ -238,9 +238,11 @@ with each step.
   running the fuzzer under a hard memory limit: the xz reader took the old `.lzma` format
   too, and either format's header can ask for a dictionary of up to 4 GiB; it now reads xz
   only, with 256 MiB for the decoder (xz -9 needs 65). Everything unpacked has matched a
-  signed hash first, so this too is an ordinary bug. Two more stops
-  were the harness's own: its mutator wrote as many values as a tag's count said, and a few
-  kilobytes of zstd unpack to the readers' whole limit (512 MiB for a `.deb`'s data, about
-  twice that in memory), which the tool allows and the fuzzer's 2 GiB doesn't; the harness
-  lowers those two limits to 4 MiB for each call. Not fuzzed: gpgv itself, the downloads, a
+  signed hash first, so this too is an ordinary bug. Three more stops
+  were the harness's own: its mutator wrote as many values as a tag's count said; it asked
+  the fuzzer's byte mutator for a buffer as large as a cpio entry said its contents were
+  (1.7 GiB, once in half a million inputs, which took longest to find); and a few kilobytes
+  of zstd unpack to the readers' whole limit (512 MiB for a `.deb`'s data, about twice that
+  in memory), which the tool allows and the fuzzer's 2 GiB doesn't, so the harness lowers
+  those two limits to 4 MiB for each call. Not fuzzed: gpgv itself, the downloads, a
   whole Ubuntu lookup, the verifier's cache. Fuzzing numbers are in the pull request.

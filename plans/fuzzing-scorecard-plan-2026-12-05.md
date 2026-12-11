@@ -137,6 +137,12 @@ with each step.
   pinned to commit hashes from the start. The Scorecard only reads the default branch, so the
   first result, and the README's badge, appear once this reaches `main`.
 
+- **S.2** (2026-12-10). Every Action in `ci.yml` is pinned to the commit hash of its current
+  release, with the version in a comment (`release-notes-label.yml` uses none).
+  `.github/dependabot.yml` watches the Actions only, weekly, one grouped pull request into
+  `dev`. CodeQL's default setup is a repository setting, not a file: turned on for Python and
+  the workflows on 2026-12-10.
+
 ## As built
 
 - **F.1** (2026-12-05). Each harness's function is `one_input(data)`, not `test_one_input`, so

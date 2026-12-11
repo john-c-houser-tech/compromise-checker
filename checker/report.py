@@ -529,6 +529,7 @@ _JSON_FINDING = (
     "raised_by_pack",
     "maintenance",
     "suppressed_by",
+    "attack",
 )
 _JSON_BUNDLE = (
     "id",

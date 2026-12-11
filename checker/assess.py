@@ -15,7 +15,7 @@ from typing import Any
 import pyrage
 from pyrage import x25519
 
-from checker import record_shapes
+from checker import attack, record_shapes
 from checker.analysis import (
     load_events,
     load_official,
@@ -215,6 +215,7 @@ def evaluate(
         if whitelist is not None
         else None
     )
+    attack.mark(found)  # after the whitelist: the final band decides
     chains = find_chains(found, context.events, context.previous_time)
     scored = score(found, prior[0], chains, raised, raised_by) | {
         "prior_source": prior[1],

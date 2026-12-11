@@ -275,6 +275,19 @@ def techniques(
     return []
 
 
+def mark(findings: list[dict[str, Any]]) -> None:
+    """Set each finding's `attack`, its technique IDs, from its band as it now stands: run
+    whenever a whitelist or maintenance window has had its say, since either can make a
+    finding informational or undo that."""
+    for finding in findings:
+        finding["attack"] = techniques(
+            finding.get("check", ""),
+            finding.get("category", ""),
+            finding.get("variant"),
+            finding.get("band"),
+        )
+
+
 def all_ids() -> set[str]:
     """Every technique ID the mapping names."""
     found: set[str] = set()

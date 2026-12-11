@@ -358,6 +358,10 @@
  ],
  "findings": [
   {
+   "attack": [
+    "T1136.001",
+    "T1098"
+   ],
    "band": "critical",
    "category": "compromise indicator",
    "check": "account.uid0",
@@ -386,6 +390,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1574.006"
+   ],
    "band": "critical",
    "category": "compromise indicator",
    "check": "persistence.ld_preload",
@@ -414,6 +421,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -446,6 +456,9 @@
    "variant": "root_group"
   },
   {
+   "attack": [
+    "T1611"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "container.privileged",
@@ -478,6 +491,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1548.001"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "files.privileged",
@@ -509,6 +525,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1105"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "files.scratch",
@@ -537,6 +556,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1505.003"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "files.web",
@@ -568,6 +590,9 @@
    "variant": "new_script"
   },
   {
+   "attack": [
+    "T1690"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "history.disabled",
@@ -596,6 +621,9 @@
    "variant": "link"
   },
   {
+   "attack": [
+    "T1685.006"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "logs.cleared",
@@ -617,6 +645,9 @@
    "variant": "truncated"
   },
   {
+   "attack": [
+    "T1685"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "logs.stopped",
@@ -648,6 +679,9 @@
    "variant": "not_running"
   },
   {
+   "attack": [
+    "T1685"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "logs.stopped",
@@ -671,6 +705,9 @@
    "variant": "unit"
   },
   {
+   "attack": [
+    "T1685.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "logs.stopped",
@@ -690,6 +727,9 @@
    "variant": "audit_daemon"
   },
   {
+   "attack": [
+    "T1685"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "mac.disabled",
@@ -871,6 +911,9 @@
    "variant": "apparmor"
   },
   {
+   "attack": [
+    "T1021"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "net.directory",
@@ -903,6 +946,9 @@
    "variant": "smb_winrm"
   },
   {
+   "attack": [
+    "T1556.003"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "pam.changes",
@@ -935,6 +981,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1574.006"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -966,6 +1015,9 @@
    "variant": "loader"
   },
   {
+   "attack": [
+    "T1070.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "process.executable",
@@ -996,6 +1048,9 @@
    "variant": "deleted"
   },
   {
+   "attack": [
+    "T1055"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "process.injected",
@@ -1026,6 +1081,9 @@
    "variant": "scratch"
   },
   {
+   "attack": [
+    "T1059.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "process.reverse_shell",
@@ -1056,6 +1114,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1098.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "ssh.authorized_keys",
@@ -1088,6 +1149,9 @@
    "variant": "new_key"
   },
   {
+   "attack": [
+    "T1098.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "ssh.authorized_keys",
@@ -1120,6 +1184,9 @@
    "variant": "new_key"
   },
   {
+   "attack": [
+    "T1098.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "ssh.authorized_keys",
@@ -1152,6 +1219,9 @@
    "variant": "new_key"
   },
   {
+   "attack": [
+    "T1556"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "sshd.config",
@@ -1183,6 +1253,9 @@
    "variant": "authentication"
   },
   {
+   "attack": [
+    "T1548.003"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "sudo.rules",
@@ -1215,6 +1288,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1505.003"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "web.new_script_hit",
@@ -1262,6 +1338,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1505.003",
+    "T1059.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "web.worker_child",
@@ -1288,6 +1368,10 @@
    "variant": "history"
   },
   {
+   "attack": [
+    "T1505.003",
+    "T1059.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "web.worker_child",
@@ -1323,6 +1407,10 @@
    "variant": "history"
   },
   {
+   "attack": [
+    "T1505.003",
+    "T1059.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "web.worker_child",
@@ -1349,6 +1437,9 @@
    "variant": "history"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -1380,6 +1471,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -1411,6 +1505,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -1436,6 +1533,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -1461,6 +1561,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1496.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "mail.domains",
@@ -1692,6 +1795,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1496.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "mail.volume",
@@ -1864,6 +1970,9 @@
    "variant": "deliveries"
   },
   {
+   "attack": [
+    "T1496.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "mail.web_user",
@@ -2036,6 +2145,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -2067,6 +2177,9 @@
    "variant": "file"
   },
   {
+   "attack": [
+    "T1686"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -2096,6 +2209,9 @@
    "variant": "firewall"
   },
   {
+   "attack": [
+    "T1552.005"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.metadata",
@@ -2128,6 +2244,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1572",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.tunnel",
@@ -2159,6 +2279,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1572",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.tunnel",
@@ -2188,6 +2312,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1053.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.at_jobs",
@@ -2223,6 +2350,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1053.003"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2254,6 +2384,10 @@
    "variant": "cron"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2285,6 +2419,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2316,6 +2454,9 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1553"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "software.repository",
@@ -2347,6 +2488,7 @@
    "variant": "key"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "software.repository",
@@ -2378,6 +2520,9 @@
    "variant": "repository"
   },
   {
+   "attack": [
+    "T1105"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "software.tools",
@@ -2409,6 +2554,10 @@
    "variant": "attack_tool"
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -2435,6 +2584,10 @@
    "variant": "new_address"
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -2468,6 +2621,10 @@
    "variant": "root_login"
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -2501,6 +2658,9 @@
    "variant": "root_login"
   },
   {
+   "attack": [
+    "T1190"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "web.exploit",
@@ -2526,6 +2686,9 @@
    "variant": "answered"
   },
   {
+   "attack": [
+    "T1610"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "container.new",
@@ -2558,6 +2721,7 @@
    "variant": "new"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -2591,6 +2755,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -2624,6 +2789,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -2657,6 +2823,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.peer",
@@ -2689,6 +2856,7 @@
    "variant": "new_destination"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2738,6 +2906,7 @@
    "variant": "skel_copy"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "software.packages",
@@ -2814,6 +2983,7 @@
    "variant": "installed"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -2844,6 +3014,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -2874,6 +3045,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -2904,6 +3076,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -2934,6 +3107,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2966,6 +3140,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2998,6 +3173,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -3023,6 +3199,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -3048,6 +3225,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -3073,6 +3251,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -3098,6 +3277,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -3130,6 +3310,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -3162,6 +3343,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "files.unowned",
@@ -3190,6 +3372,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "package.changed",
@@ -3371,6 +3554,7 @@
    "variant": "lists"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "persistence.homes",
@@ -3399,6 +3583,7 @@
    "variant": "unit"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "web.exploit",
@@ -3424,6 +3609,7 @@
    "variant": "refused"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3453,6 +3639,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3482,6 +3669,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3511,6 +3699,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3540,6 +3729,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3569,6 +3759,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",

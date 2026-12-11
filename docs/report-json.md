@@ -62,6 +62,7 @@ Each finding:
 | `uncertain` | why it may be wrong | partly |
 | `ratio`, `contribution`, `raised_by_pack` | its weight: only `contribution` counts towards the score | no |
 | `maintenance`, `suppressed_by` | a maintenance window or whitelist rule that applied | no |
+| `attack` | the [MITRE ATT&CK](https://attack.mitre.org/) technique IDs (Enterprise v20.1) it is evidence of, most telling first, at most three, such as `["T1098.004"]`. Empty where none fits, and for hygiene and `info` findings. It describes the finding and plays no part in its score. The mapping is in `checker/attack.py` | no |
 | `excerpts[]` | `when` (no zone, or marked "host clock"), `where`, `text`: the evidence, briefly | yes |
 
 The estimate is an estimate, not a measurement, and no findings isn't proof of a clean server: see

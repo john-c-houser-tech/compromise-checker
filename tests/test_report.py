@@ -634,6 +634,7 @@ def test_a_json_report_holds_the_same_findings_and_the_same_score(home):
     finding = next(f for f in host["findings"] if f["check"] == "account.uid0")
     assert finding["band"] == "critical" and finding["number"] >= 1
     assert "evidence" not in finding and finding["excerpts"]
+    assert finding["attack"] == ["T1136.001", "T1098"]  # Local Account; Account Manipulation
 
 
 def test_a_json_report_is_encrypted_unless_plain(home):

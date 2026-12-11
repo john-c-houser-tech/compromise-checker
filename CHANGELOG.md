@@ -11,6 +11,13 @@ reviewed.
 
 ## Unreleased
 
+- **Each finding names the MITRE ATT&CK techniques it is evidence of.** The
+  JSON report has a new `attack` field on findings: technique IDs from ATT&CK
+  Enterprise v20.1, such as `T1098.004` for a new authorized SSH key, so a
+  SIEM or ticket can group findings the way other security tools do. Hygiene
+  and informational findings have none, and the IDs play no part in scores.
+  To give each finding the right ones, some checks report more kinds of
+  finding (`variant`): existing whitelist rules match as before.
 - **Downloads and the installer never go below TLS 1.2, and use TLS 1.3
   wherever the other end has it.** The installer now refuses anything older
   than 1.2 when it downloads a release or reads the web server's

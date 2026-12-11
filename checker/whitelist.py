@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from checker import attack
 from checker.checks import load_checks
 from checker.correlate import EVENT_TYPES, MAX_WITHIN, WRITERS, correlated, parse_duration
 
@@ -835,13 +836,16 @@ def reapply(
     suppressions and maintenance undone, then this one applied. `span`: the
     collections the findings compare (an assessment's "span")."""
     if whitelist is not None:
-        return whitelist.apply(findings, today, events, span)
-    for finding in findings:
-        finding.pop("suppressed_by", None)
-        earlier = finding.pop("maintenance", None)
-        if earlier:
-            finding["band"] = earlier["band"]
-    return None
+        applied = whitelist.apply(findings, today, events, span)
+    else:
+        applied = None
+        for finding in findings:
+            finding.pop("suppressed_by", None)
+            earlier = finding.pop("maintenance", None)
+            if earlier:
+                finding["band"] = earlier["band"]
+    attack.mark(findings)  # the bands may have moved either way
+    return applied
 
 
 def _moment(text: str | None) -> datetime | None:

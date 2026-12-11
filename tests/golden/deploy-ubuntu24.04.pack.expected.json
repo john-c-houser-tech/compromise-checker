@@ -372,6 +372,9 @@
  ],
  "findings": [
   {
+   "attack": [
+    "T1098.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "ssh.authorized_keys",
@@ -404,6 +407,9 @@
    "variant": "new_key"
   },
   {
+   "attack": [
+    "T1548.003"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "sudo.rules",
@@ -436,6 +442,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -467,6 +476,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -498,6 +510,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -529,6 +544,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -554,6 +572,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -579,6 +600,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -605,6 +629,9 @@
    "variant": "group_member_added"
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -631,6 +658,9 @@
    "variant": "group_member_added"
   },
   {
+   "attack": [
+    "T1036.005"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "files.unowned",
@@ -662,6 +692,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -693,6 +724,7 @@
    "variant": "file"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -724,6 +756,9 @@
    "variant": "file"
   },
   {
+   "attack": [
+    "T1686"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -777,6 +812,9 @@
    "variant": "firewall"
   },
   {
+   "attack": [
+    "T1053.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.at_jobs",
@@ -812,6 +850,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1546.016",
+    "T1546.017"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -843,6 +885,10 @@
    "variant": "hooks"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -874,6 +920,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -905,6 +955,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -936,6 +990,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -967,6 +1025,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -998,6 +1060,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1029,6 +1095,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1060,6 +1130,7 @@
    "variant": "systemd"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1091,6 +1162,7 @@
    "variant": "package_new"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "software.repository",
@@ -1122,6 +1194,10 @@
    "variant": "repository"
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -1155,6 +1231,9 @@
    "variant": "root_login"
   },
   {
+   "attack": [
+    "T1552.001"
+   ],
    "band": "medium",
    "category": "exposure",
    "check": "files.web",
@@ -1183,6 +1262,7 @@
    "variant": "secrets"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "exposure",
    "check": "pack.exposure",
@@ -1205,6 +1285,9 @@
    "variant": "mitigation_missing"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -1230,6 +1313,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -1255,6 +1341,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.config",
@@ -1316,6 +1403,7 @@
    "variant": "empty_chain"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -1349,6 +1437,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -1382,6 +1471,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -1415,6 +1505,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "pam.changes",
@@ -1455,6 +1546,10 @@
    "variant": "official_update"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1486,6 +1581,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1517,6 +1616,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1548,6 +1651,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1579,6 +1686,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1610,6 +1721,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1641,6 +1756,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1672,6 +1791,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1703,6 +1826,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1734,6 +1861,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1765,6 +1896,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1796,6 +1931,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1827,6 +1966,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1858,6 +2001,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1889,6 +2036,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1920,6 +2071,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1951,6 +2106,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1982,6 +2141,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2013,6 +2176,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2044,6 +2211,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2075,6 +2246,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2106,6 +2281,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2137,6 +2316,10 @@
    "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2168,6 +2351,7 @@
    "variant": "systemd"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2217,6 +2401,7 @@
    "variant": "skel_copy"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "software.packages",
@@ -2392,6 +2577,7 @@
    "variant": "installed"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2424,6 +2610,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2456,6 +2643,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2481,6 +2669,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2506,6 +2695,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2531,6 +2721,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2563,6 +2754,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2588,6 +2780,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2620,6 +2813,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2652,6 +2846,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.password",
@@ -2678,6 +2873,7 @@
    "variant": "su"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "files.unowned",
@@ -2706,6 +2902,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "package.changed",
@@ -2887,6 +3084,7 @@
    "variant": "lists"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "persistence.homes",
@@ -2915,6 +3113,7 @@
    "variant": "unit"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "software.packages",
@@ -3342,6 +3541,7 @@
    "variant": "upgraded"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3371,6 +3571,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3400,6 +3601,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3429,6 +3631,7 @@
    "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",

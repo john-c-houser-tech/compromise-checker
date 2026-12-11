@@ -646,6 +646,22 @@ def test_reboots_in_a_window_become_informational_and_undo_cleanly(tmp_path):
     assert inside["band"] == "low" and unclean["band"] == "medium"
 
 
+def test_attack_ids_follow_the_band_a_window_leaves(tmp_path):
+    """A finding a window makes informational loses its ATT&CK IDs, and gets them back
+    when the window no longer applies (decision 7 of the ATT&CK plan)."""
+    write(tmp_path, "hosts/web01.yaml", WEEKLY.format(start="02:00", end="04:00", tz="UTC"))
+    merged = load(tmp_path, "web01", None)
+    inside = reboot("unexplained", "low", "2026-11-01T02:30:00+00:00")
+    outside = reboot("unexplained", "low", "2026-11-01T05:00:00+00:00")
+    for finding in (inside, outside):
+        finding["category"] = "compromise indicator"
+    reapply([inside, outside], merged, today=date(2026, 11, 2))
+    assert inside["band"] == "info" and inside["attack"] == []
+    assert outside["attack"] == ["T1529"]  # System Shutdown/Reboot
+    reapply([inside, outside], None)
+    assert inside["band"] == "low" and inside["attack"] == ["T1529"]
+
+
 def test_an_expired_window_stops_applying(tmp_path):
     write(
         tmp_path,

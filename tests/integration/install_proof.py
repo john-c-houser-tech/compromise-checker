@@ -833,7 +833,7 @@ def prove_public(node: "Node", checks, distro: str, web: bool, public: dict) -> 
 
     def line(sha256: str, flags: str) -> str:
         return (
-            f"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && curl -fsSL"
+            f"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && curl --tlsv1.2 -fsSL"
             f' {RELEASES}/v{version}/install.py -o "$d/install.py"'
             f' && echo "{sha256}  $d/install.py" | sha256sum -c -'
             f' && umask 077 && sudo python3 -I "$d/install.py"{flags})'

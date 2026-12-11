@@ -1,0 +1,14 @@
+# Dependabot keeps the GitHub Actions' pinned commit hashes current, and
+# nothing else: the Python lock is refreshed and audited at each release
+# (plans/fuzzing-scorecard-plan-2026-12-05.md, decision 4, John, 2026-12-05).
+# Its pull requests go into dev, like every other.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

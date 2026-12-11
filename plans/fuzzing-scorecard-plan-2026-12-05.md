@@ -129,6 +129,24 @@ pull request says how long the harnesses ran and how much code they reached, nev
 A new `docs/fuzzing.md` arrives with F.1 (how to run the harnesses, what each covers) and grows
 with each step.
 
+## The Scorecard, as built
+
+- **S.1** (2026-12-10). `.github/workflows/scorecard.yml`, from the Scorecard action's own
+  example: it runs on each push to `main`, once a week, and when a branch rule changes, and
+  publishes to scorecard.dev and to the repository's code scanning page. Its four Actions are
+  pinned to commit hashes from the start. The Scorecard only reads the default branch, so the
+  first result, and the README's badge, appear once this reaches `main`.
+
+- **S.2** (2026-12-10). Every Action in `ci.yml` is pinned to the commit hash of its current
+  release, with the version in a comment (`release-notes-label.yml` uses none).
+  `.github/dependabot.yml` watches the Actions only, weekly, one grouped pull request into
+  `dev`. CodeQL's default setup is a repository setting, not a file: turned on for Python and
+  the workflows on 2026-12-10.
+
+- **S.3** (2026-12-10). The draft answers for all 67 passing-level criteria are in
+  `plans/best-practices-answers-2026-12-10.md`, with seven questions for John at the top. One
+  blocks the badge: a written rule in CONTRIBUTING.md that new work comes with tests.
+
 ## As built
 
 - **F.1** (2026-12-05). Each harness's function is `one_input(data)`, not `test_one_input`, so

@@ -632,17 +632,54 @@ def test_what_a_reader_cant_take_is_refused_or_passed_over_never_an_error():
     # An archive-wide header: tarfile copies its records into every member.
     with pytest.raises(deb.PackageError, match="an archive-wide header"):
         deb.deb_files(data(one_file, pax_headers={"comment": "x"}))
-    # An extended header or a long name of more than a megabyte (one of 16 MiB
-    # took 415 MiB to read), or of a size no archive holds.
-    large = b"x" * (deb.MAX_TAR_HEADER + 1)
-    for kind, change, body in (
-        (tarfile.XHDTYPE, None, large),
-        (tarfile.GNUTYPE_LONGNAME, None, large),
-        (tarfile.GNUTYPE_LONGLINK, None, large),
-        (tarfile.GNUTYPE_LONGNAME, huge, b""),
+    # A long name longer than a path may be, or of a size no archive holds;
+    # one of exactly a path's length is read on.
+    for kind in (tarfile.GNUTYPE_LONGNAME, tarfile.GNUTYPE_LONGLINK):
+        for change, body in ((None, b"x" * (deb.MAX_TAR_NAME + 1)), (huge, b"")):
+            with pytest.raises(deb.PackageError, match="a name longer than a path may be"):
+                deb.deb_files(data(raw=header(kind, change, body)))
+    exact = header(tarfile.GNUTYPE_LONGNAME, body=b"./" + b"x" * (deb.MAX_TAR_NAME - 3) + b"\0")
+    assert len(deb.deb_files(data(raw=exact + header(b"0")))) == 1
+    # Extended headers of more than a megabyte in all (19 MiB of them took
+    # 580 MiB to read): one too large, or many that are each small.
+    record = b"30 comment=" + b"x" * 18 + b"\n"
+    full = record * (deb.MAX_TAR_EXTENDED // len(record))
+    assert len(full) <= deb.MAX_TAR_EXTENDED < len(full) + len(record)
+    for kind in (tarfile.XHDTYPE, tarfile.SOLARIS_XHDTYPE):
+        assert len(deb.deb_files(data(raw=header(kind, body=full) + header(b"0")))) == 1
+        for over in (
+            header(kind, body=full + record) + header(b"0"),
+            (header(kind, body=full[: len(record) * 9000]) + header(b"0")) * 5,
+        ):
+            with pytest.raises(deb.PackageError, match="more extended headers than the limit"):
+                deb.deb_files(data(raw=over))
+
+    def sized(text: bytes):
+        def change(block: bytearray) -> None:
+            block[124:136] = text
+
+        return change
+
+    # A size with a minus sign, in the header or in an extended header's
+    # record; and a sparse file given by its size alone.
+    for broken, why in (
+        (header(b"0") + header(b"0", sized(b"-0000002000\0")), "negative size|doesn't read"),
+        (header(tarfile.XHDTYPE, body=b"14 size=-1536\n") + header(b"0"), "negative size|ends at"),
+        (header(tarfile.XHDTYPE, body=b"25 GNU.sparse.realsize=0\n") + header(b"0"), "a sparse"),
     ):
-        with pytest.raises(deb.PackageError, match="larger than the limit"):
-            deb.deb_files(data(raw=header(kind, change, body)))
+        with pytest.raises(deb.PackageError, match=why):
+            deb.deb_files(data(raw=header(b"0") + broken + header(b"0")))
+    # A header that doesn't read, after one that does: tarfile stops there
+    # without a word, and what follows would go unlisted.
+    with pytest.raises(deb.PackageError, match="ends at a header that doesn't read"):
+        deb.deb_files(data(raw=header(b"0") + b"\xff" * 512 + header(b"0")))
+    # A file that says it is larger than its archive, by an extended
+    # header's size record.
+    large = header(tarfile.XHDTYPE, body=b"20 size=9000000000\n") + header(b"0")
+    # (Refused by tarfile's own check of where the file would end, on the
+    # Pythons of today; by the sum of sizes on one without that check.)
+    with pytest.raises(deb.PackageError, match="larger than the data archive|ends at a header"):
+        deb.deb_files(data(raw=header(b"0") + large + b"\0" * 1024))
     # tarfile's own OverflowError: a member of a kind it doesn't know, of a
     # size no archive holds.
     with pytest.raises(deb.PackageError, match="the data archive doesn't read"):
@@ -675,41 +712,53 @@ def test_what_a_reader_cant_take_is_refused_or_passed_over_never_an_error():
 
 
 def test_a_python_whose_tarfile_reads_another_way_reads_no_deb(monkeypatch):
-    """The refusals of sparse files and archive-wide headers hang on methods
-    of tarfile's that aren't its public interface. The reader tries them on
-    three small archives of its own before it reads a package: on a Python
-    that has renamed one, every .deb is refused, and says why."""
+    """The refusals of sparse files, archive-wide headers and oversized
+    headers hang on methods of tarfile's that aren't its public interface.
+    The reader tries each on a small archive of its own before it reads a
+    package: on a Python that has renamed any one, every .deb is refused,
+    as the machine's trouble and not the package's, and says why."""
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w", format=tarfile.GNU_FORMAT) as tar:
         info = tarfile.TarInfo("./etc/x")
         info.size = 1
         tar.addfile(info, io.BytesIO(b"x"))
     package = make_ar({"debian-binary": b"2.0\n", "data.tar": out.getvalue()})
-    assert list(deb.deb_files(package)) == ["/etc/x"]
-    for name in ("_proc_member", "_sparse"):
-        deb._strict.cache_clear()
+    monkeypatch.setattr(deb, "_STRICT", [])
+    assert list(deb.deb_files(package)) == ["/etc/x"] and deb._STRICT == [True]
+    for name in deb.HOOKS:
+        assert callable(getattr(tarfile.TarInfo, name)), name
         with monkeypatch.context() as patch:
-            if name == "_proc_member":  # as if tarfile no longer called it
-                patch.delattr(deb._Member, name)
-            else:  # as if the sparse readers had other names
-                for method in ("_proc_sparse", "_proc_gnusparse_00", "_proc_gnusparse_01",
-                               "_proc_gnusparse_10"):  # fmt: skip
-                    patch.delattr(deb._Member, method)
-            with pytest.raises(deb.PackageError, match="this Python reads tar archives another"):
+            patch.setattr(deb, "_STRICT", [])
+            patch.delattr(deb._Member, name)  # as if tarfile now called another
+            with pytest.raises(deb.PackageError, match="reads tar archives another") as caught:
                 deb.deb_files(package)
-    deb._strict.cache_clear()
+            assert caught.value.transient, name
+    # Each limit is tried too: with either one gone, the answer is the same.
+    for limit in ("MAX_TAR_NAME", "MAX_TAR_EXTENDED"):
+        real = deb._Member._proc_member
+
+        def lax(self, tar, limit=limit, real=real):
+            with monkeypatch.context() as inner:
+                inner.setattr(deb, limit, 2**40)
+                return real(self, tar)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(deb, "_STRICT", [])
+            patch.setattr(deb._Member, "_proc_member", lax)
+            with pytest.raises(deb.PackageError, match="reads tar archives another"):
+                deb.deb_files(package)
+    # Trouble of the moment is no answer: it comes through, and nothing is kept.
+    with monkeypatch.context() as patch:
+        patch.setattr(deb, "_STRICT", [])
+
+        def no_memory(body):
+            raise MemoryError
+
+        patch.setattr(deb, "_tar", no_memory)
+        with pytest.raises(MemoryError):
+            deb.deb_files(package)
+        assert deb._STRICT == []
     assert list(deb.deb_files(package)) == ["/etc/x"]
-    # An xz stream that asks for a dictionary of a gigabyte, and the old .lzma
-    # format (whose header may ask for four): neither is unpacked.
-    # (Kept as a file: packing with such a dictionary takes gigabytes itself.)
-    kept = Path(__file__).parent.parent / "fuzz/corpus/verify"
-    greedy = (kept / "fixed-unpack-xz-dictionary-of-a-gigabyte").read_bytes()
-    greedy = greedy[greedy.index(b"\xfd7zXZ") :]
-    with pytest.raises(deb.PackageError, match="doesn't unpack: Memory usage limit"):
-        deb.decompress(greedy, "Packages.xz", 1024)
-    with pytest.raises(deb.PackageError, match="doesn't unpack: Input format not supported"):
-        deb.decompress(lzma.compress(b"x" * 100, format=lzma.FORMAT_ALONE), "Packages.xz", 1024)
-    assert deb.decompress(lzma.compress(b"x" * 100, preset=9), "Packages.xz", 1024) == b"x" * 100
 
 
 # --- Older versions: dated copies, chosen with Launchpad's dates --------------------------

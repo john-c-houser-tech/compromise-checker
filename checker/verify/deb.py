@@ -13,7 +13,6 @@ date: nothing Launchpad says is trusted.
 
 from __future__ import annotations
 
-import functools
 import hashlib
 import io
 import json
@@ -58,7 +57,8 @@ MAX_STREAMS = 64  # compressed streams one after another in one file
 LISTS_MAX_AGE = 6 * 3600  # seconds the archive's InRelease is kept on disk
 MAX_DATA = 512 * 1024 * 1024  # a .deb's unpacked data archive
 MAX_LAUNCHPAD = 4 * 1024 * 1024
-MAX_TAR_HEADER = 1024 * 1024  # one long name or one member's extended header in a data archive
+MAX_TAR_NAME = 4096  # one long name in a data archive: a path's length
+MAX_TAR_EXTENDED = 1024 * 1024  # a data archive's extended (pax) headers, all together
 MAX_XZ_MEMORY = 256 * 1024 * 1024  # what unpacking one xz stream may take
 
 
@@ -199,32 +199,69 @@ class _Member(tarfile.TarInfo):
     """A data archive's member, read as dpkg-deb writes them and no wider.
 
     tarfile reads a member's special headers whole before a caller sees
-    the member: a sparse file's map, an archive-wide header (whose records
-    it copies into every member after it), an extended header or long name
-    of any size. Each can cost many times the archive in memory (25 times,
-    measured), and a data archive may be 512 MiB. dpkg-deb writes no sparse
-    file and no archive-wide header, and its long names are a path's length,
-    so those are refused here, where tarfile is about to read them. The
-    methods are tarfile's own, not its public interface: _strict() tries
-    them before any package is read."""
+    the member, and keeps what it read: a sparse file's map, an
+    archive-wide header (whose records it copies into every member after
+    it), extended headers and long names of any size. Each can cost many
+    times the archive in memory (15 to 34 times, measured), and a data
+    archive may be 512 MiB. dpkg-deb writes GNU tar: no sparse file, no
+    archive-wide header, no extended header at all, and long names of a
+    path's length. So here, where tarfile is about to read them, a sparse
+    file and an archive-wide header are refused, a long name is held to a
+    path's length, and extended headers to a megabyte for the whole
+    archive. The methods are tarfile's own, not its public interface:
+    _strict() tries each of them before any package is read."""
 
     def _proc_member(self, tar):
+        if self.size < 0:
+            raise _refused("_proc_member", "a member of a negative size in the data archive")
         if self.type == tarfile.XGLTYPE:
-            raise PackageError("an archive-wide header in the data archive")
-        special = (
-            tarfile.XHDTYPE,
-            tarfile.SOLARIS_XHDTYPE,
-            tarfile.GNUTYPE_LONGNAME,
-            tarfile.GNUTYPE_LONGLINK,
-        )
-        if self.type in special and not 0 <= self.size <= MAX_TAR_HEADER:
-            raise PackageError("an extended header or long name larger than the limit")
+            raise _refused("_proc_member", "an archive-wide header in the data archive")
+        if self.type in (tarfile.GNUTYPE_LONGNAME, tarfile.GNUTYPE_LONGLINK):
+            if self.size > MAX_TAR_NAME:
+                raise _refused(
+                    "_proc_member", "a name longer than a path may be in the data archive"
+                )
+        elif self.type in (tarfile.XHDTYPE, tarfile.SOLARIS_XHDTYPE):
+            # For the archive, not for each: tarfile keeps every member's
+            # records, and reads a run of these headers one inside another.
+            tar.extended = getattr(tar, "extended", 0) + self.size
+            if tar.extended > MAX_TAR_EXTENDED:
+                raise _refused(
+                    "_proc_member", "more extended headers than the limit in the data archive"
+                )
         return super()._proc_member(tar)
 
-    def _sparse(self, *args):
-        raise PackageError("a sparse file in the data archive")
+    def _apply_pax_info(self, pax_headers, encoding, errors):
+        # A sparse file's size alone (GNU.sparse.realsize) goes through none
+        # of the readers below, and replaces the size checked above.
+        if any(str(key).startswith("GNU.sparse.") for key in pax_headers):
+            raise _refused("_apply_pax_info", "a sparse file in the data archive")
+        return super()._apply_pax_info(pax_headers, encoding, errors)
 
-    _proc_sparse = _proc_gnusparse_00 = _proc_gnusparse_01 = _proc_gnusparse_10 = _sparse
+    def _proc_sparse(self, *args):
+        raise _refused("_proc_sparse", "a sparse file in the data archive")
+
+    def _proc_gnusparse_00(self, *args):
+        raise _refused("_proc_gnusparse_00", "a sparse file in the data archive")
+
+    def _proc_gnusparse_01(self, *args):
+        raise _refused("_proc_gnusparse_01", "a sparse file in the data archive")
+
+    def _proc_gnusparse_10(self, *args):
+        raise _refused("_proc_gnusparse_10", "a sparse file in the data archive")
+
+
+def _refused(by: str, words: str) -> PackageError:
+    """The refusal, marked with the method that made it: _strict() wants to
+    know that each archive was stopped where it was meant to be."""
+    refusal = PackageError(words)
+    refusal.by = by
+    return refusal
+
+
+HOOKS = ("_proc_member", "_apply_pax_info", "_proc_sparse", "_proc_gnusparse_00",
+         "_proc_gnusparse_01", "_proc_gnusparse_10")  # fmt: skip
+_STRICT: list[bool] = []
 
 
 def _tar(body: bytes) -> list[tarfile.TarInfo]:
@@ -232,32 +269,58 @@ def _tar(body: bytes) -> list[tarfile.TarInfo]:
         return tar.getmembers()
 
 
-@functools.cache
 def _strict() -> bool:
     """Whether this Python's tarfile still reads through the methods _Member
-    replaces: three small archives (a sparse file written two ways, an
-    archive-wide header) must each be refused. On a Python that reads them
-    another way the refusals would be gone without a sign, so no .deb is
-    read there at all."""
+    replaces: a small archive for each (a sparse file written four ways and
+    one given by its size alone, an archive-wide header, a long name and
+    extended headers over their limits, a negative size) must be refused by
+    _Member itself. On a Python that reads them another way the refusals
+    would be gone without a sign, so no .deb is read there at all."""
+    if _STRICT:
+        return _STRICT[0]
 
-    def block(kind: bytes, body: bytes = b"") -> bytes:
+    def block(kind: bytes, body: bytes = b"", size: int | None = None) -> bytes:
         info = tarfile.TarInfo("x")
-        info.type, info.size = kind, len(body)
+        info.type, info.size = kind, len(body) if size is None else size
         return info.tobuf(tarfile.GNU_FORMAT) + body + b"\0" * (-len(body) % 512)
 
-    pax_sparse = b"22 GNU.sparse.major=1\n22 GNU.sparse.minor=0\n"
-    for archive in (
-        block(tarfile.GNUTYPE_SPARSE),
-        block(tarfile.XHDTYPE, pax_sparse) + block(tarfile.REGTYPE, b"1\n0\n1\n"),
-        block(tarfile.XGLTYPE, b"12 comment=x\n") + block(tarfile.REGTYPE),
-    ):
+    def pax(*records: str) -> bytes:
+        lines = []
+        for record in records:
+            length = len(record) + 3
+            length += len(str(length)) - 1
+            lines.append(f"{length} {record}\n".encode())
+        return block(tarfile.XHDTYPE, b"".join(lines))
+
+    file = block(tarfile.REGTYPE)
+    member = "_proc_member"
+    archives = (
+        ("_proc_sparse", block(tarfile.GNUTYPE_SPARSE)),
+        ("_proc_gnusparse_10", pax("GNU.sparse.major=1", "GNU.sparse.minor=0")
+         + block(tarfile.REGTYPE, b"1\n0\n1\n")),
+        ("_proc_gnusparse_01", pax("GNU.sparse.map=0,1", "GNU.sparse.size=1") + file),
+        ("_proc_gnusparse_00", pax("GNU.sparse.size=1", "GNU.sparse.numblocks=1",
+                                   "GNU.sparse.offset=0", "GNU.sparse.numbytes=1") + file),
+        ("_apply_pax_info", pax("GNU.sparse.realsize=1") + file),
+        (member, block(tarfile.XGLTYPE, b"12 comment=x\n") + file),
+        (member, block(tarfile.GNUTYPE_LONGNAME, size=MAX_TAR_NAME + 1)),
+        (member, block(tarfile.GNUTYPE_LONGLINK, size=MAX_TAR_NAME + 1)),
+        (member, block(tarfile.XHDTYPE, size=MAX_TAR_EXTENDED + 1)),
+        (member, block(tarfile.SOLARIS_XHDTYPE, size=MAX_TAR_EXTENDED + 1)),
+    )  # fmt: skip
+    for by, archive in archives:
         try:
             _tar(archive)
-        except PackageError:
-            continue
-        except Exception:  # noqa: BLE001, S110 - any other outcome is the same answer
-            pass
+        except PackageError as refusal:
+            if getattr(refusal, "by", None) == by:
+                continue
+        except tarfile.TarError:
+            pass  # refused, but not by _Member: tarfile read it some other way
+        _STRICT.append(False)
         return False
+    # Anything else raised (no memory, say) is this moment's trouble and not
+    # an answer: it goes to the caller, and the question is asked again.
+    _STRICT.append(True)
     return True
 
 
@@ -270,10 +333,13 @@ def deb_files(deb: bytes) -> dict[str, dict]:
     if len(names) != 1:
         raise PackageError("a .deb without exactly one data archive")
     if not _strict():
-        raise PackageError(
+        # The checker's machine, not the package: asked again, never kept.
+        unfit = PackageError(
             "this Python reads tar archives another way than the checker knows:"
             " .deb packages can't be read safely with it"
         )
+        unfit.transient = True
+        raise unfit
     blob = decompress(members[names[0]], names[0], MAX_DATA)
     files: dict[str, dict] = {}
     read = 0
@@ -281,7 +347,8 @@ def deb_files(deb: bytes) -> dict[str, dict]:
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:", tarinfo=_Member) as tar:
             for member in tar:
                 if member.size < 0:
-                    # Would make room in the sum below for the files after it.
+                    # Would make room in the sum below for the files after it
+                    # (an extended header can set a size after _Member saw it).
                     raise PackageError("a file of a negative size in the data archive")
                 path = _clean(member.name)
                 if path is None:
@@ -289,10 +356,9 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                 if member.isfile():
                     read += member.size
                     if read > len(blob):
-                        # Files that aren't sparse can't add up to more than
-                        # their archive, and sparse ones are refused above:
-                        # this is here in case tarfile comes to read them
-                        # some other way.
+                        # Files can't add up to more than their archive: a
+                        # header or an extended header's size record that
+                        # says 9 GiB is refused here, before it is read.
                         raise PackageError("files larger than the data archive that holds them")
                     handle = tar.extractfile(member)
                     files[path] = {
@@ -305,10 +371,14 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                     target = _clean(member.linkname)
                     if target in files:
                         files[path] = dict(files[target])
+            # tarfile stops without a word at a header it can't read, unless
+            # it is the first: what follows would go unlisted.
+            if blob[tar.offset : tar.offset + 512].strip(b"\0"):
+                raise PackageError("the data archive ends at a header that doesn't read")
     except (tarfile.TarError, ValueError, EOFError, OverflowError, LookupError) as exc:
         # tarfile lets its own parsing errors through for some broken headers
-        # (a sparse map that isn't numbers raises ValueError, a size of 2^80
-        # OverflowError, an old sparse header cut short IndexError).
+        # (an extended header's number that isn't one raises ValueError, a
+        # size of 2^80 OverflowError).
         raise PackageError(f"the data archive doesn't read: {show(exc)}") from None
     except RecursionError:
         # tarfile reads a run of long-name or pax headers by calling itself.

@@ -22,15 +22,17 @@ reviewed.
   check with an unexpected error, reported as "couldn't check it". Each is
   now passed over or refused like anything else the reader can't take.
 - **A `.deb` is read as dpkg-deb writes one, and no wider.** A package whose
-  data archive holds a sparse file, an archive-wide tar header, or a long
-  name or extended header of more than 1 MiB is refused. Python reads each
-  of these whole before the checker sees the file it belongs to, and one
-  could cost many times the archive in memory (25 times, measured) or
-  hours of hashing zeros. dpkg-deb writes none of them: 244 packages from
-  Ubuntu 24.04, 56,522 tar entries, read the same as before. A `.deb` is
-  read only after its hash matched the distribution's signed package list,
-  so each took a package the distribution itself signed. A run of hundreds
-  of long-name headers, which ended the check with an unexpected error, is
+  data archive holds a sparse file, an archive-wide tar header, a name
+  longer than a path may be (4,096 bytes), or more than 1 MiB of extended
+  headers in all is refused. So is one that ends at a header that doesn't
+  read, where the files after it went unlisted before. Python reads each
+  of these whole before the checker sees the file it belongs to, and they
+  could cost 15 to 34 times the archive in memory, or hours of hashing
+  zeros. dpkg-deb writes none of them: 244 packages from Ubuntu 24.04,
+  56,522 tar entries, read the same as before. A `.deb` is read only
+  after its hash matched the distribution's signed package list, so each
+  took a package the distribution itself signed. A run of hundreds of
+  long-name headers, which ended the check with an unexpected error, is
   refused too.
 - **Only xz is unpacked as xz, within a memory limit.** The reader also took
   the old `.lzma` format, and either format's header can ask the decoder

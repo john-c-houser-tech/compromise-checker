@@ -403,16 +403,23 @@ def _known() -> tuple[str, ...]:
     return _KNOWN[0]
 
 
-def _nodes(tree: Any, found: list[tuple[Any, Any]]) -> None:
-    """Every (container, key or index) in the tree."""
+def _nodes(tree: Any, found: list[tuple[Any, Any]], seen: set[int] | None = None) -> None:
+    """Every (container, key or index) in the tree. A tree that holds one
+    container in two places (YAML's aliases) isn't taken apart: a few lines
+    of aliases to aliases write out as gigabytes."""
+    seen = set() if seen is None else seen
+    if isinstance(tree, dict | list):
+        if id(tree) in seen or len(found) > 20_000:
+            raise ValueError("a tree with aliases, or too large to change part by part")
+        seen.add(id(tree))
     if isinstance(tree, dict):
         for key, value in tree.items():
             found.append((tree, key))
-            _nodes(value, found)
+            _nodes(value, found, seen)
     elif isinstance(tree, list):
         for at, value in enumerate(tree):
             found.append((tree, at))
-            _nodes(value, found)
+            _nodes(value, found, seen)
 
 
 def _change_tree(tree: Any, rng: random.Random) -> Any:
@@ -420,12 +427,12 @@ def _change_tree(tree: Any, rng: random.Random) -> Any:
     found: list[tuple[Any, Any]] = []
     _nodes(tree, found)
     if not found:
-        return rng.choice(_VALUES)
+        return copy.deepcopy(rng.choice(_VALUES))  # a copy: later changes are in place
     holder, key = rng.choice(found)
     value = holder[key]
     way = rng.randrange(8)
     if way == 0:
-        holder[key] = rng.choice(_VALUES)
+        holder[key] = copy.deepcopy(rng.choice(_VALUES))
     elif way == 1:  # another part of the file, here too
         other, other_key = rng.choice(found)
         holder[key] = copy.deepcopy(other[other_key])
@@ -433,7 +440,7 @@ def _change_tree(tree: Any, rng: random.Random) -> Any:
         if rng.random() < 0.5:
             del holder[key]
         elif rng.random() < 0.5:
-            holder[rng.choice(("extra", "format", "id", "x" * 70, ""))] = value
+            holder[rng.choice(("extra", "format", "id", "x" * 70, ""))] = copy.deepcopy(value)
         else:  # the same value under another name
             holder[rng.choice((*holder, *_known()))] = holder.pop(key)
     elif isinstance(value, str) and way == 3:
@@ -450,24 +457,25 @@ def _change_tree(tree: Any, rng: random.Random) -> Any:
         else:
             holder[key] = piece
     elif isinstance(value, bool) or value is None:
-        holder[key] = rng.choice(_VALUES)
+        holder[key] = copy.deepcopy(rng.choice(_VALUES))
     elif isinstance(value, int | float):
         holder[key] = rng.choice(
             (value + 1, value - 1, -value, value * 1000, value / 3, str(value))
         )
     elif isinstance(value, list):
         if not value or way == 3:
-            value.append(rng.choice(_VALUES))
+            value.append(copy.deepcopy(rng.choice(_VALUES)))
         elif way == 4:
             del value[rng.randrange(len(value))]
         elif way == 5:
-            value.append(value[rng.randrange(len(value))])
+            value.append(copy.deepcopy(value[rng.randrange(len(value))]))
         elif way == 6:
-            holder[key] = value * rng.choice((2, 21, 51, 101, 501))
+            many = rng.choice((2, 21, 51, 101, 501))
+            holder[key] = [copy.deepcopy(v) for _ in range(many) for v in value]
         else:
             rng.shuffle(value)
     else:
-        holder[key] = rng.choice(_VALUES)
+        holder[key] = copy.deepcopy(rng.choice(_VALUES))
     return tree
 
 

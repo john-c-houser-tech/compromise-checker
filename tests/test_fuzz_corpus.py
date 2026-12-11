@@ -308,10 +308,34 @@ def test_the_pack_mutator_takes_any_input():
     """It must give bytes back, never raise: a number too large to divide, a
     YAML value that holds itself."""
     harness = load("packs")
-    for body in (b"version: " + b"9" * 400, b"a: &x [*x]", b"", b"[", b"\xff"):
+    # Aliases to aliases: ten lines that write out as a thousand million items.
+    laughs = "a0: &a0 [x, x, x, x, x, x, x, x]\n" + "".join(
+        f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 8)}]\n" for n in range(1, 10)
+    )
+    for body in (b"version: " + b"9" * 400, b"a: &x [*x]", b"", b"[", b"\xff", laughs.encode()):
         for mode in range(len(harness.MODES)):
             for number in range(40):
-                harness.mutate(bytes([mode, 0]) + body, harness.MAX_LEN, number, lambda d, _s: d)
+                out = harness.mutate(
+                    bytes([mode, 0]) + body, harness.MAX_LEN, number, lambda d, _s: d
+                )
+                assert len(out) <= harness.MAX_LEN
+
+
+def test_the_pack_mutator_gives_the_same_change_each_time():
+    """One input and one seed give one output, whatever was changed before:
+    the values it puts in are copies, so a later change in place can't
+    reach the harness's own lists."""
+    harness = load("packs")
+    seeds = [p.read_bytes() for p in PACKS if p.name.startswith("seed-")]
+
+    def changed():
+        return [
+            harness.mutate(seed, harness.MAX_LEN, number, lambda d, _s: d)
+            for number in range(150)
+            for seed in seeds
+        ]
+
+    assert changed() == changed()
 
 
 def test_the_pack_harness_leaves_the_root_keys_alone():

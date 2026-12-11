@@ -58,3 +58,13 @@ All settled by John on 2026-12-11; each was the recommended choice.
 4. **Where they show.** The detail views and the JSON, not the fleet page or the summary line.
 5. **The names file.** Generated from MITRE's data by a script, with a test that every ID the
    mapping names is in it and current.
+
+Two more, settled by John on 2026-12-11 during A.1, after its review:
+
+6. **Kinds for three checks.** `account.password` (by event), `process.executable` (by kind) and
+   `persistence.changes`' added and changed files (by section) gained variants, so each finding
+   gets its own techniques. This changes those checks, which the plan had said wouldn't happen;
+   scores and existing whitelist rules are unaffected.
+7. **Informational findings get none.** They show ordinary activity for completeness. The
+   finding's final band decides (after whitelists and maintenance windows), which A.2 has to
+   respect.

@@ -838,7 +838,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
    "band": "info",
@@ -892,7 +892,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -921,7 +921,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -950,7 +950,7 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -979,7 +979,7 @@
    "summary": "/etc/nginx/sites-available/default (nginx-common): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -1008,7 +1008,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "score": {

@@ -316,7 +316,7 @@
   {
    "id": "F-17",
    "check": "persistence.homes",
-   "variant": null,
+   "variant": "unit",
    "band": "info",
    "category": "compromise indicator",
    "new": false,
@@ -371,7 +371,7 @@
   {
    "id": "F-19",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -399,7 +399,7 @@
   {
    "id": "F-20",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -427,7 +427,7 @@
   {
    "id": "F-21",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -455,7 +455,7 @@
   {
    "id": "F-22",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -483,7 +483,7 @@
   {
    "id": "F-23",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,

@@ -579,7 +579,7 @@
    "summary": "/usr/share/nginx/html/cc-shell.php (SHA-256 47d73aad164dc1b3\u2026)",
    "title": "A new script in a web root",
    "uncertain": null,
-   "variant": null
+   "variant": "new_script"
   },
   {
    "band": "high",
@@ -802,7 +802,7 @@
    "summary": "/etc/ld.so.preload",
    "title": "A new startup file",
    "uncertain": null,
-   "variant": null
+   "variant": "loader"
   },
   {
    "band": "high",
@@ -832,7 +832,7 @@
    "summary": "cc-sleep (pid 16482): /root/cc-sleep (deleted)",
    "title": "A process whose program was deleted",
    "uncertain": null,
-   "variant": null
+   "variant": "deleted"
   },
   {
    "band": "high",
@@ -1083,7 +1083,7 @@
    "summary": "/etc/ssh/sshd_config.d/00-cc-proof.conf: permitrootlogin yes",
    "title": "An sshd setting was added",
    "uncertain": null,
-   "variant": null
+   "variant": "authentication"
   },
   {
    "band": "high",
@@ -2309,7 +2309,7 @@
    "summary": "/etc/cron.d/cc-proof",
    "title": "A new cron file",
    "uncertain": null,
-   "variant": null
+   "variant": "cron"
   },
   {
    "band": "medium",
@@ -2340,7 +2340,7 @@
    "summary": "/etc/systemd/system/cc-proof.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -2371,7 +2371,7 @@
    "summary": "/etc/systemd/system/cc-proof.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
    "band": "medium",
@@ -2846,7 +2846,7 @@
    "summary": "3 list file(s), 3 not put down to a package installed, updated or removed since the baseline (rpmdb.sqlite, rpmdb.sqlite-shm, rpmdb.sqlite-wal): expected after package installs and updates; a rewrite to hide a replaced file would show here too",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
-   "variant": null
+   "variant": "lists"
   },
   {
    "band": "low",
@@ -3309,7 +3309,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
    "band": "info",
@@ -3363,7 +3363,7 @@
    "summary": "/etc/NetworkManager/NetworkManager.conf (NetworkManager): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3392,7 +3392,7 @@
    "summary": "/etc/nsswitch.conf (glibc): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3421,7 +3421,7 @@
    "summary": "/etc/pam.d/fingerprint-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3450,7 +3450,7 @@
    "summary": "/etc/pam.d/password-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3479,7 +3479,7 @@
    "summary": "/etc/pam.d/postlogin (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3508,7 +3508,7 @@
    "summary": "/etc/pam.d/smartcard-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3537,7 +3537,7 @@
    "summary": "/etc/pam.d/sshd (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3566,7 +3566,7 @@
    "summary": "/etc/pam.d/system-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3595,7 +3595,7 @@
    "summary": "/etc/shadow (setup): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3624,7 +3624,7 @@
    "summary": "/etc/ssh/sshd_config (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "gaps": [

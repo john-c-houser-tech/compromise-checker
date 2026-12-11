@@ -579,6 +579,7 @@ def test_the_advisor_seeds_are_taken_or_refused_as_meant():
     assert refused == {
         "fixed-layer-an-alias-repeating-its-errors",
         "fixed-layer-hundreds-of-errors",
+        "fixed-layer-int-of-nothing",
         "fixed-layer-list-as-a-key",
         "fixed-layer-nested-too-deeply",
         "fixed-layer-timestamp-not-a-time",
@@ -627,6 +628,17 @@ def test_advisor_mutations_reach_the_readers():
     for name, _ in harness.MODES:
         assert refused[name], name
         assert took[name] / (took[name] + refused[name]) > 0.04, (name, took[name], refused[name])
+    # And each seed is changed by value and shape: the mutator once read no
+    # tree that held a number, which is every proposal and every layer.
+    for path in ADVISOR:
+        seed = path.read_bytes()
+        if not path.name.startswith("seed-") or seed[0] % len(harness.MODES) == 6:
+            continue
+        changed = 0
+        for number in range(60):
+            data = harness.mutate(seed, harness.MAX_LEN, number, lambda d, _size: None)
+            changed += data is not None and data[:2] == seed[:2] and data[2:] != seed[2:]
+        assert changed >= 20, (path.name, changed)
 
 
 def test_the_advisor_mutator_takes_any_input_and_gives_the_same_change_each_time():
@@ -748,7 +760,7 @@ def test_the_advisor_harness_notices_a_judge_that_forgets_a_promise(monkeypatch)
     with monkeypatch.context() as patch:
         patch.setattr(proposals, "_exactness", lambda rule, named: None)
         patch.setattr(proposals, "_pool_problem", lambda *args: None)
-        with pytest.raises(AssertionError, match="more in another assessment"):
+        with pytest.raises(AssertionError, match="wider than its findings need"):
             run(wide)
     with monkeypatch.context() as patch:
         patch.setattr(proposals, "_exactness", lambda rule, named: None)

@@ -125,15 +125,17 @@ harness holds each accepted rule to what `docs/advisor.md` promises of one,
 with checks of its own written apart from the judge's: it hides exactly the
 findings its proposal names, none of them critical; it hides nothing more
 in the host's other assessments or its group's; it ends within 90 days, has
-an id nothing else uses, names its findings' variant, and is for no check
-whose rules are made only by hand. None is accepted for a host assessed
+an id nothing else uses, names its findings' variant, is for no check
+whose rules are made only by hand, and has a pattern only where two named
+findings differ in their last part. None is accepted for a host assessed
 High or Critical, with a chain, or whose case's text addresses an AI. A
 test breaks the judge seven ways and expects the harness to notice each. A
 whitelist layer is written by the operator, so a failure there is an
 ordinary bug: it is read from disk as the tool reads it, merged with any
 profile it names, and applied to the same findings, where a rule past its
-end must hide nothing. A path pattern is matched twice, by the tool and by
-the same rule written as a regular expression. The mutator changes an
+end must hide nothing. A path pattern must match no path that isn't plain
+and absolute, and a small one (three wildcards, a path of a hundred
+characters) is matched a second time, as a regular expression. The mutator changes an
 answer's or a layer's values and shape, most times to a word the tool knows
 (a finding of the case, a check, a field a rule may name).
 
@@ -143,7 +145,12 @@ interface; the web forms that approve a proposal; layers for a group or the
 whole site merged under a host's. The made-up host has no reboot, package
 install or new account, so maintenance windows, expected accounts and rules
 that need another event (`correlated_with`) are read and merged but hide
-nothing there.
+nothing there. For the same reason some of the judge's checks have nothing
+to work on: the host has no finding with an address, none already
+suppressed, no two in one directory, and its critical findings all come
+from checks whose rules are only by hand. The second review broke the tool
+35 ways and the harness noticed 11; what it missed is listed in the plan's
+note on this step.
 
 The stream harness reads in the fuzzer's own process. What the reader
 process adds around that (its pipe, its 512 MiB memory limit, its answer to

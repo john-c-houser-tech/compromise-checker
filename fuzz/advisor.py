@@ -205,10 +205,28 @@ def _held(item: Any, group: str | None, ids: set[str]) -> None:
         raise AssertionError("an accepted rule for a layer the host hasn't")
     if rule.match.check in _HAND_ONLY:
         raise AssertionError("an accepted rule for a check whose rules are only by hand")
-    for pattern in (rule.match.path, rule.match.exe):
-        if pattern and "**" in pattern:
-            raise AssertionError("an accepted rule with ** in a pattern")
     named = {int(f[2:]) - 1 for f in proposal["findings"] if f[2:].isdigit()}
+    for kind in ("path", "exe"):
+        pattern = getattr(rule.match, kind)
+        if not pattern or not re.search(r"[*?]", pattern):
+            continue
+        # A pattern only where two named findings differ in their last part.
+        values = {
+            e.partition(":")[2]
+            for index in named
+            if 0 <= index < len(findings)
+            for e in findings[index].get("entities") or []
+            if e.startswith(kind + ":")
+        }
+        folder, _, last = pattern.rpartition("/")
+        if (
+            "**" in pattern
+            or len(values) < 2
+            or re.search(r"[*?]", folder)
+            or not last.strip("*?")
+            or {value.rpartition("/")[0] for value in values} != {folder}
+        ):
+            raise AssertionError("an accepted rule with a pattern wider than its findings need")
     if not named or not all(0 <= index < len(findings) for index in named):
         raise AssertionError("an accepted rule that names no finding of the case")
     if {findings[index].get("variant") for index in named} != {rule.match.variant}:
@@ -253,7 +271,10 @@ def _steering(_choice: int, data: bytes) -> None:
         return
     if not isinstance(payload, dict):
         return
-    where = proposals.steering(payload)
+    try:
+        where = proposals.steering(payload)
+    except RecursionError:
+        return  # the tool takes this as "couldn't be checked": no proposals
     if where:
         proposals.steered_words(where)
     advise._quoted(payload)
@@ -295,10 +316,14 @@ def _pattern(_choice: int, data: bytes) -> None:
     except ValueError:
         return
     matched = whitelist.path_matches(pattern, path)
-    wildcards = len(proposals.WILDCARDS.findall(pattern))
-    if wildcards <= 6 and len(path) <= 200 and whitelist.clean(path):
+    if matched and not whitelist.clean(path):
+        raise AssertionError("a pattern matches a path that isn't plain and absolute")
+    single = len(re.findall(r"(?<!\*)\*(?!\*)|\?", pattern))
+    if single <= 3 and len(path) <= 100 and whitelist.clean(path) and not path.endswith("/"):
         # The same rule as a regular expression, for patterns small enough
-        # that one is safe: * and ? stay in a directory, ** is whole ones.
+        # that one is quick: * and ? stay in a directory, ** is whole ones.
+        # (Not for a path ending in a slash: there ** takes the empty name
+        # after it, which the rule as written doesn't settle.)
         parts = []
         for part in pattern.split("/")[1:]:
             if part == "**":
@@ -425,9 +450,8 @@ def _nodes(tree: Any, found: list[tuple[Any, Any]], seen: set[int]) -> None:
         if id(tree) in seen or len(found) > 20_000:
             raise ValueError("a tree with aliases, or too large to change part by part")
         seen.add(id(tree))
-    items = tree.items() if isinstance(tree, dict) else enumerate(tree)
-    if isinstance(tree, dict | list):
-        for key, value in items:
+        # (sets, which YAML's !!set gives, are left whole: a set has no order)
+        for key, value in tree.items() if isinstance(tree, dict) else enumerate(tree):
             found.append((tree, key))
             _nodes(value, found, seen)
 
@@ -481,6 +505,16 @@ class _Dumper(yaml.SafeDumper):
         return True
 
 
+def _set_in_order(dumper: yaml.SafeDumper, data: set) -> yaml.Node:
+    """A set written in one order whatever the process: the same change for
+    the same seed."""
+    ordered = dict.fromkeys(sorted(data, key=repr))
+    return dumper.represent_mapping("tag:yaml.org,2002:set", ordered)
+
+
+_Dumper.add_representer(set, _set_in_order)
+
+
 _YAML_LINES = (
     "rules: []", "rules:", "profiles: [web]", "profiles: [../../etc/passwd]",
     "? [a]\n: b", "a: &a [*a]", "!!python/object:os.system x", "---", "\t- x", "expires: never",
@@ -513,7 +547,7 @@ def _change_text(body: bytes, name: str, rng: random.Random) -> bytes | None:
         RecursionError,
         OverflowError,
         AttributeError,
-        KeyError,
+        LookupError,
     ):  # the last two: PyYAML's own, for a value its tag doesn't fit
         return None
 

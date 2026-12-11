@@ -70,6 +70,8 @@ def finding(check="account.uid0", entities=("account:toor",), variant=None, **ex
         ("rules:\n  - id: x\n   bad indent", "not valid YAML"),
         ("? [a]\n: b\n", "not valid YAML: a key that is a list or a mapping"),
         ("rules: !!bool maybe\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules: !!int ''\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules: !!float _\n", "not valid YAML: a value doesn't fit its tag"),
         ("rules: !!timestamp x\n", "not valid YAML: a value doesn't fit its tag"),
         ("rules:\n  - {? {a: b} : c}\n", "not valid YAML: a key that is a list or a mapping"),
         ("colour: red\n", "colour"),

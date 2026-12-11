@@ -1077,8 +1077,9 @@ def read_layer(path: Path) -> Layer:
         raise WhitelistError(f"{path}: not valid YAML: {exc}") from None
     except RecursionError:
         raise WhitelistError(f"{path}: not valid YAML: nested too deeply") from None
-    except (KeyError, AttributeError, TypeError):
-        # PyYAML's own errors for a value its tag doesn't fit.
+    except (LookupError, AttributeError, TypeError):
+        # PyYAML's own errors for a value its tag doesn't fit (KeyError for
+        # `!!bool maybe`, IndexError for `!!int ''`).
         raise WhitelistError(
             f"{path}: not valid YAML: a value doesn't fit its tag (such as !!bool or !!timestamp)"
         ) from None

@@ -303,6 +303,16 @@ with each step.
   first fifty are now listed and the rest counted). The first review also broke the judge
   eighteen ways and the harness of the time noticed four, which is why the checks of an
   accepted rule are now its own, with a test that breaks the judge and expects to be told.
+  The second review found the mutator had never changed a tree that held a number (every
+  proposal and every layer: it fell back to byte changes), two false alarms (a path ending in
+  a slash under `**`, a deeply nested case), a pattern check that could stall, and PyYAML's
+  `IndexError` for `!!int ''`. All fixed. It then broke the tool 35 ways, and the harness
+  noticed 11. What it still misses: `build` ignoring `disable` or a repeated id; an
+  explanation's verdict or a remediation's urgency against the band; `steering()` skipping a
+  finding's text; the proposal file's read-back; and whatever the made-up host gives the
+  judge nothing to work on (no finding with an address, none suppressed, no two in one
+  directory, critical ones only from hand-only checks, one group neighbour that the host's
+  own neighbour always shadows). A fuller made-up host is the next step for this harness.
   Not fuzzed: the request and the reply's envelope, pseudonyms, storing and showing an
   answer, the web forms that approve a proposal, group and site layers merged under a
   host's; maintenance windows, expected accounts and `correlated_with` rules are read but

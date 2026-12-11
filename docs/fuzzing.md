@@ -103,9 +103,11 @@ changes a part, and puts it together again with the checksums and hashes
 set right most times, so the change is read and not refused at the first
 sum. The seeds' compressed parts are written by hand, as stored blocks, so
 they are the same bytes whatever the compression libraries' versions.
-Whatever these readers raise, `checker.verify.Verifier` reports as
-"couldn't check it", the same as a download that failed, so an unexpected
-error here is an ordinary bug. The readers let a package unpack to as much
+An error these readers don't mean to raise, `checker.verify.Verifier`
+reports as "couldn't check it" and asks again next time, the same as a
+download that failed; a refusal of theirs (`PackageError`) it keeps for a
+day. The first is what an unexpected error gives a mirror, and a mirror can
+have it by refusing the connection, so one found here is an ordinary bug. The readers let a package unpack to as much
 as 512 MiB, which a few kilobytes of zstd can reach and the fuzzer's memory
 can't hold, so the harness lowers those limits to 4 MiB for each call; the
 checks that enforce them are the same. What isn't fuzzed here: gpgv itself,

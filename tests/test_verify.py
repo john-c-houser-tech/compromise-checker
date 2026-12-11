@@ -582,11 +582,54 @@ def test_what_a_reader_cant_take_is_refused_or_passed_over_never_an_error():
     hollow = make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})
     with pytest.raises(deb.PackageError, match="larger than the data archive"):
         deb.deb_files(hollow)
+    # Many sparse files, each smaller than the archive: together they aren't.
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for number in range(3):
+            info = tarfile.TarInfo(f"./etc/x{number}")
+            info.pax_headers = {
+                "GNU.sparse.major": "1",
+                "GNU.sparse.minor": "0",
+                "GNU.sparse.name": f"./etc/x{number}",
+                "GNU.sparse.realsize": "8000",
+            }
+            info.size = 1024
+            body = b"1\n0\n1\n".ljust(512, b"\0") + b"x".ljust(512, b"\0")
+            tar.addfile(info, io.BytesIO(body))
+    assert len(raw.getvalue()) < 3 * 8000
+    hollow = make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})
+    with pytest.raises(deb.PackageError, match="larger than the data archive"):
+        deb.deb_files(hollow)
+    # An archive-wide header of many records: tarfile copies it into every member.
+    raw = io.BytesIO()
+    wide = {f"comment.{number}": "x" for number in range(deb.MAX_GLOBAL_HEADERS + 1)}
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT, pax_headers=wide) as tar:
+        info = tarfile.TarInfo("./etc/x")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    with pytest.raises(deb.PackageError, match="too many archive-wide headers"):
+        deb.deb_files(make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()}))
+    # A few are read as before.
+    raw = io.BytesIO()
+    with tarfile.open(
+        fileobj=raw, mode="w", format=tarfile.PAX_FORMAT, pax_headers={"comment": "x"}
+    ) as tar:
+        info = tarfile.TarInfo("./etc/x")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    assert list(deb.deb_files(make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})))
+    # A long run of long-name headers, which tarfile reads by calling itself.
+    long_name = tarfile.TarInfo("././@LongLink")
+    long_name.type, long_name.size = tarfile.GNUTYPE_LONGNAME, 2
+    block = long_name.tobuf(tarfile.GNU_FORMAT) + b"x\0".ljust(512, b"\0")
+    with pytest.raises(deb.PackageError, match="nested too deeply"):
+        deb.deb_files(make_ar({"debian-binary": b"2.0\n", "data.tar": block * 2000}))
     # An xz stream that asks for a dictionary of a gigabyte, and the old .lzma
     # format (whose header may ask for four): neither is unpacked.
-    greedy = lzma.compress(
-        b"x" * 100, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 1024 * 1024 * 1024}]
-    )
+    # (Kept as a file: packing with such a dictionary takes gigabytes itself.)
+    kept = Path(__file__).parent.parent / "fuzz/corpus/verify"
+    greedy = (kept / "fixed-unpack-xz-dictionary-of-a-gigabyte").read_bytes()
+    greedy = greedy[greedy.index(b"\xfd7zXZ") :]
     with pytest.raises(deb.PackageError, match="doesn't unpack: Memory usage limit"):
         deb.decompress(greedy, "Packages.xz", 1024)
     with pytest.raises(deb.PackageError, match="doesn't unpack: Input format not supported"):

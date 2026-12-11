@@ -499,6 +499,16 @@ def test_the_verify_mutator_asks_the_fuzzer_for_no_more_than_an_input_holds():
     assert asked and max(asked) <= harness.MAX_LEN
 
 
+def test_the_verify_mutator_ends_on_a_tar_size_with_a_minus_sign():
+    """Octal digits may carry a sign: an entry of -512 bytes or fewer had the
+    mutator's reading of a tar go round without end (found by review)."""
+    harness = load("verify")
+    header = bytearray(512)
+    header[:5] = b"./etc"
+    header[124:136] = b"-0000001000\0"
+    assert len(harness._tar_headers(bytes(header) * 3)) == 3
+
+
 def test_the_verify_harness_leaves_the_tool_as_it_found_it():
     """It answers for gpgv, and lowers what a package may unpack to, during
     one call only."""

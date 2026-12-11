@@ -57,6 +57,7 @@ MAX_STREAMS = 64  # compressed streams one after another in one file
 LISTS_MAX_AGE = 6 * 3600  # seconds the archive's InRelease is kept on disk
 MAX_DATA = 512 * 1024 * 1024  # a .deb's unpacked data archive
 MAX_LAUNCHPAD = 4 * 1024 * 1024
+MAX_GLOBAL_HEADERS = 64  # records in a data archive's archive-wide pax headers
 MAX_XZ_MEMORY = 256 * 1024 * 1024  # what unpacking one xz stream may take
 
 
@@ -203,17 +204,28 @@ def deb_files(deb: bytes) -> dict[str, dict]:
         raise PackageError("a .deb without exactly one data archive")
     blob = decompress(members[names[0]], names[0], MAX_DATA)
     files: dict[str, dict] = {}
+    read = 0
     try:
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:") as tar:
             for member in tar:
+                if len(tar.pax_headers) > MAX_GLOBAL_HEADERS:
+                    # tarfile copies an archive-wide header's records into
+                    # every member after it and keeps them all: thousands of
+                    # records and thousands of members are gigabytes.
+                    # dpkg-deb writes none.
+                    raise PackageError("too many archive-wide headers in the data archive")
                 path = _clean(member.name)
                 if path is None:
                     continue
                 if member.isfile():
-                    if member.size > len(blob):
+                    read += member.size
+                    if read > len(blob):
                         # A sparse member can say it holds far more than the
-                        # archive does; reading it would fill memory with zeros.
-                        raise PackageError("a file larger than the data archive that holds it")
+                        # archive does; reading it would fill memory with
+                        # zeros, and thousands of smaller ones would take
+                        # hours. dpkg-deb writes none, and files that aren't
+                        # sparse can't add up to more than their archive.
+                        raise PackageError("files larger than the data archive that holds them")
                     handle = tar.extractfile(member)
                     files[path] = {
                         "sha256": hashlib.sha256(handle.read()).hexdigest(),
@@ -229,6 +241,9 @@ def deb_files(deb: bytes) -> dict[str, dict]:
         # tarfile lets its own parsing errors through for some broken headers
         # (a sparse map that isn't numbers raises ValueError).
         raise PackageError(f"the data archive doesn't read: {show(exc)}") from None
+    except RecursionError:
+        # tarfile reads a run of long-name or pax headers by calling itself.
+        raise PackageError("the data archive doesn't read: headers nested too deeply") from None
     return files
 
 

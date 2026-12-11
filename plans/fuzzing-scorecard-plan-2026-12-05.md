@@ -244,5 +244,12 @@ with each step.
   (1.7 GiB, once in half a million inputs, which took longest to find); and a few kilobytes
   of zstd unpack to the readers' whole limit (512 MiB for a `.deb`'s data, about twice that
   in memory), which the tool allows and the fuzzer's 2 GiB doesn't, so the harness lowers
-  those two limits to 4 MiB for each call. Not fuzzed: gpgv itself, the downloads, a
-  whole Ubuntu lookup, the verifier's cache. Fuzzing numbers are in the pull request.
+  those two limits to 4 MiB for each call. The review of this step found three more in the `.deb` reader, all behind
+  the same signed hash: many sparse files that are each smaller than the archive and together
+  far larger (hours of hashing zeros; the limit is now on their sum); archive-wide pax headers,
+  whose records `tarfile` copies into every member (1.6 GiB from 13 KB; more than 64 records
+  now refuse the package, and dpkg-deb writes none); and a run of long-name headers that
+  ended in `RecursionError`. It also found the mutator looping without end on a tar size
+  written with a minus sign. Not fuzzed: gpgv itself, the downloads, a
+  whole Ubuntu lookup, the verifier's cache, and the names and versions a lookup is asked for
+  (the harness asks for one fixed package). Fuzzing numbers are in the pull request.

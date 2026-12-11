@@ -643,7 +643,7 @@ def _tar_headers(data: bytes) -> list[tuple[int, int]]:
             size = int(data[at + 124 : at + 136].strip(b" \0") or b"0", 8)
         except ValueError:
             size = 0
-        end = at + 512 + size + (-size % 512)
+        end = at + 512 + max(0, size) + (-size % 512)  # a size can be written with a minus
         found.append((at, end))
         at = end
     return found
@@ -749,7 +749,7 @@ def _change_packed(body: bytes, choice: int, rng: random.Random, mutate_bytes) -
         stanzas.insert(rng.randrange(len(stanzas) + 1), rng.choice(_STANZAS).encode())
         plain = b"\n\n".join(stanzas)
     elif way == 2:
-        plain = plain * rng.choice((2, 50))
+        plain = plain * min(rng.choice((2, 50)), max(1, 4 * CAP // max(1, len(plain))))
     return _pack(plain, ending, rng)
 
 

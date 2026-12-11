@@ -420,6 +420,9 @@ class Rpm:
             listing = self.fetcher.get(config["vault_list"], MAX_LISTING)
             if listing is None:
                 return []  # not kept: asked again, and the lookup isn't "no such package"
-            found = set(re.findall(rf'href="({major}\.\d+)/"', listing.decode("ascii", "replace")))
+            # A minor release is a small number: more digits than that isn't one.
+            found = set(
+                re.findall(rf'href="({major}\.\d{{1,4}})/"', listing.decode("ascii", "replace"))
+            )
             self._minors[key] = sorted(found, key=lambda m: int(m.split(".")[1]), reverse=True)
         return self._minors[key]

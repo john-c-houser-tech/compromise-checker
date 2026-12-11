@@ -353,6 +353,175 @@ def test_the_pack_harness_leaves_the_root_keys_alone():
     assert harness.ROOT.line not in kept
 
 
+VERIFY = sorted((FUZZ / "corpus" / "verify").glob("*"))
+
+
+def test_the_verify_seeds_read_or_are_refused_as_meant():
+    """Each seed is read whole, but for those made to be refused: a package
+    with another epoch than the one asked for, a compression the tool doesn't
+    read, and the vault's listing, whose lookup ends with the package found
+    nowhere."""
+    harness = load("verify")
+    refused = {p.name for p in VERIFY if not _reads(harness, p.read_bytes())}
+    assert {name for name in refused if name.startswith("seed-")} == {
+        "seed-rpm-other-epoch",
+        "seed-unpack-unsupported",
+        "seed-vault",
+    }
+
+
+def test_the_verify_seeds_reach_what_they_are_for():
+    """The lookups the seeds run must get as far as they are meant to: both
+    headers in two downloads, the files of the folder asked for, the vault's
+    minor releases in order, a dated copy from Launchpad's answer."""
+    from checker.verify import deb, gpg, rpm
+
+    harness = load("verify")
+    seeds = harness.seeds()
+
+    class Asked(harness._Site):
+        def __init__(self, *args):
+            super().__init__(*args)
+            self.asked = []
+
+        def get(self, url, limit, first=None):
+            self.asked.append((url, first))
+            return super().get(url, limit, first)
+
+    kept = gpg.verify_detached
+    gpg.verify_detached = harness._good_signature
+    try:
+        site = Asked(seeds["seed-rpm-files-in-two-downloads"][2:], 256)
+        files, _, signer = rpm.Rpm(site, vaults=False).files(*harness.PACKAGE)
+        assert signer == harness.SIGNER
+        assert [first for url, first in site.asked if "/BaseOS/" in url][0] == rpm.FIRST_FETCH
+        assert len([1 for url, _ in site.asked if "/BaseOS/" in url]) == 2
+        assert files["/var/log/tallylog"] == {"ghost": True}
+        assert files["/etc/pam.d/password-auth"] == {"link": "system-auth"}
+        for name in ("seed-rpm-contents-zstd", "seed-rpm-contents-xz", "seed-rpm-contents-gzip"):
+            site = Asked(seeds[name][2:], harness.MAX_LEN)
+            found, _, _ = rpm.Rpm(site, vaults=False).contents(*harness.PACKAGE, harness.PREFIX)
+            assert set(found) == {"/etc/pam.d/system-auth", "/etc/security/limits.conf"}, name
+    finally:
+        gpg.verify_detached = kept
+    site = Asked(None, 0, seeds["seed-vault"][2:])
+    with pytest.raises(rpm.PackageError):
+        rpm.Rpm(site).files(*harness.PACKAGE)
+    packages = [url for url, _ in site.asked if "/vault/rocky/" in url and "/os/" in url]
+    minors = [url.split("/vault/rocky/")[1].split("/")[0] for url in packages]
+    assert minors[::2] == ["9.4", "9.10", "9.3", "9.0"]  # the one the release names first
+    lookup = deb.Ubuntu(harness._Answer(seeds["seed-launchpad"][2:]), now=harness.NOW)
+    assert lookup._copies("noble", "pam", "1.5.3-5ubuntu5.1", "amd64") == [
+        (f"{deb.SNAPSHOT}/20261101T082900Z", ["noble-updates"]),
+        (f"{deb.SNAPSHOT}/20270102T115900Z", ["noble-security"]),
+    ]
+    files = deb.deb_files(seeds["seed-deb-xz"][2:])
+    assert files["/etc/pam.d/" + "n" * 120]["mode"] == "0644"  # named by its pax header
+    assert "/etc/pam.d/" + "g" * 120 in files  # and by its GNU long-name header
+    assert files["/etc/pam.d/hard"] == files["/etc/pam.d/common-auth"]
+
+
+def test_the_harness_s_own_packers_write_what_the_real_ones_read():
+    """The seeds' compressed parts are written by hand, so they are the same
+    bytes whatever the compression libraries' versions."""
+    import lzma
+
+    harness = load("verify")
+    for data in (b"", b"x", b"made up\n" * 20_000):
+        assert zlib.decompress(harness._gzip(data), wbits=31) == data
+        assert lzma.decompress(harness._xz(data), format=lzma.FORMAT_XZ) == data
+        assert harness.zstd.decompress(harness._zstd(data)) == data
+
+
+def test_verify_mutations_reach_the_readers():
+    """For each kind of file, some changed inputs must still read and some be
+    refused, and none may fail. (Launchpad's answer is never refused, only
+    passed over; the vault's lookup always ends with the package not found.)"""
+    harness = load("verify")
+    seeds = [p.read_bytes() for p in VERIFY if p.name.startswith("seed-")]
+    read, refused = set(), set()
+    for number in range(2000):
+        data = harness.mutate(
+            seeds[number % len(seeds)], harness.MAX_LEN, number, lambda d, _size: d + b" "
+        )
+        harness.one_input(data)
+        name = harness.MODES[data[0] % len(harness.MODES)][0]
+        (read if _reads(harness, data) else refused).add(name)
+    names = {name for name, _, _ in harness.MODES}
+    assert read == names - {"vault"}
+    assert refused == names - {"launchpad"}
+
+
+def test_the_verify_mutator_writes_no_more_than_a_few_values():
+    """The fuzzer changes what it changed before. Once one change has set a
+    tag's count to four thousand million, the next must not write as many
+    values: that filled the fuzzer's memory."""
+    import random
+
+    from checker.verify import rpm
+
+    harness = load("verify")
+    _, main = rpm.split_package(harness.seeds()["seed-rpm-files"][2:])
+    entries = harness._entries(main)
+    for entry in entries:
+        entry[3] = 2**32 - 1
+    header = rpm.Header(harness._written(entries, main.store), 0)
+    for number in range(200):
+        rng = random.Random(number)  # noqa: S311 - repeatable choices, nothing secret
+        changed = harness._change_header(header, rng, lambda d, _size: d)
+        assert len(changed) < 1024 * 1024
+
+
+def test_the_verify_mutator_asks_the_fuzzer_for_no_more_than_an_input_holds():
+    """The fuzzer's own byte mutator makes a buffer of the size it is asked
+    for. A cpio entry that said it held 1.7 GiB had the mutator ask for
+    that: the fuzzer stopped on memory once in half a million inputs."""
+    import random
+
+    harness = load("verify")
+    asked = []
+
+    def bytes_changed(piece: bytes, size: int) -> bytes:
+        asked.append(size)
+        return piece
+
+    archive = bytearray(harness._cpio([("./etc/x", 0o100644, b"hello")]))
+    archive[54:62] = b"6F000000"
+    for number in range(300):
+        rng = random.Random(number)  # noqa: S311 - repeatable choices, nothing secret
+        harness._change_cpio(bytes(archive), rng, bytes_changed)
+    assert max(asked) <= len(archive) + 64
+    asked.clear()
+    for path in VERIFY:
+        data = path.read_bytes()
+        for number in range(60):
+            data = harness.mutate(data, harness.MAX_LEN, number, bytes_changed) or data
+    assert asked and max(asked) <= harness.MAX_LEN
+
+
+def test_the_verify_mutator_ends_on_a_tar_size_with_a_minus_sign():
+    """Octal digits may carry a sign: an entry of -512 bytes or fewer had the
+    mutator's reading of a tar go round without end (found by review)."""
+    harness = load("verify")
+    header = bytearray(512)
+    header[:5] = b"./etc"
+    header[124:136] = b"-0000001000\0"
+    assert len(harness._tar_headers(bytes(header) * 3)) == 3
+
+
+def test_the_verify_harness_leaves_the_tool_as_it_found_it():
+    """It answers for gpgv, and lowers what a package may unpack to, during
+    one call only."""
+    from checker.verify import deb, gpg, rpm
+
+    kept = gpg.verify_detached, deb.MAX_DATA, rpm.MAX_PAYLOAD
+    harness = load("verify")
+    for path in VERIFY:
+        harness.one_input(path.read_bytes())
+    assert (gpg.verify_detached, deb.MAX_DATA, rpm.MAX_PAYLOAD) == kept
+    assert deb.MAX_DATA == 512 * 1024 * 1024 and rpm.MAX_PAYLOAD == 128 * 1024 * 1024
+
+
 # Why each fixed-* collection is now set aside or refused (GHSA-96cr-658g-hm2c).
 FIXED_COLLECTIONS = {
     "fixed-log-time-not-text": (

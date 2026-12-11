@@ -57,6 +57,8 @@ MAX_STREAMS = 64  # compressed streams one after another in one file
 LISTS_MAX_AGE = 6 * 3600  # seconds the archive's InRelease is kept on disk
 MAX_DATA = 512 * 1024 * 1024  # a .deb's unpacked data archive
 MAX_LAUNCHPAD = 4 * 1024 * 1024
+MAX_GLOBAL_HEADERS = 64  # records in a data archive's archive-wide pax headers
+MAX_XZ_MEMORY = 256 * 1024 * 1024  # what unpacking one xz stream may take
 
 
 class PackageError(Exception):
@@ -76,8 +78,13 @@ def release_hashes(signed: bytes, suite: str) -> dict[str, tuple[str, int]]:
         if line.startswith(" "):
             if section == "SHA256":
                 parts = line.split()
-                if len(parts) == 3 and len(parts[0]) == 64 and parts[1].isdigit():
-                    hashes[parts[2]] = (parts[0].lower(), int(parts[1]))
+                # A size in ASCII digits, of a length a file's can be: isdigit
+                # alone takes digits int() doesn't, and int() refuses very long ones.
+                if len(parts) != 3 or len(parts[0]) != 64:
+                    continue
+                size = parts[1]
+                if size.isascii() and size.isdigit() and len(size) <= 18:
+                    hashes[parts[2]] = (parts[0].lower(), int(size))
             continue
         name, _, value = line.partition(":")
         section = name
@@ -104,7 +111,10 @@ def decompress(data: bytes, name: str, cap: int) -> bytes:
         if name.endswith(".zst"):
             engine = zstd.ZstdDecompressor()
         elif name.endswith(".xz"):
-            engine = lzma.LZMADecompressor()
+            # xz only (left to itself the decoder also takes the old .lzma
+            # format), and with a limit on its memory: a stream's header says
+            # how large a dictionary to allocate, up to 4 GiB. xz -9 needs 65 MiB.
+            engine = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=MAX_XZ_MEMORY)
         else:
             engine = zlib.decompressobj(16 + zlib.MAX_WBITS)
         try:
@@ -194,13 +204,32 @@ def deb_files(deb: bytes) -> dict[str, dict]:
         raise PackageError("a .deb without exactly one data archive")
     blob = decompress(members[names[0]], names[0], MAX_DATA)
     files: dict[str, dict] = {}
+    read = 0
     try:
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:") as tar:
             for member in tar:
+                if len(tar.pax_headers) > MAX_GLOBAL_HEADERS:
+                    # tarfile copies an archive-wide header's records into
+                    # every member after it and keeps them all: thousands of
+                    # records and thousands of members are gigabytes.
+                    # dpkg-deb writes none.
+                    raise PackageError("too many archive-wide headers in the data archive")
+                if member.size < 0:
+                    # tarfile takes a sparse file's size with a minus sign,
+                    # which would make room in the sum below for the rest.
+                    raise PackageError("a file of a negative size in the data archive")
                 path = _clean(member.name)
                 if path is None:
                     continue
                 if member.isfile():
+                    read += member.size
+                    if read > len(blob):
+                        # A sparse member can say it holds far more than the
+                        # archive does; reading it would fill memory with
+                        # zeros, and thousands of smaller ones would take
+                        # hours. dpkg-deb writes none, and files that aren't
+                        # sparse can't add up to more than their archive.
+                        raise PackageError("files larger than the data archive that holds them")
                     handle = tar.extractfile(member)
                     files[path] = {
                         "sha256": hashlib.sha256(handle.read()).hexdigest(),
@@ -212,8 +241,14 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                     target = _clean(member.linkname)
                     if target in files:
                         files[path] = dict(files[target])
-    except tarfile.TarError as exc:
-        raise PackageError(f"the data archive doesn't read: {exc}") from None
+    except (tarfile.TarError, ValueError, EOFError, OverflowError, LookupError) as exc:
+        # tarfile lets its own parsing errors through for some broken headers
+        # (a sparse map that isn't numbers raises ValueError, a size of 2^80
+        # OverflowError, an old sparse header cut short IndexError).
+        raise PackageError(f"the data archive doesn't read: {show(exc)}") from None
+    except RecursionError:
+        # tarfile reads a run of long-name or pax headers by calling itself.
+        raise PackageError("the data archive doesn't read: headers nested too deeply") from None
     return files
 
 
@@ -510,7 +545,8 @@ def copy_time(item, version: str, now: datetime) -> datetime | None:
     published and inside the copies' range; None to skip it."""
     if not isinstance(item, dict) or item.get("binary_package_version") != version:
         return None
-    if item.get("pocket") not in POCKETS:
+    pocket = item.get("pocket")
+    if not isinstance(pocket, str) or pocket not in POCKETS:
         return None
     published = _when(item.get("date_published"))
     if published is None:

@@ -232,16 +232,21 @@ def _manifest(choice: int, data: bytes) -> None:
         raise AssertionError("a manifest was read that doesn't list its wheel")
 
 
-# Every (key id, hash of the file, trusted comment) the made-up keys have
-# signed for the signature reader. No input can hold a good signature over
-# anything else, so a signature that checks out for anything else was never
-# checked.
-_SIGNED: set[tuple[bytes, bytes, bytes]] = set()
+# What the made-up keys really signed (a file's hash and a trusted comment,
+# by key) and the two signatures each made: Ed25519 gives one signature for
+# one key and message, so a signature file that checks out must hold exactly
+# these. One that holds anything else was accepted without being checked.
+_SIGNED: dict[tuple[bytes, bytes, bytes], tuple[bytes, bytes]] = {}
 
 
 def _signed_input(key: _Key, data: bytes, comment: bytes) -> bytes:
-    _SIGNED.add((key.public.raw, hashlib.blake2b(data, digest_size=64).digest(), comment))
-    return key.sign(data, comment) + b"\0" + data
+    made = key.sign(data, comment)
+    lines = made.split(b"\n")
+    _SIGNED[key.public.raw, hashlib.blake2b(data, digest_size=64).digest(), comment] = (
+        base64.b64decode(lines[1])[10:],
+        base64.b64decode(lines[3]),
+    )
+    return made + b"\0" + data
 
 
 def _signature(choice: int, data: bytes) -> None:
@@ -259,6 +264,13 @@ def _signature(choice: int, data: bytes) -> None:
     )
     if said not in _SIGNED:
         raise AssertionError("a signature checked out that no key made")
+    lines = [line.rstrip(b"\r") for line in signature.split(b"\n")]
+    try:
+        held = base64.b64decode(lines[1])[10:], base64.b64decode(lines[3])
+    except (ValueError, IndexError):
+        held = None
+    if held != _SIGNED[said]:
+        raise AssertionError("a signature checked out that isn't the one the key made")
     if (
         THIRD.public in trusted
         and SHARED.public in trusted
@@ -470,7 +482,8 @@ def _change_tree(tree: Any, rng: random.Random) -> Any:
         elif way == 5:
             value.append(copy.deepcopy(value[rng.randrange(len(value))]))
         elif way == 6:
-            many = rng.choice((2, 21, 51, 101, 501))
+            # Not past the largest input: the copies are made before the size is checked.
+            many = min(rng.choice((2, 21, 51, 101, 501)), max(2, MAX_LEN // len(repr(value))))
             holder[key] = [copy.deepcopy(v) for _ in range(many) for v in value]
         else:
             rng.shuffle(value)
@@ -494,7 +507,15 @@ def _change_yaml(body: bytes, rng: random.Random) -> bytes | None:
         return b"\n".join(lines)
     try:
         tree = yaml.safe_load(body)
-    except (yaml.YAMLError, ValueError, TypeError, RecursionError, AttributeError, OverflowError):
+    except (
+        yaml.YAMLError,
+        ValueError,
+        TypeError,
+        RecursionError,
+        AttributeError,
+        OverflowError,
+        KeyError,
+    ):  # KeyError: PyYAML's own, for "!!bool maybe"
         return None
     try:
         for _ in range(rng.choice((1, 1, 1, 2, 4))):

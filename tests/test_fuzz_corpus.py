@@ -312,7 +312,10 @@ def test_the_pack_mutator_takes_any_input():
     laughs = "a0: &a0 [x, x, x, x, x, x, x, x]\n" + "".join(
         f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 8)}]\n" for n in range(1, 10)
     )
-    for body in (b"version: " + b"9" * 400, b"a: &x [*x]", b"", b"[", b"\xff", laughs.encode()):
+    many = b"a: [" + b"[x, y], " * 1500 + b"z]"
+    bodies = (b"version: " + b"9" * 400, b"a: &x [*x]", b"", b"[", b"\xff", laughs.encode(),
+              b"version: !!bool maybe", many)  # fmt: skip
+    for body in bodies:
         for mode in range(len(harness.MODES)):
             for number in range(40):
                 out = harness.mutate(

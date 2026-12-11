@@ -129,6 +129,14 @@ pull request says how long the harnesses ran and how much code they reached, nev
 A new `docs/fuzzing.md` arrives with F.1 (how to run the harnesses, what each covers) and grows
 with each step.
 
+## The Scorecard, as built
+
+- **S.1** (2026-12-10). `.github/workflows/scorecard.yml`, from the Scorecard action's own
+  example: it runs on each push to `main`, once a week, and when a branch rule changes, and
+  publishes to scorecard.dev and to the repository's code scanning page. Its four Actions are
+  pinned to commit hashes from the start. The Scorecard only reads the default branch, so the
+  first result, and the README's badge, appear once this reaches `main`.
+
 ## As built
 
 - **F.1** (2026-12-05). Each harness's function is `one_input(data)`, not `test_one_input`, so

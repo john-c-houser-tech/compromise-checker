@@ -37,6 +37,16 @@ LIMIT = 200 * 1024 * 1024
 DOCS = ROOT / "docs" / "checks.md"
 
 
+def docs_markers() -> str | None:
+    """Why docs/checks.md has no place for the table, or None when it has."""
+    text = DOCS.read_text(encoding="utf-8")
+    if text.count(attack.DOCS_START) != 1 or text.count(attack.DOCS_END) != 1:
+        return f"{DOCS.relative_to(ROOT)} needs each of the table's two marker lines once"
+    if text.index(attack.DOCS_START) > text.index(attack.DOCS_END):
+        return f"{DOCS.relative_to(ROOT)} has the table's marker lines the wrong way round"
+    return None
+
+
 def write_docs() -> None:
     """Put attack.docs_table() between its marker lines in docs/checks.md."""
     text = DOCS.read_text(encoding="utf-8")
@@ -133,8 +143,10 @@ def main() -> int:
     parser.add_argument("--stix", type=Path, help="that release's enterprise data, already here")
     parser.add_argument("--docs", action="store_true", help="only write docs/checks.md's table")
     args = parser.parse_args()
+    if docs_markers():
+        print(f"Nothing written: {docs_markers()}", file=sys.stderr)
+        return 1
     if args.docs:
-        attack.names.cache_clear()
         write_docs()
         return 0
     if args.stix:

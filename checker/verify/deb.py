@@ -214,6 +214,10 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                     # records and thousands of members are gigabytes.
                     # dpkg-deb writes none.
                     raise PackageError("too many archive-wide headers in the data archive")
+                if member.size < 0:
+                    # tarfile takes a sparse file's size with a minus sign,
+                    # which would make room in the sum below for the rest.
+                    raise PackageError("a file of a negative size in the data archive")
                 path = _clean(member.name)
                 if path is None:
                     continue
@@ -237,9 +241,10 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                     target = _clean(member.linkname)
                     if target in files:
                         files[path] = dict(files[target])
-    except (tarfile.TarError, ValueError, EOFError, OverflowError) as exc:
+    except (tarfile.TarError, ValueError, EOFError, OverflowError, LookupError) as exc:
         # tarfile lets its own parsing errors through for some broken headers
-        # (a sparse map that isn't numbers raises ValueError).
+        # (a sparse map that isn't numbers raises ValueError, a size of 2^80
+        # OverflowError, an old sparse header cut short IndexError).
         raise PackageError(f"the data archive doesn't read: {show(exc)}") from None
     except RecursionError:
         # tarfile reads a run of long-name or pax headers by calling itself.

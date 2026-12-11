@@ -23,9 +23,10 @@ reviewed.
   now passed over or refused like anything else the reader can't take.
 - **A `.deb` whose files claim to be larger than its archive is refused.**
   Reading such sparse files filled memory with zeros, or took hours. So is
-  one with more than 64 records in archive-wide tar headers, which Python
-  copies into every file's entry, and one with hundreds of long-name
-  headers in a row, which ended the check with an unexpected error.
+  one with a file of a negative size, one with more than 64 records in
+  archive-wide tar headers (Python copies them into every file's entry),
+  and one with hundreds of long-name headers in a row, which ended the
+  check with an unexpected error.
   dpkg writes none of these. A `.deb` is read only after its hash matched
   the distribution's signed package list, so each took a package the
   distribution itself signed.

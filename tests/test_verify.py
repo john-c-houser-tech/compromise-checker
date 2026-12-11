@@ -600,6 +600,44 @@ def test_what_a_reader_cant_take_is_refused_or_passed_over_never_an_error():
     hollow = make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})
     with pytest.raises(deb.PackageError, match="larger than the data archive"):
         deb.deb_files(hollow)
+    # A sparse file of a negative size would make room in that sum for the rest.
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for number, size in enumerate(("-10000000000000", "300000000")):
+            info = tarfile.TarInfo(f"./etc/x{number}")
+            info.pax_headers = {
+                "GNU.sparse.major": "1",
+                "GNU.sparse.minor": "0",
+                "GNU.sparse.name": f"./etc/x{number}",
+                "GNU.sparse.realsize": size,
+            }
+            info.size = 1024
+            body = b"1\n0\n1\n".ljust(512, b"\0") + b"x".ljust(512, b"\0")
+            tar.addfile(info, io.BytesIO(body))
+    hollow = make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})
+    with pytest.raises(deb.PackageError, match="negative size"):
+        deb.deb_files(hollow)
+
+    def header(kind: bytes, change) -> bytes:
+        """A tar header of the type, changed, its checksum set right again."""
+        info = tarfile.TarInfo("./etc/x")
+        info.type = kind
+        block = bytearray(info.tobuf(tarfile.GNU_FORMAT))
+        change(block)
+        block[148:156] = b" " * 8
+        block[148:156] = b"%06o\0 " % sum(block)
+        return bytes(block)
+
+    def continued(block: bytearray) -> None:
+        block[482] = 1  # "more of the sparse map follows", and nothing does
+
+    def huge(block: bytearray) -> None:
+        block[124:136] = b"\x80" + (2**80).to_bytes(11, "big")
+
+    # tarfile's own IndexError and OverflowError for these two.
+    for broken in (header(tarfile.GNUTYPE_SPARSE, continued), header(b"L", huge)):
+        with pytest.raises(deb.PackageError, match="the data archive doesn't read"):
+            deb.deb_files(make_ar({"debian-binary": b"2.0\n", "data.tar": broken}))
     # An archive-wide header of many records: tarfile copies it into every member.
     raw = io.BytesIO()
     wide = {f"comment.{number}": "x" for number in range(deb.MAX_GLOBAL_HEADERS + 1)}

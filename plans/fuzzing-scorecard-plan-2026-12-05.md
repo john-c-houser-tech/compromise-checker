@@ -250,6 +250,12 @@ with each step.
   whose records `tarfile` copies into every member (1.6 GiB from 13 KB; more than 64 records
   now refuse the package, and dpkg-deb writes none); and a run of long-name headers that
   ended in `RecursionError`. It also found the mutator looping without end on a tar size
-  written with a minus sign. Not fuzzed: gpgv itself, the downloads, a
+  written with a minus sign. The second review found that a sparse file of a negative
+  size made room in that sum for the rest (refused now), and `tarfile`'s own `IndexError` for
+  an old sparse header cut short. It also measured what is left: `tarfile` parses a member's
+  headers before any check here runs, so one large pax header or sparse map costs up to 25
+  times the archive in memory (415 MiB from 16 MiB), and the archive may be 512 MiB. Closing
+  that means refusing sparse members and archive-wide headers outright and capping a header's
+  size, or a lower limit: a decision for John, asked in the pull request. Not fuzzed: gpgv itself, the downloads, a
   whole Ubuntu lookup, the verifier's cache, and the names and versions a lookup is asked for
   (the harness asks for one fixed package). Fuzzing numbers are in the pull request.

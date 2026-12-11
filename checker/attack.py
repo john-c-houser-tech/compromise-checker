@@ -37,7 +37,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "files.dev": ("T1564.001",),  # Hidden Files and Directories
     "files.web": ("T1505.003",),  # Web Shell
     "files.backdated": ("T1070.006",),  # Timestomp
-    "files.privileged": ("T1548.001",),  # Setuid and Setgid
+    # Setuid and Setgid (capabilities too); a device node out of place shows no such mechanism.
+    "files.privileged": {"device": (), "*": ("T1548.001",)},
     "files.unowned": ("T1036.005",),  # Match Legitimate Resource Name or Location
     "package.changed": ("T1554",),  # Compromise Host Software Binary
     # Web
@@ -135,7 +136,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "kernel.segfault": (),  # a crash may be an exploit tried, or a bug: too weak to name one
     "kernel.errors": (),
     # Kernel Modules and Extensions; a Rootkit only where no loaded module explains the taint.
-    "kernel.taint": {"unexplained": ("T1014", "T1547.006"), "*": ("T1547.006",)},
+    # A warning or machine check (`flags`) shows no module.
+    "kernel.taint": {"unexplained": ("T1014", "T1547.006"), "flags": (), "*": ("T1547.006",)},
     "kernel.core_dump": (),
     # Mail
     "mail.web_user": ("T1496.002",),  # Bandwidth Hijacking: the server sending others' mail
@@ -195,6 +197,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "home_bin_system": ("T1574.007",),
         "home_bin_unchecked": ("T1574.007",),
         "cron": ("T1053.003",),  # Cron
+        "at": ("T1053.002",),  # At
+        "loader": ("T1574.006",),  # Dynamic Linker Hijacking
         "systemd": ("T1543.002", "T1053.006"),  # Systemd Service; Systemd Timers
         # Unix Shell Configuration Modification; RC Scripts; XDG Autostart Entries
         "startup": ("T1546.004", "T1037.004", "T1547.013"),

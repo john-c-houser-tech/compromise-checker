@@ -802,7 +802,7 @@
    "summary": "/etc/ld.so.preload",
    "title": "A new startup file",
    "uncertain": null,
-   "variant": "startup"
+   "variant": "loader"
   },
   {
    "band": "high",

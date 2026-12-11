@@ -199,6 +199,9 @@ def test_privileged_files():
         "/usr/local/bin/x",
         "/var/tmp/disk",
     ]
+    # A device node with no privilege of its own is its own kind (no setuid technique).
+    kinds = {f.summary.split(":")[0]: f.variant for f in found}
+    assert kinds["/var/tmp/disk"] == "device" and kinds["/usr/bin/evil"] is None
     # Without package ownership, nothing is called unowned.
     found = of(run([], snap({}, privileged_files=files)), "files.privileged")
     assert sorted(f.summary.split(":")[0] for f in found) == ["/home/eve/.x", "/var/tmp/disk"]

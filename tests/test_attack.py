@@ -93,6 +93,11 @@ def test_variants_pick_their_own_and_the_rest_fall_back():
     assert attack.techniques("pam.changes", COMPROMISE, "added") == ["T1556.003"]
     assert attack.techniques("persistence.changes", COMPROMISE, "skel_copy") == []
     assert attack.techniques("persistence.changes", COMPROMISE, "cron") == ["T1053.003"]
+    assert attack.techniques("persistence.changes", COMPROMISE, "at") == ["T1053.002"]
+    assert attack.techniques("persistence.changes", COMPROMISE, "loader") == ["T1574.006"]
+    assert attack.techniques("kernel.taint", COMPROMISE, "flags") == []
+    assert attack.techniques("files.privileged", COMPROMISE, "device") == []
+    assert attack.techniques("files.privileged", COMPROMISE) == ["T1548.001"]
     assert attack.techniques("persistence.changes", COMPROMISE, "hooks") == [
         "T1546.016",
         "T1546.017",

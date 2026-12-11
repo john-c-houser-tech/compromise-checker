@@ -1263,7 +1263,7 @@
    "summary": "/etc/ld.so.conf.d/postgresql-pgdg-libs.conf",
    "title": "A new startup file",
    "uncertain": null,
-   "variant": "startup"
+   "variant": "loader"
   },
   {
    "band": "medium",

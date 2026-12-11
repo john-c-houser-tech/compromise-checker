@@ -44,7 +44,8 @@ from checker.snapshot import Snapshot
 # in fail2ban's chain that fail2ban doesn't write (net.f2b_chain_rule); f2b_after_reboot counts
 # fail2ban's chains' settings and its nftables rule as its table's own; 35: variants for
 # account.password (by event), process.executable (by kind) and persistence.changes' added and
-# changed files (by section), so each can carry its own ATT&CK techniques.
+# changed files (by section, the loader's files and at jobs apart), kernel.taint's flags without
+# a module, and files.privileged's device nodes, so each can carry its own ATT&CK techniques.
 CHECKS_VERSION = 35
 
 COMPROMISE = "compromise indicator"

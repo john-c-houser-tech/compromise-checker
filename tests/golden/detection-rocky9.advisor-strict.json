@@ -230,7 +230,7 @@
   {
    "id": "F-15",
    "check": "persistence.changes",
-   "variant": "startup",
+   "variant": "loader",
    "band": "high",
    "category": "compromise indicator",
    "new": true,

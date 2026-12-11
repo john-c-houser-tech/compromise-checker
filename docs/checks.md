@@ -29,8 +29,9 @@ Each finding has:
   `account.password` (`su`, `su_failed`, `password_changed`,
   `sudo_failed`, `sudo_denied`), `process.executable` (`memory`,
   `scratch`, `deleted`, `replaced`, `kernel_thread`), and
-  `persistence.changes`' added and changed files by kind (`cron`,
-  `systemd`, `startup`, `hooks`).
+  `persistence.changes`' added and changed files by kind (`cron`, `at`,
+  `systemd`, `startup`, `loader`, `hooks`), `kernel.taint`'s `flags`
+  (no module's among them) and `files.privileged`'s `device`.
 - **suppressed_by**: set when a whitelist rule matched: the rule, its
   layer and file, its reason and owner ([whitelists](whitelists.md)).
 - **entities**: what it involves (`account:eve`, `address:203.0.113.9`,

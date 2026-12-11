@@ -316,7 +316,9 @@ HARMLESS_DEVICES = ([1, 3], [1, 5], [1, 7], [1, 8], [1, 9])
 
 
 @check(
-    "files.privileged", "Set-user-ID, set-group-ID and capability files; device nodes out of place"
+    "files.privileged",
+    "Set-user-ID, set-group-ID and capability files; device nodes out of place",
+    variants=("device",),
 )
 def privileged(context: Context) -> list[Finding]:
     findings = []
@@ -401,6 +403,8 @@ def privileged(context: Context) -> list[Finding]:
                 ],
                 new=(is_new or bool(gained)) and context.new_since_previous(section, path),
                 uncertain=uncertain if is_new or gained else None,
+                # A device node carrying no privilege bit or capability of its own.
+                variant="device" if device and not (special or capabilities) else None,
             )
         )
     return findings

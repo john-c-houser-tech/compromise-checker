@@ -103,7 +103,7 @@
   {
    "id": "F-16",
    "check": "persistence.changes",
-   "variant": "startup",
+   "variant": "loader",
    "band": "medium",
    "category": "compromise indicator",
    "new": true,

@@ -93,6 +93,38 @@ def test_taint_no_module_explains_is_critical():
     assert found[0].band == "medium" and "vboxdrv" in found[0].summary
 
 
+def test_taint_without_a_modules_flag_is_its_own_kind():
+    before = snap(host={"kernel_taint": {"value": 0}}, kernel_modules={"ext4": {"taint": ""}})
+    warned = snap(host={"kernel_taint": {"value": 512}}, kernel_modules={"ext4": {"taint": ""}})
+    [finding] = of(run([], warned, baseline=before), "kernel.taint")
+    assert (finding.band, finding.variant) == ("low", "flags")  # W: a kernel warning
+    out_of_tree = snap(host={"kernel_taint": {"value": 4096}}, kernel_modules={"x": {"taint": "O"}})
+    became = [
+        f
+        for f in of(run([], out_of_tree, baseline=before), "kernel.taint")
+        if f.title == "The kernel became tainted since the baseline"
+    ]
+    assert [(f.band, f.variant) for f in became] == [("high", None)]
+
+
+def test_added_start_up_cron_and_at_files_are_told_apart_by_kind():
+    def file(digest):
+        return {"sha256": digest * 64, "type": "-", "mode": "0644", "uid": 0}
+
+    before = snap(startup={}, cron={})
+    after = snap(
+        startup={"/etc/ld.so.preload": file("a"), "/etc/profile.d/x.sh": file("b")},
+        cron={"/etc/cron.d/x": file("c"), "/var/spool/cron/atjobs/a0001": file("d")},
+    )
+    found = of(run([], after, baseline=before), "persistence.changes")
+    assert sorted((f.summary.split(" ")[0], f.variant) for f in found) == [
+        ("/etc/cron.d/x", "cron"),
+        ("/etc/ld.so.preload", "loader"),
+        ("/etc/profile.d/x.sh", "startup"),
+        ("/var/spool/cron/atjobs/a0001", "at"),
+    ]
+
+
 def test_taint_and_out_of_tree_modules_against_the_baseline():
     before = snap(host={"kernel_taint": {"value": 0}}, kernel_modules={"ext4": {"taint": ""}})
     after = snap(

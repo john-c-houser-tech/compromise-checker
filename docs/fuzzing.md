@@ -35,6 +35,7 @@ one as well, since its findings are missing.
 | `fuzz/stream.py` | The collector's stream: gzip, JSON Lines, the protocol's order, the bundle's summary | `checker.bundle_reader._Observer`, in each host's reader process, while a collection is stored |
 | `fuzz/analysis.py` | A collection's records into events and the snapshot, the tool's own session marked, then every check over them with a threat pack in force, the score, the coverage and the official checks' targets; then again with the collection as the one before an honest one | `checker.analysis.parse_bundle` and `checker.assess.analyze` |
 | `fuzz/lines.py` | The line parsers, fed lines directly: log messages into events by program, whole log lines through the event builder's sources (syslog and RFC 3339 headers, the journal's JSON, Exim's log, boots, web access and error logs), firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver, web server, Postfix, Exim and journald configuration, and the scan of shell startup files for history switched off | the snapshot and event builders, which call them line by line |
+| `fuzz/packs.py` | Threat packs, the pack index, the key list, release manifests, and the minisign signatures and public keys that vouch for them; a pack that reads is then put in force over a made-up collection, with every check run | `checker.packs.format.read`, `pull.read_index`, `trust.read_key_list`, `signing.verify` and `public_key`, and `checker.releases.read_manifest`; then `checker.assess.analyze` |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:
@@ -59,6 +60,32 @@ one) isn't fuzzed here. The line-parser harness
 is the fast one: fed lines, each parser gets far more inputs a second than
 through whole collections, which is what finds a regular expression a
 crafted line makes run for minutes.
+
+The packs harness reads files of another standing. A pack, the index, the
+key list and a release's manifest are each checked against a signature
+before any of it is read, so of these files only the signature's own
+parsing reads bytes from whoever serves the address or sits on the network
+path. The harness fuzzes that parsing as it stands, and checks that no
+signature is accepted but one a made-up key really made, over that file,
+with that comment, for a key that is trusted. The files themselves are
+fuzzed past the signature too, because a mistake in a signed file reaches
+every site that pulls it: packs and the index go to their readers as the
+tool hands them over once the signature has passed, and the key list and
+the manifest, whose readers check the signature themselves, are signed by
+the harness with a made-up key trusted for that one call. A pack that reads
+is put in force over three made-up collections (a vulnerable Ubuntu host,
+the same host fixed part-way through the pack's window, and a Rocky Linux
+host), with every check run. Its mutator changes a file's values and shape
+and writes it out again as YAML or JSON, puts in names the tool knows
+(checks, snapshot sections, event types), and changes what a signature's
+base64 holds, since bytes changed at random seldom get past the first
+check. Inputs are at most 64 KiB, a quarter of what the readers take.
+What isn't fuzzed here: the downloads themselves, the list of releases an
+update check reads, the installer's own copy of the signature check, the
+store that keeps packs in force and its records (`packs/state.json`), an
+organization's own keys in the configuration, how a host's packs are
+chosen, and a release's other files, which are checked by size and hash
+only.
 
 The stream harness reads in the fuzzer's own process. What the reader
 process adds around that (its pipe, its 512 MiB memory limit, its answer to
@@ -116,4 +143,7 @@ A failure on input from a server is a weakness under AGENTS.md's rule: it
 goes into a private security advisory (`SECURITY.md`) and is fixed in the
 advisory's private fork. The failing input joins the corpus when the
 advisory is published, never before: it shows how to cause the failure.
-A failure on input only the operator writes is an ordinary bug.
+A failure on input only the operator writes is an ordinary bug, and so is
+one on a file read only after its signature checks out (a pack, the index,
+the key list, a release's manifest): nobody without the signing key can
+cause it. Its fix and its `fixed-*` input go in one ordinary pull request.

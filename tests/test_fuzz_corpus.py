@@ -10,6 +10,7 @@ import importlib.util
 import json
 import signal
 import zlib
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -211,6 +212,145 @@ def test_stream_mutator_reaches_the_records():
     assert len(set(outputs)) > 200
     whole = [harness._read([o]) for o in outputs]
     assert sum(status != "broken" for status, _, _ in whole) > 60
+
+
+PACKS = sorted((FUZZ / "corpus" / "packs").glob("*"))
+
+
+def _reads(harness, data: bytes) -> bool:
+    """Whether the harness's reader for this input took it or refused it."""
+    _, reader, allowed = harness.MODES[data[0] % len(harness.MODES)]
+    try:
+        reader(data[1], data[2:])
+    except allowed:
+        return False
+    return True
+
+
+def test_the_pack_seeds_read_or_are_refused_as_meant():
+    """Each seed is read whole, but for those made to be refused: a key list
+    signed by a key that isn't the root key, and a signature under a key id
+    two trusted keys share. (The fixed manifest is refused, as it should be.)"""
+    harness = load("packs")
+    refused = {p.name for p in PACKS if not _reads(harness, p.read_bytes())}
+    assert refused == {
+        "fixed-manifest-deep-nesting",
+        "seed-key-list-other-signer",
+        "seed-signature-shared-key-id",
+    }
+
+
+def test_the_seed_packs_reach_their_detections():
+    """A pack that reads is put in force over made-up collections. The seeds'
+    packs must apply to them and their own rules find something there, or a
+    changed pack's rules would be fuzzed against nothing: on a vulnerable
+    Ubuntu host, the same host fixed two days into the window, and a Rocky
+    Linux host (the rpm version comparison)."""
+    harness = load("packs")
+    found = {}
+    for path in PACKS:
+        if path.name.startswith("seed-pack-"):
+            pack = harness.read_pack(path.read_bytes()[2:])
+            for host, findings in harness.in_force(pack).items():
+                found[path.name.removeprefix("seed-pack-"), host] = sorted(
+                    (f["check"], f["title"]) for f in findings if f["check"].startswith("pack.")
+                )
+    own = [
+        ("pack.detection", "A script in the web root"),
+        ("pack.detection", "A script in the web root changed"),
+        ("pack.detection", "A script was removed from the web root"),
+        ("pack.detection", "An SSH key added since the baseline"),
+        ("pack.detection", "No listener on a port"),
+        ("pack.exposure", "An application is vulnerable to a threat a pack describes"),
+    ]
+    vulnerable = ("pack.exposure", "A package is vulnerable to a threat a pack describes")
+    unmitigated = ("pack.exposure", "A threat pack's mitigation isn't in place")
+    logins = ("pack.detection", "Password logins while the host was exposed")
+    assert found == {
+        ("application", "ubuntu"): own,
+        ("application", "fixed"): own,
+        ("application", "rocky"): own,
+        ("packages", "ubuntu"): [
+            logins,
+            ("pack.detection", "Requests the attack makes"),
+            vulnerable,
+            unmitigated,
+        ],
+        ("packages", "fixed"): [
+            unmitigated,
+            ("pack.exposure", "The host was exposed to a threat while it was active"),
+        ],
+        ("packages", "rocky"): [logins, vulnerable, unmitigated],
+    }
+
+
+def test_pack_mutations_reach_the_readers():
+    """A mutator whose every output failed the first check would test nothing
+    past it. The stand-in for the fuzzer's own byte changes breaks its input,
+    so what still reads here was changed by value and shape: for each kind of
+    file a fair share must read and some be refused, and none may fail."""
+    harness = load("packs")
+    seeds = [p.read_bytes() for p in PACKS if p.name.startswith("seed-")]
+    read, refused = Counter(), Counter()
+    for number in range(1500):
+        data = harness.mutate(
+            seeds[number % len(seeds)], harness.MAX_LEN, number, lambda d, _size: d[:2] + b"\xff"
+        )
+        harness.one_input(data)
+        name = harness.MODES[data[0] % len(harness.MODES)][0]
+        (read if _reads(harness, data) else refused)[name] += 1
+    for name, _, _ in harness.MODES:
+        assert refused[name], name
+        assert read[name] / (read[name] + refused[name]) > 0.04, (name, read[name], refused[name])
+
+
+def test_the_pack_mutator_takes_any_input():
+    """It must give bytes back, never raise: a number too large to divide, a
+    YAML value that holds itself."""
+    harness = load("packs")
+    # Aliases to aliases: ten lines that write out as a thousand million items.
+    laughs = "a0: &a0 [x, x, x, x, x, x, x, x]\n" + "".join(
+        f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 8)}]\n" for n in range(1, 10)
+    )
+    many = b"a: [" + b"[x, y], " * 1500 + b"z]"
+    bodies = (b"version: " + b"9" * 400, b"a: &x [*x]", b"", b"[", b"\xff", laughs.encode(),
+              b"version: !!bool maybe", many)  # fmt: skip
+    for body in bodies:
+        for mode in range(len(harness.MODES)):
+            for number in range(40):
+                out = harness.mutate(
+                    bytes([mode, 0]) + body, harness.MAX_LEN, number, lambda d, _s: d
+                )
+                assert len(out) <= harness.MAX_LEN
+
+
+def test_the_pack_mutator_gives_the_same_change_each_time():
+    """One input and one seed give one output, whatever was changed before:
+    the values it puts in are copies, so a later change in place can't
+    reach the harness's own lists."""
+    harness = load("packs")
+    seeds = [p.read_bytes() for p in PACKS if p.name.startswith("seed-")]
+
+    def changed():
+        return [
+            harness.mutate(seed, harness.MAX_LEN, number, lambda d, _s: d)
+            for number in range(150)
+            for seed in seeds
+        ]
+
+    assert changed() == changed()
+
+
+def test_the_pack_harness_leaves_the_root_keys_alone():
+    """It trusts a made-up root key for one call only."""
+    from checker.packs import trust
+
+    kept = trust.ROOT_KEYS
+    harness = load("packs")
+    for path in PACKS:
+        harness.one_input(path.read_bytes())
+    assert trust.ROOT_KEYS == kept
+    assert harness.ROOT.line not in kept
 
 
 # Why each fixed-* collection is now set aside or refused (GHSA-96cr-658g-hm2c).

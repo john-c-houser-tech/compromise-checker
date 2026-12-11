@@ -9,6 +9,13 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **A release manifest nested very deeply is refused like any other that
+  can't be read.** On Python 3.12 and 3.13 it stopped the update with an
+  unexpected error instead. Only a manifest signed by the release key is
+  read at all, so this was never open to anyone else.
+
 ## 0.1.15 (2026-12-06)
 
 - **Each host's analysis has a time limit.** It runs in a process of its own

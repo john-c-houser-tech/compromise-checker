@@ -180,3 +180,35 @@ with each step.
   harness (they are now); a corpus input that never ends would have hung CI rather than failed
   (an alarm now stops each after 5 seconds); and the line harness's log sources took a syslog
   line's year from today's date (they now have a manifest and file times, as a collection does).
+- **F.3** (2026-12-10). One harness, `fuzz/packs.py`, for packs, the index, the key list,
+  release manifests, and the minisign signatures and public keys. The plan's table had these
+  files as untrusted "until the signature is checked". As built, the tool checks the signature
+  before it reads any of the four, so of them only the signature's parsing reads an outsider's
+  bytes. That parsing is fuzzed as it stands, with a property: a signature is accepted only if
+  a made-up key really made it, over that file, with that comment, and that key is trusted.
+  The files are fuzzed past the signature too, because a mistake in a signed file reaches
+  every site that pulls it: packs and the index go straight to their readers, and the key list
+  and manifest, whose readers check the signature themselves, are signed by the harness with a
+  made-up key trusted for one call. A pack that reads is put in force with every check run
+  (through the analysis harness's `_evaluate`), so the version comparisons, globs, and event
+  and snapshot rules a pack carries are fuzzed with it. The mutator changes values and shape
+  in the YAML or JSON and writes it out again, and changes what a signature's base64 holds.
+  It found one failure, on the first input aimed at it: a release manifest nested some 30,000
+  levels deep raised `RecursionError` out of `releases.read_manifest` on Python 3.12 and 3.13.
+  Only a manifest signed by the release key is read, so this was an ordinary bug, not a
+  weakness: it is fixed in the same pull request, with its input in the corpus as
+  `fixed-manifest-deep-nesting`.
+
+  The reviews of F.3 added: two more made-up collections for a pack to be in force over (the
+  host fixed part-way through the window, and a Rocky Linux host, so the rpm version
+  comparison and the fix-time paths run), web logs and program starts marked as collected on
+  the first (rules over them were only ever gaps), a second pack in force beside the fuzzed
+  one on some inputs, names the tool knows and real times in the mutator (a changed check or
+  section name used to skip the evaluation, and a time could only be copied), a manifest's
+  version and wheel name changed together, signatures recorded by key and not by key id (two
+  of the made-up keys share one), and a mutator that can't raise. A test checks what each
+  seed pack finds on each collection; the seeds' `worker-child` detection names a built-in
+  check that finds nothing there. Not fuzzed: the downloads, the list of releases an update
+  check reads, the installer's own copy of the signature check, the store that keeps packs in
+  force and its state file, an organization's own keys in the configuration, how a host's
+  packs are chosen. Fuzzing numbers are in the pull request.

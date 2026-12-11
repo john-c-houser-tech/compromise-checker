@@ -1,4 +1,4 @@
-"""Write checker/attack_techniques.json from MITRE's published ATT&CK data.
+"""Write checker/packs/attack_techniques.json from MITRE's published ATT&CK data.
 
     python scripts/attack_names.py [--version 20.1] [--stix enterprise-attack-20.1.json]
     python scripts/attack_names.py --docs
@@ -209,7 +209,7 @@ def main() -> int:
         "tactics": tactic_names(bundle),
         "techniques": written,
     }
-    target = ROOT / "checker" / attack.NAMES_FILE
+    target = ROOT / "checker" / "packs" / attack.NAMES_FILE
     target.write_text(_layout(out), encoding="utf-8")
     print(f"{target.relative_to(ROOT)}: {len(written)} techniques from ATT&CK v{args.version}")
     attack.names.cache_clear()

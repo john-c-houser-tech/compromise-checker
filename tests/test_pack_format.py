@@ -4,6 +4,7 @@ is made up for the tests: its versions, dates and addresses are examples."""
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -240,6 +241,50 @@ def test_the_format_stands_alone():
     allowed = {"checker", "yaml", "pydantic", "pydantic_core", "annotated_types",
                "typing_extensions", "typing_inspection", "cython_runtime"}  # fmt: skip
     assert set(eval(third_party)) <= allowed, third_party  # noqa: S307 - our own subprocess's list
+
+
+def test_a_copy_of_the_format_reads_techniques_without_the_tool(tmp_path):
+    """The pack drafter keeps copies of the format, the version ordering and the names file in a
+    package of its own, without the tool installed: a pack naming techniques reads there too."""
+    from checker.packs import format as module
+
+    copy = tmp_path / "drafted"
+    copy.mkdir()
+    (copy / "__init__.py").write_text("")
+    source = Path(module.__file__).parent
+    text = (source / "format.py").read_text()
+    assert text.count("from checker.packs.versions import") == 1
+    (copy / "format.py").write_text(
+        text.replace("from checker.packs.versions import", "from drafted.versions import")
+    )
+    for name in ("versions.py", "attack_techniques.json"):
+        (copy / name).write_bytes((source / name).read_bytes())
+    code = (
+        "import sys\n"
+        "sys.modules['checker'] = None  # not installed\n"
+        f"sys.path.insert(0, {str(tmp_path)!r})\n"
+        "import drafted.format as f\n"
+        f"print(f.read({WITH_ATTACK!r}).attack)\n"
+        "try:\n"
+        f"    f.read({WITH_ATTACK.replace(b'T1059.004', b'T1547.001')!r})\n"
+        "except f.PackError as exc:\n"
+        "    print('refused' if 'T1547.001' in str(exc) else exc)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.split() == ["['T1190',", "'T1059.004']", "refused"]
+
+
+def test_a_names_file_that_cant_be_read_refuses_the_pack_and_says_why(monkeypatch, tmp_path):
+    from checker.packs import format as module
+
+    module._techniques_known.cache_clear()
+    monkeypatch.setattr(module, "__file__", str(tmp_path / "format.py"))
+    try:
+        with pytest.raises(PackError, match="names file beside the pack format can't be read"):
+            read(WITH_ATTACK)
+        assert read(GOOD.encode()).attack == []  # a pack naming none doesn't need it
+    finally:
+        module._techniques_known.cache_clear()
 
 
 # --- The command ---------------------------------------------------------------------------------

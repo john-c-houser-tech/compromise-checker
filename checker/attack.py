@@ -7,8 +7,10 @@ intruders do, and hygiene is not a sign of one. Exposures get one only where a t
 Informational findings get none either: they show ordinary activity for completeness.
 
 The names come from MITRE's published data through scripts/attack_names.py, which writes
-attack_techniques.json beside this file with only the techniques used here. Its test fails if
-an ID below isn't in that file, so a revoked or renamed technique is caught when ATT&CK moves."""
+checker/packs/attack_techniques.json: every current technique a Linux server's findings can show,
+which threat packs may name too (it sits beside the pack format, which reads it). Its test fails
+if an ID below isn't in that file, so a revoked or renamed technique is caught when ATT&CK
+moves."""
 
 from __future__ import annotations
 
@@ -320,7 +322,7 @@ def all_ids() -> set[str]:
 @cache
 def names() -> dict[str, Any]:
     """The names file: ATT&CK's version and, for each technique used, its name and tactics."""
-    return json.loads(files("checker").joinpath(NAMES_FILE).read_text(encoding="utf-8"))
+    return json.loads(files("checker.packs").joinpath(NAMES_FILE).read_text(encoding="utf-8"))
 
 
 def describe(technique: str) -> dict[str, Any]:

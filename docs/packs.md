@@ -202,7 +202,7 @@ optional, at most three IDs, most telling first:
 
 A pack may name any technique in ATT&CK Enterprise v20.1 that isn't revoked or
 deprecated and lists Linux, Containers, IaaS or PRE among its platforms
-(`checker/attack_techniques.json`); anything else is refused when the pack is
+(`checker/packs/attack_techniques.json`); anything else is refused when the pack is
 read. The tool reads `attack` from 0.1.16 on, and refuses a pack with it
 before then, so a pack in the shared repository gains it only in a version
 published after that release is out.

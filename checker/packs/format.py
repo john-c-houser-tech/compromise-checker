@@ -4,8 +4,10 @@ it is run or evaluated, and its patterns are plain globs (`*` and `?`).
 
 This module stands alone: it needs only pydantic and PyYAML, and from the
 tool only the version ordering (checker.packs.versions, itself standing
-alone), so the pack application (plans/phase4, "After Phase 4")
-validates its drafts exactly as the tool reads them.
+alone) and the ATT&CK names file beside it (attack_techniques.json, read
+as data from this file's own folder), so the pack application
+(plans/phase4, "After Phase 4") validates its drafts exactly as the tool
+reads them, with copies of the three.
 
     format: 1
     id: php2shell-2026-10
@@ -108,7 +110,7 @@ YAML is read as YAML 1.2 reads it: `off`, `no` and `yes` stay text, a
 leading zero doesn't make a number octal, and `1:30` isn't sixty-based.
 
 `attack` (optional, at most three, most telling first) names MITRE ATT&CK
-techniques by ID, from the tool's names file (checker/attack_techniques.json:
+techniques by ID, from the names file beside this one (attack_techniques.json:
 every current technique a Linux server's findings can show). The pack's own
 is what exploiting its threat is, given to its exposure findings that say the
 host is or was exposed; a detection's, only on the pack's own rules, is what
@@ -123,7 +125,7 @@ import re
 import unicodedata
 from datetime import UTC, date, datetime
 from functools import cache
-from importlib.resources import files
+from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 
 import yaml
@@ -180,11 +182,19 @@ _TECHNIQUE = re.compile(r"T[0-9]{4}(?:\.[0-9]{3})?")
 def _techniques_known() -> tuple[str, frozenset[str]]:
     """The ATT&CK release and the techniques a pack may name: the tool's names file, every
     current one a Linux server's findings can show (checker/attack.py, decision 9)."""
-    held = json.loads(files("checker").joinpath("attack_techniques.json").read_text("utf-8"))
-    return held["attack_version"], frozenset(held["techniques"])
+    names = Path(__file__).with_name("attack_techniques.json")
+    try:
+        held = json.loads(names.read_text("utf-8"))
+        return str(held["attack_version"]), frozenset(held["techniques"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(
+            f"the ATT&CK names file beside the pack format can't be read ({type(exc).__name__})"
+        ) from None
 
 
 def _techniques(value: list[str]) -> list[str]:
+    if not value:
+        return value
     release, known = _techniques_known()
     for technique in value:
         if not _TECHNIQUE.fullmatch(technique):

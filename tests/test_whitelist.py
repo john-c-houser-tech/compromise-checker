@@ -1,6 +1,7 @@
 """Whitelists (PR 2.2a, DESIGN.md §9): layered rule files, strict
 validation, matching on typed fields only, suppression kept and shown."""
 
+import re
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -96,7 +97,25 @@ def test_a_file_with_hundreds_of_errors_is_refused_in_good_time(tmp_path):
         read_layer(path)
     assert time.monotonic() - started < 10
     assert "rules.0.id (line 2)" in str(caught.value)
-    assert "rules.599.id (line 601)" in str(caught.value)
+    # The first fifty are listed, and the rest counted.
+    assert "rules.599.id" not in str(caught.value)
+    assert re.search(r"; and \d{4} more$", str(caught.value))
+    # An alias repeats its mistakes: 700 wrong keys, 700 times over.
+    keys = ", ".join(f"k{n}: 1" for n in range(700))
+    path.write_text(f"x: &a {{{keys}}}\nrules: [{', '.join(['*a'] * 700)}]\n")
+    started = time.monotonic()
+    with pytest.raises(WhitelistError) as caught:
+        read_layer(path)
+    assert time.monotonic() - started < 10
+    assert len(str(caught.value)) < 20_000
+
+
+def test_a_file_nested_too_deeply_is_refused(tmp_path):
+    """Found by review of the fuzz harness: PyYAML's RecursionError came through."""
+    path = tmp_path / "w.yaml"
+    path.write_text("rules: " + "[" * 900 + "]" * 900 + "\n")
+    with pytest.raises(WhitelistError, match="nested too deeply"):
+        read_layer(path)
 
 
 def test_an_error_names_its_line(tmp_path):

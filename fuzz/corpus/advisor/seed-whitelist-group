@@ -2,30 +2,28 @@
  "proposals": [
   {
    "findings": [
-    "F-7"
+    "F-14"
    ],
    "layer": "group",
-   "id": "fuzz-rule-7",
+   "id": "fuzz-rule-14",
    "match": {
-    "check": "process.injected",
-    "variant": "scratch",
-    "program": "php-fpm",
-    "exe": "/usr/sbin/php-fpm8.3"
+    "check": "pam.changes",
+    "path": "/etc/pam.d/sshd"
    },
    "reason": "the monitoring agent, installed on purpose",
    "expires_in_days": 30
   },
   {
    "findings": [
-    "F-6"
+    "F-15"
    ],
    "layer": "host",
-   "id": "fuzz-rule-6",
+   "id": "fuzz-rule-15",
    "match": {
-    "check": "process.injected",
-    "variant": "scratch",
-    "program": "kworker/0:1",
-    "exe": "/usr/sbin/php-fpm8.3"
+    "check": "container.privileged",
+    "variant": "standing",
+    "container": "docker: web",
+    "image": "docker.io/library/nginx"
    },
    "reason": "the monitoring agent, installed on purpose",
    "expires_in_days": 30

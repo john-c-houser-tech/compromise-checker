@@ -277,3 +277,33 @@ with each step.
   size, or a lower limit: a decision for John, asked in the pull request. Not fuzzed: gpgv itself, the downloads, a
   whole Ubuntu lookup, the verifier's cache, and the names and versions a lookup is asked for
   (the harness asks for one fixed package). Fuzzing numbers are in the pull request.
+
+- **F.5** (2026-12-10). One harness, `fuzz/advisor.py`: the advisor's answers for its four
+  roles, the case's text read for words that address an AI, whitelist layer files, and path
+  patterns. An answer goes through the role's schema and check and then through what the tool
+  does with it: proposals are judged against the findings of a made-up host (the analysis
+  harness's seed collection, every check run) and written to the proposal file; coverage
+  suggestions are judged against the catalogue; remediation steps are read for what destroys
+  evidence. Each accepted rule is held to what `docs/advisor.md` promises, by checks written
+  apart from the judge's: it hides exactly the findings it names, none critical, nothing more
+  in the host's other assessments or its group's (which hold near neighbours of each finding),
+  ends within 90 days, has its own id, and is for no check whose rules are by hand; nothing is
+  accepted for a host assessed High or Critical, with a chain, or with text that addresses an
+  AI. A layer is read from disk, merged with its profiles and applied to the same findings. A
+  pattern is matched by the tool and by the same rule as a regular expression. The harness
+  found four kinds of failure, and its review two more, all in files the operator or the tool
+  itself writes, so ordinary bugs, fixed in the same pull request with their inputs in the
+  corpus: a layer with a list as a mapping key raised `TypeError`; a layer with a value that
+  doesn't fit its YAML tag (`!!bool maybe`, `!!timestamp x`) raised PyYAML's own `KeyError`
+  or `AttributeError`; a layer with hundreds of errors took minutes to refuse, since each
+  error's line was found by reading the whole file again; `steering()` raised `TypeError` on
+  a case whose chains aren't a list (the tool builds the case itself, and a failed check
+  already keeps the answer with a warning); a layer nested 900 deep raised `RecursionError`;
+  and a layer whose alias repeats hundreds of mistakes built a message of megabytes (the
+  first fifty are now listed and the rest counted). The first review also broke the judge
+  eighteen ways and the harness of the time noticed four, which is why the checks of an
+  accepted rule are now its own, with a test that breaks the judge and expects to be told.
+  Not fuzzed: the request and the reply's envelope, pseudonyms, storing and showing an
+  answer, the web forms that approve a proposal, group and site layers merged under a
+  host's; maintenance windows, expected accounts and `correlated_with` rules are read but
+  have nothing to hide on the made-up host. Fuzzing numbers are in the pull request.

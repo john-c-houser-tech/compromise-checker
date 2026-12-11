@@ -26,13 +26,15 @@ case's text addresses an AI.
 
 from __future__ import annotations
 
+import atexit
 import copy
 import importlib.util
 import json
 import random
+import re
 import shutil
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +84,7 @@ _HOME: list[Path] = []
 def _home() -> Path:
     if not _HOME:
         _HOME.append(Path(tempfile.mkdtemp(prefix="fuzz-advisor-")))
+        atexit.register(shutil.rmtree, _HOME[0], ignore_errors=True)
     return _HOME[0]
 
 
@@ -96,10 +99,12 @@ def _answer(role: str, choice: int, data: bytes) -> None:
     raw = answer.model_dump()
     ids = {f"F-{n + 1}" for n in range(len(findings))}
     try:
-        roles.CHECKS[role](answer, ids, band, {"F-31337"} if choice & 8 else set())
+        roles.CHECKS[role](answer, ids, band, _quoted(choice))
     except roles.InvalidAnswer:
         return
-    advise._restore(raw, str.upper)
+    # The tool checks the answer as the model wrote it, then puts the real
+    # names back and works with that: here every name is "restored".
+    raw = advise._restore(raw, lambda value: value.replace("host-1", "fuzz-host"))
     if role == "whitelist":
         _proposals(raw, choice, band)
     elif role == "coverage":
@@ -112,15 +117,43 @@ def _answer(role: str, choice: int, data: bytes) -> None:
                 roles.DESTRUCTIVE.search(roles._plain(step.get("action") or ""))
 
 
+def _quoted(choice: int) -> set[str]:
+    return {"F-31337"} if choice & 8 else set()
+
+
+_POOLS: dict[str, list[dict[str, Any]]] = {}
+_HAND_ONLY = frozenset(proposals.HAND_ONLY)  # as it was when this file was read
+
+
+def _others(which: str) -> list[dict[str, Any]]:
+    """The assessments a rule is also held against. The host's own others:
+    the same findings again, and a neighbour of each (every entity's value
+    a little longer), which a rule wider than its findings would hide too.
+    The group's: other neighbours, all of them critical."""
+    if not _POOLS:
+        findings, _ = _case()
+
+        def neighbours(suffix: str, band: str | None) -> dict[str, Any]:
+            near = copy.deepcopy(findings)
+            for finding in near:
+                finding["entities"] = [f"{e}{suffix}" for e in finding.get("entities") or []]
+                finding["band"] = band or finding.get("band")
+            return {"findings": near, "score": {"chains": []}}
+
+        same = {"findings": copy.deepcopy(findings), "score": {"chains": []}}
+        _POOLS["host"] = [same, neighbours("-b", None)]
+        _POOLS["group"] = [neighbours("-c", "critical")]
+    return _POOLS[which]
+
+
 def judge(listed: list[dict[str, Any]], choice: int) -> list:
     """The proposals judged against the made-up host: the choice's bits say
     its band, whether it is in a group, has a chain, and whether its case's
-    text addresses an AI. Its other assessments, and its group's, are the
-    same findings again."""
+    text addresses an AI."""
     findings, events = _case()
-    other = {"findings": copy.deepcopy(findings), "score": {"chains": []}}
     return proposals.judge(
-        listed, findings, [{"findings": [5, 6]}] if choice & 32 else [], events, [other], [other],
+        listed, findings, [{"findings": [5, 6]}] if choice & 32 else [], events,
+        _others("host"), _others("group"),
         {"taken"}, today=TODAY, group="web" if choice & 16 else None,
         band=BANDS[(choice & 7) % len(BANDS)], steered="from_host" if choice & 64 else None,
     )  # fmt: skip
@@ -146,17 +179,53 @@ def _proposals(raw: dict[str, Any], choice: int, band: str | None) -> None:
         shutil.rmtree(home / "proposals", ignore_errors=True)
         for path in home.iterdir():
             shutil.rmtree(path, ignore_errors=True)
-    in_chain = {i for chain in chains for i in chain["findings"]}
+    ids = set()
     for item in accepted:
-        named = {int(f[2:]) - 1 for f in item.proposal["findings"] if f[2:].isdigit()}
-        rule = whitelist.Rule.model_validate(dict(item.rule, owner="fuzz"))
-        for index, finding in enumerate(findings):
-            if not whitelist.matches(rule.match, finding, events):
+        _held(item, group, ids)
+
+
+def _held(item: Any, group: str | None, ids: set[str]) -> None:
+    """An accepted rule against what the judge promises of one. Each check
+    is written out here again, from docs/advisor.md and not from the judge's
+    code, so that a judge that drops one is caught."""
+    findings, events = _case()
+    proposal, filed = item.proposal, item.rule
+    if filed.get("owner") != "":
+        raise AssertionError("an accepted rule with an owner: a person sets it")
+    rule = whitelist.Rule.model_validate(dict(filed, owner="fuzz"))
+    if rule.id in ids or rule.id == "taken":
+        raise AssertionError("an accepted rule with an id already used")
+    ids.add(rule.id)
+    if not isinstance(rule.expires, date) or not (
+        TODAY < rule.expires <= TODAY + timedelta(days=90)
+    ):
+        raise AssertionError("an accepted rule that doesn't end within 90 days")
+    layer = proposal.get("layer")
+    if layer not in ("host", "group") or (layer == "group" and not group):
+        raise AssertionError("an accepted rule for a layer the host hasn't")
+    if rule.match.check in _HAND_ONLY:
+        raise AssertionError("an accepted rule for a check whose rules are only by hand")
+    for pattern in (rule.match.path, rule.match.exe):
+        if pattern and "**" in pattern:
+            raise AssertionError("an accepted rule with ** in a pattern")
+    named = {int(f[2:]) - 1 for f in proposal["findings"] if f[2:].isdigit()}
+    if not named or not all(0 <= index < len(findings) for index in named):
+        raise AssertionError("an accepted rule that names no finding of the case")
+    if {findings[index].get("variant") for index in named} != {rule.match.variant}:
+        raise AssertionError("an accepted rule that doesn't name its findings' variant")
+    for index, finding in enumerate(findings):
+        if index in named and finding.get("band") == "critical":
+            raise AssertionError("an accepted rule for a critical finding")
+        if (index in named) != whitelist.matches(rule.match, finding, events):
+            raise AssertionError("an accepted rule doesn't hide exactly the findings it names")
+    known = {proposals._identity(findings[index]) for index in named}
+    pools = [*_others("host"), *(_others("group") if layer == "group" else [])]
+    for assessment in pools:
+        for finding in assessment["findings"]:
+            if not whitelist.matches(rule.match, finding):
                 continue
-            if index not in named:
-                raise AssertionError("an accepted rule hides a finding it doesn't name")
-            if finding.get("band") == "critical" or index in in_chain:
-                raise AssertionError("an accepted rule hides a critical or chained finding")
+            if finding.get("band") == "critical" or proposals._identity(finding) not in known:
+                raise AssertionError("an accepted rule hides more in another assessment")
 
 
 def _explain(choice: int, data: bytes) -> None:
@@ -198,16 +267,22 @@ def _layer(choice: int, data: bytes) -> None:
     path.write_bytes(data)
     try:
         layer = whitelist.read_layer(path)
-        merged = whitelist.build([("host", "layer.yaml", layer)])
+        merged = whitelist.build([("host fuzz-host", "layer.yaml", layer)])
     except whitelist.WhitelistError:
         return
     finally:
         path.unlink(missing_ok=True)
     merged.digest()
-    merged.expired(TODAY)
     marked = copy.deepcopy(findings)
-    merged.apply(marked, TODAY, events if choice & 1 else None)
-    whitelist.reapply(marked, merged, TODAY) if choice & 2 else None
+    span = {"baseline": "2027-01-01T10:00:00+00:00", "collected": "2027-01-02T10:00:00+00:00"}
+    merged.apply(marked, TODAY, events if choice & 1 else None, span if choice & 4 else None)
+    if choice & 2:
+        whitelist.reapply(marked, merged, TODAY)
+    ended = {name.rpartition("/")[2] for name in merged.expired(TODAY)}
+    for finding in marked:
+        by = finding.get("suppressed_by")
+        if by and by.get("rule") in ended:
+            raise AssertionError("a rule past its end still hides a finding")
 
 
 def _pattern(_choice: int, data: bytes) -> None:
@@ -219,7 +294,21 @@ def _pattern(_choice: int, data: bytes) -> None:
         whitelist.check_pattern(pattern)
     except ValueError:
         return
-    whitelist.path_matches(pattern, path)
+    matched = whitelist.path_matches(pattern, path)
+    wildcards = len(proposals.WILDCARDS.findall(pattern))
+    if wildcards <= 6 and len(path) <= 200 and whitelist.clean(path):
+        # The same rule as a regular expression, for patterns small enough
+        # that one is safe: * and ? stay in a directory, ** is whole ones.
+        parts = []
+        for part in pattern.split("/")[1:]:
+            if part == "**":
+                parts.append("(?:/[^/]+)*")
+            else:
+                parts.append(
+                    "/" + "".join({"*": "[^/]*", "?": "[^/]"}.get(c, re.escape(c)) for c in part)
+                )
+        if (re.fullmatch("".join(parts), path, re.DOTALL) is not None) != matched:
+            raise AssertionError("a pattern matches differently from the rule it states")
     plain = whitelist.clean(pattern) and not proposals.WILDCARDS.search(pattern)
     if plain and not whitelist.path_matches(pattern, pattern):
         raise AssertionError("a pattern with no wildcard doesn't match its own path")
@@ -250,7 +339,7 @@ def taken(data: bytes) -> bool:
         try:
             answer = roles.ROLES[name][0].model_validate_json(body.decode("utf-8", "replace"))
             ids = {f"F-{n + 1}" for n in range(len(findings))}
-            roles.CHECKS[name](answer, ids, BANDS[(data[1] & 7) % len(BANDS)], set())
+            roles.CHECKS[name](answer, ids, BANDS[(data[1] & 7) % len(BANDS)], _quoted(data[1]))
         except (ValidationError, roles.InvalidAnswer):
             return False
         return True
@@ -369,7 +458,9 @@ def _change_tree(tree: Any, rng: random.Random) -> Any:
     elif way == 6 and isinstance(value, list):
         if value and rng.random() < 0.5:
             many = rng.choice((1, 2, 6, 13, 21, 101))
-            holder[key] = [copy.deepcopy(v) for _ in range(many) for v in value][:500]
+            holder[key] = [
+                copy.deepcopy(value[n % len(value)]) for n in range(min(500, many * len(value)))
+            ]
         elif value:
             del value[rng.randrange(len(value))]
         else:
@@ -580,7 +671,7 @@ def seeds() -> dict[str, bytes]:
             }
         ),
         "seed-whitelist-group": _head("whitelist", 1 | 16)
-        + text({"proposals": [_proposal(7, "group"), _proposal(6)], "left_alone": []}),
+        + text({"proposals": [_proposal(14, "group"), _proposal(15)], "left_alone": []}),
         "seed-whitelist-critical-finding": _head("whitelist", 0)
         + text({"proposals": [_proposal(1), _proposal(3), _proposal(8)], "left_alone": []}),
         "seed-whitelist-host-with-a-chain": _head("whitelist", 1 | 32)

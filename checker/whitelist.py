@@ -1062,6 +1062,9 @@ def layer_files(home: Path, host: str, group: str | None) -> list[tuple[str, Pat
     return found
 
 
+MAX_PROBLEMS = 50  # of one file's mistakes, listed
+
+
 def read_layer(path: Path) -> Layer:
     """One file, validated strictly; an error says the file and the line."""
     try:
@@ -1072,6 +1075,8 @@ def read_layer(path: Path) -> Layer:
         data = yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - a SafeLoader subclass
     except (yaml.YAMLError, ValueError) as exc:
         raise WhitelistError(f"{path}: not valid YAML: {exc}") from None
+    except RecursionError:
+        raise WhitelistError(f"{path}: not valid YAML: nested too deeply") from None
     except (KeyError, AttributeError, TypeError):
         # PyYAML's own errors for a value its tag doesn't fit.
         raise WhitelistError(
@@ -1085,11 +1090,16 @@ def read_layer(path: Path) -> Layer:
             node = yaml.compose(text)  # once: a file can have thousands of errors
         except yaml.YAMLError:
             node = None
-        for error in exc.errors():
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
+        for error in errors[:MAX_PROBLEMS]:
             where = ".".join(str(p) for p in error["loc"])
             line = _line(node, error["loc"])
             at = f" (line {line})" if line else ""
             problems.append(f"{where}{at}: {error['msg']}")
+        if len(errors) > MAX_PROBLEMS:
+            # The first ones are enough to start on, and a file can have
+            # hundreds of thousands (an alias repeats its mistakes).
+            problems.append(f"and {len(errors) - MAX_PROBLEMS} more")
         raise WhitelistError(f"{path}: " + "; ".join(problems)) from None
 
 

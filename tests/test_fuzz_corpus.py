@@ -5,6 +5,7 @@ The corpus holds the seeds and every input that once made a parser fail
 needed: the harnesses' own functions run the inputs."""
 
 import asyncio
+import copy
 import hashlib
 import importlib.util
 import json
@@ -576,8 +577,10 @@ def test_the_advisor_seeds_are_taken_or_refused_as_meant():
     harness = load("advisor")
     refused = {p.name for p in ADVISOR if not harness.taken(p.read_bytes())}
     assert refused == {
+        "fixed-layer-an-alias-repeating-its-errors",
         "fixed-layer-hundreds-of-errors",
         "fixed-layer-list-as-a-key",
+        "fixed-layer-nested-too-deeply",
         "fixed-layer-timestamp-not-a-time",
         "fixed-layer-value-not-fitting-its-tag",
         "seed-explain-contradicts-band",
@@ -698,3 +701,85 @@ def test_fixed_collections_are_set_aside_or_refused(name):
         assert problem == why
     else:
         assert why in (snapshot.live.get("set_aside") or [])
+
+
+def test_the_advisor_harness_notices_a_judge_that_forgets_a_promise(monkeypatch):
+    """The harness's checks of an accepted rule are written apart from the
+    judge's, so a judge that drops one fails the run. (Its first review broke
+    the judge eighteen ways, and the harness of the time noticed four.)"""
+    from checker import whitelist
+    from checker.advisor import proposals
+
+    harness = load("advisor")
+    seeds = harness.seeds()
+    honest = json.loads(seeds["seed-whitelist-group"][2:])
+    harness._proposals(honest, 1 | 16, "Elevated")  # as it is: nothing to notice
+
+    def run(change, choice: int = 1 | 16) -> None:
+        raw = copy.deepcopy(honest)
+        change(raw["proposals"])
+        harness._proposals(raw, choice, harness.BANDS[(choice & 7) % len(harness.BANDS)])
+
+    def a_year(listed):
+        listed[0]["expires_in_days"] = 400
+
+    def by_hand(listed):
+        listed[0] = harness._proposal(8)
+
+    def wide(listed):
+        listed[0]["match"]["path"] = "/etc/pam.d/sshd*"
+
+    def unnamed(listed):
+        del listed[0]["match"]["path"]
+
+    def same_id(listed):
+        listed[1]["id"] = listed[0]["id"]
+
+    for change in (a_year, by_hand, wide, unnamed, same_id):
+        run(change)  # the honest judge refuses each: nothing is accepted
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "MAX_DAYS", 9999)
+        with pytest.raises(AssertionError, match="within 90 days"):
+            run(a_year)
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "HAND_ONLY", frozenset())
+        with pytest.raises(AssertionError, match="only by hand"):
+            run(by_hand)
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "_exactness", lambda rule, named: None)
+        patch.setattr(proposals, "_pool_problem", lambda *args: None)
+        with pytest.raises(AssertionError, match="more in another assessment"):
+            run(wide)
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "_exactness", lambda rule, named: None)
+        patch.setattr(proposals, "_pool_problem", lambda *args: None)
+        patch.setattr(whitelist, "path_matches", lambda pattern, path: True)
+        with pytest.raises(AssertionError):
+            run(wide)
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "judge", _judge_that_keeps_no_ids(proposals.judge))
+        with pytest.raises(AssertionError, match="id already used"):
+            run(same_id)
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "judge", _judge_blind_to(proposals.judge, "band"))
+        with pytest.raises(AssertionError, match="needs a person first"):
+            run(lambda listed: None, choice=2 | 16)
+    with monkeypatch.context() as patch:
+        patch.setattr(proposals, "judge", _judge_blind_to(proposals.judge, "steered"))
+        with pytest.raises(AssertionError, match="needs a person first"):
+            run(lambda listed: None, choice=1 | 16 | 64)
+
+
+def _judge_blind_to(judge, name: str):
+    def blind(*args, **kwargs):
+        kwargs[name] = None
+        return judge(*args, **kwargs)
+
+    return blind
+
+
+def _judge_that_keeps_no_ids(judge):
+    def forgetful(listed, *args, **kwargs):
+        return [judged for one in listed for judged in judge([one], *args, **kwargs)]
+
+    return forgetful

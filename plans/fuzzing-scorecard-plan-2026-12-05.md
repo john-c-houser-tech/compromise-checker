@@ -212,3 +212,35 @@ with each step.
   check reads, the installer's own copy of the signature check, the store that keeps packs in
   force and its state file, an organization's own keys in the configuration, how a host's
   packs are chosen. Fuzzing numbers are in the pull request.
+
+- **F.4** (2026-12-10). One harness, `fuzz/verify.py`, for the package data the off-server
+  checks download. The rpm lookups (`Rpm.files`, `Rpm.contents`) run whole against a made-up
+  site that serves the input, the first download in part, with gpgv's one answer stood in for;
+  the Ubuntu readers are called one by one (`deb_files`, `decompress` then `packages_index`,
+  `release_hashes`, `Ubuntu._copies` on Launchpad's answer), as are gpgv's status lines and
+  the armored keys. Beyond the plan's list it reads the rpm payload (cpio), the vault's
+  listing and Launchpad's answer, which are the parts an outsider writes before anything
+  vouches for them, along with an rpm's first bytes. The mutator takes each format apart,
+  changes a part and sets the checksums and hashes right again. The seeds are built by hand,
+  the compressed parts as stored blocks, so they don't depend on a library's version. It
+  found five inputs that raised `ValueError` or `TypeError` where a refusal was meant: a
+  vault listing with a minor release of 5,000 digits; a signed list with a size in digits
+  `int()` doesn't take, or of 5,000 digits; a Launchpad answer whose pocket is a list; and a
+  `.deb` whose tar holds a sparse file's map that isn't numbers (Python's `tarfile` lets its
+  own `ValueError` through). `Verifier.package` reports any of these as "couldn't check it",
+  as it does a failed download, so none gave an outsider anything a refused connection
+  doesn't: ordinary bugs, fixed in the same pull request, each with its input in the corpus
+  as `fixed-*`. A sixth came later in the run: a `.deb` whose tar holds a sparse file that says
+  it is far larger than the archive (a million million bytes in a 1.5 KB input) had `tarfile`
+  build that many zeros in memory. A `.deb` is read only after its SHA-256 matched the
+  distribution's signed package list, so it takes the distribution's key: also an ordinary
+  bug, fixed here (a member larger than its archive refuses the package). A seventh, found by
+  running the fuzzer under a hard memory limit: the xz reader took the old `.lzma` format
+  too, and either format's header can ask for a dictionary of up to 4 GiB; it now reads xz
+  only, with 256 MiB for the decoder (xz -9 needs 65). Everything unpacked has matched a
+  signed hash first, so this too is an ordinary bug. Two more stops
+  were the harness's own: its mutator wrote as many values as a tag's count said, and a few
+  kilobytes of zstd unpack to the readers' whole limit (512 MiB for a `.deb`'s data, about
+  twice that in memory), which the tool allows and the fuzzer's 2 GiB doesn't; the harness
+  lowers those two limits to 4 MiB for each call. Not fuzzed: gpgv itself, the downloads, a
+  whole Ubuntu lookup, the verifier's cache. Fuzzing numbers are in the pull request.

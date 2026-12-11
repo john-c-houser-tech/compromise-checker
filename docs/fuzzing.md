@@ -36,6 +36,7 @@ one as well, since its findings are missing.
 | `fuzz/analysis.py` | A collection's records into events and the snapshot, the tool's own session marked, then every check over them with a threat pack in force, the score, the coverage and the official checks' targets; then again with the collection as the one before an honest one | `checker.analysis.parse_bundle` and `checker.assess.analyze` |
 | `fuzz/lines.py` | The line parsers, fed lines directly: log messages into events by program, whole log lines through the event builder's sources (syslog and RFC 3339 headers, the journal's JSON, Exim's log, boots, web access and error logs), firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver, web server, Postfix, Exim and journald configuration, and the scan of shell startup files for history switched off | the snapshot and event builders, which call them line by line |
 | `fuzz/packs.py` | Threat packs, the pack index, the key list, release manifests, and the minisign signatures and public keys that vouch for them; a pack that reads is then put in force over a made-up collection, with every check run | `checker.packs.format.read`, `pull.read_index`, `trust.read_key_list`, `signing.verify` and `public_key`, and `checker.releases.read_manifest`; then `checker.assess.analyze` |
+| `fuzz/verify.py` | The distributions' package data: rpm headers and payloads (cpio), `.deb` archives (`ar`, tar), compressed streams (zstd, xz, gzip), Ubuntu's signed lists and package indexes, Launchpad's answers, a vault's folder listing, gpgv's status lines, armored keys | `checker.verify.rpm.Rpm.files` and `contents`, run whole against a made-up site; `checker.verify.deb.deb_files`, `decompress`, `packages_index`, `release_hashes` and `Ubuntu._copies`; `checker.verify.gpg._signer` and `dearmor` |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:
@@ -86,6 +87,30 @@ store that keeps packs in force and its records (`packs/state.json`), an
 organization's own keys in the configuration, how a host's packs are
 chosen, and a release's other files, which are checked by size and hash
 only.
+
+The verify harness reads what the off-server checks download. A mirror, or
+whoever sits on the network path, writes some of it before anything vouches
+for it: an rpm's first bytes (its headers are read to find the signature), a
+vault's listing, Launchpad's answer. The rest is read after gpgv has
+accepted a signature, or after a hash from a signed list has matched. The
+rpm lookups run whole against a made-up site that serves the input, first
+in part and then to the length the headers ask for, as the real downloads
+go; the one call to gpgv is answered "good" for the length of the call,
+since a real signature can't be made up and what is read after it is the
+point. Its mutator takes a file apart (an rpm into its headers and payload,
+a payload into its cpio entries, a `.deb` into its members and tar blocks),
+changes a part, and puts it together again with the checksums and hashes
+set right most times, so the change is read and not refused at the first
+sum. The seeds' compressed parts are written by hand, as stored blocks, so
+they are the same bytes whatever the compression libraries' versions.
+Whatever these readers raise, `checker.verify.Verifier` reports as
+"couldn't check it", the same as a download that failed, so an unexpected
+error here is an ordinary bug. The readers let a package unpack to as much
+as 512 MiB, which a few kilobytes of zstd can reach and the fuzzer's memory
+can't hold, so the harness lowers those limits to 4 MiB for each call; the
+checks that enforce them are the same. What isn't fuzzed here: gpgv itself,
+the downloads, an Ubuntu lookup run whole (its lists, index and package
+each held to the one before), and the verifier's cache of results.
 
 The stream harness reads in the fuzzer's own process. What the reader
 process adds around that (its pipe, its 512 MiB memory limit, its answer to

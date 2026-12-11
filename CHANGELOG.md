@@ -15,6 +15,21 @@ reviewed.
   can't be read.** On Python 3.12 and 3.13 it stopped the update with an
   unexpected error instead. Only a manifest signed by the release key is
   read at all, so this was never open to anyone else.
+- **Package data that doesn't read is refused cleanly in four more places.**
+  A vault listing or a signed list with a number of thousands of digits, a
+  size written in digits other than 0 to 9, a Launchpad answer of the wrong
+  shape, and a `.deb` with a broken sparse-file entry each ended a package's
+  check with an unexpected error, reported as "couldn't check it". Each is
+  now passed over or refused like anything else the reader can't take.
+- **A `.deb` holding a file that claims to be larger than the archive is
+  refused.** Reading such a sparse file filled memory with zeros. A `.deb`
+  is read only after its hash matched the distribution's signed package
+  list, so this took a package the distribution itself signed.
+- **Only xz is unpacked as xz, within a memory limit.** The reader also took
+  the old `.lzma` format, and either format's header can ask the decoder
+  for a dictionary of gigabytes. Now a stream that isn't xz, or that needs
+  more than 256 MiB to unpack, is refused. Package data is unpacked only
+  after its hash matched a signed list or a signed header.
 
 ## 0.1.15 (2026-12-06)
 

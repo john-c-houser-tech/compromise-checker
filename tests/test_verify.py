@@ -532,6 +532,68 @@ def test_attack_hostile_package_contents(monkeypatch):
         deb.ar_members(b"!<arch>\nshort")
 
 
+def test_what_a_reader_cant_take_is_refused_or_passed_over_never_an_error():
+    """Found by the fuzz harness (fuzz/verify.py); each raised ValueError or
+    TypeError, which a lookup reports as "couldn't check it"."""
+    digest = "ab" * 32
+    # A signed list's sizes: digits int() doesn't take, and more digits than it reads.
+    signed = (
+        inrelease_text("noble", {})
+        + (
+            f" {digest} {chr(0xB2)} main/a\n {digest} {'9' * 5000} main/b\n {digest} 12 main/c\n"
+        ).encode()
+    )
+    assert deb.release_hashes(signed, "noble") == {"main/c": (digest, 12)}
+    # Launchpad's answer: a pocket that isn't text.
+    item = {"binary_package_version": "1", "date_published": "2026-07-23T18:36:44+00:00"}
+    now = datetime(2026, 11, 21, tzinfo=UTC)
+    assert deb.copy_time(dict(item, pocket=["Updates"]), "1", now) is None
+    assert deb.copy_time(dict(item, pocket={}), "1", now) is None
+    # A vault's listing: a minor release of 5,000 digits.
+    site = Site()
+    site.files["https://vault.almalinux.org/"] = (
+        b'<a href="9.' + b"9" * 5000 + b'/"> <a href="9.8/"> <a href="9.10/">'
+    )
+    lookup = rpm.Rpm(site)
+    assert lookup._vault_minors(lookup.systems["almalinux"], "9") == ["9.10", "9.8"]
+    # A .deb whose data archive has a sparse file's map that isn't numbers.
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        info = tarfile.TarInfo("./etc/x")
+        info.pax_headers = {"GNU.sparse.major": "1", "GNU.sparse.minor": "0"}
+        info.size = 12
+        tar.addfile(info, io.BytesIO(b"not numbers\n"))
+    broken = make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})
+    with pytest.raises(deb.PackageError, match="doesn't read"):
+        deb.deb_files(broken)
+    # And one whose sparse file says it holds a million million bytes: read,
+    # it was as many zeros in memory (MemoryError, or the machine's memory).
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        info = tarfile.TarInfo("./etc/x")
+        info.pax_headers = {
+            "GNU.sparse.major": "1",
+            "GNU.sparse.minor": "0",
+            "GNU.sparse.name": "./etc/x",
+            "GNU.sparse.realsize": str(10**12),
+        }
+        info.size = 1024
+        tar.addfile(info, io.BytesIO(b"1\n0\n1\n".ljust(512, b"\0") + b"x".ljust(512, b"\0")))
+    hollow = make_ar({"debian-binary": b"2.0\n", "data.tar": raw.getvalue()})
+    with pytest.raises(deb.PackageError, match="larger than the data archive"):
+        deb.deb_files(hollow)
+    # An xz stream that asks for a dictionary of a gigabyte, and the old .lzma
+    # format (whose header may ask for four): neither is unpacked.
+    greedy = lzma.compress(
+        b"x" * 100, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 1024 * 1024 * 1024}]
+    )
+    with pytest.raises(deb.PackageError, match="doesn't unpack: Memory usage limit"):
+        deb.decompress(greedy, "Packages.xz", 1024)
+    with pytest.raises(deb.PackageError, match="doesn't unpack: Input format not supported"):
+        deb.decompress(lzma.compress(b"x" * 100, format=lzma.FORMAT_ALONE), "Packages.xz", 1024)
+    assert deb.decompress(lzma.compress(b"x" * 100, preset=9), "Packages.xz", 1024) == b"x" * 100
+
+
 # --- Older versions: dated copies, chosen with Launchpad's dates --------------------------
 
 
@@ -961,6 +1023,9 @@ def test_deb_hardlinks_gzip_and_trailing_data():
     padded = lzma.compress(b"list") + lzma.compress(b" more") + b"\0" * 8
     assert deb.decompress(padded, "Packages.xz", 10**6) == b"list more"
     with pytest.raises(deb.PackageError, match="doesn't unpack"):
+        deb.decompress(lzma.compress(b"list") + b"junk after it", "Packages.xz", 10**6)
+    # Fewer bytes than an xz stream's first six: refused as a stream cut short.
+    with pytest.raises(deb.PackageError, match="is cut short"):
         deb.decompress(lzma.compress(b"list") + b"junk", "Packages.xz", 10**6)
     with pytest.raises(deb.PackageError, match="more than the limit"):
         deb.decompress(twice, "x.zst", 5)  # the cap counts every stream

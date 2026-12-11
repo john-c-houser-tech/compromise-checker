@@ -184,6 +184,29 @@ and no log format the tool reads gives a request's content type. Give thresholds
 some room: an ordinary busy site can log a burst of memory errors, and one crash
 can log two lines.
 
+### ATT&CK techniques
+
+A pack can name [MITRE ATT&CK](https://attack.mitre.org/) techniques, as the
+core checks' findings do ([checks](checks.md#mitre-attck-techniques)). Both are
+optional, at most three IDs, most telling first:
+
+- `attack` at the top, beside `cves`: what exploiting the threat is, such as
+  `[T1190]` for a flaw in a web application or `[T1068]` for a local privilege
+  escalation. The pack's exposure findings that say a host is or was exposed
+  name it: vulnerable, a mitigation not in place, exposed while the threat was
+  active, a service still running code from before the fix. One that only says
+  a version couldn't be judged names none.
+- `attack` on one of the pack's own detections (events or snapshot): what its
+  findings are evidence of. A detection naming a check can't have one: the
+  check's findings keep their own.
+
+A pack may name any technique in ATT&CK Enterprise v20.1 that isn't revoked or
+deprecated and lists Linux, Containers, IaaS or PRE among its platforms
+(`checker/attack_techniques.json`); anything else is refused when the pack is
+read. The tool reads `attack` from 0.1.16 on, and refuses a pack with it
+before then, so a pack in the shared repository gains it only in a version
+published after that release is out.
+
 ## Releasing a pack (maintainers)
 
 Releases are signed by hand; no key is held by CI or any server.

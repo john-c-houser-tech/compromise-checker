@@ -17,7 +17,10 @@ reviewed.
   SIEM or ticket can group findings the way other security tools do. Hygiene
   and informational findings have none, and the IDs play no part in scores.
   To give each finding the right ones, some checks report more kinds of
-  finding (`variant`): existing whitelist rules match as before.
+  finding (`variant`): existing whitelist rules match as before. The HTML
+  and PDF reports name each finding's techniques, and the web interface links
+  them to MITRE's pages. A threat pack can name techniques too, for its
+  threat and its own detections; a pack that does needs this version.
 - **Downloads and the installer never go below TLS 1.2, and use TLS 1.3
   wherever the other end has it.** The installer now refuses anything older
   than 1.2 when it downloads a release or reads the web server's

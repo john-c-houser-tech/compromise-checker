@@ -173,6 +173,50 @@ def test_no_python_objects_or_huge_files():
         read(b"- format\n")
 
 
+OWN = """detections:
+  - id: fpm-crash
+    title: PHP-FPM workers crashing
+    events:
+      any_of:
+        - type: kernel.segfault
+          fields: {comm: {prefix: php-fpm}}
+    likelihood_ratio: 8
+    attack: [T1190]
+  - id: worker-child"""
+WITH_ATTACK = changed("detections:\n  - id: worker-child", OWN).replace(
+    b"\nexposure:", b"\nattack: [T1190, T1059.004]\nexposure:", 1
+)
+
+
+def test_a_pack_and_its_own_detections_name_attack_techniques():
+    pack = read(WITH_ATTACK)
+    assert pack.attack == ["T1190", "T1059.004"]
+    assert pack.detections[0].attack == ["T1190"] and pack.detections[1].attack == []
+    assert read(GOOD.encode()).attack == []  # optional
+
+
+@pytest.mark.parametrize(
+    ("given", "said"),
+    [
+        ("[T1562.001]", "isn't a current ATT&CK v20.1 technique"),  # revoked in v20
+        ("[T1547.001]", "isn't a current ATT&CK v20.1 technique"),  # Registry Run Keys
+        ("[T9999]", "isn't a current ATT&CK v20.1 technique"),
+        ("[t1190]", "not an ATT&CK technique ID"),
+        ("[T1190, T1190]", "a technique is listed twice"),
+        ("[T1190, T1068, T1203, T1105]", "at most 3 items"),
+    ],
+)
+def test_attack_names_only_current_server_techniques(given, said):
+    with pytest.raises(PackError, match=said):
+        read(WITH_ATTACK.replace(b"attack: [T1190, T1059.004]", f"attack: {given}".encode()))
+
+
+def test_a_detection_naming_a_check_keeps_its_techniques():
+    bad = changed("    likelihood_ratio: 20\n", "    likelihood_ratio: 20\n    attack: [T1190]\n")
+    with pytest.raises(PackError, match="keep their own ATT&CK techniques"):
+        read(bad)
+
+
 def test_the_format_stands_alone():
     """The pack application uses the format as a library: reading a pack
     must import nothing else from the tool, and nothing outside the
@@ -182,6 +226,7 @@ def test_the_format_stands_alone():
         "before = set(sys.modules)\n"
         "import checker.packs.format as f\n"
         f"f.read({GOOD.encode()!r})\n"
+        f"f.read({WITH_ATTACK!r})\n"  # the names file is read as data, nothing imported
         "loaded = {m.split('.')[0] for m in set(sys.modules) - before}\n"
         "print(sorted(m for m in sys.modules if m.startswith('checker')"
         " and m not in ('checker', 'checker.packs', 'checker.packs.format',"

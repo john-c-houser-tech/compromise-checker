@@ -17,9 +17,7 @@ names_script = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(names_script)
 
 ID = re.compile(r"T[0-9]{4}(\.[0-9]{3})?")
-# A technique has to happen on, or be seen from, a Linux server: done there, in its
-# containers, against its cloud's metadata, or (reconnaissance) aimed at it.
-PLACES = {"Linux", "Containers", "IaaS", "PRE"}
+PLACES = attack.PLACES
 
 
 def _lists(listed):
@@ -58,9 +56,12 @@ def test_ids_are_well_formed_few_and_without_repeats():
                 assert all(ID.fullmatch(technique) for technique in ids), check
 
 
-def test_the_names_file_holds_exactly_the_techniques_used_and_they_fit_a_server():
+def test_the_names_file_holds_every_technique_a_server_can_show():
+    """Every one the mapping uses, and the rest of a server's (decision 9), for packs."""
     held = attack.names()["techniques"]
-    assert set(held) == attack.all_ids(), "run scripts/attack_names.py"
+    assert attack.all_ids() <= set(held), "run scripts/attack_names.py"
+    assert len(held) > 400  # all of them, not only the mapping's
+    assert {"T1190", "T1068", "T1203"} <= set(held)  # packs' usual: none in the mapping
     assert attack.names()["attack_version"] == "20.1"
     for technique, known in held.items():
         assert known["name"] and known["tactics"], technique
@@ -251,7 +252,8 @@ def test_the_docs_table_is_the_mapping():
 def test_the_docs_table_names_every_check_once_and_its_other_kinds():
     table = attack.docs_table()
     for check, listed in attack.COMPROMISE_TECHNIQUES.items():
-        assert table.count(f"| `{check}` |") == 1, check
+        # pack.exposure's findings are all exposures: it has only the exposure row.
+        assert table.count(f"| `{check}` |") == (check != "pack.exposure"), check
         if isinstance(listed, dict) and "*" in listed and len(listed) > 1:
             assert "any other" in table
 

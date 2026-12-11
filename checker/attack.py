@@ -23,6 +23,9 @@ from checker.checks import COMPROMISE, EXPOSURE
 NAMES_FILE = "attack_techniques.json"
 URL = "https://attack.mitre.org/techniques/{}/"
 MOST = 3
+# A technique a server's findings can show: it is done on Linux, in its containers, against its
+# cloud's metadata, or (reconnaissance) aimed at it. The names file holds every current one.
+PLACES = frozenset({"Linux", "Containers", "IaaS", "PRE"})
 _ID = re.compile(r"T[0-9]{4}(?:\.[0-9]{3})?")
 # docs/checks.md's table is written between these lines (scripts/attack_names.py --docs).
 DOCS_START = "<!-- attack table: written by scripts/attack_names.py --docs -->"
@@ -208,7 +211,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "tool": ("T1105", "T1048"),  # a transfer tool talking out: either way
         "*": (),  # traffic counters: normal for a server that serves files
     },
-    # Threat packs: the technique depends on the threat, so it comes from the pack (plan, A.4).
+    # Threat packs: the technique depends on the threat, so it comes from the pack's `attack`
+    # (checker/packs/format.py, decision 10), through the finding's `pack_attack`.
     "pack.detection": (),
     "pack.exposure": (),
     # Persistence
@@ -266,13 +270,22 @@ def _pick(listed: _Techniques | None, variant: str | None) -> tuple[str, ...]:
 
 
 def techniques(
-    check: str, category: str, variant: str | None = None, band: str | None = None
+    check: str,
+    category: str,
+    variant: str | None = None,
+    band: str | None = None,
+    given: object = None,
 ) -> list[str]:
     """The technique IDs for a finding, most telling first; an empty list where none fits.
     `band` is the finding's final one: an informational finding is ordinary activity shown for
-    completeness (John, 2026-12-11), so it gets none."""
+    completeness (John, 2026-12-11), so it gets none. A threat pack's findings take theirs from
+    the pack (`given`, the finding's `pack_attack`): its loader has checked them."""
     if band == "info":
         return []
+    if check.startswith("pack."):
+        if category not in (COMPROMISE, EXPOSURE) or not isinstance(given, list):
+            return []
+        return [t for t in given if isinstance(t, str)][:MOST]
     if category == COMPROMISE:
         return list(_pick(COMPROMISE_TECHNIQUES.get(check), variant))
     if category == EXPOSURE:
@@ -290,6 +303,7 @@ def mark(findings: list[dict[str, Any]]) -> None:
             finding.get("category", ""),
             finding.get("variant"),
             finding.get("band"),
+            finding.get("pack_attack"),
         )
 
 
@@ -346,6 +360,8 @@ def docs_table() -> str:
     ]
     for category, table in (("", COMPROMISE_TECHNIQUES), (" (exposure)", EXPOSURE_TECHNIQUES)):
         for check, listed in table.items():
+            if check.startswith("pack."):
+                continue  # from the pack, below
             if isinstance(listed, tuple):
                 lines.append(f"| `{check}`{category} | | {_cell(listed)} |")
                 continue
@@ -359,5 +375,11 @@ def docs_table() -> str:
             for number, (kind, ids) in enumerate(rows):
                 shown_check = f" `{check}`{category} " if number == 0 else " "
                 lines.append(f"|{shown_check}| {kind} | {_cell(ids)} |")
-    lines += ["", DOCS_END]
+    lines += [
+        "| `pack.detection` | | the detection's own `attack`, from its pack |",
+        "| `pack.exposure` (exposure) | `cant_judge` | none |",
+        "| | any other | the pack's `attack`, for its threat |",
+        "",
+        DOCS_END,
+    ]
     return "\n".join(lines)

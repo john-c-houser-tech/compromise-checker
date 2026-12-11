@@ -88,9 +88,15 @@ class Finding:
     # exposed, with the pack that raised it.
     likelihood_ratio: float | None = None
     raised_by_pack: str | None = None
+    # A threat pack's ATT&CK techniques for it (its own detection's, or its threat's for an
+    # exposure), which `attack` is made from once the band is final (checker/attack.py).
+    pack_attack: list[str] | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        found = asdict(self)
+        if found["pack_attack"] is None:
+            del found["pack_attack"]  # the core checks' findings, as before
+        return found
 
 
 @dataclass

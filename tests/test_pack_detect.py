@@ -704,3 +704,44 @@ def test_what_php_writes_besides_its_errors_is_read_or_counted_as_part_of_one():
     assert sum(e.type == "web.error" for e in builder.events) == 4
     word = [e for e in builder.events if "WordPress" in e.fields["message"]]
     assert word[0].fields["level"] == "notice"
+
+
+# --- ATT&CK techniques (plan decision 10) ----------------------------------------------------
+
+
+def test_a_detections_techniques_go_with_its_findings_while_they_count():
+    from checker import attack
+
+    pack = pack_with(CRASH + "      attack: [T1190]\n")
+    events = [crash(0), crash(4), crash(9)]
+    (finding,) = own_detections(context(pack, events))
+    assert finding.pack_attack == ["T1190"]
+    found = finding.as_dict()
+    attack.mark([found])
+    assert found["attack"] == ["T1190"]
+    found["band"] = "info"  # made informational, by a window: none
+    attack.mark([found])
+    assert found["attack"] == []
+    # A detection that names none: none, and the core checks' findings keep their shape.
+    (plain,) = own_detections(context(pack_with(CRASH), events))
+    assert "pack_attack" not in plain.as_dict()
+
+
+def test_a_threats_techniques_go_only_with_findings_that_say_the_host_was_exposed():
+    from checker import attack
+    from checker.checks.packs import exposure as exposure_check
+    from checker.packs.exposure import CANT_JUDGE, VULNERABLE, Judged
+
+    pack = read(changed("\nexposure:", "\nattack: [T1190]\nexposure:"))
+    item = exposure(pack)
+    item.attack = list(pack.attack)
+    item.packages = [
+        Judged("php8.3-fpm amd64", "php8.3-fpm", "8.3.6-0ubuntu0.24.04.5", None, VULNERABLE,
+               "8.3.6-0ubuntu0.24.04.6"),
+        Judged("php-fpm x86_64", "php-fpm", "?", None, CANT_JUDGE, None, why="unreadable"),
+    ]  # fmt: skip
+    found = [f.as_dict() for f in exposure_check(context(pack, exposed=item))]
+    attack.mark(found)
+    by_kind = {f["variant"]: f["attack"] for f in found}
+    assert by_kind["vulnerable"] == ["T1190"]
+    assert by_kind["cant_judge"] == []

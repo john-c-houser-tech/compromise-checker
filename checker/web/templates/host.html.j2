@@ -81,6 +81,7 @@
       <p class="from-server">{{ f.summary | visible(400) }}</p>
       {% if f.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ f.uncertain }}</p>{% endif %}
       <p class="todo">{{ draw.icon("todo") }}<span><strong>What to do:</strong> {{ f.todo }}</span></p>
+      {% if f.attack %}<p class="note attack">MITRE ATT&amp;CK: {% for t in f.attack %}<a href="{{ t.url }}" rel="external noreferrer">{{ t.id }}</a> {{ t.name }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     </div>
   </article>
   {% endfor %}

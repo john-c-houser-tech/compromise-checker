@@ -13,6 +13,7 @@ an ID below isn't in that file, so a revoked or renamed technique is caught when
 from __future__ import annotations
 
 import json
+import re
 from functools import cache
 from importlib.resources import files
 from typing import Any
@@ -22,6 +23,10 @@ from checker.checks import COMPROMISE, EXPOSURE
 NAMES_FILE = "attack_techniques.json"
 URL = "https://attack.mitre.org/techniques/{}/"
 MOST = 3
+_ID = re.compile(r"T\d{4}(?:\.\d{3})?")
+# docs/checks.md's table is written between these lines (scripts/attack_names.py --docs).
+DOCS_START = "<!-- attack table: written by scripts/attack_names.py --docs -->"
+DOCS_END = "<!-- end of attack table -->"
 
 # A check's techniques: a tuple for every finding it raises, or by variant, with "*" for the
 # variants not named (and for a finding with none). Every check is listed, an empty tuple where
@@ -314,3 +319,45 @@ def describe(technique: str) -> dict[str, Any]:
         "tactics": [held["tactics"].get(tactic, tactic) for tactic in known.get("tactics", [])],
         "url": URL.format(technique.replace(".", "/")),
     }
+
+
+def shown(ids: object) -> list[dict[str, Any]]:
+    """A finding's `attack` IDs described for a report or page: what isn't an ID is left out,
+    so a damaged record can't make a link."""
+    if not isinstance(ids, list):
+        return []
+    return [describe(t) for t in ids if isinstance(t, str) and _ID.fullmatch(t)]
+
+
+def _cell(ids: tuple[str, ...]) -> str:
+    if not ids:
+        return "none"
+    return "<br>".join(f"[{d['id']}]({d['url']}) {d['name']}" for d in map(describe, ids))
+
+
+def docs_table() -> str:
+    """The table in docs/checks.md: each check, and kind where kinds differ, with its techniques."""
+    lines = [
+        DOCS_START,
+        "",
+        "| Check | Kind | Techniques |",
+        "|---|---|---|",
+    ]
+    for category, table in (("", COMPROMISE_TECHNIQUES), (" (exposure)", EXPOSURE_TECHNIQUES)):
+        for check, listed in table.items():
+            if isinstance(listed, tuple):
+                lines.append(f"| `{check}`{category} | | {_cell(listed)} |")
+                continue
+            kinds: dict[tuple[str, ...], list[str]] = {}
+            for variant, ids in listed.items():
+                if variant != "*":
+                    kinds.setdefault(ids, []).append(f"`{variant}`")
+            first = True
+            for ids, named in kinds.items():
+                shown_check = f" `{check}`{category} " if first else " "
+                lines.append(f"|{shown_check}| {', '.join(named)} | {_cell(ids)} |")
+                first = False
+            if "*" in listed:
+                lines.append(f"| | any other | {_cell(listed['*'])} |")
+    lines += ["", DOCS_END]
+    return "\n".join(lines)

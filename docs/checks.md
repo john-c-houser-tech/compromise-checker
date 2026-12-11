@@ -54,6 +54,8 @@ Each finding has:
   still within the logs' reach, were in an earlier analysis already.
 - **uncertain**: why it may be wrong. Usually its snapshot section wasn't
   fully collected on one side.
+- **attack**: the [MITRE ATT&CK](https://attack.mitre.org/) techniques it
+  is evidence of, as below.
 
 Informational findings (reboots by an operator, `su` use, password
 changes) are left out of the listing unless `--info` is given; they are
@@ -386,6 +388,160 @@ errors, program starts; requests' content types and every web request,
 which no log format the tool reads gives), whose check didn't run, that
 needs a baseline there isn't, or whose matching ran past the analysis's
 budget, is a coverage gap, said once.
+
+## MITRE ATT&CK techniques
+
+Each finding names the techniques from [MITRE ATT&CK](https://attack.mitre.org/)
+(Enterprise, v20.1) it is evidence of, most telling first, at most three: in
+the JSON report's `attack`, and with their names in a finding's details in
+the HTML and PDF reports (as plain text: a report links to nothing outside
+it) and the web interface (linked to MITRE's pages). They describe a
+finding and play no part in its band or the score.
+
+A finding is evidence that something was done, so it names what was done
+(a new authorized key is T1098.004, SSH Authorized Keys), not every
+technique that could have led to it. Where none fits, it names none. Hygiene
+findings and informational ones (after whitelists and maintenance windows)
+name none, and exposures only where one fits. Threat packs' findings name
+none yet.
+
+The mapping is `checker/attack.py`, by check and, where kinds differ, by
+variant. `scripts/attack_names.py` takes the names from MITRE's own data and
+refuses an ID MITRE has revoked or deprecated; it writes the table below.
+
+<!-- attack table: written by scripts/attack_names.py --docs -->
+
+| Check | Kind | Techniques |
+|---|---|---|
+| `files.scratch` | | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
+| `files.deceptive` | | [T1036.005](https://attack.mitre.org/techniques/T1036/005/) Masquerading: Match Legitimate Resource Name or Location<br>[T1564.001](https://attack.mitre.org/techniques/T1564/001/) Hide Artifacts: Hidden Files and Directories |
+| `files.dev` | | [T1564.001](https://attack.mitre.org/techniques/T1564/001/) Hide Artifacts: Hidden Files and Directories |
+| `files.web` | `new_script`, `changed_script`, `upload_script`, `double_extension` | [T1505.003](https://attack.mitre.org/techniques/T1505/003/) Server Software Component: Web Shell |
+| | `program` | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
+| | any other | none |
+| `files.backdated` | | [T1070.006](https://attack.mitre.org/techniques/T1070/006/) Indicator Removal: Timestomp |
+| `files.privileged` | `device` | none |
+| | any other | [T1548.001](https://attack.mitre.org/techniques/T1548/001/) Abuse Elevation Control Mechanism: Setuid and Setgid |
+| `files.unowned` | | [T1036.005](https://attack.mitre.org/techniques/T1036/005/) Masquerading: Match Legitimate Resource Name or Location |
+| `package.changed` | `program` | [T1554](https://attack.mitre.org/techniques/T1554/) Compromise Host Software Binary |
+| | `privilege` | [T1548.001](https://attack.mitre.org/techniques/T1548/001/) Abuse Elevation Control Mechanism: Setuid and Setgid |
+| | `permissions` | [T1222.002](https://attack.mitre.org/techniques/T1222/002/) File and Directory Permissions Modification: Linux and Mac Permissions |
+| | any other | none |
+| `web.worker_child` | | [T1505.003](https://attack.mitre.org/techniques/T1505/003/) Server Software Component: Web Shell<br>[T1059.004](https://attack.mitre.org/techniques/T1059/004/) Command and Scripting Interpreter: Unix Shell |
+| `web.new_script_hit` | | [T1505.003](https://attack.mitre.org/techniques/T1505/003/) Server Software Component: Web Shell |
+| `web.exploit` | `refused` | [T1595.002](https://attack.mitre.org/techniques/T1595/002/) Active Scanning: Vulnerability Scanning |
+| | any other | [T1190](https://attack.mitre.org/techniques/T1190/) Exploit Public-Facing Application |
+| `web.errors` | | [T1595.002](https://attack.mitre.org/techniques/T1595/002/) Active Scanning: Vulnerability Scanning |
+| `web.noise` | | [T1595.003](https://attack.mitre.org/techniques/T1595/003/) Active Scanning: Wordlist Scanning |
+| `account.uid0` | | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) Create Account: Local Account<br>[T1098](https://attack.mitre.org/techniques/T1098/) Account Manipulation |
+| `account.changes` | `new` | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) Create Account: Local Account |
+| | `removed` | [T1531](https://attack.mitre.org/techniques/T1531/) Account Access Removal |
+| | `root_group` | [T1098.007](https://attack.mitre.org/techniques/T1098/007/) Account Manipulation: Additional Local or Domain Groups |
+| | `service_login` | [T1098](https://attack.mitre.org/techniques/T1098/) Account Manipulation |
+| | any other | [T1098](https://attack.mitre.org/techniques/T1098/) Account Manipulation |
+| `account.log_changes` | `created` | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) Create Account: Local Account |
+| | `deleted`, `locked` | [T1531](https://attack.mitre.org/techniques/T1531/) Account Access Removal |
+| | `group_member_added`, `group_members_set` | [T1098.007](https://attack.mitre.org/techniques/T1098/007/) Account Manipulation: Additional Local or Domain Groups |
+| | any other | [T1098](https://attack.mitre.org/techniques/T1098/) Account Manipulation |
+| `sudo.rules` | | [T1548.003](https://attack.mitre.org/techniques/T1548/003/) Abuse Elevation Control Mechanism: Sudo and Sudo Caching |
+| `group.privileged` | | [T1098.007](https://attack.mitre.org/techniques/T1098/007/) Account Manipulation: Additional Local or Domain Groups |
+| `ssh.authorized_keys` | | [T1098.004](https://attack.mitre.org/techniques/T1098/004/) Account Manipulation: SSH Authorized Keys |
+| `ssh.guessed` | | [T1110.001](https://attack.mitre.org/techniques/T1110/001/) Brute Force: Password Guessing<br>[T1021.004](https://attack.mitre.org/techniques/T1021/004/) Remote Services: SSH |
+| `ssh.login` | | [T1078.003](https://attack.mitre.org/techniques/T1078/003/) Valid Accounts: Local Accounts<br>[T1021.004](https://attack.mitre.org/techniques/T1021/004/) Remote Services: SSH |
+| `ssh.login_hours` | | [T1078.003](https://attack.mitre.org/techniques/T1078/003/) Valid Accounts: Local Accounts<br>[T1021.004](https://attack.mitre.org/techniques/T1021/004/) Remote Services: SSH |
+| `account.password` | `password_changed` | [T1098](https://attack.mitre.org/techniques/T1098/) Account Manipulation |
+| | `su`, `su_failed` | [T1078.003](https://attack.mitre.org/techniques/T1078/003/) Valid Accounts: Local Accounts |
+| | `sudo_failed`, `sudo_denied` | [T1548.003](https://attack.mitre.org/techniques/T1548/003/) Abuse Elevation Control Mechanism: Sudo and Sudo Caching |
+| `sshd.config` | `keys` | [T1098.004](https://attack.mitre.org/techniques/T1098/004/) Account Manipulation: SSH Authorized Keys |
+| | `authentication` | [T1556](https://attack.mitre.org/techniques/T1556/) Modify Authentication Process |
+| | `forwarding` | [T1572](https://attack.mitre.org/techniques/T1572/) Protocol Tunneling |
+| | any other | none |
+| `pam.changes` | `official_update`, `package_update`, `package_new`, `authselect_config`, `new_package`, `version_unknown`, `first_look`, `unexamined`, `owners_cut`, `owners_unread`, `packages_unread`, `owner_unverified`, `version_unverified`, `unhashed` | none |
+| | any other | [T1556.003](https://attack.mitre.org/techniques/T1556/003/) Modify Authentication Process: Pluggable Authentication Modules |
+| `logs.cleared` | | [T1685.006](https://attack.mitre.org/techniques/T1685/006/) Disable or Modify Tools: Clear Linux or Mac System Logs |
+| `logs.stopped` | `audit_daemon`, `audit_rules` | [T1685.004](https://attack.mitre.org/techniques/T1685/004/) Disable or Modify Tools: Disable or Modify Linux Audit System Log |
+| | `moved` | [T1036.005](https://attack.mitre.org/techniques/T1036/005/) Masquerading: Match Legitimate Resource Name or Location<br>[T1685](https://attack.mitre.org/techniques/T1685/) Disable or Modify Tools |
+| | any other | [T1685](https://attack.mitre.org/techniques/T1685/) Disable or Modify Tools |
+| `logs.journald_config` | | [T1685](https://attack.mitre.org/techniques/T1685/) Disable or Modify Tools |
+| `history.disabled` | `emptied`, `deleted` | [T1070.003](https://attack.mitre.org/techniques/T1070/003/) Indicator Removal: Clear Command History |
+| | any other | [T1690](https://attack.mitre.org/techniques/T1690/) Prevent Command History Logging |
+| `mac.disabled` | | [T1685](https://attack.mitre.org/techniques/T1685/) Disable or Modify Tools |
+| `agent.stopped` | `moved` | [T1036.005](https://attack.mitre.org/techniques/T1036/005/) Masquerading: Match Legitimate Resource Name or Location<br>[T1685](https://attack.mitre.org/techniques/T1685/) Disable or Modify Tools |
+| | any other | [T1685](https://attack.mitre.org/techniques/T1685/) Disable or Modify Tools |
+| `clock.jump` | | none |
+| `container.privileged` | | [T1611](https://attack.mitre.org/techniques/T1611/) Escape to Host |
+| `container.host_namespace` | | [T1611](https://attack.mitre.org/techniques/T1611/) Escape to Host |
+| `container.new` | | [T1610](https://attack.mitre.org/techniques/T1610/) Deploy Container |
+| `kernel.oom_kill` | | none |
+| `kernel.segfault` | | none |
+| `kernel.errors` | | none |
+| `kernel.taint` | `unexplained` | [T1014](https://attack.mitre.org/techniques/T1014/) Rootkit<br>[T1547.006](https://attack.mitre.org/techniques/T1547/006/) Boot or Logon Autostart Execution: Kernel Modules and Extensions |
+| | `flags` | none |
+| | any other | [T1547.006](https://attack.mitre.org/techniques/T1547/006/) Boot or Logon Autostart Execution: Kernel Modules and Extensions |
+| `kernel.core_dump` | | none |
+| `mail.web_user` | | [T1496.002](https://attack.mitre.org/techniques/T1496/002/) Resource Hijacking: Bandwidth Hijacking |
+| `mail.relay` | | none |
+| `mail.volume` | | [T1496.002](https://attack.mitre.org/techniques/T1496/002/) Resource Hijacking: Bandwidth Hijacking |
+| `mail.domains` | | [T1496.002](https://attack.mitre.org/techniques/T1496/002/) Resource Hijacking: Bandwidth Hijacking |
+| `process.hidden` | | [T1014](https://attack.mitre.org/techniques/T1014/) Rootkit |
+| `process.executable` | `memory` | [T1620](https://attack.mitre.org/techniques/T1620/) Reflective Code Loading |
+| | `scratch` | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
+| | `deleted` | [T1070.004](https://attack.mitre.org/techniques/T1070/004/) Indicator Removal: File Deletion |
+| | `kernel_thread` | [T1036.005](https://attack.mitre.org/techniques/T1036/005/) Masquerading: Match Legitimate Resource Name or Location |
+| | any other | none |
+| `process.reverse_shell` | | [T1059.004](https://attack.mitre.org/techniques/T1059/004/) Command and Scripting Interpreter: Unix Shell |
+| `process.miner` | | [T1496.001](https://attack.mitre.org/techniques/T1496/001/) Resource Hijacking: Compute Hijacking |
+| `process.injected` | `libffi` | none |
+| | `memory`, `shared` | [T1055](https://attack.mitre.org/techniques/T1055/) Process Injection<br>[T1620](https://attack.mitre.org/techniques/T1620/) Reflective Code Loading |
+| | any other | [T1055](https://attack.mitre.org/techniques/T1055/) Process Injection |
+| `net.listener` | | none |
+| `net.peer` | `tor` | [T1090.003](https://attack.mitre.org/techniques/T1090/003/) Proxy: Multi-hop Proxy |
+| | any other | none |
+| `net.metadata` | | [T1552.005](https://attack.mitre.org/techniques/T1552/005/) Unsecured Credentials: Cloud Instance Metadata API |
+| `net.directory` | `smb_winrm` | [T1021](https://attack.mitre.org/techniques/T1021/) Remote Services |
+| | `ldap_kerberos` | [T1087.002](https://attack.mitre.org/techniques/T1087/002/) Account Discovery: Domain Account |
+| | any other | [T1021](https://attack.mitre.org/techniques/T1021/) Remote Services |
+| `net.tunnel` | | [T1572](https://attack.mitre.org/techniques/T1572/) Protocol Tunneling<br>[T1021.004](https://attack.mitre.org/techniques/T1021/004/) Remote Services: SSH |
+| `net.config` | `firewall` | [T1686](https://attack.mitre.org/techniques/T1686/) Disable or Modify System Firewall |
+| | any other | none |
+| `net.firewall_comment` | | [T1686](https://attack.mitre.org/techniques/T1686/) Disable or Modify System Firewall |
+| `net.managed_chain` | | [T1686](https://attack.mitre.org/techniques/T1686/) Disable or Modify System Firewall<br>[T1036](https://attack.mitre.org/techniques/T1036/) Masquerading |
+| `net.f2b_chain_rule` | | [T1686](https://attack.mitre.org/techniques/T1686/) Disable or Modify System Firewall |
+| `net.promiscuous` | | [T1040](https://attack.mitre.org/techniques/T1040/) Network Sniffing |
+| `net.transfer` | `archive` | [T1560.001](https://attack.mitre.org/techniques/T1560/001/) Archive Collected Data: Archive via Utility<br>[T1074.001](https://attack.mitre.org/techniques/T1074/001/) Data Staged: Local Data Staging |
+| | `tool` | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer<br>[T1048](https://attack.mitre.org/techniques/T1048/) Exfiltration Over Alternative Protocol |
+| | any other | none |
+| `pack.detection` | | none |
+| `pack.exposure` | | none |
+| `persistence.ld_preload` | | [T1574.006](https://attack.mitre.org/techniques/T1574/006/) Hijack Execution Flow: Dynamic Linker Hijacking |
+| `persistence.changes` | `package_update`, `package_new`, `skel_copy` | none |
+| | `home_bin`, `home_bin_system`, `home_bin_unchecked` | [T1574.007](https://attack.mitre.org/techniques/T1574/007/) Hijack Execution Flow: Path Interception by PATH Environment Variable |
+| | `cron` | [T1053.003](https://attack.mitre.org/techniques/T1053/003/) Scheduled Task/Job: Cron |
+| | `at` | [T1053.002](https://attack.mitre.org/techniques/T1053/002/) Scheduled Task/Job: At |
+| | `loader` | [T1574.006](https://attack.mitre.org/techniques/T1574/006/) Hijack Execution Flow: Dynamic Linker Hijacking |
+| | `systemd` | [T1543.002](https://attack.mitre.org/techniques/T1543/002/) Create or Modify System Process: Systemd Service<br>[T1053.006](https://attack.mitre.org/techniques/T1053/006/) Scheduled Task/Job: Systemd Timers |
+| | `startup` | [T1546.004](https://attack.mitre.org/techniques/T1546/004/) Event Triggered Execution: Unix Shell Configuration Modification<br>[T1037.004](https://attack.mitre.org/techniques/T1037/004/) Boot or Logon Initialization Scripts: RC Scripts<br>[T1547.013](https://attack.mitre.org/techniques/T1547/013/) Boot or Logon Autostart Execution: XDG Autostart Entries |
+| | `hooks` | [T1546.016](https://attack.mitre.org/techniques/T1546/016/) Event Triggered Execution: Installer Packages<br>[T1546.017](https://attack.mitre.org/techniques/T1546/017/) Event Triggered Execution: Udev Rules |
+| | any other | none |
+| `persistence.at_jobs` | | [T1053.002](https://attack.mitre.org/techniques/T1053/002/) Scheduled Task/Job: At |
+| `persistence.homes` | `home_bin_shadow` | [T1574.007](https://attack.mitre.org/techniques/T1574/007/) Hijack Execution Flow: Path Interception by PATH Environment Variable |
+| | `unit` | [T1543.002](https://attack.mitre.org/techniques/T1543/002/) Create or Modify System Process: Systemd Service |
+| | `autostart` | [T1547.013](https://attack.mitre.org/techniques/T1547/013/) Boot or Logon Autostart Execution: XDG Autostart Entries |
+| | any other | none |
+| `system.reboot` | `unexplained` | [T1529](https://attack.mitre.org/techniques/T1529/) System Shutdown/Reboot |
+| | any other | none |
+| `software.packages` | | none |
+| `software.repository` | `key` | [T1553](https://attack.mitre.org/techniques/T1553/) Subvert Trust Controls |
+| | any other | none |
+| `software.tools` | `attack_tool` | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
+| | `compiler` | none |
+| | any other | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
+| `software.global` | | none |
+| `files.web` (exposure) | | [T1552.001](https://attack.mitre.org/techniques/T1552/001/) Unsecured Credentials: Credentials In Files |
+| `mail.relay` (exposure) | | none |
+| `pack.exposure` (exposure) | | none |
+
+<!-- end of attack table -->
 
 ## Coverage
 

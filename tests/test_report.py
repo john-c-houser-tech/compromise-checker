@@ -63,6 +63,8 @@ def test_the_report_is_confidential_self_contained_and_escaped(home):
     assert "\u202e" not in html
     # The findings, coverage and custody are there.
     assert "An account other than root has UID 0" in html
+    # Its ATT&CK techniques, named, as text: a report links to nothing outside it.
+    assert '<span class="mono">T1136.001</span> Create Account: Local Account' in html
     assert "A program in a scratch directory" in html
     assert "Chain of custody" in html and "analysed" in html
     actions = [r["action"] for r in store.custody_of("b2")]

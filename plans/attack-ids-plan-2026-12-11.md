@@ -68,3 +68,6 @@ Two more, settled by John on 2026-12-11 during A.1, after its review:
 7. **Informational findings get none.** They show ordinary activity for completeness. The
    finding's final band decides (after whitelists and maintenance windows), which A.2 has to
    respect.
+8. **Plain text in the reports.** The HTML and PDF reports show each ID with its name but no
+   link: a report links to nothing outside it, and that rule stays. The web interface links each
+   ID to MITRE's page, and `docs/checks.md`'s table links them all (John, 2026-12-11).

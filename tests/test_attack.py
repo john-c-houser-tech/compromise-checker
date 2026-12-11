@@ -222,3 +222,24 @@ def test_the_answer_is_a_fresh_list(category):
     first = attack.techniques("kernel.taint", category)
     first.append("T0000")
     assert "T0000" not in attack.techniques("kernel.taint", category)
+
+
+def test_shown_describes_ids_and_drops_what_isnt_one():
+    shown = attack.shown(["T1098.004", "javascript:alert(1)", 7, "T1"])
+    assert shown == [
+        {
+            "id": "T1098.004",
+            "name": "Account Manipulation: SSH Authorized Keys",
+            "tactics": ["Persistence", "Privilege Escalation"],
+            "url": "https://attack.mitre.org/techniques/T1098/004/",
+        }
+    ]
+    assert attack.shown(None) == [] and attack.shown("T1098") == []
+
+
+def test_the_docs_table_is_the_mapping():
+    """docs/checks.md's table is what the mapping makes (`scripts/attack_names.py --docs`)."""
+    doc = (Path(__file__).resolve().parents[1] / "docs" / "checks.md").read_text()
+    assert attack.docs_table() in doc
+    for technique in attack.all_ids():
+        assert attack.describe(technique)["url"] in doc

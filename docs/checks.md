@@ -402,8 +402,10 @@ A finding is evidence that something was done, so it names what was done
 (a new authorized key is T1098.004, SSH Authorized Keys), not every
 technique that could have led to it. Where none fits, it names none. Hygiene
 findings and informational ones (after whitelists and maintenance windows)
-name none, and exposures only where one fits. Threat packs' findings name
-none yet.
+name none, and exposures only where one fits. A threat pack's findings name
+what the pack says ([packs](packs.md)): its own detections' techniques, and
+for its exposure findings, what exploiting its threat is, except where a
+version only couldn't be judged.
 
 The mapping is `checker/attack.py`, by check and, where kinds differ, by
 variant. `scripts/attack_names.py` takes the names from MITRE's own data and
@@ -511,8 +513,6 @@ refuses an ID MITRE has revoked or deprecated; it writes the table below.
 | `net.transfer` | `archive` | [T1560.001](https://attack.mitre.org/techniques/T1560/001/) Archive Collected Data: Archive via Utility<br>[T1074.001](https://attack.mitre.org/techniques/T1074/001/) Data Staged: Local Data Staging |
 | | `tool` | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer<br>[T1048](https://attack.mitre.org/techniques/T1048/) Exfiltration Over Alternative Protocol |
 | | any other | none |
-| `pack.detection` | | none |
-| `pack.exposure` | | none |
 | `persistence.ld_preload` | | [T1574.006](https://attack.mitre.org/techniques/T1574/006/) Hijack Execution Flow: Dynamic Linker Hijacking |
 | `persistence.changes` | `package_update`, `package_new`, `skel_copy` | none |
 | | `home_bin`, `home_bin_system`, `home_bin_unchecked` | [T1574.007](https://attack.mitre.org/techniques/T1574/007/) Hijack Execution Flow: Path Interception by PATH Environment Variable |
@@ -539,7 +539,9 @@ refuses an ID MITRE has revoked or deprecated; it writes the table below.
 | `software.global` | | none |
 | `files.web` (exposure) | | [T1552.001](https://attack.mitre.org/techniques/T1552/001/) Unsecured Credentials: Credentials In Files |
 | `mail.relay` (exposure) | | none |
-| `pack.exposure` (exposure) | | none |
+| `pack.detection` | | the detection's own `attack`, from its pack |
+| `pack.exposure` (exposure) | `cant_judge` | none |
+| | any other | the pack's `attack`, for its threat |
 
 <!-- end of attack table -->
 

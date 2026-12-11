@@ -1,13 +1,15 @@
-"""Write checker/attack_techniques.json from MITRE's published ATT&CK data.
+"""Write checker/packs/attack_techniques.json from MITRE's published ATT&CK data.
 
     python scripts/attack_names.py [--version 20.1] [--stix enterprise-attack-20.1.json]
     python scripts/attack_names.py --docs
 
 
 Without --stix it downloads that version's enterprise data (about 55 MB) from MITRE's
-attack-stix-data repository. It keeps only the techniques checker/attack.py names: ID, name (a
-sub-technique's with its parent's, as ATT&CK shows it), tactics and platforms. It stops, writing
-nothing, if one of them is missing, revoked or deprecated, and names what replaced it.
+attack-stix-data repository. It keeps every technique a Linux server's findings can show (one
+that lists Linux, Containers, IaaS or PRE among its platforms and isn't revoked or deprecated),
+which threat packs may name: ID, name (a sub-technique's with its parent's, as ATT&CK shows it),
+tactics and platforms. It stops, writing nothing, if one checker/attack.py names is missing,
+revoked, deprecated or not one of those, and names what replaced it.
 
 It then writes the table of techniques in docs/checks.md; --docs writes only that, from the names
 file there is, after a change to the mapping.
@@ -93,6 +95,19 @@ def _unusable(item: dict, replaced: dict[str, str]) -> str | None:
     )
 
 
+def relevant(bundle: dict) -> set[str]:
+    """Every current technique a Linux server's findings can show (attack.PLACES)."""
+    return {
+        technique
+        for item in bundle.get("objects", [])
+        if item.get("type") == "attack-pattern"
+        and not item.get("revoked")
+        and not item.get("x_mitre_deprecated")
+        and set(item.get("x_mitre_platforms") or []) & attack.PLACES
+        and (technique := _external_id(item))
+    }
+
+
 def techniques_from(bundle: dict, wanted: set[str]) -> tuple[dict[str, dict], list[str]]:
     """What the names file holds for `wanted`, and why any of them can't be used."""
     items = bundle.get("objects", [])
@@ -137,6 +152,21 @@ def techniques_from(bundle: dict, wanted: set[str]) -> tuple[dict[str, dict], li
     return written, problems
 
 
+def _layout(out: dict) -> str:
+    """The names file as JSON, one technique to a line: a new release's diff reads by them."""
+    head = {k: v for k, v in out.items() if k != "techniques"}
+    lines = json.dumps(head, indent=2, ensure_ascii=False)[:-2].splitlines()
+    lines[-1] += ","
+    lines.append('  "techniques": {')
+    entries = [
+        f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}"
+        for k, v in out["techniques"].items()
+    ]
+    lines.append(",\n".join(entries))
+    lines += ["  }", "}"]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--version", default="20.1", help="the ATT&CK release, such as 20.1")
@@ -159,7 +189,12 @@ def main() -> int:
             print(f"{url} is larger than {LIMIT} bytes", file=sys.stderr)
             return 1
     bundle = json.loads(data)
-    written, problems = techniques_from(bundle, attack.all_ids())
+    usable = relevant(bundle)
+    written, problems = techniques_from(bundle, attack.all_ids() | usable)
+    problems += [
+        f"{technique} isn't done on, or seen from, a Linux server (its platforms)"
+        for technique in sorted(attack.all_ids() & set(written) - usable)
+    ]
     if release_of(bundle) != args.version:
         problems.insert(0, f"the data is ATT&CK {release_of(bundle)}, not {args.version}")
     if problems:
@@ -174,8 +209,8 @@ def main() -> int:
         "tactics": tactic_names(bundle),
         "techniques": written,
     }
-    target = ROOT / "checker" / attack.NAMES_FILE
-    target.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    target = ROOT / "checker" / "packs" / attack.NAMES_FILE
+    target.write_text(_layout(out), encoding="utf-8")
     print(f"{target.relative_to(ROOT)}: {len(written)} techniques from ATT&CK v{args.version}")
     attack.names.cache_clear()
     write_docs()

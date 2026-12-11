@@ -302,6 +302,7 @@ def _finding(pack: Pack, detection: Detection, summary: str, **more: Any) -> Fin
         f"{summary} ({pack.id} v{pack.version}, {when})",
         variant=f"{pack.id}/{detection.id}",
         likelihood_ratio=ratio,
+        pack_attack=list(detection.attack) or None,
         **more,
     )
 

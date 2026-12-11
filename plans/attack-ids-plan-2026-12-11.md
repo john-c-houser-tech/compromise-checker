@@ -71,3 +71,20 @@ Two more, settled by John on 2026-12-11 during A.1, after its review:
 8. **Plain text in the reports.** The HTML and PDF reports show each ID with its name but no
    link: a report links to nothing outside it, and that rule stays. The web interface links each
    ID to MITRE's page, and `docs/checks.md`'s table links them all (John, 2026-12-11).
+
+Three more, settled by John on 2026-12-11 before A.4, each the recommended choice:
+
+9. **Packs may name any current Linux-relevant technique.** The names file holds every
+   technique in the release that isn't revoked or deprecated and lists Linux, Containers, IaaS
+   or PRE among its platforms (about 500), not only those the core mapping uses. A pack naming
+   anything else is refused when it is loaded.
+10. **A threat-level list for exposures.** A pack has one optional `attack` list for its threat
+    as a whole (what exploiting it is), given to its exposure findings that say the host is or
+    was exposed: vulnerable, a mitigation not in place, exposed while the threat was active, a
+    service still running code from before the fix. Findings that only say a version couldn't be
+    judged get none. Each of the pack's own detections has its own optional list for the
+    compromise findings it raises.
+11. **Live packs wait for a release.** The tool refuses a pack with fields it doesn't know, so
+    the checker reads the new fields first (A.4a), the drafter learns to fill them in (A.4b),
+    and the live packs gain IDs as new versions only after a checker release that reads them
+    is out (A.4c).

@@ -14,6 +14,12 @@ from checker.packs.mitigation import IN_PLACE, MISSING, NOT_SEEN, normal
 MAX_PIDS = 10  # processes named in one stale-code finding
 
 
+def _threat(item) -> list[str] | None:
+    """The pack's techniques for its threat: given only to findings that say the host is or was
+    exposed (ATT&CK plan, decision 10). None when it names none."""
+    return list(getattr(item, "attack", None) or []) or None
+
+
 def _days(start: str, until: str | None, now: str | None) -> str:
     try:
         end = datetime.fromisoformat(until or now or start)
@@ -62,6 +68,7 @@ def exposure(context: Context) -> list[Finding]:
                         entities,
                         [{"item": ["packages", judged.key]}],
                         variant="vulnerable",
+                        pack_attack=_threat(item),
                     )
                 )
             elif judged.status == CANT_JUDGE:
@@ -152,6 +159,7 @@ def _mitigations(item, named: str, pack: str, context: Context) -> list[Finding]
                 [f"setting:{mitigation.setting}", pack],
                 [],
                 variant="mitigation_missing",
+                pack_attack=_threat(item),
             )
         )
     return found
@@ -189,6 +197,7 @@ def _applications(item, named: str, pack: str, context: Context) -> list[Finding
                     entities,
                     evidence,
                     variant="vulnerable",
+                    pack_attack=_threat(item),
                 )
             )
         elif install.status == CANT_JUDGE:
@@ -291,6 +300,7 @@ def _was_exposed(item, named: str, pack: str, collected_at: str | None) -> Findi
         [{"item": ["packages", p.key]} for p in item.packages]
         + [{"item": ["web_files", a.evidence]} for a in item.applications if a.evidence],
         variant="was_exposed",
+        pack_attack=_threat(item),
     )
 
 
@@ -320,4 +330,5 @@ def _stale(item, named: str, pack: str) -> Finding:
         starts[0] if starts else None,
         starts[-1] if starts else None,
         variant="stale_code",
+        pack_attack=_threat(item),
     )

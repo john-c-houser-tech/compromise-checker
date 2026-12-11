@@ -63,19 +63,29 @@ crafted line makes run for minutes.
 
 The packs harness reads files of another standing. A pack, the index, the
 key list and a release's manifest are each checked against a signature
-before any of it is read, so only the signature's own parsing reads bytes
-from whoever serves the address or sits on the network path. The harness
-fuzzes that parsing as it stands, and checks that no signature is accepted
-but one a made-up key really made, over that file, with that comment, for a
-key that is trusted. The files themselves it signs with a made-up key,
-trusted for that one call, so that the reading after the signature is fuzzed
-too: a mistake in a signed file reaches every site that pulls it. Its
-mutator changes a file's values and shape and writes it out again as YAML or
-JSON, and changes what a signature's base64 holds, since bytes changed at
-random seldom get past the first check. What isn't fuzzed here: the
-downloads themselves, the store that keeps packs in force and its records
-(`packs/state.json`), an organization's own keys in the configuration, and
-a release's other files, which are checked by size and hash only.
+before any of it is read, so of these files only the signature's own
+parsing reads bytes from whoever serves the address or sits on the network
+path. The harness fuzzes that parsing as it stands, and checks that no
+signature is accepted but one a made-up key really made, over that file,
+with that comment, for a key that is trusted. The files themselves are
+fuzzed past the signature too, because a mistake in a signed file reaches
+every site that pulls it: packs and the index go to their readers as the
+tool hands them over once the signature has passed, and the key list and
+the manifest, whose readers check the signature themselves, are signed by
+the harness with a made-up key trusted for that one call. A pack that reads
+is put in force over three made-up collections (a vulnerable Ubuntu host,
+the same host fixed part-way through the pack's window, and a Rocky Linux
+host), with every check run. Its mutator changes a file's values and shape
+and writes it out again as YAML or JSON, puts in names the tool knows
+(checks, snapshot sections, event types), and changes what a signature's
+base64 holds, since bytes changed at random seldom get past the first
+check. Inputs are at most 64 KiB, a quarter of what the readers take.
+What isn't fuzzed here: the downloads themselves, the list of releases an
+update check reads, the installer's own copy of the signature check, the
+store that keeps packs in force and its records (`packs/state.json`), an
+organization's own keys in the configuration, how a host's packs are
+chosen, and a release's other files, which are checked by size and hash
+only.
 
 The stream harness reads in the fuzzer's own process. What the reader
 process adds around that (its pipe, its 512 MiB memory limit, its answer to

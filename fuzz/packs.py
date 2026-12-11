@@ -25,7 +25,7 @@ import hashlib
 import importlib.util
 import json
 import random
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +41,8 @@ from checker.packs.format import read as read_pack
 from checker.packs.pull import PullError, pack_path, read_index
 from checker.packs.signing import SignatureError, public_key, verify
 
-MAX_LEN = 64 * 1024
+MAX_LEN = 64 * 1024  # the readers take 256 KiB; inputs that long make few runs a second
+NOW = datetime(2027, 1, 2, 12, 0, tzinfo=UTC)
 
 
 def _sibling(name: str):
@@ -96,20 +97,54 @@ KEYS = (ROOT, OTHER, THIRD, SHARED)
 
 # --- What is read ---------------------------------------------------------------------
 
-_COLLECTION: list[tuple] = []
+_COLLECTIONS: dict[str, tuple] = {}
+
+# The host-state seed's host is Ubuntu 24.04 with a vulnerable PHP. The same
+# host told otherwise, so a pack's other paths have something to judge: with
+# the fixed PHP installed two days into the window, and as Rocky Linux 9.
+_FIXED = (
+    (b'"version": "8.3.6-0ubuntu0.24.04.5"', b'"version": "8.3.6-0ubuntu0.24.04.6"'),
+    (b'"previous": "8.3.6-0ubuntu0.24.04.4"', b'"previous": "8.3.6-0ubuntu0.24.04.5"'),
+)
+_ROCKY = (
+    (b'"ID": "ubuntu", "VERSION_ID": "24.04"', b'"ID": "rocky", "VERSION_ID": "9.6"'),
+    (b'"os_id": "ubuntu"', b'"os_id": "rocky"'),
+    (b'"os_version_id": "24.04"', b'"os_version_id": "9.6"'),
+    (b'"manager": "dpkg", "name": "php8.3-fpm", "arch": "amd64"',
+     b'"manager": "rpm", "name": "php-fpm", "arch": "x86_64"'),
+    (b'"manager": "dpkg", "action": "upgrade", "name": "php8.3-fpm", "arch": "amd64"',
+     b'"manager": "rpm", "action": "upgrade", "name": "php-fpm", "arch": "x86_64"'),
+    (b'"version": "8.3.6-0ubuntu0.24.04.5"', b'"version": "8.3.14-1.el9_6"'),
+    (b'"previous": "8.3.6-0ubuntu0.24.04.4"', b'"previous": "8.3.13-1.el9_6"'),
+)  # fmt: skip
 
 
-def _collection() -> tuple:
-    """A made-up collection for a pack to be in force over: the host-state
-    seed's snapshot with both seeds' events. The one before it is the same
-    host without its SSH key and with other web files, so that since then a
-    key was added, a script changed and another removed."""
-    if not _COLLECTION:
+def _told(seed: bytes, changes: tuple = ()) -> tuple[list, Any]:
+    """The seed collection with some of its records' text changed, parsed."""
+    lines = []
+    for line in _analysis._stream._unpack(seed):
+        for old, new in changes:
+            line = line.replace(old, new)
+        lines.append(line)
+    events, snapshot, problem = _analysis.parsed([_analysis._pack(_analysis._repair(lines))])
+    if problem or len(lines) < 10:
+        raise AssertionError(f"a collection of the harness's didn't read: {problem}")
+    return events, snapshot
+
+
+def _collections() -> dict[str, tuple]:
+    """Made-up collections for a pack to be in force over, each (events,
+    snapshot, the events before, the snapshot before). The one before is the
+    same host without its SSH key and with other web files, so that since
+    then a key was added, a script changed and another removed. The first
+    has both seeds' events and says web logs and program starts were
+    collected, so rules over them are judged rather than left as gaps."""
+    if not _COLLECTIONS:
         seeds = _analysis.seeds()
-        events, snapshot, _ = _analysis.parsed([seeds["seed-host-state"]])
+        state = seeds["seed-host-state"]
         logged, _, _ = _analysis.parsed([seeds["seed-logs"]])
         lines = []
-        for line in _analysis._stream._unpack(seeds["seed-host-state"]):
+        for line in _analysis._stream._unpack(state):
             if b'"authorized_key"' in line:
                 continue
             if b'"web_file"' in line and b"/up.php" in line:
@@ -119,30 +154,53 @@ def _collection() -> tuple:
         before, earlier, problem = _analysis.parsed([_analysis._pack(_analysis._repair(lines))])
         if problem or len(lines) < 10:
             raise AssertionError(f"the harness's earlier collection didn't read: {problem}")
-        both = sorted(events + logged, key=lambda e: (e.corrected or "", e.source))
-        _COLLECTION.append((both, snapshot, before, earlier, load_checks()))
-    return _COLLECTION[0]
+        for name, changes in (("ubuntu", ()), ("fixed", _FIXED), ("rocky", _ROCKY)):
+            events, snapshot = _told(state, changes)
+            if name == "ubuntu":
+                events = sorted(events + logged, key=lambda e: (e.corrected or "", e.source))
+                snapshot.live["web_logs_summary"] = {
+                    "access_logs_opted_in": True, "access_sent": 1, "error_sent": 1,
+                }  # fmt: skip
+                snapshot.live["exec_records_summary"] = {"starts": 1}
+            _COLLECTIONS[name] = (events, snapshot, before, earlier)
+    return _COLLECTIONS
 
 
-def in_force(pack: Any) -> tuple[list, list]:
-    """Every check over the made-up collection with `pack` in force: the
-    findings and what each check did. A check that fails is a failure."""
-    events, snapshot, before, earlier, _ = _collection()
-    return _analysis._evaluate(events, snapshot, before, earlier, packs=[pack])
+_CHECKS: list[dict] = []
+
+
+def _checks() -> dict:
+    if not _CHECKS:
+        _CHECKS.append(load_checks())
+    return _CHECKS[0]
+
+
+def in_force(pack: Any, others: tuple = ()) -> dict[str, list]:
+    """Every check over each made-up collection with `pack` in force (and
+    `others` beside it): each collection's findings. A check that fails is
+    a failure."""
+    found = {}
+    for name, (events, snapshot, before, earlier) in _collections().items():
+        found[name], _ = _analysis._evaluate(
+            events, snapshot, before, earlier, packs=[pack, *others]
+        )
+    return found
 
 
 def _pack(_choice: int, data: bytes) -> None:
     pack = read_pack(data)
     # A pack naming a check, variant or section this version doesn't have is
     # refused when it is added (packs.store.add), so it is never in force.
-    if not reference_problems(pack, _collection()[4]):
-        in_force(pack)
+    if not reference_problems(pack, _checks()):
+        # Beside the analysis harness's own pack too, as several are in force at once.
+        in_force(pack, (_analysis.PACK,) if _choice & 1 and pack.id != _analysis.PACK.id else ())
 
 
 def _index(_choice: int, data: bytes) -> None:
     index = read_index(data)
     for entry in index.packs:
         pack_path(entry.id)
+    _ = (NOW - index.issued).days  # how old it is, as a pull works out
 
 
 def _signer(choice: int) -> _Key:
@@ -178,11 +236,11 @@ def _manifest(choice: int, data: bytes) -> None:
 # signed for the signature reader. No input can hold a good signature over
 # anything else, so a signature that checks out for anything else was never
 # checked.
-_SIGNED: set[tuple[str, bytes, bytes]] = set()
+_SIGNED: set[tuple[bytes, bytes, bytes]] = set()
 
 
 def _signed_input(key: _Key, data: bytes, comment: bytes) -> bytes:
-    _SIGNED.add((key.public.key_id, hashlib.blake2b(data, digest_size=64).digest(), comment))
+    _SIGNED.add((key.public.raw, hashlib.blake2b(data, digest_size=64).digest(), comment))
     return key.sign(data, comment) + b"\0" + data
 
 
@@ -195,7 +253,7 @@ def _signature(choice: int, data: bytes) -> None:
     if result.key not in trusted:
         raise AssertionError("a signature checked out for a key that isn't trusted")
     said = (
-        result.key.key_id,
+        result.key.raw,
         hashlib.blake2b(signed, digest_size=64).digest(),
         result.trusted_comment.encode(),
     )
@@ -308,6 +366,43 @@ def mutate(data: bytes, max_size: int, seed: int, mutate_bytes) -> bytes:
     return data[:2] + changed
 
 
+# Times before, inside and after the made-up collections, and at the ends of
+# what a date can be. A file's own times are read as times, so text won't do.
+_TIMES = (
+    datetime(2026, 12, 20, tzinfo=UTC), datetime(2026, 12, 22, 18, 19, 32, tzinfo=UTC),
+    datetime(2027, 1, 2, 12, 0, tzinfo=UTC), datetime(2027, 1, 2, 12, 0, 1, tzinfo=UTC),
+    datetime(2027, 6, 1, tzinfo=UTC), datetime(2020, 1, 1, tzinfo=UTC),
+    datetime(1, 1, 1, tzinfo=UTC), datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC),
+    datetime(2026, 12, 21, 7, 43), date(2026, 12, 21), date(1, 1, 1), date(9999, 12, 31),
+)  # fmt: skip
+
+_KNOWN: list[tuple[str, ...]] = []
+
+
+def _known() -> tuple[str, ...]:
+    """Names the tool knows, which a changed pack must use to be put in
+    force at all: checks and their variants, snapshot sections, what a
+    detection can need, event types and fields."""
+    if not _KNOWN:
+        from checker.packs.format import NEEDS
+        from checker.snapshot import SECTIONS
+
+        checks = _checks()
+        variants = {v for check in checks.values() for v in check.variants}
+        events = {e.type for e in _collections()["ubuntu"][0]}
+        fields = {f for e in _collections()["ubuntu"][0] for f in e.fields}
+        words = [
+            *checks, *variants, *SECTIONS, *NEEDS, *events, *fields, "web.", "login.",
+            "while_exposed", "since_exposed", "present", "absent", "added", "changed", "removed",
+            "cant_judge", "not_affected", "ubuntu:24.04", "ubuntu:22.04", "rhel:9", "php8.3-fpm",
+            "php-fpm", "8.3.6-0ubuntu0.24.04.5", "8.3.6-0ubuntu0.24.04.6", "8.3.14-1.el9_6",
+            "8.3.15-1.el9_6", "1:8.3.14-1.el9_6", "check", "variant", "needs", "events",
+            "snapshot", "window_end", "affected_from", "versions",
+        ]  # fmt: skip
+        _KNOWN.append(tuple(sorted(set(words))))
+    return _KNOWN[0]
+
+
 def _nodes(tree: Any, found: list[tuple[Any, Any]]) -> None:
     """Every (container, key or index) in the tree."""
     if isinstance(tree, dict):
@@ -337,8 +432,14 @@ def _change_tree(tree: Any, rng: random.Random) -> Any:
     elif way == 2 and isinstance(holder, dict):
         if rng.random() < 0.5:
             del holder[key]
-        else:
+        elif rng.random() < 0.5:
             holder[rng.choice(("extra", "format", "id", "x" * 70, ""))] = value
+        else:  # the same value under another name
+            holder[rng.choice((*holder, *_known()))] = holder.pop(key)
+    elif isinstance(value, str) and way == 3:
+        holder[key] = rng.choice(_known())  # a name the tool knows, where another was
+    elif isinstance(value, datetime | date):
+        holder[key] = rng.choice(_TIMES)
     elif isinstance(value, str):
         at = rng.randrange(len(value) + 1)
         piece = rng.choice(_PIECES)
@@ -387,9 +488,9 @@ def _change_yaml(body: bytes, rng: random.Random) -> bytes | None:
         tree = yaml.safe_load(body)
     except (yaml.YAMLError, ValueError, TypeError, RecursionError, AttributeError, OverflowError):
         return None
-    for _ in range(rng.choice((1, 1, 1, 2, 4))):
-        tree = _change_tree(tree, rng)
     try:
+        for _ in range(rng.choice((1, 1, 1, 2, 4))):
+            tree = _change_tree(tree, rng)
         text = yaml.dump(
             tree,
             Dumper=_Dumper,
@@ -397,7 +498,7 @@ def _change_yaml(body: bytes, rng: random.Random) -> bytes | None:
             allow_unicode=True,
             sort_keys=False,
         )
-    except (yaml.YAMLError, ValueError, TypeError, RecursionError):
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError, OverflowError):
         return None
     return text.encode("utf-8", "surrogatepass")
 
@@ -410,14 +511,26 @@ def _change_json(body: bytes, rng: random.Random) -> bytes | None:
         tree = json.loads(body)
     except (ValueError, RecursionError):
         return None
-    for _ in range(rng.choice((1, 1, 1, 2, 4))):
-        tree = _change_tree(tree, rng)
     try:
+        if rng.random() < 0.15:
+            _change_version(tree, rng)
+        for _ in range(rng.choice((1, 1, 1, 2, 4))):
+            tree = _change_tree(tree, rng)
         return json.dumps(tree, default=str, ensure_ascii=rng.random() < 0.5).encode(
             "utf-8", "surrogatepass"
         )
-    except (ValueError, TypeError, RecursionError):
+    except (ValueError, TypeError, RecursionError, OverflowError, KeyError, AttributeError):
         return None
+
+
+def _change_version(tree: Any, rng: random.Random) -> None:
+    """A manifest's version and its wheel's name changed together, so the
+    version is read past the check that the wheel is listed."""
+    version = rng.choice(("0.0.0", "10.20.30", "1.2.3", "0.1.16", "00.1.2", "1.2", "1.2.3.4"))
+    files = tree["files"]
+    old = f"checker-{tree['version']}-py3-none-any.whl"
+    files[f"checker-{version}-py3-none-any.whl"] = files.pop(old)
+    tree["version"] = version
 
 
 def _change_blob(line: bytes, rng: random.Random) -> bytes:
@@ -549,7 +662,7 @@ mitigations:
 detections:
   - id: worker-child
     check: web.worker_child
-    likelihood_ratio: 20
+    likelihood_ratio: 30
   - id: logins-by-password
     title: Password logins while the host was exposed
     events:
@@ -712,6 +825,8 @@ def seeds() -> dict[str, bytes]:
         + _signed_input(THIRD, b"", b""),
         "seed-signature-one-of-two": head("signature", 0b0100)
         + _signed_input(THIRD, _SIGNED_FILE, b"timestamp:1798891200"),
+        "seed-signature-comment-ends-in-a-space": head("signature", 0b0001)
+        + _signed_input(ROOT, _SIGNED_FILE, b"a comment "),
         "seed-public-key": head("public-key") + ROOT.line.encode(),
         "seed-public-key-file": head("public-key")
         + f"untrusted comment: minisign public key {OTHER.public.key_id}\n{OTHER.line}\n".encode(),

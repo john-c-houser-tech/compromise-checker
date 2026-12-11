@@ -10,6 +10,7 @@ import importlib.util
 import json
 import signal
 import zlib
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -227,9 +228,9 @@ def _reads(harness, data: bytes) -> bool:
 
 
 def test_the_pack_seeds_read_or_are_refused_as_meant():
-    """Each seed is read whole, but for the two made to be refused: a key
-    list signed by a key that isn't the root key, and a signature under a key
-    id two trusted keys share."""
+    """Each seed is read whole, but for those made to be refused: a key list
+    signed by a key that isn't the root key, and a signature under a key id
+    two trusted keys share. (The fixed manifest is refused, as it should be.)"""
     harness = load("packs")
     refused = {p.name for p in PACKS if not _reads(harness, p.read_bytes())}
     assert refused == {
@@ -240,52 +241,77 @@ def test_the_pack_seeds_read_or_are_refused_as_meant():
 
 
 def test_the_seed_packs_reach_their_detections():
-    """A pack that reads is put in force over a made-up collection. The
-    seeds' packs must apply to it and their own rules find something there,
-    or a changed pack's rules would be fuzzed against nothing."""
+    """A pack that reads is put in force over made-up collections. The seeds'
+    packs must apply to them and their own rules find something there, or a
+    changed pack's rules would be fuzzed against nothing: on a vulnerable
+    Ubuntu host, the same host fixed two days into the window, and a Rocky
+    Linux host (the rpm version comparison)."""
     harness = load("packs")
     found = {}
     for path in PACKS:
         if path.name.startswith("seed-pack-"):
             pack = harness.read_pack(path.read_bytes()[2:])
-            findings, _ = harness.in_force(pack)
-            found[path.name] = sorted(
-                (f["check"], f["title"]) for f in findings if f["check"].startswith("pack.")
-            )
+            for host, findings in harness.in_force(pack).items():
+                found[path.name.removeprefix("seed-pack-"), host] = sorted(
+                    (f["check"], f["title"]) for f in findings if f["check"].startswith("pack.")
+                )
+    own = [
+        ("pack.detection", "A script in the web root"),
+        ("pack.detection", "A script in the web root changed"),
+        ("pack.detection", "A script was removed from the web root"),
+        ("pack.detection", "An SSH key added since the baseline"),
+        ("pack.detection", "No listener on a port"),
+        ("pack.exposure", "An application is vulnerable to a threat a pack describes"),
+    ]
+    vulnerable = ("pack.exposure", "A package is vulnerable to a threat a pack describes")
+    unmitigated = ("pack.exposure", "A threat pack's mitigation isn't in place")
+    logins = ("pack.detection", "Password logins while the host was exposed")
     assert found == {
-        "seed-pack-application": [
-            ("pack.detection", "A script in the web root"),
-            ("pack.detection", "A script in the web root changed"),
-            ("pack.detection", "A script was removed from the web root"),
-            ("pack.detection", "An SSH key added since the baseline"),
-            ("pack.detection", "No listener on a port"),
-            ("pack.exposure", "An application is vulnerable to a threat a pack describes"),
+        ("application", "ubuntu"): own,
+        ("application", "fixed"): own,
+        ("application", "rocky"): own,
+        ("packages", "ubuntu"): [
+            logins,
+            ("pack.detection", "Requests the attack makes"),
+            vulnerable,
+            unmitigated,
         ],
-        "seed-pack-packages": [
-            ("pack.detection", "Password logins while the host was exposed"),
-            ("pack.exposure", "A package is vulnerable to a threat a pack describes"),
-            ("pack.exposure", "A threat pack's mitigation isn't in place"),
+        ("packages", "fixed"): [
+            unmitigated,
+            ("pack.exposure", "The host was exposed to a threat while it was active"),
         ],
+        ("packages", "rocky"): [logins, vulnerable, unmitigated],
     }
 
 
 def test_pack_mutations_reach_the_readers():
     """A mutator whose every output failed the first check would test nothing
-    past it: for each kind of file, some changed inputs must still read and
-    some be refused, and none may fail."""
+    past it. The stand-in for the fuzzer's own byte changes breaks its input,
+    so what still reads here was changed by value and shape: for each kind of
+    file a fair share must read and some be refused, and none may fail."""
     harness = load("packs")
     seeds = [p.read_bytes() for p in PACKS if p.name.startswith("seed-")]
-    read, refused = set(), set()
-    for number in range(1200):
+    read, refused = Counter(), Counter()
+    for number in range(1500):
         data = harness.mutate(
-            seeds[number % len(seeds)], harness.MAX_LEN, number, lambda d, _size: d + b" "
+            seeds[number % len(seeds)], harness.MAX_LEN, number, lambda d, _size: d[:2] + b"\xff"
         )
         harness.one_input(data)
         name = harness.MODES[data[0] % len(harness.MODES)][0]
-        (read if _reads(harness, data) else refused).add(name)
-    names = {name for name, _, _ in harness.MODES}
-    assert read == names
-    assert refused == names
+        (read if _reads(harness, data) else refused)[name] += 1
+    for name, _, _ in harness.MODES:
+        assert refused[name], name
+        assert read[name] / (read[name] + refused[name]) > 0.04, (name, read[name], refused[name])
+
+
+def test_the_pack_mutator_takes_any_input():
+    """It must give bytes back, never raise: a number too large to divide, a
+    YAML value that holds itself."""
+    harness = load("packs")
+    for body in (b"version: " + b"9" * 400, b"a: &x [*x]", b"", b"[", b"\xff"):
+        for mode in range(len(harness.MODES)):
+            for number in range(40):
+                harness.mutate(bytes([mode, 0]) + body, harness.MAX_LEN, number, lambda d, _s: d)
 
 
 def test_the_pack_harness_leaves_the_root_keys_alone():

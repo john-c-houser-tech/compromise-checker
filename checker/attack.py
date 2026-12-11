@@ -4,6 +4,8 @@ A finding's IDs name the techniques it is a sign of: usually one, at most three.
 the finding and play no part in its band or score. Hygiene findings get none: ATT&CK lists what
 intruders do, and hygiene is not a sign of one. Exposures get one only where a technique fits.
 
+Informational findings get none either: they show ordinary activity for completeness.
+
 The names come from MITRE's published data through scripts/attack_names.py, which writes
 attack_techniques.json beside this file with only the techniques used here. Its test fails if
 an ID below isn't in that file, so a revoked or renamed technique is caught when ATT&CK moves."""
@@ -235,8 +237,14 @@ def _pick(listed: _Techniques | None, variant: str | None) -> tuple[str, ...]:
     return listed.get("*", ())
 
 
-def techniques(check: str, category: str, variant: str | None = None) -> list[str]:
-    """The technique IDs for a finding, most telling first; an empty list where none fits."""
+def techniques(
+    check: str, category: str, variant: str | None = None, band: str | None = None
+) -> list[str]:
+    """The technique IDs for a finding, most telling first; an empty list where none fits.
+    `band` is the finding's final one: an informational finding is ordinary activity shown for
+    completeness (John, 2026-12-11), so it gets none."""
+    if band == "info":
+        return []
     if category == COMPROMISE:
         return list(_pick(COMPROMISE_TECHNIQUES.get(check), variant))
     if category == EXPOSURE:

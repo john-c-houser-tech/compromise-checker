@@ -76,6 +76,12 @@ def test_hygiene_gets_none_and_exposures_only_where_one_fits():
     assert attack.techniques("sudo.rules", EXPOSURE) == []  # no exposure listed for it
 
 
+def test_informational_findings_get_none():
+    assert attack.techniques("ssh.authorized_keys", COMPROMISE, "new_key", "high") == ["T1098.004"]
+    assert attack.techniques("ssh.authorized_keys", COMPROMISE, "new_key", "info") == []
+    assert attack.techniques("files.web", EXPOSURE, None, "info") == []
+
+
 def test_variants_pick_their_own_and_the_rest_fall_back():
     assert attack.techniques("account.changes", COMPROMISE, "new") == ["T1136.001"]
     assert attack.techniques("account.changes", COMPROMISE, "removed") == ["T1531"]
@@ -101,7 +107,9 @@ def test_every_golden_finding_gets_ids_it_can_show():
     for path in sorted((ROOT / "tests" / "golden").glob("*.json")):
         report = json.loads(path.read_text())
         for finding in report.get("findings", []) if isinstance(report, dict) else []:
-            ids = attack.techniques(finding["check"], finding["category"], finding.get("variant"))
+            ids = attack.techniques(
+                finding["check"], finding["category"], finding.get("variant"), finding["band"]
+            )
             if finding["category"] == HYGIENE:
                 assert ids == []
             for technique in ids:
@@ -112,11 +120,16 @@ def test_golden_findings_get_the_techniques_they_show():
     seen = {}
     for path in sorted((ROOT / "tests" / "golden").glob("*.expected.json")):
         for finding in json.loads(path.read_text())["findings"]:
-            key = (finding["check"], finding["category"], finding.get("variant"))
+            key = (finding["check"], finding["category"], finding.get("variant"), finding["band"])
             seen[key] = attack.techniques(*key)
-    assert seen[("ssh.authorized_keys", COMPROMISE, "new_key")] == ["T1098.004"]
-    assert seen[("web.exploit", COMPROMISE, "refused")] == ["T1595.002"]
-    assert all(ids == [] for (_, category, _), ids in seen.items() if category == HYGIENE)
+    assert seen[("ssh.authorized_keys", COMPROMISE, "new_key", "high")] == ["T1098.004"]
+    assert seen[("web.exploit", COMPROMISE, "refused", "info")] == []
+    assert seen[("persistence.changes", COMPROMISE, "hooks", "medium")] == [
+        "T1546.016",
+        "T1546.017",
+    ]
+    assert all(ids == [] for (_, category, _, band), ids in seen.items() if category == HYGIENE)
+    assert all(ids == [] for (_, _, _, band), ids in seen.items() if band == "info")
 
 
 def test_describe_names_a_sub_technique_with_its_parent_and_links_to_it():

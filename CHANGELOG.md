@@ -11,6 +11,14 @@ reviewed.
 
 ## Unreleased
 
+- **Downloads and the installer never go below TLS 1.2, and use TLS 1.3
+  wherever the other end has it.** The installer now refuses anything older
+  than 1.2 when it downloads a release or reads the web server's
+  certificate, even on Python 3.9, whose own defaults leave that to the
+  system. The install line and the Linode StackScript pass `--tlsv1.2` to
+  curl. Pack pulling, which already got 1.2 from Python 3.12, sets the same
+  minimum itself. GitHub, where releases and packs come from, answers in
+  TLS 1.3, so that is what these connections use.
 - **A release manifest nested very deeply is refused like any other that
   can't be read.** On Python 3.12 and 3.13 it stopped the update with an
   unexpected error instead. Only a manifest signed by the release key is

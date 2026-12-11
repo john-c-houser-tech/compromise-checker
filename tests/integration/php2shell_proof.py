@@ -46,7 +46,7 @@ def debs(base: str, branch: str, version: str) -> str:
     files = " ".join(f"php{branch}-{n}_{version}_amd64.deb" for n in names)
     return (
         "mkdir -p /root/old && cd /root/old\n"
-        f'for f in {files}; do curl -fsSL -o "$f" "{base}/$f"; done\n'
+        f'for f in {files}; do curl --tlsv1.2 -fsSL -o "$f" "{base}/$f"; done\n'
         "$APT install --allow-downgrades ./*.deb\n"
     )
 

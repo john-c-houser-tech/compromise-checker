@@ -616,6 +616,7 @@ def test_the_pasted_line_pins_the_installer_and_shuts_out_what_is_beside_it(tmp_
     manifest = read_manifest(*signed(key, body()), public(key, tmp_path))
     line = script.pasted_line(manifest, "a" * 64)
     assert f'/v{VERSION}/{INSTALLER} -o "$d/{INSTALLER}"' in line
+    assert "&& curl --tlsv1.2 -fsSL https://" in line  # 1.3 when the host has it, never below 1.2
     assert f'"{"a" * 64}  $d/{INSTALLER}" | sha256sum -c -' in line
     assert f'sudo python3 -I "$d/{INSTALLER}"' in line
     assert line.index("sha256sum") < line.index("sudo")
@@ -819,6 +820,8 @@ def test_the_stackscript_is_the_template_with_this_release_s_facts():
     )
     assert "--new-machine --console-notice --web-address" in text
     assert "sha256sum -c" in text and "python3 -I" in text
+    curls = re.findall(r"\bcurl\b[^\n]*", text)
+    assert len(curls) >= 2 and all(c.startswith("curl --tlsv1.2 ") for c in curls if " -f" in c)
     trial = release_script.stackscript_for(
         manifest, "f" * 64, downloads="http://198.51.100.9:8123", extra_flags="flags+=(--x)"
     )

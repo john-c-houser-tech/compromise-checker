@@ -231,7 +231,7 @@ def install_line(version: str, sha256: str, name: str) -> str:
     certificate is Let's Encrypt's test one (D.2): a browser warns about it. SSH passwords go off
     (the demo logs in with a key), or every page a demo shows says the machine still takes them."""
     return (
-        f"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && curl -fsSL"
+        f"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && curl --tlsv1.2 -fsSL"
         f' {install.RELEASES}/v{version}/install.py -o "$d/install.py"'
         f' && echo "{sha256}  $d/install.py" | sha256sum -c -'
         f' && umask 077 && sudo python3 -I "$d/install.py"'

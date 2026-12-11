@@ -174,7 +174,7 @@
   {
    "id": "F-7",
    "check": "files.web",
-   "variant": null,
+   "variant": "new_script",
    "band": "high",
    "category": "compromise indicator",
    "new": true,
@@ -447,7 +447,7 @@
   {
    "id": "F-24",
    "check": "sshd.config",
-   "variant": null,
+   "variant": "authentication",
    "band": "high",
    "category": "compromise indicator",
    "new": true,
@@ -1683,7 +1683,7 @@
   {
    "id": "F-61",
    "check": "package.changed",
-   "variant": null,
+   "variant": "lists",
    "band": "low",
    "category": "compromise indicator",
    "new": false,
@@ -2164,7 +2164,7 @@
   {
    "id": "F-76",
    "check": "persistence.homes",
-   "variant": null,
+   "variant": "unit",
    "band": "info",
    "category": "compromise indicator",
    "new": false,
@@ -2219,7 +2219,7 @@
   {
    "id": "F-78",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2247,7 +2247,7 @@
   {
    "id": "F-79",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2275,7 +2275,7 @@
   {
    "id": "F-80",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2303,7 +2303,7 @@
   {
    "id": "F-81",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2331,7 +2331,7 @@
   {
    "id": "F-82",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2359,7 +2359,7 @@
   {
    "id": "F-83",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2387,7 +2387,7 @@
   {
    "id": "F-84",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2415,7 +2415,7 @@
   {
    "id": "F-85",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2443,7 +2443,7 @@
   {
    "id": "F-86",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2471,7 +2471,7 @@
   {
    "id": "F-87",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,

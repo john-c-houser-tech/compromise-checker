@@ -35,12 +35,23 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "files.scratch": ("T1105",),  # Ingress Tool Transfer
     "files.deceptive": ("T1036.005", "T1564.001"),  # Match Legitimate Name; Hidden Files
     "files.dev": ("T1564.001",),  # Hidden Files and Directories
-    "files.web": ("T1505.003",),  # Web Shell
+    "files.web": {
+        **dict.fromkeys(
+            ("new_script", "changed_script", "upload_script", "double_extension"), ("T1505.003",)
+        ),  # Web Shell
+        "program": ("T1105",),  # Ingress Tool Transfer: a program dropped where scripts belong
+        "*": (),  # a link out of the web root; application code no request reaches
+    },
     "files.backdated": ("T1070.006",),  # Timestomp
     # Setuid and Setgid (capabilities too); a device node out of place shows no such mechanism.
     "files.privileged": {"device": (), "*": ("T1548.001",)},
     "files.unowned": ("T1036.005",),  # Match Legitimate Resource Name or Location
-    "package.changed": ("T1554",),  # Compromise Host Software Binary
+    "package.changed": {
+        "program": ("T1554",),  # Compromise Host Software Binary
+        "privilege": ("T1548.001",),  # Setuid and Setgid (capabilities too)
+        "permissions": ("T1222.002",),  # Linux and Mac File and Directory Permissions Modification
+        "*": (),  # another package file (documentation), a mode only, the checksum lists
+    },
     # Web
     "web.worker_child": ("T1505.003", "T1059.004"),  # Web Shell; Unix Shell
     "web.new_script_hit": ("T1505.003",),  # Web Shell
@@ -80,7 +91,12 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "sudo_failed": ("T1548.003",),  # Sudo and Sudo Caching
         "sudo_denied": ("T1548.003",),
     },
-    "sshd.config": ("T1556", "T1098.004"),  # Modify Authentication Process; SSH keys
+    "sshd.config": {
+        "keys": ("T1098.004",),  # SSH Authorized Keys: where keys and principals come from
+        "authentication": ("T1556",),  # Modify Authentication Process
+        "forwarding": ("T1572",),  # Protocol Tunneling
+        "*": (),  # a banner, a port, a subsystem and the like
+    },
     "pam.changes": {
         # Explained by the distribution's own packages, or a folder looked in for the first time.
         **dict.fromkeys(
@@ -104,6 +120,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
                 "packages_unread",
                 "owner_unverified",
                 "version_unverified",
+                "unhashed",
             ),
             (),
         ),
@@ -208,7 +225,9 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "persistence.at_jobs": ("T1053.002",),  # At
     "persistence.homes": {
         "home_bin_shadow": ("T1574.007",),
-        "*": ("T1543.002", "T1547.013"),  # Systemd Service; XDG Autostart Entries
+        "unit": ("T1543.002",),  # Systemd Service
+        "autostart": ("T1547.013",),  # XDG Autostart Entries
+        "*": (),  # linger: user units start at boot, which shows no unit of its own
     },
     # Reboots and software
     # Shutdown/Reboot only when nothing explains it; an unclean one is a crash or power loss.

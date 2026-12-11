@@ -283,7 +283,7 @@
   {
    "id": "F-28",
    "check": "files.web",
-   "variant": null,
+   "variant": "secrets",
    "band": "medium",
    "category": "exposure",
    "new": false,
@@ -303,7 +303,7 @@
   {
    "id": "F-36",
    "check": "package.changed",
-   "variant": null,
+   "variant": "lists",
    "band": "low",
    "category": "compromise indicator",
    "new": false,
@@ -793,7 +793,7 @@
   {
    "id": "F-83",
    "check": "persistence.homes",
-   "variant": null,
+   "variant": "unit",
    "band": "info",
    "category": "compromise indicator",
    "new": false,
@@ -823,7 +823,7 @@
   {
    "id": "F-86",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -833,7 +833,7 @@
   {
    "id": "F-87",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -843,7 +843,7 @@
   {
    "id": "F-88",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -853,7 +853,7 @@
   {
    "id": "F-89",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -863,7 +863,7 @@
   {
    "id": "F-90",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -873,7 +873,7 @@
   {
    "id": "F-91",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -883,7 +883,7 @@
   {
    "id": "F-92",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -893,7 +893,7 @@
   {
    "id": "F-93",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -903,7 +903,7 @@
   {
    "id": "F-94",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,

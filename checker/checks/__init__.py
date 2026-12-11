@@ -45,7 +45,9 @@ from checker.snapshot import Snapshot
 # fail2ban's chains' settings and its nftables rule as its table's own; 35: variants for
 # account.password (by event), process.executable (by kind) and persistence.changes' added and
 # changed files (by section, the loader's files and at jobs apart), kernel.taint's flags without
-# a module, and files.privileged's device nodes, so each can carry its own ATT&CK techniques.
+# a module, files.privileged's device nodes, files.web by reason, package.changed by what
+# differs, sshd.config by what a setting governs, and persistence.homes' units, autostart entries
+# and lingering users, so each can carry its own ATT&CK techniques.
 CHECKS_VERSION = 35
 
 COMPROMISE = "compromise indicator"

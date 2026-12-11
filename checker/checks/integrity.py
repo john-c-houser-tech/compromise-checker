@@ -97,43 +97,60 @@ def _mode(text) -> int | None:
         return None
 
 
-def _difference(path: str, item: dict) -> tuple[str, str, str] | None:
-    """(title, band, detail) for how a package file differs, the worst of
+def _mode_kind(title: str) -> str:
+    """A mode change's variant: privilege gained, permissions opened, or neither."""
+    if "set-user-ID" in title:
+        return "privilege"
+    if title.startswith("A package file's mode changed"):
+        return "mode"
+    return "permissions"  # its type, a sticky bit, writable or readable by others
+
+
+def _difference(path: str, item: dict) -> tuple[str, str, str, str] | None:
+    """(title, band, detail, variant) for how a package file differs, the worst of
     its results; None when it only couldn't be checked."""
     results = set(item.get("results") or [item.get("result")])
     critical = _critical(path)
     program = critical or bool(PROGRAM_DIRS.search(path)) or ".so" in path.rsplit("/", 1)[-1]
     worst = None
 
-    def consider(title, band, detail):
+    def consider(title, band, detail, variant):
         nonlocal worst
         order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
         if worst is None or order[band] < order[worst[1]]:
-            worst = (title, band, detail)
+            worst = (title, band, detail, variant)
 
     if results & {"changed", "missing"}:
         what = "changed" if "changed" in results else "missing"
         if critical:
             consider(
-                "A critical system program or library differs from its package", "critical", what
+                "A critical system program or library differs from its package",
+                "critical",
+                what,
+                "program",
             )
         elif program:
-            consider("A system program or library differs from its package", "medium", what)
+            consider(
+                "A system program or library differs from its package", "medium", what, "program"
+            )
         else:
-            consider("A package file differs from its package", "low", what)
+            consider("A package file differs from its package", "low", what, "file")
     if "mode" in results:
-        consider(*_mode_change(path, item, critical))
+        title, band, detail = _mode_change(path, item, critical)
+        consider(title, band, detail, _mode_kind(title))
     if "capabilities" in results:
         consider(
             "A package file's capabilities changed",
             "high",
             f"capabilities {item.get('expected_capabilities')} → {item.get('capabilities')}",
+            "privilege",
         )
     if "link" in results:
         consider(
             "A package's link points elsewhere",
             "high" if program else "medium",
             "its link target differs from the package's",
+            "program" if program else "file",
         )
     if results & {"owner", "group"}:
         consider(
@@ -141,6 +158,7 @@ def _difference(path: str, item: dict) -> tuple[str, str, str] | None:
             "high" if critical else "medium",
             f"owner {item.get('expected_owner') or item.get('expected_group')} →"
             f" {item.get('owner') or item.get('group')}",
+            "permissions",
         )
     return worst
 
@@ -185,7 +203,11 @@ def _mode_change(path: str, item: dict, critical: bool) -> tuple[str, str, str]:
     return "A package file's mode changed", "low", detail
 
 
-@check("package.changed", "System files that differ from their package")
+@check(
+    "package.changed",
+    "System files that differ from their package",
+    variants=("program", "file", "privilege", "permissions", "mode", "lists", "config"),
+)
 def package_changed(context: Context) -> list[Finding]:
     findings = []
     uncertain = context.uncertain("package_changes")
@@ -203,13 +225,14 @@ def package_changed(context: Context) -> list[Finding]:
                         f"{path} ({package}): {', '.join(sorted(results, key=str))}",
                         [f"path:{path}", f"package:{package}"],
                         [{"item": ["package_changes", path]}],
+                        variant="config",
                     )
                 )
             continue
         found = _difference(path, item)
         if found is None:
             continue  # unreadable or refused: coverage, not a finding
-        title, band, detail = found
+        title, band, detail, variant = found
         findings.append(
             Finding(
                 "package.changed",
@@ -221,6 +244,7 @@ def package_changed(context: Context) -> list[Finding]:
                 [f"path:{path}", f"package:{package}"],
                 [{"item": ["package_changes", path]}],
                 uncertain=uncertain,
+                variant=variant,
             )
         )
     diff = context.changes("checksum_store")
@@ -256,6 +280,7 @@ def package_changed(context: Context) -> list[Finding]:
                 [],
                 [context.change_ref("checksum_store", k, how) for how, k in shown[:20]],
                 uncertain=context.uncertain("checksum_store"),
+                variant="lists",
             )
         )
     return findings

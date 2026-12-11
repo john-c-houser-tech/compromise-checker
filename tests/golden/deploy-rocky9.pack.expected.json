@@ -1634,7 +1634,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
-   "variant": null
+   "variant": "secrets"
   },
   {
    "band": "medium",
@@ -1923,7 +1923,7 @@
    "summary": "4 list file(s), 4 not put down to a package installed, updated or removed since the baseline (rpm, rpmdb.sqlite, rpmdb.sqlite-shm and 1 more): expected after package installs and updates; a rewrite to hide a replaced file would show here too",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
-   "variant": null
+   "variant": "lists"
   },
   {
    "band": "low",
@@ -4027,7 +4027,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
    "band": "info",
@@ -4684,7 +4684,7 @@
    "summary": "/etc/NetworkManager/NetworkManager.conf (NetworkManager): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4713,7 +4713,7 @@
    "summary": "/etc/nsswitch.conf (glibc): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4742,7 +4742,7 @@
    "summary": "/etc/pam.d/fingerprint-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4771,7 +4771,7 @@
    "summary": "/etc/pam.d/password-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4800,7 +4800,7 @@
    "summary": "/etc/pam.d/postlogin (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4829,7 +4829,7 @@
    "summary": "/etc/pam.d/smartcard-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4858,7 +4858,7 @@
    "summary": "/etc/pam.d/system-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4887,7 +4887,7 @@
    "summary": "/etc/shadow (setup): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -4916,7 +4916,7 @@
    "summary": "/etc/ssh/sshd_config (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "gaps": [

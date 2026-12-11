@@ -565,7 +565,7 @@
    "summary": "/var/www/html/cc-shell.php (SHA-256 47d73aad164dc1b3\u2026)",
    "title": "A new script in a web root",
    "uncertain": null,
-   "variant": null
+   "variant": "new_script"
   },
   {
    "band": "high",
@@ -1180,7 +1180,7 @@
    "summary": "/etc/ssh/sshd_config.d/00-cc-proof.conf: permitrootlogin yes",
    "title": "An sshd setting was added",
    "uncertain": null,
-   "variant": null
+   "variant": "authentication"
   },
   {
    "band": "high",
@@ -3368,7 +3368,7 @@
    "summary": "30 list file(s), each for a package installed, updated or removed since the baseline, or dpkg's own directory and status file",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
-   "variant": null
+   "variant": "lists"
   },
   {
    "band": "info",
@@ -3396,7 +3396,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
    "band": "info",
@@ -3450,7 +3450,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3479,7 +3479,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3508,7 +3508,7 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3537,7 +3537,7 @@
    "summary": "/etc/nginx/sites-available/default (nginx-common): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3566,7 +3566,7 @@
    "summary": "/etc/pam.d/sshd (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
    "band": "info",
@@ -3595,7 +3595,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "score": {

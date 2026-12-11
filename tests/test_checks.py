@@ -521,6 +521,8 @@ def test_sshd_changes():
         ("An sshd setting was added", "medium"),
         ("An sshd setting was removed", "high"),
     ]
+    # By what the setting governs: who may log in, or (a banner) nothing an intruder needs.
+    assert sorted(f.variant for f in found) == ["authentication", "authentication", "other"]
 
 
 def test_pam_module_parsing():

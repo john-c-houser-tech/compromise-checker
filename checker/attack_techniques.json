@@ -381,6 +381,16 @@
         "macOS"
       ]
     },
+    "T1222.002": {
+      "name": "File and Directory Permissions Modification: Linux and Mac Permissions",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
     "T1496.001": {
       "name": "Resource Hijacking: Compute Hijacking",
       "tactics": [

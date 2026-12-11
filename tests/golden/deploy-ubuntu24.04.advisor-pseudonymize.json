@@ -679,7 +679,7 @@
   {
    "id": "F-26",
    "check": "files.web",
-   "variant": null,
+   "variant": "secrets",
    "band": "medium",
    "category": "exposure",
    "new": false,
@@ -1810,7 +1810,7 @@
   {
    "id": "F-70",
    "check": "package.changed",
-   "variant": null,
+   "variant": "lists",
    "band": "info",
    "category": "compromise indicator",
    "new": false,
@@ -1854,7 +1854,7 @@
   {
    "id": "F-71",
    "check": "persistence.homes",
-   "variant": null,
+   "variant": "unit",
    "band": "info",
    "category": "compromise indicator",
    "new": false,
@@ -1971,7 +1971,7 @@
   {
    "id": "F-73",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -1999,7 +1999,7 @@
   {
    "id": "F-74",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2027,7 +2027,7 @@
   {
    "id": "F-75",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,
@@ -2055,7 +2055,7 @@
   {
    "id": "F-76",
    "check": "package.changed",
-   "variant": null,
+   "variant": "config",
    "band": "info",
    "category": "hygiene",
    "new": false,

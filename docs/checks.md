@@ -31,7 +31,13 @@ Each finding has:
   `scratch`, `deleted`, `replaced`, `kernel_thread`), and
   `persistence.changes`' added and changed files by kind (`cron`, `at`,
   `systemd`, `startup`, `loader`, `hooks`), `kernel.taint`'s `flags`
-  (no module's among them) and `files.privileged`'s `device`.
+  (no module's among them), `files.privileged`'s `device`, `files.web`
+  (`new_script`, `changed_script`, `program`, `upload_script`,
+  `double_extension`, `link`, `outside`, `secrets`), `package.changed`
+  (`program`, `file`, `privilege`, `permissions`, `mode`, `lists`,
+  `config`), `sshd.config` (`keys`, `authentication`, `forwarding`,
+  `other`) and `persistence.homes` (`unit`, `autostart`, `linger`,
+  `home_bin_shadow`).
 - **suppressed_by**: set when a whitelist rule matched: the rule, its
   layer and file, its reason and owner ([whitelists](whitelists.md)).
 - **entities**: what it involves (`account:eve`, `address:203.0.113.9`,

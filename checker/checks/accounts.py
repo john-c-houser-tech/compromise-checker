@@ -881,7 +881,36 @@ def su_and_passwords(context: Context) -> list[Finding]:
 # --- sshd and PAM configuration ------------------------------------------------------------
 
 
-@check("sshd.config", "sshd configuration changes", needs_baseline=True)
+# sshd settings by what they govern, for the finding's variant (the rest are "other").
+SSHD_KINDS = {
+    **dict.fromkeys(
+        (
+            "authorizedkeysfile", "authorizedkeyscommand", "authorizedkeyscommanduser",
+            "authorizedprincipalsfile", "authorizedprincipalscommand", "trustedusercakeys",
+        ),
+        "keys",
+    ),
+    **dict.fromkeys(
+        (
+            "permitrootlogin", "passwordauthentication", "permitemptypasswords",
+            "kbdinteractiveauthentication", "challengeresponseauthentication", "usepam",
+            "allowusers", "allowgroups", "denyusers", "denygroups",
+        ),
+        "authentication",
+    ),
+    **dict.fromkeys(
+        ("gatewayports", "permittunnel", "allowtcpforwarding", "allowstreamlocalforwarding"),
+        "forwarding",
+    ),
+}  # fmt: skip
+
+
+@check(
+    "sshd.config",
+    "sshd configuration changes",
+    needs_baseline=True,
+    variants=("keys", "authentication", "forwarding", "other"),
+)
 def sshd_config(context: Context) -> list[Finding]:
     diff = context.changes("sshd_config")
     uncertain = context.uncertain("sshd_config")
@@ -903,6 +932,7 @@ def sshd_config(context: Context) -> list[Finding]:
                     [f"path:{item.get('path')}"],
                     [context.change_ref("sshd_config", key, how)],
                     new=context.new_since_previous("sshd_config", key),
+                    variant=SSHD_KINDS.get(str(keyword).lower(), "other"),
                     uncertain=uncertain,
                 )
             )

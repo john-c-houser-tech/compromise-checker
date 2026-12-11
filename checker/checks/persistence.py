@@ -469,7 +469,7 @@ def at_jobs(context: Context) -> list[Finding]:
 @check(
     "persistence.homes",
     "User units, autostart entries and lingering users",
-    variants=("home_bin_shadow",),
+    variants=("home_bin_shadow", "unit", "linger", "autostart"),
 )
 def homes(context: Context) -> list[Finding]:
     """Home files are hashes only by default (policy §7), so a first look
@@ -504,6 +504,7 @@ def homes(context: Context) -> list[Finding]:
                     path,
                     [f"path:{path}"],
                     [{"item": ["systemd", path]}],
+                    variant="unit",
                 )
             )
         elif path.startswith("/var/lib/systemd/linger/") and _is_file(item):
@@ -517,6 +518,7 @@ def homes(context: Context) -> list[Finding]:
                     user,
                     [f"account:{user}"],
                     [{"item": ["systemd", path]}],
+                    variant="linger",
                 )
             )
     for path, item in context.items("startup").items():
@@ -530,6 +532,7 @@ def homes(context: Context) -> list[Finding]:
                     path,
                     [f"path:{path}"],
                     [{"item": ["startup", path]}],
+                    variant="autostart",
                 )
             )
     return findings

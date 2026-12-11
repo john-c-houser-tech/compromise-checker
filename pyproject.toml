@@ -52,7 +52,10 @@ include = ["checker*"]
 [tool.setuptools.package-data]
 # The collector is shipped as a data file and streamed to targets as text;
 # the controller never imports it (DESIGN.md §5.1).
-checker = ["collector/collector.py", "templates/*.html.j2", "profiles/*.yaml", "verify/keys/*.asc"]
+checker = [
+  "collector/collector.py", "templates/*.html.j2", "profiles/*.yaml", "verify/keys/*.asc",
+  "attack_techniques.json",
+]
 "checker.web" = [
   "templates/*.html.j2", "static/*.css", "static/*.svg", "static/*.ico", "static/fonts/*",
 ]

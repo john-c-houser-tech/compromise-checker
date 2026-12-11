@@ -1,0 +1,740 @@
+{
+  "attack_version": "20.1",
+  "source": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.1.json",
+  "source_sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5",
+  "techniques": {
+    "T1014": {
+      "name": "Rootkit",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1021": {
+      "name": "Remote Services",
+      "tactics": [
+        "lateral-movement"
+      ],
+      "platforms": [
+        "ESXi",
+        "IaaS",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1021.004": {
+      "name": "Remote Services: SSH",
+      "tactics": [
+        "lateral-movement"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1027.004": {
+      "name": "Obfuscated Files or Information: Compile After Delivery",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1036": {
+      "name": "Masquerading",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1036.005": {
+      "name": "Masquerading: Match Legitimate Resource Name or Location",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1040": {
+      "name": "Network Sniffing",
+      "tactics": [
+        "credential-access",
+        "discovery"
+      ],
+      "platforms": [
+        "IaaS",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1048": {
+      "name": "Exfiltration Over Alternative Protocol",
+      "tactics": [
+        "exfiltration"
+      ],
+      "platforms": [
+        "ESXi",
+        "IaaS",
+        "Linux",
+        "Network Devices",
+        "Office Suite",
+        "SaaS",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1053.002": {
+      "name": "Scheduled Task/Job: At",
+      "tactics": [
+        "execution",
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1053.003": {
+      "name": "Scheduled Task/Job: Cron",
+      "tactics": [
+        "execution",
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1055": {
+      "name": "Process Injection",
+      "tactics": [
+        "stealth",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1059.004": {
+      "name": "Command and Scripting Interpreter: Unix Shell",
+      "tactics": [
+        "execution"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "macOS"
+      ]
+    },
+    "T1070": {
+      "name": "Indicator Removal",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Office Suite",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1070.003": {
+      "name": "Indicator Removal: Clear Command History",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1070.004": {
+      "name": "Indicator Removal: File Deletion",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1070.006": {
+      "name": "Indicator Removal: Timestomp",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1074.001": {
+      "name": "Data Staged: Local Data Staging",
+      "tactics": [
+        "collection"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1078.003": {
+      "name": "Valid Accounts: Local Accounts",
+      "tactics": [
+        "stealth",
+        "persistence",
+        "privilege-escalation",
+        "initial-access"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1087.002": {
+      "name": "Account Discovery: Domain Account",
+      "tactics": [
+        "discovery"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1090.003": {
+      "name": "Proxy: Multi-hop Proxy",
+      "tactics": [
+        "command-and-control"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1098": {
+      "name": "Account Manipulation",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "IaaS",
+        "Identity Provider",
+        "Linux",
+        "Network Devices",
+        "Office Suite",
+        "SaaS",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1098.004": {
+      "name": "Account Manipulation: SSH Authorized Keys",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "ESXi",
+        "IaaS",
+        "Linux",
+        "Network Devices",
+        "macOS"
+      ]
+    },
+    "T1098.007": {
+      "name": "Account Manipulation: Additional Local or Domain Groups",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1105": {
+      "name": "Ingress Tool Transfer",
+      "tactics": [
+        "command-and-control"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1110.001": {
+      "name": "Brute Force: Password Guessing",
+      "tactics": [
+        "credential-access"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "IaaS",
+        "Identity Provider",
+        "Linux",
+        "Network Devices",
+        "Office Suite",
+        "SaaS",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1136.001": {
+      "name": "Create Account: Local Account",
+      "tactics": [
+        "persistence"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1190": {
+      "name": "Exploit Public-Facing Application",
+      "tactics": [
+        "initial-access"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "IaaS",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1496.001": {
+      "name": "Resource Hijacking: Compute Hijacking",
+      "tactics": [
+        "impact"
+      ],
+      "platforms": [
+        "Containers",
+        "IaaS",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1496.002": {
+      "name": "Resource Hijacking: Bandwidth Hijacking",
+      "tactics": [
+        "impact"
+      ],
+      "platforms": [
+        "Containers",
+        "IaaS",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1505.003": {
+      "name": "Server Software Component: Web Shell",
+      "tactics": [
+        "persistence"
+      ],
+      "platforms": [
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1529": {
+      "name": "System Shutdown/Reboot",
+      "tactics": [
+        "impact"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1531": {
+      "name": "Account Access Removal",
+      "tactics": [
+        "impact"
+      ],
+      "platforms": [
+        "ESXi",
+        "IaaS",
+        "Linux",
+        "Office Suite",
+        "SaaS",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1543.002": {
+      "name": "Create or Modify System Process: Systemd Service",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux"
+      ]
+    },
+    "T1546.004": {
+      "name": "Event Triggered Execution: Unix Shell Configuration Modification",
+      "tactics": [
+        "privilege-escalation",
+        "persistence"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1547.006": {
+      "name": "Boot or Logon Autostart Execution: Kernel Modules and Extensions",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1547.013": {
+      "name": "Boot or Logon Autostart Execution: XDG Autostart Entries",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux"
+      ]
+    },
+    "T1548.001": {
+      "name": "Abuse Elevation Control Mechanism: Setuid and Setgid",
+      "tactics": [
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1548.003": {
+      "name": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
+      "tactics": [
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1552.001": {
+      "name": "Unsecured Credentials: Credentials In Files",
+      "tactics": [
+        "credential-access"
+      ],
+      "platforms": [
+        "Containers",
+        "IaaS",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1552.005": {
+      "name": "Unsecured Credentials: Cloud Instance Metadata API",
+      "tactics": [
+        "credential-access"
+      ],
+      "platforms": [
+        "IaaS"
+      ]
+    },
+    "T1553": {
+      "name": "Subvert Trust Controls",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1554": {
+      "name": "Compromise Host Software Binary",
+      "tactics": [
+        "persistence"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1556": {
+      "name": "Modify Authentication Process",
+      "tactics": [
+        "defense-impairment",
+        "persistence",
+        "credential-access"
+      ],
+      "platforms": [
+        "IaaS",
+        "Identity Provider",
+        "Linux",
+        "Network Devices",
+        "Office Suite",
+        "SaaS",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1556.003": {
+      "name": "Modify Authentication Process: Pluggable Authentication Modules",
+      "tactics": [
+        "defense-impairment",
+        "persistence",
+        "credential-access"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1560.001": {
+      "name": "Archive Collected Data: Archive via Utility",
+      "tactics": [
+        "collection"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1564.001": {
+      "name": "Hide Artifacts: Hidden Files and Directories",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1572": {
+      "name": "Protocol Tunneling",
+      "tactics": [
+        "command-and-control"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1574.006": {
+      "name": "Hijack Execution Flow: Dynamic Linker Hijacking",
+      "tactics": [
+        "stealth",
+        "execution"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1574.007": {
+      "name": "Hijack Execution Flow: Path Interception by PATH Environment Variable",
+      "tactics": [
+        "stealth",
+        "execution"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1595.002": {
+      "name": "Active Scanning: Vulnerability Scanning",
+      "tactics": [
+        "reconnaissance"
+      ],
+      "platforms": [
+        "PRE"
+      ]
+    },
+    "T1595.003": {
+      "name": "Active Scanning: Wordlist Scanning",
+      "tactics": [
+        "reconnaissance"
+      ],
+      "platforms": [
+        "PRE"
+      ]
+    },
+    "T1610": {
+      "name": "Deploy Container",
+      "tactics": [
+        "execution"
+      ],
+      "platforms": [
+        "Containers"
+      ]
+    },
+    "T1611": {
+      "name": "Escape to Host",
+      "tactics": [
+        "privilege-escalation"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "Linux",
+        "Windows"
+      ]
+    },
+    "T1620": {
+      "name": "Reflective Code Loading",
+      "tactics": [
+        "stealth"
+      ],
+      "platforms": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1685": {
+      "name": "Disable or Modify Tools",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "Containers",
+        "ESXi",
+        "IaaS",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1685.004": {
+      "name": "Disable or Modify Tools: Disable or Modify Linux Audit System Log",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "Linux"
+      ]
+    },
+    "T1685.006": {
+      "name": "Disable or Modify Tools: Clear Linux or Mac System Logs",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "Linux",
+        "macOS"
+      ]
+    },
+    "T1686": {
+      "name": "Disable or Modify System Firewall",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    },
+    "T1690": {
+      "name": "Prevent Command History Logging",
+      "tactics": [
+        "defense-impairment"
+      ],
+      "platforms": [
+        "ESXi",
+        "Linux",
+        "Network Devices",
+        "Windows",
+        "macOS"
+      ]
+    }
+  }
+}

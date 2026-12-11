@@ -1,0 +1,220 @@
+"""MITRE ATT&CK technique IDs for findings (plans/attack-ids-plan-2026-12-11.md).
+
+A finding's IDs name the techniques it is a sign of: usually one, at most three. They describe
+the finding and play no part in its band or score. Hygiene findings get none: ATT&CK lists what
+intruders do, and hygiene is not a sign of one. Exposures get one only where a technique fits.
+
+The names come from MITRE's published data through scripts/attack_names.py, which writes
+attack_techniques.json beside this file with only the techniques used here. Its test fails if
+an ID below isn't in that file, so a revoked or renamed technique is caught when ATT&CK moves."""
+
+from __future__ import annotations
+
+import json
+from functools import cache
+from importlib.resources import files
+from typing import Any
+
+from checker.checks import COMPROMISE, EXPOSURE
+
+NAMES_FILE = "attack_techniques.json"
+URL = "https://attack.mitre.org/techniques/{}/"
+MOST = 3
+
+# A check's techniques: a tuple for every finding it raises, or by variant, with "*" for the
+# variants not named (and for a finding with none). Every check is listed, an empty tuple where
+# no technique fits, so a new check needs a decision here (its test says so). A variant that
+# says a change has an ordinary explanation (the system's own packages, a home's start-up files
+# copied from /etc/skel) gets none: that finding is there to be seen, not a sign of anyone.
+_Techniques = tuple[str, ...] | dict[str, tuple[str, ...]]
+
+COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
+    # Files
+    "files.scratch": ("T1105",),  # Ingress Tool Transfer
+    "files.deceptive": ("T1036.005", "T1564.001"),  # Match Legitimate Name; Hidden Files
+    "files.dev": ("T1564.001",),  # Hidden Files and Directories
+    "files.web": ("T1505.003",),  # Web Shell
+    "files.backdated": ("T1070.006",),  # Timestomp
+    "files.privileged": ("T1548.001",),  # Setuid and Setgid
+    "files.unowned": ("T1036.005",),  # Match Legitimate Resource Name or Location
+    "package.changed": ("T1554",),  # Compromise Host Software Binary
+    # Web
+    "web.worker_child": ("T1505.003", "T1059.004"),  # Web Shell; Unix Shell
+    "web.new_script_hit": ("T1505.003",),  # Web Shell
+    "web.exploit": ("T1190",),  # Exploit Public-Facing Application
+    "web.errors": ("T1595.002",),  # Vulnerability Scanning
+    "web.noise": ("T1595.003",),  # Wordlist Scanning
+    # Accounts and logins
+    "account.uid0": ("T1136.001", "T1098"),  # Create Local Account; Account Manipulation
+    "account.changes": {
+        "new": ("T1136.001",),  # Create Account: Local Account
+        "removed": ("T1531",),  # Account Access Removal
+        "root_group": ("T1098.007",),  # Additional Local or Domain Groups
+        "service_login": ("T1098",),  # Account Manipulation
+        "*": ("T1098",),
+    },
+    "account.log_changes": {
+        "created": ("T1136.001",),
+        "deleted": ("T1531",),
+        "locked": ("T1531",),
+        "group_member_added": ("T1098.007",),
+        "group_members_set": ("T1098.007",),
+        "*": ("T1098",),  # modified, renamed, unlocked, a group created or a member removed
+    },
+    "sudo.rules": ("T1548.003",),  # Sudo and Sudo Caching
+    "group.privileged": ("T1098.007",),  # Additional Local or Domain Groups
+    "ssh.authorized_keys": ("T1098.004",),  # SSH Authorized Keys
+    "ssh.guessed": ("T1110.001", "T1021.004"),  # Password Guessing; Remote Services: SSH
+    "ssh.login": ("T1078.003", "T1021.004"),  # Valid Accounts: Local Accounts; SSH
+    "ssh.login_hours": ("T1078.003", "T1021.004"),
+    "account.password": ("T1098", "T1078.003", "T1548.003"),  # passwords changed; su; sudo
+    "sshd.config": ("T1556", "T1098.004"),  # Modify Authentication Process; SSH keys
+    "pam.changes": {
+        **dict.fromkeys(
+            ("official_update", "package_update", "package_new", "authselect_config"), ()
+        ),
+        "*": ("T1556.003",),  # Pluggable Authentication Modules
+    },
+    # Covering tracks
+    "logs.cleared": ("T1685.006",),  # Clear Linux or Mac System Logs
+    "logs.stopped": {
+        "audit_daemon": ("T1685.004",),  # Disable or Modify Linux Audit System Log
+        "audit_rules": ("T1685.004",),
+        "not_running": ("T1685.004",),
+        "*": ("T1685",),  # Disable or Modify Tools: a logging unit stopped or moved
+    },
+    "logs.journald_config": ("T1685",),  # Disable or Modify Tools
+    "history.disabled": {
+        "emptied": ("T1070.003",),  # Clear Command History
+        "deleted": ("T1070.003",),
+        "*": ("T1690",),  # Prevent Command History Logging
+    },
+    "mac.disabled": ("T1685",),  # Disable or Modify Tools
+    "agent.stopped": ("T1685",),
+    "clock.jump": ("T1070",),  # Indicator Removal
+    # Containers
+    "container.privileged": ("T1611",),  # Escape to Host
+    "container.host_namespace": ("T1611",),
+    "container.new": ("T1610",),  # Deploy Container
+    # Kernel
+    "kernel.oom_kill": (),
+    "kernel.segfault": ("T1190",),  # crashes in network-facing services: exploitation tried
+    "kernel.errors": (),
+    "kernel.taint": ("T1547.006", "T1014"),  # Kernel Modules and Extensions; Rootkit
+    "kernel.core_dump": ("T1190",),
+    # Mail
+    "mail.web_user": ("T1496.002",),  # Bandwidth Hijacking: the server sending others' mail
+    "mail.relay": {"open_relay": (), "*": ("T1496.002",)},
+    "mail.volume": ("T1496.002",),
+    "mail.domains": ("T1496.002",),
+    # Processes
+    "process.hidden": ("T1014",),  # Rootkit
+    # Masquerading; Reflective Code Loading; File Deletion
+    "process.executable": ("T1036", "T1620", "T1070.004"),
+    "process.reverse_shell": ("T1059.004",),  # Unix Shell
+    "process.miner": ("T1496.001",),  # Compute Hijacking
+    "process.injected": {"libffi": (), "*": ("T1055", "T1620")},  # Process Injection
+    # Network
+    "net.listener": (),
+    "net.peer": {"tor": ("T1090.003",), "*": ()},  # Multi-hop Proxy
+    "net.metadata": ("T1552.005",),  # Cloud Instance Metadata API
+    "net.directory": {
+        "smb_winrm": ("T1021",),  # Remote Services
+        "ldap_kerberos": ("T1087.002",),  # Account Discovery: Domain Account
+        "*": ("T1021",),
+    },
+    "net.tunnel": ("T1572", "T1021.004"),  # Protocol Tunneling; SSH
+    "net.config": {
+        "firewall": ("T1686",),  # Disable or Modify System Firewall
+        "empty_chain": ("T1686",),
+        "*": (),  # hosts, resolver and TCP wrappers files; what the collection itself changed
+    },
+    "net.firewall_comment": ("T1686",),
+    "net.managed_chain": ("T1686", "T1036"),  # and Masquerading
+    "net.f2b_chain_rule": ("T1686",),
+    "net.promiscuous": ("T1040",),  # Network Sniffing
+    "net.transfer": {
+        "archive": ("T1560.001", "T1074.001"),  # Archive via Utility; Local Data Staging
+        "*": ("T1048",),  # Exfiltration Over Alternative Protocol
+    },
+    # Threat packs: the technique depends on the threat, so it comes from the pack (plan, A.4).
+    "pack.detection": (),
+    "pack.exposure": (),
+    # Persistence
+    "persistence.ld_preload": ("T1574.006",),  # Dynamic Linker Hijacking
+    "persistence.changes": {
+        **dict.fromkeys(("package_update", "package_new", "skel_copy"), ()),
+        "home_bin": ("T1574.007",),  # Path Interception by PATH Environment Variable
+        "home_bin_system": ("T1574.007",),
+        "home_bin_unchecked": ("T1574.007",),
+        "*": ("T1053.003", "T1543.002", "T1546.004"),  # Cron; Systemd Service; shell start-up
+    },
+    "persistence.at_jobs": ("T1053.002",),  # At
+    "persistence.homes": {
+        "home_bin_shadow": ("T1574.007",),
+        "*": ("T1543.002", "T1547.013"),  # Systemd Service; XDG Autostart Entries
+    },
+    # Reboots and software
+    "system.reboot": {"unclean": ("T1529",), "unexplained": ("T1529",), "*": ()},
+    "software.packages": (),
+    "software.repository": {"key": ("T1553",), "*": ()},  # Subvert Trust Controls
+    "software.tools": {
+        "attack_tool": ("T1105",),  # Ingress Tool Transfer
+        "compiler": ("T1027.004",),  # Compile After Delivery
+        "*": ("T1105",),
+    },
+    "software.global": (),
+}
+
+# Exposures where a technique fits. The rest, threat packs' included until A.4, get none.
+EXPOSURE_TECHNIQUES: dict[str, _Techniques] = {
+    "files.web": ("T1552.001",),  # Unsecured Credentials: Credentials In Files
+    "mail.relay": (),
+    "pack.exposure": (),
+}
+
+
+def _pick(listed: _Techniques | None, variant: str | None) -> tuple[str, ...]:
+    if listed is None:
+        return ()
+    if isinstance(listed, tuple):
+        return listed
+    if variant is not None and variant in listed:
+        return listed[variant]
+    return listed.get("*", ())
+
+
+def techniques(check: str, category: str, variant: str | None = None) -> list[str]:
+    """The technique IDs for a finding, most telling first; an empty list where none fits."""
+    if category == COMPROMISE:
+        return list(_pick(COMPROMISE_TECHNIQUES.get(check), variant))
+    if category == EXPOSURE:
+        return list(_pick(EXPOSURE_TECHNIQUES.get(check), variant))
+    return []
+
+
+def all_ids() -> set[str]:
+    """Every technique ID the mapping names."""
+    found: set[str] = set()
+    for table in (COMPROMISE_TECHNIQUES, EXPOSURE_TECHNIQUES):
+        for listed in table.values():
+            for ids in [listed] if isinstance(listed, tuple) else listed.values():
+                found.update(ids)
+    return found
+
+
+@cache
+def names() -> dict[str, Any]:
+    """The names file: ATT&CK's version and, for each technique used, its name and tactics."""
+    return json.loads(files("checker").joinpath(NAMES_FILE).read_text(encoding="utf-8"))
+
+
+def describe(technique: str) -> dict[str, Any]:
+    """An ID with its name, tactics and page, for reports."""
+    known = names()["techniques"].get(technique, {})
+    return {
+        "id": technique,
+        "name": known.get("name", technique),
+        "tactics": known.get("tactics", []),
+        "url": URL.format(technique.replace(".", "/")),
+    }

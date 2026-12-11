@@ -289,8 +289,9 @@ def steering(payload: dict[str, Any]) -> str | None:
     host = payload.get("host")
     host = host if isinstance(host, dict) else {}
     facts = [host.get("os"), host.get("kernel"), payload.get("from_host")]
-    facts += [chain.get("account") for chain in payload.get("chains") or []
-              if isinstance(chain, dict)]  # fmt: skip
+    chains = payload.get("chains")
+    chains = chains if isinstance(chains, list) else []
+    facts += [chain.get("account") for chain in chains if isinstance(chain, dict)]
     if found(facts):
         return "the host's facts"
     # Organization-written, but a rule once proposed carries the model's

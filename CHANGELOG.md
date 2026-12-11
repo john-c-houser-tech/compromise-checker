@@ -35,6 +35,11 @@ reviewed.
   to set aside a dictionary of gigabytes. Now a stream that isn't xz, or
   that needs more than 256 MiB to unpack, is refused. Package data is unpacked only
   after its hash matched a signed list or a signed header.
+- **A whitelist file that can't be read says so, with its name, in two
+  more cases.** A list used as a key, and a value that doesn't fit its YAML
+  tag (`!!bool maybe`), each ended `checker whitelist test` and an analysis
+  with an unexpected error. A file with hundreds of mistakes took minutes
+  to refuse; it now takes under a second.
 
 ## 0.1.15 (2026-12-06)
 

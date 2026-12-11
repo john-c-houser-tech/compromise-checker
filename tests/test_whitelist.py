@@ -67,6 +67,10 @@ def finding(check="account.uid0", entities=("account:toor",), variant=None, **ex
         (rule().replace("    expires: never\n", ""), "expires"),
         (rule(expires="someday"), "expires"),
         ("rules:\n  - id: x\n   bad indent", "not valid YAML"),
+        ("? [a]\n: b\n", "not valid YAML: a key that is a list or a mapping"),
+        ("rules: !!bool maybe\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules: !!timestamp x\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules:\n  - {? {a: b} : c}\n", "not valid YAML: a key that is a list or a mapping"),
         ("colour: red\n", "colour"),
     ],
 )
@@ -76,6 +80,23 @@ def test_invalid_files_are_refused_with_their_name(tmp_path, text, message):
     with pytest.raises(WhitelistError) as caught:
         read_layer(path)
     assert str(path) in str(caught.value) and message in str(caught.value)
+
+
+def test_a_file_with_hundreds_of_errors_is_refused_in_good_time(tmp_path):
+    """Each error's line was found by reading the whole file again: 600 broken
+    rules took minutes (found by the fuzz harness, fuzz/advisor.py)."""
+    import time
+
+    path = tmp_path / "w.yaml"
+    path.write_text(
+        "rules:\n" + "  - {id: Not An Id, match: {check: no.such.check}, reason: ''}\n" * 600
+    )
+    started = time.monotonic()
+    with pytest.raises(WhitelistError) as caught:
+        read_layer(path)
+    assert time.monotonic() - started < 10
+    assert "rules.0.id (line 2)" in str(caught.value)
+    assert "rules.599.id (line 601)" in str(caught.value)
 
 
 def test_an_error_names_its_line(tmp_path):

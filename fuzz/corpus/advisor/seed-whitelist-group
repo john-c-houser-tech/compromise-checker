@@ -1,0 +1,35 @@
+{
+ "proposals": [
+  {
+   "findings": [
+    "F-7"
+   ],
+   "layer": "group",
+   "id": "fuzz-rule-7",
+   "match": {
+    "check": "process.injected",
+    "variant": "scratch",
+    "program": "php-fpm",
+    "exe": "/usr/sbin/php-fpm8.3"
+   },
+   "reason": "the monitoring agent, installed on purpose",
+   "expires_in_days": 30
+  },
+  {
+   "findings": [
+    "F-6"
+   ],
+   "layer": "host",
+   "id": "fuzz-rule-6",
+   "match": {
+    "check": "process.injected",
+    "variant": "scratch",
+    "program": "kworker/0:1",
+    "exe": "/usr/sbin/php-fpm8.3"
+   },
+   "reason": "the monitoring agent, installed on purpose",
+   "expires_in_days": 30
+  }
+ ],
+ "left_alone": []
+}

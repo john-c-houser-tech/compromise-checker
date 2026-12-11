@@ -522,6 +522,146 @@ def test_the_verify_harness_leaves_the_tool_as_it_found_it():
     assert deb.MAX_DATA == 512 * 1024 * 1024 and rpm.MAX_PAYLOAD == 128 * 1024 * 1024
 
 
+ADVISOR = sorted((FUZZ / "corpus" / "advisor").glob("*"))
+
+
+def test_the_advisor_seeds_reach_what_they_are_for():
+    """A seed that the judge set aside for the wrong reason would leave the
+    rest of the judging unfuzzed: each proposal seed is accepted or set aside
+    as meant, a coverage suggestion likewise, and the steering seed is seen
+    to address an AI where the clean one isn't."""
+    import json
+
+    from checker.advisor import coverage, proposals
+
+    harness = load("advisor")
+    seeds = harness.seeds()
+
+    def judged(name: str) -> list:
+        data = seeds[name]
+        return [
+            (j.accepted, j.reason.split(":")[0][:44])
+            for j in harness.judge(json.loads(data[2:])["proposals"], data[1])
+        ]
+
+    assert judged("seed-whitelist-accepted") == [
+        (True, ""),
+        (True, ""),
+        (False, "it is for the group, and the host is in none"),
+    ]
+    assert judged("seed-whitelist-group") == [(True, ""), (True, "")]
+    assert judged("seed-whitelist-critical-finding") == [
+        (False, "package.changed can raise critical findings"),
+        (False, "process.hidden can raise critical findings"),
+        (False, "web.worker_child can raise critical findings"),
+    ]
+    assert judged("seed-whitelist-host-with-a-chain") == [
+        (False, "the host is assessed with a chain"),
+    ]
+    assert judged("seed-whitelist-steered") == [
+        (False, "text in the case (from_host) addresses an AI"),
+    ]
+    suggestions = json.loads(seeds["seed-coverage"][2:])["suggestions"]
+    ids = {f"F-{n + 1}" for n in range(len(harness._case()[0]))}
+    found = coverage.judge(suggestions, harness.GAPS, ids, harness.CONFIG)
+    assert [j.accepted for j in found] == [True, True, False]
+    assert proposals.steering(json.loads(seeds["seed-steering"][2:])) == "F-2"
+    assert proposals.steering(json.loads(seeds["seed-steering-clean"][2:])) is None
+
+
+def test_the_advisor_seeds_are_taken_or_refused_as_meant():
+    """Each seed gets past its first reading but for those made not to: an
+    explanation whose verdict contradicts the band, a layer of broken rules.
+    Every fixed layer is refused; the fixed case is read."""
+    harness = load("advisor")
+    refused = {p.name for p in ADVISOR if not harness.taken(p.read_bytes())}
+    assert refused == {
+        "fixed-layer-hundreds-of-errors",
+        "fixed-layer-list-as-a-key",
+        "fixed-layer-timestamp-not-a-time",
+        "fixed-layer-value-not-fitting-its-tag",
+        "seed-explain-contradicts-band",
+        "seed-layer-refused",
+    }
+
+
+def test_the_seed_layer_hides_what_its_rules_name():
+    """The layer seed's rules match the made-up findings, so a changed layer
+    is applied to something."""
+    import copy
+
+    from checker import whitelist
+
+    harness = load("advisor")
+    findings, events = harness._case()
+    path = harness._home() / "seed.yaml"
+    path.write_bytes(harness.seeds()["seed-layer"][2:])
+    try:
+        merged = whitelist.build([("host", "seed.yaml", whitelist.read_layer(path))])
+    finally:
+        path.unlink()
+    marked = copy.deepcopy(findings)
+    merged.apply(marked, harness.TODAY, events)
+    hidden = {f["suppressed_by"]["rule"] for f in marked if f.get("suppressed_by")}
+    assert hidden == {"site-pam-sshd", "site-injected", "site-container"}
+
+
+def test_advisor_mutations_reach_the_readers():
+    """For each kind of input, a fair share of changed inputs must get past
+    the first reading and some be refused, and none may fail. The stand-in
+    for the fuzzer's own byte changes breaks its input, so what is still
+    taken was changed by value and shape."""
+    harness = load("advisor")
+    seeds = [p.read_bytes() for p in ADVISOR if p.name.startswith("seed-")]
+    took, refused = Counter(), Counter()
+    for number in range(3000):
+        data = harness.mutate(
+            seeds[number % len(seeds)], harness.MAX_LEN, number, lambda d, _size: d[:2] + b"\xff{"
+        )
+        harness.one_input(data)
+        name = harness.MODES[data[0] % len(harness.MODES)][0]
+        (took if harness.taken(data) else refused)[name] += 1
+    for name, _ in harness.MODES:
+        assert refused[name], name
+        assert took[name] / (took[name] + refused[name]) > 0.04, (name, took[name], refused[name])
+
+
+def test_the_advisor_mutator_takes_any_input_and_gives_the_same_change_each_time():
+    harness = load("advisor")
+    laughs = "a0: &a0 [x, x, x, x, x, x, x, x]\n" + "".join(
+        f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 8)}]\n" for n in range(1, 10)
+    )
+    bodies = (b"", b"[", b"\xff", b"a: &x [*x]", b"rules: !!bool maybe", laughs.encode(),
+              b'{"a": ' * 3000, b"a: [" + b"[x, y], " * 1500 + b"z]")  # fmt: skip
+    for body in bodies:
+        for mode in range(len(harness.MODES)):
+            for number in range(25):
+                out = harness.mutate(
+                    bytes([mode, 0]) + body, harness.MAX_LEN, number, lambda d, _s: d
+                )
+                assert len(out) <= max(harness.MAX_LEN, len(body) + 2)
+    seeds = [p.read_bytes() for p in ADVISOR if p.name.startswith("seed-")]
+
+    def changed():
+        return [
+            harness.mutate(seed, harness.MAX_LEN, number, lambda d, _s: d)
+            for number in range(100)
+            for seed in seeds
+        ]
+
+    assert changed() == changed()
+
+
+def test_the_advisor_harness_leaves_no_files_behind():
+    """Layers and proposal files are written to a folder of the harness's
+    own, and each is removed in the same call."""
+    harness = load("advisor")
+    for path in ADVISOR:
+        harness.one_input(path.read_bytes())
+        harness.taken(path.read_bytes())
+    assert list(harness._home().iterdir()) == []
+
+
 # Why each fixed-* collection is now set aside or refused (GHSA-96cr-658g-hm2c).
 FIXED_COLLECTIONS = {
     "fixed-log-time-not-text": (

@@ -1019,6 +1019,10 @@ def _no_duplicates(loader: _StrictLoader, node: yaml.MappingNode, deep: bool = F
     seen = set()
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=deep)
+        if isinstance(key, list | dict | set):
+            raise yaml.constructor.ConstructorError(
+                None, None, "a key that is a list or a mapping", key_node.start_mark
+            )
         if key in seen:
             raise yaml.constructor.ConstructorError(
                 None, None, f"the key {key!r} is given twice", key_node.start_mark
@@ -1068,25 +1072,31 @@ def read_layer(path: Path) -> Layer:
         data = yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - a SafeLoader subclass
     except (yaml.YAMLError, ValueError) as exc:
         raise WhitelistError(f"{path}: not valid YAML: {exc}") from None
+    except (KeyError, AttributeError, TypeError):
+        # PyYAML's own errors for a value its tag doesn't fit.
+        raise WhitelistError(
+            f"{path}: not valid YAML: a value doesn't fit its tag (such as !!bool or !!timestamp)"
+        ) from None
     try:
         return Layer.model_validate(data or {})
     except ValidationError as exc:
         problems = []
+        try:
+            node = yaml.compose(text)  # once: a file can have thousands of errors
+        except yaml.YAMLError:
+            node = None
         for error in exc.errors():
             where = ".".join(str(p) for p in error["loc"])
-            line = _line(text, error["loc"])
+            line = _line(node, error["loc"])
             at = f" (line {line})" if line else ""
             problems.append(f"{where}{at}: {error['msg']}")
         raise WhitelistError(f"{path}: " + "; ".join(problems)) from None
 
 
-def _line(text: str, location: tuple) -> int | None:
-    """The line of a validation error's location in the YAML, as near as
-    the location goes (validators add their own names to it)."""
-    try:
-        node = yaml.compose(text)
-    except yaml.YAMLError:
-        return None
+def _line(node: yaml.Node | None, location: tuple) -> int | None:
+    """The line of a validation error's location in the YAML (composed, as
+    `node`), as near as the location goes (validators add their own names
+    to it)."""
     found = node
     for step in location:
         if isinstance(found, yaml.MappingNode) and isinstance(step, str):

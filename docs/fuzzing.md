@@ -37,6 +37,7 @@ one as well, since its findings are missing.
 | `fuzz/lines.py` | The line parsers, fed lines directly: log messages into events by program, whole log lines through the event builder's sources (syslog and RFC 3339 headers, the journal's JSON, Exim's log, boots, web access and error logs), firewall rules (text and JSON), fail2ban's chains, PAM, sshd, sudoers, PHP, resolver, web server, Postfix, Exim and journald configuration, and the scan of shell startup files for history switched off | the snapshot and event builders, which call them line by line |
 | `fuzz/packs.py` | Threat packs, the pack index, the key list, release manifests, and the minisign signatures and public keys that vouch for them; a pack that reads is then put in force over a made-up collection, with every check run | `checker.packs.format.read`, `pull.read_index`, `trust.read_key_list`, `signing.verify` and `public_key`, and `checker.releases.read_manifest`; then `checker.assess.analyze` |
 | `fuzz/verify.py` | The distributions' package data: rpm headers and payloads (cpio), `.deb` archives (`ar`, tar), compressed streams (zstd, xz, gzip), Ubuntu's signed lists and package indexes, Launchpad's answers, a vault's folder listing, gpgv's status lines, armored keys | `checker.verify.rpm.Rpm.files` and `contents`, run whole against a made-up site; `checker.verify.deb.deb_files`, `decompress`, `packages_index`, `release_hashes` and `Ubuntu._copies`; `checker.verify.gpg._signer` and `dearmor` |
+| `fuzz/advisor.py` | The AI advisor's answers for each of its four roles, the case's text read for words that address an AI, whitelist layer files, and path patterns | The roles' schemas and checks (`checker.advisor.roles`), `checker.advisor.proposals.judge`, `write_file` and `steering`, `checker.advisor.coverage.judge`; `checker.whitelist.read_layer`, `build`, `Whitelist.apply`, `check_pattern` and `path_matches` |
 
 Each harness is a file in `fuzz/` with a `one_input(data: bytes)` function.
 It may also have:
@@ -113,6 +114,24 @@ can't hold, so the harness lowers those limits to 4 MiB for each call; the
 checks that enforce them are the same. What isn't fuzzed here: gpgv itself,
 the downloads, an Ubuntu lookup run whole (its lists, index and package
 each held to the one before), and the verifier's cache of results.
+
+The advisor harness reads two kinds of file. An advisor's answer is written
+by a model that has read the checked server's own text, so an intruder can
+try to steer what it says: the answer is read as the tool reads it (the
+role's schema, the role's check against the case), and then what the tool
+does with it is run. A proposed whitelist rule is judged against a made-up
+host's real findings and written to the proposal file, and the harness
+holds the judge to its promises: an accepted rule hides only the findings
+its proposal names, none of them critical or part of a chain, and none is
+accepted for a host assessed High or Critical, with a chain, or whose
+case's text addresses an AI. A whitelist layer is written by the operator,
+so a failure there is an ordinary bug: it is read from disk as the tool
+reads it, merged with any profile it names, and applied to the same
+findings. Its mutator changes an answer's or a layer's values and shape,
+most times to a word the tool knows (a finding of the case, a check, a
+field a rule may name). What isn't fuzzed here: the request to the model
+and its reply's envelope, pseudonyms, the web forms that approve a
+proposal, and layers for a group or the whole site merged under a host's.
 
 The stream harness reads in the fuzzer's own process. What the reader
 process adds around that (its pipe, its 512 MiB memory limit, its answer to

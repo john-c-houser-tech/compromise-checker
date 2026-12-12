@@ -11234,3 +11234,24 @@ def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypa
         assert "That password didn" in page
         for target in re.findall(r'<a href="#(f-[^"]+)">', page):
             assert f'id="{target}"' in page, target
+
+
+def test_a_decision_changed_meanwhile_is_said_and_its_reason_not_carried_over(two_checks):
+    client, home, _ = two_checks
+    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
+    write_proposals(home[0], "web01", [proposal_rule()])
+    rule = rule_form(home[0])
+    analysed(home, "b3", 30, host_records(listening=(("tcp", ["0.0.0.0", 5555], "listen", 702),)))
+    form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
+    page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
+    assert "What this decides changed since this page opened" in page
+    assert 'value="my upgrade"' not in page
+    page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
+    assert "What this decides changed since this page opened" in page
+
+
+def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inventory):
+    client, _ = signed_in(web)
+    form = {**settings_form(client), "retention_days": "36501", "stale_after_days": "0"}
+    listed = problems_listed(said(client.post("/manage/settings/save", form)))
+    assert '<a href="#f-retention_days">' in listed and '<a href="#f-stale_after_days">' in listed

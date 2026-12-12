@@ -2009,8 +2009,12 @@ def decide_page(request) -> HttpResponse:
     return page
 
 
-def _decide_page(request, name: str, problems=(), form: str = "", status: int = 200):
-    """`form`: whose boxes `problems` are about, since each rule has its own forms."""
+def _decide_page(
+    request, name: str, problems=(), form: str = "", status: int = 200, retry: bool = False
+):
+    """`form`: whose boxes `problems` are about, since each rule has its own forms. `retry`: it's
+    back after a wrong password, so if what that form decides changed meanwhile, the page says so
+    and the reason isn't kept: its new tokens mustn't carry the old decision over."""
     try:
         found = read_host(home(), name)
         choice = decide.baseline_choice(home(), name)
@@ -2028,6 +2032,10 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
     prefixes = [_approve_prefix(rule.file, rule.digest) for rule in rules]
     shown |= {prefix for prefix, rule in zip(prefixes, rules, strict=True) if not rule.problem}
     problems, form = _placed(problems, form, form in shown)
+    changed = retry and form and _decision_changed(request, form, choice, rules, prefixes)
+    if changed:
+        words = "What this decides changed since this page opened. Look at it again."
+        problems = (Problem(words), *problems)
     return render(
         request,
         "decide.html.j2",
@@ -2036,7 +2044,9 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
             "errors": beside_fields(problems),
             "problems_for": form,
             # What a refused form held, to show again, unchanged by the pages' filter.
-            "typed_reason": escape(_shown(request.POST.get("reason", ""))) if problems else "",
+            "typed_reason": (
+                escape(_shown(request.POST.get("reason", ""))) if problems and not changed else ""
+            ),
             "name": name,
             "row": wording.row(found[0]) if found else None,
             "choice": choice,
@@ -2051,6 +2061,17 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
     )
 
 
+def _decision_changed(request, form: str, choice, rules, prefixes) -> bool:
+    """Whether the form that was sent showed something other than what it would decide now."""
+    post = request.POST
+    if form == "accept_":
+        return (post.get("bundle"), post.get("sight")) != (choice.bundle, choice.sight)
+    for prefix, rule in zip(prefixes, rules, strict=True):
+        if prefix == form:
+            return post.get("sight") != rule.sight
+    return False
+
+
 def _decide_again(form):
     """`form`, given the request: the prefix of the form that was sent."""
 
@@ -2058,7 +2079,7 @@ def _decide_again(form):
         name = request.POST.get("host", "")
         if not _known_host(name):
             return None
-        page = _decide_page(request, name, problems, form(request))
+        page = _decide_page(request, name, problems, form(request), retry=True)
         return page if page.status_code == 200 else None
 
     return again

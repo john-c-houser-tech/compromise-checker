@@ -515,8 +515,9 @@ def config_version(config: Config) -> str:
 
 def problems_in(home: Path, texts: dict[str, str]) -> list[tuple[str, str]]:
     """What's wrong with setting these together, as (where, words), changing nothing: each value
-    that can't be read, or else everything the settings as a whole would refuse. `where` is the
-    setting's key, or empty when it's about more than one."""
+    that can't be read, then everything the settings as a whole would refuse with the rest, so
+    all of it shows at once. `where` is the setting's key, or empty when it's about more than
+    one."""
     data = load_config(home).model_dump()
     found = []
     for key, text in texts.items():
@@ -530,9 +531,7 @@ def problems_in(home: Path, texts: dict[str, str]) -> list[tuple[str, str]]:
             found.append((key, str(exc)))
             continue
         _get(data, setting.path[:-1])[setting.path[-1]] = value
-    if found:
-        return found
-    try:
+    try:  # those that couldn't be read keep their current values here
         Config.model_validate(data)
     except ValidationError as exc:
         for error in exc.errors():

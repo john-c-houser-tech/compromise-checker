@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from checker import outside
 from checker.database import DATABASE_ERRORS
 from checker.evidence import (
     READER_FAILED,
@@ -104,9 +105,12 @@ async def collect_hosts(
     known_hosts: Path | None = None,
     limits: Limits = DEFAULT_LIMITS,
     modules: list[str] | None = None,
+    server_addresses: dict[str, list[str]] | None = None,
 ) -> list[Outcome]:
     """Collect from every host and store each result, failures included: a
-    failed run still left traces on its host, so its session is kept too."""
+    failed run still left traces on its host, so its session is kept too.
+    `server_addresses`: each host's own addresses from its last collection, for the
+    outside port scan to try besides the one it logs in to (checker.outside)."""
     started = datetime.now(UTC)
     settings = Settings(
         run_id=str(uuid.uuid4()),
@@ -140,6 +144,19 @@ async def collect_hosts(
                 }
             )
         )
+        # The outside port scan, before the bundle exists: a problem with it can't cost the
+        # evidence. Every port, at each address the server can be reached at (checker.outside).
+        scan: outside.Scan | None = None
+        scan_problem: str | None = None
+        if host.port_scan:
+            try:
+                found = outside.targets(
+                    await outside.login_addresses(host.address, host.port),
+                    (server_addresses or {}).get(host.name, []),
+                )
+                scan = await outside.before(found, host.port)
+            except Exception as exc:  # noqa: BLE001 - the collection goes ahead all the same
+                scan_problem = f"the outside port scan stopped: {type(exc).__name__}"
         # Last before the collection: from here on its bundle is always
         # sealed and recorded, and its reader always ends.
         writer = BundleWriter(bundle_path(home, host.name, identifier), config.recipients)
@@ -163,6 +180,19 @@ async def collect_hosts(
             # Joining the encryptor and fsync can be slow: keep other hosts moving.
             sealed, stopped_meanwhile = await _uninterrupted(writer.seal)
             stopped = stopped or stopped_meanwhile
+        # The ports that answered, tried again now the server's tables have been read: one
+        # that answers both times was open while they were.
+        if session is not None and not stopped and (scan is not None or scan_problem):
+            try:
+                session.outside = (await outside.after(scan) if scan is not None else None) or {
+                    "format": outside.FORMAT,
+                    "problem": scan_problem,
+                }
+            except Exception as exc:  # noqa: BLE001 - never at the cost of the bundle's record
+                session.outside = {
+                    "format": outside.FORMAT,
+                    "problem": f"the outside port scan's second try stopped: {type(exc).__name__}",
+                }
         manifest = sealed.manifest or {}
         status, verdict = judge(
             sealed.status,

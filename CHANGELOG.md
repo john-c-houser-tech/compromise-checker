@@ -9,6 +9,19 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **Before each check, the controller tries every TCP port of the server from outside.** It
+  tries each address of the server it can reach: the one it logs in to, and the server's
+  other public ones, IPv4 and IPv6, from its last check. It opens a connection and closes it
+  at once, sending nothing, and tries the ports that answered again after the check. The
+  results are kept, encrypted, with the check's record. This is the first part of finding a
+  listening port the server hides from its own tables, as a rootkit does. It is on unless
+  turned off for a server (`checker hosts port-scan NAME off`, or `hosts add
+  --no-port-scan`), since a scan can set off an intrusion detection system on the way. It
+  adds up to a few minutes to each server's check. The collector now also reads the server's
+  own addresses.
+
 ## 0.1.16 (2026-12-11)
 
 - **Each finding names the MITRE ATT&CK techniques it is evidence of.** The

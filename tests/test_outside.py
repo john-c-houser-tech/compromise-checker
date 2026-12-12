@@ -1,0 +1,196 @@
+"""The outside port scan (checker.outside; plans/outside-port-scan-plan-2026-12-11.md, P.1b),
+against listeners on loopback."""
+
+import asyncio
+import socket
+import time
+
+import pytest
+
+from checker import outside
+
+
+def _listener(family=socket.AF_INET, host="127.0.0.1"):
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host, 0))
+    sock.listen(16)
+    return sock
+
+
+def _closed_port() -> int:
+    """A port nothing listens on: bound and released."""
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+async def test_one_attempt_tells_open_from_closed():
+    listener = _listener()
+    try:
+        port = listener.getsockname()[1]
+        assert await outside.attempt("127.0.0.1", port) == "open"
+        assert await outside.attempt("127.0.0.1", _closed_port()) == "closed"
+    finally:
+        listener.close()
+
+
+async def test_a_scan_finds_the_open_ports_among_the_closed():
+    listeners = [_listener() for _ in range(2)]
+    try:
+        open_ports = sorted(sock.getsockname()[1] for sock in listeners)
+        ports = sorted({*open_ports, *(_closed_port() for _ in range(20))})
+        found = await outside.scan_address(
+            "127.0.0.1", ports, time.monotonic() + 30, outside._Pace(10_000), concurrency=8
+        )
+        assert found["open"] == open_ports
+        assert found["untried"] == [] and not found["timed_out"] and not found["unreachable"]
+        assert found["counts"]["open"] == 2
+    finally:
+        for sock in listeners:
+            sock.close()
+
+
+async def test_the_time_limit_leaves_ports_untried_and_says_so():
+    found = await outside.scan_address(
+        "127.0.0.1", list(range(40000, 40010)), time.monotonic() - 1, outside._Pace(10_000)
+    )
+    assert found["timed_out"] and found["untried"] == [[40000, 40009]] and found["open"] == []
+
+
+async def test_an_address_the_network_cant_reach_is_given_up(monkeypatch):
+    async def unreachable(address, port, timeout=0):
+        return "unreachable"
+
+    monkeypatch.setattr(outside, "attempt", unreachable)
+    found = await outside.scan_address(
+        "192.0.2.1", range(1, 65536), time.monotonic() + 30, outside._Pace(1_000_000),
+        concurrency=4,
+    )  # fmt: skip
+    assert found["unreachable"] and not found["timed_out"]
+    assert sum(found["counts"].values()) < 200  # stopped soon, not after 65,535 tries
+
+
+async def test_before_and_after_a_port_that_closed_meanwhile_isnt_open_again():
+    ssh = _listener()
+    other = _listener()
+    try:
+        ssh_port, other_port = ssh.getsockname()[1], other.getsockname()[1]
+        ports = sorted({ssh_port, other_port, _closed_port()})
+        scan = await outside.before(
+            [outside.Target("127.0.0.1", "login")], ssh_port, ports=ports, rate=10_000
+        )
+        [entry] = scan.record["addresses"]
+        assert entry["ssh_port"] == "open" and entry["scanned"]
+        assert entry["open"] == sorted([ssh_port, other_port])
+        other.close()  # it stops during the collection
+        record = await outside.after(scan, rate=10_000)
+        [entry] = record["addresses"]
+        assert entry["again"] == [ssh_port]
+        assert record["ports"] == ports and record["format"] == outside.FORMAT
+    finally:
+        ssh.close()
+        other.close()
+
+
+async def test_an_address_not_answering_at_the_ssh_port_isnt_scanned():
+    ssh_port = _closed_port()
+    scan = await outside.before(
+        [outside.Target("127.0.0.1", "server")], ssh_port, ports=[1, 2], rate=10_000
+    )
+    [entry] = scan.record["addresses"]
+    assert entry == {
+        "address": "127.0.0.1", "source": "server", "ssh_port": "closed", "scanned": False,
+    }  # fmt: skip
+    record = await outside.after(scan)
+    assert "again" not in record["addresses"][0]
+
+
+async def test_ipv6_loopback_is_scanned_too():
+    if not socket.has_ipv6:
+        pytest.skip("no IPv6 here")
+    try:
+        listener = _listener(socket.AF_INET6, "::1")
+    except OSError:
+        pytest.skip("no IPv6 loopback here")
+    try:
+        port = listener.getsockname()[1]
+        assert await outside.attempt("::1", port) == "open"
+    finally:
+        listener.close()
+
+
+def test_targets_put_the_login_addresses_first_and_only_public_server_ones():
+    found = outside.targets(
+        ["192.168.1.5", "2600:3c0a::1"],
+        ["203.0.113.9", "10.0.0.2", "2600:3c0a::1", "8.8.8.8", "fe80::1", "not an address"],
+    )
+    # The login addresses are tried whatever they are; the server's own only when public, once.
+    # (203.0.113.0/24 is a documentation range, not global.)
+    assert [(t.address, t.source) for t in found] == [
+        ("192.168.1.5", "login"), ("2600:3c0a::1", "login"), ("8.8.8.8", "server"),
+    ]  # fmt: skip
+
+
+def test_at_most_so_many_addresses_a_server():
+    many = [f"8.8.{n // 256}.{n % 256}" for n in range(50)]
+    assert len(outside.targets(["8.8.8.8"], many)) == outside.ADDRESSES
+
+
+@pytest.mark.parametrize(
+    ("recorded", "wanted"),
+    [
+        (None, []),
+        ("text", []),
+        ({"ipv4": "8.8.8.8"}, []),
+        ({"ipv4": ["8.8.8.8", 5, "10.0.0.1"], "ipv6": "x"}, ["8.8.8.8"]),
+        (
+            {"ipv6": [{"address": "2600:3c0a::1", "flags": 128}, {"address": 7}, "x",
+                      {"address": "2600:3c0a::2", "flags": 0x40}]},  # tentative: not in use
+            ["2600:3c0a::1"],
+        ),
+    ],
+)  # fmt: skip
+def test_the_servers_own_addresses_from_a_snapshot_of_any_shape(recorded, wanted):
+    assert outside.server_addresses(recorded) == wanted
+
+
+async def test_the_login_address_resolves_as_ssh_would():
+    assert await outside.login_addresses("127.0.0.1", 22) == ["127.0.0.1"]
+    assert await outside.login_addresses("no such host.invalid", 22) == []
+
+
+def test_the_pace_keeps_to_its_rate():
+    async def go():
+        pace = outside._Pace(200)
+        started = time.monotonic()
+        for _ in range(21):
+            await pace.wait()
+        return time.monotonic() - started
+
+    assert asyncio.run(go()) >= 0.09  # 20 gaps of 5 ms
+
+
+async def test_a_stop_during_the_scan_leaves_no_bundle(home, monkeypatch):
+    """Stopped before its collection began: nothing was collected, so nothing is recorded."""
+    from checker.collect import collect_hosts
+    from checker.inventory import Host
+
+    path, store, _, config = home
+    started = asyncio.Event()
+
+    async def slow(found, ssh_port, **kwargs):
+        started.set()
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(outside, "before", slow)
+    task = asyncio.create_task(
+        collect_hosts(path, config, [Host(name="h", address="127.0.0.1", user="u", auth="agent")])
+    )
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert list(store.bundles("h")) == []

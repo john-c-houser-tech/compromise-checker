@@ -60,6 +60,10 @@ class Host(BaseModel):
     python: str = "python3"
     # Web roots to list for web shells instead of the common defaults.
     web_roots: list[str] | None = None
+    # Try every TCP port of the server from the controller, before and after each collection,
+    # so a listener hidden from its own tables shows (plans/outside-port-scan-plan-2026-12-11.md).
+    # On unless turned off here: a scan can set off an intrusion detection system on the way.
+    port_scan: bool = True
     # This host's prior probability of compromise, if not its group's or
     # the configuration's (DESIGN.md §11.2).
     prior: float | None = Field(default=None, gt=0, lt=1)

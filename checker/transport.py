@@ -85,6 +85,9 @@ class Session:
     bytes_received: int = 0
     stderr: str = ""
     error: str | None = None
+    # The outside port scan's record (checker.outside), set after the collection: what the
+    # controller saw of the server's ports from outside, before and after this session.
+    outside: dict | None = None
 
 
 # In sudo-password mode Python starts with this tiny program instead of `-`:

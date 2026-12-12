@@ -523,6 +523,22 @@ def stopped_alert(host: str, limit: str) -> str:
     )
 
 
+def own_addresses(store, host: str, identity) -> list[str]:
+    """The host's own public addresses from its last collection's stored snapshot, for the
+    outside port scan to try besides the one it logs in to (checker.outside). None when there
+    is no snapshot stored yet, or it can't be read: the login address is still tried."""
+    from checker import outside
+    from checker.analysis import load_snapshot
+    from checker.baseline import usable_bundles
+
+    try:
+        rows = usable_bundles(store, host)
+        snapshot = load_snapshot(store, rows[-1], identity) if rows else None
+    except Exception:  # noqa: BLE001 - only the extra addresses are lost
+        return []
+    return outside.server_addresses(snapshot.live.get("addresses") if snapshot else None)
+
+
 def run(
     base: Path,
     config,
@@ -622,6 +638,7 @@ def run(
             }
             outcomes = []
             if todo:
+                own = {h.name: own_addresses(store, h.name, identity) for h in todo if h.port_scan}
                 before_sigterm = signal.getsignal(signal.SIGTERM)
                 try:
                     outcomes = asyncio.run(
@@ -633,6 +650,7 @@ def run(
                                 days=days,
                                 parallel=parallel,
                                 password_provider=provider,
+                                server_addresses=own,
                             )
                         )
                     )

@@ -195,6 +195,18 @@ def target_host(server, **overrides):
     return Host(**values)
 
 
+async def test_a_server_with_the_port_scan_off_is_not_scanned(server, checker_home):
+    config, _ = initialise(checker_home)
+    [outcome] = await collect_hosts(
+        checker_home, config, [target_host(server, port_scan=False)],
+        known_hosts=server.known, limits=LIMITS, modules=MODULES,
+    )  # fmt: skip
+    identity = load_identity(checker_home / "keys/evidence-identity.txt")
+    store = Store(database_file(checker_home))
+    session = json.loads(open_text(store.bundle(outcome.bundle_id)["session"], identity))
+    assert session["outside"] is None
+
+
 async def test_collect_store_show_verify_and_detect_tampering(server, checker_home, capsys):
     config, _ = initialise(checker_home)
     outcomes = await collect_hosts(
@@ -213,6 +225,12 @@ async def test_collect_store_show_verify_and_detect_tampering(server, checker_ho
     identity = load_identity(checker_home / "keys/evidence-identity.txt")
     session = json.loads(open_text(row["session"], identity))
     assert session["client_key_fingerprint"] == server.client_key.get_fingerprint("sha256")
+    # The outside port scan ran around the collection, and is kept with the session: the
+    # login address, reached at its SSH port, its ports tried (two, in tests).
+    [scanned] = session["outside"]["addresses"]
+    assert scanned["address"] == "127.0.0.1" and scanned["source"] == "login"
+    assert scanned["ssh_port"] == "open" and scanned["scanned"] is True
+    assert session["outside"]["ports"] == [1, 2]
     sidecar = json.loads((checker_home / "evidence/web01" / f"{row['id']}.json").read_text())
     assert sidecar["ciphertext_sha256"] == row["ciphertext_sha256"]
     assert set(sidecar) == {
@@ -731,7 +749,12 @@ def hanging_collection(monkeypatch):
 
 
 def many_hosts(count):
-    return [Host(name=f"h{n}", address="192.0.2.1", user="u", auth="agent") for n in range(count)]
+    # The port scan off: a stop during it, before any collection, leaves no bundle (tested in
+    # tests/test_outside.py); these are about stopping collections.
+    return [
+        Host(name=f"h{n}", address="192.0.2.1", user="u", auth="agent", port_scan=False)
+        for n in range(count)
+    ]
 
 
 def recorded_and_on_disk(home_path, store, count):

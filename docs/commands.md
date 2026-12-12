@@ -75,8 +75,12 @@ Signed threat packs ([packs](packs.md)); nothing is downloaded unless you pull.
 ## `checker hosts add|list|remove|packs` and `checker trust`
 
 The inventory (`--web-root DIR`, repeatable, sets a host's own web roots;
-`hosts packs HOST [RULE]` shows or sets which threat packs apply to it), and verified SSH host
-keys (no way to switch verification off).
+`hosts packs HOST [RULE]` shows or sets which threat packs apply to it;
+`hosts port-scan HOST [on|off]` shows, or turns on or off, the outside port scan: before each
+check, the controller tries every TCP port of the host, at each address of it it can reach, and
+tries the ports that answered again after. It is on unless `hosts add --no-port-scan` or this
+turned it off, and a change is recorded. A scan can set off an intrusion detection system
+between here and the host), and verified SSH host keys (no way to switch verification off).
 
 ## `checker collect`
 

@@ -35,6 +35,16 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def _small_port_scan(monkeypatch):
+    """A collection scans every TCP port of its server first (checker.outside): in tests, of
+    a local server, two ports and a short time limit. tests/test_outside.py tries more."""
+    from checker import outside
+
+    monkeypatch.setattr(outside, "PORTS", range(1, 3))
+    monkeypatch.setattr(outside, "SECONDS", 30)
+
+
+@pytest.fixture(autouse=True)
 def _analysis_in_process(monkeypatch):
     """Analyses run in the test's own process, so that the test's fakes and
     patches apply; tests/test_analysis_limit.py runs them as the tool does, each

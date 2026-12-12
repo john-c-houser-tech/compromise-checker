@@ -520,7 +520,9 @@ main form button { margin-top: 0.5rem; }
    error (something failed or can't be done), a warning (something needs care) and information. */
 .error { color: var(--critical); font-weight: 700; }
 .warning { color: var(--elevated); font-weight: 700; }
-p.error, p.warning, .nudge { position: relative; padding-block: 0.75rem; padding-inline: 2.875rem 1rem; border-radius: 12px; max-width: 75ch; }
+p.error, p.warning, .nudge { position: relative; padding-block: 0.75rem; padding-inline: 2.875rem 1rem; border-radius: 12px; max-width: 75ch; overflow-wrap: break-word; }
+.nudge > :first-child { margin-top: 0; }
+.nudge > :last-child { margin-bottom: 0; }
 p.error { background: color-mix(in srgb, var(--critical) var(--wash), var(--sheet)); border: 1px solid color-mix(in srgb, var(--critical) 35%, transparent); }
 p.warning, .nudge.warning { color: var(--ink); font-weight: 400; background: color-mix(in srgb, var(--elevated) var(--wash), var(--sheet)); border: 1px solid color-mix(in srgb, var(--elevated) 40%, transparent); }
 p.error::before, p.warning::before, .nudge::before {
@@ -529,8 +531,8 @@ p.error::before, p.warning::before, .nudge::before {
   font-size: 0.875rem; font-weight: 700; line-height: 1; color: var(--sheet);
   forced-color-adjust: none;
 }
-p.error::before { content: "!" / ""; border-radius: 50%; background: var(--critical); }
-p.warning::before, .nudge.warning::before { content: "!" / ""; padding-block-start: 0.2rem; box-sizing: border-box; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; background: var(--elevated); font-family: inherit; font-style: normal; }
+p.error::before { content: "!"; content: "!" / ""; border-radius: 50%; background: var(--critical); }
+p.warning::before, .nudge.warning::before { content: "!"; content: "!" / ""; padding-block-start: 0.2rem; box-sizing: border-box; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; background: var(--elevated); font-family: inherit; font-style: normal; }
 .command { overflow-x: auto; padding: 0.875rem 1rem; background: var(--code); border: 1px solid var(--rule); border-radius: 10px; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .steps { list-style: none; counter-reset: step; padding: 0; max-width: 70ch; }
 .steps > li { counter-increment: step; position: relative; padding: 1rem 1.125rem 1rem 3.75rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); }
@@ -545,8 +547,9 @@ code { font-size: 0.9em; overflow-wrap: anywhere; }
 }
 
 .nudge { background: var(--sheet); border: 1px solid var(--rule); }
-.nudge:not(.warning)::before { content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
+.nudge:not(.warning)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
 .nudge a { font-weight: 700; }
+@media (max-width: 24rem) { p.error, p.warning, .nudge { padding-inline: 2.5rem 0.75rem; } p.error::before, p.warning::before, .nudge::before { inset-inline-start: 0.625rem; } }
 .qr svg { display: block; width: 100%; max-width: 18rem; height: auto; }
 .recovery-codes { columns: 2; max-width: 28rem; }
 

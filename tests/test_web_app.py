@@ -10323,7 +10323,10 @@ def test_a_field_hint_describes_its_field_and_isnt_part_of_its_name():
             assert "<small" not in label, (path.name, label[:80])
         for hint_id in hint.findall(text):
             seen += 1
-            assert f'aria-describedby="{hint_id}"' in text, (path.name, hint_id)
+            control = re.search(
+                r'<(input|select|textarea)\b[^>]*aria-describedby="' + hint_id, text
+            )
+            assert control, (path.name, hint_id)
     assert seen >= 15
 
 
@@ -10349,15 +10352,34 @@ def test_destructive_buttons_look_dangerous():
     )
 
 
+def _rule(css, selector):
+    return re.search(re.escape(selector) + r" \{([^}]*)\}", css).group(1)
+
+
 def test_warnings_look_unlike_errors_and_only_errors_interrupt():
     css = (TEMPLATES.parent / "static/style.css").read_text()
-    for rule in ("p.error::before {", "p.warning::before, .nudge.warning::before {"):
-        assert rule in css, rule
-    assert '.nudge:not(.warning)::before { content: "i" / "";' in css
+    error = _rule(css, "p.error::before")
+    warning = _rule(css, "p.warning::before, .nudge.warning::before")
+    info = _rule(css, ".nudge:not(.warning)::before")
+    assert "border-radius: 50%" in error and "var(--critical)" in error
+    assert (
+        "clip-path: polygon(50% 0, 100% 100%, 0 100%)" in warning and "var(--elevated)" in warning
+    )
+    assert "var(--critical)" not in warning and "border-radius: 0" in warning
+    assert "var(--quiet)" in info
+    # Each mark is kept out of what a screen reader says, with a plain mark before it for
+    # browsers that can't do that.
+    for words, rule in (("!", error), ("!", warning), ("i", info)):
+        assert f'content: "{words}"; content: "{words}" / "";' in rule
+    assert "var(--critical)" in _rule(css, "main button.danger, .button.danger")
     decide = (TEMPLATES / "decide.html.j2").read_text()
     assert '{% if worried %}<p class="warning">' in decide
+    tag = re.compile(r"<[a-z]+\b[^>]*>")
     for path in TEMPLATES.glob("*.j2"):
-        assert 'class="warning" role="alert"' not in path.read_text(), path.name
+        for element in tag.findall(path.read_text()):
+            classes = re.search(r'class="([^"]*)"', element)
+            if 'role="alert"' in element:
+                assert classes and "error" in classes.group(1).split(), (path.name, element)
     # Something that can't be done is an error, not a caution.
     purge = (TEMPLATES / "manage_purge.html.j2").read_text()
     assert '<p class="error">Some of this is stored outside' in purge

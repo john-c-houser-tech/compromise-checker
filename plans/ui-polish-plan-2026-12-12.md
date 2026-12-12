@@ -69,7 +69,8 @@ desktop width in both themes, so no Linode is needed.
   form reports its problems:
   - **U.2a Forms and notices.** Danger style on Remove server, Remove person and Delete
     permanently, with the object named in the button. Hints become descriptions
-    (`aria-describedby`, the hint hidden from the label's name) instead of part of the label.
+    (`aria-describedby`) instead of part of the label; as built, each hint sits after its label, so
+    it is also read in place.
     Three notice styles, error, warning and information, told apart by their mark and words as
     well as colour; `role="alert"` only for errors. Optional fields marked. As built: the
     review's `current-password` for reconfirming was NOT made, because the security review of

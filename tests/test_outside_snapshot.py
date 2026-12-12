@@ -45,6 +45,15 @@ WEB = [(80, 80), (443, 443)]
         (["-A INPUT -p tcp --dport 1:65535 -j TARPIT"], [(1, 65535)], False),
         (["meta l4proto tcp tcp dport 8080 counter packets 0 bytes 0 # xt_DNAT"], [(8080, 8080)],
          False),
+        # A chain named dnat, a jump to it, a comment's later lines: no rule's action.
+        (["chain dnat {", "tcp dport 8080 dnat to 10.0.0.5", "}"], [(8080, 8080)], False),
+        (["tcp dport 22 jump dnat", "-A PREROUTING -j dnat", ":dnat - [0:0]"], [], False),
+        (['tcp dport 22 accept comment "first line', 'dnat to the old box"'], [], False),
+        # Only another protocol: not a TCP port's explanation. Negated, or with TCP: still one.
+        ([f"-A PREROUTING -p udp --dport 8080 -j DNAT {TO}", "udp dport 53 dnat to 10.0.0.5",
+          "meta l4proto udp dnat to 10.0.0.5"], [], False),
+        ([f"-A PREROUTING ! -p udp --dport 8080 -j DNAT {TO}"], [(8080, 8080)], False),
+        (["meta l4proto { tcp, udp } th dport 53 dnat to 10.0.0.5"], [(53, 53)], False),
         # Root's odd text: a digit int() won't read counts for every port, and stops nothing.
         (['iifname "a dport ² b" dnat to 1.2.3.4', "tcp dport 9999 dnat to 1.2.3.4"],
          [(9999, 9999)], True),
@@ -53,7 +62,7 @@ WEB = [(80, 80), (443, 443)]
 def test_the_ports_a_forwarding_rule_matches(lines, ranges, every):
     found, all_ports, rules = forwarded_ports(lines)
     assert (found, all_ports) == (ranges, every)
-    assert len(rules) == (len(lines) if ranges or every else 0)
+    assert bool(rules) == bool(ranges or every)
 
 
 def test_ipvs_services_ports():

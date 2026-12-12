@@ -344,11 +344,26 @@ def nft_json_odd_strings(lines: list[str]) -> int:
 _ANSWERING = "DNAT|REDIRECT|TPROXY|NETMAP|SYNPROXY|TARPIT|DELUDE|CHAOS"
 _FORWARDS = re.compile(
     r"(?:^|\s)(?:dnat|redirect|tproxy|synproxy)(?:\s|$)"
-    rf"|-j\s+(?:{_ANSWERING})\b"
+    rf"|-j\s+(?-i:{_ANSWERING})\b"  # iptables' own targets are upper case: a chain may be "dnat"
     rf"|\btarget\s+\"?(?:{_ANSWERING})\b"
     rf"|#\s*xt_(?:{_ANSWERING})\b",  # an older nft prints a compat target it can't translate so
     re.IGNORECASE,
 )
+# What isn't a rule's action: a block's heading (a chain may be named "dnat"), a jump's target.
+_DECLARATION = re.compile(
+    r"^(?:table|chain|set|map|flowtable|counter|quota|limit|ct|secmark|synproxy)\s.*\{$"
+)
+# iptables' own targets are upper case; any other is a chain jumped to.
+_JUMP = re.compile(rf"\b(?:jump|goto)\s+\S+|(?<!\S)-[jg]\s+(?!(?:{_ANSWERING})\b)\S+")
+# A rule only for another protocol can't explain a TCP port. A negation (`! -p udp`,
+# `l4proto != udp`) doesn't match, nor does a rule also naming TCP: those still count.
+_OTHER_PROTOCOL = re.compile(
+    r"(?<!!\s)-p\s+(?:udp|udplite|sctp|dccp|icmp|icmpv6|ipv6-icmp|gre|esp|ah)\b"
+    r"|\b(?:l4proto|protocol|nexthdr)\s+(?:udp|udplite|sctp|dccp|icmp|icmpv6|ipv6-icmp|gre|esp|ah)\b"
+    r"|(?:^|\s)(?:udp|udplite|sctp|dccp)\s+dport\b",
+    re.IGNORECASE,
+)
+_TCP = re.compile(r"\btcp\b", re.IGNORECASE)
 _COMMENT = re.compile(
     r'(?:-m comment )?--comment (?:"(?:[^"\\]|\\.)*"|\S+)|comment "(?:[^"\\]|\\.)*"'
 )
@@ -383,9 +398,15 @@ def forwarded_ports(lines: list[str]) -> tuple[list[tuple[int, int]], bool, list
     ranges: list[tuple[int, int]] = []
     every = False
     rules: list[str] = []
-    for line in lines:
-        text = _COMMENT.sub("", line).strip()
-        if not text or text.startswith("#") or not _FORWARDS.search(text):
+    # Comments first, across lines: nft prints a comment's newlines as they are, and what follows
+    # one mustn't read as a rule of its own.
+    for line in _COMMENT.sub("", "\n".join(lines)).splitlines():
+        text = _JUMP.sub("", line).strip()
+        if not text or text.startswith("#") or _DECLARATION.match(text):
+            continue
+        if not _FORWARDS.search(text):
+            continue
+        if _OTHER_PROTOCOL.search(text) and not _TCP.search(text):
             continue
         if len(rules) < FORWARDING_RULES_KEPT:
             rules.append(" ".join(text.split())[:200])

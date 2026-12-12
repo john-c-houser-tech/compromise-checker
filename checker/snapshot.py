@@ -338,19 +338,23 @@ def nft_json_odd_strings(lines: list[str]) -> int:
     return sum(odd(json.loads(line)) for line in lines if line.startswith("{"))
 
 
-# A rule that sends what arrives at a port somewhere else: then the port answers from outside
-# with no listener of its own (Docker's published ports, Kubernetes' node ports, a redirect).
+# A rule that makes a port answer from outside with no listener of the server's own: one sending
+# it elsewhere (Docker's published ports, Kubernetes' node ports, a redirect, NETMAP's 1:1 map),
+# or one the kernel answers itself (SYNPROXY's handshake, xtables-addons' TARPIT, DELUDE, CHAOS).
+_ANSWERING = "DNAT|REDIRECT|TPROXY|NETMAP|SYNPROXY|TARPIT|DELUDE|CHAOS"
 _FORWARDS = re.compile(
-    r"(?:^|\s)(?:dnat|redirect|tproxy)(?:\s|$)"
-    r"|-j\s+(?:DNAT|REDIRECT|TPROXY)\b"
-    r"|\btarget\s+\"?(?:DNAT|REDIRECT|TPROXY)\b",
+    r"(?:^|\s)(?:dnat|redirect|tproxy|synproxy)(?:\s|$)"
+    rf"|-j\s+(?:{_ANSWERING})\b"
+    rf"|\btarget\s+\"?(?:{_ANSWERING})\b"
+    rf"|#\s*xt_(?:{_ANSWERING})\b",  # an older nft prints a compat target it can't translate so
     re.IGNORECASE,
 )
 _COMMENT = re.compile(
     r'(?:-m comment )?--comment (?:"(?:[^"\\]|\\.)*"|\S+)|comment "(?:[^"\\]|\\.)*"'
 )
 _IPT_DPORT = re.compile(r"(!\s+)?--dports?\s+(\S+)")
-_NFT_DPORT = re.compile(r"(?<![-\w])dport\s+(!=\s*)?(\{[^}]*\}|\S+)(\s+v?map\b)?")
+# `[^{}]`, not `[^}]`: an unclosed brace mustn't send the search to the line's end each time.
+_NFT_DPORT = re.compile(r"(?<![-\w])dport\s+(!=\s*)?(\{[^{}]*\}|\S+)(\s+v?map\b)?")
 FORWARDING_RULES_KEPT = 20
 
 
@@ -363,14 +367,17 @@ def _port_ranges(text: str, ranges: str) -> list[tuple[int, int]] | None:
         if not part:
             continue
         low, _, high = part.partition(ranges)
-        if not low.isdigit() or (high and not high.isdigit()):
+        # ASCII digits only: "²" is a digit to isdigit() and not to int().
+        if not (low.isascii() and low.isdigit()) or (
+            high and not (high.isascii() and high.isdigit())
+        ):
             return None
         found.append((int(low), int(high or low)))
     return found or None
 
 
 def forwarded_ports(lines: list[str]) -> tuple[list[tuple[int, int]], bool, list[str]]:
-    """The destination ports the firewall's forwarding rules (DNAT, REDIRECT, TPROXY) match,
+    """The destination ports the firewall's rules that answer for a port (_FORWARDS) match,
     as ranges; whether one matches every port (no port named, a negation, a set or map); and
     the rules, a few, to show. nft's and iptables-save's text alike, one rule a line."""
     ranges: list[tuple[int, int]] = []

@@ -35,12 +35,25 @@ WEB = [(80, 80), (443, 443)]
         (["tcp dport @web dnat to 10.0.0.5"], [], True),
         (["tcp dport http dnat to 10.0.0.5"], [], True),
         (['meta l4proto tcp xt match "tcp" xt target "DNAT"'], [], True),
+        # Answered with no listener: a 1:1 map of every port, the kernel's own handshake,
+        # xtables-addons' tarpit, an untranslated compat target as an older nft prints it.
+        (["-A PREROUTING -d 203.0.113.0/24 -j NETMAP --to 10.0.0.0/24"], [], True),
+        (['meta l4proto tcp xt target "NETMAP"'], [], True),
+        (["-A INPUT -p tcp -m tcp --dport 80 -m conntrack --ctstate INVALID -j SYNPROXY"],
+         [(80, 80)], False),
+        (["tcp dport 80 synproxy mss 1460 wscale 7"], [(80, 80)], False),
+        (["-A INPUT -p tcp --dport 1:65535 -j TARPIT"], [(1, 65535)], False),
+        (["meta l4proto tcp tcp dport 8080 counter packets 0 bytes 0 # xt_DNAT"], [(8080, 8080)],
+         False),
+        # Root's odd text: a digit int() won't read counts for every port, and stops nothing.
+        (['iifname "a dport ² b" dnat to 1.2.3.4', "tcp dport 9999 dnat to 1.2.3.4"],
+         [(9999, 9999)], True),
     ],
 )  # fmt: skip
 def test_the_ports_a_forwarding_rule_matches(lines, ranges, every):
     found, all_ports, rules = forwarded_ports(lines)
     assert (found, all_ports) == (ranges, every)
-    assert len(rules) == (1 if ranges or every else 0)
+    assert len(rules) == (len(lines) if ranges or every else 0)
 
 
 def test_ipvs_services_ports():
@@ -91,3 +104,11 @@ def test_a_snapshot_keeps_the_forwarded_ports_of_chains_it_doesnt_compare(tmp_pa
     assert forwarding["ports"] == [(8080, 8080)] and not forwarding["all_ports"]
     assert forwarding["listings"] == ["nft"] and not forwarding["cut"]
     assert snapshot.live["ip_vs"] == {"ports": [30000], "all_ports": False, "truncated": False}
+
+
+def test_an_unclosed_brace_doesnt_make_reading_slow():
+    import time
+
+    started = time.monotonic()
+    forwarded_ports(["dport {" * 80000 + " dnat"])
+    assert time.monotonic() - started < 2

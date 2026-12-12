@@ -42,8 +42,14 @@ from checker.snapshot import Snapshot
 # permissions away, is its package's update (mode_put_back); 33: fail2ban's nftables table
 # missing after a reboot, before its first ban, is informational (f2b_after_reboot); 34: a rule
 # in fail2ban's chain that fail2ban doesn't write (net.f2b_chain_rule); f2b_after_reboot counts
-# fail2ban's chains' settings and its nftables rule as its table's own.
-CHECKS_VERSION = 34
+# fail2ban's chains' settings and its nftables rule as its table's own; 35: variants for
+# account.password (by event), process.executable (by kind) and persistence.changes' added and
+# changed files (by section, the loader's files and at jobs apart), kernel.taint's flags without
+# a module, files.privileged's device nodes, files.web by reason, package.changed by what
+# differs, sshd.config by what a setting governs, and persistence.homes' units, autostart entries
+# and lingering users, so each can carry its own ATT&CK techniques. 36: findings carry them
+# (`attack`), so an assessment from before has to be analysed again to show them.
+CHECKS_VERSION = 36
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"
@@ -82,9 +88,15 @@ class Finding:
     # exposed, with the pack that raised it.
     likelihood_ratio: float | None = None
     raised_by_pack: str | None = None
+    # A threat pack's ATT&CK techniques for it (its own detection's, or its threat's for an
+    # exposure), which `attack` is made from once the band is final (checker/attack.py).
+    pack_attack: list[str] | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        found = asdict(self)
+        if found["pack_attack"] is None:
+            del found["pack_attack"]  # the core checks' findings, as before
+        return found
 
 
 @dataclass

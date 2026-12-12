@@ -162,7 +162,7 @@ def kernel_errors(context: Context) -> list[Finding]:
 @check(
     "kernel.taint",
     "Kernel taint: out-of-tree or unsigned modules, taint changes",
-    variants=("unexplained", "unloaded"),
+    variants=("unexplained", "unloaded", "flags"),
 )
 def kernel_taint(context: Context) -> list[Finding]:
     findings = []
@@ -216,6 +216,8 @@ def kernel_taint(context: Context) -> list[Finding]:
                         [],
                         [context.change_ref("host", "kernel_taint", "changed")],
                         new=context.new_since_previous("host", "kernel_taint"),
+                        # No module's flag among them: a warning, a machine check and the like.
+                        variant=None if new & MODULE_FLAGS else "flags",
                     )
                 )
     added = (context.changes("kernel_modules") or {}).get("added", {})

@@ -946,6 +946,11 @@ def test_the_host_page_says_what_was_found_in_plain_words(web):
     assert "What to do:" in text and "Very serious" in text
     assert 'class="from-server"' in text and "toor" in text  # marked as the server's text
     assert "An account other than root has UID 0" in text  # the tool's own title
+    # Its ATT&CK techniques, each linked to MITRE's page.
+    assert (
+        '<a href="https://attack.mitre.org/techniques/T1136/001/" rel="external noreferrer">'
+        "T1136.001</a> Create Account: Local Account"
+    ) in text
 
 
 def test_the_host_page_leaves_the_evidence_store_alone(web):

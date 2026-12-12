@@ -1,6 +1,7 @@
 """Whitelists (PR 2.2a, DESIGN.md §9): layered rule files, strict
 validation, matching on typed fields only, suppression kept and shown."""
 
+import re
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -67,6 +68,12 @@ def finding(check="account.uid0", entities=("account:toor",), variant=None, **ex
         (rule().replace("    expires: never\n", ""), "expires"),
         (rule(expires="someday"), "expires"),
         ("rules:\n  - id: x\n   bad indent", "not valid YAML"),
+        ("? [a]\n: b\n", "not valid YAML: a key that is a list or a mapping"),
+        ("rules: !!bool maybe\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules: !!int ''\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules: !!float _\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules: !!timestamp x\n", "not valid YAML: a value doesn't fit its tag"),
+        ("rules:\n  - {? {a: b} : c}\n", "not valid YAML: a key that is a list or a mapping"),
         ("colour: red\n", "colour"),
     ],
 )
@@ -76,6 +83,41 @@ def test_invalid_files_are_refused_with_their_name(tmp_path, text, message):
     with pytest.raises(WhitelistError) as caught:
         read_layer(path)
     assert str(path) in str(caught.value) and message in str(caught.value)
+
+
+def test_a_file_with_hundreds_of_errors_is_refused_in_good_time(tmp_path):
+    """Each error's line was found by reading the whole file again: 600 broken
+    rules took minutes (found by the fuzz harness, fuzz/advisor.py)."""
+    import time
+
+    path = tmp_path / "w.yaml"
+    path.write_text(
+        "rules:\n" + "  - {id: Not An Id, match: {check: no.such.check}, reason: ''}\n" * 600
+    )
+    started = time.monotonic()
+    with pytest.raises(WhitelistError) as caught:
+        read_layer(path)
+    assert time.monotonic() - started < 10
+    assert "rules.0.id (line 2)" in str(caught.value)
+    # The first fifty are listed, and the rest counted.
+    assert "rules.599.id" not in str(caught.value)
+    assert re.search(r"; and \d{4} more$", str(caught.value))
+    # An alias repeats its mistakes: 700 wrong keys, 700 times over.
+    keys = ", ".join(f"k{n}: 1" for n in range(700))
+    path.write_text(f"x: &a {{{keys}}}\nrules: [{', '.join(['*a'] * 700)}]\n")
+    started = time.monotonic()
+    with pytest.raises(WhitelistError) as caught:
+        read_layer(path)
+    assert time.monotonic() - started < 10
+    assert len(str(caught.value)) < 20_000
+
+
+def test_a_file_nested_too_deeply_is_refused(tmp_path):
+    """Found by review of the fuzz harness: PyYAML's RecursionError came through."""
+    path = tmp_path / "w.yaml"
+    path.write_text("rules: " + "[" * 900 + "]" * 900 + "\n")
+    with pytest.raises(WhitelistError, match="nested too deeply"):
+        read_layer(path)
 
 
 def test_an_error_names_its_line(tmp_path):
@@ -602,6 +644,22 @@ def test_reboots_in_a_window_become_informational_and_undo_cleanly(tmp_path):
     assert inside["band"] == "info" and inside["maintenance"]["band"] == "low"
     reapply(findings, None)
     assert inside["band"] == "low" and unclean["band"] == "medium"
+
+
+def test_attack_ids_follow_the_band_a_window_leaves(tmp_path):
+    """A finding a window makes informational loses its ATT&CK IDs, and gets them back
+    when the window no longer applies (decision 7 of the ATT&CK plan)."""
+    write(tmp_path, "hosts/web01.yaml", WEEKLY.format(start="02:00", end="04:00", tz="UTC"))
+    merged = load(tmp_path, "web01", None)
+    inside = reboot("unexplained", "low", "2026-11-01T02:30:00+00:00")
+    outside = reboot("unexplained", "low", "2026-11-01T05:00:00+00:00")
+    for finding in (inside, outside):
+        finding["category"] = "compromise indicator"
+    reapply([inside, outside], merged, today=date(2026, 11, 2))
+    assert inside["band"] == "info" and inside["attack"] == []
+    assert outside["attack"] == ["T1529"]  # System Shutdown/Reboot
+    reapply([inside, outside], None)
+    assert inside["band"] == "low" and inside["attack"] == ["T1529"]
 
 
 def test_an_expired_window_stops_applying(tmp_path):

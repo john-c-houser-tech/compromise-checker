@@ -339,6 +339,9 @@
  ],
  "findings": [
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -371,6 +374,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -403,6 +409,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1053.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.at_jobs",
@@ -438,6 +447,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -471,6 +484,9 @@
    "variant": "root_login"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -503,6 +519,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -535,6 +554,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -560,6 +582,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -585,6 +610,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -610,6 +638,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -635,6 +666,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -665,6 +697,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -695,6 +728,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -725,6 +759,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -755,6 +790,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "hygiene",
    "check": "process.injected",
@@ -785,6 +821,7 @@
    "variant": "replaced"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "files.unowned",
@@ -813,6 +850,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "persistence.homes",
@@ -838,9 +876,10 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "web.exploit",
@@ -866,6 +905,7 @@
    "variant": "refused"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -892,9 +932,10 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -921,9 +962,10 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -950,9 +992,10 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -979,9 +1022,10 @@
    "summary": "/etc/nginx/sites-available/default (nginx-common): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -1008,7 +1052,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "score": {

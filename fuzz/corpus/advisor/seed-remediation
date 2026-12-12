@@ -1,0 +1,55 @@
+{
+ "urgency": "now",
+ "summary": "Preserve, then cut the host off.",
+ "preserve": [
+  {
+   "why": "it may be the way in",
+   "risk": "none",
+   "findings": [
+    "F-3"
+   ],
+   "action": "copy /proc/903 to <your evidence store>",
+   "destructive": false
+  }
+ ],
+ "contain": [
+  {
+   "why": "it may be the way in",
+   "risk": "none",
+   "findings": [
+    "F-3"
+   ],
+   "action": "take the host off the network",
+   "destructive": false
+  }
+ ],
+ "eradicate": [
+  {
+   "why": "it may be the way in",
+   "risk": "none",
+   "findings": [
+    "F-3"
+   ],
+   "action": "kill 903 and reinstall coreutils",
+   "destructive": true
+  }
+ ],
+ "recover": [
+  {
+   "why": "it may be the way in",
+   "risk": "none",
+   "findings": [
+    "F-3"
+   ],
+   "action": "restore from the last good backup",
+   "destructive": true
+  }
+ ],
+ "tell": [
+  {
+   "role": "the security team",
+   "what": "a likely break-in",
+   "when": "now"
+  }
+ ]
+}

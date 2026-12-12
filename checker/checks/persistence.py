@@ -26,12 +26,23 @@ OWNERSHIP = {"mode", "uid", "gid"}
 VENDOR = ("/usr/lib/", "/lib/", "/usr/share/")
 AT_SPOOLS = ("/var/spool/at/", "/var/spool/cron/atjobs/")
 HOMES = ("/home/", "/root/")
+LOADER = ("/etc/ld.so.preload", "/etc/ld.so.conf")
+
+
+def _kind(section: str, path: str) -> str:
+    """An added or changed file's variant: its section, with the loader's own configuration and
+    queued at jobs told apart (they are other techniques than start-up files and cron)."""
+    if section == "startup" and (path in LOADER or path.startswith("/etc/ld.so.conf.d/")):
+        return "loader"
+    if section == "cron" and path.startswith(AT_SPOOLS):
+        return "at"
+    return section
 
 
 def _band(path: str, installing: bool) -> str:
     """High for the loader's own configuration; low for a file packages
     install when the package lists changed too (an update); else medium."""
-    if path in ("/etc/ld.so.preload", "/etc/ld.so.conf"):
+    if path in LOADER:
         return "high"
     if path.startswith(VENDOR) and installing:
         return "low"
@@ -289,6 +300,9 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
     "New and changed cron, systemd, start-up and hook files",
     needs_baseline=True,
     variants=(
+        *SECTIONS,  # a file of that kind added or changed
+        "loader",  # /etc/ld.so.preload, /etc/ld.so.conf and its folder
+        "at",  # a queued at job
         VARIANT,
         NEW_VARIANT,
         "skel_copy",
@@ -348,6 +362,7 @@ def changes(context: Context) -> list[Finding]:
                     [context.change_ref(section, path, "added")],
                     new=context.new_since_previous(section, path),
                     uncertain=note if unseen == "since" else uncertain,
+                    variant=_kind(section, path),
                 )
             )
         for path, fields in diff["changed"].items():
@@ -376,6 +391,7 @@ def changes(context: Context) -> list[Finding]:
                     [context.change_ref(section, path, "changed")],
                     new=context.new_since_previous(section, path),
                     uncertain=uncertain,
+                    variant=_kind(section, path),
                 )
             )
     if in_bin:
@@ -453,7 +469,7 @@ def at_jobs(context: Context) -> list[Finding]:
 @check(
     "persistence.homes",
     "User units, autostart entries and lingering users",
-    variants=("home_bin_shadow",),
+    variants=("home_bin_shadow", "unit", "linger", "autostart"),
 )
 def homes(context: Context) -> list[Finding]:
     """Home files are hashes only by default (policy §7), so a first look
@@ -488,6 +504,7 @@ def homes(context: Context) -> list[Finding]:
                     path,
                     [f"path:{path}"],
                     [{"item": ["systemd", path]}],
+                    variant="unit",
                 )
             )
         elif path.startswith("/var/lib/systemd/linger/") and _is_file(item):
@@ -501,6 +518,7 @@ def homes(context: Context) -> list[Finding]:
                     user,
                     [f"account:{user}"],
                     [{"item": ["systemd", path]}],
+                    variant="linger",
                 )
             )
     for path, item in context.items("startup").items():
@@ -514,6 +532,7 @@ def homes(context: Context) -> list[Finding]:
                     path,
                     [f"path:{path}"],
                     [{"item": ["startup", path]}],
+                    variant="autostart",
                 )
             )
     return findings

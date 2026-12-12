@@ -509,7 +509,7 @@ def pasted_line(manifest: Manifest, installer_hash: str) -> str:
     place = f'"$d/{INSTALLER}"'
     return (
         "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT"
-        f" && curl -fsSL {url} -o {place}"
+        f" && curl --tlsv1.2 -fsSL {url} -o {place}"
         f' && echo "{installer_hash}  $d/{INSTALLER}" | sha256sum -c -'
         f" && sudo python3 -I {place})"
     )

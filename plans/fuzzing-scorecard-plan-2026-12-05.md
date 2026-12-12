@@ -129,6 +129,24 @@ pull request says how long the harnesses ran and how much code they reached, nev
 A new `docs/fuzzing.md` arrives with F.1 (how to run the harnesses, what each covers) and grows
 with each step.
 
+## The Scorecard, as built
+
+- **S.1** (2026-12-10). `.github/workflows/scorecard.yml`, from the Scorecard action's own
+  example: it runs on each push to `main`, once a week, and when a branch rule changes, and
+  publishes to scorecard.dev and to the repository's code scanning page. Its four Actions are
+  pinned to commit hashes from the start. The Scorecard only reads the default branch, so the
+  first result, and the README's badge, appear once this reaches `main`.
+
+- **S.2** (2026-12-10). Every Action in `ci.yml` is pinned to the commit hash of its current
+  release, with the version in a comment (`release-notes-label.yml` uses none).
+  `.github/dependabot.yml` watches the Actions only, weekly, one grouped pull request into
+  `dev`. CodeQL's default setup is a repository setting, not a file: turned on for Python and
+  the workflows on 2026-12-10.
+
+- **S.3** (2026-12-10). The draft answers for all 67 passing-level criteria are in
+  `plans/best-practices-answers-2026-12-10.md`, with seven questions for John at the top. One
+  blocks the badge: a written rule in CONTRIBUTING.md that new work comes with tests.
+
 ## As built
 
 - **F.1** (2026-12-05). Each harness's function is `one_input(data)`, not `test_one_input`, so
@@ -180,3 +198,138 @@ with each step.
   harness (they are now); a corpus input that never ends would have hung CI rather than failed
   (an alarm now stops each after 5 seconds); and the line harness's log sources took a syslog
   line's year from today's date (they now have a manifest and file times, as a collection does).
+- **F.3** (2026-12-10). One harness, `fuzz/packs.py`, for packs, the index, the key list,
+  release manifests, and the minisign signatures and public keys. The plan's table had these
+  files as untrusted "until the signature is checked". As built, the tool checks the signature
+  before it reads any of the four, so of them only the signature's parsing reads an outsider's
+  bytes. That parsing is fuzzed as it stands, with a property: a signature is accepted only if
+  a made-up key really made it, over that file, with that comment, and that key is trusted.
+  The files are fuzzed past the signature too, because a mistake in a signed file reaches
+  every site that pulls it: packs and the index go straight to their readers, and the key list
+  and manifest, whose readers check the signature themselves, are signed by the harness with a
+  made-up key trusted for one call. A pack that reads is put in force with every check run
+  (through the analysis harness's `_evaluate`), so the version comparisons, globs, and event
+  and snapshot rules a pack carries are fuzzed with it. The mutator changes values and shape
+  in the YAML or JSON and writes it out again, and changes what a signature's base64 holds.
+  It found one failure, on the first input aimed at it: a release manifest nested some 30,000
+  levels deep raised `RecursionError` out of `releases.read_manifest` on Python 3.12 and 3.13.
+  Only a manifest signed by the release key is read, so this was an ordinary bug, not a
+  weakness: it is fixed in the same pull request, with its input in the corpus as
+  `fixed-manifest-deep-nesting`.
+
+  The reviews of F.3 added: two more made-up collections for a pack to be in force over (the
+  host fixed part-way through the window, and a Rocky Linux host, so the rpm version
+  comparison and the fix-time paths run), web logs and program starts marked as collected on
+  the first (rules over them were only ever gaps), a second pack in force beside the fuzzed
+  one on some inputs, names the tool knows and real times in the mutator (a changed check or
+  section name used to skip the evaluation, and a time could only be copied), a manifest's
+  version and wheel name changed together, signatures recorded by key and not by key id (two
+  of the made-up keys share one), and a mutator that can't raise. A test checks what each
+  seed pack finds on each collection; the seeds' `worker-child` detection names a built-in
+  check that finds nothing there. Not fuzzed: the downloads, the list of releases an update
+  check reads, the installer's own copy of the signature check, the store that keeps packs in
+  force and its state file, an organization's own keys in the configuration, how a host's
+  packs are chosen. Fuzzing numbers are in the pull request.
+
+- **F.4** (2026-12-10). One harness, `fuzz/verify.py`, for the package data the off-server
+  checks download. The rpm lookups (`Rpm.files`, `Rpm.contents`) run whole against a made-up
+  site that serves the input, the first download in part, with gpgv's one answer stood in for;
+  the Ubuntu readers are called one by one (`deb_files`, `decompress` then `packages_index`,
+  `release_hashes`, `Ubuntu._copies` on Launchpad's answer), as are gpgv's status lines and
+  the armored keys. Beyond the plan's list it reads the rpm payload (cpio), the vault's
+  listing and Launchpad's answer, which are the parts an outsider writes before anything
+  vouches for them, along with an rpm's first bytes. The mutator takes each format apart,
+  changes a part and sets the checksums and hashes right again. The seeds are built by hand,
+  the compressed parts as stored blocks, so they don't depend on a library's version. It
+  found five inputs that raised `ValueError` or `TypeError` where a refusal was meant: a
+  vault listing with a minor release of 5,000 digits; a signed list with a size in digits
+  `int()` doesn't take, or of 5,000 digits; a Launchpad answer whose pocket is a list; and a
+  `.deb` whose tar holds a sparse file's map that isn't numbers (Python's `tarfile` lets its
+  own `ValueError` through). `Verifier.package` reports any of these as "couldn't check it",
+  as it does a failed download, so none gave an outsider anything a refused connection
+  doesn't: ordinary bugs, fixed in the same pull request, each with its input in the corpus
+  as `fixed-*`. A sixth came later in the run: a `.deb` whose tar holds a sparse file that says
+  it is far larger than the archive (a million million bytes in a 1.5 KB input) had `tarfile`
+  build that many zeros in memory. A `.deb` is read only after its SHA-256 matched the
+  distribution's signed package list, so it takes the distribution's key: also an ordinary
+  bug, fixed here (a member larger than its archive refuses the package). A seventh, found by
+  running the fuzzer under a hard memory limit: the xz reader took the old `.lzma` format
+  too, and either format's header can ask for a dictionary of up to 4 GiB; it now reads xz
+  only, with 256 MiB for the decoder (xz -9 needs 65). Everything unpacked has matched a
+  signed hash first, so this too is an ordinary bug. Three more stops
+  were the harness's own: its mutator wrote as many values as a tag's count said; it asked
+  the fuzzer's byte mutator for a buffer as large as a cpio entry said its contents were
+  (1.7 GiB, once in half a million inputs, which took longest to find); and a few kilobytes
+  of zstd unpack to the readers' whole limit (512 MiB for a `.deb`'s data, about twice that
+  in memory), which the tool allows and the fuzzer's 2 GiB doesn't, so the harness lowers
+  those two limits to 4 MiB for each call. The review of this step found three more in the `.deb` reader, all behind
+  the same signed hash: many sparse files that are each smaller than the archive and together
+  far larger (hours of hashing zeros; the limit is now on their sum); archive-wide pax headers,
+  whose records `tarfile` copies into every member (1.6 GiB from 13 KB; more than 64 records
+  now refuse the package, and dpkg-deb writes none); and a run of long-name headers that
+  ended in `RecursionError`. It also found the mutator looping without end on a tar size
+  written with a minus sign. The second review found that a sparse file of a negative
+  size made room in that sum for the rest (refused now), and `tarfile`'s own `IndexError` for
+  an old sparse header cut short. It also measured what is left: `tarfile` parses a member's
+  headers before any check here runs, so one large pax header or sparse map costs up to 25
+  times the archive in memory (415 MiB from 16 MiB), and the archive may be 512 MiB. Closing
+  that means refusing sparse members and archive-wide headers outright and capping a header's
+  size, or a lower limit: a decision for John, asked in the pull request. John chose the
+  first (2026-12-10), done as its own pull request after this one: `deb._Member` refuses a
+  sparse file, an archive-wide header, a long name over 4,096 bytes, and more than 1 MiB of
+  extended headers in the whole archive, at the point `tarfile` is about to read each. (The
+  first cut allowed 1 MiB for each header; its review measured 15 to 34 times the archive in
+  memory from many headers under that limit, so the limit is on their sum, and a name is
+  held to a path's length.) That hangs on methods of `tarfile`'s that aren't its
+  public interface (`_proc_member`, `_proc_sparse`, `_proc_gnusparse_*`, `_apply_pax_info`), chosen over a scan
+  of our own because a second reading of the headers can disagree with `tarfile`'s about
+  where they are, and a crafted archive could hide a header in the difference. So that a
+  Python which renames them can't drop the refusals without a sign, the reader first tries
+  ten small archives of its own, one or more for each method, and reads no `.deb` at all
+  unless each is refused by the method meant to refuse it (reported as the checker's
+  machine's trouble, asked again, never kept against the package). Checked
+  against 244 packages from Ubuntu 24.04 (226 zstd, 15 xz, 3 plain; 56,522 tar entries, all
+  of them directories, files, symlinks and GNU long names): every one read, with the same
+  result as the reader before the change. Not fuzzed: gpgv itself, the downloads, a
+  whole Ubuntu lookup, the verifier's cache, and the names and versions a lookup is asked for
+  (the harness asks for one fixed package). Fuzzing numbers are in the pull request.
+
+- **F.5** (2026-12-10). One harness, `fuzz/advisor.py`: the advisor's answers for its four
+  roles, the case's text read for words that address an AI, whitelist layer files, and path
+  patterns. An answer goes through the role's schema and check and then through what the tool
+  does with it: proposals are judged against the findings of a made-up host (the analysis
+  harness's seed collection, every check run) and written to the proposal file; coverage
+  suggestions are judged against the catalogue; remediation steps are read for what destroys
+  evidence. Each accepted rule is held to what `docs/advisor.md` promises, by checks written
+  apart from the judge's: it hides exactly the findings it names, none critical, nothing more
+  in the host's other assessments or its group's (which hold near neighbours of each finding),
+  ends within 90 days, has its own id, and is for no check whose rules are by hand; nothing is
+  accepted for a host assessed High or Critical, with a chain, or with text that addresses an
+  AI. A layer is read from disk, merged with its profiles and applied to the same findings. A
+  pattern is matched by the tool and by the same rule as a regular expression. The harness
+  found four kinds of failure, and its review two more, all in files the operator or the tool
+  itself writes, so ordinary bugs, fixed in the same pull request with their inputs in the
+  corpus: a layer with a list as a mapping key raised `TypeError`; a layer with a value that
+  doesn't fit its YAML tag (`!!bool maybe`, `!!timestamp x`) raised PyYAML's own `KeyError`
+  or `AttributeError`; a layer with hundreds of errors took minutes to refuse, since each
+  error's line was found by reading the whole file again; `steering()` raised `TypeError` on
+  a case whose chains aren't a list (the tool builds the case itself, and a failed check
+  already keeps the answer with a warning); a layer nested 900 deep raised `RecursionError`;
+  and a layer whose alias repeats hundreds of mistakes built a message of megabytes (the
+  first fifty are now listed and the rest counted). The first review also broke the judge
+  eighteen ways and the harness of the time noticed four, which is why the checks of an
+  accepted rule are now its own, with a test that breaks the judge and expects to be told.
+  The second review found the mutator had never changed a tree that held a number (every
+  proposal and every layer: it fell back to byte changes), two false alarms (a path ending in
+  a slash under `**`, a deeply nested case), a pattern check that could stall, and PyYAML's
+  `IndexError` for `!!int ''`. All fixed. It then broke the tool 35 ways, and the harness
+  noticed 11. What it still misses: `build` ignoring `disable` or a repeated id; an
+  explanation's verdict or a remediation's urgency against the band; `steering()` skipping a
+  finding's text; the proposal file's read-back; and whatever the made-up host gives the
+  judge nothing to work on (no finding with an address, none suppressed, no two in one
+  directory, critical ones only from hand-only checks, one group neighbour that the host's
+  own neighbour always shadows). A fuller made-up host is the next step for this harness.
+  Not fuzzed: the request and the reply's envelope, pseudonyms, storing and showing an
+  answer, the web forms that approve a proposal, group and site layers merged under a
+  host's; maintenance windows, expected accounts and `correlated_with` rules are read but
+  have nothing to hide on the made-up host. Fuzzing numbers are in the pull request.

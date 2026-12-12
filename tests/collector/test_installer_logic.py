@@ -2372,6 +2372,70 @@ class Fetching(unittest.TestCase):
         with self.assertRaisesRegex(installer.Stop, "unprotected"):
             installer._read_url("http://example.com/x", 10)
 
+    def test_tls_is_1_2_or_newer_checked_or_not(self):
+        for verify in (True, False):
+            context = installer.tls_client(verify)
+            self.assertGreaterEqual(context.minimum_version, installer.ssl.TLSVersion.TLSv1_2)
+            self.assertEqual(context.check_hostname, verify)
+            self.assertEqual(context.verify_mode == installer.ssl.CERT_REQUIRED, verify)
+
+    def test_a_system_without_a_minimum_gets_1_2_and_a_stricter_one_is_kept(self):
+        real = installer.ssl.create_default_context
+        versions = installer.ssl.TLSVersion
+        for system, expected in (
+            (versions.MINIMUM_SUPPORTED, versions.TLSv1_2),
+            (versions.TLSv1_3, versions.TLSv1_3),
+        ):
+
+            def system_default(system=system):
+                context = real()
+                context.minimum_version = system
+                return context
+
+            installer.ssl.create_default_context = system_default
+            try:
+                for verify in (True, False):
+                    self.assertEqual(installer.tls_client(verify).minimum_version, expected)
+            finally:
+                installer.ssl.create_default_context = real
+
+    def test_the_download_and_the_certificate_read_use_tls_1_2_or_newer(self):
+        seen = []
+        real_open = installer.urllib.request.urlopen
+        real_connect = installer.socket.create_connection
+
+        def urlopen(url, timeout, context):
+            seen.append(context)
+            raise OSError("offline")
+
+        def connect(address, timeout):
+            raise OSError("nothing listening")
+
+        real_client = installer.tls_client
+
+        def client(verify=True):
+            context = real_client(verify)
+            seen.append(context)
+            return context
+
+        installer.urllib.request.urlopen = urlopen
+        installer.socket.create_connection = connect
+        installer.tls_client = client
+        try:
+            with self.assertRaisesRegex(installer.Stop, "offline"):
+                installer._read_url("https://example.com/x", 10)
+            self.assertIsNone(installer.served_certificate("example.com"))
+        finally:
+            installer.urllib.request.urlopen = real_open
+            installer.socket.create_connection = real_connect
+            installer.tls_client = real_client
+        self.assertEqual(len(seen), 3)  # the download's (made and passed) and the read's
+        self.assertIs(seen[0], seen[1])
+        for context in seen:
+            self.assertGreaterEqual(context.minimum_version, installer.ssl.TLSVersion.TLSv1_2)
+        self.assertFalse(seen[2].check_hostname)
+        self.assertEqual(seen[2].verify_mode, installer.ssl.CERT_NONE)
+
     def test_a_local_file_larger_than_it_should_be_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "f"

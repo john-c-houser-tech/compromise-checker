@@ -761,6 +761,7 @@ def test_text_that_isnt_a_character_or_a_case_of_odd_shape_doesnt_break_steering
     for odd in (
         {"host": "web1"},
         {"findings": "x", "whitelist_rules": "y"},
+        {"chains": 1, "host": "none", "from_host": "F-1"},
         {
             "findings": [None, "F-1", {"id": "F-2"}],
             "chains": [None, "x"],

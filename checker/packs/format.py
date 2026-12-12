@@ -4,8 +4,10 @@ it is run or evaluated, and its patterns are plain globs (`*` and `?`).
 
 This module stands alone: it needs only pydantic and PyYAML, and from the
 tool only the version ordering (checker.packs.versions, itself standing
-alone), so the pack application (plans/phase4, "After Phase 4")
-validates its drafts exactly as the tool reads them.
+alone) and the ATT&CK names file beside it (attack_techniques.json, read
+as data from this file's own folder), so the pack application
+(plans/phase4, "After Phase 4") validates its drafts exactly as the tool
+reads them, with copies of the three.
 
     format: 1
     id: php2shell-2026-10
@@ -13,6 +15,7 @@ validates its drafts exactly as the tool reads them.
     title: "PHP2Shell: PHP remote code execution"
     published: 2026-10-25
     cves: [CVE-2026-109618, CVE-2026-109619]
+    attack: [T1190]                        # what exploiting it is, for its exposure findings
     exposure:
       window_start: 2026-10-20T00:00:00Z
       first_seen_in_wild: 2026-10-21T07:43:00Z
@@ -56,6 +59,7 @@ validates its drafts exactly as the tool reads them.
               fields: {comm: {prefix: php-fpm}}
           count: {at_least: 3, within: 10m}
         likelihood_ratio: 8
+        attack: [T1190]                    # what its findings are evidence of
       - id: ini-in-web-root                # the pack's own rule over the snapshot
         title: A .user.ini added to a web root
         snapshot:
@@ -104,13 +108,24 @@ whose collection lacks it gets a coverage gap, not silence.
 
 YAML is read as YAML 1.2 reads it: `off`, `no` and `yes` stay text, a
 leading zero doesn't make a number octal, and `1:30` isn't sixty-based.
+
+`attack` (optional, at most three, most telling first) names MITRE ATT&CK
+techniques by ID, from the names file beside this one (attack_techniques.json:
+every current technique a Linux server's findings can show). The pack's own
+is what exploiting its threat is, given to its exposure findings that say the
+host is or was exposed; a detection's, only on the pack's own rules, is what
+that detection's findings are evidence of. A detection naming a check keeps
+the check's techniques. They describe findings and play no part in a score.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from datetime import UTC, date, datetime
+from functools import cache
+from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 
 import yaml
@@ -159,6 +174,43 @@ def _plain(value: str) -> str:
 
 Plain = Annotated[str, AfterValidator(_plain)]
 Text = Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_plain)]
+
+_TECHNIQUE = re.compile(r"T[0-9]{4}(?:\.[0-9]{3})?")
+
+
+@cache
+def _techniques_known() -> tuple[str, frozenset[str]]:
+    """The ATT&CK release and the techniques a pack may name: the tool's names file, every
+    current one a Linux server's findings can show (checker/attack.py, decision 9)."""
+    names = Path(__file__).with_name("attack_techniques.json")
+    try:
+        held = json.loads(names.read_text("utf-8"))
+        return str(held["attack_version"]), frozenset(held["techniques"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError(
+            f"the ATT&CK names file beside the pack format can't be read ({type(exc).__name__})"
+        ) from None
+
+
+def _techniques(value: list[str]) -> list[str]:
+    if not value:
+        return value
+    release, known = _techniques_known()
+    for technique in value:
+        if not _TECHNIQUE.fullmatch(technique):
+            raise ValueError(f"not an ATT&CK technique ID: {technique!r}")
+        if technique not in known:
+            raise ValueError(
+                f"{technique} isn't a current ATT&CK v{release} technique that a Linux server's"
+                " findings can show (Linux, Containers, IaaS or PRE among its platforms)"
+            )
+    if len(set(value)) != len(value):
+        raise ValueError("a technique is listed twice")
+    return value
+
+
+# ATT&CK technique IDs, most telling first (checker/attack.py).
+Techniques = Annotated[list[str], Field(max_length=3), AfterValidator(_techniques)]
 
 
 class PackError(Exception):
@@ -676,6 +728,7 @@ class Detection(_Strict):
     needs: list[Need] = Field(default=[], max_length=len(NEEDS))
     counts: Literal["while_exposed", "since_exposed"] = "since_exposed"
     likelihood_ratio: float = Field(gt=1, le=MAX_CHECK_LR)
+    attack: Techniques = []
 
     @field_validator("check")
     @classmethod
@@ -705,6 +758,9 @@ class Detection(_Strict):
         if self.check is not None and self.title is not None:
             raise ValueError("a check's findings keep their own title: title goes with events"
                              " or snapshot")  # fmt: skip
+        if self.check is not None and self.attack:
+            raise ValueError("a check's findings keep their own ATT&CK techniques: attack goes"
+                             " with events or snapshot")  # fmt: skip
         if self.check is None:
             if self.title is None:
                 raise ValueError("a pack's own detection has a title")
@@ -724,6 +780,7 @@ class Pack(_Strict):
     title: Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_plain)]
     published: date
     cves: list[str] = Field(default=[], max_length=50)
+    attack: Techniques = []
     exposure: Exposure
     mitigations: list[Mitigation] = Field(default=[], max_length=20)
     detections: list[Detection] = Field(default=[], max_length=50)

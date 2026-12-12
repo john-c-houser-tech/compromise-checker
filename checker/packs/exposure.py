@@ -91,6 +91,9 @@ class Exposure:
     # What dated the fix: "packages" (an install or update) or "applications"
     # (a version folder's files, plan A.2)
     fix_source: str = "packages"
+    # The pack's ATT&CK techniques for its threat, for the findings that say the host is or
+    # was exposed (not for those that only couldn't judge it)
+    attack: list[str] = field(default_factory=list)
 
     def log_ratio(self) -> float:
         """What this exposure adds to the prior's log-odds (decision D3)."""
@@ -216,6 +219,7 @@ def _judge_packages(
         UNKNOWN_RELEASE,
         window_start=start.isoformat(),
         window_end=window.window_end.isoformat() if window.window_end else None,
+        attack=list(pack.attack),
     )
     release, manager = release_of(host)
     found.release = release or str((host.get("os") or {}).get("id") or "unknown")

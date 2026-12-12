@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from checker import attack
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
 from checker.report import OLDER_CHECKS, visible
 from checker.schedule import SERIOUS
@@ -483,6 +484,7 @@ def _finding(finding: dict) -> dict:
         "raised_by": raised,
         "number": finding.get("number"),
         "lowered": bool(finding.get("maintenance")),
+        "attack": attack.shown(finding.get("attack")),
     }
 
 

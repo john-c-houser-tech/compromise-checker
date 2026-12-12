@@ -532,6 +532,235 @@ def test_attack_hostile_package_contents(monkeypatch):
         deb.ar_members(b"!<arch>\nshort")
 
 
+def test_what_a_reader_cant_take_is_refused_or_passed_over_never_an_error():
+    """Found by the fuzz harness (fuzz/verify.py); each raised ValueError or
+    TypeError, which a lookup reports as "couldn't check it"."""
+    digest = "ab" * 32
+    # A signed list's sizes: digits int() doesn't take, and more digits than it reads.
+    signed = (
+        inrelease_text("noble", {})
+        + (
+            f" {digest} {chr(0xB2)} main/a\n {digest} {'9' * 5000} main/b\n {digest} 12 main/c\n"
+        ).encode()
+    )
+    assert deb.release_hashes(signed, "noble") == {"main/c": (digest, 12)}
+    # Launchpad's answer: a pocket that isn't text.
+    item = {"binary_package_version": "1", "date_published": "2026-07-23T18:36:44+00:00"}
+    now = datetime(2026, 11, 21, tzinfo=UTC)
+    assert deb.copy_time(dict(item, pocket=["Updates"]), "1", now) is None
+    assert deb.copy_time(dict(item, pocket={}), "1", now) is None
+    # A vault's listing: a minor release of 5,000 digits.
+    site = Site()
+    site.files["https://vault.almalinux.org/"] = (
+        b'<a href="9.' + b"9" * 5000 + b'/"> <a href="9.8/"> <a href="9.10/">'
+    )
+    lookup = rpm.Rpm(site)
+    assert lookup._vault_minors(lookup.systems["almalinux"], "9") == ["9.10", "9.8"]
+
+    # A .deb's data archive with what dpkg-deb never writes, and Python's
+    # tarfile reads whole before a caller sees the member: refused where
+    # tarfile is about to read it. A sparse file, in each way tar has of
+    # writing one (its map not numbers, its size a million million bytes or
+    # negative: each was an error, memory filled with zeros, or hours).
+    def data(build=None, raw: bytes | None = None, **options) -> bytes:
+        if raw is None:
+            out = io.BytesIO()
+            with tarfile.open(fileobj=out, mode="w", format=tarfile.PAX_FORMAT, **options) as tar:
+                build(tar)
+            raw = out.getvalue()
+        return make_ar({"debian-binary": b"2.0\n", "data.tar": raw})
+
+    def sparse(**records):
+        def build(tar):
+            info = tarfile.TarInfo("./etc/x")
+            info.pax_headers = records
+            info.size = 1024
+            body = b"1\n0\n1\n".ljust(512, b"\0") + b"x".ljust(512, b"\0")
+            tar.addfile(info, io.BytesIO(body))
+
+        return data(build)
+
+    def header(kind: bytes, change=None, body: bytes = b"") -> bytes:
+        """A tar header of the type, changed, its checksum set right again."""
+        info = tarfile.TarInfo("./etc/x")
+        info.type, info.size = kind, len(body)
+        block = bytearray(info.tobuf(tarfile.GNU_FORMAT))
+        if change:
+            change(block)
+        block[148:156] = b" " * 8
+        block[148:156] = b"%06o\0 " % sum(block)
+        return bytes(block) + body + b"\0" * (-len(body) % 512)
+
+    def huge(block: bytearray) -> None:
+        block[124:136] = b"\x80" + (2**80).to_bytes(11, "big")
+
+    def continued(block: bytearray) -> None:
+        block[482] = 1  # "more of the sparse map follows", and nothing does
+
+    for hollow in (
+        sparse(**{"GNU.sparse.major": "1", "GNU.sparse.minor": "0"}),
+        sparse(
+            **{"GNU.sparse.major": "1", "GNU.sparse.minor": "0", "GNU.sparse.realsize": str(10**12)}
+        ),  # fmt: skip
+        sparse(
+            **{
+                "GNU.sparse.major": "1",
+                "GNU.sparse.minor": "0",
+                "GNU.sparse.realsize": "-10000000000000",
+            }
+        ),  # fmt: skip
+        sparse(**{"GNU.sparse.map": "0,1", "GNU.sparse.size": "8000"}),
+        sparse(
+            **{
+                "GNU.sparse.size": "8000",
+                "GNU.sparse.numblocks": "1",
+                "GNU.sparse.offset": "0",
+                "GNU.sparse.numbytes": "1",
+            }
+        ),  # fmt: skip
+        data(raw=header(tarfile.GNUTYPE_SPARSE)),
+        data(raw=header(tarfile.GNUTYPE_SPARSE, continued)),
+    ):
+        with pytest.raises(deb.PackageError, match="a sparse file in the data archive"):
+            deb.deb_files(hollow)
+
+    def one_file(tar):
+        info = tarfile.TarInfo("./etc/x")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+
+    # An archive-wide header: tarfile copies its records into every member.
+    with pytest.raises(deb.PackageError, match="an archive-wide header"):
+        deb.deb_files(data(one_file, pax_headers={"comment": "x"}))
+    # A long name longer than a path may be, or of a size no archive holds;
+    # one of exactly a path's length is read on.
+    for kind in (tarfile.GNUTYPE_LONGNAME, tarfile.GNUTYPE_LONGLINK):
+        for change, body in ((None, b"x" * (deb.MAX_TAR_NAME + 1)), (huge, b"")):
+            with pytest.raises(deb.PackageError, match="a name longer than a path may be"):
+                deb.deb_files(data(raw=header(kind, change, body)))
+    exact = header(tarfile.GNUTYPE_LONGNAME, body=b"./" + b"x" * (deb.MAX_TAR_NAME - 3) + b"\0")
+    assert len(deb.deb_files(data(raw=exact + header(b"0")))) == 1
+    # Extended headers of more than a megabyte in all (19 MiB of them took
+    # 580 MiB to read): one too large, or many that are each small.
+    record = b"30 comment=" + b"x" * 18 + b"\n"
+    full = record * (deb.MAX_TAR_EXTENDED // len(record))
+    assert len(full) <= deb.MAX_TAR_EXTENDED < len(full) + len(record)
+    for kind in (tarfile.XHDTYPE, tarfile.SOLARIS_XHDTYPE):
+        assert len(deb.deb_files(data(raw=header(kind, body=full) + header(b"0")))) == 1
+        for over in (
+            header(kind, body=full + record) + header(b"0"),
+            (header(kind, body=full[: len(record) * 9000]) + header(b"0")) * 5,
+        ):
+            with pytest.raises(deb.PackageError, match="more extended headers than the limit"):
+                deb.deb_files(data(raw=over))
+
+    def sized(text: bytes):
+        def change(block: bytearray) -> None:
+            block[124:136] = text
+
+        return change
+
+    # A size with a minus sign, in the header or in an extended header's
+    # record; and a sparse file given by its size alone.
+    for broken, why in (
+        (header(b"0") + header(b"0", sized(b"-0000002000\0")), "negative size|doesn't read"),
+        (header(tarfile.XHDTYPE, body=b"14 size=-1536\n") + header(b"0"), "negative size|ends at"),
+        (header(tarfile.XHDTYPE, body=b"25 GNU.sparse.realsize=0\n") + header(b"0"), "a sparse"),
+    ):
+        with pytest.raises(deb.PackageError, match=why):
+            deb.deb_files(data(raw=header(b"0") + broken + header(b"0")))
+    # A header that doesn't read, after one that does: tarfile stops there
+    # without a word, and what follows would go unlisted.
+    with pytest.raises(deb.PackageError, match="ends at a header that doesn't read"):
+        deb.deb_files(data(raw=header(b"0") + b"\xff" * 512 + header(b"0")))
+    # A file that says it is larger than its archive, by an extended
+    # header's size record.
+    large = header(tarfile.XHDTYPE, body=b"20 size=9000000000\n") + header(b"0")
+    # (Refused by tarfile's own check of where the file would end, on the
+    # Pythons of today; by the sum of sizes on one without that check.)
+    with pytest.raises(deb.PackageError, match="larger than the data archive|ends at a header"):
+        deb.deb_files(data(raw=header(b"0") + large + b"\0" * 1024))
+    # tarfile's own OverflowError: a member of a kind it doesn't know, of a
+    # size no archive holds.
+    with pytest.raises(deb.PackageError, match="the data archive doesn't read"):
+        deb.deb_files(data(raw=header(b"Z", huge)))
+    # A long run of long-name headers, which tarfile reads by calling itself.
+    with pytest.raises(deb.PackageError, match="nested too deeply"):
+        deb.deb_files(data(raw=header(tarfile.GNUTYPE_LONGNAME, body=b"x\0") * 2000))
+
+    # What real builders write is read as before: a long name (GNU, as
+    # dpkg-deb writes it, and pax), a long link, a hard link.
+    def ordinary(tar):
+        deep = "./usr/share/" + "d" * 90 + "/" + "f" * 90
+        for name in ("./etc/x", deep):
+            info = tarfile.TarInfo(name)
+            info.size = 1
+            tar.addfile(info, io.BytesIO(b"x"))
+        link = tarfile.TarInfo(deep + "-link")
+        link.type, link.linkname = tarfile.SYMTYPE, deep
+        tar.addfile(link)
+        hard = tarfile.TarInfo("./etc/y")
+        hard.type, hard.linkname = tarfile.LNKTYPE, "./etc/x"
+        tar.addfile(hard)
+
+    for kind in (tarfile.GNU_FORMAT, tarfile.PAX_FORMAT):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w", format=kind) as tar:
+            ordinary(tar)
+        found = deb.deb_files(data(raw=out.getvalue()))
+        assert len(found) == 4 and found["/etc/y"] == found["/etc/x"]
+
+
+def test_a_python_whose_tarfile_reads_another_way_reads_no_deb(monkeypatch):
+    """The refusals of sparse files, archive-wide headers and oversized
+    headers hang on methods of tarfile's that aren't its public interface.
+    The reader tries each on a small archive of its own before it reads a
+    package: on a Python that has renamed any one, every .deb is refused,
+    as the machine's trouble and not the package's, and says why."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.GNU_FORMAT) as tar:
+        info = tarfile.TarInfo("./etc/x")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    package = make_ar({"debian-binary": b"2.0\n", "data.tar": out.getvalue()})
+    monkeypatch.setattr(deb, "_STRICT", [])
+    assert list(deb.deb_files(package)) == ["/etc/x"] and deb._STRICT == [True]
+    for name in deb.HOOKS:
+        assert callable(getattr(tarfile.TarInfo, name)), name
+        with monkeypatch.context() as patch:
+            patch.setattr(deb, "_STRICT", [])
+            patch.delattr(deb._Member, name)  # as if tarfile now called another
+            with pytest.raises(deb.PackageError, match="reads tar archives another") as caught:
+                deb.deb_files(package)
+            assert caught.value.transient, name
+    # Each limit is tried too: with either one gone, the answer is the same.
+    for limit in ("MAX_TAR_NAME", "MAX_TAR_EXTENDED"):
+        real = deb._Member._proc_member
+
+        def lax(self, tar, limit=limit, real=real):
+            with monkeypatch.context() as inner:
+                inner.setattr(deb, limit, 2**40)
+                return real(self, tar)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(deb, "_STRICT", [])
+            patch.setattr(deb._Member, "_proc_member", lax)
+            with pytest.raises(deb.PackageError, match="reads tar archives another"):
+                deb.deb_files(package)
+    # Trouble of the moment is no answer: it comes through, and nothing is kept.
+    with monkeypatch.context() as patch:
+        patch.setattr(deb, "_STRICT", [])
+
+        def no_memory(body):
+            raise MemoryError
+
+        patch.setattr(deb, "_tar", no_memory)
+        with pytest.raises(MemoryError):
+            deb.deb_files(package)
+        assert deb._STRICT == []
+    assert list(deb.deb_files(package)) == ["/etc/x"]
+
+
 # --- Older versions: dated copies, chosen with Launchpad's dates --------------------------
 
 
@@ -961,6 +1190,9 @@ def test_deb_hardlinks_gzip_and_trailing_data():
     padded = lzma.compress(b"list") + lzma.compress(b" more") + b"\0" * 8
     assert deb.decompress(padded, "Packages.xz", 10**6) == b"list more"
     with pytest.raises(deb.PackageError, match="doesn't unpack"):
+        deb.decompress(lzma.compress(b"list") + b"junk after it", "Packages.xz", 10**6)
+    # Fewer bytes than an xz stream's first six: refused as a stream cut short.
+    with pytest.raises(deb.PackageError, match="is cut short"):
         deb.decompress(lzma.compress(b"list") + b"junk", "Packages.xz", 10**6)
     with pytest.raises(deb.PackageError, match="more than the limit"):
         deb.decompress(twice, "x.zst", 5)  # the cap counts every stream

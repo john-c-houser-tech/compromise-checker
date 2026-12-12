@@ -149,10 +149,11 @@ class _HttpsOnly(urllib.request.HTTPRedirectHandler):
 
 
 def opener() -> urllib.request.OpenerDirector:
-    """HTTPS with the system's certificates, and redirects only to HTTPS."""
-    return urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()), _HttpsOnly()
-    )
+    """HTTPS with the system's certificates, TLS 1.2 or newer, and redirects only to HTTPS."""
+    context = ssl.create_default_context()
+    if context.minimum_version < ssl.TLSVersion.TLSv1_2:  # a stricter system setting stays
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _HttpsOnly())
 
 
 def fetch(url: str, limit: int) -> bytes | None:

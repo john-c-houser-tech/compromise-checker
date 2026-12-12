@@ -247,11 +247,23 @@ def wheel_name(version: str) -> str:
 # --- Getting the release -------------------------------------------------------------------------
 
 
+def tls_client(verify: bool = True) -> ssl.SSLContext:
+    """TLS 1.2 or newer whatever the Python: 3.9's own defaults leave older versions to the
+    system's settings. A system that already asks for more keeps its stricter minimum."""
+    context = ssl.create_default_context()
+    if not verify:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    if context.minimum_version < ssl.TLSVersion.TLSv1_2:
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def _read_url(url: str, limit: int) -> bytes:
     if not url.startswith("https://"):
         raise Stop(f"Refusing to download over an unprotected connection: {url}")
     try:
-        with urllib.request.urlopen(url, timeout=60) as answer:  # noqa: S310
+        with urllib.request.urlopen(url, timeout=60, context=tls_client()) as answer:  # noqa: S310
             data = answer.read(limit + 1)
     except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         raise Stop(f"Couldn't download {url}: {exc}. Check this machine's internet.") from None
@@ -2957,10 +2969,8 @@ def stored_certificate(web: Web, apache: Apache, where: str = "domains") -> Opti
 def served_certificate(name: str) -> Optional[bytes]:
     """What Apache hands someone asking for `name`, read without judging it: a test certificate
     isn't trusted, and the comparison with what mod_md stored is what counts here."""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
     try:
+        context = tls_client(verify=False)
         with socket.create_connection(("127.0.0.1", 443), timeout=10) as raw:
             with context.wrap_socket(raw, server_hostname=name) as tls:
                 return tls.getpeercert(binary_form=True)

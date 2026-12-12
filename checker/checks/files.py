@@ -297,10 +297,22 @@ def _outside_group(item: dict, path: str) -> str:
     return application + ("/" + rest[0] if len(rest) > 1 else "")
 
 
+# Each reason a file in a web root is reported, with its finding's variant.
+WEB_KINDS = {
+    "A new script in a web root": "new_script",
+    "A changed script in a web root": "changed_script",
+    "A program in a web root": "program",
+    "A script in an upload directory": "upload_script",
+    "A script hidden behind a second extension": "double_extension",
+    "A link out of the web root": "link",
+}
+
+
 @check(
     "files.web",
     "Web shells: new or changed scripts in web roots, scripts in upload directories; new or changed"
     " scripts outside what the web servers serve",
+    variants=(*WEB_KINDS.values(), "outside", "secrets"),
 )
 def web(context: Context) -> list[Finding]:
     findings = []
@@ -363,6 +375,7 @@ def web(context: Context) -> list[Finding]:
                     f"{path}: a web server may serve it",
                     [f"path:{path}"],
                     [{"item": ["web_files", path]}],
+                    variant="secrets",
                 )
             )
             continue
@@ -383,6 +396,7 @@ def web(context: Context) -> list[Finding]:
                 ],
                 new=(path in added or path in edited)
                 and context.new_since_previous("web_files", path),
+                variant=WEB_KINDS[reason],
                 uncertain=uncertain if path in added or path in edited else None,
             )
         )
@@ -417,6 +431,7 @@ def web(context: Context) -> list[Finding]:
                 ],
                 new=any(context.new_since_previous("web_files", p) for p in paths),
                 uncertain=uncertain,
+                variant="outside",
             )
         )
     return findings

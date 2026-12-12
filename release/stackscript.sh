@@ -34,7 +34,7 @@ command -v python3 > /dev/null || stop "python3 isn't on this image."
 work=$(mktemp -d) || stop "couldn't make a folder."
 chmod 700 "$work"
 for name in install.py release.json release.json.minisig requirements.lock "$WHEEL"; do
-    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 600 \
+    curl --tlsv1.2 -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 600 \
         "$DOWNLOADS/v$VERSION/$name" -o "$work/$name" \
         || stop "couldn't download $name from $DOWNLOADS. Check this Linode's internet, and the version."
 done
@@ -46,7 +46,7 @@ WEB_ADDRESS="$(echo "${WEB_ADDRESS:-}" | tr -d '[:space:]')"
 if [ "${WEB_ADDRESS,,}" = "auto" ]; then
     # A Linode's own address is its public one. If that can't be read, ask a public service.
     address=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
-    [ -n "$address" ] || address=$(curl -fsS -4 --max-time 15 https://api.ipify.org || true)
+    [ -n "$address" ] || address=$(curl --tlsv1.2 -fsS -4 --max-time 15 https://api.ipify.org || true)
     [[ $address =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] \
         || stop "this Linode's address couldn't be told, so no name could be made."
     WEB_ADDRESS="${address//./-}.sslip.io"

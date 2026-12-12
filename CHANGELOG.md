@@ -9,6 +9,62 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.1.16 (2026-12-11)
+
+- **Each finding names the MITRE ATT&CK techniques it is evidence of.** The
+  JSON report has a new `attack` field on findings: technique IDs from ATT&CK
+  Enterprise v20.1, such as `T1098.004` for a new authorized SSH key, so a
+  SIEM or ticket can group findings the way other security tools do. Hygiene
+  and informational findings have none, and the IDs play no part in scores.
+  To give each finding the right ones, some checks report more kinds of
+  finding (`variant`): existing whitelist rules match as before. The HTML
+  and PDF reports name each finding's techniques, and the web interface links
+  them to MITRE's pages. A threat pack can name techniques too, for its
+  threat and its own detections; a pack that does needs this version.
+- **Downloads and the installer never go below TLS 1.2, and use TLS 1.3
+  wherever the other end has it.** The installer now refuses anything older
+  than 1.2 when it downloads a release or reads the web server's
+  certificate, even on Python 3.9, whose own defaults leave that to the
+  system. The install line and the Linode StackScript pass `--tlsv1.2` to
+  curl. Pack pulling, which already got 1.2 from Python 3.12, sets the same
+  minimum itself. GitHub, where releases and packs come from, answers in
+  TLS 1.3, so that is what these connections use.
+- **A release manifest nested very deeply is refused like any other that
+  can't be read.** On Python 3.12 and 3.13 it stopped the update with an
+  unexpected error instead. Only a manifest signed by the release key is
+  read at all, so this was never open to anyone else.
+- **Package data that doesn't read is refused cleanly in more places.**
+  A vault listing or a signed list with a number of thousands of digits, a
+  size written in digits other than 0 to 9, a Launchpad answer of the wrong
+  shape, and a `.deb` with a broken sparse-file entry each ended a package's
+  check with an unexpected error, reported as "couldn't check it". Each is
+  now passed over or refused like anything else the reader can't take.
+- **A `.deb` is read as dpkg-deb writes one, and no wider.** A package whose
+  data archive holds a sparse file, an archive-wide tar header, a name
+  longer than a path may be (4,096 bytes), or more than 1 MiB of extended
+  headers in all is refused. So is one that ends at a header that doesn't
+  read, where the files after it went unlisted before. Python reads each
+  of these whole before the checker sees the file it belongs to, and they
+  could cost 15 to 34 times the archive in memory, or hours of hashing
+  zeros. dpkg-deb writes none of them: 244 packages from Ubuntu 24.04,
+  56,522 tar entries, read the same as before. A `.deb` is read only
+  after its hash matched the distribution's signed package list, so each
+  took a package the distribution itself signed. A run of hundreds of
+  long-name headers, which ended the check with an unexpected error, is
+  refused too.
+- **Only xz is unpacked as xz, within a memory limit.** The reader also took
+  the old `.lzma` format, and either format's header can ask the decoder
+  to set aside a dictionary of gigabytes. Now a stream that isn't xz, or
+  that needs more than 256 MiB to unpack, is refused. Package data is unpacked only
+  after its hash matched a signed list or a signed header.
+- **A whitelist file that can't be read says so, with its name, in three
+  more cases.** A list used as a key, a value that doesn't fit its YAML
+  tag (`!!bool maybe`, `!!int ''`), and a file nested hundreds deep each ended
+  `checker whitelist test` and an analysis with an unexpected error. A
+  file with hundreds of mistakes took minutes to refuse; now it takes
+  about a second, and the message lists the first fifty and counts the
+  rest.
+
 ## 0.1.15 (2026-12-06)
 
 - **Each host's analysis has a time limit.** It runs in a process of its own

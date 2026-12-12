@@ -34,7 +34,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from markupsafe import Markup
 from pyrage import x25519
 
-from checker import __version__
+from checker import __version__, attack
 from checker.analysis import load_events, snapshot_of
 from checker.analysis_limit import AnalysisStopped, analyze
 from checker.assess import (
@@ -475,6 +475,7 @@ def render(
     )
     environment.filters["visible"] = visible
     environment.filters["percent"] = percent
+    environment.filters["attack"] = attack.shown
     template = environment.get_template("report.html.j2")
     return template.render(
         reports=reports,
@@ -529,6 +530,7 @@ _JSON_FINDING = (
     "raised_by_pack",
     "maintenance",
     "suppressed_by",
+    "attack",
 )
 _JSON_BUNDLE = (
     "id",

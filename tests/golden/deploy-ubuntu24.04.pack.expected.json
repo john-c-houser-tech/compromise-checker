@@ -372,6 +372,9 @@
  ],
  "findings": [
   {
+   "attack": [
+    "T1098.004"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "ssh.authorized_keys",
@@ -404,6 +407,9 @@
    "variant": "new_key"
   },
   {
+   "attack": [
+    "T1548.003"
+   ],
    "band": "high",
    "category": "compromise indicator",
    "check": "sudo.rules",
@@ -436,6 +442,9 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -467,6 +476,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -498,6 +510,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
@@ -529,6 +544,9 @@
    "variant": "new"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -554,6 +572,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -579,6 +600,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -605,6 +629,9 @@
    "variant": "group_member_added"
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -631,6 +658,9 @@
    "variant": "group_member_added"
   },
   {
+   "attack": [
+    "T1036.005"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "files.unowned",
@@ -662,6 +692,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -693,6 +724,7 @@
    "variant": "file"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -724,6 +756,9 @@
    "variant": "file"
   },
   {
+   "attack": [
+    "T1686"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "net.config",
@@ -777,6 +812,9 @@
    "variant": "firewall"
   },
   {
+   "attack": [
+    "T1053.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.at_jobs",
@@ -812,6 +850,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1546.016",
+    "T1546.017"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -840,9 +882,13 @@
    "summary": "/etc/apt/apt.conf.d/02autoremove-postgresql",
    "title": "A new hooks file",
    "uncertain": null,
-   "variant": null
+   "variant": "hooks"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -871,9 +917,13 @@
    "summary": "/etc/systemd/system/app-backup.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -902,9 +952,13 @@
    "summary": "/etc/systemd/system/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -933,9 +987,13 @@
    "summary": "/etc/systemd/system/app.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -964,9 +1022,13 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -995,9 +1057,13 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1026,9 +1092,13 @@
    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1057,9 +1127,10 @@
    "summary": "/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1091,6 +1162,7 @@
    "variant": "package_new"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "compromise indicator",
    "check": "software.repository",
@@ -1122,6 +1194,10 @@
    "variant": "repository"
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -1155,6 +1231,9 @@
    "variant": "root_login"
   },
   {
+   "attack": [
+    "T1552.001"
+   ],
    "band": "medium",
    "category": "exposure",
    "check": "files.web",
@@ -1180,9 +1259,10 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
-   "variant": null
+   "variant": "secrets"
   },
   {
+   "attack": [],
    "band": "medium",
    "category": "exposure",
    "check": "pack.exposure",
@@ -1205,6 +1285,9 @@
    "variant": "mitigation_missing"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -1230,6 +1313,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -1255,6 +1341,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.config",
@@ -1316,6 +1403,7 @@
    "variant": "empty_chain"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -1349,6 +1437,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -1382,6 +1471,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
@@ -1415,6 +1505,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "pam.changes",
@@ -1455,6 +1546,10 @@
    "variant": "official_update"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1483,9 +1578,13 @@
    "summary": "/usr/lib/systemd/system-generators/postgresql-generator",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1514,9 +1613,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1545,9 +1648,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1576,9 +1683,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1607,9 +1718,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1638,9 +1753,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1669,9 +1788,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1700,9 +1823,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1731,9 +1858,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1762,9 +1893,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1793,9 +1928,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1824,9 +1963,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1855,9 +1998,13 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1886,9 +2033,13 @@
    "summary": "/usr/lib/systemd/system/pg_basebackup@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1917,9 +2068,13 @@
    "summary": "/usr/lib/systemd/system/pg_basebackup@.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1948,9 +2103,13 @@
    "summary": "/usr/lib/systemd/system/pg_compresswal@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -1979,9 +2138,13 @@
    "summary": "/usr/lib/systemd/system/pg_compresswal@.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2010,9 +2173,13 @@
    "summary": "/usr/lib/systemd/system/pg_dump@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2041,9 +2208,13 @@
    "summary": "/usr/lib/systemd/system/pg_dump@.timer",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2072,9 +2243,13 @@
    "summary": "/usr/lib/systemd/system/pg_receivewal@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2103,9 +2278,13 @@
    "summary": "/usr/lib/systemd/system/postgresql.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2134,9 +2313,13 @@
    "summary": "/usr/lib/systemd/system/postgresql@.service",
    "title": "A new systemd file",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [
+    "T1543.002",
+    "T1053.006"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2165,9 +2348,10 @@
    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
-   "variant": null
+   "variant": "systemd"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
@@ -2217,6 +2401,7 @@
    "variant": "skel_copy"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "software.packages",
@@ -2392,6 +2577,7 @@
    "variant": "installed"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2424,6 +2610,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2456,6 +2643,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2481,6 +2669,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2506,6 +2695,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2531,6 +2721,7 @@
    "variant": "group_created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2563,6 +2754,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2588,6 +2780,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2620,6 +2813,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -2652,6 +2846,7 @@
    "variant": "created"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "account.password",
@@ -2675,9 +2870,10 @@
    "summary": "root \u2192 postgres: 1 time(s)",
    "title": "su was used",
    "uncertain": null,
-   "variant": null
+   "variant": "su"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "files.unowned",
@@ -2706,6 +2902,7 @@
    "variant": null
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "package.changed",
@@ -2884,9 +3081,10 @@
    "summary": "273 list file(s), each for a package installed, updated or removed since the baseline, or dpkg's own directory and status file",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
-   "variant": null
+   "variant": "lists"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "persistence.homes",
@@ -2912,9 +3110,10 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "software.packages",
@@ -3342,6 +3541,7 @@
    "variant": "upgraded"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3368,9 +3568,10 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3397,9 +3598,10 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3426,9 +3628,10 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -3455,7 +3658,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "gaps": [

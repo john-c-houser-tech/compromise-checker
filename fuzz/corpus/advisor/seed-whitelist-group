@@ -1,0 +1,33 @@
+{
+ "proposals": [
+  {
+   "findings": [
+    "F-14"
+   ],
+   "layer": "group",
+   "id": "fuzz-rule-14",
+   "match": {
+    "check": "pam.changes",
+    "path": "/etc/pam.d/sshd"
+   },
+   "reason": "the monitoring agent, installed on purpose",
+   "expires_in_days": 30
+  },
+  {
+   "findings": [
+    "F-15"
+   ],
+   "layer": "host",
+   "id": "fuzz-rule-15",
+   "match": {
+    "check": "container.privileged",
+    "variant": "standing",
+    "container": "docker: web",
+    "image": "docker.io/library/nginx"
+   },
+   "reason": "the monitoring agent, installed on purpose",
+   "expires_in_days": 30
+  }
+ ],
+ "left_alone": []
+}

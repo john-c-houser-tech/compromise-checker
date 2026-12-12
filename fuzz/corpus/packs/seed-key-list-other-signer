@@ -1,0 +1,10 @@
+format: 1
+serial: 3
+issued: 2026-12-01
+pack_keys:
+  - name: Made-up pack key (2026)
+    public_key: RWQNFsATTT15lC2KmuzQeSNQ5BIbdXnZYrNjeUsZoovJ/56/O7AyiTpG
+revoked:
+  - key_id: 6221EBC2768E9E1B
+    since: 2026-11-15
+    reason: A made-up key, retired.

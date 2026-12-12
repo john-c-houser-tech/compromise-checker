@@ -4,6 +4,7 @@ is made up for the tests: its versions, dates and addresses are examples."""
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -173,6 +174,50 @@ def test_no_python_objects_or_huge_files():
         read(b"- format\n")
 
 
+OWN = """detections:
+  - id: fpm-crash
+    title: PHP-FPM workers crashing
+    events:
+      any_of:
+        - type: kernel.segfault
+          fields: {comm: {prefix: php-fpm}}
+    likelihood_ratio: 8
+    attack: [T1190]
+  - id: worker-child"""
+WITH_ATTACK = changed("detections:\n  - id: worker-child", OWN).replace(
+    b"\nexposure:", b"\nattack: [T1190, T1059.004]\nexposure:", 1
+)
+
+
+def test_a_pack_and_its_own_detections_name_attack_techniques():
+    pack = read(WITH_ATTACK)
+    assert pack.attack == ["T1190", "T1059.004"]
+    assert pack.detections[0].attack == ["T1190"] and pack.detections[1].attack == []
+    assert read(GOOD.encode()).attack == []  # optional
+
+
+@pytest.mark.parametrize(
+    ("given", "said"),
+    [
+        ("[T1562.001]", "isn't a current ATT&CK v20.1 technique"),  # revoked in v20
+        ("[T1547.001]", "isn't a current ATT&CK v20.1 technique"),  # Registry Run Keys
+        ("[T9999]", "isn't a current ATT&CK v20.1 technique"),
+        ("[t1190]", "not an ATT&CK technique ID"),
+        ("[T1190, T1190]", "a technique is listed twice"),
+        ("[T1190, T1068, T1203, T1105]", "at most 3 items"),
+    ],
+)
+def test_attack_names_only_current_server_techniques(given, said):
+    with pytest.raises(PackError, match=said):
+        read(WITH_ATTACK.replace(b"attack: [T1190, T1059.004]", f"attack: {given}".encode()))
+
+
+def test_a_detection_naming_a_check_keeps_its_techniques():
+    bad = changed("    likelihood_ratio: 20\n", "    likelihood_ratio: 20\n    attack: [T1190]\n")
+    with pytest.raises(PackError, match="keep their own ATT&CK techniques"):
+        read(bad)
+
+
 def test_the_format_stands_alone():
     """The pack application uses the format as a library: reading a pack
     must import nothing else from the tool, and nothing outside the
@@ -182,6 +227,7 @@ def test_the_format_stands_alone():
         "before = set(sys.modules)\n"
         "import checker.packs.format as f\n"
         f"f.read({GOOD.encode()!r})\n"
+        f"f.read({WITH_ATTACK!r})\n"  # the names file is read as data, nothing imported
         "loaded = {m.split('.')[0] for m in set(sys.modules) - before}\n"
         "print(sorted(m for m in sys.modules if m.startswith('checker')"
         " and m not in ('checker', 'checker.packs', 'checker.packs.format',"
@@ -195,6 +241,50 @@ def test_the_format_stands_alone():
     allowed = {"checker", "yaml", "pydantic", "pydantic_core", "annotated_types",
                "typing_extensions", "typing_inspection", "cython_runtime"}  # fmt: skip
     assert set(eval(third_party)) <= allowed, third_party  # noqa: S307 - our own subprocess's list
+
+
+def test_a_copy_of_the_format_reads_techniques_without_the_tool(tmp_path):
+    """The pack drafter keeps copies of the format, the version ordering and the names file in a
+    package of its own, without the tool installed: a pack naming techniques reads there too."""
+    from checker.packs import format as module
+
+    copy = tmp_path / "drafted"
+    copy.mkdir()
+    (copy / "__init__.py").write_text("")
+    source = Path(module.__file__).parent
+    text = (source / "format.py").read_text()
+    assert text.count("from checker.packs.versions import") == 1
+    (copy / "format.py").write_text(
+        text.replace("from checker.packs.versions import", "from drafted.versions import")
+    )
+    for name in ("versions.py", "attack_techniques.json"):
+        (copy / name).write_bytes((source / name).read_bytes())
+    code = (
+        "import sys\n"
+        "sys.modules['checker'] = None  # not installed\n"
+        f"sys.path.insert(0, {str(tmp_path)!r})\n"
+        "import drafted.format as f\n"
+        f"print(f.read({WITH_ATTACK!r}).attack)\n"
+        "try:\n"
+        f"    f.read({WITH_ATTACK.replace(b'T1059.004', b'T1547.001')!r})\n"
+        "except f.PackError as exc:\n"
+        "    print('refused' if 'T1547.001' in str(exc) else exc)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.split() == ["['T1190',", "'T1059.004']", "refused"]
+
+
+def test_a_names_file_that_cant_be_read_refuses_the_pack_and_says_why(monkeypatch, tmp_path):
+    from checker.packs import format as module
+
+    module._techniques_known.cache_clear()
+    monkeypatch.setattr(module, "__file__", str(tmp_path / "format.py"))
+    try:
+        with pytest.raises(PackError, match="names file beside the pack format can't be read"):
+            read(WITH_ATTACK)
+        assert read(GOOD.encode()).attack == []  # a pack naming none doesn't need it
+    finally:
+        module._techniques_known.cache_clear()
 
 
 # --- The command ---------------------------------------------------------------------------------

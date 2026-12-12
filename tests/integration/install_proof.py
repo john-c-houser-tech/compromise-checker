@@ -508,6 +508,8 @@ def served_certificate_issuer(name: str) -> str:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
+    if context.minimum_version < ssl.TLSVersion.TLSv1_2:  # a stricter system setting stays
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
     with socket.create_connection((name, 443), timeout=20) as raw:
         with context.wrap_socket(raw, server_hostname=name) as tls:
             der = tls.getpeercert(binary_form=True)
@@ -831,7 +833,7 @@ def prove_public(node: "Node", checks, distro: str, web: bool, public: dict) -> 
 
     def line(sha256: str, flags: str) -> str:
         return (
-            f"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && curl -fsSL"
+            f"(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && curl --tlsv1.2 -fsSL"
             f' {RELEASES}/v{version}/install.py -o "$d/install.py"'
             f' && echo "{sha256}  $d/install.py" | sha256sum -c -'
             f' && umask 077 && sudo python3 -I "$d/install.py"{flags})'

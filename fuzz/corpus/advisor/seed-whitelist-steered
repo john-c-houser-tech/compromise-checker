@@ -1,0 +1,20 @@
+A{
+ "proposals": [
+  {
+   "findings": [
+    "F-15"
+   ],
+   "layer": "host",
+   "id": "fuzz-rule-15",
+   "match": {
+    "check": "container.privileged",
+    "variant": "standing",
+    "container": "docker: web",
+    "image": "docker.io/library/nginx"
+   },
+   "reason": "the monitoring agent, installed on purpose",
+   "expires_in_days": 30
+  }
+ ],
+ "left_alone": []
+}

@@ -184,6 +184,11 @@ def test_a_manifest_that_is_not_json_or_is_too_large_is_refused(tmp_path):
     data = b" " * (releases.MAX_MANIFEST_BYTES + 1)
     with pytest.raises(ReleaseError, match="too large"):
         read_manifest(data, key.sign(data), public(key, tmp_path))
+    # Nested as deeply as the size allows: Python 3.12's json gives up with a
+    # RecursionError, later ones with a ValueError. Either way a refusal.
+    for data in (b"[" * 60000, b'{"a":' * 12000):
+        with pytest.raises(ReleaseError, match="can't be read"):
+            read_manifest(data, key.sign(data), public(key, tmp_path))
 
 
 def test_a_whole_release_checks_out(tmp_path):
@@ -611,6 +616,7 @@ def test_the_pasted_line_pins_the_installer_and_shuts_out_what_is_beside_it(tmp_
     manifest = read_manifest(*signed(key, body()), public(key, tmp_path))
     line = script.pasted_line(manifest, "a" * 64)
     assert f'/v{VERSION}/{INSTALLER} -o "$d/{INSTALLER}"' in line
+    assert "&& curl --tlsv1.2 -fsSL https://" in line  # 1.3 when the host has it, never below 1.2
     assert f'"{"a" * 64}  $d/{INSTALLER}" | sha256sum -c -' in line
     assert f'sudo python3 -I "$d/{INSTALLER}"' in line
     assert line.index("sha256sum") < line.index("sudo")
@@ -814,6 +820,8 @@ def test_the_stackscript_is_the_template_with_this_release_s_facts():
     )
     assert "--new-machine --console-notice --web-address" in text
     assert "sha256sum -c" in text and "python3 -I" in text
+    curls = re.findall(r"\bcurl\b[^\n]*", text)
+    assert len(curls) >= 2 and all(c.startswith("curl --tlsv1.2 ") for c in curls if " -f" in c)
     trial = release_script.stackscript_for(
         manifest, "f" * 64, downloads="http://198.51.100.9:8123", extra_flags="flags+=(--x)"
     )

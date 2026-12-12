@@ -353,6 +353,7 @@
  ],
  "findings": [
   {
+   "attack": [],
    "band": "high",
    "category": "exposure",
    "check": "pack.exposure",
@@ -382,6 +383,7 @@
    "variant": "vulnerable"
   },
   {
+   "attack": [],
    "band": "high",
    "category": "exposure",
    "check": "pack.exposure",
@@ -404,6 +406,9 @@
    "variant": "mitigation_missing"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -436,6 +441,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -468,6 +476,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1053.002"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.at_jobs",
@@ -503,6 +514,10 @@
    "variant": null
   },
   {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
    "band": "medium",
    "category": "compromise indicator",
    "check": "ssh.login",
@@ -536,6 +551,9 @@
    "variant": "root_login"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -561,6 +579,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -586,6 +607,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -611,6 +635,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -636,6 +663,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1098"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -661,6 +691,9 @@
    "variant": "group_created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -686,6 +719,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1136.001"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -711,6 +747,9 @@
    "variant": "created"
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -737,6 +776,9 @@
    "variant": "group_member_added"
   },
   {
+   "attack": [
+    "T1098.007"
+   ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
@@ -763,6 +805,7 @@
    "variant": "group_member_added"
   },
   {
+   "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "process.injected",
@@ -800,6 +843,7 @@
    "variant": "libffi"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "persistence.homes",
@@ -825,9 +869,10 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
-   "variant": null
+   "variant": "unit"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "compromise indicator",
    "check": "web.exploit",
@@ -853,6 +898,7 @@
    "variant": "refused"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -879,9 +925,10 @@
    "summary": "/etc/NetworkManager/NetworkManager.conf (NetworkManager): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -908,9 +955,10 @@
    "summary": "/etc/nsswitch.conf (glibc): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -937,9 +985,10 @@
    "summary": "/etc/pam.d/fingerprint-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -966,9 +1015,10 @@
    "summary": "/etc/pam.d/password-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -995,9 +1045,10 @@
    "summary": "/etc/pam.d/postlogin (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -1024,9 +1075,10 @@
    "summary": "/etc/pam.d/smartcard-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -1053,9 +1105,10 @@
    "summary": "/etc/pam.d/system-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -1082,9 +1135,10 @@
    "summary": "/etc/shadow (setup): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   },
   {
+   "attack": [],
    "band": "info",
    "category": "hygiene",
    "check": "package.changed",
@@ -1111,7 +1165,7 @@
    "summary": "/etc/ssh/sshd_config (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
-   "variant": null
+   "variant": "config"
   }
  ],
  "gaps": [

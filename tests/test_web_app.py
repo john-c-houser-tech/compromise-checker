@@ -10522,4 +10522,183 @@ def test_optional_server_fields_say_so():
         "Starting estimate, in percent (optional)",
     ):
         assert f">{label}</label> <small" in parts, label
-    assert "<label>Python on the server (optional) <input" in parts
+    assert '<label for="f-python">Python on the server (optional)</label>' in parts
+
+
+# U.2b, a form's problems field by field (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def test_a_problem_reads_as_one_sentence_at_the_top_and_another_beside_its_field():
+    from checker.web.manage import field_problem
+    from checker.web.problems import FormProblem, Problem, beside_fields, on_form
+
+    port = field_problem("port", "type a number, usually 22")
+    assert port.sentence == "SSH port: type a number, usually 22."
+    assert port.beside == "Type a number, usually 22."
+    # The record keeps the words it always had.
+    both = FormProblem(problems=[port, Problem("Someone changed it.")])
+    assert str(both) == "SSH port: type a number, usually 22. Someone changed it."
+    assert str(FormProblem("Just words.")) == "Just words."
+    assert str(FormProblem("Words as they came")) == "Words as they came"
+    assert beside_fields([port, field_problem("port", "and more")]) == {
+        "port": "Type a number, usually 22. And more."
+    }
+    # A field the form doesn't show can't be linked to: the problem keeps its label.
+    (name,) = on_form([field_problem("name", "this is needed")], ["port"])
+    assert not name.field and name.sentence == "Name: this is needed."
+
+
+def test_a_server_forms_problems_are_listed_and_said_beside_each_field(web, unconfirmed):
+    client, _ = signed_in(web)
+    response = client.post("/manage/adding", server_form(port="twenty", key_path=""))
+    assert response.status_code == 400 and "new01" not in hosts_now()
+    page = said(response)
+    listed = page.split('<div class="problems" role="group" tabindex="-1" autofocus')[1].split(
+        "</div>"
+    )[0]
+    assert '<a href="#f-port">SSH port: type a number, usually 22.</a>' in listed
+    assert page.index('<div class="problems"') < page.index('action="/manage/adding"')
+    assert (
+        '<p class="field-error" id="error-port"><span class="visually-hidden">Error: </span>'
+        "Type a number, usually 22.</p>" in page
+    )
+    assert '<input id="f-port" aria-describedby="error-port" aria-invalid="true"' in page
+    # What was typed stays, and a field with nothing wrong isn't marked.
+    assert 'name="port" value="twenty"' in page and 'value="192.0.2.50"' in page
+    assert '<input id="f-address" aria-describedby="hint-address" name="address"' in page
+    # Every problem at once, not one at a time.
+    assert '<a href="#f-key_path">' in listed
+    assert 'aria-describedby="hint-key_path error-key_path" aria-invalid="true"' in page
+    page = said(client.post("/manage/adding", server_form(port="x", address="", prior="lots")))
+    listed = page.split('<div class="problems"')[1].split("</div>")[0]
+    for field in ("port", "address", "prior"):
+        assert listed.count(f'<a href="#f-{field}">') == 1, field
+    # Even when the port can't be a port at all, the rest are still checked.
+    page = said(client.post("/manage/adding", server_form(port="0", address="")))
+    listed = page.split('<div class="problems"')[1].split("</div>")[0]
+    for field in ("port", "address"):
+        assert listed.count(f'<a href="#f-{field}">') == 1, field
+
+
+def test_a_problem_in_the_rarely_needed_settings_opens_them(web, unconfirmed):
+    client, _ = signed_in(web)
+    page = said(client.post("/manage/adding", server_form(prior="lots")))
+    assert "<details open>" in page and '<a href="#f-prior">' in page
+    page = said(client.get("/manage/add"))
+    assert "<details>" in page and "<details open>" not in page
+
+
+def test_a_wrong_password_brings_back_the_server_form_with_what_was_typed(web, unconfirmed):
+    client, _ = signed_in(web)
+    form = server_form(address="192.0.2.77", group="web-servers", confirm_password="wrong")
+    refused = client.post("/manage/adding", form)
+    assert refused.status_code == 403 and "new01" not in hosts_now()
+    page = said(refused)
+    assert 'value="192.0.2.77"' in page and 'value="web-servers"' in page
+    assert (
+        '<a href="#f-confirm_password">That password didn\'t work, so nothing was changed.</a>'
+        in page
+    )
+    assert '<p class="field-error" id="error-confirm_password">' in page
+    box = page.split('<input id="f-confirm_password"')[1].split(">")[0]
+    assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in box
+    assert "value=" not in box  # a password is never sent back
+    assert records_of("added a server")[-1].outcome == "refused"
+
+
+def test_a_wrong_password_brings_back_a_servers_settings_with_what_was_typed(web, unconfirmed):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    client, _ = signed_in(web)
+    form = page_form(client, address="192.0.2.88", confirm_password="wrong")
+    refused = client.post("/manage/server/change", form)
+    assert refused.status_code == 403 and hosts_now()["web01"].address == "192.0.2.1"
+    page = said(refused)
+    assert 'value="192.0.2.88"' in page
+    settings = page.split("<h2>Settings</h2>")[1]
+    assert settings.startswith('\n<div class="problems" role="group" tabindex="-1" autofocus')
+    assert '<h3 id="problems-title">' in settings
+    assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in settings
+    # Only the settings form's boxes have ids for the list to link to.
+    assert page.count('id="f-confirm_password"') == 1
+
+
+def test_a_server_form_problem_with_no_field_is_listed_without_a_link(web, unconfirmed):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    client, _ = signed_in(web)
+    form = page_form(client, version="not-what-it-was")
+    page = said(client.post("/manage/server/change", form))
+    listed = page.split('<div class="problems"')[1].split("</div>")[0]
+    assert "<li>Someone changed this server's settings since this page opened" in listed
+    assert "<a href" not in listed
+
+
+def test_a_wrong_password_keeps_the_same_server_box_ticked(web, unconfirmed):
+    client, _ = signed_in(web)
+    form = server_form(same_server="on", confirm_password="wrong")
+    page = said(client.post("/manage/adding", form))
+    assert '<input type="checkbox" name="same_server" checked>' in page
+
+
+def test_a_server_forms_problems_are_listed_in_the_pages_order_all_at_once(web, unconfirmed):
+    from checker.web.views import SERVER_FORM
+
+    client, _ = signed_in(web)
+    form = server_form(port="x", address="-bad", prior="200", python="bash", user="")
+    page = said(client.post("/manage/adding", form))
+    listed = page.split('<ul id="problems-list">')[1].split("</ul>")[0]
+    links = re.findall(r'<a href="#f-([a-z_]+)">', listed)
+    assert set(links) >= {"address", "port", "python", "prior"}
+    assert links == sorted(links, key=SERVER_FORM.index)
+    # Beside its field the words start with a capital, so they don't start with Python's name.
+    assert "Type python3, python3.12 or a full path ending in one of those." in page
+    # The list's heading and its problems are read when it takes focus.
+    assert (
+        '<div class="problems" role="group" tabindex="-1" autofocus'
+        ' aria-labelledby="problems-title" aria-describedby="problems-list">' in page
+    )
+
+
+def test_signed_out_by_wrong_passwords_the_server_form_isnt_shown_again(web, unconfirmed):
+    from checker.inventory import Host
+    from checker.web.accounts import MAX_WRONG_CONFIRMATIONS
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan", key_path="/etc/secret-key"))
+    client, _ = signed_in(web)
+    form = page_form(client, confirm_password="wrong")
+    for _ in range(MAX_WRONG_CONFIRMATIONS):
+        response = client.post("/manage/server/change", form)
+        assert response.status_code == 403
+    text = said(response)
+    assert "signed out" in text
+    assert "/etc/secret-key" not in text and "192.0.2.1" not in text
+    assert '<div class="problems"' not in text
+
+
+def test_with_two_factor_a_wrong_password_or_code_points_at_the_password(web, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    wrong_password = page_form(client, confirm_password="wrong", confirm_code="123456")
+    wrong_code = page_form(client, confirm_code="123456")
+    pages = [
+        said(client.post("/manage/server/change", form)) for form in (wrong_password, wrong_code)
+    ]
+    for page in pages:
+        assert '<a href="#f-confirm_password">That password or code didn\'t work.' in page
+        assert (
+            'id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" required>' in page
+        )
+    # The same words either way.
+    listed = [page.split('<ul id="problems-list">')[1].split("</ul>")[0] for page in pages]
+    assert listed[0] == listed[1]

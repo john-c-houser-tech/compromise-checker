@@ -79,7 +79,19 @@ desktop width in both themes, so no Linode is needed.
     for whoever is at a browser left open.
   - **U.2b Field-level errors.** On a failed submit: an error summary at the top linking to each
     field, the error beside the field, `aria-invalid` on it, entered values kept. Each form's
-    problems carry the field they belong to, with a test per form.
+    problems carry the field they belong to, with a test per form. In three pull requests (John,
+    2026-12-12):
+    - **U.2b-1:** the shared pieces (`checker/web/problems.py`, the `problem_list` and field
+      macros in `parts.html.j2`) and the two server forms, Add a server and a server's settings.
+      A wrong password or code to confirm brings back the same form, with what was typed, the
+      error beside the password box and a 403. With two-factor on, it still doesn't say which of
+      the two was wrong. Focus goes to the list as the page opens through `autofocus`, since
+      pages carry no script.
+    - **U.2b-2:** the other Manage forms (settings, first setup, daily check, purge, people,
+      threat updates, updates, whitelist rules, the evidence key, preparing a server, a server's
+      host key).
+    - **U.2b-3:** the sign-in forms (sign in, two-factor code, setting up two-factor, the first
+      account, an invitation, changing a password).
 
 ### Design work (each waits on its decision)
 

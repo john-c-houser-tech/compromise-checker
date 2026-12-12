@@ -33,6 +33,7 @@ from checker.transport import (
     trust_host_key,
     trusted_fingerprints,
 )
+from checker.web.problems import FormProblem, Problem
 from checker.whitelist import directory
 
 LABELS = {
@@ -51,6 +52,9 @@ LABELS = {
     "port_scan": "Port scan from outside",
 }
 FORM_FIELDS = tuple(LABELS)
+# It starts with a word of ours, since beside the field its first letter becomes a capital and
+# Python's name is typed in lower case.
+PYTHON_WORDS = "type python3, python3.12 or a full path ending in one of those"
 # Words of ours, in place of a validator's, which can repeat what was typed or speak in fractions.
 PLAIN = {
     "prior": "type a percentage above 0 and below 100",
@@ -66,8 +70,9 @@ ANY_KEY_COMMAND = 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f";
 _asking = threading.BoundedSemaphore(2)  # a server that doesn't answer holds a page for 15 seconds
 
 
-class FormProblem(ValueError):
-    """What's wrong, in words for the page."""
+def field_problem(field: str, words: str) -> Problem:
+    """A problem with one of the server form's fields."""
+    return Problem(words, field, LABELS.get(field, field))
 
 
 class EarlierResults(FormProblem):
@@ -209,7 +214,7 @@ def _prior(text: str, kept: Host | None) -> float | None:
     try:
         return float(text) / 100
     except ValueError:
-        raise FormProblem(f"{LABELS['prior']}: {PLAIN['prior']}.") from None
+        raise FormProblem(problems=[field_problem("prior", PLAIN["prior"])]) from None
 
 
 def groups_for_the_page(groups: list[str]) -> list[Markup]:
@@ -234,12 +239,21 @@ def host_from_form(post, kept: Host | None = None) -> Host:
     for field in ("address", "user", "key_path", "group", "python"):
         if _left_alone(post, kept, field):
             text[field] = getattr(kept, field) or ""
+    # Every problem at once, so fixing one doesn't only bring up the next: a value that can't be
+    # used stands in with a usable one while the rest are checked.
+    found: list[Problem] = []
     try:
         port = int(text["port"] or "22")
     except ValueError:
-        raise FormProblem(f"{LABELS['port']}: type a number, usually 22.") from None
+        found.append(field_problem("port", "type a number, usually 22"))
+        port = 22
     if text["auth"] == "key" and not text["key_path"]:
-        raise FormProblem(f"{LABELS['key_path']}: this is needed when it logs in with a key file.")
+        found.append(field_problem("key_path", "this is needed when it logs in with a key file"))
+    try:
+        prior = _prior(text["prior"], kept)
+    except FormProblem as exc:
+        found.extend(exc.problems)
+        prior = None
     data = {
         **(kept.model_dump() if kept else {}),
         "name": kept.name if kept else text["name"],
@@ -253,22 +267,44 @@ def host_from_form(post, kept: Host | None = None) -> Host:
         "group": text["group"] or None,
         "python": text["python"] or "python3",
         "web_roots": _web_roots(post, kept),
-        "prior": _prior(text["prior"], kept),
+        "prior": prior,
         "port_scan": text["port_scan"] == "on",  # a box left unticked isn't sent at all
     }
     try:
         host = Host.model_validate(data)
     except ValidationError as exc:
-        raise FormProblem(_words(exc)) from None
+        found = _also(found, _problems(exc))
+        # The other fields' own checks, on what was typed as it stands, so they're listed too.
+        try:
+            unchecked = Host.model_construct(**data)
+            more = [
+                field_problem(field, words) for field, words in new_host_problems(unchecked, kept)
+            ]
+            python = str(data["python"])
+            if (kept is None or kept.python != python) and not _PYTHON.fullmatch(python):
+                more.append(field_problem("python", PYTHON_WORDS))
+        except Exception:  # noqa: BLE001 - what the model check found is still listed
+            more = []
+        raise FormProblem(problems=_also(found, more)) from None
     problems = new_host_problems(host, kept)
     if (kept is None or kept.python != host.python) and not _PYTHON.fullmatch(host.python):
-        problems.append(("python", "python3, python3.12 or a full path ending in one of those"))
-    if problems:
-        raise FormProblem(" ".join(f"{LABELS[field]}: {words}." for field, words in problems))
+        problems.append(("python", PYTHON_WORDS))
+    found = _also(found, [field_problem(field, words) for field, words in problems])
+    if found:
+        raise FormProblem(problems=found)
     return host
 
 
-def _words(exc: ValidationError) -> str:
+def _also(found: list[Problem], more: list[Problem]) -> list[Problem]:
+    """A field already found wrong isn't wrong again for what stood in for it."""
+    seen = {problem.field for problem in found if problem.field}
+    return [
+        *found,
+        *(problem for problem in more if not problem.field or problem.field not in seen),
+    ]
+
+
+def _problems(exc: ValidationError) -> list[Problem]:
     """Never the error's own text, which repeats what was typed."""
     said = []
     for error in exc.errors():
@@ -276,20 +312,24 @@ def _words(exc: ValidationError) -> str:
         message = PLAIN.get(field) or str(error["msg"]).removeprefix("Value error, ")
         if error["type"] in ("missing", "string_type"):
             message = "this is needed"
-        said.append(f"{LABELS.get(field, field)}: {message}")
-    return " ".join(f"{line}." for line in said)
+        said.append(
+            field_problem(field, message) if field in LABELS else Problem(message, "", field)
+        )
+    return said
 
 
 def add(base: Path, host: Host, same_server: bool = False) -> None:
     """A name used before takes saying it's the same server: its old results and rules would be
     taken for this one's."""
     if not same_server and _used_before(base, host.name):
-        raise EarlierResults(
+        words = (
             f"There are earlier results or whitelist rules for a server named {host.name}. If this"
             " is that same server, tick the box to say so. If not, give it another name, since new"
             " results would be compared with the old ones and those rules would hide its findings."
         )
-    add_host(base, host, FormProblem(f"There's already a server named {host.name}."))
+        raise EarlierResults(problems=[Problem(words, "name")])
+    taken = Problem(f"There's already a server named {host.name}.", "name")
+    add_host(base, host, FormProblem(problems=[taken]))
 
 
 def change(base: Path, name: str, post, version: str) -> dict[str, tuple[Any, Any]]:

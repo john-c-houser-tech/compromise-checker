@@ -54,6 +54,17 @@ WEB = [(80, 80), (443, 443)]
           "meta l4proto udp dnat to 10.0.0.5"], [], False),
         ([f"-A PREROUTING ! -p udp --dport 8080 -j DNAT {TO}"], [(8080, 8080)], False),
         (["meta l4proto { tcp, udp } th dport 53 dnat to 10.0.0.5"], [(53, 53)], False),
+        # Quoted values aren't syntax; a quoted plain word (iptables-nft's target) still is.
+        (['log prefix "dport 80 x" dnat to 10.0.0.5'], [], True),
+        (['log prefix "a dnat b" accept', 'iifname "eth0" tcp dport 8080 dnat to 10.0.0.5'],
+         [(8080, 8080)], False),
+        (['meta l4proto tcp tcp dport 443 xt target "DNAT"'], [(443, 443)], False),
+        # A chain named like a target isn't the target.
+        (["-A PREROUTING -j DNAT-LOG", f"-A DOCKER -p tcp --dport 8080 -j DNAT {TO}"],
+         [(8080, 8080)], False),
+        # A number int() won't read counts for every port, and stops nothing.
+        (["tcp dport " + "9" * 5000 + " dnat to 10.0.0.5", "tcp dport 22 dnat to 10.0.0.5"],
+         [(22, 22)], True),
         # Root's odd text: a digit int() won't read counts for every port, and stops nothing.
         (['iifname "a dport ² b" dnat to 1.2.3.4', "tcp dport 9999 dnat to 1.2.3.4"],
          [(9999, 9999)], True),

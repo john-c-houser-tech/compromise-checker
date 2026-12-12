@@ -344,9 +344,12 @@ def nft_json_odd_strings(lines: list[str]) -> int:
 _ANSWERING = "DNAT|REDIRECT|TPROXY|NETMAP|SYNPROXY|TARPIT|DELUDE|CHAOS"
 _FORWARDS = re.compile(
     r"(?:^|\s)(?:dnat|redirect|tproxy|synproxy)(?:\s|$)"
-    rf"|-j\s+(?-i:{_ANSWERING})\b"  # iptables' own targets are upper case: a chain may be "dnat"
-    rf"|\btarget\s+\"?(?:{_ANSWERING})\b"
-    rf"|#\s*xt_(?:{_ANSWERING})\b",  # an older nft prints a compat target it can't translate so
+    # The whole word (not `DNAT-LOG`, a chain's name), and iptables' own targets are upper case:
+    # a chain may be "dnat".
+    rf"|-j\s+(?-i:{_ANSWERING})(?![\w-])"
+    rf"|\btarget\s+\"?(?:{_ANSWERING})(?![\w-])"
+    # An older nft prints a compat target it can't translate as `# xt_DNAT`.
+    rf"|#\s*xt_(?:{_ANSWERING})(?![\w-])",
     re.IGNORECASE,
 )
 # What isn't a rule's action: a block's heading (a chain may be named "dnat"), a jump's target.
@@ -354,7 +357,16 @@ _DECLARATION = re.compile(
     r"^(?:table|chain|set|map|flowtable|counter|quota|limit|ct|secmark|synproxy)\s.*\{$"
 )
 # iptables' own targets are upper case; any other is a chain jumped to.
-_JUMP = re.compile(rf"\b(?:jump|goto)\s+\S+|(?<!\S)-[jg]\s+(?!(?:{_ANSWERING})\b)\S+")
+_JUMP = re.compile(rf"\b(?:jump|goto)\s+\S+|(?<!\S)-[jg]\s+(?!(?:{_ANSWERING})(?![\w-]))\S+")
+# A quoted value (a log prefix, an interface's name) isn't rule syntax: emptied, unless it is one
+# plain word, as iptables-nft quotes its targets (`xt target "DNAT"`).
+_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def _unquoted(match: re.Match) -> str:
+    return match.group(0) if re.fullmatch(r"[A-Za-z_]\w*", match.group(1)) else '""'
+
+
 # A rule only for another protocol can't explain a TCP port. A negation (`! -p udp`,
 # `l4proto != udp`) doesn't match, nor does a rule also naming TCP: those still count.
 _OTHER_PROTOCOL = re.compile(
@@ -387,7 +399,10 @@ def _port_ranges(text: str, ranges: str) -> list[tuple[int, int]] | None:
             high and not (high.isascii() and high.isdigit())
         ):
             return None
-        found.append((int(low), int(high or low)))
+        try:
+            found.append((int(low), int(high or low)))
+        except ValueError:  # thousands of digits: past what int() will read
+            return None
     return found or None
 
 
@@ -400,7 +415,8 @@ def forwarded_ports(lines: list[str]) -> tuple[list[tuple[int, int]], bool, list
     rules: list[str] = []
     # Comments first, across lines: nft prints a comment's newlines as they are, and what follows
     # one mustn't read as a rule of its own.
-    for line in _COMMENT.sub("", "\n".join(lines)).splitlines():
+    whole = _QUOTED.sub(_unquoted, _COMMENT.sub("", "\n".join(lines)))
+    for line in whole.splitlines():
         text = _JUMP.sub("", line).strip()
         if not text or text.startswith("#") or _DECLARATION.match(text):
             continue

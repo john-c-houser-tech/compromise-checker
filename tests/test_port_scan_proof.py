@@ -76,3 +76,9 @@ def test_the_check_must_have_run():
         a = assessment()
         a["checks"] = status
         assert not judged(a, outside())
+
+
+def test_a_failed_start_names_its_cause_not_the_task_group():
+    group = ExceptionGroup("unhandled errors in a TaskGroup", [RuntimeError("API said 400")])
+    assert psp._causes(group) == ["RuntimeError: API said 400"]
+    assert psp._causes(TimeoutError("late")) == ["TimeoutError: late"]

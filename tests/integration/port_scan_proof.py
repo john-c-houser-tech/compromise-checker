@@ -33,6 +33,7 @@ import json
 import sys
 import tempfile
 import time
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -272,6 +273,14 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                 print(f"could not delete {node['label']}: {exc}")
 
 
+def _causes(exc: BaseException) -> list[str]:
+    """What went wrong, each error a task group gathered named (its own message says only how
+    many there were)."""
+    if isinstance(exc, BaseExceptionGroup):
+        return [cause for inner in exc.exceptions for cause in _causes(inner)]
+    return [f"{type(exc).__name__}: {exc}"]
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--region", default="us-sea")
@@ -285,7 +294,8 @@ async def main() -> int:
         with tempfile.TemporaryDirectory(prefix="cc-scan-") as work:
             await prove(api, args.region, Path(work), results)
     except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
+        error = "; ".join(_causes(exc))
+        traceback.print_exception(exc)  # where it came from, for whoever runs it
     finally:
         await asyncio.to_thread(proof.sweep_run, api)
     print()

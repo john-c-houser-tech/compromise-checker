@@ -75,8 +75,8 @@ def confirmation_refused(request, action: str, target: str) -> str | None:
     user = request.user
     code_needed = two_factor.code_needed(request)
     code = request.POST.get("confirm_code", "")
-    # While codes can't be checked, nothing is: the answer is the same whatever the password, and
-    # no try is counted (John, 2026-12-12).
+    # While codes of the kind typed can't be checked, nothing is: the answer is the same whatever
+    # the password, and no try is counted (John, 2026-12-12).
     if code_needed and (wait := two_factor.minutes_to_wait(user, code)):
         accounts.forgive_one_confirmation(session)
         return two_factor.wait_words(wait)
@@ -85,6 +85,10 @@ def confirmation_refused(request, action: str, target: str) -> str | None:
     if right_password and (not code_needed or two_factor.check_code(user, code)):
         accounts.clear_confirmations(session)
         return None
+    if code_needed and not right_password:
+        # A wrong code from the right password leaves the codes waiting longer: so does this, so
+        # what follows is the same whatever the password was (John, 2026-12-12).
+        two_factor.count_as_wrong(user, code)
     if accounts.confirmations_used_up(session):
         return _signed_out(request, action, target)
     wrong = "wrong code" if right_password else "wrong password"

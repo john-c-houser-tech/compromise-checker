@@ -2852,6 +2852,42 @@ def test_while_codes_wait_a_confirmation_gets_the_same_answer_whatever_the_passw
     assert WrongConfirmation.objects.filter(session_key=key).count() == 0
 
 
+def test_while_app_codes_wait_a_password_with_no_code_is_still_counted(web):
+    """A code of another kind, or none, isn't waiting: the password is checked and counted as
+    ever, and enough wrong ones end the session."""
+    from django.contrib.sessions.models import Session
+
+    from checker.web.accounts import MAX_WRONG_CONFIRMATIONS
+    from checker.web.models import WrongConfirmation
+
+    view, done = an_action(consequential=True)
+    user = account()
+    device = with_app(user)
+    key = request_for(user).session.session_key
+    in_the_wait(device)
+    data = {"confirm_password": "wrong", "confirm_code": ""}
+    response = view(request_for(user, data, session=key))
+    assert "the Activity page shows what ran" in response.content.decode()
+    assert WrongConfirmation.objects.filter(session_key=key).count() == 1
+    for _ in range(MAX_WRONG_CONFIRMATIONS - 1):
+        response = view(request_for(user, data, session=key))
+    assert "signed out" in response.content.decode() and not done
+    assert not Session.objects.filter(session_key=key).exists()
+
+
+def test_a_wrong_guess_leaves_the_codes_as_a_right_one_with_a_wrong_code_does(web):
+    view, done = an_action(consequential=True)
+    after = {}
+    for name, password in (("jo", "wrong"), ("sam", PASSWORD)):
+        user = account_named(name)
+        device = with_app(user)
+        response = view(request_for(user, {"confirm_password": password, "confirm_code": "000000"}))
+        device.refresh_from_db()
+        words = re.search(r"<h1[^>]*>(.*?)</h1>", response.content.decode(), re.S).group(1)
+        after[name] = (response.status_code, words, device.throttling_failure_count)
+    assert after["jo"] == after["sam"] and after["jo"][2] == 1 and not done
+
+
 def test_a_code_works_only_once(web):
     client, _ = web
     device = with_app(account())
@@ -3271,6 +3307,10 @@ def test_with_only_a_password_setup_routes_cant_replace_a_device(web):
 
 
 def test_a_wrong_password_doesnt_use_up_a_code(web):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
     from checker.web import two_factor
 
     view, _ = an_action(consequential=True)
@@ -3278,6 +3318,11 @@ def test_a_wrong_password_doesnt_use_up_a_code(web):
     device = with_app(user)
     code = code_from(device)
     view(request_for(user, {"confirm_password": "wrong", "confirm_code": code}))
+    # It counts as a wrong code would, as one with the right password does, so it waits first.
+    device.refresh_from_db()
+    assert device.throttling_failure_count == 1
+    long_ago = timezone.now() - timedelta(hours=1)
+    type(device).objects.filter(pk=device.pk).update(throttling_failure_timestamp=long_ago)
     assert two_factor.check_code(user, code) is not None
 
 

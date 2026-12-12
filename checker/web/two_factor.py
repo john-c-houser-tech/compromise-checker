@@ -105,6 +105,15 @@ def check_code(user, code: str):
     return None
 
 
+def count_as_wrong(user, code: str) -> None:
+    """What a wrong code does to the codes of its kind, without checking it: a confirmation with a
+    wrong password leaves them as one with the right password and a wrong code would."""
+    kind = _kind_of(_clean(code))
+    for device in devices_for_user(user):
+        if isinstance(device, kind):
+            device.throttle_increment()
+
+
 def wait_words(minutes: int) -> str:
     plural = "" if minutes == 1 else "s"
     return (

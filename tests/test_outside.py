@@ -88,7 +88,7 @@ async def test_before_and_after_a_port_that_closed_meanwhile_isnt_open_again():
         other.close()  # it stops during the collection
         record = await outside.after(scan, rate=10_000)
         [entry] = record["addresses"]
-        assert entry["again"] == [ssh_port]
+        assert entry["again"] == []  # the SSH port isn't tried again: the login showed it
         assert record["ports"] == outside._ranges(ports) and record["format"] == outside.FORMAT
     finally:
         ssh.close()
@@ -102,7 +102,8 @@ async def test_an_address_not_answering_at_the_ssh_port_isnt_scanned():
     )
     [entry] = scan.record["addresses"]
     assert entry == {
-        "address": "127.0.0.1", "source": "server", "ssh_port": "closed", "scanned": False,
+        "address": "127.0.0.1", "source": "server", "host_key": "unknown", "ssh_port": "closed",
+        "scanned": False,
     }  # fmt: skip
     record = await outside.after(scan)
     assert "again" not in record["addresses"][0]
@@ -172,11 +173,11 @@ async def test_the_second_trys_failures_are_kept(monkeypatch):
     done = False
     monkeypatch.setattr(outside, "attempt", by_round)
     scan = await outside.before(
-        [outside.Target("127.0.0.1", "login")], 22, ports=[22, 80], rate=1_000_000
+        [outside.Target("127.0.0.1", "login")], 22, ports=[22, 80, 81], rate=1_000_000
     )
     done = True
     [entry] = (await outside.after(scan, rate=1_000_000))["addresses"]
-    assert entry["again"] == [] and entry["again_untried"] == [[22, 22], [80, 80]]
+    assert entry["again"] == [] and entry["again_untried"] == [[80, 81]]
     assert entry["again_counts"] == {"error": 2}
 
 
@@ -267,12 +268,13 @@ async def test_tries_that_failed_here_are_left_untried_not_clean(monkeypatch):
 
 
 async def test_the_collections_own_time_isnt_taken_from_the_second_try(monkeypatch):
-    listener = _listener()
+    listener, ssh = _listener(), _listener()
     try:
         port = listener.getsockname()[1]
         scan = await outside.before(
-            [outside.Target("127.0.0.1", "login")], port, ports=[port], seconds=30, rate=10_000
-        )
+            [outside.Target("127.0.0.1", "login")], ssh.getsockname()[1], ports=[port],
+            seconds=30, rate=10_000,
+        )  # fmt: skip
         assert 25 < scan.seconds_left <= 30
         real = time.monotonic
         monkeypatch.setattr(outside.time, "monotonic", lambda: real() + 3600)  # an hour's check
@@ -280,6 +282,7 @@ async def test_the_collections_own_time_isnt_taken_from_the_second_try(monkeypat
         assert record["addresses"][0]["again"] == [port]
     finally:
         listener.close()
+        ssh.close()
 
 
 async def test_a_stop_during_the_second_try_still_records_the_bundle(home, monkeypatch):
@@ -394,3 +397,28 @@ async def test_tries_waiting_their_turn_when_an_address_is_given_up_arent_made(m
     )
     assert found["unreachable"]
     assert len(tried) < 2 * 128  # those already connecting finish; none start after
+
+
+async def test_the_ssh_port_is_touched_once_an_address(monkeypatch):
+    """sshd logs each touch, and fail2ban's aggressive mode counts them."""
+    touched = []
+
+    async def counted(address, port, timeout=0):
+        touched.append((address, port))
+        return "open"
+
+    async def key_exchange(address):
+        touched.append((address, "handshake"))
+        return "same"
+
+    monkeypatch.setattr(outside, "attempt", counted)
+    found = [outside.Target("192.0.2.1", "login"), outside.Target("198.51.100.1", "server")]
+    scan = await outside.before(
+        found, 22, ports=range(20, 25), rate=1_000_000, same_server=key_exchange
+    )
+    assert all(entry["open"] == [20, 21, 22, 23, 24] for entry in scan.record["addresses"])
+    await outside.after(scan, rate=1_000_000)
+    assert [t for t in touched if t[1] in (22, "handshake")] == [
+        ("192.0.2.1", 22),
+        ("198.51.100.1", "handshake"),
+    ]

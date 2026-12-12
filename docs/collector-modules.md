@@ -800,6 +800,9 @@ firewall changes, promiscuous interfaces.
   and link-local) from `/proc/net/fib_trie`
   (each `/32 host LOCAL` entry; up to 4 MB read), at most 1,024 of each;
   `truncated` says when cut;
+- the kernel load balancer's (IPVS) virtual services, `/proc/net/ip_vs`, as
+  lines (up to 1 MB and 20,000 lines; `truncated` says when cut), only when
+  it is loaded: a port it serves answers with no listener of the server's own;
 - whether a firewall is loaded: nf_tables (`/sys/module/nf_tables`, or
   built into the kernel per `modules.builtin`), nft_compat
   (`/sys/module/nft_compat`), and legacy tables

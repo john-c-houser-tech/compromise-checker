@@ -58,6 +58,11 @@ front of it answers for it.
   `SNAPSHOT_VERSION` raised so stored snapshots without the server's addresses are rebuilt
   (deferred from P.1a, John 2026-12-11), the scan's own traces in the server's logs (sshd's
   closed connections from the controller) left out of other checks,
+  Done in two parts. P.2a: what the check needs recorded (the ports every forwarding rule
+  matches, Docker's and Kubernetes' chains too, which the compared rules summarise; IPVS's
+  ports; the address records' shapes; `SNAPSHOT_VERSION` 28), and the SSH port touched once an
+  address (fail2ban's aggressive sshd filter counts each touch). No check turns sshd's closed
+  pre-authentication connections into events, so none counts the scan's traces. P.2b: the check.
   its band, its ATT&CK IDs (T1014 Rootkit, T1205 Traffic Signaling where it fits), `docs/checks.md` and the golden reports.
   No release before P.2 is in: until then the scan only records, and the form's note and the
   changelog describe it as finding hidden listeners (John, 2026-12-11).

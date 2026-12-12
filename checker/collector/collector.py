@@ -7682,6 +7682,16 @@ def module_network(run):
             },
         )
     run.stream.record(module, "addresses", local_addresses())
+    # The kernel's own load balancer (IPVS): a port it serves answers with no listener on the
+    # server, so the outside port scan's check leaves its ports out. Only there if it's loaded.
+    text, cut = read_whole_lines("/proc/net/ip_vs", IP_VS_BYTES)
+    if text is not None:
+        lines = text.splitlines()
+        run.stream.record(
+            module,
+            "ip_vs",
+            {"lines": lines[:IP_VS_LINES], "truncated": cut or len(lines) > IP_VS_LINES},
+        )
     loaded = firewall_state()
     run.stream.record(module, "firewall_loaded", loaded)
     if loaded["nf_tables"]:
@@ -7695,6 +7705,8 @@ def module_network(run):
 
 
 ADDRESS_COUNT = 1024  # of each family: more is a router, not a server
+IP_VS_BYTES = 1024 * 1024
+IP_VS_LINES = 20000
 FIB_TRIE_BYTES = 4 * 1024 * 1024
 
 

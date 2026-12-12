@@ -265,7 +265,12 @@ async def before(
     same_server: Callable[[str], Awaitable[str]] | None = None,
 ) -> Scan:
     """The scan before a collection: each address is first tried at the SSH port, and one
-    that doesn't answer there isn't scanned (decision 3)."""
+    that doesn't answer there isn't scanned (decision 3).
+
+    The SSH port is touched once an address, by that first try, and not again by the scan or
+    the second try: sshd logs each touch, and fail2ban's sshd filter in its aggressive mode
+    counts them, so more could have the controller banned. The collection's own login shows
+    it is open."""
     seconds = SECONDS if seconds is None else seconds
     ports = PORTS if ports is None else ports  # read now, so tests can make it small
     raise_file_limit(concurrency * 8)
@@ -288,26 +293,34 @@ async def before(
             entry.update(scanned=False, timed_out=True)
             record["addresses"].append(entry)
             continue
-        reached = await attempt(target.address, ssh_port, max(timeout, 5.0))
-        entry["ssh_port"] = reached
-        if reached == "open" and target.source == "server":
+        if target.source == "server" and same_server is not None:
             # One of the addresses the server says it has: scanned only if it is this server,
             # by its trusted SSH host key, so a broken-into server can't aim the scan elsewhere.
-            entry["host_key"] = await same_server(target.address) if same_server else "unknown"
+            # The key exchange is the try at the SSH port.
+            entry["host_key"] = await same_server(target.address)
+            reached = "open" if entry["host_key"] in ("same", "different") else "unknown"
+        else:
+            reached = await attempt(target.address, ssh_port, max(timeout, 5.0))
+            if target.source == "server":
+                entry["host_key"] = "unknown"
+        entry["ssh_port"] = reached
         if reached != "open" or entry.get("host_key", "same") != "same":
             entry["scanned"] = False
         else:
             entry["scanned"] = True
+            others = [p for p in ports if p != ssh_port] if ssh_port in ports else ports
             entry.update(
                 await scan_address(
                     target.address,
-                    ports,
+                    others,
                     deadline,
                     pace,
                     concurrency=concurrency,
                     timeout=timeout,
                 )  # fmt: skip
             )
+            if ssh_port in ports:  # answered the first try
+                entry["open"] = sorted([*entry["open"], ssh_port])
         record["addresses"].append(entry)
     return Scan(record, max(0.0, deadline - time.monotonic()))
 
@@ -316,19 +329,21 @@ async def after(
     scan: Scan, *, timeout: float = CONNECT_SECONDS, rate: int = RATE
 ) -> dict[str, Any]:
     """After the collection: each port that answered before, tried once more, within what
-    the scan has left of its time limit. A port then is open in `again` too, or it isn't."""
+    the scan has left of its time limit. A port then is open in `again` too, or it isn't.
+    The SSH port isn't tried again (before()'s note): the collection logged in through it."""
     record = scan.record
     deadline = time.monotonic() + scan.seconds_left
     pace = _Pace(rate)
     for entry in record["addresses"]:
-        if not entry.get("scanned") or not entry.get("open"):
+        retry = [p for p in entry.get("open") or [] if p != record.get("ssh_port")]
+        if not entry.get("scanned") or not retry:
             continue
         if time.monotonic() >= deadline:
             entry["again_timed_out"] = True
             continue
         again = await scan_address(
-            entry["address"], entry["open"], deadline, pace,
-            concurrency=min(CONCURRENCY, len(entry["open"])), timeout=timeout,
+            entry["address"], retry, deadline, pace,
+            concurrency=min(CONCURRENCY, len(retry)), timeout=timeout,
         )  # fmt: skip
         entry["again"] = again["open"]
         entry["again_at"] = again["ended_at"]

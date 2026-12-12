@@ -10288,8 +10288,8 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
     client, _ = signed_in(web)
     page = client.get("/manage/add").content.decode()
     box = (
-        '<input aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"'
-        " checked>"
+        '<input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox"'
+        ' name="port_scan" value="on" checked>'
     )
     assert box in page
     unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
@@ -10315,26 +10315,38 @@ TEMPLATES = Path(__file__).parents[1] / "checker/web/templates"
 
 
 def test_a_field_hint_describes_its_field_and_isnt_part_of_its_name():
-    label = re.compile(r"<label[^>]*>(.*?)</label>", re.S)
+    hint = re.compile(r'<small id="(hint-[^"]+)">')
     seen = 0
     for path in TEMPLATES.glob("*.j2"):
-        for body in label.findall(path.read_text()):
-            if "<small" not in body:
-                continue
+        text = path.read_text()
+        for label in re.findall(r"<label[^>]*>(.*?)</label>", text, re.S):
+            assert "<small" not in label, (path.name, label[:80])
+        for hint_id in hint.findall(text):
             seen += 1
-            hint = re.search(r'<small id="(hint-[^"]+)" aria-hidden="true">', body)
-            assert hint, (path.name, body[:80])
-            assert f'aria-describedby="{hint.group(1)}"' in body, (path.name, body[:80])
+            assert f'aria-describedby="{hint_id}"' in text, (path.name, hint_id)
     assert seen >= 15
+
+
+def test_a_hint_is_read_in_place_and_as_its_fields_description(web):
+    client, _ = signed_in(web)
+    page = client.get("/manage/add").content.decode()
+    field = page.split('<label for="f-address">')[1].split("</div>")[0]
+    assert field.startswith("Address</label>")
+    assert '<small id="hint-address">Its host name or IP address.</small>' in field
+    assert '<input id="f-address" aria-describedby="hint-address"' in field
 
 
 def test_destructive_buttons_look_dangerous():
     for name, button in (
         ("manage_server.html.j2", '<button class="danger">Remove {{ host.name }}</button>'),
         ("manage_person.html.j2", '<button class="danger">Remove {{ row.name }}</button>'),
-        ("manage_purge.html.j2", '<button class="danger">Delete this permanently</button>'),
+        ("manage_purge.html.j2", "permanently{% else %}Delete the leftover files permanently"),
     ):
         assert button in (TEMPLATES / name).read_text(), name
+    purge = (TEMPLATES / "manage_purge.html.j2").read_text()
+    assert (
+        '<button class="danger">{% if preview.checks %}Delete {{ preview.checks }} check' in purge
+    )
 
 
 def test_warnings_look_unlike_errors_and_only_errors_interrupt():
@@ -10346,6 +10358,22 @@ def test_warnings_look_unlike_errors_and_only_errors_interrupt():
     assert '{% if worried %}<p class="warning">' in decide
     for path in TEMPLATES.glob("*.j2"):
         assert 'class="warning" role="alert"' not in path.read_text(), path.name
+    # Something that can't be done is an error, not a caution.
+    purge = (TEMPLATES / "manage_purge.html.j2").read_text()
+    assert '<p class="error">Some of this is stored outside' in purge
+    schedule = (TEMPLATES / "manage_schedule.html.j2").read_text()
+    assert '<p class="error">The daily check on this machine runs another copy' in schedule
+    assert (
+        '<p class="error">A daily check is set up{% if time_known %} for {{ at }}'
+        "{% endif %}, but its timer" in schedule
+    )
+    # Losing the evidence key, or someone else using a sign-in link, is at risk.
+    fleet = (TEMPLATES / "fleet.html.j2").read_text()
+    assert '<p class="nudge warning">Your stored evidence can\'t be read without its key' in fleet
+    assert (
+        '<div class="nudge warning" role="status">'
+        in (TEMPLATES / "manage_people.html.j2").read_text()
+    )
 
 
 def test_optional_server_fields_say_so():
@@ -10355,4 +10383,5 @@ def test_optional_server_fields_say_so():
         "Website folders (optional)",
         "Starting estimate, in percent (optional)",
     ):
-        assert f"<label>{label} <small" in parts, label
+        assert f">{label}</label> <small" in parts, label
+    assert "<label>Python on the server (optional) <input" in parts

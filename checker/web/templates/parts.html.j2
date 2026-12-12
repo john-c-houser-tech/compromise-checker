@@ -27,9 +27,9 @@
 {% if with_code %}<label>A code from your authenticator app, or a recovery code <input name="confirm_code" autocomplete="one-time-code" required></label>{% endif %}
 {% endmacro %}
 {% macro server_fields(values, groups) %}
-<label>Address <small id="hint-address" aria-hidden="true">Its host name or IP address.</small> <input aria-describedby="hint-address" name="address" value="{{ values.address }}" required></label>
+<div class="field"><label for="f-address">Address</label> <small id="hint-address">Its host name or IP address.</small> <input id="f-address" aria-describedby="hint-address" name="address" value="{{ values.address }}" required></div>
 <label>SSH port <input name="port" value="{{ values.port }}" inputmode="numeric" required></label>
-<label>Account <small id="hint-user" aria-hidden="true">The account that logs in, usually one made just for this.</small> <input aria-describedby="hint-user" name="user" value="{{ values.user }}" required></label>
+<div class="field"><label for="f-user">Account</label> <small id="hint-user">The account that logs in, usually one made just for this.</small> <input id="f-user" aria-describedby="hint-user" name="user" value="{{ values.user }}" required></div>
 <label>How it logs in
   <select name="auth">
     <option value="key"{% if values.auth == "key" %} selected{% endif %}>A key file on this machine</option>
@@ -37,7 +37,7 @@
     <option value="password"{% if values.auth == "password" %} selected{% endif %}>A password</option>
   </select>
 </label>
-<label>Key file <small id="hint-key_path" aria-hidden="true">The full path on this machine, if it logs in with a key file.</small> <input aria-describedby="hint-key_path" name="key_path" value="{{ values.key_path }}"></label>
+<div class="field"><label for="f-key_path">Key file</label> <small id="hint-key_path">The full path on this machine, if it logs in with a key file.</small> <input id="f-key_path" aria-describedby="hint-key_path" name="key_path" value="{{ values.key_path }}"></div>
 <label>How it gets administrator rights
   <select name="sudo">
     <option value="nopasswd"{% if values.sudo == "nopasswd" %} selected{% endif %}>sudo, with no password</option>
@@ -45,39 +45,36 @@
     <option value="root"{% if values.sudo == "root" %} selected{% endif %}>It logs in as root</option>
   </select>
 </label>
-<label>Where the password comes from <small id="hint-password_source" aria-hidden="true">Only if it uses one. A scheduled check can't type a password, so it needs the keyring.</small>
-  <select aria-describedby="hint-password_source" name="password_source">
+<div class="field"><label for="f-password_source">Where the password comes from</label> <small id="hint-password_source">Only if it uses one. A scheduled check can't type a password, so it needs the keyring.</small> <select id="f-password_source" aria-describedby="hint-password_source" name="password_source">
     <option value="prompt"{% if values.password_source == "prompt" %} selected{% endif %}>Typed when a check starts</option>
     <option value="keyring"{% if values.password_source == "keyring" %} selected{% endif %}>This machine's keyring</option>
   </select>
-</label>
-<label>Group (optional) <small id="hint-group" aria-hidden="true">Type a new name, or one you already use.</small> <input aria-describedby="hint-group" name="group" value="{{ values.group }}" list="known-groups"></label>
+</div>
+<div class="field"><label for="f-group">Group (optional)</label> <small id="hint-group">Type a new name, or one you already use.</small> <input id="f-group" aria-describedby="hint-group" name="group" value="{{ values.group }}" list="known-groups"></div>
 <datalist id="known-groups">{% for group in groups %}<option value="{{ group }}"></option>{% endfor %}</datalist>
-<label class="tick"><input aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check <small id="hint-port_scan" aria-hidden="true">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></label>
+<div class="field"><label class="tick"><input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check</label> <small id="hint-port_scan">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></div>
 <details>
   <summary>Rarely needed</summary>
-  <label>Website folders (optional) <small id="hint-web_roots" aria-hidden="true">One per line, if its websites aren't in the usual places.</small> <textarea aria-describedby="hint-web_roots" name="web_roots" rows="3">{{ values.web_roots }}</textarea></label>
-  <label>Python on the server <input name="python" value="{{ values.python }}"></label>
-  <label>Starting estimate, in percent (optional) <small id="hint-prior" aria-hidden="true">How likely it is to be hacked before any evidence. Leave it empty for the usual figure. A lower one makes the same findings look less worrying.</small> <input aria-describedby="hint-prior" name="prior" value="{{ values.prior }}" inputmode="decimal"></label>
+  <div class="field"><label for="f-web_roots">Website folders (optional)</label> <small id="hint-web_roots">One per line, if its websites aren't in the usual places.</small> <textarea id="f-web_roots" aria-describedby="hint-web_roots" name="web_roots" rows="3">{{ values.web_roots }}</textarea></div>
+  <label>Python on the server (optional) <input name="python" value="{{ values.python }}"></label>
+  <div class="field"><label for="f-prior">Starting estimate, in percent (optional)</label> <small id="hint-prior">How likely it is to be hacked before any evidence. Leave it empty for the usual figure. A lower one makes the same findings look less worrying.</small> <input id="f-prior" aria-describedby="hint-prior" name="prior" value="{{ values.prior }}" inputmode="decimal"></div>
 </details>
 {% endmacro %}
 {% macro setting_field(field) %}
   {% if not field.editable %}
   <p><strong>{{ field.label }}:</strong> set on the command line, so it can't be changed here.</p>
   {% elif field.kind == "choice" %}
-  <label>{{ field.label }}{% if field.help %} <small id="hint-{{ field.key }}" aria-hidden="true">{{ field.help }}</small>{% endif %}
-    <select{% if field.help %} aria-describedby="hint-{{ field.key }}"{% endif %} name="{{ field.key }}">
+  <div class="field"><label for="f-{{ field.key }}">{{ field.label }}</label>{% if field.help %} <small id="hint-{{ field.key }}">{{ field.help }}</small>{% endif %} <select id="f-{{ field.key }}"{% if field.help %} aria-describedby="hint-{{ field.key }}"{% endif %} name="{{ field.key }}">
       {% for value, words in field.options %}<option value="{{ value }}"{% if field.value == value %} selected{% endif %}>{{ words }}</option>{% endfor %}
     </select>
-  </label>
+  </div>
   {% elif field.kind == "onoff" %}
-  <label>{{ field.label }}{% if field.help %} <small id="hint-{{ field.key }}" aria-hidden="true">{{ field.help }}</small>{% endif %}
-    <select{% if field.help %} aria-describedby="hint-{{ field.key }}"{% endif %} name="{{ field.key }}">
+  <div class="field"><label for="f-{{ field.key }}">{{ field.label }}</label>{% if field.help %} <small id="hint-{{ field.key }}">{{ field.help }}</small>{% endif %} <select id="f-{{ field.key }}"{% if field.help %} aria-describedby="hint-{{ field.key }}"{% endif %} name="{{ field.key }}">
       <option value="on"{% if field.value == "on" %} selected{% endif %}>On</option>
       <option value="off"{% if field.value == "off" %} selected{% endif %}>Off</option>
     </select>
-  </label>
+  </div>
   {% else %}
-  <label>{{ field.label }}{% if field.help %} <small id="hint-{{ field.key }}" aria-hidden="true">{{ field.help }}</small>{% endif %} <input{% if field.help %} aria-describedby="hint-{{ field.key }}"{% endif %} name="{{ field.key }}" value="{{ field.value }}"></label>
+  <div class="field"><label for="f-{{ field.key }}">{{ field.label }}</label>{% if field.help %} <small id="hint-{{ field.key }}">{{ field.help }}</small>{% endif %} <input id="f-{{ field.key }}"{% if field.help %} aria-describedby="hint-{{ field.key }}"{% endif %} name="{{ field.key }}" value="{{ field.value }}"></div>
   {% endif %}
 {% endmacro %}

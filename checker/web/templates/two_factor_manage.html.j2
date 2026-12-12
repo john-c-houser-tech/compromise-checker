@@ -15,7 +15,7 @@
 {% for problem in password_problems %}<p class="error" role="alert">{{ problem }}</p>{% endfor %}
 <form method="post" action="{{ url('password_change') }}">
   {{ csrf_input }}
-  <label>New password <small id="hint-password" aria-hidden="true">At least 12 characters, not used anywhere else.</small> <input aria-describedby="hint-password" name="password" type="password" autocomplete="new-password" required></label>
+  <div class="field"><label for="f-password">New password</label> <small id="hint-password">At least 12 characters, not used anywhere else.</small> <input id="f-password" aria-describedby="hint-password" name="password" type="password" autocomplete="new-password" required></div>
   <label>New password again <input name="password2" type="password" autocomplete="new-password" required></label>
   {{ parts.confirm(with_code=code_needed) }}
   <button>Change your password</button>

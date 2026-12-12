@@ -510,19 +510,24 @@ form select, form textarea { display: block; width: 100%; max-width: 32rem; min-
 form input, form select, form textarea { font-weight: 400; }
 form label.tick { font-weight: 400; display: flex; gap: 0.5rem; align-items: baseline; max-width: 62ch; }
 form label.tick input { display: inline; width: auto; min-height: 0; }
-form label small { display: block; font-weight: 400; color: var(--quiet); max-width: 62ch; }
+form .field { margin: 0.75rem 0; }
+form .field > label { margin: 0; }
+/* A hint sits after its label, so it is read in place and again as its field's description. */
+form .field > small { display: block; font-weight: 400; color: var(--quiet); max-width: 62ch; }
+form .field > label.tick + small { padding-inline-start: 1.5rem; }
 main form button { margin-top: 0.5rem; }
 /* Three kinds of notice, told apart by their mark and their words as well as their colour: an
    error (something failed or can't be done), a warning (something needs care) and information. */
 .error { color: var(--critical); font-weight: 700; }
 .warning { color: var(--elevated); font-weight: 700; }
-p.error, p.warning, .nudge { position: relative; padding: 0.75rem 1rem 0.75rem 2.875rem; border-radius: 12px; max-width: 75ch; }
+p.error, p.warning, .nudge { position: relative; padding-block: 0.75rem; padding-inline: 2.875rem 1rem; border-radius: 12px; max-width: 75ch; }
 p.error { background: color-mix(in srgb, var(--critical) var(--wash), var(--sheet)); border: 1px solid color-mix(in srgb, var(--critical) 35%, transparent); }
 p.warning, .nudge.warning { color: var(--ink); font-weight: 400; background: color-mix(in srgb, var(--elevated) var(--wash), var(--sheet)); border: 1px solid color-mix(in srgb, var(--elevated) 40%, transparent); }
 p.error::before, p.warning::before, .nudge::before {
   position: absolute; inset-inline-start: 0.875rem; inset-block-start: 0.8rem;
   width: 1.25rem; height: 1.25rem; display: flex; align-items: center; justify-content: center;
   font-size: 0.875rem; font-weight: 700; line-height: 1; color: var(--sheet);
+  forced-color-adjust: none;
 }
 p.error::before { content: "!" / ""; border-radius: 50%; background: var(--critical); }
 p.warning::before, .nudge.warning::before { content: "!" / ""; padding-block-start: 0.2rem; box-sizing: border-box; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; background: var(--elevated); font-family: inherit; font-style: normal; }

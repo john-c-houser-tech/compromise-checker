@@ -98,6 +98,10 @@ def _moment(value: Any) -> bool:
         return False
 
 
+def _flag(value: Any) -> bool:
+    return isinstance(value, bool)
+
+
 def _text_or_whole(value: Any) -> bool:
     return isinstance(value, str) or type(value) is int
 
@@ -232,6 +236,22 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "devices": _or_none(TEXTS),
     },
     ("containers", "containers_summary"): {"not_inventoried": _or_none(TEXTS)},
+    ("network", "addresses"): {
+        "ipv4": TEXTS,
+        "ipv6": _list_of(
+            _shaped(
+                {
+                    "address": TEXT,
+                    "prefix": OPT_WHOLE,
+                    "scope": OPT_WHOLE,
+                    "flags": OPT_WHOLE,
+                    "interface": OPT_TEXT,
+                }
+            )
+        ),
+        "truncated": _flag,
+    },
+    ("network", "ip_vs"): {"lines": TEXTS, "truncated": _flag},
     ("network", "interface"): {
         "name": TEXT,
         "flags": OPT_WHOLE,

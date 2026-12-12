@@ -21,7 +21,9 @@ reviewed.
   does. It is on unless turned off for a server (in its settings on the web page, `checker
   hosts port-scan NAME off`, or `hosts add --no-port-scan`), since a scan can set off an
   intrusion detection system on the way. It adds up to a few minutes to each server's check.
-  The collector now also reads the server's own addresses.
+  The collector now also reads the server's own addresses, and the services of the kernel's
+  load balancer (IPVS). The scan touches the SSH port once an address, so that fail2ban's
+  aggressive sshd filter won't count the scan toward banning the machine it runs on.
 
 ## 0.1.16 (2026-12-11)
 

@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 27
+SNAPSHOT_VERSION = 28
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -37,7 +37,10 @@ SNAPSHOT_VERSION = 27
 # 26: rules in fail2ban's chains that fail2ban doesn't write, and the listings they were looked
 # for in (live: "f2b_chain_rules", "f2b_chain_sources"); fail2ban's chains' settings, and the rule
 # its nftables action writes in its own table, compared; 27: records and files whose values aren't
-# as the collector sends them set aside as gaps (live: "set_aside"; GHSA-96cr-658g-hm2c)
+# as the collector sends them set aside as gaps (live: "set_aside"; GHSA-96cr-658g-hm2c); 28: for
+# the outside port scan's check, the server's own addresses, the ports its firewall forwards (from
+# every rule, other software's chains too) and IPVS serves (live: "addresses", "forwarding",
+# "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -333,6 +336,83 @@ def nft_json_odd_strings(lines: list[str]) -> int:
         return 0
 
     return sum(odd(json.loads(line)) for line in lines if line.startswith("{"))
+
+
+# A rule that sends what arrives at a port somewhere else: then the port answers from outside
+# with no listener of its own (Docker's published ports, Kubernetes' node ports, a redirect).
+_FORWARDS = re.compile(
+    r"(?:^|\s)(?:dnat|redirect|tproxy)(?:\s|$)"
+    r"|-j\s+(?:DNAT|REDIRECT|TPROXY)\b"
+    r"|\btarget\s+\"?(?:DNAT|REDIRECT|TPROXY)\b",
+    re.IGNORECASE,
+)
+_COMMENT = re.compile(
+    r'(?:-m comment )?--comment (?:"(?:[^"\\]|\\.)*"|\S+)|comment "(?:[^"\\]|\\.)*"'
+)
+_IPT_DPORT = re.compile(r"(!\s+)?--dports?\s+(\S+)")
+_NFT_DPORT = re.compile(r"(?<![-\w])dport\s+(!=\s*)?(\{[^}]*\}|\S+)(\s+v?map\b)?")
+FORWARDING_RULES_KEPT = 20
+
+
+def _port_ranges(text: str, ranges: str) -> list[tuple[int, int]] | None:
+    """`80`, `8000-8100` (nft) or `8000:8100` (iptables), comma-separated: None if anything in
+    it isn't a number (a service name, a set's name), so the rule counts for every port."""
+    found = []
+    for part in text.strip("{} ").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        low, _, high = part.partition(ranges)
+        if not low.isdigit() or (high and not high.isdigit()):
+            return None
+        found.append((int(low), int(high or low)))
+    return found or None
+
+
+def forwarded_ports(lines: list[str]) -> tuple[list[tuple[int, int]], bool, list[str]]:
+    """The destination ports the firewall's forwarding rules (DNAT, REDIRECT, TPROXY) match,
+    as ranges; whether one matches every port (no port named, a negation, a set or map); and
+    the rules, a few, to show. nft's and iptables-save's text alike, one rule a line."""
+    ranges: list[tuple[int, int]] = []
+    every = False
+    rules: list[str] = []
+    for line in lines:
+        text = _COMMENT.sub("", line).strip()
+        if not text or text.startswith("#") or not _FORWARDS.search(text):
+            continue
+        if len(rules) < FORWARDING_RULES_KEPT:
+            rules.append(" ".join(text.split())[:200])
+        matches = [(m.group(1), m.group(2), ":") for m in _IPT_DPORT.finditer(text)]
+        matches += [(m.group(1) or m.group(3), m.group(2), "-") for m in _NFT_DPORT.finditer(text)]
+        if not matches:
+            every = True
+            continue
+        for negated, value, sep in matches:
+            found = None if negated or value.startswith("@") else _port_ranges(value, sep)
+            if found is None:
+                every = True
+            else:
+                ranges.extend(found)
+    return sorted(set(ranges)), every, rules
+
+
+def ip_vs_ports(lines: list[str]) -> tuple[list[int], bool]:
+    """The TCP ports IPVS's virtual services listen on, from /proc/net/ip_vs; and whether a
+    service is chosen by firewall mark (FWM), which can be any port."""
+    ports: set[int] = set()
+    every = False
+    for line in lines:
+        parts = line.split()
+        if not parts:
+            continue
+        if parts[0] == "FWM":
+            every = True
+        elif parts[0] == "TCP" and len(parts) > 1:
+            try:
+                ports.add(int(parts[1].rsplit(":", 1)[1], 16))
+            except (IndexError, ValueError):
+                every = True
+    return sorted(ports), every
 
 
 def firewall_lines(lines: list[str], literal: bool = False) -> list[str]:
@@ -1919,6 +1999,8 @@ class SnapshotBuilder:
                         self.live["nft_odd_comments"] = 1
             for text in rules:
                 section.items[f"{program}: {text}"] = {"program": program}
+            if program != NFT_JSON:  # the text listings have every rule: other software's too
+                self._forwarding(program, lines or [], cut)
             if cut:
                 self._module_gap("network", f"{program} output cut short", "source", {})
             return
@@ -2452,6 +2534,13 @@ class SnapshotBuilder:
             # The server's own addresses: they come and go (DHCP, IPv6's temporary ones), so
             # seen, never compared. The outside port scan's check reads them.
             self.live["addresses"] = data
+        elif name == "ip_vs":
+            ports, every = ip_vs_ports(data.get("lines") or [])
+            self.live["ip_vs"] = {
+                "ports": ports,
+                "all_ports": every,
+                "truncated": data.get("truncated") is not False,
+            }
         elif name == "firewall_loaded":
             self.live["firewall_loaded"] = data
         elif name == "fail2ban_log":
@@ -2491,6 +2580,20 @@ class SnapshotBuilder:
             rules = self.section("firewall_rules").items
             for key in [k for k in rules if k.startswith(f"{NFT_JSON}: ")]:
                 del rules[key]
+
+    def _forwarding(self, program: str, lines: list[str], cut: bool) -> None:
+        """The ports the firewall forwards, whichever listing names them (live, not compared):
+        the outside port scan's check leaves them out."""
+        found = self.live.setdefault(
+            "forwarding",
+            {"ports": [], "all_ports": False, "rules": [], "listings": [], "cut": False},
+        )
+        ranges, every, rules = forwarded_ports(lines)
+        found["ports"] = sorted({tuple(r) for r in found["ports"]} | set(ranges))
+        found["all_ports"] = found["all_ports"] or every
+        found["rules"] = (found["rules"] + rules)[:FORWARDING_RULES_KEPT]
+        found["listings"].append(program)
+        found["cut"] = found["cut"] or cut
 
     def _on_processes(self, name: str, data: dict[str, Any]) -> None:
         if name in ("process", "hidden_process") and isinstance(data.get("pid"), int):

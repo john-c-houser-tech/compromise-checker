@@ -5439,6 +5439,19 @@ class NetworkTests(FixtureRoot):
         [found] = named(collect(self.root, ["network"]), "addresses")
         self.assertEqual(found["data"], {"ipv4": [], "ipv6": [], "truncated": False})
 
+    def test_ipvs_services_are_sent_when_loaded(self):
+        self.assertEqual(named(collect(self.root, ["network"]), "ip_vs"), [])
+        table = (
+            "IP Virtual Server version 1.2.1 (size=4096)\n"
+            "Prot LocalAddress:Port Scheduler Flags\n"
+            "  -> RemoteAddress:Port Forward Weight ActiveConn InActConn\n"
+            "TCP  CB007105:7530 rr\n"
+            "  -> 0A000002:0050      Masq    1      0          0\n"
+        )
+        self.write("proc/net/ip_vs", table.encode())
+        [found] = named(collect(self.root, ["network"]), "ip_vs")
+        self.assertEqual(found["data"], {"lines": table.splitlines(), "truncated": False})
+
     def test_nsswitch_conf_is_sent_with_its_sources_and_other_files_masked(self):
         # Through authselect's link, as on RHEL: the sources show (#250's P.5 check), and
         # the same line in another network file is still masked.

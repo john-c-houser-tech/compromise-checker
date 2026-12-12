@@ -63,7 +63,9 @@ front of it answers for it.
   ports; the address records' shapes; `SNAPSHOT_VERSION` 28), and the SSH port touched once an
   address (fail2ban's aggressive sshd filter counts each touch). No check turns sshd's closed
   pre-authentication connections into events, so none counts the scan's traces (#356).
-  P.2b: the check (T1014 Rootkit only: T1205 Traffic Signaling is a port opened by a knock,
+  P.2b: the check, and a control try before each scan at addresses set aside for documentation
+  (192.0.2.1, 2001:db8::1), so a transparent proxy near the controller isn't read as the
+  server's open ports (John, 2026-12-11) (T1014 Rootkit only: T1205 Traffic Signaling is a port opened by a knock,
   which a scan of every port doesn't show).
   its band, its ATT&CK ID (T1014 Rootkit), `docs/checks.md` and the golden reports.
   No release before P.2 is in: until then the scan only records, and the form's note and the

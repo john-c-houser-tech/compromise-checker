@@ -233,3 +233,9 @@ def test_the_snapshot_marks_a_firewall_listing_that_failed(tmp_path):
     )
     forwarding = snapshot_of_records(records, tmp_path).live["forwarding"]
     assert forwarding["listings"] == ["nft"] and forwarding["failed"] == ["nft"]
+
+
+def test_a_scan_something_near_the_tool_answered_isnt_compared():
+    c = context(scan(entry(), intercepted=["192.0.2.1 80"]))
+    assert hidden_listener(c) == []
+    assert any("transparent proxy" in g for g in c.gaps)

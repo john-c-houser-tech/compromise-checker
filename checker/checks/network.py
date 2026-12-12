@@ -1430,6 +1430,13 @@ def hidden_listener(context: Context) -> list[Finding]:
     if scan.get("format") != _SCAN_FORMAT:
         context.gaps.append("the outside port scan: a record this version doesn't read")
         return []
+    if _list(scan.get("intercepted")):
+        context.gaps.append(
+            "the outside port scan wasn't compared: something on the tool's own network answered"
+            " at an address set aside that nothing can answer at (a transparent proxy?), so an"
+            " open port says nothing about the server"
+        )
+        return []
     if scan.get("login_resolved") is False:
         context.gaps.append("the outside port scan: the login address didn't resolve")
     listeners = context.snapshot.sections.get("listeners")

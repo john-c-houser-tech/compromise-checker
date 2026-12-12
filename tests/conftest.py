@@ -42,6 +42,8 @@ def _small_port_scan(monkeypatch):
 
     monkeypatch.setattr(outside, "PORTS", range(1, 3))
     monkeypatch.setattr(outside, "SECONDS", 30)
+    # No control try to the reserved addresses (tests/test_outside.py tries it, faked).
+    monkeypatch.setattr(outside, "CONTROL_PORTS", ())
 
 
 @pytest.fixture(autouse=True)

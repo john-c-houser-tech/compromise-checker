@@ -37,6 +37,12 @@ RATE = 1000
 # The whole scan of one server, all its addresses, before and after the collection.
 SECONDS = 15 * 60
 ADDRESSES = 8  # at most, per server: the login address's and the server's own public ones
+# The control try (John, 2026-12-11): addresses set aside for documentation, which the internet
+# never routes, so nothing should answer there. If something does, a device on the
+# controller's own network answers for every address (a transparent proxy), and an open port
+# then says nothing about the server.
+CONTROL_ADDRESSES = {4: "192.0.2.1", 6: "2001:db8::1"}
+CONTROL_PORTS = (80, 443, 61999)
 # This many attempts in a row that the network says can't arrive (no route, unreachable):
 # the address isn't reachable from here, and the rest of it isn't tried.
 UNREACHABLE_IN_A_ROW = 64
@@ -253,6 +259,29 @@ async def scan_address(
     }
 
 
+async def _control(found: list[Target], timeout: float) -> dict[str, str]:
+    """The control try: each control port at the reserved address of each family the scan
+    tries, all at once. "open" there means something near the controller answered."""
+    families = {ipaddress.ip_address(t.address).version for t in found if _literal(t.address)}
+    tries = [
+        (CONTROL_ADDRESSES[family], port)
+        for family in sorted(families)
+        if family in CONTROL_ADDRESSES
+        for port in CONTROL_PORTS
+    ]
+    results = await asyncio.gather(*(attempt(a, p, timeout) for a, p in tries))
+    return {f"{a} {p}": result for (a, p), result in zip(tries, results, strict=True)}
+
+
+def _literal(address: str) -> bool:
+    """A literal address of either family (the targets always are)."""
+    try:
+        ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return True
+
+
 async def before(
     found: list[Target],
     ssh_port: int,
@@ -283,6 +312,10 @@ async def before(
         "deadline_seconds": seconds,
         "addresses": [],
     }
+    record["control"] = await _control(found, timeout)
+    record["intercepted"] = [
+        where for where, result in record["control"].items() if result == "open"
+    ]
     for number, target in enumerate(found):
         entry: dict[str, Any] = {"address": target.address, "source": target.source}
         if number >= ADDRESSES:  # named, so an address left out never looks scanned

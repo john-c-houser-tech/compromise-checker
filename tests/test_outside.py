@@ -422,3 +422,32 @@ async def test_the_ssh_port_is_touched_once_an_address(monkeypatch):
         ("192.0.2.1", 22),
         ("198.51.100.1", "handshake"),
     ]
+
+
+async def test_the_control_try_finds_something_answering_for_every_address(monkeypatch):
+    """A transparent proxy on the controller's network answers at the reserved addresses too."""
+    tried = []
+
+    async def proxied(address, port, timeout=0):
+        tried.append((address, port))
+        return "open" if port in (80, 443) else "silent"
+
+    monkeypatch.setattr(outside, "attempt", proxied)
+    monkeypatch.setattr(outside, "CONTROL_PORTS", (80, 443, 61999))
+    found = [outside.Target("192.0.2.77", "login"), outside.Target("2001:db8::77", "server")]
+    scan = await outside.before(found, 22, ports=[1], rate=1_000_000)
+    assert scan.record["intercepted"] == ["192.0.2.1 80", "192.0.2.1 443", "2001:db8::1 80",
+                                          "2001:db8::1 443"]  # fmt: skip
+    assert scan.record["control"]["192.0.2.1 61999"] == "silent"
+    assert ("192.0.2.1", 61999) in tried and ("2001:db8::1", 443) in tried
+
+
+async def test_the_control_try_tries_only_the_families_scanned(monkeypatch):
+    async def silent(address, port, timeout=0):
+        return "silent"
+
+    monkeypatch.setattr(outside, "attempt", silent)
+    monkeypatch.setattr(outside, "CONTROL_PORTS", (80,))
+    scan = await outside.before([outside.Target("192.0.2.77", "login")], 22, ports=[1])
+    assert scan.record["control"] == {"192.0.2.1 80": "silent"}
+    assert scan.record["intercepted"] == []

@@ -26,7 +26,10 @@ reviewed.
   each server's check, and its results are kept, encrypted, with the check's record. The
   collector now also reads the server's own addresses, and the services of the kernel's load
   balancer (IPVS). The scan touches the SSH port once an address, so that fail2ban's
-  aggressive sshd filter won't count the scan toward banning the machine it runs on.
+  aggressive sshd filter won't count the scan toward banning the machine it runs on. Before
+  the scan it tries a few ports at an address set aside for documentation, which nothing can
+  answer at: if something does, a transparent proxy near the controller is answering for
+  every address, and the check says so instead of comparing.
 
 ## 0.1.16 (2026-12-11)
 

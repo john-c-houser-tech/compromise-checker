@@ -1,0 +1,68 @@
+# An outside view of each server's open ports (2026-12-11)
+
+Draft 1. Item 4 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26). John
+chose it on 2026-12-11. The decisions at the end are open, to be settled with John one at a
+time.
+
+## The problem
+
+Everything the checker knows about a server's listening ports, it learns from the server
+itself: the collector reads `/proc/net/tcp` and its neighbours. A kernel rootkit can hide a
+socket from those tables (hooking what writes them), the same way one hides a process from
+`/proc`'s listing. The checker already catches a hidden process by asking for it two ways and
+comparing (`process.hidden`, critical). It has no second way to see a listener.
+
+An outside view is that second way. The controller already reaches each server over the
+network. If it connects to a port that answers, and the server's own tables, read at the same
+time, show nothing listening there, either the server is hiding the listener or something in
+front of it answers for it.
+
+## What changes
+
+- **The controller tries each server's TCP ports** at the address it logs in to, during a
+  run: a plain connection attempt to each port, nothing sent, closed at once. Ports that
+  answer are kept in the run's record beside the bundle.
+- **A new check, `net.hidden_listener`,** compares the ports that answered with the
+  listeners the collector read in the same run. A port that answered from outside, with no
+  listening socket for it in any of the server's tables, is a finding.
+- **Only what can't be explained otherwise.** Before a port counts, the check rules out what
+  makes a port answer with no local listener:
+  - a forwarding rule in the server's own firewall (nftables or iptables NAT), such as
+    Docker's published ports when its userland proxy is off;
+  - a listener that came or went between the scan and the collection: a port that answered is
+    tried again right after the collection, and must answer both times;
+  - the address not being the server's own: when the address the controller logs in to
+    isn't one of the server's interface addresses (a load balancer, NAT or a proxy in front),
+    the comparison isn't made and the report says why.
+- **What it reports:** the port, that it answered from the controller, that no listener in
+  the server's tables matched it, and what was ruled out.
+
+## What this doesn't claim
+
+- It sees what the controller can reach. A port that a firewall closes to the controller is
+  not tried in any useful sense, and a hidden listener behind it isn't found.
+- TCP only. UDP has no reliable answer to a bare attempt, so UDP listeners aren't compared.
+- A backdoor that never listens (BPFDoor's raw-socket kind, which waits for a magic packet) has
+  no port to find. Packet sockets are already reported by the existing checks.
+- It is not a vulnerability scan: nothing is sent to a port that answers.
+
+## Steps
+
+- **P.1** The scan in the controller: the ports, the rate, the time limit, the second try,
+  where the result is kept. Tests against listeners on loopback.
+- **P.2** The check, `net.hidden_listener`, with the forwarding rules and the address test,
+  its band, its ATT&CK IDs, `docs/checks.md` and the golden reports.
+- **P.3** A proof on throwaway servers (John's OK for the cost): a hidden listener made the way
+  a rootkit hides one, found; a Docker published port, and a server behind NAT, not flagged.
+
+## Decisions
+
+1. **On by default, or turned on per server?** A scan of every port from the controller can set
+   off an intrusion detection system between it and the server, and some hosting providers
+   watch for scans. Not yet settled.
+2. **Which ports, and how often.** Every TCP port (1 to 65535) on each run, or every port once a
+   day and the listening ports seen before on each run. Not yet settled.
+3. **IPv6.** The address the controller logs in to only, or each of the server's public
+   addresses it can reach. Not yet settled.
+4. **The band.** A listener hidden from the server's own tables is as strong a sign as a hidden
+   process (`process.hidden` is critical). Not yet settled.

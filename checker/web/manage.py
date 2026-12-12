@@ -52,6 +52,9 @@ LABELS = {
     "port_scan": "Port scan from outside",
 }
 FORM_FIELDS = tuple(LABELS)
+# It starts with a word of ours, since beside the field its first letter becomes a capital and
+# Python's name is typed in lower case.
+PYTHON_WORDS = "type python3, python3.12 or a full path ending in one of those"
 # Words of ours, in place of a validator's, which can repeat what was typed or speak in fractions.
 PLAIN = {
     "prior": "type a percentage above 0 and below 100",
@@ -277,12 +280,15 @@ def host_from_form(post, kept: Host | None = None) -> Host:
             more = [
                 field_problem(field, words) for field, words in new_host_problems(unchecked, kept)
             ]
+            python = str(data["python"])
+            if (kept is None or kept.python != python) and not _PYTHON.fullmatch(python):
+                more.append(field_problem("python", PYTHON_WORDS))
         except Exception:  # noqa: BLE001 - what the model check found is still listed
             more = []
         raise FormProblem(problems=_also(found, more)) from None
     problems = new_host_problems(host, kept)
     if (kept is None or kept.python != host.python) and not _PYTHON.fullmatch(host.python):
-        problems.append(("python", "python3, python3.12 or a full path ending in one of those"))
+        problems.append(("python", PYTHON_WORDS))
     found = _also(found, [field_problem(field, words) for field, words in problems])
     if found:
         raise FormProblem(problems=found)

@@ -23,12 +23,13 @@
 {% endif %}
 {% endmacro %}
 {# Focus goes to the list as the page opens, with no script: autofocus works on anything focusable.
-   `level` fits it into the page's headings. #}
+   A screen reader then reads its heading and the problems. `level` fits it into the page's
+   headings. #}
 {% macro problem_list(problems, level=2) %}
 {% if problems %}
-<div class="problems" tabindex="-1" autofocus aria-labelledby="problems-title">
+<div class="problems" role="group" tabindex="-1" autofocus aria-labelledby="problems-title" aria-describedby="problems-list">
   <h{{ level }} id="problems-title">There's a problem</h{{ level }}>
-  <ul>{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence }}</a>{% else %}{{ problem.sentence }}{% endif %}</li>{% endfor %}</ul>
+  <ul id="problems-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence }}</a>{% else %}{{ problem.sentence }}{% endif %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% endmacro %}

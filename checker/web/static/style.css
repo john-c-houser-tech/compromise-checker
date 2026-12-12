@@ -564,6 +564,8 @@ code { font-size: 0.9em; overflow-wrap: anywhere; }
 .problems a { color: var(--critical); font-weight: 700; }
 .field-error { margin: 0.25rem 0; max-width: 62ch; color: var(--critical); font-weight: 700; }
 form [aria-invalid="true"] { border: 2px solid var(--critical); }
+/* Reached from the list, a field shows its label, hint and error above it, not only its box. */
+form .field :is(input, select, textarea) { scroll-margin-block-start: 10rem; }
 @media (max-width: 24rem) { p.error, p.warning, .nudge { padding-inline: 2.5rem 0.75rem; } p.error::before, p.warning::before, .nudge::before { inset-inline-start: 0.625rem; } }
 .qr svg { display: block; width: 100%; max-width: 18rem; height: auto; }
 /* Two columns while each fits a whole code, else one: a code is never split across lines. */

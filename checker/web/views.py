@@ -692,7 +692,24 @@ def manage_page(request) -> HttpResponse:
     return render(request, "manage.html.j2", {"rows": rows, "groups": groups})
 
 
-SERVER_FORM = (*manage.FORM_FIELDS, "confirm_password", "confirm_code")
+# The server form's fields in the order the page shows them, for the list at the top.
+SERVER_FORM = (
+    "name",
+    "address",
+    "port",
+    "user",
+    "auth",
+    "key_path",
+    "sudo",
+    "password_source",
+    "group",
+    "port_scan",
+    "web_roots",
+    "python",
+    "prior",
+    "confirm_password",
+    "confirm_code",
+)
 
 
 def _form_problems(problems, fields) -> dict:
@@ -758,7 +775,7 @@ def _server_page(
         "values": manage.for_the_page(values if values is not None else manage.form_of(host)),
         "version": version or host.version(),
         # The name isn't on this form: a problem with it is only listed.
-        **_form_problems(problems, set(SERVER_FORM) - {"name"}),
+        **_form_problems(problems, [field for field in SERVER_FORM if field != "name"]),
         "key_problem": key_problem,
         "offer": offer,
         "trusted": manage.trust_of(host),

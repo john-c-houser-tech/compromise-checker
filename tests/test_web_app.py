@@ -10553,7 +10553,9 @@ def test_a_server_forms_problems_are_listed_and_said_beside_each_field(web, unco
     response = client.post("/manage/adding", server_form(port="twenty", key_path=""))
     assert response.status_code == 400 and "new01" not in hosts_now()
     page = said(response)
-    listed = page.split('<div class="problems" tabindex="-1" autofocus')[1].split("</div>")[0]
+    listed = page.split('<div class="problems" role="group" tabindex="-1" autofocus')[1].split(
+        "</div>"
+    )[0]
     assert '<a href="#f-port">SSH port: type a number, usually 22.</a>' in listed
     assert page.index('<div class="problems"') < page.index('action="/manage/adding"')
     assert (
@@ -10615,7 +10617,7 @@ def test_a_wrong_password_brings_back_a_servers_settings_with_what_was_typed(web
     page = said(refused)
     assert 'value="192.0.2.88"' in page
     settings = page.split("<h2>Settings</h2>")[1]
-    assert settings.startswith('\n<div class="problems" tabindex="-1" autofocus')
+    assert settings.startswith('\n<div class="problems" role="group" tabindex="-1" autofocus')
     assert '<h3 id="problems-title">' in settings
     assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in settings
     # Only the settings form's boxes have ids for the list to link to.
@@ -10639,3 +10641,64 @@ def test_a_wrong_password_keeps_the_same_server_box_ticked(web, unconfirmed):
     form = server_form(same_server="on", confirm_password="wrong")
     page = said(client.post("/manage/adding", form))
     assert '<input type="checkbox" name="same_server" checked>' in page
+
+
+def test_a_server_forms_problems_are_listed_in_the_pages_order_all_at_once(web, unconfirmed):
+    from checker.web.views import SERVER_FORM
+
+    client, _ = signed_in(web)
+    form = server_form(port="x", address="-bad", prior="200", python="bash", user="")
+    page = said(client.post("/manage/adding", form))
+    listed = page.split('<ul id="problems-list">')[1].split("</ul>")[0]
+    links = re.findall(r'<a href="#f-([a-z_]+)">', listed)
+    assert set(links) >= {"address", "port", "python", "prior"}
+    assert links == sorted(links, key=SERVER_FORM.index)
+    # Beside its field the words start with a capital, so they don't start with Python's name.
+    assert "Type python3, python3.12 or a full path ending in one of those." in page
+    # The list's heading and its problems are read when it takes focus.
+    assert (
+        '<div class="problems" role="group" tabindex="-1" autofocus'
+        ' aria-labelledby="problems-title" aria-describedby="problems-list">' in page
+    )
+
+
+def test_signed_out_by_wrong_passwords_the_server_form_isnt_shown_again(web, unconfirmed):
+    from checker.inventory import Host
+    from checker.web.accounts import MAX_WRONG_CONFIRMATIONS
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan", key_path="/etc/secret-key"))
+    client, _ = signed_in(web)
+    form = page_form(client, confirm_password="wrong")
+    for _ in range(MAX_WRONG_CONFIRMATIONS):
+        response = client.post("/manage/server/change", form)
+        assert response.status_code == 403
+    text = said(response)
+    assert "signed out" in text
+    assert "/etc/secret-key" not in text and "192.0.2.1" not in text
+    assert '<div class="problems"' not in text
+
+
+def test_with_two_factor_a_wrong_password_or_code_points_at_the_password(web, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    wrong_password = page_form(client, confirm_password="wrong", confirm_code="123456")
+    wrong_code = page_form(client, confirm_code="123456")
+    pages = [
+        said(client.post("/manage/server/change", form)) for form in (wrong_password, wrong_code)
+    ]
+    for page in pages:
+        assert '<a href="#f-confirm_password">That password or code didn\'t work.' in page
+        assert (
+            'id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" required>' in page
+        )
+    # The same words either way.
+    listed = [page.split('<ul id="problems-list">')[1].split("</ul>")[0] for page in pages]
+    assert listed[0] == listed[1]

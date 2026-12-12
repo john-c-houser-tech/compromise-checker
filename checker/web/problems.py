@@ -41,16 +41,17 @@ class FormProblem(ValueError):
         super().__init__(" ".join(problem.sentence for problem in problems) if problems else words)
 
 
-def on_form(problems: Iterable[Problem], fields: Iterable[str]) -> tuple[Problem, ...]:
-    """A problem about a field this form doesn't show can't link to it: it keeps its label and
-    goes in the list at the top only."""
-    shown = set(fields)
-    return tuple(
+def on_form(problems: Iterable[Problem], fields: Sequence[str]) -> tuple[Problem, ...]:
+    """In the order of the form's `fields`, after those about no one field. A problem about a
+    field this form doesn't show can't link to it: it keeps its label and is only listed."""
+    place = {field: at for at, field in enumerate(fields)}
+    kept = [
         problem
-        if not problem.field or problem.field in shown
+        if not problem.field or problem.field in place
         else Problem(problem.words, label=problem.label)
         for problem in problems
-    )
+    ]
+    return tuple(sorted(kept, key=lambda problem: place.get(problem.field, -1)))
 
 
 def beside_fields(problems: Iterable[Problem]) -> dict[str, str]:

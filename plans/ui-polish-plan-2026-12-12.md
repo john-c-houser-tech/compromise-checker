@@ -1,0 +1,226 @@
+# Polishing the web interface (2026-12-12)
+
+Draft 2. Built from the design review of 2026-12-10 (`docs/ui-design-review-2026-12-10.md`).
+All eight decisions at the end were settled by John on 2026-12-12, one at a time; the designs
+he approved are on the canvas "Estimate block: today vs proposed" (Claude design artifact
+JDf2qfwDHYpx12Utknt6PG).
+
+## The problem
+
+The interface reads well when a fleet is small and clean. It is weakest at the moment it matters
+most: a compromised server. The demo's worst server shows 51 findings as 51 cards of equal weight,
+the phone view shows no server at all in its first screen, part of the top bar is hidden in a
+scroller with no cue, and a running check reloads the whole page every three seconds. Smaller
+gaps sit underneath: no skip link, sign-in pages titled only with the product name, form errors
+not tied to their fields, destructive buttons in the same green as ordinary ones.
+
+I checked the review's main claims against the templates on 2026-12-12 and they hold:
+`check.html.j2:3` has the three-second refresh, `base.html.j2` has no skip link, eight page templates
+set no title of their own, `parts.html.j2:26` asks for `new-password` when confirming the
+current one, and Remove server, Remove person and Delete permanently use a plain `<button>` while
+a `.danger` style exists (`style.css:223`).
+
+## What changes
+
+- **Triage first.** The phone's first screen shows the most urgent server. A server with many
+  findings opens with a short overview (F-number, title, severity, new or not) that links to each
+  finding and its evidence. Related findings are grouped, and every one stays reachable.
+- **One answer for the estimate.** The band's words lead; the percentage follows as a labelled
+  model estimate, beside when it was checked and how complete the check was. A low number from a
+  stale or partial check never looks like a clean result.
+- **One word per band.** The same name for a server's band on the fleet page, its filters, its
+  own page and the reports.
+- **A calmer running check.** No more full reloads every three seconds without a way to stop
+  them. A short run summary sits above the output.
+- **The accessibility basics finished.** Skip link, page titles, heading order, form errors tied
+  to their fields, table headers, named scroll regions, danger styling on destructive actions.
+- **Help inside the product** for the tasks a non-specialist gets stuck on, instead of a path to
+  a file in the repository.
+
+## What stays
+
+- **No script.** The content security policy (`default-src 'none'`, `middleware.py:17`) is
+  unchanged. Every step below works with links, forms, `details` and CSS.
+- **Scores, bands and checks don't change.** This is presentation and wording. The golden
+  reports pin findings and scores in JSON, so they don't move; the HTML and PDF reports gain the
+  band phrase beside the band name (decision 3), with their tests.
+- **The look of 2026-11-03** (`plans/look-build-plan-2026-11-03.md`): the palette, colour meaning
+  only worry, the contrast the review measured. New tints are checked against AA in both themes.
+- **Trust cues stay:** the hostile-text boundary on evidence, the masked-content note, and the
+  rule that missing coverage never reads as clean.
+
+## Steps
+
+Each is one PR into dev, with an agent review and then Copilot, and tests in `tests/test_web*.py`
+for what the pages render. Screenshots for the PR come from the saved five-day demo run
+(`tests/integration/screenshots.py --dataset ~/demo-saves/run-a9020b-backup`), at 390 px and at
+desktop width in both themes, so no Linode is needed.
+
+### Quick fixes (no decisions needed)
+
+- **U.1 Page structure.** "Skip to main content" as the first focusable item, with `main` as its
+  target. A specific title on every page, the problem page's own title included. The two
+  sub-headings on Sign-in security nested under Two-factor sign-in. Tables get captions, column
+  scopes and row headers for the server, person or run; the threat-rule table's action column
+  gets a name and its "Change" links say what they change. Scroll wrappers become labelled,
+  focusable regions. Counts, excerpts and timelines keep list semantics (`role="list"`).
+  Recovery codes drop to one column when narrow. Small metadata (12–13 px) moves up to 14 px.
+- **U.2 Forms.** `current-password` for reconfirming. Danger style on Remove server, Remove
+  person and Delete permanently, with the object named in the button. Hints become descriptions
+  (`aria-describedby`) instead of part of the label. On a failed submit: an error summary at the
+  top linking to each field, the error beside the field, `aria-invalid` on it, entered values
+  kept. Three notice styles, error, warning and information, told apart by text and icon as
+  well as colour; `role="alert"` only for errors. Optional fields marked.
+
+### Design work (each waits on its decision)
+
+- **U.3 Phone fleet and the top bar** (decisions 1 and 6). Compact phone summary: headline, the
+  one action, a single row of counts. The estimate caveat moves into a `details`. The lighthouse
+  hides below a set width. Counts and filter pills stop repeating each other. On a phone the top
+  bar is one row: Servers, Checks and a "More" menu (decision 6). Removed servers in their own
+  filter (decision 1).
+  **The alert strip** (John, 2026-12-12; drawn on the canvas's "Alert strip" boards, one-line
+  version approved): while a server is at "Strong signs of a break-in" or "Signs of a break-in"
+  (not "Some warning signs", John, 2026-12-12, so the strip isn't learned to be ignored), every page but Servers and that server's own page shows a red strip
+  under the top bar, on phones and computers alike. One line ("**shop-web-1**: Strong signs of
+  a break-in" and a chevron), at least 44 px tall, the whole strip one link to the server's
+  "What happened, in order"; never more than two lines (John), so a long server name is cut
+  short with the full name in the link's accessible name. For several servers it is one line,
+  "**2 servers** need attention now", linking to Servers filtered to them, coloured by the most
+  serious band among them. Server-rendered, no script.
+- **U.3b Notifications link to the server** (John, 2026-12-12). When the web interface's
+  address is set, each line of the notify command's summary carries a link to that server's
+  page, which opens on "What happened, in order", since an admin away from work reads the
+  notice on a phone and can't open the report path it gives today. Its band words follow
+  decision 3. Its own PR, with `docs/scheduling.md` updated.
+- **U.4 The estimate and the band words** (decisions 2 and 3). The estimate block on the fleet
+  row and the server's headline: band words first, "Model estimate: 16%"
+  second, checked time and a coverage state ("2 coverage gaps", "Partial check") beside it, and
+  a link to what the estimate means (U.9 supplies the page; until then, a short `details`). The
+  band names made consistent across `wording.py` and `finding_words.py`.
+- **U.5 Findings and evidence, one view** (decision 5; the merge is John's, 2026-12-12). The
+  server page's finding cards and the evidence page become one deep-dive view. An overview list
+  at its top, with stable `#F-23` anchors. Findings from the same check and variant share one
+  card, as drawn on the canvas: a row per finding with its F-number and summary, opening to its
+  full excerpts (each with its source and time) and a "See it in order" link to its step in
+  U.5b; a finding in a chain carries a "Linked with" line. Server-side filters (severity, new,
+  section) as query strings once a server has more than about 15 findings; "Hidden as accepted"
+  and "Couldn't be checked" stay in this view. The evidence page's minute-level timeline goes,
+  since U.5b replaces it, and its address redirects to the new view so old links keep working.
+  Opening it stays an evidence view in the activity record. The AI advisor's explanation stays
+  on the default view, under the sequence.
+- **U.5b What happened, in order** (John, 2026-12-12; drawn on the canvas's "What happened, in
+  order" board and approved by John the same day). It is the server page's DEFAULT view, under
+  the headline band (John, 2026-12-12); the findings ("Signs of a break-in" and the rest) become
+  the deep dive into the evidence, and should make that deep dive as easy as possible. Every
+  step links to its finding in the deep dive and every finding links back to its step ("See it
+  in order"), by stable anchors; both views carry the same two-way switch at the top. A server
+  with no steps tied to findings (a clean one, or only weak spots and exposures) leads with its
+  findings instead. Building the sequence reads the server's stored events, as the evidence
+  page does today, so opening a server becomes an evidence view in the activity record and
+  costs an events load: U.5b measures that on the demo's busiest server.
+  Each step to the second (finer where the log gives it), with the gap since the previous step,
+  its log source, and a link to its finding; chains labelled. Findings about a state have no
+  time of their own (`first_seen`/`last_seen` are null for them, `docs/report-json.md`), so they
+  show the two checks they fall between. The page shows the pace and doesn't label an attack as
+  a person's or a program's; it keeps the warning that a broken-into server can have false
+  logs. Builds on the evidence page's existing "What happened, in order" timeline, which today
+  shows times only to the minute (`wording.when`).
+- **U.6 Evidence readability.** A compact header on each excerpt: source, event time, finding
+  number. Evidence text at body size. Long lines scroll inside a focusable region by default,
+  with a link that switches to wrapped lines (a query string, remembered for the page); wrapping
+  breaks at spaces and slashes before it breaks anywhere. The raw text itself is untouched.
+- **U.7 A running check** (decision 4). A run summary above the output: state, elapsed time,
+  servers done, last meaningful step. Updates every 30 seconds by default, each person's
+  own rate kept with their account, and a Refresh button. Stop gets the danger style and a line
+  saying collected evidence is kept.
+- **U.8 Known threats.** The page says at the top that it shows exposure to known threats, which
+  is separate from signs of a break-in. A summary of servers open to any threat, with a filter.
+  Each threat leads with "Action needed" and "Can't judge yet"; clear, removed and past states go
+  into `details` with counts. Remediation steps render as a numbered list, with evidence-keeping
+  warnings first. Reference links show a title or the site's name instead of the raw URL. Packs
+  don't change format; where a pack gives no title, the domain is shown.
+- **U.9 Help and server setup** (decision 7). A Help page with short in-product text on scanner
+  account setup, confirming a host key, what the estimate means, how long evidence is kept, and
+  recovering access; contextual links to it from the pages where each comes up, replacing the
+  `docs/scanner-account.md` path in `manage_prepare.html.j2`. The server form grouped into
+  Connection, Authentication and Administrator access, with fields for one sign-in method inside
+  that method's `details`. First setup's steps trimmed to "What you need", "What to do", "What
+  happens next".
+
+### Checking it
+
+- **U.10 Validation.** An axe run over every template's main states (errors, long results, both
+  themes) using the `shots` extra's Playwright, as a script beside `screenshots.py` (axe is
+  injected with the policy bypassed in the test browser only). Keyboard runs of the review's
+  task list. Screen readers as decision 8 splits them. Fresh README and `docs/web.md` screenshots. The
+  review's acceptance checks, each ticked or noted, recorded in this plan's "as built" section.
+
+U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
+settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.
+
+## Decisions
+
+Each has a recommendation; settled ones are marked.
+
+1. **Removed servers on the fleet page.** SETTLED (John, 2026-12-12), as recommended: the
+   default list shows current servers only, and removed ones get their own "No longer checked
+   (1)" filter, so the headline's count and "All" agree.
+2. **How prominent the percentage stays.** SETTLED (John, 2026-12-12), as recommended and as
+   drawn on the canvas "Estimate block: today vs proposed" (Claude design artifact
+   JDf2qfwDHYpx12Utknt6PG, the Proposed board): the band's words lead and get larger; the number
+   moves into a "Model estimate" panel beside the headline, with the checked time, the coverage
+   state and a "What this estimate means" link. An old or partial check is flagged in the panel
+   and in a line under the verdict. The canvas's wording for that line and the age that counts
+   as old were placeholders; U.4 proposes the real ones.
+3. **Band words.** Today a server's band is "Strong signs of a break-in" in its headline
+   (`wording.py` VERDICTS), "Strong signs / Warning signs / No strong signs" in filters and
+   counts (TONE_NAMES), the scale under the estimate reads "Unlikely / Possible / Likely / Very
+   likely", and the reports name the bands Critical / High / Elevated / Low. Findings use "Very
+   serious / Serious / Worth a look / Minor".
+   SETTLED (John, 2026-12-12): today's four headline phrases are the one name for each band
+   everywhere: "Strong signs of a break-in" (Critical), "Signs of a break-in" (High), "Some
+   warning signs" (Elevated), "No strong signs of a break-in" (Low). Filter pills and counts use
+   them unshortened; the scale's Unlikely-to-Very-likely labels go; the reports print the phrase
+   beside the band name ("Elevated: some warning signs"). "Needs a closer look" and "No longer
+   checked" stay as they are. Low keeps "No strong signs" despite its near-match with Critical:
+   it doesn't promise a clean server. Findings keep their own scale, labelled as rating the
+   finding. The original recommendation, for the record: each server band gets one
+   name used on every page and in the reports (the PR proposes the exact words for John to
+   pick); findings keep their own scale, since a finding's severity isn't a server's verdict,
+   with a label saying what it measures.
+4. **Updates on a running check.** SETTLED (John, 2026-12-12), his own design: a slow default
+   so people have time to read, each person's own rate, and a Refresh button that updates at
+   once. The choices are every 15 seconds, 30 seconds, 1 minute, 2 minutes, or "Only when I
+   press Refresh"; the default is 30 seconds (John's pick over the 1 minute I proposed). The
+   choice is kept with the account, so it follows the person to any browser (a migration), and
+   is set by a small form on the running-check page. Each update lands at the newest output
+   (`#latest`); the last update's time shows beside Refresh. No script. (My first proposal, 10
+   seconds with a "Pause updates" link, was not taken.)
+5. **What gets grouped.** SETTLED (John, 2026-12-12), as drawn on the canvas's "Findings
+   proposed" board: findings from the same check and variant share one card (explanation,
+   known-threat line and advice once; a row per finding with its F-number, summary, excerpt and
+   evidence link; the first row open). Chains aren't a second kind of group: each finding in one
+   gets a "Linked with F-31" line. John added that the attack's sequence needs a display of its
+   own, with times, since its pace helps an admin judge whether a person or a program did it:
+   step U.5b, which became the server page's default view. Then (John, 2026-12-12): the
+   finding cards and the evidence page merge into one "Findings and evidence" view (U.5).
+6. **The top bar on a phone.** SETTLED (John, 2026-12-12), over my recommendation to wrap: a
+   one-row bar with Servers, Checks and a "More" menu (a `details` disclosure, no script) holding
+   Known threats, Manage, Activity and Sign-in security, as drawn on the canvas's "Phone top
+   bar: More menu" board. John's reason: on a phone the admin has usually just been told
+   something is wrong and is away from work, so the critical information must lead. Follow-up
+   (John, 2026-12-12): from any other page it must be obvious how to get back to it; see U.3.
+7. **Where help lives.** SETTLED (John, 2026-12-12), as recommended: short help text inside the
+   product on five topics (scanner account setup, confirming a host key, what the estimate
+   means, how long evidence is kept, recovering access), each linked from where it comes up,
+   plus one Help page gathering them. No Markdown renderer, no dependence on the repository's
+   files. The Help page is reached from the phone's More menu and the footer on a computer,
+   not the top bar.
+8. **Hands-on testing.** SETTLED (John, 2026-12-12), as recommended. I run the axe scan, the
+   scripted keyboard runs of the review's tasks, and the 320 px and 400 % zoom screenshots. John
+   does two screen-reader runs from a short task script I write: Orca with Firefox on the Linux
+   laptop and VoiceOver with Safari on the MacBook. Sessions with two or three real admins after
+   U.5 and U.5b are optional input for a later round, not a gate. Windows: not now, but before
+   an organization that works on Windows adopts the tool it must be tested there too (John):
+   NVDA, and JAWS if they use it, with Edge or Chrome.

@@ -5,7 +5,9 @@ import gzip
 import hashlib
 import json
 import os
+import socket
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -1285,6 +1287,53 @@ def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
     assert "Problem    sudo: \\x1b[31mok\\\\x1b" in out
 
 
+async def test_a_peer_that_accepts_and_stays_silent_answered(server, monkeypatch):
+    """Connected, then no SSH greeting in time (a tarpit, or something else on the port): it
+    answered, so it isn't "unreachable", which would also start the try at 22 (#359)."""
+    from checker import transport
+    from checker.transport import same_server
+
+    monkeypatch.setattr(transport, "SAME_SERVER_SECONDS", 0.5)
+    silent = socket.socket()
+    silent.bind(("127.0.0.1", 0))
+    silent.listen()  # the kernel completes the connection; nothing ever speaks
+    try:
+        port = silent.getsockname()[1]
+        assert await same_server(target_host(server), "127.0.0.1", server.known, port) == "unknown"
+    finally:
+        silent.close()
+
+
+async def test_a_reset_as_the_connection_is_made_answered(server, monkeypatch):
+    """A peer that resets at once answered: not "unreachable" (no try at 22 because of it)."""
+    import asyncio
+
+    from checker.transport import same_server
+
+    async def reset(self, sock, address):
+        raise ConnectionResetError
+
+    monkeypatch.setattr(type(asyncio.get_running_loop()), "sock_connect", reset)
+    assert await same_server(target_host(server), "127.0.0.1", server.known) == "unknown"
+
+
+async def test_a_key_type_asyncssh_doesnt_know_is_unknown_not_an_error(server, tmp_path):
+    """One odd line in known_hosts mustn't stop the whole outside port scan."""
+    from checker import transport
+    from checker.transport import same_server
+
+    class Bogus:
+        def get(self, kind, default=None):
+            return ("bogus-alg",)
+
+    real = transport._KEY_ALGS
+    try:
+        transport._KEY_ALGS = Bogus()
+        assert await same_server(target_host(server), "127.0.0.1", server.known) == "unknown"
+    finally:
+        transport._KEY_ALGS = real
+
+
 async def test_an_address_presenting_the_servers_trusted_key_is_the_same_server(server, tmp_path):
     """The outside port scan tries a server-named address only when this holds (checker.outside)."""
     import asyncssh
@@ -1297,3 +1346,28 @@ async def test_an_address_presenting_the_servers_trusted_key_is_the_same_server(
     stranger = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
     other.write_text(f"[127.0.0.1]:{server.port} {stranger}")
     assert await same_server(host, "127.0.0.1", other) == "different"
+    # Nothing answering at the port: unreachable, not a key that isn't trusted (#359).
+    closed = socket.socket()
+    closed.bind(("127.0.0.1", 0))
+    port = closed.getsockname()[1]
+    closed.close()
+    assert await same_server(host, "127.0.0.1", server.known, port) == "unreachable"
+    # Something that accepts and then hangs up answered: not unreachable.
+    hangup = socket.socket()
+    hangup.bind(("127.0.0.1", 0))
+    hangup.listen()
+    port = hangup.getsockname()[1]
+
+    async def drop():
+        loop = asyncio.get_running_loop()
+        conn, _ = await loop.sock_accept(hangup)
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        conn.close()  # a reset
+
+    hangup.setblocking(False)
+    try:
+        task = asyncio.ensure_future(drop())
+        assert await same_server(host, "127.0.0.1", server.known, port) == "unknown"
+        await task
+    finally:
+        hangup.close()

@@ -12,6 +12,7 @@ import json
 import os
 import secrets
 import shlex
+import socket
 import stat
 import threading
 from collections.abc import Awaitable, Callable, Iterable
@@ -589,11 +590,18 @@ async def fetch_host_key(host: Host, known_hosts: Path | None = None) -> HostKey
     )
 
 
-async def same_server(host: Host, address: str, known_hosts: Path | None = None) -> str:
-    """Whether `address` answers SSH with one of the host keys trusted for `host`: "same",
-    "different" or "unknown" (no answer, or no trusted key). The outside port scan tries one of
-    the server's own addresses only when it is "same": the addresses come from the server, and
-    a broken-into server mustn't be able to point the tool at someone else's (checker.outside).
+SAME_SERVER_SECONDS = 15.0  # the connection and the key exchange together
+
+
+async def same_server(
+    host: Host, address: str, known_hosts: Path | None = None, port: int | None = None
+) -> str:
+    """Whether `address` answers SSH at `port` (by default the one logged in to) with one of
+    the host keys trusted for `host`: "same", "different", "unreachable" (no connection: no
+    route from here, or nothing answering) or "unknown" (no trusted key, or no key read). The
+    outside port scan tries one of the server's own addresses only when it is "same": the
+    addresses come from the server, and a broken-into server mustn't be able to point the tool
+    at someone else's (checker.outside).
     No login: the key exchange alone, as `checker trust` does."""
     known_types, known = [], set()
     name = _known_hosts_name(host)
@@ -609,16 +617,41 @@ async def same_server(host: Host, address: str, known_hosts: Path | None = None)
             known_types.extend(_KEY_ALGS.get(parts[1], (parts[1],)))
     if not known:
         return "unknown"
+    # The connection first, then the key exchange over that same connection (one touch of sshd,
+    # as before): a connection not made is "unreachable", while a peer that accepted it and then
+    # said nothing, hung up or spoke something else answered, so is "unknown".
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + SAME_SERVER_SECONDS
+    sock = None
     try:
-        key = await asyncio.wait_for(
-            asyncssh.get_server_host_key(
-                address, host.port, config=None,
-                server_host_key_algs=list(dict.fromkeys(known_types)),
-            ),
-            timeout=15,
-        )  # fmt: skip
-    except (OSError, TimeoutError, asyncssh.Error):
-        return "unknown"
+        try:
+            infos = await asyncio.wait_for(
+                loop.getaddrinfo(address, port or host.port, type=socket.SOCK_STREAM),
+                timeout=SAME_SERVER_SECONDS,
+            )
+            family, kind, proto, _, where = infos[0]
+            sock = socket.socket(family, kind, proto)
+            sock.setblocking(False)
+            await asyncio.wait_for(
+                loop.sock_connect(sock, where), timeout=max(0.1, deadline - loop.time())
+            )
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            return "unknown"  # a reset as the connection was made: something answered
+        except (OSError, TimeoutError, IndexError):
+            return "unreachable"
+        try:
+            key = await asyncio.wait_for(
+                asyncssh.get_server_host_key(
+                    address, port or host.port, sock=sock, config=None,
+                    server_host_key_algs=list(dict.fromkeys(known_types)),
+                ),
+                timeout=max(0.1, deadline - loop.time()),
+            )  # fmt: skip
+        except (OSError, TimeoutError, asyncssh.Error, ValueError):  # ValueError: a key type
+            return "unknown"  # in known_hosts asyncssh doesn't know, so no trusted key to ask for
+    finally:
+        if sock is not None:
+            sock.close()
     if key is None:
         return "unknown"
     return "same" if key.get_fingerprint("sha256") in known else "different"

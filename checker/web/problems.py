@@ -7,12 +7,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from checker.report import Shown
+from checker.report import Shown, visible
 
 
 def _sentence(text: str, like: str) -> str:
     """Words already made visible stay marked so, or the page would cut them again, shorter."""
-    sentence = text if text.endswith((".", "?", "!")) else f"{text}."
+    sentence = text if text.endswith((".", "?", "!", "…")) else f"{text}."
     return Shown(sentence) if isinstance(like, Shown) else sentence
 
 
@@ -83,4 +83,8 @@ def beside_fields(problems: Iterable[Problem]) -> dict[str, str]:
     for problem in problems:
         if problem.field:
             said.setdefault(problem.field, []).append(problem.beside)
-    return {field: " ".join(words) for field, words in said.items()}
+    # Each made visible once, then marked so: joined, they'd otherwise be filtered again.
+    return {
+        field: Shown(" ".join(visible(part, 800) for part in words))
+        for field, words in said.items()
+    }

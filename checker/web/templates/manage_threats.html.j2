@@ -45,7 +45,7 @@
     <form method="post" action="{{ url('threat_retire') }}">
       {{ csrf_input }}
       <input type="hidden" name="pack" value="{{ pack.id }}">
-      <div class="field"><label for="f-{{ form }}reason">Why</label> <input id="f-{{ form }}reason" name="reason" value="{{ typed_reason if problems_for == form else "" }}" required maxlength="500"></div>
+      <div class="field"><label for="f-{{ form }}reason">Why</label>{{ parts.said(errors, form ~ "reason") }} <input id="f-{{ form }}reason" name="reason" value="{{ typed_reason if problems_for == form else "" }}" required maxlength="500"{{ parts.about(errors, form ~ "reason") }}></div>
       {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
       <button>Stop using it</button>
     </form>

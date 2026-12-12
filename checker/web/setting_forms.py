@@ -282,9 +282,9 @@ FIRST_CHOICES = (
 )
 
 
-def first_choices(base: Path, typed=None) -> dict[str, Any]:
+def first_choices(base: Path, typed=None, version: str | None = None) -> dict[str, Any]:
     """The choices `checker init` asks about, as the settings page shows them."""
-    found = page(base, typed)
+    found = page(base, typed, version)
     fields = {field["key"]: field for section in found["sections"] for field in section["fields"]}
     return {
         "fields": [fields[key] for key in FIRST_CHOICES],

@@ -74,7 +74,7 @@
   {% if rule.reveals %}<p><strong>It would bring back:</strong></p><div class="from-server">{% for line in rule.reveals %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
   {% if rule.before and rule.after and rule.before != rule.after %}<p>{{ name }}'s estimate would go from {{ "%.0f" | format(rule.before[0] * 100) }}% {{ rule.before[1] }} to {{ "%.0f" | format(rule.after[0] * 100) }}% {{ rule.after[1] }}.</p>{% endif %}
   {% if rule.problem %}<p class="error">It can't be approved: {{ rule.problem }}.</p>{% else %}
-  {% set form = "approve_" ~ rule.digest ~ "_" %}
+  {% set form = rule_forms[loop.index0] %}
   {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
   <form method="post" action="{{ url('rule_approve') }}">
     {{ csrf_input }}

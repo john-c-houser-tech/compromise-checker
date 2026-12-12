@@ -10919,8 +10919,10 @@ def test_a_wrong_password_on_the_decide_page_is_said_beside_the_form_that_was_se
     ids_are_unique(page)
     write_proposals(home[0], "web01", [proposal_rule()])
     rule = rule_form(home[0])
+    from checker.web.views import _approve_prefix
+
     page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
-    field = f"approve_{rule['digest']}_confirm_password"
+    field = f"{_approve_prefix(rule['file'], rule['digest'])}confirm_password"
     assert marked(page, field) and not marked(page, "accept_confirm_password")
     assert page.index("<h2>Rules the AI advisor proposed</h2>") < page.index(
         '<div class="problems"'
@@ -10950,3 +10952,115 @@ def test_a_wrong_password_on_a_key_lists_it_above_asking_again_and_contacts_noth
     listed = problems_listed(page, "key-problems")
     assert "That password didn" in listed and "<a href" not in listed
     assert page.index('<div class="problems"') < page.index("Ask the server for its key")
+
+
+# What the reviews of U.2b-2 found: a form brought back must never undo someone else's change.
+
+
+def changed_meanwhile(home_path, **texts):
+    from checker.evidence import load_config
+    from checker.settings import change_many, config_version
+
+    change_many(home_path, texts, config_version(load_config(home_path)))
+
+
+def test_first_setup_choices_brought_back_cant_undo_a_change_made_meanwhile(web, inventory):
+    client, home = signed_in(web)
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(client.get("/first-setup").content.decode())
+    changed_meanwhile(home[0], web_access_logs="on")
+    stale = {**reader.fields, "web_access_logs": "off", "confirm_password": PASSWORD}
+    refused = client.post("/first-setup/choices", stale)
+    assert refused.status_code == 400 and config_now().web_access_logs is True
+    choice = said(refused).split('id="f-web_access_logs"')[1].split("</select>")[0]
+    assert '<option value="on" selected>' in choice, "the settings as they are now"
+    # A wrong password brings back what was typed, with the version it started from.
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(client.get("/first-setup").content.decode())
+    wrong = {**reader.fields, "web_access_logs": "off", "confirm_password": "no"}
+    page = client.post("/first-setup/choices", wrong)
+    assert page.status_code == 403
+    changed_meanwhile(home[0], home_text="privileged")
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(page.content.decode())
+    again = client.post("/first-setup/choices", {**reader.fields, "confirm_password": PASSWORD})
+    assert again.status_code == 400 and config_now().web_access_logs is True
+
+
+def test_a_rule_brought_back_cant_undo_a_change_made_meanwhile(team_pack):
+    client, _ = team_pack
+    form = rule_form_of(client, "all")
+    assert (
+        client.post("/manage/threats/rule/save", {**form, "rule_kind": "none"}).status_code == 302
+    )
+    refused = client.post("/manage/threats/rule/save", {**form, "rule_kind": "all"})
+    assert refused.status_code == 400 and 'value="none" checked' in said(refused)
+    # A wrong password after a change meanwhile shows the rule as it is now, too.
+    wrong = {**form, "rule_kind": "all", "confirm_password": "no"}
+    assert 'value="none" checked' in said(client.post("/manage/threats/rule/save", wrong))
+    assert config_now().packs.apply == "none"
+
+
+def test_the_same_rule_proposed_twice_has_two_forms_with_their_own_boxes(two_checks):
+    client, home, _ = two_checks
+    write_proposals(home[0], "web01", [proposal_rule()])
+    write_proposals(home[0], "web01", [proposal_rule()], stem="20261101T120000Z")
+    ids_are_unique(decide_text(client))
+    from checker.web import decide
+
+    first = decide.previews(home[0], "web01", "jo")[0][0]
+    form = {"host": "web01", "file": first.file, "rule": first.id, "digest": first.digest}
+    page = said(
+        client.post("/decide/approve", {**form, "sight": first.sight, "confirm_password": "no"})
+    )
+    ids_are_unique(page)
+    assert page.count('<div class="problems"') == 1
+
+
+def test_a_retiring_reason_comes_back_exactly_and_its_problem_beside_it(team_pack):
+    client, _ = team_pack
+    reason = "C:\\temp " + "x" * 400
+    wrong = {"pack": PACK, "reason": reason, "confirm_password": "no"}
+    page = said(client.post("/manage/threats/retire", wrong))
+    reader = _FormReader("/manage/threats/retire")
+    reader.feed(page)
+    assert reader.fields["reason"] == reason
+    blank = client.post(
+        "/manage/threats/retire", {**wrong, "reason": "   ", "confirm_password": PASSWORD}
+    )
+    page = said(blank)
+    assert blank.status_code == 400 and "<details open>" in page
+    assert marked(page, f"retire_{PACK}_reason")
+    assert f'<a href="#f-retire_{PACK}_reason">' in problems_listed(page)
+
+
+def test_a_purge_whose_choice_went_away_says_why_and_links_nothing_missing(web, inventory):
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    client.post("/manage/delete/confirm", form)
+    page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": "no"}))
+    assert "There's no stored evidence for that server" in page
+    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+        assert f'id="{target}"' in page, target
+
+
+def test_with_two_factor_each_forms_code_box_has_its_own_name(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    account_named("sam", full=False)
+    form = form_values_of(client, "/manage/people/remove", name="sam")
+    page = said(
+        client.post(
+            "/manage/people/remove", {**form, "confirm_password": "no", "confirm_code": "1"}
+        )
+    )
+    for part in ("access", "link", "remove"):
+        assert f'id="f-{part}_confirm_code"' in page
+    ids_are_unique(page)

@@ -30,11 +30,11 @@
 {% if problems %}
 <div class="problems" role="group" tabindex="-1" autofocus aria-labelledby="{{ name }}-title" aria-describedby="{{ name }}-list">
   <h{{ level }} id="{{ name }}-title">There's a problem</h{{ level }}>
-  <ul id="{{ name }}-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence }}</a>{% else %}{{ problem.sentence }}{% endif %}</li>{% endfor %}</ul>
+  <ul id="{{ name }}-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence | visible(800) }}</a>{% else %}{{ problem.sentence | visible(800) }}{% endif %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% endmacro %}
-{% macro said(errors, key) %}{% if errors and errors.get(key) %} <p class="field-error" id="error-{{ key }}"><span class="visually-hidden">Error: </span>{{ errors[key] }}</p>{% endif %}{% endmacro %}
+{% macro said(errors, key) %}{% if errors and errors.get(key) %} <p class="field-error" id="error-{{ key }}"><span class="visually-hidden">Error: </span>{{ errors[key] | visible(800) }}</p>{% endif %}{% endmacro %}
 {% macro also(errors, key) %}{% if errors and errors.get(key) %} error-{{ key }}{% endif %}{% endmacro %}
 {% macro invalid(errors, key) %}{% if errors and errors.get(key) %} aria-invalid="true"{% endif %}{% endmacro %}
 {% macro about(errors, key) %}{% if errors and errors.get(key) %} aria-describedby="error-{{ key }}" aria-invalid="true"{% endif %}{% endmacro %}

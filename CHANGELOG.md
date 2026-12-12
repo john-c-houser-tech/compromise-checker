@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.18 (2026-12-11)
 
 - **The outside port scan says when it couldn't reach an address, and finds a server's own
   addresses behind a forward.** An address the tool couldn't connect to, such as every

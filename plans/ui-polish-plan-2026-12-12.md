@@ -73,9 +73,10 @@ desktop width in both themes, so no Linode is needed.
     it is also read in place.
     Three notice styles, error, warning and information, told apart by their mark and words as
     well as colour; `role="alert"` only for errors. Optional fields marked. As built: the
-    review's `current-password` for reconfirming was NOT made, because the security review of
-    2026-10-31 (5.10) chose `new-password` on purpose, so that a password manager doesn't fill
-    the confirmation in for whoever is at a browser left open (`docs/web.md`); John to decide.
+    review's `current-password` for reconfirming is used only when a two-factor code is asked
+    for too (John, 2026-12-12). Without two-factor it stays `new-password`, as the security
+    review of 2026-10-31 (5.10) chose, so a password manager doesn't fill the confirmation in
+    for whoever is at a browser left open.
   - **U.2b Field-level errors.** On a failed submit: an error summary at the top linking to each
     field, the error beside the field, `aria-invalid` on it, entered values kept. Each form's
     problems carry the field they belong to, with a test per form.

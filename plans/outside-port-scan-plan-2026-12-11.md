@@ -1,8 +1,7 @@
 # An outside view of each server's open ports (2026-12-11)
 
-Draft 1. Item 4 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26). John
-chose it on 2026-12-11. The decisions at the end are open, to be settled with John one at a
-time.
+Draft 2. Item 4 of the list drawn up after the outside evaluation of 0.1.6 (2026-11-26). John
+chose it on 2026-12-11. All four decisions were settled by John on 2026-12-11, at the end.
 
 ## The problem
 
@@ -29,6 +28,8 @@ front of it answers for it.
   makes a port answer with no local listener:
   - a forwarding rule in the server's own firewall (nftables or iptables NAT), such as
     Docker's published ports when its userland proxy is off;
+  - a virtual service of the kernel's own load balancer (IPVS, `/proc/net/ip_vs`), as some
+    Kubernetes setups use;
   - a listener that came or went between the scan and the collection: a port that answered is
     tried again right after the collection, and must answer both times;
   - the address not being the server's own: when the address the controller logs in to
@@ -51,7 +52,7 @@ front of it answers for it.
 - **P.1** The scan in the controller: the ports, the rate, the time limit, the second try,
   where the result is kept. Tests against listeners on loopback.
 - **P.2** The check, `net.hidden_listener`, with the forwarding rules and the address test,
-  its band, its ATT&CK IDs, `docs/checks.md` and the golden reports.
+  its band, its ATT&CK IDs (T1014 Rootkit, T1205 Traffic Signaling where it fits), `docs/checks.md` and the golden reports.
 - **P.3** A proof on throwaway servers (John's OK for the cost): a hidden listener made the way
   a rootkit hides one, found; a Docker published port, and a server behind NAT, not flagged.
 
@@ -72,5 +73,9 @@ front of it answers for it.
    be bound to one address only, often IPv6. Each extra address is tried first at the SSH
    port; one that doesn't answer is named in the report as not checked. Most servers have one
    of each, so this about doubles the scan's time.
-4. **The band.** A listener hidden from the server's own tables is as strong a sign as a hidden
-   process (`process.hidden` is critical). Not yet settled.
+4. **Critical, like a hidden process** (John, 2026-12-11). A listener hidden from the server's
+   own tables is as strong a sign as a hidden process (`process.hidden`). The honest ways a port
+   answers with no listener are ruled out first (What changes). One is left: an eBPF load
+   balancer, such as Cilium's, answers with neither a listener nor a rule the server lists.
+   The finding's text names it as the explanation to check, and a whitelist rule covers such a
+   server.

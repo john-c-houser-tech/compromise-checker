@@ -1304,6 +1304,19 @@ async def test_a_peer_that_accepts_and_stays_silent_answered(server, monkeypatch
         silent.close()
 
 
+async def test_a_reset_as_the_connection_is_made_answered(server, monkeypatch):
+    """A peer that resets at once answered: not "unreachable" (no try at 22 because of it)."""
+    import asyncio
+
+    from checker.transport import same_server
+
+    async def reset(self, sock, address):
+        raise ConnectionResetError
+
+    monkeypatch.setattr(type(asyncio.get_running_loop()), "sock_connect", reset)
+    assert await same_server(target_host(server), "127.0.0.1", server.known) == "unknown"
+
+
 async def test_a_key_type_asyncssh_doesnt_know_is_unknown_not_an_error(server, tmp_path):
     """One odd line in known_hosts mustn't stop the whole outside port scan."""
     from checker import transport

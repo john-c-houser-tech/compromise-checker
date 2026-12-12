@@ -635,6 +635,8 @@ async def same_server(
             await asyncio.wait_for(
                 loop.sock_connect(sock, where), timeout=max(0.1, deadline - loop.time())
             )
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            return "unknown"  # a reset as the connection was made: something answered
         except (OSError, TimeoutError, IndexError):
             return "unreachable"
         try:

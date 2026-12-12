@@ -168,6 +168,11 @@ a { color: inherit; text-underline-offset: 3px; }
 }
 a.avatar:hover, a.avatar[aria-current] { box-shadow: 0 0 0 2px var(--on-bar); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The first thing a keyboard reaches: hidden until it has focus, then over the top bar. */
+.skip-link { position: absolute; z-index: 10; inset-block-start: 0.75rem; inset-inline-start: 0.75rem; padding: 0.625rem 1rem; border-radius: 8px; background: var(--sheet); color: var(--ink); font-weight: 700; }
+.skip-link:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-link:focus-visible { outline-color: var(--on-bar); }
+main:focus { outline: none; }
 .bar-button,
 .theme-switch button {
   padding: 0 0.875rem;
@@ -273,7 +278,7 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .counts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1.25rem; }
 .counts a { display: flex; flex-direction: column; text-decoration: none; }
 .counts strong { font-size: 1.875rem; line-height: 1; color: var(--tone); font-variant-numeric: tabular-nums; }
-.counts span { font-size: 0.8125rem; color: var(--quiet); }
+.counts span { font-size: 0.875rem; color: var(--quiet); }
 .counts a:hover span { text-decoration: underline; }
 .counts a[aria-current] span { text-decoration: underline; text-decoration-thickness: 2px; font-weight: 700; color: var(--ink); }
 
@@ -326,16 +331,16 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 }
 :root[data-theme="dark"] .badge { background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); }
 .who h3 { font-size: 1.125rem; margin: 0; overflow-wrap: anywhere; }
-.who p { margin: 0.125rem 0 0; color: var(--quiet); font-size: 0.8125rem; }
+.who p { margin: 0.125rem 0 0; color: var(--quiet); font-size: 0.875rem; }
 .verdict { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; color: var(--tone); }
 .action { margin: 0.125rem 0 0; font-weight: 700; font-size: 0.9375rem; }
 .new { margin: 0.625rem 0 0; padding: 0.5rem 0.75rem; border-radius: 10px; background: var(--code); }
-.new p { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
+.new p { margin: 0; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
 .what ul { margin: 0.25rem 0 0; padding-inline-start: 1.1rem; font-size: 0.875rem; overflow-wrap: anywhere; }
 .notes { color: var(--quiet); }
 .server .chance p { margin: 0 0 0.375rem; display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .server .chance strong { font-size: 1.375rem; line-height: 1; color: var(--tone); font-variant-numeric: tabular-nums; }
-.server .chance span { font-size: 0.75rem; color: var(--quiet); text-align: end; }
+.server .chance span { font-size: 0.875rem; color: var(--quiet); text-align: end; }
 .meter { display: block; width: 100%; height: 8px; border-radius: 999px; overflow: hidden; }
 .meter-track { fill: var(--track); }
 .meter-fill { fill: var(--tone); }
@@ -378,7 +383,7 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .host-chance { grid-column: 2; grid-row: 2 / span 2; }
 .host-chance p { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
 .host-chance strong { font-size: 2.75rem; margin: 0; }
-.host-chance .scale-words { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--quiet); margin: 0.375rem 0 0; }
+.host-chance .scale-words { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--quiet); margin: 0.375rem 0 0; }
 .host-band .actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 0.75rem; }
 .host-band .actions form { margin: 0; }
 .host-band .actions button { margin: 0; }
@@ -399,7 +404,7 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .glance dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .side-note { display: flex; gap: 0.75rem; background: var(--band); border-color: var(--band-rule); }
 .side-note .drawing { width: 2.25rem; height: 2.25rem; }
-.side-note p { margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--quiet); }
+.side-note p { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--quiet); }
 .side-note p:last-child { margin: 0; }
 
 .findings { margin-top: 2rem; overflow-wrap: anywhere; }
@@ -500,7 +505,8 @@ details p, details li { font-size: 0.9375rem; color: var(--quiet); }
 .record { width: 100%; border-collapse: collapse; font-size: 0.9375rem; background: var(--sheet); }
 .record thead th { font-size: 0.8125rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--quiet); background: var(--code); white-space: nowrap; }
 .record th, .record td { text-align: start; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--rule); overflow-wrap: break-word; vertical-align: top; }
-.record tbody tr:last-child td { border-bottom: 0; }
+.record tbody tr:last-child td, .record tbody tr:last-child th { border-bottom: 0; }
+.record tbody th { font-weight: 400; }
 @media (max-width: 52rem) { .record th, .record td { padding: 0.5rem 0.625rem; } }
 .record-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
 
@@ -551,7 +557,9 @@ code { font-size: 0.9em; overflow-wrap: anywhere; }
 .nudge a { font-weight: 700; }
 @media (max-width: 24rem) { p.error, p.warning, .nudge { padding-inline: 2.5rem 0.75rem; } p.error::before, p.warning::before, .nudge::before { inset-inline-start: 0.625rem; } }
 .qr svg { display: block; width: 100%; max-width: 18rem; height: auto; }
-.recovery-codes { columns: 2; max-width: 28rem; }
+/* Two columns while each fits a whole code, else one: a code is never split across lines. */
+.recovery-codes { columns: 2 8rem; max-width: 28rem; }
+.recovery-codes code { white-space: nowrap; overflow-wrap: normal; }
 
 /* Signing in, setting up, joining, two-factor and the problem page: one card in the middle. */
 .auth .main-in {

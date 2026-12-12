@@ -21,7 +21,7 @@
     <div class="band-side">
       {% if total %}{{ draw.lighthouse() }}{% else %}{{ draw.buoy() }}{% endif %}
       {% if counts %}
-      <ul class="counts" aria-label="Servers by result">
+      <ul class="counts" role="list" aria-label="Servers by result">
         {% for value, name, n in counts %}
         <li class="tone-{{ value }}"><a href="?show={{ value }}"{% if tone == value %} aria-current="true"{% endif %}><strong>{{ n }}</strong> <span>{{ name }}</span></a></li>
         {% endfor %}

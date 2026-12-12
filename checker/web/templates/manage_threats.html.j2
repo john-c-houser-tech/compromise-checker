@@ -75,16 +75,17 @@
 </ul>
 {% endif %}
 {% if servers %}
-<div class="record-wrap">
+<div class="record-wrap" role="region" aria-labelledby="threat-servers-caption" tabindex="0">
 <table class="record">
-  <thead><tr><th scope="col">Server</th><th scope="col">Follows</th><th scope="col">Applies to it</th><th scope="col"></th></tr></thead>
+  <caption id="threat-servers-caption" class="visually-hidden">Threat updates for each server</caption>
+  <thead><tr><th scope="col">Server</th><th scope="col">Follows</th><th scope="col">Applies to it</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
   <tbody>
   {% for server in servers %}
   <tr>
-    <td>{{ server.name }}</td>
+    <th scope="row">{{ server.name }}</th>
     <td>{{ server.from }}</td>
     <td>{{ (server.applied | join(", ") or "Nothing") | visible(20000) }}</td>
-    <td><a href="{{ url('threat_rule') }}?for=host:{{ server.name | urlencode }}">Change</a></td>
+    <td><a href="{{ url('threat_rule') }}?for=host:{{ server.name | urlencode }}">Change<span class="visually-hidden"> threat updates for {{ server.name }}</span></a></td>
   </tr>
   {% endfor %}
   </tbody>

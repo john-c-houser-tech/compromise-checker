@@ -11,12 +11,13 @@
 {% endblock %}
 {% block main %}
 {% if not rows %}<div class="empty">{{ draw.buoy() }}<p>No checks have been started from here yet.</p></div>{% else %}
-<div class="record-wrap">
+<div class="record-wrap" role="region" aria-labelledby="checks-caption" tabindex="0">
 <table class="record">
-  <thead><tr><th>Started</th><th>What</th><th>Servers</th><th>Who</th><th>How it went</th></tr></thead>
+  <caption id="checks-caption" class="visually-hidden">Checks started from here</caption>
+  <thead><tr><th scope="col">Started</th><th scope="col">What</th><th scope="col">Servers</th><th scope="col">Who</th><th scope="col">How it went</th></tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><td><a href="{{ url('check', run_id=r.id) }}">{{ r.started.isoformat() | when }}</a></td><td>{{ r.kind }}</td><td>{{ r.hosts }}</td><td>{{ r.who }}</td><td>{{ r.state }}</td></tr>
+    <tr><th scope="row"><a href="{{ url('check', run_id=r.id) }}">{{ r.started.isoformat() | when }}</a></th><td>{{ r.kind }}</td><td>{{ r.hosts }}</td><td>{{ r.who }}</td><td>{{ r.state }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

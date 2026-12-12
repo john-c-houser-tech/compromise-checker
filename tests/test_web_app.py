@@ -33,6 +33,7 @@ from checker.web import app as web_app  # noqa: E402
 PASSWORD = "correct horse battery 9"  # noqa: S105 - a test's
 BIDI = chr(0x202E)
 HOSTILE = "<script>alert(1)</script>\"'><img src=x onerror=alert(2)>evil" + BIDI
+MAIN = '<main id="main" tabindex="-1">'  # where every page's own content starts
 
 
 def browser(**kwargs):
@@ -2346,11 +2347,35 @@ def test_wrong_confirmations_cant_lock_the_login(web):
     assert response.status_code == 302
 
 
-def test_a_password_manager_is_asked_not_to_fill_the_confirmation(web):
+def test_a_password_manager_fills_the_confirmation_only_when_a_code_is_asked_too(web):
+    """Without two-factor the password is the only thing a browser left open lacks, so a password
+    manager is asked not to fill it in. With two-factor the code from the phone is, so the
+    password manager may help (John, 2026-12-12)."""
     from django.template.loader import get_template
 
-    box = get_template("parts.html.j2").template.module.confirm()
-    assert 'autocomplete="new-password"' in str(box)
+    confirm = get_template("parts.html.j2").template.module.confirm
+    assert 'autocomplete="new-password"' in str(confirm())
+    with_code = str(confirm(with_code=True))
+    assert 'name="confirm_password" type="password" autocomplete="current-password"' in with_code
+    assert 'autocomplete="one-time-code"' in with_code
+
+
+def test_the_confirmation_follows_the_accounts_two_factor(web, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import two_factor
+
+    client, _ = signed_in(web)
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    page = client.get("/manage/server?host=web01").content.decode()
+    assert 'autocomplete="new-password"' in page and "current-password" not in page
+    client.logout()
+    user = account_named("sam")
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client, "sam")
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    page = client.get("/manage/server?host=web01").content.decode()
+    assert 'autocomplete="current-password"' in page and "new-password" not in page
 
 
 def test_a_forwarded_address_that_isnt_one_is_ignored(web, settings_override):
@@ -5650,7 +5675,7 @@ def test_a_hostile_server_s_words_stay_out_of_the_record(web, unconfirmed, monke
     monkeypatch.setattr(manage, "fetch_host_key", fail)
     client, _ = signed_in(web)
     response = client.post("/manage/server/ask-key", {"host": "web01"})
-    assert response.status_code == 400 and "evil" not in said(response).split("<main>")[1]
+    assert response.status_code == 400 and "evil" not in said(response).split(MAIN)[1]
     assert "evil" not in records_of("asked a server for its host key")[-1].detail
 
 
@@ -9949,7 +9974,7 @@ def test_the_band_tag_follows_the_answer(web, monkeypatch):
 def test_the_answer_is_in_the_main_content(web):
     client, _ = signed_in(web)
     text = client.get("/").content.decode()
-    assert text.index("<main>") < text.index('<section class="band"') < text.index("</main>")
+    assert text.index(MAIN) < text.index('<section class="band"') < text.index("</main>")
 
 
 def test_no_servers_yet_points_to_first_setup(web):
@@ -10076,7 +10101,7 @@ def test_each_page_has_one_title_in_its_band_and_no_inline_style(web, path):
     assert text.count("<h1") == 1 and " style=" not in text
     band = text.split('<section class="band"')[1].split("</section>")[0]
     assert "<h1" in band and "from-server" not in band
-    assert text.index("<main>") < text.index('<section class="band"')
+    assert text.index(MAIN) < text.index('<section class="band"')
 
 
 def test_the_checks_band_has_its_button_for_full_access_only(web):
@@ -10307,6 +10332,97 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
         client.post("/manage/server/change", page_form(client, port_scan="on")).status_code == 302
     )
     assert hosts_now()["web01"].port_scan is True
+
+
+# U.1, page structure (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def test_every_page_starts_with_a_skip_link_to_its_own_content(web):
+    client, _ = web
+    pages = [said(client.get("/login"))]
+    client, _ = signed_in(web)
+    pages += [said(client.get(path)) for path in ["/", *BANDED]]
+    for text in pages:
+        skip = text.index('<a class="skip-link" href="#main">Skip to main content</a>')
+        assert skip == text.index("<a ") < text.index("<header")
+        assert text.count(MAIN) == 1
+
+
+def test_each_page_has_its_own_title(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    assert "<title>Sign in: " in said(client.get("/login"))
+    assert "<title>This link isn't valid" in said(client.get("/join/no-such-token"))
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    assert "<title>Enter your code: " in said(client.get("/two-factor"))
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    manage = said(client.get("/two-factor/manage"))
+    assert "<title>Sign-in security: " in manage
+    # Its two parts belong to Two-factor sign-in, so they sit a level below it.
+    two_factor_at = manage.index("<h2>Two-factor sign-in</h2>")
+    for heading in ("<h3>New recovery codes</h3>", "<h3>Moving to a new phone</h3>"):
+        assert "<h2" not in manage[two_factor_at + 4 : manage.index(heading)], heading
+
+
+def test_tables_name_themselves_their_columns_and_their_rows(web, inventory):
+    from django.utils import timezone
+
+    from checker.web.models import ActionRecord, CheckRun
+
+    client, _ = signed_in(web)
+    CheckRun.objects.create(
+        kind="analysis", hosts='["web01"]', who="jo", address="", started_at=timezone.now()
+    )
+    ActionRecord.objects.create(
+        at=timezone.now(),
+        who="jo",
+        address="",
+        action="viewed",
+        target="web01",
+        outcome="done",
+        detail="",
+    )
+    for page, caption in (
+        ("/checks", "checks-caption"),
+        ("/manage", "servers-caption"),
+        ("/manage/people", "people-caption"),
+        ("/activity", "activity-caption"),
+    ):
+        text = said(client.get(page))
+        assert (
+            f'<div class="record-wrap" role="region" aria-labelledby="{caption}" tabindex="0">'
+            in text
+        ), page
+        assert f'<caption id="{caption}" class="visually-hidden">' in text, page
+        # Activity has no one thing to name each row by: its rows have none.
+        assert ('<th scope="row">' in text) == (page != "/activity"), page
+        assert "<th>" not in text, page
+    assert '<th scope="row">' in said(client.get("/manage")).split("web01")[0][-200:]
+
+
+def test_the_threat_rule_table_says_what_each_change_link_changes(web, inventory):
+    client, _ = signed_in(web)
+    text = said(client.get("/manage/threats"))
+    assert 'aria-labelledby="threat-servers-caption"' in text
+    assert '<th scope="col"><span class="visually-hidden">Change</span></th>' in text
+    assert 'Change<span class="visually-hidden"> threat updates for web01</span></a>' in text
+
+
+def test_recovery_codes_are_never_split_across_lines():
+    from pathlib import Path
+
+    web_dir = Path(__file__).parents[1] / "checker/web"
+    css = (web_dir / "static/style.css").read_text()
+    codes = re.search(r"\.recovery-codes \{([^}]*)\}", css).group(1)
+    code = re.search(r"\.recovery-codes code \{([^}]*)\}", css).group(1)
+    assert "columns: 2 8rem" in codes
+    assert "white-space: nowrap" in code and "overflow-wrap: normal" in code
+    template = (web_dir / "templates/two_factor_codes.html.j2").read_text()
+    assert "<li><code>{{ code }}</code></li>" in template
 
 
 # U.2a, forms and notices (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).

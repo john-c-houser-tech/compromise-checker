@@ -11,9 +11,10 @@
 {% endblock %}
 {% block main %}
 {% if not rows %}<div class="empty">{{ draw.buoy() }}<p>Nothing yet.</p></div>{% else %}
-<div class="record-wrap">
+<div class="record-wrap" role="region" aria-labelledby="activity-caption" tabindex="0">
 <table class="record">
-  <thead><tr><th>When</th><th>Who</th><th>What</th><th>On</th><th>Result</th><th>From</th></tr></thead>
+  <caption id="activity-caption" class="visually-hidden">What was done here, newest first</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">On</th><th scope="col">Result</th><th scope="col">From</th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr><td>{{ r.at.isoformat() | when }}</td><td>{{ r.who }}</td><td>{{ r.action }}{% if r.detail %}: {{ r.detail }}{% endif %}</td><td>{{ r.target }}</td><td>{{ r.outcome }}</td><td>{{ r.address }}</td></tr>

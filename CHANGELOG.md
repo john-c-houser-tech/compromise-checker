@@ -11,10 +11,16 @@ reviewed.
 
 ## Unreleased
 
+- **The web pages are easier to use with a keyboard and a screen reader.** A "Skip to main
+  content" link comes first on every page; every page has its own title; the tables name
+  themselves, their columns and their rows, and can be scrolled from the keyboard; Sign-in
+  security's headings nest properly; small labels are a little larger; and recovery codes are
+  never split across lines (U.1 of `plans/ui-polish-plan-2026-12-12.md`).
 - **The web pages' forms and notices are clearer.** Remove and delete buttons are red; a field's
   hint is read as its description, so its name stays short; errors, warnings and information
   look different, each with its own mark, and only errors interrupt a screen reader; optional
-  fields say so (U.2a of `plans/ui-polish-plan-2026-12-12.md`).
+  fields say so; and with two-factor sign-in on, a password manager may fill in the password an
+  action asks for again, since the code from your phone is also needed (U.2a of `plans/ui-polish-plan-2026-12-12.md`).
 
 ## 0.1.18 (2026-12-12)
 

@@ -17,13 +17,14 @@
 {% if not rows %}
 <p>There are no servers yet. Add one to check it.</p>
 {% else %}
-<div class="record-wrap">
+<div class="record-wrap" role="region" aria-labelledby="servers-caption" tabindex="0">
 <table class="record">
+  <caption id="servers-caption" class="visually-hidden">Servers this tool checks</caption>
   <thead><tr><th scope="col">Server</th><th scope="col">Logs in as</th><th scope="col">Group</th><th scope="col">Identity</th></tr></thead>
   <tbody>
   {% for row in rows %}
   <tr>
-    <td><a href="{{ url('manage_server') }}?host={{ row.name | urlencode }}">{{ row.name }}</a></td>
+    <th scope="row"><a href="{{ url('manage_server') }}?host={{ row.name | urlencode }}">{{ row.name }}</a></th>
     <td>{{ row.where }}</td>
     <td>{{ row.group or "None" }}</td>
     <td>{% if row.unreadable %}<span class="error">Can't be read</span>{% elif row.trusted %}Confirmed{% else %}<span class="warning">Not confirmed yet, so it can't be checked from here</span>{% endif %}</td>

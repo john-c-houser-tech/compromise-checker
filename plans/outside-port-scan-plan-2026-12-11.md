@@ -19,8 +19,8 @@ front of it answers for it.
 
 ## What changes
 
-- **The controller tries each server's TCP ports** at the address it logs in to, during a
-  run: a plain connection attempt to each port, nothing sent, closed at once. Ports that
+- **The controller tries each server's TCP ports** at each public address it can reach (decision
+  3), during a run: a plain connection attempt to each port, nothing sent, closed at once. Ports that
   answer are kept in the run's record beside the bundle.
 - **A new check, `net.hidden_listener`,** compares the ports that answered with the
   listeners the collector read in the same run. A port that answered from outside, with no
@@ -67,7 +67,10 @@ front of it answers for it.
    miss. At a gentle rate, a server that silently drops closed ports takes a few minutes, one
    that refuses them seconds. Each server's scan has its own time limit: if it runs out, the
    report names the ports not tried, and the check doesn't count them as clean.
-3. **IPv6.** The address the controller logs in to only, or each of the server's public
-   addresses it can reach. Not yet settled.
+3. **Every public address the controller can reach** (John, 2026-12-11): the one it logs in to,
+   and each other public address, IPv4 or IPv6, on the server's own interfaces. A listener can
+   be bound to one address only, often IPv6. Each extra address is tried first at the SSH
+   port; one that doesn't answer is named in the report as not checked. Most servers have one
+   of each, so this about doubles the scan's time.
 4. **The band.** A listener hidden from the server's own tables is as strong a sign as a hidden
    process (`process.hidden` is critical). Not yet settled.

@@ -10311,10 +10311,10 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
 
 def test_every_page_starts_with_a_skip_link_to_its_own_content(web):
     client, _ = web
-    for text in (
-        said(client.get("/login")),
-        said(signed_in(web)[0].get("/")),
-    ):
+    pages = [said(client.get("/login"))]
+    client, _ = signed_in(web)
+    pages += [said(client.get(path)) for path in ["/", *BANDED]]
+    for text in pages:
         skip = text.index('<a class="skip-link" href="#main">Skip to main content</a>')
         assert skip == text.index("<a ") < text.index("<header")
         assert text.count(MAIN) == 1
@@ -10336,23 +10336,33 @@ def test_each_page_has_its_own_title(web):
     assert "<title>Sign-in security: " in manage
     # Its two parts belong to Two-factor sign-in, so they sit a level below it.
     two_factor_at = manage.index("<h2>Two-factor sign-in</h2>")
-    assert two_factor_at < manage.index("<h3>New recovery codes</h3>")
-    assert two_factor_at < manage.index("<h3>Moving to a new phone</h3>")
+    for heading in ("<h3>New recovery codes</h3>", "<h3>Moving to a new phone</h3>"):
+        assert "<h2" not in manage[two_factor_at + 4 : manage.index(heading)], heading
 
 
 def test_tables_name_themselves_their_columns_and_their_rows(web, inventory):
     from django.utils import timezone
 
-    from checker.web.models import CheckRun
+    from checker.web.models import ActionRecord, CheckRun
 
     client, _ = signed_in(web)
     CheckRun.objects.create(
         kind="analysis", hosts='["web01"]', who="jo", address="", started_at=timezone.now()
     )
+    ActionRecord.objects.create(
+        at=timezone.now(),
+        who="jo",
+        address="",
+        action="viewed",
+        target="web01",
+        outcome="done",
+        detail="",
+    )
     for page, caption in (
         ("/checks", "checks-caption"),
         ("/manage", "servers-caption"),
         ("/manage/people", "people-caption"),
+        ("/activity", "activity-caption"),
     ):
         text = said(client.get(page))
         assert (
@@ -10360,7 +10370,8 @@ def test_tables_name_themselves_their_columns_and_their_rows(web, inventory):
             in text
         ), page
         assert f'<caption id="{caption}" class="visually-hidden">' in text, page
-        assert '<th scope="row">' in text, page
+        # Activity has no one thing to name each row by: its rows have none.
+        assert ('<th scope="row">' in text) == (page != "/activity"), page
         assert "<th>" not in text, page
     assert '<th scope="row">' in said(client.get("/manage")).split("web01")[0][-200:]
 
@@ -10368,8 +10379,7 @@ def test_tables_name_themselves_their_columns_and_their_rows(web, inventory):
 def test_the_threat_rule_table_says_what_each_change_link_changes(web, inventory):
     client, _ = signed_in(web)
     text = said(client.get("/manage/threats"))
-    if 'aria-labelledby="threat-servers-caption"' not in text:
-        pytest.skip("no servers listed on this page without packs")
+    assert 'aria-labelledby="threat-servers-caption"' in text
     assert '<th scope="col"><span class="visually-hidden">Change</span></th>' in text
     assert 'Change<span class="visually-hidden"> threat updates for web01</span></a>' in text
 
@@ -10377,6 +10387,11 @@ def test_the_threat_rule_table_says_what_each_change_link_changes(web, inventory
 def test_recovery_codes_are_never_split_across_lines():
     from pathlib import Path
 
-    css = (Path(__file__).parents[1] / "checker/web/static/style.css").read_text()
-    assert ".recovery-codes { columns: 2 8rem;" in css
-    assert ".recovery-codes code { white-space: nowrap; overflow-wrap: normal; }" in css
+    web_dir = Path(__file__).parents[1] / "checker/web"
+    css = (web_dir / "static/style.css").read_text()
+    codes = re.search(r"\.recovery-codes \{([^}]*)\}", css).group(1)
+    code = re.search(r"\.recovery-codes code \{([^}]*)\}", css).group(1)
+    assert "columns: 2 8rem" in codes
+    assert "white-space: nowrap" in code and "overflow-wrap: normal" in code
+    template = (web_dir / "templates/two_factor_codes.html.j2").read_text()
+    assert "<li><code>{{ code }}</code></li>" in template

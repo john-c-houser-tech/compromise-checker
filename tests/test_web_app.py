@@ -401,14 +401,7 @@ def test_a_bad_login_does_not_say_which_part_was_wrong(web):
     wrong_password = client.post("/login", {"username": "jo", "password": "no"})
     no_such_user = client.post("/login", {"username": "nobody", "password": "no"})
     assert wrong_password.status_code == no_such_user.status_code == 403
-    # Each page shows back the name that was typed, which says nothing its sender didn't know;
-    # with that set aside, they're the same to the byte.
-    assert b'value="jo"' in without_token(wrong_password)
-    same = [
-        without_token(page).replace(f'value="{typed}"'.encode(), b'value=""')
-        for page, typed in ((wrong_password, "jo"), (no_such_user, "nobody"))
-    ]
-    assert same[0] == same[1]
+    assert without_token(wrong_password) == without_token(no_such_user)
 
 
 def test_login_is_throttled_even_with_the_right_password(web):
@@ -10714,6 +10707,12 @@ def test_with_two_factor_a_wrong_password_or_code_points_at_the_password(web, un
 # U.2b-2, the other Manage forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
 
 
+def links_resolve(page):
+    """Every link in a problem list has a box on the page to go to."""
+    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+        assert f'id="{target}"' in page, target
+
+
 def problems_listed(page, name="problems"):
     return page.split(f'<ul id="{name}-list">')[1].split("</ul>")[0]
 
@@ -11260,7 +11259,9 @@ def test_a_decision_changed_meanwhile_isnt_offered_again_until_the_page_is_opene
     ):
         page = said(sent)
         assert sent.status_code in (400, 403)
-        assert "What this decides changed since this page opened" in problems_listed(page)
+        assert "changed since" in problems_listed(page), "said once, in one list"
+        assert page.count('<div class="problems"') == 1
+        links_resolve(page)
         assert 'href="/decide?host=web01">Open this page again to decide</a>' in page
         assert 'value="my upgrade"' not in page
         ids_are_unique(page)
@@ -11280,15 +11281,16 @@ def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inv
 # U.2b-3, the sign-in forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
 
 
-def test_a_refused_sign_in_is_listed_against_neither_box_and_keeps_the_name(web):
+def test_a_refused_sign_in_is_listed_against_neither_box_and_sends_nothing_back(web):
     client, _ = web
     account()
     page = said(client.post("/login", {"username": "jo", "password": "secret-typed"}))
     listed = problems_listed(page)
     assert "That username and password didn" in listed and "<a href" not in listed
     assert not marked(page, "username") and not marked(page, "password")
-    assert 'value="jo"' in page and "secret-typed" not in page
-    assert page.count(" autofocus") == 1, "the list, not the username box"
+    page = said(client.post("/login", {"username": "secret-in-the-wrong-box", "password": "x"}))
+    assert "secret-in-the-wrong-box" not in page, "a password typed as the name stays out"
+    assert page.count(" autofocus") == 1 and 'tabindex="-1" autofocus' in page
 
 
 def test_a_wrong_code_at_sign_in_is_said_beside_the_code(web):
@@ -11301,7 +11303,7 @@ def test_a_wrong_code_at_sign_in_is_said_beside_the_code(web):
     past_the_password(client)
     page = said(client.post("/two-factor", {"code": "000000"}))
     assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
-    assert page.count(" autofocus") == 1
+    assert page.count(" autofocus") == 1 and 'tabindex="-1" autofocus' in page
 
 
 def test_the_first_account_says_every_problem_beside_its_box_and_sends_no_password_back(web):
@@ -11362,3 +11364,51 @@ def test_sign_in_security_marks_only_the_form_that_was_sent(web):
         client.post("/two-factor/turn-off", {"confirm_password": "no", "confirm_code": "1"})
     )
     assert marked(page, "off_confirm_password")
+
+
+def test_a_rule_renamed_by_another_decision_in_its_file_isnt_offered_again(two_checks):
+    """Deciding one rule rewrites its file, so the next rule's form gets a new name: it's still a
+    decision that changed since the page opened (review of U.2b-3)."""
+    from checker.web import decide
+
+    client, home, _ = two_checks
+    write_proposals(home[0], "web01", [proposal_rule(), proposal_rule("second", "net.peer")])
+    first_rule, later = decide.previews(home[0], "web01", "jo")[0]
+    form = {
+        "host": "web01",
+        "file": later.file,
+        "rule": later.id,
+        "digest": later.digest,
+        "sight": later.sight,
+    }
+    refuse = {"host": "web01", "file": first_rule.file, "rule": first_rule.id}
+    assert client.post("/decide/refuse", {**refuse, "digest": first_rule.digest}).status_code == 302
+    for password in ("no", PASSWORD):
+        page = said(client.post("/decide/approve", {**form, "confirm_password": password}))
+        assert 'action="/decide/approve"' not in page, password
+        assert "Open this page again to decide" in page
+        assert page.count('<div class="problems"') == 1
+    assert 'action="/decide/approve"' in decide_text(client)
+    assert not layer_of(home[0]).exists()
+
+
+def test_a_two_factor_form_from_before_it_was_turned_off_lists_at_the_top(web):
+    from django.contrib.auth import get_user_model
+
+    from checker.web import two_factor
+
+    client, _ = signed_in(web)
+    turn_on_two_factor(client)
+    two_factor.turn_off(get_user_model().objects.get())  # from another browser, say
+    page = said(client.post("/two-factor/new-codes", {"confirm_password": "no"}))
+    assert page.index('<div class="problems"') < page.index("<h2>Your password</h2>")
+    links_resolve(page)
+
+
+def test_a_wrong_password_on_changing_it_comes_back_with_the_problem_beside_it(web):
+    client, _ = signed_in(web)
+    form = {"password": PASSWORD + "new", "password2": PASSWORD + "new", "confirm_password": "no"}
+    refused = client.post("/sign-in/password", form)
+    page = said(refused)
+    assert refused.status_code == 403 and marked(page, "confirm_password")
+    assert PASSWORD + "new" not in page and not marked(page, "password")

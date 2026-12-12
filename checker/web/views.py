@@ -290,12 +290,12 @@ def login_page(request) -> HttpResponse:
                     raise
                 return HttpResponseRedirect(_safe_next(request))
     # One message about the pair: it's linked to neither box, so it says nothing about either.
+    # Nothing typed comes back: a password typed in the wrong box would be in the page.
     return render(
         request,
         "login.html.j2",
         {
             **_form_problems((Problem(error),) if error else ()),
-            "username": escape(_shown(request.POST.get("username", "")[:150])) if error else "",
             "next": request.GET.get("next", ""),
         },
         status=200 if error is None else 403,
@@ -477,8 +477,9 @@ def _security_page(
     """`form`: "codes_" or "off_" when `problems` are about one of the two-factor forms."""
     user = request.user
     on = two_factor.is_on(user)
-    problems, form = _placed(problems, form, on or not form)
-    if not form:
+    gone = bool(form) and not on  # a two-factor form sent from a page from before it was off
+    problems, form = _placed(problems, form, not gone)
+    if not form and not gone:
         problems = on_form(problems, PASSWORD_FORM)
     return render(
         request,
@@ -492,6 +493,7 @@ def _security_page(
             "problems": problems,
             "errors": beside_fields(problems),
             "problems_for": form,
+            "problems_gone": gone,
             "password_changed": changed,
         },
         status=status,
@@ -2068,10 +2070,11 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
         shown.add("accept_")
     prefixes = [_approve_prefix(rule.file, rule.digest) for rule in rules]
     shown |= {prefix for prefix, rule in zip(prefixes, rules, strict=True) if not rule.problem}
-    changed = form in shown and _decision_changed(request, form, choice, rules, prefixes)
-    withheld = form if changed else ""
-    problems, form = _placed(problems, form, form in shown and not changed)
-    if changed:
+    withheld = _withheld(request, form, shown, choice, rules, prefixes)
+    # Said once: a refusal from the store already says it changed, in its own words.
+    store_said = any(not problem.field for problem in as_problems(problems))
+    problems, form = _placed(problems, form, form in shown and form not in withheld)
+    if withheld and not store_said:
         words = (
             "What this decides changed since this page opened. Look at what it would do now, then"
             " open the page again to decide."
@@ -2086,7 +2089,7 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
             "problems_for": form,
             # What a refused form held, to show again, unchanged by the pages' filter.
             "typed_reason": (
-                escape(_shown(request.POST.get("reason", ""))) if problems and not changed else ""
+                escape(_shown(request.POST.get("reason", ""))) if problems and not withheld else ""
             ),
             "name": name,
             "row": wording.row(found[0]) if found else None,
@@ -2101,6 +2104,22 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
         },
         status=status,
     )
+
+
+def _withheld(request, form: str, shown, choice, rules, prefixes) -> set[str]:
+    """The decision forms not to offer again: the one that was sent, if what it decides changed,
+    and for a rule, every rule from its file. A rule's form is named for its place and content in
+    the file, so when another one there is decided, or the file changes, the name it was sent
+    under has gone, and the rule under a new name is the same decision, changed."""
+    if form == "accept_":
+        changed = form in shown and _decision_changed(request, form, choice, rules, prefixes)
+        return {form} if changed else set()
+    if not form.startswith("approve_"):
+        return set()
+    if form in shown and not _decision_changed(request, form, choice, rules, prefixes):
+        return set()
+    file = request.POST.get("file", "")
+    return {prefix for prefix, rule in zip(prefixes, rules, strict=True) if rule.file == file}
 
 
 def _decision_changed(request, form: str, choice, rules, prefixes) -> bool:

@@ -11,9 +11,10 @@
 </section>
 {% endblock %}
 {% block main %}
+{% if problems_gone %}{{ parts.problem_list(problems) }}{% endif %}
 <h2>Your password</h2>
 {% if password_changed %}<p role="status">Your password is changed. Anywhere else you were signed in has been signed out.</p>{% endif %}
-{% if not problems_for %}{{ parts.problem_list(problems, level=3) }}{% endif %}
+{% if not problems_for and not problems_gone %}{{ parts.problem_list(problems, level=3) }}{% endif %}
 <form method="post" action="{{ url('password_change') }}">
   {{ csrf_input }}
   <div class="field"><label for="f-password">New password</label> <small id="hint-password">At least 12 characters, not used anywhere else.</small> {{ parts.said(errors, "password") }} <input id="f-password" aria-describedby="hint-password{{ parts.also(errors, "password") }}" name="password" type="password" autocomplete="new-password" required{{ parts.invalid(errors, "password") }}></div>

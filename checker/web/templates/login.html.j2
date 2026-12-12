@@ -10,7 +10,7 @@
 <form method="post">
   {{ csrf_input }}
   <input type="hidden" name="next" value="{{ next }}">
-  <div class="field"><label for="f-username">Username</label>{{ parts.said(errors, "username") }} <input id="f-username" name="username" value="{{ username }}" autocomplete="username" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "username") }}></div>
+  <div class="field"><label for="f-username">Username</label>{{ parts.said(errors, "username") }} <input id="f-username" name="username" autocomplete="username" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "username") }}></div>
   <div class="field"><label for="f-password">Password</label>{{ parts.said(errors, "password") }} <input id="f-password" name="password" type="password" autocomplete="current-password" required{{ parts.about(errors, "password") }}></div>
   <button>Sign in</button>
 </form>

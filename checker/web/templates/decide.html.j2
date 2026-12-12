@@ -36,7 +36,7 @@
 {% endfor %}
 {% endif %}
 {% if problems_for == "accept_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
-{% if withheld == "accept_" %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
+{% if "accept_" in withheld %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
 <form method="post" action="{{ url('baseline_accept') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ name }}">
@@ -77,7 +77,7 @@
   {% if rule.problem %}<p class="error">It can't be approved: {{ rule.problem }}.</p>{% else %}
   {% set form = rule_forms[loop.index0] %}
   {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
-  {% if withheld == form %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
+  {% if form in withheld %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
   <form method="post" action="{{ url('rule_approve') }}">
     {{ csrf_input }}
     <input type="hidden" name="host" value="{{ name }}"><input type="hidden" name="file" value="{{ rule.file }}"><input type="hidden" name="rule" value="{{ rule.id }}"><input type="hidden" name="digest" value="{{ rule.digest }}"><input type="hidden" name="sight" value="{{ rule.sight }}">

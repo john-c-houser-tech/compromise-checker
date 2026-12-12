@@ -134,9 +134,50 @@ def test_targets_put_the_login_addresses_first_and_only_public_server_ones():
     ]  # fmt: skip
 
 
-def test_at_most_so_many_addresses_a_server():
-    many = [f"8.8.{n // 256}.{n % 256}" for n in range(50)]
-    assert len(outside.targets(["8.8.8.8"], many)) == outside.ADDRESSES
+async def test_at_most_so_many_addresses_a_server_and_the_rest_are_named(monkeypatch):
+    async def closed(address, port, timeout=0):
+        return "closed"
+
+    monkeypatch.setattr(outside, "attempt", closed)
+    many = outside.targets(["8.8.8.8"], [f"8.8.{n // 256}.{n % 256}" for n in range(50)])
+    scan = await outside.before(many, 22, ports=[1], rate=1_000_000)
+    entries = scan.record["addresses"]
+    assert len(entries) == 51  # the login address and fifty of its own
+    assert all(e.get("over_limit") for e in entries[outside.ADDRESSES :])
+    assert not any(e.get("over_limit") for e in entries[: outside.ADDRESSES])
+
+
+async def test_a_try_waiting_for_its_turn_past_the_limit_isnt_made(monkeypatch):
+    tried = []
+
+    async def counted(address, port, timeout=0):
+        tried.append(port)
+        return "closed"
+
+    class Late:
+        async def wait(self):
+            await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(outside, "attempt", counted)
+    found = await outside.scan_address(
+        "127.0.0.1", range(1, 100), time.monotonic() + 0.01, Late(), concurrency=4
+    )
+    assert tried == [] and found["timed_out"] and found["untried"] == [[1, 99]]
+
+
+async def test_the_second_trys_failures_are_kept(monkeypatch):
+    async def by_round(address, port, timeout=0):
+        return "open" if not done else "error"
+
+    done = False
+    monkeypatch.setattr(outside, "attempt", by_round)
+    scan = await outside.before(
+        [outside.Target("127.0.0.1", "login")], 22, ports=[22, 80], rate=1_000_000
+    )
+    done = True
+    [entry] = (await outside.after(scan, rate=1_000_000))["addresses"]
+    assert entry["again"] == [] and entry["again_untried"] == [[22, 22], [80, 80]]
+    assert entry["again_counts"] == {"error": 2}
 
 
 @pytest.mark.parametrize(
@@ -275,3 +316,21 @@ async def test_a_stop_during_the_second_try_still_records_the_bundle(home, monke
     with pytest.raises(asyncio.CancelledError):
         await task
     assert len(list(store.bundles("h"))) == 1
+
+
+def test_the_servers_addresses_come_from_its_newest_stored_snapshot(monkeypatch):
+    """`checker collect` stores a bundle without analysing it: an older one's snapshot does."""
+    from types import SimpleNamespace
+
+    from checker import analysis, baseline, schedule
+
+    rows = [{"id": n} for n in range(8)]
+    snapshots = {
+        5: SimpleNamespace(live={"addresses": {"ipv4": ["8.8.4.4"]}}),
+        6: SimpleNamespace(live={"addresses": {"ipv4": ["8.8.8.8"]}}),
+    }
+    monkeypatch.setattr(baseline, "usable_bundles", lambda store, host: rows)
+    monkeypatch.setattr(analysis, "load_snapshot", lambda store, row, i: snapshots.get(row["id"]))
+    assert schedule.own_addresses(None, "h", None) == ["8.8.8.8"]  # 7 has none stored
+    snapshots.clear()
+    assert schedule.own_addresses(None, "h", None) == []

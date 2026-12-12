@@ -82,8 +82,8 @@ async def login_addresses(name: str, port: int) -> list[str]:
     seen: list[str] = []
     for _family, _type, _proto, _canon, where in found:
         address = str(where[0])
-        if "%" in address:  # link-local, scoped to an interface here: not an outside view
-            continue
+        if "%" in address:  # IPv6 needing an interface named to connect: the scan can't
+            continue  # (a link-local login address without one, as IPv4's, is tried)
         if address not in seen:
             seen.append(address)
     return seen
@@ -118,7 +118,7 @@ def targets(login: list[str], server: list[str]) -> list[Target]:
             continue
         if address not in {t.address for t in out}:
             out.append(Target(address, source))
-    return out[:ADDRESSES]
+    return out
 
 
 def raise_file_limit(wanted: int) -> None:
@@ -219,6 +219,10 @@ async def scan_address(
                 stop.set()
                 return
             await pace.wait()
+            if time.monotonic() >= deadline:  # the wait for its turn can pass the limit
+                timed_out = True
+                stop.set()
+                return
             result = await attempt(address, port, timeout)
             counts[result] = counts.get(result, 0) + 1
             if result in ("open", "closed", "silent"):
@@ -268,8 +272,12 @@ async def before(
         "deadline_seconds": seconds,
         "addresses": [],
     }
-    for target in found:
+    for number, target in enumerate(found):
         entry: dict[str, Any] = {"address": target.address, "source": target.source}
+        if number >= ADDRESSES:  # named, so an address left out never looks scanned
+            entry.update(scanned=False, over_limit=True)
+            record["addresses"].append(entry)
+            continue
         if time.monotonic() >= deadline:
             entry.update(scanned=False, timed_out=True)
             record["addresses"].append(entry)
@@ -315,4 +323,8 @@ async def after(
         entry["again"] = again["open"]
         entry["again_at"] = again["ended_at"]
         entry["again_timed_out"] = again["timed_out"]
+        # A port not open again may not have been tried again: say which, and why.
+        entry["again_untried"] = again["untried"]
+        entry["again_counts"] = again["counts"]
+        entry["again_unreachable"] = again["unreachable"]
     return record

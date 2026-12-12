@@ -7681,6 +7681,7 @@ def module_network(run):
                 "truncated": cut or len(lines) > ROUTE_LINES,
             },
         )
+    run.stream.record(module, "addresses", local_addresses())
     loaded = firewall_state()
     run.stream.record(module, "firewall_loaded", loaded)
     if loaded["nf_tables"]:
@@ -7691,6 +7692,62 @@ def module_network(run):
         _firewall_command(run, module, "ip6tables-legacy-save", [])
     fail2ban_history(run, module)
     fail2ban_database(run, module)
+
+
+ADDRESS_COUNT = 1024  # of each family: more is a router, not a server
+FIB_TRIE_BYTES = 4 * 1024 * 1024
+
+
+def local_addresses():
+    """The server's own addresses, so the controller can try its ports from outside and tell
+    whether the address it logs in to is the server's (plans/outside-port-scan-plan-2026-12-11.md).
+    IPv6 from /proc/net/if_inet6 (address, interface index, prefix, scope, flags, name), IPv4
+    from /proc/net/fib_trie: each "/32 host LOCAL" leaf is one of the host's addresses. Only
+    global IPv6 addresses, and IPv4 outside 127.0.0.0/8 (loopback) and 169.254.0.0/16
+    (link-local): nothing outside can reach those, and an IPv6 link-local one often holds the
+    network card's hardware address."""
+    found = {"ipv4": [], "ipv6": [], "truncated": False}
+    text, cut = read_whole_lines("/proc/net/if_inet6", 256 * 1024)
+    found["truncated"] = found["truncated"] or cut
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if len(parts) < 6 or len(parts[0]) != 32:
+            continue
+        try:
+            address = socket.inet_ntop(socket.AF_INET6, bytes.fromhex(parts[0]))
+            prefix, scope, flags = int(parts[2], 16), int(parts[3], 16), int(parts[4], 16)
+        except ValueError:
+            continue
+        if scope != 0:  # link-local, host (loopback) or site: not reachable from outside
+            continue
+        if len(found["ipv6"]) >= ADDRESS_COUNT:
+            found["truncated"] = True
+            break
+        found["ipv6"].append(
+            {"address": address, "prefix": prefix, "scope": scope, "flags": flags,
+             "interface": parts[5]}
+        )  # fmt: skip
+    text, cut = read_whole_lines("/proc/net/fib_trie", FIB_TRIE_BYTES)
+    found["truncated"] = found["truncated"] or cut
+    leaf = None
+    seen = set()
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("|-- "):
+            leaf = stripped[4:]
+        elif leaf and stripped.split()[:3] == ["/32", "host", "LOCAL"] and leaf not in seen:
+            try:
+                socket.inet_pton(socket.AF_INET, leaf)
+            except (OSError, ValueError):  # ValueError: a NUL in the text
+                continue
+            if leaf.startswith(("127.", "169.254.")):  # loopback, link-local
+                continue
+            if len(found["ipv4"]) >= ADDRESS_COUNT:
+                found["truncated"] = True
+                break
+            seen.add(leaf)
+            found["ipv4"].append(leaf)
+    return found
 
 
 # fail2ban's own log (plans/f2b-table-after-reboot-plan-2026-11-30.md; John, 2026-11-30):

@@ -2448,6 +2448,10 @@ class SnapshotBuilder:
             self.live.setdefault("interfaces", []).append(data)
         elif name == "routes":
             self.live.setdefault("routes", []).append(data)
+        elif name == "addresses":
+            # The server's own addresses: they come and go (DHCP, IPv6's temporary ones), so
+            # seen, never compared. The outside port scan's check reads them.
+            self.live["addresses"] = data
         elif name == "firewall_loaded":
             self.live["firewall_loaded"] = data
         elif name == "fail2ban_log":

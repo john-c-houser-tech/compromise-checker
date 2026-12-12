@@ -9,6 +9,16 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **The outside port scan says when it couldn't reach an address, and finds a server's own
+  addresses behind a forward.** An address the tool couldn't connect to, such as every
+  server's IPv6 address when the tool's machine has no IPv6 route, was named as not showing
+  the server's trusted SSH host key, as if something else had answered there. The coverage now
+  says the tool couldn't reach it. And when a server is logged in to through a forward to
+  another port (a NAT box's 2222 to the server's 22), the server's own addresses are tried at
+  22 when the login port doesn't answer there, so they can be scanned too (#359).
+
 ## 0.1.17 (2026-12-11)
 
 - **A listening port the server hides from its own tables is found, from outside.** Before

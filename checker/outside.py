@@ -28,6 +28,7 @@ from typing import Any
 
 FORMAT = 2  # 2: the control try (control, intercepted)
 PORTS = range(1, 65536)
+SSH_PORT = 22  # sshd's usual port: where a server's own address is tried behind a forward
 # A gentle rate: at most this many attempts under way at once for one address, each given up
 # after CONNECT_SECONDS, and at most RATE begun each second. A server that refuses closed ports
 # takes about a minute an address; one that drops them, about three.
@@ -291,7 +292,7 @@ async def before(
     concurrency: int = CONCURRENCY,
     timeout: float = CONNECT_SECONDS,
     rate: int = RATE,
-    same_server: Callable[[str], Awaitable[str]] | None = None,
+    same_server: Callable[[str, int], Awaitable[str]] | None = None,
 ) -> Scan:
     """The scan before a collection: each address is first tried at the SSH port, and one
     that doesn't answer there isn't scanned (decision 3).
@@ -329,9 +330,22 @@ async def before(
         if target.source == "server" and same_server is not None:
             # One of the addresses the server says it has: scanned only if it is this server,
             # by its trusted SSH host key, so a broken-into server can't aim the scan elsewhere.
-            # The key exchange is the try at the SSH port.
-            entry["host_key"] = await same_server(target.address)
-            reached = "open" if entry["host_key"] in ("same", "different") else "unknown"
+            # The key exchange is the try at the SSH port. Logged in through a forward to another
+            # port (a NAT box's 2222 to the server's 22), the server's own address has sshd at
+            # its usual port: tried there when the login port can't be reached.
+            tried = [ssh_port]
+            entry["host_key"] = await same_server(target.address, ssh_port)
+            if entry["host_key"] == "unreachable" and ssh_port != SSH_PORT:
+                tried.append(SSH_PORT)
+                entry["host_key"] = await same_server(target.address, SSH_PORT)
+            entry["ssh_tried"] = tried
+            if entry["host_key"] in ("same", "different"):
+                entry["ssh_at"] = tried[-1]  # where SSH answered
+            reached = (
+                "open" if entry["host_key"] in ("same", "different")
+                else "unreachable" if entry["host_key"] == "unreachable"
+                else "unknown"
+            )  # fmt: skip
         else:
             reached = await attempt(target.address, ssh_port, max(timeout, 5.0))
             if target.source == "server":
@@ -341,7 +355,8 @@ async def before(
             entry["scanned"] = False
         else:
             entry["scanned"] = True
-            others = [p for p in ports if p != ssh_port] if ssh_port in ports else ports
+            at = entry.get("ssh_at", ssh_port)
+            others = [p for p in ports if p != at] if at in ports else ports
             entry.update(
                 await scan_address(
                     target.address,
@@ -352,8 +367,8 @@ async def before(
                     timeout=timeout,
                 )  # fmt: skip
             )
-            if ssh_port in ports:  # answered the first try
-                entry["open"] = sorted([*entry["open"], ssh_port])
+            if at in ports:  # answered the first try
+                entry["open"] = sorted([*entry["open"], at])
         record["addresses"].append(entry)
     return Scan(record, max(0.0, deadline - time.monotonic()))
 
@@ -368,7 +383,8 @@ async def after(
     deadline = time.monotonic() + scan.seconds_left
     pace = _Pace(rate)
     for entry in record["addresses"]:
-        retry = [p for p in entry.get("open") or [] if p != record.get("ssh_port")]
+        at = entry.get("ssh_at", record.get("ssh_port"))
+        retry = [p for p in entry.get("open") or [] if p != at]
         if not entry.get("scanned") or not retry:
             continue
         if time.monotonic() >= deadline:

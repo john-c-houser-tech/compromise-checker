@@ -293,3 +293,14 @@ def test_a_set_aside_network_record_reads_as_unknown(tmp_path, monkeypatch):
     )
     live = snapshot_of_records(records, tmp_path).live
     assert live["ip_vs"] == {"unknown": True} and live["firewall_loaded"] == {"unknown": True}
+
+
+def test_an_address_the_tool_couldnt_reach_is_worded_so():
+    """Not as a host key that isn't the server's: a tool with no IPv6 route sees this for every
+    server's IPv6 address (#359)."""
+    lost = {"address": "2001:db8::5", "scanned": False, "host_key": "unreachable",
+            "ssh_tried": [2222, 22]}  # fmt: skip
+    c = context(scan(entry(), lost))
+    hidden_listener(c)
+    [gap] = [g for g in c.gaps if "2001:db8::5" in g]
+    assert "couldn't reach SSH at port 2222 or 22" in gap and "host key" not in gap

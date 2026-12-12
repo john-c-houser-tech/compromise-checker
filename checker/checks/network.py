@@ -1391,7 +1391,15 @@ def _why_not_scanned(entry: dict[str, Any]) -> str:
         return "the scan's time ran out first"
     key = entry.get("host_key")
     if key == "different":
-        return "it answered with another server's SSH host key"
+        at = f" at port {entry['ssh_at']}" if type(entry.get("ssh_at")) is int else ""
+        return f"it answered{at} with another server's SSH host key"
+    if key == "unreachable":
+        tried = [p for p in _list(entry.get("ssh_tried")) if type(p) is int]
+        at = (" at port " + " or ".join(map(str, tried))) if tried else ""
+        return (
+            f"the tool couldn't reach SSH{at} (no route from the tool's machine, such as IPv6"
+            " where it has none, nothing listening, or no answer in time)"
+        )
     if key == "unknown":
         return "it didn't show this server's trusted SSH host key"
     return f"its SSH port didn't answer ({entry.get('ssh_port') or 'not tried'})"
@@ -1501,7 +1509,8 @@ def hidden_listener(context: Context) -> list[Finding]:
                 + (": the scan's time ran out" if entry.get("timed_out") else "")
                 + (": the network said nothing arrives" if entry.get("unreachable") else "")
             )
-        opened = [p for p in _list(entry.get("open")) if type(p) is int and p != ssh_port]
+        at = entry.get("ssh_at", ssh_port)  # where the first try reached it
+        opened = [p for p in _list(entry.get("open")) if type(p) is int and p != at]
         again = {p for p in _list(entry.get("again")) if type(p) is int}
         # The second try may not have reached a port (its time ran out, the network gave up, or
         # it never ran): such a port can't be confirmed, and is named, never taken as gone.

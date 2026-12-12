@@ -4,7 +4,7 @@
 {% macro state(step) %}{% if done[step] %} <span class="done">(done)</span>{% endif %}{% endmacro %}
 {% block main %}
 <h1 class="page-title">First setup</h1>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+{% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if not current %}<p><strong>Your first server is checked.</strong> <a href="{{ url('fleet') }}">See the results</a>.</p>{% endif %}
 <ol class="steps" role="list">
   <li>
@@ -33,9 +33,9 @@
     <form method="post" action="{{ url('first_setup_choices') }}">
       {{ csrf_input }}
       <input type="hidden" name="version" value="{{ choices.version }}">
-      {% for field in choices.fields %}{{ parts.setting_field(field) }}{% endfor %}
+      {% for field in choices.fields %}{{ parts.setting_field(field, errors) }}{% endfor %}
       <p class="note">If you turn on the AI advisor, it needs an API key on this machine before it can be used. Whoever looks after this machine can set one: <code>checker config check-key</code> says whether it can be read.</p>
-      {{ parts.confirm(with_code=code_needed) }}
+      {{ parts.confirm(with_code=code_needed, errors=errors) }}
       <button>Save these choices</button>
     </form>
     {% endif %}
@@ -52,9 +52,10 @@
     {% else %}
     <p>This machine needs a key to log in to your servers. The tool can make one, kept in a file only its own account can read. It has no passphrase, so daily checks can use it.</p>
     <p class="warning">Anyone who gets that file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
+    {% if problems_for == "key_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
     <form method="post" action="{{ url('first_setup_make_key') }}">
       {{ csrf_input }}
-      {{ parts.confirm(with_code=code_needed) }}
+      {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
       <button>Make this machine's key</button>
     </form>
     <p class="note">If you already have a key for this, with no passphrase, skip this step: name its file when you add a server.</p>

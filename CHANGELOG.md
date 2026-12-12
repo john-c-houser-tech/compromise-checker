@@ -27,6 +27,11 @@ reviewed.
   marked invalid for screen readers; what you typed stays. A wrong password to confirm brings
   the form back with what you typed, instead of a page of its own (U.2b of
   `plans/ui-polish-plan-2026-12-12.md`).
+- **The other Manage forms do the same.** Settings, first setup, the daily check, deleting
+  evidence, people, threat updates, updates, whitelist rules and baselines, the evidence key,
+  preparing a server and confirming its key list what's wrong above the form that was sent and
+  say it beside each field. Settings list every problem at once, and a wrong password brings
+  each form back with what you typed (U.2b-2).
 
 ## 0.1.18 (2026-12-12)
 

@@ -10702,3 +10702,556 @@ def test_with_two_factor_a_wrong_password_or_code_points_at_the_password(web, un
     # The same words either way.
     listed = [page.split('<ul id="problems-list">')[1].split("</ul>")[0] for page in pages]
     assert listed[0] == listed[1]
+
+
+# U.2b-2, the other Manage forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def problems_listed(page, name="problems"):
+    return page.split(f'<ul id="{name}-list">')[1].split("</ul>")[0]
+
+
+def ids_are_unique(page):
+    ids = re.findall(r'\sid="([^"]+)"', page)
+    assert not {found for found in ids if ids.count(found) > 1}
+
+
+def marked(page, field):
+    """The box for `field`, and whether it says what's wrong with it."""
+    box = page.split(f'id="f-{field}"')[1].split(">")[0]
+    return f'error-{field}"' in box and 'aria-invalid="true"' in box
+
+
+def test_words_already_made_visible_stay_whole_in_a_problem():
+    from checker.report import Shown, visible
+    from checker.web.problems import Problem, as_problems, in_form
+
+    long = visible("x" * 600, 800)
+    assert isinstance(Problem(long).sentence, Shown) and len(Problem(long).sentence) == 601
+    assert isinstance(Problem(long, "at").beside, Shown)
+    assert not isinstance(Problem("plain").sentence, Shown)
+    assert as_problems("") == () and as_problems("Words.") == (Problem("Words."),)
+    found = in_form((Problem("a", "confirm_password"), Problem("b")), "remove_")
+    assert found == (Problem("a", "remove_confirm_password"), Problem("b"))
+
+
+def test_every_settings_problem_is_listed_and_said_beside_its_field(web, inventory):
+    client, _ = signed_in(web)
+    form = {**settings_form(client), "retention_days": "lots", "prior": "x"}
+    response = client.post("/manage/settings/save", form)
+    assert response.status_code == 400 and config_now().retention_days != "lots"
+    page = said(response)
+    links = re.findall(r'<a href="#f-([a-z_.]+)">', problems_listed(page))
+    assert set(links) == {"retention_days", "prior"}
+    assert links == sorted(links, key=lambda field: page.index(f'id="f-{field}"'))
+    assert marked(page, "retention_days") and marked(page, "prior")
+    assert 'value="lots"' in page and not marked(page, "confirm_password")
+    ids_are_unique(page)
+
+
+def test_a_wrong_password_brings_back_the_settings_and_they_can_be_saved_from_there(web, inventory):
+    client, _ = signed_in(web)
+    form = {**settings_form(client), "retention_days": "30", "confirm_password": "no"}
+    refused = client.post("/manage/settings/save", form)
+    assert refused.status_code == 403 and config_now().retention_days != 30
+    page = said(refused)
+    assert '<a href="#f-confirm_password">' in problems_listed(page)
+    assert marked(page, "confirm_password") and 'value="30"' in page
+    reader = _FormReader("/manage/settings/save")
+    reader.feed(refused.content.decode())
+    saved = client.post("/manage/settings/save", {**reader.fields, "confirm_password": PASSWORD})
+    assert saved.status_code == 302 and config_now().retention_days == 30
+
+
+def test_first_setup_brings_back_the_choices_or_the_key_form_whichever_was_sent(web, inventory):
+    client, _ = signed_in(web)
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(client.get("/first-setup").content.decode())
+    form = {**reader.fields, "web_access_logs": "on", "confirm_password": "no"}
+    refused = client.post("/first-setup/choices", form)
+    assert refused.status_code == 403 and config_now().web_access_logs is False
+    page = said(refused)
+    choice = page.split('id="f-web_access_logs"')[1].split("</select>")[0]
+    assert '<option value="on" selected>' in choice
+    assert marked(page, "confirm_password") and not marked(page, "key_confirm_password")
+    page = said(client.post("/first-setup/make-key", {"confirm_password": "no"}))
+    assert '<a href="#f-key_confirm_password">' in problems_listed(page)
+    assert page.index('<div class="problems"') > page.index("<h2>Make this machine's key")
+    assert marked(page, "key_confirm_password") and not marked(page, "confirm_password")
+    ids_are_unique(page)
+
+
+def test_the_daily_checks_problems_are_beside_the_time_or_the_form_that_stops_it(
+    web, inventory, timer
+):
+    client, _ = signed_in(web)
+    page = said(client.post("/manage/schedule/save", {"at": "12:99", "confirm_password": PASSWORD}))
+    assert '<a href="#f-at">' in problems_listed(page) and marked(page, "at")
+    refused = client.post("/manage/schedule/save", {"at": "02:15", "confirm_password": "no"})
+    assert refused.status_code == 403 and 'value="02:15"' in said(refused)
+    assert marked(said(refused), "confirm_password")
+    client.post("/manage/schedule/save", {"at": "02:15", "confirm_password": PASSWORD})
+    refused = client.post("/manage/schedule/stop", {"confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and timer["unit"].exists()
+    assert page.index('<div class="problems"') > page.index("<h2>Stop it</h2>")
+    assert marked(page, "stop_confirm_password") and not marked(page, "confirm_password")
+    ids_are_unique(page)
+
+
+def test_deleting_evidence_says_whats_wrong_beside_the_word_and_the_choice(web, inventory):
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    page = said(client.post("/manage/delete/confirm", {**form, "word": "yes"}))
+    assert '<a href="#f-word">' in problems_listed(page) and marked(page, "word")
+    refused = client.post("/manage/delete/confirm", {**form, "confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and bundles_of(home) == ["b1"]
+    assert marked(page, "confirm_password") and "What this would delete" in page
+    ids_are_unique(page)
+    # The choice of what to show has its own list, beside its own form.
+    page = said(client.get("/manage/delete", {"what": "before"}))
+    assert '<a href="#f-before">' in problems_listed(page, "cant-problems")
+    assert marked(page, "before")
+
+
+def test_a_refused_invitation_comes_back_with_what_was_typed(web):
+    client, _ = signed_in(web)
+    account_named("sam", full=False)
+    page = said(invite(client, name="sam", access="full"))
+    assert '<a href="#f-name">' in problems_listed(page) and marked(page, "name")
+    form = {"name": "lee", "access": "full", "confirm_password": "no"}
+    refused = client.post("/manage/people/invite", form)
+    page = said(refused)
+    assert refused.status_code == 403 and 'value="lee"' in page
+    assert '<option value="full" selected>' in page and marked(page, "confirm_password")
+    # Another action's problem doesn't fill in the form for inviting someone.
+    gone = client.post("/manage/people/remove", {"name": "nobody", "confirm_password": PASSWORD})
+    assert 'value="nobody"' not in said(gone)
+
+
+def test_a_wrong_password_on_a_persons_page_marks_only_the_form_that_was_sent(web):
+    client, _ = signed_in(web)
+    account_named("sam", full=False)
+    form = form_values_of(client, "/manage/people/remove", name="sam")
+    refused = client.post("/manage/people/remove", {**form, "confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and "Remove sam" in page
+    assert '<a href="#f-remove_confirm_password">' in problems_listed(page, "remove-problems")
+    assert marked(page, "remove_confirm_password")
+    assert not marked(page, "access_confirm_password")
+    assert not marked(page, "link_confirm_password")
+    ids_are_unique(page)
+
+
+def test_a_wrong_password_opens_the_threat_update_it_was_about(team_pack):
+    client, _ = team_pack
+    form = {"pack": PACK, "reason": "too noisy", "confirm_password": "no"}
+    refused = client.post("/manage/threats/retire", form)
+    page = said(refused)
+    assert refused.status_code == 403 and "<details open>" in page
+    assert 'value="too noisy"' in page and marked(page, f"retire_{PACK}_confirm_password")
+    assert page.index("Stop using this one") < page.index('<div class="problems"')
+    ids_are_unique(page)
+    client.post("/manage/threats/retire", {**form, "confirm_password": PASSWORD})
+    page = said(client.post("/manage/threats/put-back", {"pack": PACK, "confirm_password": "no"}))
+    assert marked(page, f"back_{PACK}_confirm_password") and "<details open>" not in page
+
+
+def test_a_wrong_password_brings_back_the_rule_as_it_was_chosen(team_pack):
+    client, _ = team_pack
+    form = {**rule_form_of(client, "all"), "rule_kind": "none", "confirm_password": "no"}
+    refused = client.post("/manage/threats/rule/save", form)
+    page = said(refused)
+    assert refused.status_code == 403 and config_now().packs.apply == "all"
+    assert 'value="none" checked' in page and marked(page, "confirm_password")
+
+
+def test_a_wrong_password_on_the_update_and_the_key_pages_is_said_beside_it(
+    web, monkeypatch, tmp_path
+):
+    client, home = signed_in(web)
+    _installed(monkeypatch, tmp_path)
+    _found(home)
+    refused = client.post("/manage/updates/start", {"version": "0.2.0", "confirm_password": "no"})
+    assert refused.status_code == 403 and marked(said(refused), "confirm_password")
+    refused = show_key(client, "no")
+    page = said(refused)
+    assert refused.status_code == 403 and marked(page, "confirm_password")
+    assert "AGE-SECRET-KEY-" not in page
+
+
+def test_a_servers_key_and_remove_forms_say_whats_wrong_beside_their_own_boxes(
+    web, unconfirmed, offered
+):
+    client, _ = signed_in(web)
+    page = said(client.post("/manage/server/trust-key", trust_form("yes, trust it")))
+    assert '<a href="#f-key_pasted">' in problems_listed(page, "key-problems")
+    assert marked(page, "key_pasted") and 'value="yes, trust it"' in page
+    assert client.post("/manage/server/trust-key", trust_form(printed(offered["key"])))
+    offered["key"] = asyncssh.generate_private_key("ssh-ed25519")
+    page = said(client.post("/manage/server/trust-key", trust_form(printed(offered["key"]))))
+    assert '<a href="#f-key_replace">' in problems_listed(page, "key-problems")
+    assert marked(page, "key_replace")
+    refused = client.post("/manage/server/remove", {"host": "web01", "confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and "web01" in hosts_now()
+    assert marked(page, "remove_confirm_password") and not marked(page, "confirm_password")
+    ids_are_unique(page)
+
+
+def test_an_address_the_commands_cant_use_is_said_beside_it(keyed):
+    page = prepared(keyed[0], **{"from": "not an address"})
+    assert '<a href="#f-from">' in problems_listed(page) and marked(page, "from")
+
+
+def test_a_wrong_password_on_the_decide_page_is_said_beside_the_form_that_was_sent(two_checks):
+    client, home, _ = two_checks
+    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
+    form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
+    refused = client.post("/decide/baseline", {**form, "confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and 'value="my upgrade"' in page
+    assert '<a href="#f-accept_confirm_password">' in problems_listed(page)
+    assert page.index("<h2>Accept how it is now</h2>") < page.index('<div class="problems"')
+    assert marked(page, "accept_confirm_password")
+    ids_are_unique(page)
+    write_proposals(home[0], "web01", [proposal_rule()])
+    rule = rule_form(home[0])
+    from checker.web.views import _approve_prefix
+
+    page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
+    field = f"{_approve_prefix(rule['file'], rule['digest'])}confirm_password"
+    assert marked(page, field) and not marked(page, "accept_confirm_password")
+    assert page.index("<h2>Rules the AI advisor proposed</h2>") < page.index(
+        '<div class="problems"'
+    )
+
+
+def test_a_problem_whose_form_has_gone_from_the_page_is_listed_at_the_top(two_checks):
+    client, home, _ = two_checks
+    write_proposals(home[0], "web01", [proposal_rule()])
+    rule = rule_form(home[0])
+    page = said(
+        client.post("/decide/approve", {**rule, "digest": "0" * 64, "confirm_password": "no"})
+    )
+    listed = problems_listed(page)
+    assert "That password didn" in listed and "<a href" not in listed
+    assert page.index('<div class="problems"') < page.index("<h2>Accept how it is now</h2>")
+
+
+def test_a_wrong_password_on_a_key_lists_it_above_asking_again_and_contacts_nothing(
+    web, unconfirmed, offered
+):
+    client, _ = signed_in(web)
+    form = trust_form(printed(offered["key"]), confirm_password="no")
+    refused = client.post("/manage/server/trust-key", form)
+    page = said(refused)
+    assert refused.status_code == 403 and offered["asked"] == 0
+    listed = problems_listed(page, "key-problems")
+    assert "That password didn" in listed and "<a href" not in listed
+    assert page.index('<div class="problems"') < page.index("Ask the server for its key")
+
+
+# What the reviews of U.2b-2 found: a form brought back must never undo someone else's change.
+
+
+def changed_meanwhile(home_path, **texts):
+    from checker.evidence import load_config
+    from checker.settings import change_many, config_version
+
+    change_many(home_path, texts, config_version(load_config(home_path)))
+
+
+def test_first_setup_choices_brought_back_cant_undo_a_change_made_meanwhile(web, inventory):
+    client, home = signed_in(web)
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(client.get("/first-setup").content.decode())
+    changed_meanwhile(home[0], web_access_logs="on")
+    stale = {**reader.fields, "web_access_logs": "off", "confirm_password": PASSWORD}
+    refused = client.post("/first-setup/choices", stale)
+    assert refused.status_code == 400 and config_now().web_access_logs is True
+    choice = said(refused).split('id="f-web_access_logs"')[1].split("</select>")[0]
+    assert '<option value="on" selected>' in choice, "the settings as they are now"
+    # A wrong password brings back what was typed, with the version it started from.
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(client.get("/first-setup").content.decode())
+    changed_meanwhile(home[0], home_text="privileged")
+    wrong = {**reader.fields, "web_access_logs": "off", "confirm_password": "no"}
+    page = client.post("/first-setup/choices", wrong)
+    assert page.status_code == 403
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(page.content.decode())
+    again = client.post("/first-setup/choices", {**reader.fields, "confirm_password": PASSWORD})
+    assert again.status_code == 400 and config_now().web_access_logs is True
+
+
+def test_a_rule_brought_back_cant_undo_a_change_made_meanwhile(team_pack):
+    client, _ = team_pack
+    form = rule_form_of(client, "all")
+    assert (
+        client.post("/manage/threats/rule/save", {**form, "rule_kind": "none"}).status_code == 302
+    )
+    refused = client.post("/manage/threats/rule/save", {**form, "rule_kind": "all"})
+    assert refused.status_code == 400 and 'value="none" checked' in said(refused)
+    # A wrong password after a change meanwhile shows the rule as it is now, too.
+    wrong = {**form, "rule_kind": "all", "confirm_password": "no"}
+    assert 'value="none" checked' in said(client.post("/manage/threats/rule/save", wrong))
+    assert config_now().packs.apply == "none"
+
+
+def test_the_same_rule_proposed_twice_has_two_forms_with_their_own_boxes(two_checks):
+    client, home, _ = two_checks
+    write_proposals(home[0], "web01", [proposal_rule()])
+    write_proposals(home[0], "web01", [proposal_rule()], stem="20261101T120000Z")
+    ids_are_unique(decide_text(client))
+    from checker.web import decide
+
+    first = decide.previews(home[0], "web01", "jo")[0][0]
+    form = {"host": "web01", "file": first.file, "rule": first.id, "digest": first.digest}
+    page = said(
+        client.post("/decide/approve", {**form, "sight": first.sight, "confirm_password": "no"})
+    )
+    ids_are_unique(page)
+    assert page.count('<div class="problems"') == 1
+
+
+def test_a_retiring_reason_comes_back_exactly_and_its_problem_beside_it(team_pack):
+    client, _ = team_pack
+    reason = "C:\\temp " + "x" * 400
+    wrong = {"pack": PACK, "reason": reason, "confirm_password": "no"}
+    page = said(client.post("/manage/threats/retire", wrong))
+    reader = _FormReader("/manage/threats/retire")
+    reader.feed(page)
+    assert reader.fields["reason"] == reason
+    blank = client.post(
+        "/manage/threats/retire", {**wrong, "reason": "   ", "confirm_password": PASSWORD}
+    )
+    page = said(blank)
+    assert blank.status_code == 400 and "<details open>" in page
+    assert marked(page, f"retire_{PACK}_reason")
+    assert f'<a href="#f-retire_{PACK}_reason">' in problems_listed(page)
+
+
+def test_a_purge_whose_choice_went_away_says_why_and_links_nothing_missing(web, inventory):
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    client.post("/manage/delete/confirm", form)
+    page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": "no"}))
+    assert "There's no stored evidence for that server" in page
+    assert page.count(" autofocus") == 1, "one list takes focus"
+    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+        assert f'id="{target}"' in page, target
+
+
+def test_with_two_factor_each_forms_code_box_has_its_own_name(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    account_named("sam", full=False)
+    form = form_values_of(client, "/manage/people/remove", name="sam")
+    page = said(
+        client.post(
+            "/manage/people/remove", {**form, "confirm_password": "no", "confirm_code": "1"}
+        )
+    )
+    for part in ("access", "link", "remove"):
+        assert f'id="f-{part}_confirm_code"' in page
+    ids_are_unique(page)
+
+
+def test_problem_words_keep_their_length_and_are_escaped_once():
+    from django.template import engines
+
+    from checker.report import visible
+    from checker.web.problems import Problem, beside_fields
+
+    env = engines.all()[0].env
+    macro = '{% import "parts.html.j2" as parts %}{{ parts.problem_list(found) }}'
+    page = env.from_string(macro).render(found=[Problem("y" * 500)])
+    assert "y" * 500 in page and "…" not in page
+    joined = beside_fields([Problem(visible("C:\\a", 800), "at"), Problem("C:\\b", "at")])
+    assert joined["at"] == "C:\\\\a. C:\\\\b."
+
+
+def test_a_decide_page_that_cant_be_read_records_no_view_and_refuses_plainly(
+    two_checks, monkeypatch
+):
+    from checker.web import views
+
+    client, _, _ = two_checks
+    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
+    viewed = len(records_of("viewed what could be decided about a server"))
+
+    def unreadable(*args, **kwargs):
+        raise OSError("gone")
+
+    monkeypatch.setattr(views, "read_host", unreadable)
+    assert client.get("/decide", {"host": "web01"}).status_code != 200
+    assert len(records_of("viewed what could be decided about a server")) == viewed
+    form = {
+        "host": "web01",
+        "bundle": "b2",
+        "sight": sight,
+        "reason": "r",
+        "confirm_password": "no",
+    }
+    refused = client.post("/decide/baseline", form)
+    assert refused.status_code == 403 and "didn" in said(refused)
+
+
+def test_choices_already_made_leave_no_link_to_a_missing_box(web, inventory):
+    client, _ = signed_in(web)
+    reader = _FormReader("/first-setup/choices")
+    reader.feed(client.get("/first-setup").content.decode())
+    assert (
+        client.post(
+            "/first-setup/choices", {**reader.fields, "confirm_password": PASSWORD}
+        ).status_code
+        == 302
+    )
+    page = said(client.post("/first-setup/choices", {**reader.fields, "confirm_password": "no"}))
+    assert "That password didn" in page
+    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+        assert f'id="{target}"' in page, target
+
+
+def test_a_baseline_reason_and_pasted_key_come_back_exactly(two_checks, offered):
+    client, _, _ = two_checks
+    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
+    form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "C:\\temp " + "x" * 400}
+    page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
+    reader = _FormReader("/decide/baseline")
+    reader.feed(page)
+    assert reader.fields["reason"] == form["reason"]
+    client.post("/manage/server/ask-key", {"host": "web01"})
+    pasted = "C:\\temp not a fingerprint"
+    page = said(client.post("/manage/server/trust-key", trust_form(pasted)))
+    reader = _FormReader("/manage/server/trust-key")
+    reader.feed(page)
+    assert reader.fields["pasted"] == pasted
+
+
+def test_a_blank_baseline_reason_is_said_beside_it_before_the_password_is_asked(two_checks):
+    client, _, _ = two_checks
+    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
+    form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "   "}
+    page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
+    assert marked(page, "accept_reason") and not marked(page, "accept_confirm_password")
+    assert '<a href="#f-accept_reason">Say why these changes are expected' in problems_listed(page)
+
+
+def test_a_threat_rules_own_problem_keeps_what_was_chosen(team_pack):
+    client, _ = team_pack
+    form = {**rule_form_of(client, "all"), "rule_kind": "only"}
+    form.pop("ids", None)
+    refused = client.post("/manage/threats/rule/save", form)
+    assert refused.status_code == 400 and 'value="only" checked' in said(refused)
+
+
+# What Copilot found on #376.
+
+
+def test_access_changed_meanwhile_is_said_when_the_form_comes_back(web):
+    from django.contrib.auth import get_user_model
+
+    from checker.web import accounts
+
+    client, _ = signed_in(web)
+    account_named("sam", full=False)
+    form = form_values_of(client, "/manage/people/access", name="sam")
+    assert form["access"] == "full"
+    me = get_user_model().objects.exclude(username="sam").get()
+    accounts.set_access(me, "sam", True)
+    page = said(client.post("/manage/people/access", {**form, "confirm_password": "no"}))
+    assert "They already have full access: someone changed it" in page
+    assert "Make view only" in page
+
+
+def test_the_settings_as_a_whole_are_checked_with_every_field_at_once(web, inventory):
+    client, _ = signed_in(web)
+    form = {**settings_form(client), "retention_days": "0", "prior": "x"}
+    page = said(client.post("/manage/settings/save", form))
+    listed = problems_listed(page)
+    assert '<a href="#f-retention_days">' in listed and '<a href="#f-prior">' in listed
+    assert marked(page, "retention_days") and marked(page, "prior")
+
+
+def test_a_purge_word_stays_when_only_the_password_was_wrong(web, inventory):
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": "no"}))
+    reader = _FormReader("/manage/delete/confirm")
+    reader.feed(page)
+    assert reader.fields["word"] == "purge"
+    page = said(client.post("/manage/delete/confirm", {**form, "word": "yes"}))
+    reader = _FormReader("/manage/delete/confirm")
+    reader.feed(page)
+    assert reader.fields["word"] == ""
+
+
+def test_the_replace_tick_stays_when_the_paste_is_wrong(web, unconfirmed, offered):
+    client, _ = signed_in(web)
+    client.post("/manage/server/trust-key", trust_form(printed(offered["key"])))
+    offered["key"] = asyncssh.generate_private_key("ssh-ed25519")
+    page = said(client.post("/manage/server/trust-key", trust_form("nothing", replace="on")))
+    assert '<input id="f-key_replace" type="checkbox" name="replace" checked' in page
+
+
+def test_a_rules_own_problem_links_to_its_controls(team_pack):
+    client, _ = team_pack
+    form = {**rule_form_of(client, "all"), "rule_kind": "only"}
+    form.pop("ids", None)
+    page = said(client.post("/manage/threats/rule/save", form))
+    assert '<a href="#f-ids">' in problems_listed(page)
+    # A group's words describe its fieldset, and each of its boxes is marked.
+    assert '<fieldset aria-describedby="error-ids">' in page and 'id="error-ids"' in page
+    assert 'aria-invalid="true"' in page.split('id="f-ids"')[1].split(">")[0]
+
+
+def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypatch, tmp_path):
+    from checker import updates
+
+    client, home = signed_in(web)
+    _installed(monkeypatch, tmp_path)
+    _found(home)
+    real = updates.status
+    monkeypatch.setattr(updates, "status", lambda base: {**real(base), "requested": True})
+    pages = [
+        said(client.post("/manage/updates/start", {"version": "0.2.0", "confirm_password": "no"}))
+    ]
+    (home[0] / "keys" / "evidence-identity.txt").unlink()
+    pages.append(said(show_key(client, "no")))
+    for page in pages:
+        assert "That password didn" in page
+        for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+            assert f'id="{target}"' in page, target
+
+
+def test_a_decision_changed_meanwhile_is_said_and_its_reason_not_carried_over(two_checks):
+    client, home, _ = two_checks
+    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
+    write_proposals(home[0], "web01", [proposal_rule()])
+    rule = rule_form(home[0])
+    analysed(home, "b3", 30, host_records(listening=(("tcp", ["0.0.0.0", 5555], "listen", 702),)))
+    form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
+    page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
+    assert "What this decides changed since this page opened" in page
+    assert 'value="my upgrade"' not in page
+    page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
+    assert "What this decides changed since this page opened" in page
+
+
+def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inventory):
+    client, _ = signed_in(web)
+    form = {**settings_form(client), "retention_days": "36501", "stale_after_days": "0"}
+    listed = problems_listed(said(client.post("/manage/settings/save", form)))
+    assert '<a href="#f-retention_days">' in listed and '<a href="#f-stale_after_days">' in listed

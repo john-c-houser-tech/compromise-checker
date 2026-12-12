@@ -37,7 +37,11 @@ _CHANGED = (
 
 
 class PurgeProblem(Exception):
-    """Why it can't go ahead, in words for the page."""
+    """Why it can't go ahead, in words for the page, and the field it's about if there is one."""
+
+    def __init__(self, words: str, field: str = ""):
+        super().__init__(words)
+        self.field = field
 
 
 def named(params) -> str:
@@ -62,7 +66,7 @@ def _plan(store: Store, base: Path, params) -> Any:
         try:
             before = parse_before(before_text)
         except (ValueError, TypeError):
-            raise PurgeProblem("Choose a date, such as 2026-07-01.") from None
+            raise PurgeProblem("Choose a date, such as 2026-07-01.", "before") from None
     if what == "expired":
         if not inventory:
             raise PurgeProblem(
@@ -72,13 +76,13 @@ def _plan(store: Store, base: Path, params) -> Any:
         return purge_plan(store, base, inventory, config.retention_days, expired=True)
     if what == "host":
         if not host:
-            raise PurgeProblem("Choose a server.")
+            raise PurgeProblem("Choose a server.", "host")
         if host not in store.hosts():
             raise PurgeProblem("There's no stored evidence for that server.")
         return purge_plan(store, base, inventory, config.retention_days, host, before)
     if what == "before":
         if before is None:
-            raise PurgeProblem("Choose a date, such as 2026-07-01.")
+            raise PurgeProblem("Choose a date, such as 2026-07-01.", "before")
         return purge_plan(store, base, inventory, config.retention_days, None, before)
     raise PurgeProblem("Choose what to delete.")
 
@@ -134,6 +138,7 @@ def page(base: Path, params) -> dict[str, Any]:
         "before": escape(before),
         "preview": None,
         "cant": "",
+        "cant_field": "",
         "hosts": [],
     }
     if not store_exists(base):
@@ -153,6 +158,7 @@ def page(base: Path, params) -> dict[str, Any]:
                 context["preview"] = _preview(chosen, leftovers(store, base))
             except PurgeProblem as exc:
                 context["cant"] = str(exc)
+                context["cant_field"] = exc.field
     finally:
         store.close()
     return context
@@ -173,7 +179,9 @@ def _forget_emptied(base: Path, chosen: Any) -> None:
 def run(base: Path, params) -> dict[str, Any]:
     """What was deleted. Refused unless the word was typed and it's still what was shown."""
     if params.get("word", "").strip() != THE_WORD:
-        raise PurgeProblem(f"Type {THE_WORD} in the box to say you mean it. Nothing was deleted.")
+        raise PurgeProblem(
+            f"Type {THE_WORD} in the box to say you mean it. Nothing was deleted.", "word"
+        )
     try:
         with none_may_start(), run_lock(base):
             store = Store(database_file(base))

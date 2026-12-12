@@ -172,7 +172,8 @@ def _needs_a_key(hosts: list[Host]) -> bool:
     return any(host.auth == "key" and _public_key(host) is None for host in hosts)
 
 
-def progress(base: Path) -> dict[str, Any]:
+def progress(base: Path, typed=None, version: str | None = None) -> dict[str, Any]:
+    """`typed` and `version`: what a refused form of choices held, and what it started from."""
     hosts = load_inventory(hosts_file(base)).hosts
     evidence_key = _evidence_key(base)
     lost = evidence_key is not None and not evidence_key.is_file()
@@ -196,7 +197,7 @@ def progress(base: Path) -> dict[str, Any]:
         "made": made,
         "hosts": [host.name for host in hosts],
         "unconfirmed": unconfirmed,
-        "choices": setting_forms.first_choices(base),
+        "choices": setting_forms.first_choices(base, typed, version),
         "retention_days": load_config(base).retention_days,
     }
 

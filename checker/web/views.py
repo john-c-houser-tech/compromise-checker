@@ -4,6 +4,7 @@ record of who looked."""
 from __future__ import annotations
 
 import getpass
+import hashlib
 import json
 import sys
 from datetime import timedelta
@@ -54,9 +55,10 @@ from checker.web import (
 )
 from checker.web.actions import ActionFailed, action, record, record_if_possible
 from checker.web.app import HERE
+from checker.web.manage import _shown
 from checker.web.middleware import before_second_step, for_viewers, setting_it_up
 from checker.web.models import ActionRecord, CheckRun
-from checker.web.problems import Problem, beside_fields, on_form
+from checker.web.problems import Problem, as_problems, beside_fields, in_form, on_form
 from checker.whitelist import WhitelistError
 
 # Where a login may go on to: not a form's address, which would land on an error.
@@ -712,10 +714,27 @@ SERVER_FORM = (
 )
 
 
-def _form_problems(problems, fields) -> dict:
-    """The list at the top of a form, and the words beside each field."""
-    problems = on_form(problems, fields)
+def _form_problems(problems, fields=None) -> dict:
+    """The list at the top of a form, and the words beside each field. With `fields`, the form's
+    fields in the page's order, the list follows it."""
+    problems = as_problems(problems)
+    if fields is not None:
+        problems = on_form(problems, fields)
     return {"problems": problems, "errors": beside_fields(problems)}
+
+
+def _placed(problems, form: str, present: bool) -> tuple[tuple[Problem, ...], str]:
+    """A page's problems with the boxes of `form`, the form that was sent, and where they go: above
+    it, or, if it's gone from the page since, at the top and with nothing to link to."""
+    problems = as_problems(problems)
+    if present:
+        return in_form(problems, form), form
+    return tuple(Problem(problem.words, label=problem.label) for problem in problems), ""
+
+
+def _again(page):
+    """For `action(form=...)`: the page again, with the problems from a wrong password or code."""
+    return lambda request, problems: page(request, problems)
 
 
 def _add_form(
@@ -757,9 +776,11 @@ def _server_page(
     values=None,
     version=None,
     problems: tuple[Problem, ...] = (),
-    key_problem="",
+    key_problems=(),
     offer=None,
+    remove_problems=(),
     status=200,
+    pasted="",
 ):
     try:
         host = load_inventory().get(name)
@@ -776,14 +797,21 @@ def _server_page(
         "version": version or host.version(),
         # The name isn't on this form: a problem with it is only listed.
         **_form_problems(problems, [field for field in SERVER_FORM if field != "name"]),
-        "key_problem": key_problem,
+        # The other two forms' boxes start with their names, so one list of words beside them.
+        "key_problems": in_form(as_problems(key_problems), "key_"),
+        "remove_problems": in_form(as_problems(remove_problems), "remove_"),
         "offer": offer,
+        "pasted": escape(_shown(pasted)) if len(pasted) <= manage.LONGEST_PASTE else "",
+        "replace_ticked": bool(pasted) and request.POST.get("replace") == "on",
         "trusted": manage.trust_of(host),
         "stops": schedule.host_problems_in_plain_words(host),
         "earlier": earlier,
         "groups": manage.groups_for_the_page(manage.group_names(home())),
         "code_needed": two_factor.code_needed(request),
     }
+    context["errors"] = beside_fields(
+        [*context["problems"], *context["key_problems"], *context["remove_problems"]]
+    )
     return render(request, "manage_server.html.j2", context, status=status)
 
 
@@ -895,7 +923,12 @@ def server_change(request) -> HttpResponse:
     return _back_to_server(name)
 
 
-@action("removed a server", consequential=True, target=_posted_host)
+def _remove_again(request, problems):
+    name = request.POST.get("host", "")
+    return _server_page(request, name, remove_problems=problems) if _known_host(name) else None
+
+
+@action("removed a server", consequential=True, target=_posted_host, form=_remove_again)
 def server_remove(request) -> HttpResponse:
     name = _listed(request)
     try:
@@ -919,7 +952,7 @@ def _key_offered(request, name: str):
         return host, manage.ask_for_key(host)
     except manage.KeyUnavailable as exc:
         words = visible(str(exc), 800)
-        page = _server_page(request, name, key_problem=words, status=400)
+        page = _server_page(request, name, key_problems=words, status=400)
         raise ActionFailed(words, page=page) from None
 
 
@@ -932,20 +965,31 @@ def server_key_ask(request) -> HttpResponse:
     return _server_page(request, name, offer=manage.offer_of(check))
 
 
-@action("trusted a server's host key", consequential=True, target=_posted_host)
+def _trust_again(request, problems):
+    """The form is shown only with the key the server offers, and without the password nothing is
+    contacted: the problem is listed above the button that asks it again."""
+    name = request.POST.get("host", "")
+    if not _known_host(name):
+        return None
+    unlinked = tuple(Problem(problem.words) for problem in problems)
+    return _server_page(request, name, key_problems=unlinked)
+
+
+@action("trusted a server's host key", consequential=True, target=_posted_host, form=_trust_again)
 def server_key_trust(request) -> HttpResponse:
     """The key is fetched again, and has to be the one the person pasted from the server itself:
     what a page showed them proves nothing, since whoever is in the middle would have sent that."""
     name = _listed(request)
     host, check = _key_offered(request, name)
+    pasted = request.POST.get("pasted", "")
     try:
-        wrote = manage.trust(
-            host, check, request.POST.get("pasted", ""), request.POST.get("replace") == "on"
-        )
+        wrote = manage.trust(host, check, pasted, request.POST.get("replace") == "on")
     except manage.FormProblem as exc:
         words = visible(str(exc), 800)
         offer = manage.offer_of(check)
-        page = _server_page(request, name, key_problem=words, offer=offer, status=400)
+        page = _server_page(
+            request, name, key_problems=exc.problems, offer=offer, status=400, pasted=pasted
+        )
         # Only its start: the Activity page shows this, and the whole of it could be pasted.
         said = f"{words} It offered a key starting {check.fingerprint[:15]}."
         raise ActionFailed(said, page=page) from None
@@ -961,8 +1005,9 @@ def _posted_person(request, **kwargs) -> str:
 
 
 def _people_page(
-    request, problem: str = "", link: str = "", link_for: str = "", status: int = 200
+    request, problems=(), link: str = "", link_for: str = "", status: int = 200, typed=False
 ) -> HttpResponse:
+    """`typed`: the problems are a refused invitation's, and what it held is shown again."""
     rows = accounts.people()
     me = request.user.get_username()
     for row in rows:
@@ -973,7 +1018,9 @@ def _people_page(
         {
             "rows": [row for row in rows if not row["removed"]],
             "removed": [row["name"] for row in rows if row["removed"]],
-            "problem": problem,
+            **_form_problems(problems, ("name", "access", "confirm_password", "confirm_code")),
+            "typed_name": escape(request.POST.get("name", "")) if typed else "",
+            "typed_access": request.POST.get("access", "") if typed else "",
             "link": escape(link),  # whole: the pages' filter for server text would cut a long one
             "link_for": link_for,
             "code_needed": two_factor.code_needed(request),
@@ -983,9 +1030,10 @@ def _people_page(
     )
 
 
-def _person_refused(request, exc: accounts.PersonProblem) -> ActionFailed:
+def _person_refused(request, exc: accounts.PersonProblem, field: str = "") -> ActionFailed:
     words = str(exc)
-    return ActionFailed(words, page=_people_page(request, problem=words, status=400))
+    page = _people_page(request, (Problem(words, field),), status=400, typed=bool(field))
+    return ActionFailed(words, page=page)
 
 
 def _join_link(request, token: str) -> str:
@@ -1001,37 +1049,77 @@ def manage_people(request) -> HttpResponse:
     return _people_page(request)
 
 
+def _person_page(request, name: str, problems=(), form: str = "") -> HttpResponse | None:
+    """None if there's no such person to show. `form`: whose boxes `problems` are about."""
+    row = next((row for row in accounts.people() if row["name"] == name), None)
+    if row is None or row["removed"] or name == request.user.get_username():
+        return None
+    row["form_name"] = escape(name)  # the pages' filter for server text would change it
+    found = in_form(as_problems(problems), form)
+    if form == "access_" and (request.POST.get("access") == "full") == row["full"]:
+        # Already as asked: the form now offers the opposite, which mustn't pass unremarked.
+        now = "They already have full access" if row["full"] else "They're already view only"
+        found = (Problem(f"{now}: someone changed it since this page opened."), *found)
+    context = {
+        "row": row,
+        "code_needed": two_factor.code_needed(request),
+        **{f"{part}_problems": found if part == form.rstrip("_") else () for part in PERSON_FORMS},
+        "errors": beside_fields(found),
+    }
+    return render(request, "manage_person.html.j2", context)
+
+
+PERSON_FORMS = ("access", "link", "remove")
+
+
 @login_required
 @require_GET
 def manage_person(request) -> HttpResponse:
-    name = request.GET.get("name", "")
-    row = next((row for row in accounts.people() if row["name"] == name), None)
-    if row is None or row["removed"] or name == request.user.get_username():
-        return HttpResponseRedirect(reverse("manage_people"))
-    row["form_name"] = escape(name)  # the pages' filter for server text would change it
-    context = {"row": row, "code_needed": two_factor.code_needed(request)}
-    return render(request, "manage_person.html.j2", context)
+    page = _person_page(request, request.GET.get("name", ""))
+    return page or HttpResponseRedirect(reverse("manage_people"))
+
+
+def _person_again(form: str):
+    return lambda request, problems: _person_page(
+        request, request.POST.get("name", ""), problems, form
+    )
 
 
 def _usable_new_name(request) -> None:
     problem = accounts.new_name_problem(accounts.normal_name(request.POST.get("name", "")))
     if problem:
-        raise ActionFailed(problem, page=_people_page(request, problem=problem, status=400))
+        page = _people_page(request, (Problem(problem, "name"),), status=400, typed=True)
+        raise ActionFailed(problem, page=page)
 
 
-@action("invited someone", consequential=True, target=_posted_person, check=_usable_new_name)
+def _invite_again(request, problems):
+    return _people_page(request, problems, typed=True)
+
+
+@action(
+    "invited someone",
+    consequential=True,
+    target=_posted_person,
+    check=_usable_new_name,
+    form=_invite_again,
+)
 def person_invite(request) -> HttpResponse:
     name = accounts.normal_name(request.POST.get("name", ""))
     full = request.POST.get("access") == "full"
     try:
         token = accounts.invite(request.user, name, full)
     except accounts.PersonProblem as exc:
-        raise _person_refused(request, exc) from None
+        raise _person_refused(request, exc, "name") from None
     request.action_detail = "full access" if full else "view only"
     return _people_page(request, link=_join_link(request, token), link_for=name)
 
 
-@action("changed someone's access", consequential=True, target=_posted_person)
+@action(
+    "changed someone's access",
+    consequential=True,
+    target=_posted_person,
+    form=_person_again("access_"),
+)
 def person_access(request) -> HttpResponse:
     full = request.POST.get("access") == "full"
     try:
@@ -1042,7 +1130,12 @@ def person_access(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("manage_people"))
 
 
-@action("made a new sign-in link", consequential=True, target=_posted_person)
+@action(
+    "made a new sign-in link",
+    consequential=True,
+    target=_posted_person,
+    form=_person_again("link_"),
+)
 def person_new_link(request) -> HttpResponse:
     name = request.POST.get("name", "")
     try:
@@ -1052,7 +1145,7 @@ def person_new_link(request) -> HttpResponse:
     return _people_page(request, link=_join_link(request, token), link_for=name)
 
 
-@action("removed someone", consequential=True, target=_posted_person)
+@action("removed someone", consequential=True, target=_posted_person, form=_person_again("remove_"))
 def person_remove(request) -> HttpResponse:
     try:
         accounts.remove(request.user, request.POST.get("name", ""))
@@ -1061,11 +1154,21 @@ def person_remove(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("manage_people"))
 
 
-def _threats_page(request, outcome=None, problem: str = "", status: int = 200) -> HttpResponse:
+def _threats_page(request, outcome=None, problems=(), status: int = 200, form: str = ""):
+    """`form`: whose boxes `problems` are about, since each update has its own forms."""
+    found = threat_updates.overview(home())
+    found["unusable"] = found.pop("problems")
+    shown = {"", *(f"retire_{pack.id}_" for pack in found["packs"])}
+    shown |= {f"back_{held}_" for held, _ in found["held"]}
+    problems, form = _placed(problems, form, form in shown)
     context = {
-        **threat_updates.overview(home()),
+        **found,
         "outcome": outcome,
-        "problem": problem,
+        "problems": problems,
+        "errors": beside_fields(problems),
+        "problems_for": form,
+        # What a refused form held, to show again, unchanged by the pages' filter.
+        "typed_reason": escape(_shown(request.POST.get("reason", ""))) if problems else "",
         "code_needed": two_factor.code_needed(request),
     }
     return render(request, "manage_threats.html.j2", context, status=status)
@@ -1099,7 +1202,7 @@ def threats_pull(request) -> HttpResponse:
         if exc.done:  # it may have stopped using something first, which has to be said
             words = f"{words} Before that: {exc.done['summary']}."
         try:
-            page = _threats_page(request, outcome=exc.done, problem=said, status=400)
+            page = _threats_page(request, outcome=exc.done, problems=said, status=400)
         except Exception:  # noqa: BLE001 - the words are what matter
             page = render(request, "problem.html.j2", {"title": said}, status=400)
         raise ActionFailed(words, page=page) from None
@@ -1115,7 +1218,30 @@ def _posted_pack(request, **kwargs) -> str:
     return request.POST.get("pack", "")
 
 
-@action("retired a threat update", consequential=True, target=_posted_pack)
+def _threat_refused(request, form: str, exc, words):
+    """The page again, with the problem above the form that was sent, or None if it can't be."""
+    pack = request.POST.get("pack", "")
+    try:
+        found = (Problem(words, exc.field),)
+        return _threats_page(request, problems=found, status=400, form=f"{form}{pack}_")
+    except Exception:  # noqa: BLE001 - the words are what matter
+        return None
+
+
+def _threat_again(form: str):
+    def again(request, problems):
+        pack = request.POST.get("pack", "")
+        return _threats_page(request, problems=problems, form=f"{form}{pack}_")
+
+    return again
+
+
+@action(
+    "retired a threat update",
+    consequential=True,
+    target=_posted_pack,
+    form=_threat_again("retire_"),
+)
 def threat_retire(request) -> HttpResponse:
     """Password again: what it looks for stops being looked for, on every server."""
     try:
@@ -1126,25 +1252,48 @@ def threat_retire(request) -> HttpResponse:
             request.user.get_username(),
         )
     except threat_updates.UpdateProblem as exc:
-        raise ActionFailed(visible(str(exc), 800)) from None
+        words = visible(str(exc), 800)
+        raise ActionFailed(words, page=_threat_refused(request, "retire_", exc, words)) from None
     request.action_detail = " ".join(request.POST.get("reason", "").split())
     return _back_to_threats()
 
 
-@action("put back a threat update", consequential=True, target=_posted_pack)
+@action(
+    "put back a threat update", consequential=True, target=_posted_pack, form=_threat_again("back_")
+)
 def threat_put_back(request) -> HttpResponse:
     try:
         threat_updates.put_back_by_hand(home(), request.POST.get("pack", ""))
     except threat_updates.UpdateProblem as exc:
-        raise ActionFailed(visible(str(exc), 800)) from None
+        words = visible(str(exc), 800)
+        raise ActionFailed(words, page=_threat_refused(request, "back_", exc, words)) from None
     return _back_to_threats()
 
 
-def _rule_page(request, scope: str, problem: str = "", status: int = 200) -> HttpResponse:
+def _rule_page(
+    request, scope: str, problems=(), status: int = 200, typed: bool = False
+) -> HttpResponse:
+    """`typed`: show what the refused form held, if the rule is still the one it was showing.
+    If it changed meanwhile, saving that again would undo someone else's change."""
     found = threat_updates.rule_form(home(), scope)
     if found is None:
         return not_found(request)
-    context = {**found, "problem": problem, "code_needed": two_factor.code_needed(request)}
+    if typed and escape(request.POST.get("current", "")) == found["current"]:
+        found["rule_kind"] = request.POST.get("rule_kind", found["rule_kind"])
+        ticked = set(request.POST.getlist("ids"))
+        for choice in found["choices"]:
+            choice["ticked"] = choice["id"] in ticked
+    fields = [
+        "rule_kind",
+        *(["ids"] if found["choices"] else []),
+        "confirm_password",
+        "confirm_code",
+    ]
+    context = {
+        **found,
+        **_form_problems(problems, fields),
+        "code_needed": two_factor.code_needed(request),
+    }
     return render(request, "manage_rule.html.j2", context, status=status)
 
 
@@ -1161,7 +1310,17 @@ def _posted_scope(request, **kwargs) -> str:
     return request.POST.get("for", "")
 
 
-@action("changed which threat updates apply", consequential=True, target=_posted_scope)
+def _rule_again(request, problems):
+    page = _rule_page(request, request.POST.get("for", ""), problems, typed=True)
+    return None if page.status_code == 404 else page
+
+
+@action(
+    "changed which threat updates apply",
+    consequential=True,
+    target=_posted_scope,
+    form=_rule_again,
+)
 def threat_rule_save(request) -> HttpResponse:
     """Password again: keeping an update off a server stops it being looked for there."""
     scope = request.POST.get("for", "")
@@ -1169,8 +1328,9 @@ def threat_rule_save(request) -> HttpResponse:
         request.action_detail = threat_updates.save_rule(home(), scope, request.POST)
     except threat_updates.UpdateProblem as exc:
         words = visible(str(exc), 800)
-        try:
-            page = _rule_page(request, scope, problem=words, status=400)
+        try:  # what was chosen stays, unless the rule changed meanwhile
+            found = (Problem(words, exc.field),)
+            page = _rule_page(request, scope, problems=found, status=400, typed=True)
         except Exception:  # noqa: BLE001 - the words are what matter
             page = None
         if page is not None and page.status_code == 404:  # it's gone: say so, not "not found"
@@ -1183,11 +1343,13 @@ def threat_rule_save(request) -> HttpResponse:
 
 
 def _settings_page(
-    request, typed=None, version=None, problem: str = "", status: int = 200
+    request, typed=None, version=None, problems=(), status: int = 200
 ) -> HttpResponse:
+    found = setting_forms.page(home(), typed, version)
+    order = [field["key"] for section in found["sections"] for field in section["fields"]]
     context = {
-        **setting_forms.page(home(), typed, version),
-        "problem": problem,
+        **found,
+        **_form_problems(problems, [*order, "confirm_password", "confirm_code"]),
         "saved": request.method == "GET" and request.GET.get("saved") == "1",
         "code_needed": two_factor.code_needed(request),
     }
@@ -1204,19 +1366,26 @@ def manage_settings(request) -> HttpResponse:
         return _unavailable(request, "The settings file can't be read.")
 
 
-@action("changed settings", consequential=True)
+def _settings_again(request, problems):
+    version = request.POST.get("version", "")
+    return _settings_page(request, typed=request.POST, version=version, problems=problems)
+
+
+@action("changed settings", consequential=True, form=_settings_again)
 def settings_save(request) -> HttpResponse:
     """Password again: these decide what's collected, what's kept, and what leaves."""
     try:
         changed = setting_forms.save(home(), request.POST)
     except setting_forms.ChangedMeanwhile as exc:
         words = str(exc)  # the settings as they are now: saving again can't undo someone else's
-        raise ActionFailed(words, page=_settings_page(request, problem=words, status=400)) from None
+        raise ActionFailed(
+            words, page=_settings_page(request, problems=words, status=400)
+        ) from None
     except setting_forms.FormProblem as exc:
         words = visible(str(exc), 800)
         version = request.POST.get("version", "")
         page = _settings_page(
-            request, typed=request.POST, version=version, problem=words, status=400
+            request, typed=request.POST, version=version, problems=exc.problems, status=400
         )
         raise ActionFailed(words, page=page) from None
     except MANAGE_FAILURES as exc:
@@ -1226,7 +1395,8 @@ def settings_save(request) -> HttpResponse:
     return HttpResponseRedirect(f"{reverse('manage_settings')}?saved=1")
 
 
-def _schedule_page(request, problem="", status: int = 200) -> HttpResponse:
+def _schedule_page(request, problems=(), status: int = 200, form: str = "") -> HttpResponse:
+    """`form`: "stop_" when `problems` are about the form that stops the daily check."""
     hosts = load_inventory().hosts
     time = schedule.timer_time(home())
     running = schedule.timer_running()
@@ -1234,9 +1404,11 @@ def _schedule_page(request, problem="", status: int = 200) -> HttpResponse:
     installed = schedule.placement_exists(home()) or running is True
     # The timer's own environment, once there is one: it decides what a run can reach.
     environ = schedule.timer_environment_now(home()) if installed else None
+    another_home = installed and schedule.timer_of_another_home(home())
+    placed = _placed(problems, form, not another_home and (installed or form != "stop_"))
     context = {
         "installed": installed,
-        "another_home": installed and schedule.timer_of_another_home(home()),
+        "another_home": another_home,
         "time_known": time is not None,
         "at": time or "03:00",
         "on_a_mac": sys.platform == "darwin",
@@ -1248,9 +1420,12 @@ def _schedule_page(request, problem="", status: int = 200) -> HttpResponse:
             for host in hosts
             if (found := manage.check_blockers(host, unattended=True, environ=environ))
         ],
-        "problem": problem,
+        **_form_problems(placed[0]),
+        "problems_for": placed[1],
         "code_needed": two_factor.code_needed(request),
     }
+    if problems and request.POST.get("at"):  # what a refused form held, to show again
+        context["at"] = escape(request.POST["at"][:5])
     return render(request, "manage_schedule.html.j2", context, status=status)
 
 
@@ -1274,7 +1449,7 @@ NO_SESSION = (
 )
 
 
-def _timer_failed(request, words) -> ActionFailed:
+def _timer_failed(request, words, field: str = "") -> ActionFailed:
     """This machine's own command's words, on one line, for whoever looks after it."""
     text = " ".join(str(words).split())
     # "scope bus": newer systemd says "Failed to connect to user scope bus via local transport".
@@ -1282,19 +1457,19 @@ def _timer_failed(request, words) -> ActionFailed:
         text = f"{NO_SESSION} ({text})"
     said = visible(text, 800)
     try:
-        return ActionFailed(said, page=_schedule_page(request, said, 400))
+        return ActionFailed(said, page=_schedule_page(request, (Problem(said, field),), 400))
     except Exception:  # noqa: BLE001 - the words are what matter
         return ActionFailed(said)
 
 
-@action("set the daily check", consequential=True)
+@action("set the daily check", consequential=True, form=_again(_schedule_page))
 def schedule_save(request) -> HttpResponse:
     """Password again: from then on this machine connects to every server and deletes what's past
     its retention period, every day, with nobody there."""
     try:
         at = schedule.parse_time(request.POST.get("at", ""))
     except ValueError:
-        raise _timer_failed(request, "Type a time of day, such as 03:00.") from None
+        raise _timer_failed(request, "Type a time of day, such as 03:00.", "at") from None
     try:
         load_config(home())  # a timer on settings that can't be read would fail every day
         hosts = load_inventory().hosts
@@ -1312,7 +1487,11 @@ def schedule_save(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("manage_schedule"))
 
 
-@action("stopped the daily check", consequential=True)
+def _stop_again(request, problems):
+    return _schedule_page(request, problems, form="stop_")
+
+
+@action("stopped the daily check", consequential=True, form=_stop_again)
 def schedule_stop(request) -> HttpResponse:
     """Password again: nobody would be told that checks had stopped."""
     try:
@@ -1330,13 +1509,34 @@ def schedule_stop(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("manage_schedule"))
 
 
-def _purge_page(request, done=None, problem: str = "", status: int = 200) -> HttpResponse:
+def _purge_page(request, done=None, problems=(), status: int = 200) -> HttpResponse:
+    found = purging.page(home(), request.GET if request.method == "GET" else request.POST)
+    # The choice of what to show is its own form, above: its problem is listed there, unless a
+    # refused purge has already said the same.
+    problems = as_problems(problems)
+    said_already = {problem.words for problem in problems}
+    cant = ()
+    if found["cant"] and found["cant"] not in said_already:
+        cant = (Problem(found["cant"], found["cant_field"]),)
+    preview = found["preview"]
+    confirming = bool(preview) and not preview["nothing"] and not preview["outside"]
+    # Without the form to confirm, its boxes aren't there to link to; the choice's still are.
+    fields = ("host", "before") + (
+        ("word", "confirm_password", "confirm_code") if confirming else ()
+    )
+    same = confirming and request.POST.get("sight") == preview["sight"]
+    word_kept = same and problems and not any(problem.field == "word" for problem in problems)
     context = {
-        **purging.page(home(), request.GET if request.method == "GET" else request.POST),
+        **found,
         "done": done,
-        "problem": problem,
+        "typed_word": escape(_shown(request.POST.get("word", ""))) if word_kept else "",
+        **_form_problems(problems, fields),
+        "cant_problems": cant,
         "code_needed": two_factor.code_needed(request),
     }
+    context["errors"] = beside_fields([*cant, *context["problems"]])
+    # Only one list takes focus as the page opens: the refused purge's, when there's one.
+    context["cant_focus"] = not context["problems"]
     return render(request, "manage_purge.html.j2", context, status=status)
 
 
@@ -1355,7 +1555,11 @@ def _purge_target(request, **kwargs) -> str:
     return purging.named(request.POST)
 
 
-@action("deleted stored evidence", consequential=True, target=_purge_target)
+def _purge_again(request, problems):
+    return _purge_page(request, problems=problems)
+
+
+@action("deleted stored evidence", consequential=True, target=_purge_target, form=_purge_again)
 def purge_confirm(request) -> HttpResponse:
     """Password again and the word typed: this can't be undone."""
     try:
@@ -1363,7 +1567,7 @@ def purge_confirm(request) -> HttpResponse:
     except purging.PurgeProblem as exc:
         words = str(exc)
         try:
-            page = _purge_page(request, problem=words, status=400)
+            page = _purge_page(request, problems=(Problem(words, exc.field),), status=400)
         except Exception:  # noqa: BLE001 - the words are what matter
             page = None
         raise ActionFailed(words, page=page) from None
@@ -1375,12 +1579,15 @@ def purge_confirm(request) -> HttpResponse:
         return _unavailable(request, "The evidence was deleted, but this page can't be shown.")
 
 
-def _updates_page(request, problem: str = "", said: str = "", status: int = 200) -> HttpResponse:
+def _updates_page(request, problems=(), said: str = "", status: int = 200) -> HttpResponse:
     found = updates.status(home())
+    state = (found.get("progress") or {}).get("state")
+    offered = bool(found.get("newest")) and found.get("by_installer") and not found.get("requested")
+    present = bool(offered) and (not state or state in ("failed", "handed over"))
     context = {
         **found,
         "problem_found": found.pop("problem", None),
-        "problem": problem,
+        **_form_problems(_placed(problems, "", present)[0]),
         "said": said,
         "progress_words": updates.words_for(found["progress"]),
         "code_needed": two_factor.code_needed(request),
@@ -1435,7 +1642,7 @@ def _posted_version(request, **kwargs) -> str:
     return request.POST.get("version", "")[:40]
 
 
-@action("started an update", consequential=True, target=_posted_version)
+@action("started an update", consequential=True, target=_posted_version, form=_again(_updates_page))
 def update_start(request) -> HttpResponse:
     """Password again: this replaces the tool's code, through the root service."""
     version = _posted_version(request)
@@ -1463,18 +1670,33 @@ def update_cancel(request) -> HttpResponse:
     return _updates_page(request, said="The request is taken back. Nothing was installed.")
 
 
-def _first_setup_page(request, problem="", status: int = 200) -> HttpResponse:
+def _first_setup_page(
+    request, problems=(), status: int = 200, form: str = "", typed: bool = False
+) -> HttpResponse:
+    """`form`: "key_" when `problems` are about the form that makes this machine's key. `typed`:
+    show what the refused choices held, with the version they started from, so saving them again
+    is refused if the settings changed meanwhile."""
+    if typed:
+        found = first_setup.progress(home(), request.POST, request.POST.get("version", ""))
+    else:
+        found = first_setup.progress(home())
+    order = [field["key"] for field in found["choices"]["fields"]]
+    present = not found["done"]["key" if form == "key_" else "choices"]
+    problems, form = _placed(problems, form, present)
     context = {
-        **first_setup.progress(home()),
-        "problem": problem,
+        **found,
+        # The choices' problems follow the choices' order. The key form has only its confirmation.
+        **_form_problems(problems, None if form else [*order, "confirm_password", "confirm_code"]),
+        "problems_for": form,
         "code_needed": two_factor.code_needed(request),
     }
     return render(request, "first_setup.html.j2", context, status=status)
 
 
-def _setup_refused(request, words) -> ActionFailed:
+def _setup_refused(request, words, problems=(), typed: bool = False) -> ActionFailed:
     try:
-        return ActionFailed(words, page=_first_setup_page(request, words, 400))
+        page = _first_setup_page(request, problems or words, 400, typed=typed)
+        return ActionFailed(words, page=page)
     except Exception:  # noqa: BLE001 - the words are what matter
         return ActionFailed(words)
 
@@ -1507,11 +1729,13 @@ def first_setup_key_saved(request) -> HttpResponse:
     return HttpResponseRedirect(reverse(back))
 
 
-def _key_page(request, shown: str = "", problem: str = "", status: int = 200) -> HttpResponse:
+def _key_page(request, shown: str = "", problems=(), status: int = 200) -> HttpResponse:
+    facts = first_setup.key_facts(home())
+    present = bool(facts["evidence_key"]) and not facts["evidence_key_lost"] and not shown
     context = {
-        **first_setup.key_facts(home()),
+        **facts,
         "shown": shown,
-        "problem": problem,
+        **_form_problems(_placed(problems, "", present)[0]),
         "code_needed": two_factor.code_needed(request),
     }
     return render(request, "manage_evidence_key.html.j2", context, status=status)
@@ -1529,7 +1753,16 @@ def manage_evidence_key(request) -> HttpResponse:
         return _unavailable(request, "The settings can't be read.")
 
 
-@action(first_setup.SHOWED_KEY, consequential=True, target=_evidence_key_named)
+def _show_key_again(request, problems):
+    return _key_page(request, problems=problems)
+
+
+@action(
+    first_setup.SHOWED_KEY,
+    consequential=True,
+    target=_evidence_key_named,
+    form=_show_key_again,
+)
 def evidence_key_show(request) -> HttpResponse:
     """Password again, and a code: this is the key to all the evidence. It's shown in the page, to
     paste into a password manager, and never offered as a file."""
@@ -1542,14 +1775,18 @@ def evidence_key_show(request) -> HttpResponse:
             " or the settings may not name it: whoever looks after this machine should look."
         )
         try:
-            page = _key_page(request, problem=words, status=400)
+            page = _key_page(request, problems=words, status=400)
         except Exception:  # noqa: BLE001 - the words are what matter
             page = None
         raise ActionFailed(words, page=page) from None
     return _key_page(request, shown=line)
 
 
-@action(first_setup.CHOSE, consequential=True)
+def _choices_again(request, problems):
+    return _first_setup_page(request, problems, typed=True)
+
+
+@action(first_setup.CHOSE, consequential=True, form=_choices_again)
 def first_setup_choices(request) -> HttpResponse:
     """Password again, as on the settings page: it's the same settings, by the same code."""
     try:
@@ -1557,7 +1794,7 @@ def first_setup_choices(request) -> HttpResponse:
     except setting_forms.ChangedMeanwhile as exc:
         raise _setup_refused(request, str(exc)) from None
     except setting_forms.FormProblem as exc:
-        raise _setup_refused(request, visible(str(exc), 800)) from None
+        raise _setup_refused(request, visible(str(exc), 800), exc.problems, typed=True) from None
     except MANAGE_FAILURES as exc:
         print(f"checker web: first setup's choices failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_CHANGE_SETTINGS) from None
@@ -1565,7 +1802,11 @@ def first_setup_choices(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("first_setup"))
 
 
-@action("made this machine's SSH key", consequential=True)
+def _make_key_again(request, problems):
+    return _first_setup_page(request, problems, form="key_")
+
+
+@action("made this machine's SSH key", consequential=True, form=_make_key_again)
 def first_setup_make_key(request) -> HttpResponse:
     """Password again: it's a credential for every server that comes to accept it."""
     try:
@@ -1593,6 +1834,8 @@ def manage_prepare(request) -> HttpResponse:
     except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
         return _unreadable_inventory(request, exc)
     local_pc = machine_status.install_route() == "local"
+    found = context["from_problem"]
+    context.update(_form_problems((Problem(found, "from"),) if found else ()))
     return render(
         request, "manage_prepare.html.j2", {"host": host, "local_pc": local_pc, **context}
     )
@@ -1758,6 +2001,21 @@ def decide_page(request) -> HttpResponse:
     try:
         if not _known_host(name):
             return not_found(request)
+    except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
+        return _unreadable_inventory(request, exc)
+    page = _decide_page(request, name)
+    if page.status_code == 200:
+        record_if_possible(request, "viewed what could be decided about a server", name)
+    return page
+
+
+def _decide_page(
+    request, name: str, problems=(), form: str = "", status: int = 200, retry: bool = False
+):
+    """`form`: whose boxes `problems` are about, since each rule has its own forms. `retry`: it's
+    back after a wrong password, so if what that form decides changed meanwhile, the page says so
+    and the reason isn't kept: its new tokens mustn't carry the old decision over."""
+    try:
         found = read_host(home(), name)
         choice = decide.baseline_choice(home(), name)
         owner = request.user.get_username()
@@ -1768,21 +2026,73 @@ def decide_page(request) -> HttpResponse:
     except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
         print(f"checker web: can't read the results: {type(exc).__name__}", file=sys.stderr)
         return _unavailable(request, "A settings file or the evidence key can't be read.")
-    record_if_possible(request, "viewed what could be decided about a server", name)
+    shown = {"ask_"} if enabled else set()
+    if choice and choice.current and choice.current != choice.bundle and not choice.problem:
+        shown.add("accept_")
+    prefixes = [_approve_prefix(rule.file, rule.digest) for rule in rules]
+    shown |= {prefix for prefix, rule in zip(prefixes, rules, strict=True) if not rule.problem}
+    problems, form = _placed(problems, form, form in shown)
+    changed = retry and form and _decision_changed(request, form, choice, rules, prefixes)
+    if changed:
+        words = "What this decides changed since this page opened. Look at it again."
+        problems = (Problem(words), *problems)
     return render(
         request,
         "decide.html.j2",
         {
+            "problems": problems,
+            "errors": beside_fields(problems),
+            "problems_for": form,
+            # What a refused form held, to show again, unchanged by the pages' filter.
+            "typed_reason": (
+                escape(_shown(request.POST.get("reason", ""))) if problems and not changed else ""
+            ),
             "name": name,
             "row": wording.row(found[0]) if found else None,
             "choice": choice,
             "rules": rules,
+            "rule_forms": prefixes,
             "more_rules": more_rules,
             "advisor_on": enabled,
             "code_needed": two_factor.code_needed(request),
             "worried": bool(found) and found[0].band in decide.TOO_WORRYING,
         },
+        status=status,
     )
+
+
+def _decision_changed(request, form: str, choice, rules, prefixes) -> bool:
+    """Whether the form that was sent showed something other than what it would decide now."""
+    post = request.POST
+    if form == "accept_":
+        return (post.get("bundle"), post.get("sight")) != (choice.bundle, choice.sight)
+    for prefix, rule in zip(prefixes, rules, strict=True):
+        if prefix == form:
+            return post.get("sight") != rule.sight
+    return False
+
+
+def _decide_again(form):
+    """`form`, given the request: the prefix of the form that was sent."""
+
+    def again(request, problems):
+        name = request.POST.get("host", "")
+        if not _known_host(name):
+            return None
+        page = _decide_page(request, name, problems, form(request), retry=True)
+        return page if page.status_code == 200 else None
+
+    return again
+
+
+def _approve_prefix(file: str, digest: str) -> str:
+    """The same rule can be proposed in two files, so both name the form."""
+    return "approve_" + hashlib.sha256(f"{file}\0{digest}".encode()).hexdigest()[:16] + "_"
+
+
+def _approve_form(request) -> str:
+    _, file, digest = _rule_from_form(request)
+    return _approve_prefix(file, digest)
 
 
 def _back_to_decide(name: str) -> HttpResponse:
@@ -1797,8 +2107,9 @@ def _rule_from_form(request) -> tuple[str, str, str]:
 CANT_DECIDE = "That couldn't be done: a file or the evidence store can't be read or written."
 
 
-def _deciding(request, work) -> HttpResponse:
-    """Whatever stands in its way, in words, and the record says it failed."""
+def _deciding(request, work, form: str = "") -> HttpResponse:
+    """Whatever stands in its way, in words, and the record says it failed. With `form`, the
+    prefix of the form that was sent, the words are listed above it on the page again."""
     name = request.POST.get("host", "")
     try:
         if not _known_host(name):
@@ -1807,14 +2118,44 @@ def _deciding(request, work) -> HttpResponse:
     except ActionFailed:
         raise
     except (ValueError, EvidenceError) as exc:
-        raise ActionFailed(visible(str(exc), 800)) from None
+        words = visible(str(exc), 800)
+        page = None
+        if form:
+            try:
+                page = _decide_page(request, name, words, form, status=400)
+            except Exception:  # noqa: BLE001 - the words are what matter
+                page = None
+            if page is not None and page.status_code != 400:  # it couldn't be shown: the words
+                page = None
+        raise ActionFailed(words, page=page) from None
     except (OSError, *DATABASE_ERRORS, yaml.YAMLError, WhitelistError) as exc:
         print(f"checker web: a decision failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_DECIDE) from None
     return _back_to_decide(name)
 
 
-@action("accepted a baseline", consequential=True, target=_posted_host)
+def _reason_given(request) -> None:
+    """Before the confirmation, so a code isn't used up on a form that can't work."""
+    if request.POST.get("reason", "").strip():
+        return
+    words = "Say why these changes are expected, so the record explains it."
+    name = request.POST.get("host", "")
+    page = None
+    try:
+        if _known_host(name):
+            page = _decide_page(request, name, (Problem(words, "reason"),), "accept_", 400)
+    except Exception:  # noqa: BLE001 - the words are what matter
+        page = None
+    raise ActionFailed(words, page=page if page is not None and page.status_code == 400 else None)
+
+
+@action(
+    "accepted a baseline",
+    consequential=True,
+    target=_posted_host,
+    check=_reason_given,
+    form=_decide_again(lambda request: "accept_"),
+)
 def baseline_accept(request) -> HttpResponse:
     return _deciding(
         request,
@@ -1826,15 +2167,25 @@ def baseline_accept(request) -> HttpResponse:
             request.POST.get("reason", ""),
             request.user.get_username(),
         ),
+        "accept_",
     )
 
 
-@action("approved a whitelist rule", consequential=True, target=_posted_rule)
+@action(
+    "approved a whitelist rule",
+    consequential=True,
+    target=_posted_rule,
+    form=_decide_again(_approve_form),
+)
 def rule_approve(request) -> HttpResponse:
     _, file, digest = _rule_from_form(request)
     sight = request.POST.get("sight", "")
     who = request.user.get_username()
-    return _deciding(request, lambda name: decide.approve(home(), name, file, digest, sight, who))
+    return _deciding(
+        request,
+        lambda name: decide.approve(home(), name, file, digest, sight, who),
+        _approve_form(request),
+    )
 
 
 @action("refused a whitelist rule", target=_posted_rule)
@@ -1854,6 +2205,7 @@ def rule_discard(request) -> HttpResponse:
     consequential=True,
     target=_posted_host,
     check=_not_too_many_starts,
+    form=_decide_again(lambda request: "ask_"),
 )
 def rules_ask(request) -> HttpResponse:
     """The password, since this spends the organization's money."""

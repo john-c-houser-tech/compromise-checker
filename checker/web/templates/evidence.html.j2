@@ -22,7 +22,7 @@
     <div class="finding-body">
     <h3><span class="visually-hidden">{{ f.band_words }}{% if f.number %}, F-{{ f.number }}{% endif %}: </span>{{ f.title }}</h3>
     {% if f.excerpts %}
-    <ul class="excerpts">
+    <ul class="excerpts" role="list">
       {% for e in f.excerpts %}
       <li>
         {% if e.when %}<span class="where">{{ e.when }}</span>{% endif %}
@@ -50,7 +50,7 @@
 <section class="findings">
   <h2>What happened, in order</h2>
   <p class="note">Times are the server's, corrected for its clock where that could be measured. A server that was broken into can have false logs.</p>
-  <ol class="timeline">
+  <ol class="timeline" role="list">
     {% for e in timeline %}
     <li class="{{ 'mark' if e.type == 'threat pack' else '' }}">
       {% if e.when %}<time>{{ e.when | when }}</time>{% endif %}

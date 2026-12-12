@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% block title %}Sign-in security: {{ product_name() }}{% endblock %}
 {% import "icons.html.j2" as draw %}
 {% import "parts.html.j2" as parts %}
 {% block nudge %}{% endblock %}
@@ -31,14 +32,14 @@
   <button>I have them saved</button>
 </form>{% endif %}
 {% if left == 0 %}<p class="error">You have no recovery codes left, so a lost phone would lock you out. Make new ones now.</p>{% elif left == 1 %}<p>With a lost phone it takes one code to sign in and one to change anything here, so make new ones soon.</p>{% endif %}
-<h2>New recovery codes</h2>
+<h3>New recovery codes</h3>
 <p>Replaces the ones you have, if you've used most of them or think someone has seen them.</p>
 <form method="post" action="{{ url('two_factor_new_codes') }}">
   {{ csrf_input }}
   {{ parts.confirm(with_code=code_needed) }}
   <button>Make new recovery codes</button>
 </form>
-<h2>Moving to a new phone</h2>
+<h3>Moving to a new phone</h3>
 <p>{% if required %}Turn this off, and you'll be asked to set it up again on the new phone straight away.{% else %}Turn this off, then turn it on again with the new phone. While it's off, a stolen password is enough to get in.{% endif %}</p>
 <form method="post" action="{{ url('two_factor_turn_off') }}">
   {{ csrf_input }}

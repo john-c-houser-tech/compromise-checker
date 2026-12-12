@@ -9,6 +9,14 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **The web pages are easier to use with a keyboard and a screen reader.** A "Skip to main
+  content" link comes first on every page; every page has its own title; the tables name
+  themselves, their columns and their rows, and can be scrolled from the keyboard; Sign-in
+  security's headings nest properly; small labels are a little larger; and recovery codes are
+  never split across lines (U.1 of `plans/ui-polish-plan-2026-12-12.md`).
+
 ## 0.1.18 (2026-12-12)
 
 - **The outside port scan says when it couldn't reach an address, and finds a server's own

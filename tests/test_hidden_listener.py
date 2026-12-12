@@ -24,7 +24,7 @@ def listener(port: int, address: str = "0.0.0.0", protocol: str = "tcp") -> dict
 
 
 def scan(*entries: dict[str, Any], **more: Any) -> dict[str, Any]:
-    return {"format": 1, "ports": [[1, 65535]], "ssh_port": 22, "addresses": list(entries), **more}
+    return {"format": 2, "ports": [[1, 65535]], "ssh_port": 22, "addresses": list(entries), **more}
 
 
 def _as_given(value: Any) -> Any:
@@ -102,7 +102,19 @@ def test_no_scan_says_nothing():
 def test_what_stops_the_comparison_is_said():
     cases = {
         "problem": (context(scan(problem="stopped")), "stopped"),
-        "format": (context({"format": 2}), "doesn't read"),
+        "format": (context({"format": 3}), "doesn't read"),
+        # Before the control try: a transparent proxy's answers can't be told apart.
+        "before control": (context(scan(entry(), format=1)), "doesn't read"),
+        "flags": (context(scan(entry()), firewall_loaded={}), "whether a firewall is loaded"),
+        "flag odd": (
+            context(scan(entry()), firewall_loaded={"nf_tables": None, "ip_tables": False,
+                                                    "ip6_tables": False}),
+            "whether a firewall is loaded",
+        ),
+        "ipvs unread": (
+            context(scan(entry()), ip_vs={"ports": [], "all_ports": False, "truncated": True}),
+            "IPVS",
+        ),
         "sockets": (context(scan(entry()), listeners_complete=False), "listening sockets"),
         "listing": (
             context(scan(entry()), forwarding={"ports": [], "all_ports": False, "rules": [],
@@ -239,3 +251,15 @@ def test_a_scan_something_near_the_tool_answered_isnt_compared():
     c = context(scan(entry(), intercepted=["192.0.2.1 80"]))
     assert hidden_listener(c) == []
     assert any("transparent proxy" in g for g in c.gaps)
+
+
+def test_an_ipv4_wildcard_listener_doesnt_explain_an_ipv6_address():
+    six = {"ipv4": [HOST], "ipv6": [{"address": "2001:db8::5"}], "truncated": False}
+    hit = entry(address="2001:db8::5", open_=[4444], again=[4444])
+    c = context(scan(hit), addresses=six, sockets=[listener(4444)])
+    assert [f.entities[1] for f in hidden_listener(c)] == ["port:4444"]
+    # :: is taken as dual-stack: it explains both.
+    for address in ("2001:db8::5", HOST):
+        c = context(scan(entry(address=address, open_=[4444], again=[4444])), addresses=six,
+                    sockets=[listener(4444, "::", "tcp6")])  # fmt: skip
+        assert hidden_listener(c) == []

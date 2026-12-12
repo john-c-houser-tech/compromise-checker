@@ -1310,8 +1310,20 @@ def transfer(context: Context) -> list[Finding]:
 # --- The outside port scan (plans/outside-port-scan-plan-2026-12-11.md) ---------------------
 
 # A socket bound to every address (read, never bound to here).
-_WILDCARDS = (ipaddress.ip_address("0.0.0.0"), ipaddress.ip_address("::"))  # noqa: S104
-_SCAN_FORMAT = 1  # checker.outside.FORMAT: the record this check reads
+_ANY_IPV4 = ipaddress.ip_address("0.0.0.0")  # noqa: S104
+_ANY_IPV6 = ipaddress.ip_address("::")
+# checker.outside.FORMAT: the record this check reads. 1, from before the control try, can't
+# tell a transparent proxy's answers from the server's.
+_SCAN_FORMAT = 2
+
+
+def _explains(listening_at: Any, address: Any) -> bool:
+    """A socket listening at `listening_at` takes connections to `address`: the same address;
+    0.0.0.0, every IPv4 one; ::, every address (often dual-stack: taken so, whatever
+    IPV6_V6ONLY says, so as never to call a port hidden that a listener takes)."""
+    if listening_at == address or listening_at == _ANY_IPV6:
+        return True
+    return listening_at == _ANY_IPV4 and getattr(address, "version", None) == 4
 
 
 def _list(value: Any) -> list[Any]:
@@ -1398,7 +1410,8 @@ def _not_answering_for_itself(context: Context) -> tuple[list[Any], list[int], l
         if loaded.get(flag)
     ]
     read = set((forwarding or {}).get("listings") or [])
-    if not isinstance(live.get("firewall_loaded"), dict):
+    flags = ("nf_tables", "ip_tables", "ip6_tables")
+    if not all(isinstance(loaded.get(flag), bool) for flag in flags):
         problems.append("whether a firewall is loaded wasn't read")
     failed = set(_list((forwarding or {}).get("failed")))
     missing = [listing for listing in wanted if listing not in read or listing in failed]
@@ -1495,7 +1508,7 @@ def hidden_listener(context: Context) -> list[Finding]:
                 if not whole_again or _covered(port, retry_untried):
                     unconfirmed.append(port)
                 continue  # otherwise it came or went between the two tries
-            if any(p == port and (a in _WILDCARDS or a == parsed) for a, p in listening):
+            if any(p == port and _explains(a, parsed) for a, p in listening):
                 continue
             if _covered(port, forwarded) or port in served:
                 continue

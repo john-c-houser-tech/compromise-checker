@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-FORMAT = 1
+FORMAT = 2  # 2: the control try (control, intercepted)
 PORTS = range(1, 65536)
 # A gentle rate: at most this many attempts under way at once for one address, each given up
 # after CONNECT_SECONDS, and at most RATE begun each second. A server that refuses closed ports

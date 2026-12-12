@@ -185,19 +185,15 @@ def setup_page(request, token: str) -> HttpResponse:
     """Creates the first account, once. An invalid link says nothing about why."""
     if not accounts.setup_token_valid(token):
         return render(request, "problem.html.j2", {"title": "This link isn't valid"}, status=404)
-    errors: list[str] = []
+    errors: list[Problem] = []
     username = ""
     if request.method == "POST":
         username = accounts.normal_name(request.POST.get("username", ""))[:150]
         password = request.POST.get("password", "")
         if problem := accounts.name_shape_problem(username):
-            errors.append(problem)
-        if password != request.POST.get("password2", ""):
-            errors.append("The two passwords don't match.")
-        try:
-            validate_password(password, get_user_model()(username=username))
-        except ValidationError as exc:
-            errors.extend(exc.messages)
+            errors.append(Problem(problem, "username"))
+        again = request.POST.get("password2", "")
+        errors.extend(_password_problems(password, again, get_user_model()(username=username)))
         if not errors:
             try:
                 with transaction.atomic():  # no account without its line in the record
@@ -213,7 +209,8 @@ def setup_page(request, token: str) -> HttpResponse:
                     request, "problem.html.j2", {"title": "This link isn't valid"}, status=404
                 )
             return HttpResponseRedirect(reverse("fleet"))
-    return render(request, "setup.html.j2", {"errors": errors, "username": username})
+    context = {**_form_problems(errors, PASSWORD_FORM), "username": escape(_shown(username))}
+    return render(request, "setup.html.j2", context)
 
 
 @before_second_step
@@ -241,17 +238,27 @@ def join_page(request, token: str) -> HttpResponse:
             if user is None:
                 return render(request, "problem.html.j2", invalid, status=404)
             return HttpResponseRedirect(reverse("fleet"))
-    context = {"errors": errors, "name": person.get_username()}
+    context = {**_form_problems(errors, PASSWORD_FORM), "name": person.get_username()}
     return render(request, "join.html.j2", context, status=400 if errors else 200)
 
 
-def _password_problems(password: str, again: str, user) -> list[str]:
-    problems = [] if password == again else ["The two passwords don't match."]
+# The boxes of a form that sets a password, in the page's order. A password is never sent back.
+PASSWORD_FORM = ("username", "password", "password2", "confirm_password", "confirm_code")
+
+
+def _password_problems(password: str, again: str, user) -> list[Problem]:
+    problems = [Problem(message, "password") for message in _validation_problems(password, user)]
+    if password != again:
+        problems.append(Problem("The two passwords don't match.", "password2"))
+    return problems
+
+
+def _validation_problems(password: str, user) -> list[str]:
     try:
         validate_password(password, user)
     except ValidationError as exc:
-        problems.extend(exc.messages)
-    return problems
+        return list(exc.messages)
+    return []
 
 
 @before_second_step
@@ -282,10 +289,15 @@ def login_page(request) -> HttpResponse:
                     request.user = AnonymousUser()  # the error page mustn't look signed in
                     raise
                 return HttpResponseRedirect(_safe_next(request))
+    # One message about the pair: it's linked to neither box, so it says nothing about either.
+    # Nothing typed comes back: a password typed in the wrong box would be in the page.
     return render(
         request,
         "login.html.j2",
-        {"error": error, "next": request.GET.get("next", "")},
+        {
+            **_form_problems((Problem(error),) if error else ()),
+            "next": request.GET.get("next", ""),
+        },
         status=200 if error is None else 403,
     )
 
@@ -371,7 +383,10 @@ def two_factor_page(request) -> HttpResponse:
     return render(
         request,
         "two_factor.html.j2",
-        {"error": error, "next": request.POST.get("next") or request.GET.get("next", "")},
+        {
+            **_form_problems((Problem(error, "code"),) if error else ()),
+            "next": request.POST.get("next") or request.GET.get("next", ""),
+        },
         status=200 if error is None else 403,
     )
 
@@ -379,7 +394,7 @@ def two_factor_page(request) -> HttpResponse:
 TOO_MANY_WRONG_CODES = "Too many wrong codes, so you've been signed out"
 
 
-def _setup_page(request, device=None, error=None, status=200, retry=False) -> HttpResponse:
+def _setup_page(request, device=None, problems=(), status=200, retry=False) -> HttpResponse:
     """The secret goes out only in answer to the password, never from a page a stolen session can
     just open or get by sending a wrong code."""
     return render(
@@ -387,7 +402,7 @@ def _setup_page(request, device=None, error=None, status=200, retry=False) -> Ht
         "two_factor_setup.html.j2",
         {
             "required": settings.CHECKER_TWO_FACTOR_REQUIRED,
-            "error": error,
+            **_form_problems(problems),
             "retry": retry,
             "qr": two_factor.qr_code(device) if device else None,
             "secret": two_factor.secret_text(device) if device else None,
@@ -405,8 +420,13 @@ def two_factor_setup(request) -> HttpResponse:
     return _setup_page(request)
 
 
+def _start_again(request, problems):
+    """The form that asks for the password, and no secret: that goes out only in answer to it."""
+    return None if two_factor.is_on(request.user) else _setup_page(request, problems=problems)
+
+
 @setting_it_up
-@action("started setting up two-factor", consequential=True)
+@action("started setting up two-factor", consequential=True, form=_start_again)
 def two_factor_start(request) -> HttpResponse:
     if two_factor.is_on(request.user):
         raise ActionFailed("Two-factor sign-in is already on.")
@@ -447,21 +467,33 @@ def two_factor_turn_on(request) -> HttpResponse:
         " you pressed Get started more than once, only the newest code works: start again and"
         " scan it."
     )
-    raise ActionFailed(words, page=_setup_page(request, error=words, status=400, retry=True))
+    page = _setup_page(request, problems=(Problem(words, "code"),), status=400, retry=True)
+    raise ActionFailed(words, page=page)
 
 
-def _security_page(request, problems=(), changed=False, status: int = 200) -> HttpResponse:
+def _security_page(
+    request, problems=(), changed=False, status: int = 200, form: str = ""
+) -> HttpResponse:
+    """`form`: "codes_" or "off_" when `problems` are about one of the two-factor forms."""
     user = request.user
+    on = two_factor.is_on(user)
+    gone = bool(form) and not on  # a two-factor form sent from a page from before it was off
+    problems, form = _placed(problems, form, not gone)
+    if not form and not gone:
+        problems = on_form(problems, PASSWORD_FORM)
     return render(
         request,
         "two_factor_manage.html.j2",
         {
-            "on": two_factor.is_on(user),
+            "on": on,
             "left": two_factor.recovery_codes_left(user),
             "unsaved": two_factor.codes_unsaved(user),
             "code_needed": two_factor.code_needed(request),
             "required": settings.CHECKER_TWO_FACTOR_REQUIRED,
-            "password_problems": problems,
+            "problems": problems,
+            "errors": beside_fields(problems),
+            "problems_for": form,
+            "problems_gone": gone,
             "password_changed": changed,
         },
         status=status,
@@ -483,8 +515,17 @@ def _usable_new_password(request) -> None:
         raise ActionFailed("The new password can't be used.", page=page)
 
 
+def _security_again(form: str):
+    return lambda request, problems: _security_page(request, problems, form=form)
+
+
 @for_viewers
-@action("changed their password", consequential=True, check=_usable_new_password)
+@action(
+    "changed their password",
+    consequential=True,
+    check=_usable_new_password,
+    form=_security_again(""),
+)
 def password_change(request) -> HttpResponse:
     """Most people here have no way to the command line, so this has to be a page."""
     user = request.user
@@ -501,7 +542,7 @@ def password_change(request) -> HttpResponse:
 
 
 @for_viewers
-@action("made new recovery codes", consequential=True)
+@action("made new recovery codes", consequential=True, form=_security_again("codes_"))
 def two_factor_new_codes(request) -> HttpResponse:
     if not two_factor.is_on(request.user):
         raise ActionFailed("Two-factor sign-in is off, so there are no recovery codes to replace.")
@@ -519,7 +560,7 @@ def two_factor_codes_saved(request) -> HttpResponse:
 
 
 @for_viewers
-@action("turned off two-factor", consequential=True)
+@action("turned off two-factor", consequential=True, form=_security_again("off_"))
 def two_factor_turn_off(request) -> HttpResponse:
     two_factor.turn_off(request.user)
     return HttpResponseRedirect(reverse("two_factor_manage"))
@@ -2009,12 +2050,10 @@ def decide_page(request) -> HttpResponse:
     return page
 
 
-def _decide_page(
-    request, name: str, problems=(), form: str = "", status: int = 200, retry: bool = False
-):
-    """`form`: whose boxes `problems` are about, since each rule has its own forms. `retry`: it's
-    back after a wrong password, so if what that form decides changed meanwhile, the page says so
-    and the reason isn't kept: its new tokens mustn't carry the old decision over."""
+def _decide_page(request, name: str, problems=(), form: str = "", status: int = 200):
+    """`form`: whose boxes `problems` are about, since each rule has its own forms. If what that
+    form decides changed since the page it was sent from, it isn't offered again: deciding the
+    new version takes opening the page again and looking at it (John, 2026-12-12)."""
     try:
         found = read_host(home(), name)
         choice = decide.baseline_choice(home(), name)
@@ -2031,10 +2070,17 @@ def _decide_page(
         shown.add("accept_")
     prefixes = [_approve_prefix(rule.file, rule.digest) for rule in rules]
     shown |= {prefix for prefix, rule in zip(prefixes, rules, strict=True) if not rule.problem}
-    problems, form = _placed(problems, form, form in shown)
-    changed = retry and form and _decision_changed(request, form, choice, rules, prefixes)
-    if changed:
-        words = "What this decides changed since this page opened. Look at it again."
+    withheld = _withheld(request, form, shown, choice, rules, prefixes)
+    # Said once: a refusal from the store may already say it changed, in its own words.
+    store_said = any(
+        not problem.field and "changed" in str(problem.words) for problem in as_problems(problems)
+    )
+    problems, form = _placed(problems, form, form in shown and form not in withheld)
+    if withheld and not store_said:
+        words = (
+            "What this decides changed since this page opened. Look at what it would do now, then"
+            " open the page again to decide."
+        )
         problems = (Problem(words), *problems)
     return render(
         request,
@@ -2045,13 +2091,14 @@ def _decide_page(
             "problems_for": form,
             # What a refused form held, to show again, unchanged by the pages' filter.
             "typed_reason": (
-                escape(_shown(request.POST.get("reason", ""))) if problems and not changed else ""
+                escape(_shown(request.POST.get("reason", ""))) if problems and not withheld else ""
             ),
             "name": name,
             "row": wording.row(found[0]) if found else None,
             "choice": choice,
             "rules": rules,
             "rule_forms": prefixes,
+            "withheld": withheld,
             "more_rules": more_rules,
             "advisor_on": enabled,
             "code_needed": two_factor.code_needed(request),
@@ -2059,6 +2106,25 @@ def _decide_page(
         },
         status=status,
     )
+
+
+def _withheld(request, form: str, shown, choice, rules, prefixes) -> set[str]:
+    """The decision forms not to offer again: the one that was sent, if what it decides changed.
+    A rule's form is named for its place and content in its file, so when another rule there is
+    decided, the file is edited or the rule moves to another file, the name it was sent under has
+    gone, and the rule under a new name is the same decision, changed: then every rule from that
+    file, and any with that rule's name, is held back."""
+    if form == "accept_" or form in prefixes:  # still where and as it was
+        changed = form in shown and _decision_changed(request, form, choice, rules, prefixes)
+        return {form} if changed else set()
+    if not form.startswith("approve_"):
+        return set()
+    file, name = request.POST.get("file", ""), request.POST.get("rule", "")
+    return {
+        prefix
+        for prefix, rule in zip(prefixes, rules, strict=True)
+        if rule.file == file or rule.id == name
+    }
 
 
 def _decision_changed(request, form: str, choice, rules, prefixes) -> bool:
@@ -2079,7 +2145,7 @@ def _decide_again(form):
         name = request.POST.get("host", "")
         if not _known_host(name):
             return None
-        page = _decide_page(request, name, problems, form(request), retry=True)
+        page = _decide_page(request, name, problems, form(request))
         return page if page.status_code == 200 else None
 
     return again

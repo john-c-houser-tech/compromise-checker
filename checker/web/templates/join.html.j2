@@ -1,16 +1,17 @@
 {% extends "base.html.j2" %}
 {% block title %}Choose your password: {{ product_name() }}{% endblock %}
 {% import "icons.html.j2" as draw %}
+{% import "parts.html.j2" as parts %}
 {% block body_class %}auth{% endblock %}
 {% block main %}
 {{ draw.coil("coil coil-large") }}
 <h1>Choose your password</h1>
 <p>You've been invited as <strong>{{ name }}</strong>. These results describe weaknesses an attacker could use, so use a long password, at least 12 characters, that you don't use anywhere else.</p>
-{% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+{{ parts.problem_list(problems) }}
 <form method="post">
   {{ csrf_input }}
-  <label>Password <input name="password" type="password" autocomplete="new-password" required autofocus></label>
-  <label>Password again <input name="password2" type="password" autocomplete="new-password" required></label>
+  <div class="field"><label for="f-password">Password</label>{{ parts.said(errors, "password") }} <input id="f-password" name="password" type="password" autocomplete="new-password" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "password") }}></div>
+  <div class="field"><label for="f-password2">Password again</label>{{ parts.said(errors, "password2") }} <input id="f-password2" name="password2" type="password" autocomplete="new-password" required{{ parts.about(errors, "password2") }}></div>
   <button>Save and sign in</button>
 </form>
 {% endblock %}

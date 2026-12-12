@@ -10707,6 +10707,12 @@ def test_with_two_factor_a_wrong_password_or_code_points_at_the_password(web, un
 # U.2b-2, the other Manage forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
 
 
+def links_resolve(page):
+    """Every link in a problem list has a box on the page to go to."""
+    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+        assert f'id="{target}"' in page, target
+
+
 def problems_listed(page, name="problems"):
     return page.split(f'<ul id="{name}-list">')[1].split("</ul>")[0]
 
@@ -11236,18 +11242,33 @@ def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypa
             assert f'id="{target}"' in page, target
 
 
-def test_a_decision_changed_meanwhile_is_said_and_its_reason_not_carried_over(two_checks):
+def test_a_decision_changed_meanwhile_isnt_offered_again_until_the_page_is_opened(two_checks):
+    """A rule hides findings from then on: its newer version is decided from a page opened to see
+    it, never by retyping a password (John, 2026-12-12)."""
     client, home, _ = two_checks
     sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
     write_proposals(home[0], "web01", [proposal_rule()])
     rule = rule_form(home[0])
     analysed(home, "b3", 30, host_records(listening=(("tcp", ["0.0.0.0", 5555], "listen", 702),)))
     form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
-    page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
-    assert "What this decides changed since this page opened" in page
-    assert 'value="my upgrade"' not in page
+    for sent in (
+        client.post("/decide/baseline", {**form, "confirm_password": "no"}),
+        client.post("/decide/baseline", {**form, "confirm_password": PASSWORD}),
+        client.post("/decide/approve", {**rule, "confirm_password": "no"}),
+        client.post("/decide/approve", {**rule, "confirm_password": PASSWORD}),
+    ):
+        page = said(sent)
+        assert sent.status_code in (400, 403)
+        assert "changed since" in problems_listed(page), "said once, in one list"
+        assert page.count('<div class="problems"') == 1
+        links_resolve(page)
+        assert 'href="/decide?host=web01">Open this page again to decide</a>' in page
+        assert 'value="my upgrade"' not in page
+        ids_are_unique(page)
     page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
-    assert "What this decides changed since this page opened" in page
+    assert 'action="/decide/approve"' not in page, "the changed rule's only form"
+    assert 'action="/decide/approve"' in decide_text(client), "opened again, it's offered"
+    assert not layer_of(home[0]).exists()
 
 
 def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inventory):
@@ -11255,3 +11276,174 @@ def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inv
     form = {**settings_form(client), "retention_days": "36501", "stale_after_days": "0"}
     listed = problems_listed(said(client.post("/manage/settings/save", form)))
     assert '<a href="#f-retention_days">' in listed and '<a href="#f-stale_after_days">' in listed
+
+
+# U.2b-3, the sign-in forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def test_a_refused_sign_in_is_listed_against_neither_box_and_sends_nothing_back(web):
+    client, _ = web
+    account()
+    page = said(client.post("/login", {"username": "jo", "password": "secret-typed"}))
+    listed = problems_listed(page)
+    assert "That username and password didn" in listed and "<a href" not in listed
+    assert not marked(page, "username") and not marked(page, "password")
+    page = said(client.post("/login", {"username": "secret-in-the-wrong-box", "password": "x"}))
+    assert "secret-in-the-wrong-box" not in page, "a password typed as the name stays out"
+    assert page.count(" autofocus") == 1 and 'tabindex="-1" autofocus' in page
+
+
+def test_a_wrong_code_at_sign_in_is_said_beside_the_code(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    two_factor.new_recovery_codes(user)
+    past_the_password(client)
+    page = said(client.post("/two-factor", {"code": "000000"}))
+    assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
+    assert page.count(" autofocus") == 1 and 'tabindex="-1" autofocus' in page
+
+
+def test_the_first_account_says_every_problem_beside_its_box_and_sends_no_password_back(web):
+    from checker.web.accounts import setup_link
+
+    client, _ = web
+    token = link_token(setup_link("http://x"))
+    page = said(
+        setup_post(client, token, username="a b", password="pwtyped1", password2="pwother9")
+    )
+    links = re.findall(r'<a href="#f-([a-z0-9]+)">', problems_listed(page))
+    assert set(links) == {"username", "password", "password2"}
+    assert links == sorted(links, key=["username", "password", "password2"].index)
+    for field in ("username", "password", "password2"):
+        assert marked(page, field), field
+    assert "pwtyped1" not in page and "pwother9" not in page
+    ids_are_unique(page)
+
+
+def test_an_invitation_says_which_password_box_is_wrong(web):
+    client, _ = signed_in(web)
+    _, token = link_in(invite(client))
+    new = browser()
+    page = said(new.post(f"/join/{token}", {"password": PASSWORD, "password2": PASSWORD + "x"}))
+    assert '<a href="#f-password2">' in problems_listed(page)
+    assert marked(page, "password2") and not marked(page, "password")
+
+
+def test_setting_up_two_factor_comes_back_with_the_problem_beside_its_box(web):
+    client, _ = signed_in(web)
+    refused = client.post("/two-factor/start", {"confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and marked(page, "confirm_password")
+    assert "Can't scan it" not in page and 'class="qr"' not in page, "no secret without it"
+    start_two_factor(client)
+    page = said(client.post("/two-factor/turn-on", {"code": "000000"}))
+    assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
+
+
+def test_sign_in_security_marks_only_the_form_that_was_sent(web):
+    client, _ = signed_in(web)
+    turn_on_two_factor(client)
+    page = said(
+        client.post(
+            "/sign-in/password",
+            {"password": "short", "password2": "short", "confirm_password": PASSWORD},
+        )
+    )
+    assert marked(page, "password") and not marked(page, "confirm_password")
+    page = said(
+        client.post("/two-factor/new-codes", {"confirm_password": "no", "confirm_code": "1"})
+    )
+    assert '<a href="#f-codes_confirm_password">' in problems_listed(page)
+    assert marked(page, "codes_confirm_password")
+    assert not marked(page, "confirm_password") and not marked(page, "off_confirm_password")
+    ids_are_unique(page)
+    page = said(
+        client.post("/two-factor/turn-off", {"confirm_password": "no", "confirm_code": "1"})
+    )
+    assert marked(page, "off_confirm_password")
+
+
+def test_a_rule_renamed_by_another_decision_in_its_file_isnt_offered_again(two_checks):
+    """Deciding one rule rewrites its file, so the next rule's form gets a new name: it's still a
+    decision that changed since the page opened (review of U.2b-3)."""
+    from checker.web import decide
+
+    client, home, _ = two_checks
+    write_proposals(home[0], "web01", [proposal_rule(), proposal_rule("second", "net.peer")])
+    first_rule, later = decide.previews(home[0], "web01", "jo")[0]
+    form = {
+        "host": "web01",
+        "file": later.file,
+        "rule": later.id,
+        "digest": later.digest,
+        "sight": later.sight,
+    }
+    refuse = {"host": "web01", "file": first_rule.file, "rule": first_rule.id}
+    assert client.post("/decide/refuse", {**refuse, "digest": first_rule.digest}).status_code == 302
+    for password in ("no", PASSWORD):
+        page = said(client.post("/decide/approve", {**form, "confirm_password": password}))
+        assert 'action="/decide/approve"' not in page, password
+        assert "Open this page again to decide" in page
+        assert page.count('<div class="problems"') == 1
+    assert 'action="/decide/approve"' in decide_text(client)
+    assert not layer_of(home[0]).exists()
+
+
+def test_a_two_factor_form_from_before_it_was_turned_off_lists_at_the_top(web):
+    from django.contrib.auth import get_user_model
+
+    from checker.web import two_factor
+
+    client, _ = signed_in(web)
+    turn_on_two_factor(client)
+    two_factor.turn_off(get_user_model().objects.get())  # from another browser, say
+    page = said(client.post("/two-factor/new-codes", {"confirm_password": "no"}))
+    assert page.index('<div class="problems"') < page.index("<h2>Your password</h2>")
+    links_resolve(page)
+
+
+def test_a_wrong_password_on_changing_it_comes_back_with_the_problem_beside_it(web):
+    client, _ = signed_in(web)
+    form = {"password": PASSWORD + "new", "password2": PASSWORD + "new", "confirm_password": "no"}
+    refused = client.post("/sign-in/password", form)
+    page = said(refused)
+    assert refused.status_code == 403 and marked(page, "confirm_password")
+    assert PASSWORD + "new" not in page and not marked(page, "password")
+
+
+def test_a_rule_moved_to_another_file_isnt_offered_again(two_checks):
+    from checker.web import decide
+
+    client, home, _ = two_checks
+    old = write_proposals(home[0], "web01", [proposal_rule()])
+    (rule,) = decide.previews(home[0], "web01", "jo")[0]
+    form = {"host": "web01", "file": rule.file, "rule": rule.id}
+    form |= {"digest": rule.digest, "sight": rule.sight}
+    old.unlink()
+    write_proposals(home[0], "web01", [proposal_rule(reason="edited")], stem="20261031T130000Z")
+    for password in ("no", PASSWORD):
+        page = said(client.post("/decide/approve", {**form, "confirm_password": password}))
+        assert 'action="/decide/approve"' not in page, password
+        assert "Open this page again to decide" in page
+        links_resolve(page)
+    assert not layer_of(home[0]).exists()
+
+
+def test_a_rule_that_cant_go_in_doesnt_hold_back_the_others_in_its_file(two_checks):
+    from datetime import date
+
+    from checker.web import decide
+
+    client, home, _ = two_checks
+    expired = proposal_rule("second", "net.peer", expires=date(2020, 1, 1))
+    write_proposals(home[0], "web01", [proposal_rule(), expired])
+    rules = decide.previews(home[0], "web01", "jo")[0]
+    (gone,) = [rule for rule in rules if rule.id == "second"]
+    assert gone.problem
+    form = {"host": "web01", "file": gone.file, "rule": gone.id}
+    form |= {"digest": gone.digest, "sight": gone.sight or "", "confirm_password": "no"}
+    page = said(client.post("/decide/approve", form))
+    assert 'action="/decide/approve"' in page and "Open this page again to decide" not in page

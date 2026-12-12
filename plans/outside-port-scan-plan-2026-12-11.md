@@ -70,8 +70,15 @@ front of it answers for it.
   its band, its ATT&CK ID (T1014 Rootkit), `docs/checks.md` and the golden reports.
   No release before P.2 is in: until then the scan only records, and the form's note and the
   changelog describe it as finding hidden listeners (John, 2026-12-11).
-- **P.3** A proof on throwaway servers (John's OK for the cost): a hidden listener made the way
-  a rootkit hides one, found; a Docker published port, and a server behind NAT, not flagged.
+- **P.3** A proof on throwaway servers (John's OK for the cost) that ordinary setups raise no
+  alarm: `tests/integration/port_scan_proof.py`, two Ubuntu 24.04 Nanodes for about an hour. A
+  plain listener, a Docker published port with its userland proxy on and then off (DNAT alone),
+  and the server logged in to through a NAT box: no `net.hidden_listener` finding, and each scan
+  really compared (the port answered both times, no gap saying it was skipped); behind NAT, the
+  NAT box's address named as not the server's own. Detection itself is proven in the tests
+  (`tests/test_hidden_listener.py`: a recorded hidden port carried through a stored bundle and
+  analysis), not on a live server: hiding a listener on one isn't part of this proof
+  (2026-12-11).
 
 ## Decisions
 

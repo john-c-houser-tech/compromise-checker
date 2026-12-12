@@ -182,12 +182,16 @@ async def collect_hosts(
             stopped = stopped or stopped_meanwhile
         # The ports that answered, tried again now the server's tables have been read: one
         # that answers both times was open while they were.
+        stopped_in_scan = False  # the collection was whole: its bundle is, with no problem
         if session is not None and not stopped and (scan is not None or scan_problem):
             try:
                 session.outside = (await outside.after(scan) if scan is not None else None) or {
                     "format": outside.FORMAT,
                     "problem": scan_problem,
                 }
+            except asyncio.CancelledError:  # stopped: the bundle is recorded all the same, first
+                stopped_in_scan = True
+                session.outside = {"format": outside.FORMAT, "problem": "stopped"}
             except Exception as exc:  # noqa: BLE001 - never at the cost of the bundle's record
                 session.outside = {
                     "format": outside.FORMAT,
@@ -267,7 +271,7 @@ async def collect_hosts(
             except OSError as exc:
                 problem = f"{problem + '; ' if problem else ''}mail gate not recorded: {exc}"
         outcomes.append(Outcome(host.name, identifier, status, problem, sealed.plaintext_bytes))
-        if stopped:
+        if stopped or stopped_in_scan:
             raise asyncio.CancelledError
         if error is not None:
             raise error

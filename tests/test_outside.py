@@ -89,7 +89,7 @@ async def test_before_and_after_a_port_that_closed_meanwhile_isnt_open_again():
         record = await outside.after(scan, rate=10_000)
         [entry] = record["addresses"]
         assert entry["again"] == [ssh_port]
-        assert record["ports"] == ports and record["format"] == outside.FORMAT
+        assert record["ports"] == outside._ranges(ports) and record["format"] == outside.FORMAT
     finally:
         ssh.close()
         other.close()
@@ -194,3 +194,84 @@ async def test_a_stop_during_the_scan_leaves_no_bundle(home, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert list(store.bundles("h")) == []
+
+
+async def test_an_unreachable_address_is_given_up_even_with_other_answers_mixed_in(monkeypatch):
+    """Rate-limited ICMP: some tries go silent among the unreachable ones, and those under way
+    when the scan gives up mustn't turn it into a timed-out one."""
+    seen = {"n": 0}
+
+    async def mostly_unreachable(address, port, timeout=0):
+        seen["n"] += 1
+        return "silent" if seen["n"] > 64 and port % 10 == 0 else "unreachable"
+
+    monkeypatch.setattr(outside, "attempt", mostly_unreachable)
+    found = await outside.scan_address(
+        "192.0.2.1", range(1, 5000), time.monotonic() + 60, outside._Pace(1_000_000),
+        concurrency=512,
+    )  # fmt: skip
+    assert found["unreachable"] and not found["timed_out"]
+
+
+async def test_tries_that_failed_here_are_left_untried_not_clean(monkeypatch):
+    async def out_of_sockets(address, port, timeout=0):
+        return "open" if port == 3 else "error"
+
+    monkeypatch.setattr(outside, "attempt", out_of_sockets)
+    found = await outside.scan_address(
+        "127.0.0.1", range(1, 6), time.monotonic() + 60, outside._Pace(1_000_000)
+    )
+    assert found["open"] == [3] and found["untried"] == [[1, 2], [4, 5]]
+    assert found["counts"] == {"error": 4, "open": 1} and not found["timed_out"]
+
+
+async def test_the_collections_own_time_isnt_taken_from_the_second_try(monkeypatch):
+    listener = _listener()
+    try:
+        port = listener.getsockname()[1]
+        scan = await outside.before(
+            [outside.Target("127.0.0.1", "login")], port, ports=[port], seconds=30, rate=10_000
+        )
+        assert 25 < scan.seconds_left <= 30
+        real = time.monotonic
+        monkeypatch.setattr(outside.time, "monotonic", lambda: real() + 3600)  # an hour's check
+        record = await outside.after(scan, rate=10_000)
+        assert record["addresses"][0]["again"] == [port]
+    finally:
+        listener.close()
+
+
+async def test_a_stop_during_the_second_try_still_records_the_bundle(home, monkeypatch):
+    """The bundle is sealed by then: it must be recorded before the stop goes on."""
+    from checker import collect as collect_module
+    from checker.inventory import Host
+    from checker.transport import Session
+
+    path, store, _, config = home
+    second = asyncio.Event()
+
+    async def scanned(found, ssh_port, **kwargs):
+        return outside.Scan({"format": outside.FORMAT, "addresses": []}, 60)
+
+    async def slow_again(scan, **kwargs):
+        second.set()
+        await asyncio.sleep(60)
+
+    async def collected(host, program, sink, **kwargs):
+        from datetime import UTC, datetime
+
+        return Session(host.name, host.address, 22, "u", "nopasswd", datetime.now(UTC))
+
+    monkeypatch.setattr(outside, "before", scanned)
+    monkeypatch.setattr(outside, "after", slow_again)
+    monkeypatch.setattr(collect_module, "collect", collected)
+    task = asyncio.create_task(
+        collect_module.collect_hosts(
+            path, config, [Host(name="h", address="127.0.0.1", user="u", auth="agent")]
+        )
+    )
+    await second.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(list(store.bundles("h"))) == 1

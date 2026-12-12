@@ -46,10 +46,11 @@ _RESET = struct.pack("ii", 1, 0)  # SO_LINGER on, 0 s: close with a reset, not a
 
 @dataclass
 class Scan:
-    """A scan under way: its record, and when its time is up (monotonic)."""
+    """A scan under way: its record, and how many of its seconds are left for the second try
+    after the collection (the collection's own time isn't the scan's)."""
 
     record: dict[str, Any]
-    deadline: float
+    seconds_left: float
 
 
 @dataclass
@@ -80,7 +81,9 @@ async def login_addresses(name: str, port: int) -> list[str]:
         return []
     seen: list[str] = []
     for _family, _type, _proto, _canon, where in found:
-        address = str(where[0]).split("%", 1)[0]
+        address = str(where[0])
+        if "%" in address:  # link-local, scoped to an interface here: not an outside view
+            continue
         if address not in seen:
             seen.append(address)
     return seen
@@ -191,32 +194,40 @@ async def scan_address(
     concurrency: int = CONCURRENCY,
     timeout: float = CONNECT_SECONDS,
 ) -> dict[str, Any]:
-    """Every port in `ports` at one address, until the deadline (monotonic)."""
+    """Every port in `ports` at one address, until the deadline (monotonic). A port counts as
+    tried only when it gave an answer: open, closed (refused) or silent. One whose try failed
+    here ("error": out of sockets, say) or that the network couldn't reach is left untried, so
+    a scan that couldn't really look never reads as a clean one."""
     started = _now()
     counts: dict[str, int] = {}
     opened: list[int] = []
     tried: set[int] = set()
     unreachable_run = 0
+    gave_up = False  # the network said, again and again, that nothing arrives
+    timed_out = False
     stop = asyncio.Event()
     queue = iter(ports)
 
     async def worker() -> None:
-        nonlocal unreachable_run
+        nonlocal unreachable_run, gave_up, timed_out
         while not stop.is_set():
             port = next(queue, None)
             if port is None:
                 return
             if time.monotonic() >= deadline:
+                timed_out = True
                 stop.set()
                 return
             await pace.wait()
             result = await attempt(address, port, timeout)
-            tried.add(port)
             counts[result] = counts.get(result, 0) + 1
+            if result in ("open", "closed", "silent"):
+                tried.add(port)
             if result == "open":
                 opened.append(port)
             unreachable_run = unreachable_run + 1 if result == "unreachable" else 0
-            if unreachable_run >= UNREACHABLE_IN_A_ROW:
+            if unreachable_run >= UNREACHABLE_IN_A_ROW and not stop.is_set():
+                gave_up = True
                 stop.set()
 
     await asyncio.gather(*(worker() for _ in range(max(1, concurrency))))
@@ -227,9 +238,9 @@ async def scan_address(
         "ended_at": _now(),
         "open": sorted(opened),
         "counts": counts,
-        "unreachable": unreachable_run >= UNREACHABLE_IN_A_ROW,
+        "unreachable": gave_up,
         "untried": _ranges(untried),
-        "timed_out": bool(untried) and unreachable_run < UNREACHABLE_IN_A_ROW,
+        "timed_out": timed_out,
     }
 
 
@@ -252,20 +263,21 @@ async def before(
     pace = _Pace(rate)
     record: dict[str, Any] = {
         "format": FORMAT,
-        "ports": [ports[0], ports[-1]] if isinstance(ports, range) else sorted(ports),
+        "ports": _ranges(list(ports)),
         "ssh_port": ssh_port,
         "deadline_seconds": seconds,
         "addresses": [],
     }
     for target in found:
         entry: dict[str, Any] = {"address": target.address, "source": target.source}
+        if time.monotonic() >= deadline:
+            entry.update(scanned=False, timed_out=True)
+            record["addresses"].append(entry)
+            continue
         reached = await attempt(target.address, ssh_port, max(timeout, 5.0))
         entry["ssh_port"] = reached
         if reached != "open":
             entry["scanned"] = False
-        elif time.monotonic() >= deadline:
-            entry["scanned"] = False
-            entry["timed_out"] = True
         else:
             entry["scanned"] = True
             entry.update(
@@ -279,15 +291,16 @@ async def before(
                 )  # fmt: skip
             )
         record["addresses"].append(entry)
-    return Scan(record, deadline)
+    return Scan(record, max(0.0, deadline - time.monotonic()))
 
 
 async def after(
     scan: Scan, *, timeout: float = CONNECT_SECONDS, rate: int = RATE
 ) -> dict[str, Any]:
     """After the collection: each port that answered before, tried once more, within what
-    is left of the time limit. A port then is open in `again` too, or it isn't."""
-    record, deadline = scan.record, scan.deadline
+    the scan has left of its time limit. A port then is open in `again` too, or it isn't."""
+    record = scan.record
+    deadline = time.monotonic() + scan.seconds_left
     pace = _Pace(rate)
     for entry in record["addresses"]:
         if not entry.get("scanned") or not entry.get("open"):

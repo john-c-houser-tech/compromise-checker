@@ -230,7 +230,7 @@ async def test_collect_store_show_verify_and_detect_tampering(server, checker_ho
     [scanned] = session["outside"]["addresses"]
     assert scanned["address"] == "127.0.0.1" and scanned["source"] == "login"
     assert scanned["ssh_port"] == "open" and scanned["scanned"] is True
-    assert session["outside"]["ports"] == [1, 2]
+    assert session["outside"]["ports"] == [[1, 2]]
     sidecar = json.loads((checker_home / "evidence/web01" / f"{row['id']}.json").read_text())
     assert sidecar["ciphertext_sha256"] == row["ciphertext_sha256"]
     assert set(sidecar) == {

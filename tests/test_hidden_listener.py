@@ -94,9 +94,10 @@ def test_a_port_that_answered_once_or_is_the_ssh_port_isnt_reported():
     assert hidden_listener(context(scan(entry(open_=[22], again=[])), sockets=[])) == []
 
 
-def test_no_scan_says_nothing():
+def test_no_scan_is_said():
     c = context(None)
-    assert hidden_listener(c) == [] and c.gaps == []
+    assert hidden_listener(c) == []
+    assert any("no outside port scan with this collection" in g for g in c.gaps)
 
 
 def test_what_stops_the_comparison_is_said():
@@ -108,6 +109,12 @@ def test_what_stops_the_comparison_is_said():
         "flags": (context(scan(entry()), firewall_loaded={}), "whether a firewall is loaded"),
         "flag odd": (
             context(scan(entry()), firewall_loaded={"nf_tables": None, "ip_tables": False,
+                                                    "ip6_tables": False}),
+            "whether a firewall is loaded",
+        ),
+        "ipvs set aside": (context(scan(entry()), ip_vs={"unknown": True}), "IPVS"),
+        "ip_tables unknown": (
+            context(scan(entry()), firewall_loaded={"nf_tables": True, "ip_tables": None,
                                                     "ip6_tables": False}),
             "whether a firewall is loaded",
         ),
@@ -263,3 +270,26 @@ def test_an_ipv4_wildcard_listener_doesnt_explain_an_ipv6_address():
         c = context(scan(entry(address=address, open_=[4444], again=[4444])), addresses=six,
                     sockets=[listener(4444, "::", "tcp6")])  # fmt: skip
         assert hidden_listener(c) == []
+
+
+def test_an_odd_range_in_the_second_trys_record_never_raises():
+    c = context(scan(entry(again=[80], again_untried=[[None, 4444], "x", [1]])))
+    assert hidden_listener(c) == []
+
+
+def test_a_set_aside_network_record_reads_as_unknown(tmp_path, monkeypatch):
+    """A record not as the collector sends it isn't read: what it would have said is unknown,
+    never none (no IPVS, no firewall)."""
+    from test_snapshot import host_records, rec, snapshot_of_records
+
+    from checker import record_shapes
+
+    monkeypatch.setattr(record_shapes, "STRICT_SHAPES", False)
+    records = host_records(
+        extra=[
+            rec("network", "ip_vs", lines="TCP x", truncated=False),
+            rec("network", "firewall_loaded", nf_tables="yes", ip_tables=False, ip6_tables=False),
+        ]
+    )
+    live = snapshot_of_records(records, tmp_path).live
+    assert live["ip_vs"] == {"unknown": True} and live["firewall_loaded"] == {"unknown": True}

@@ -7609,6 +7609,15 @@ def _built_in(module_name):
     return any(line.rsplit("/", 1)[-1] == module_name + ".ko" for line in text.splitlines())
 
 
+def _tables_named(absolute):
+    """Whether legacy iptables has tables loaded: None when its list is there but can't be
+    read (unknown, which the outside port scan's check won't take as none)."""
+    text = read_small(absolute, 4096)
+    if text is None:
+        return None if os.path.exists(path(absolute)) else False
+    return bool(text.strip())
+
+
 def firewall_state():
     """Which firewalls are loaded. nft_compat (iptables-nft rules: ufw,
     Docker) is reported: the 2.4b experiment listed such rules 45 times on
@@ -7619,8 +7628,8 @@ def firewall_state():
     return {
         "nf_tables": nf_tables,
         "nft_compat": os.path.isdir(path("/sys/module/nft_compat")),
-        "ip_tables": bool((read_small("/proc/net/ip_tables_names", 4096) or "").strip()),
-        "ip6_tables": bool((read_small("/proc/net/ip6_tables_names", 4096) or "").strip()),
+        "ip_tables": _tables_named("/proc/net/ip_tables_names"),
+        "ip6_tables": _tables_named("/proc/net/ip6_tables_names"),
     }
 
 

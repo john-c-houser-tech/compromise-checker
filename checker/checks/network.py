@@ -1344,7 +1344,12 @@ def _ranges_text(ranges: list[Any]) -> str:
 
 def _covered(port: int, ranges: list[Any]) -> bool:
     return any(
-        isinstance(r, (list, tuple)) and len(r) == 2 and r[0] <= port <= r[1] for r in ranges
+        isinstance(r, (list, tuple))
+        and len(r) == 2
+        and type(r[0]) is int
+        and type(r[1]) is int
+        and r[0] <= port <= r[1]
+        for r in _list(ranges)
     )
 
 
@@ -1422,7 +1427,7 @@ def _not_answering_for_itself(context: Context) -> tuple[list[Any], list[int], l
     if forwarding and forwarding.get("all_ports"):
         problems.append("a firewall rule forwards or answers every port, or ports it can't name")
     ip_vs = live.get("ip_vs") if isinstance(live.get("ip_vs"), dict) else None
-    if ip_vs and (ip_vs.get("truncated") or ip_vs.get("all_ports")):
+    if ip_vs and (ip_vs.get("unknown") or ip_vs.get("truncated") or ip_vs.get("all_ports")):
         problems.append("the kernel load balancer's (IPVS) services weren't read whole")
     forwarded = list((forwarding or {}).get("ports") or [])
     served = [p for p in (ip_vs or {}).get("ports") or [] if type(p) is int]
@@ -1436,7 +1441,11 @@ def hidden_listener(context: Context) -> list[Finding]:
     else that answers for it: the server hides it, as a rootkit hides a process."""
     scan = context.outside
     if not isinstance(scan, dict):
-        return []  # turned off for this server, or a collection from before the scan
+        context.gaps.append(
+            "no outside port scan with this collection (turned off for this server, or from"
+            " before the scan), so listeners hidden from the server's tables weren't looked for"
+        )
+        return []
     if scan.get("problem"):
         context.gaps.append(f"the outside port scan: {str(scan['problem'])[:120]}")
         return []

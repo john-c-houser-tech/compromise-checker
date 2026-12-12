@@ -252,6 +252,12 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "truncated": _flag,
     },
     ("network", "ip_vs"): {"lines": TEXTS, "truncated": _flag},
+    ("network", "firewall_loaded"): {
+        "nf_tables": _flag,
+        "nft_compat": _or_none(_flag),
+        "ip_tables": _or_none(_flag),
+        "ip6_tables": _or_none(_flag),
+    },
     ("network", "interface"): {
         "name": TEXT,
         "flags": OPT_WHOLE,

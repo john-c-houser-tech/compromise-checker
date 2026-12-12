@@ -5468,6 +5468,18 @@ class NetworkTests(FixtureRoot):
         [found] = named(collect(self.root, ["network"]), "ip_vs")
         self.assertEqual(found["data"], {"lines": table.splitlines(), "truncated": False})
 
+    def test_an_unreadable_iptables_list_is_unknown_not_none(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.write("proc/net/ip_tables_names", b"nat\nfilter\n")
+        Path(self.root, "proc/net/ip_tables_names").chmod(0)
+        try:
+            [found] = named(collect(self.root, ["network"]), "firewall_loaded")
+        finally:
+            Path(self.root, "proc/net/ip_tables_names").chmod(0o644)
+        self.assertIsNone(found["data"]["ip_tables"])
+        self.assertIs(found["data"]["ip6_tables"], False)
+
     def test_an_unreadable_ipvs_table_is_said(self):
         if os.geteuid() == 0:
             self.skipTest("root reads a file whatever its mode")

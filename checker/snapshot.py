@@ -1765,6 +1765,13 @@ class SnapshotBuilder:
     def _module_gap(self, module: str, why: str, name: str = "", data: Any = None) -> None:
         self._gaps.setdefault(module, []).append((why, _gap_sections(module, name, data or {})))
 
+    def _unknown(self, record: Record) -> None:
+        """A network record the outside port scan's check reads, set aside: what it would
+        have said is unknown, which isn't the same as nothing (a missing IPVS record means no
+        IPVS loaded)."""
+        if record.module == "network" and record.name in ("ip_vs", "addresses", "firewall_loaded"):
+            self.live[record.name] = {"unknown": True}
+
     def _set_aside(self, module: str, why: str, exc: Exception | None = None) -> None:
         """What wasn't read because it isn't as the collector sends it, or
         couldn't be read: a gap in all of its module's sections, and a note
@@ -1798,10 +1805,12 @@ class SnapshotBuilder:
         if field is not None:
             why = f"{record.name[:100]} record not as the collector sends it ({field[:50]})"
             self._set_aside(record.module, why)
+            self._unknown(record)
             return
         try:
             self._record(record)
         except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._unknown(record)
             why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
             self._set_aside(record.module, why, exc)
 

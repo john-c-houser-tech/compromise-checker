@@ -78,8 +78,10 @@ DOCKER_OFF = (
 # Then the port should answer through Docker's DNAT rule alone, with nothing of the server's
 # listening on it over IPv4 (a proxy may still listen over IPv6 for an IPv4-only container).
 # What does listen is shown, and fails the phase: it wouldn't be the DNAT-only case.
+# A failed listing says so on stdout (its error too), so it fails the phase rather than reading
+# as nothing listening.
 IPV4_LISTENERS = (
-    f"ss -Hltnp4 'sport = :{DOCKER_PORT}';"
+    f"ss -Hltnp4 'sport = :{DOCKER_PORT}' 2>&1 || echo 'the listing failed';"
     " docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown"
 )
 
@@ -261,13 +263,13 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                 await run(conn, DOCKER_OFF, "turning Docker's userland proxy off")
                 said = await run(conn, IPV4_LISTENERS, "listing what listens on the port")
                 *listeners, version = said.splitlines() or [""]
-                print(f"docker, proxy off: Docker {version}; listening over IPv4: {listeners}")
+                print(f"docker, proxy off: Docker {version}; on the port over IPv4: {listeners}")
                 await checked("docker, proxy off", direct, DOCKER_PORT, True, address)
                 results[-1].lines.append(f"Docker {version}")
                 if listeners:
                     results[-1].passed = False
                     results[-1].lines += [
-                        f"still listening over IPv4: {line}" for line in listeners
+                        f"on the port over IPv4 (ss): {line}" for line in listeners
                     ]
                 await run(conn, allow_from(nat_address), "allowing logins through the NAT box")
             async with connect(nat_address, root_key, nat_known) as conn:

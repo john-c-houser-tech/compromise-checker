@@ -65,13 +65,22 @@ DOCKER_ON = (
     f"docker run -d --name cc-proof-pub -p {DOCKER_PORT}:80 docker.io/library/nginx:alpine"
     " >/dev/null && sleep 3 && pgrep -x docker-proxy >/dev/null"
 )
-# Then nothing of the server's listens on 8080 over IPv4: the port answers through the DNAT
-# rule alone. (A proxy may still listen over IPv6 for an IPv4-only container.)
+# From clean: the container removed and Docker stopped with any docker-proxy left over from the
+# proxy-on phase (docker.service's KillMode=process can leave one holding the port), then started
+# again with the proxy off and the container made afresh.
 DOCKER_OFF = (
-    "mkdir -p /etc/docker"
-    " && printf '%s\\n' '{\"userland-proxy\": false}' > /etc/docker/daemon.json"
-    " && systemctl restart docker && docker start cc-proof-pub >/dev/null && sleep 3"
-    f" && ! ss -Hltn4 'sport = :{DOCKER_PORT}' | grep -q ."
+    "set -e; docker rm -f cc-proof-pub >/dev/null; systemctl stop docker docker.socket;"
+    " pkill -x docker-proxy || true; mkdir -p /etc/docker;"
+    " printf '%s\\n' '{\"userland-proxy\": false}' > /etc/docker/daemon.json;"
+    f" systemctl start docker; docker run -d --name cc-proof-pub -p {DOCKER_PORT}:80"
+    " docker.io/library/nginx:alpine >/dev/null; sleep 3"
+)
+# Then the port should answer through Docker's DNAT rule alone, with nothing of the server's
+# listening on it over IPv4 (a proxy may still listen over IPv6 for an IPv4-only container).
+# What does listen is shown, and fails the phase: it wouldn't be the DNAT-only case.
+IPV4_LISTENERS = (
+    f"ss -Hltnp4 'sport = :{DOCKER_PORT}';"
+    " docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown"
 )
 
 
@@ -250,7 +259,16 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                 await run(conn, DOCKER_ON, "publishing a container's port (proxy on)")
                 await checked("docker, proxy on", direct, DOCKER_PORT, True, address)
                 await run(conn, DOCKER_OFF, "turning Docker's userland proxy off")
+                said = await run(conn, IPV4_LISTENERS, "listing what listens on the port")
+                *listeners, version = said.splitlines() or [""]
+                print(f"docker, proxy off: Docker {version}; listening over IPv4: {listeners}")
                 await checked("docker, proxy off", direct, DOCKER_PORT, True, address)
+                results[-1].lines.append(f"Docker {version}")
+                if listeners:
+                    results[-1].passed = False
+                    results[-1].lines += [
+                        f"still listening over IPv4: {line}" for line in listeners
+                    ]
                 await run(conn, allow_from(nat_address), "allowing logins through the NAT box")
             async with connect(nat_address, root_key, nat_known) as conn:
                 await run(conn, nat_rules(address), "setting up the NAT box")

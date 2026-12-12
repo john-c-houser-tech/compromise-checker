@@ -5421,6 +5421,14 @@ class NetworkTests(FixtureRoot):
         self.assertNotIn("fe80", str(data))
         self.assertFalse(data["truncated"])
 
+    def test_an_odd_fib_trie_leaf_is_skipped_not_fatal(self):
+        # A NUL makes inet_pton raise ValueError, not OSError: the module must go on.
+        self.write("proc/net/fib_trie", b"Main:\n  |-- 1.2.3.4\x00\n     /32 host LOCAL\n")
+        records = collect(self.root, ["network"])
+        [found] = named(records, "addresses")
+        self.assertEqual(found["data"]["ipv4"], [])
+        self.assertTrue(named(records, "firewall_loaded"))
+
     def test_no_address_tables_send_empty_lists(self):
         os.remove(os.path.join(self.root, "proc/net/if_inet6"))
         os.remove(os.path.join(self.root, "proc/net/fib_trie"))

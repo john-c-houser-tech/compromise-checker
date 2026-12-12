@@ -7703,8 +7703,8 @@ def local_addresses():
     whether the address it logs in to is the server's (plans/outside-port-scan-plan-2026-12-11.md).
     IPv6 from /proc/net/if_inet6 (address, interface index, prefix, scope, flags, name), IPv4
     from /proc/net/fib_trie: each "/32 host LOCAL" leaf is one of the host's addresses. Only
-    global IPv6 addresses and IPv4 outside 127.0.0.0/8: a link-local address often holds the
-    network card's hardware address, which the collector never sends."""
+    global IPv6 addresses and IPv4 outside 127.0.0.0/8: nothing outside can reach a loopback or
+    link-local one, and a link-local one often holds the network card's hardware address."""
     found = {"ipv4": [], "ipv6": [], "truncated": False}
     text, cut = read_whole_lines("/proc/net/if_inet6", 256 * 1024)
     found["truncated"] = found["truncated"] or cut
@@ -7737,7 +7737,7 @@ def local_addresses():
         elif leaf and stripped.split()[:3] == ["/32", "host", "LOCAL"] and leaf not in seen:
             try:
                 socket.inet_pton(socket.AF_INET, leaf)
-            except OSError:
+            except (OSError, ValueError):  # ValueError: a NUL in the text
                 continue
             if leaf.startswith("127."):
                 continue

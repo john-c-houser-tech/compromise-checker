@@ -62,8 +62,11 @@ front of it answers for it.
    can set off an intrusion detection system between the controller and the server, or a
    hosting provider's scan watch: the docs and the setting say so, and the scan goes at a
    gentle rate.
-2. **Which ports, and how often.** Every TCP port (1 to 65535) on each run, or every port once a
-   day and the listening ports seen before on each run. Not yet settled.
+2. **Every TCP port (1 to 65535) on every run** (John, 2026-12-11). Runs are daily by default,
+   and a hidden backdoor usually sits on an odd high port that a list of common ones would
+   miss. At a gentle rate, a server that silently drops closed ports takes a few minutes, one
+   that refuses them seconds. Each server's scan has its own time limit: if it runs out, the
+   report names the ports not tried, and the check doesn't count them as clean.
 3. **IPv6.** The address the controller logs in to only, or each of the server's public
    addresses it can reach. Not yet settled.
 4. **The band.** A listener hidden from the server's own tables is as strong a sign as a hidden

@@ -401,7 +401,14 @@ def test_a_bad_login_does_not_say_which_part_was_wrong(web):
     wrong_password = client.post("/login", {"username": "jo", "password": "no"})
     no_such_user = client.post("/login", {"username": "nobody", "password": "no"})
     assert wrong_password.status_code == no_such_user.status_code == 403
-    assert without_token(wrong_password) == without_token(no_such_user)
+    # Each page shows back the name that was typed, which says nothing its sender didn't know;
+    # with that set aside, they're the same to the byte.
+    assert b'value="jo"' in without_token(wrong_password)
+    same = [
+        without_token(page).replace(f'value="{typed}"'.encode(), b'value=""')
+        for page, typed in ((wrong_password, "jo"), (no_such_user, "nobody"))
+    ]
+    assert same[0] == same[1]
 
 
 def test_login_is_throttled_even_with_the_right_password(web):
@@ -11268,3 +11275,90 @@ def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inv
     form = {**settings_form(client), "retention_days": "36501", "stale_after_days": "0"}
     listed = problems_listed(said(client.post("/manage/settings/save", form)))
     assert '<a href="#f-retention_days">' in listed and '<a href="#f-stale_after_days">' in listed
+
+
+# U.2b-3, the sign-in forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def test_a_refused_sign_in_is_listed_against_neither_box_and_keeps_the_name(web):
+    client, _ = web
+    account()
+    page = said(client.post("/login", {"username": "jo", "password": "secret-typed"}))
+    listed = problems_listed(page)
+    assert "That username and password didn" in listed and "<a href" not in listed
+    assert not marked(page, "username") and not marked(page, "password")
+    assert 'value="jo"' in page and "secret-typed" not in page
+    assert page.count(" autofocus") == 1, "the list, not the username box"
+
+
+def test_a_wrong_code_at_sign_in_is_said_beside_the_code(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    two_factor.new_recovery_codes(user)
+    past_the_password(client)
+    page = said(client.post("/two-factor", {"code": "000000"}))
+    assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
+    assert page.count(" autofocus") == 1
+
+
+def test_the_first_account_says_every_problem_beside_its_box_and_sends_no_password_back(web):
+    from checker.web.accounts import setup_link
+
+    client, _ = web
+    token = link_token(setup_link("http://x"))
+    page = said(
+        setup_post(client, token, username="a b", password="pwtyped1", password2="pwother9")
+    )
+    links = re.findall(r'<a href="#f-([a-z0-9]+)">', problems_listed(page))
+    assert set(links) == {"username", "password", "password2"}
+    assert links == sorted(links, key=["username", "password", "password2"].index)
+    for field in ("username", "password", "password2"):
+        assert marked(page, field), field
+    assert "pwtyped1" not in page and "pwother9" not in page
+    ids_are_unique(page)
+
+
+def test_an_invitation_says_which_password_box_is_wrong(web):
+    client, _ = signed_in(web)
+    _, token = link_in(invite(client))
+    new = browser()
+    page = said(new.post(f"/join/{token}", {"password": PASSWORD, "password2": PASSWORD + "x"}))
+    assert '<a href="#f-password2">' in problems_listed(page)
+    assert marked(page, "password2") and not marked(page, "password")
+
+
+def test_setting_up_two_factor_comes_back_with_the_problem_beside_its_box(web):
+    client, _ = signed_in(web)
+    refused = client.post("/two-factor/start", {"confirm_password": "no"})
+    page = said(refused)
+    assert refused.status_code == 403 and marked(page, "confirm_password")
+    assert "Can't scan it" not in page and 'class="qr"' not in page, "no secret without it"
+    start_two_factor(client)
+    page = said(client.post("/two-factor/turn-on", {"code": "000000"}))
+    assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
+
+
+def test_sign_in_security_marks_only_the_form_that_was_sent(web):
+    client, _ = signed_in(web)
+    turn_on_two_factor(client)
+    page = said(
+        client.post(
+            "/sign-in/password",
+            {"password": "short", "password2": "short", "confirm_password": PASSWORD},
+        )
+    )
+    assert marked(page, "password") and not marked(page, "confirm_password")
+    page = said(
+        client.post("/two-factor/new-codes", {"confirm_password": "no", "confirm_code": "1"})
+    )
+    assert '<a href="#f-codes_confirm_password">' in problems_listed(page)
+    assert marked(page, "codes_confirm_password")
+    assert not marked(page, "confirm_password") and not marked(page, "off_confirm_password")
+    ids_are_unique(page)
+    page = said(
+        client.post("/two-factor/turn-off", {"confirm_password": "no", "confirm_code": "1"})
+    )
+    assert marked(page, "off_confirm_password")

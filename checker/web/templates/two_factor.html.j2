@@ -1,17 +1,18 @@
 {% extends "base.html.j2" %}
 {% block title %}Enter your code: {{ product_name() }}{% endblock %}
 {% import "icons.html.j2" as draw %}
+{% import "parts.html.j2" as parts %}
 {% block body_class %}auth{% endblock %}
 {% block nudge %}{% endblock %}
 {% block main %}
 {{ draw.coil("coil coil-large") }}
 <h1>Enter your code</h1>
 <p>Open your authenticator app and type the six digits it shows for this account. If you've lost your phone, type one of your recovery codes instead.</p>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{{ parts.problem_list(problems) }}
 <form method="post">
   {{ csrf_input }}
   <input type="hidden" name="next" value="{{ next }}">
-  <label>Code <input name="code" inputmode="text" autocomplete="one-time-code" required autofocus></label>
+  <div class="field"><label for="f-code">Code</label>{{ parts.said(errors, "code") }} <input id="f-code" name="code" inputmode="text" autocomplete="one-time-code" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "code") }}></div>
   <button>Continue</button>
 </form>
 {% endblock %}

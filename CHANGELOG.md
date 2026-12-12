@@ -31,7 +31,13 @@ reviewed.
   evidence, people, threat updates, updates, whitelist rules and baselines, the evidence key,
   preparing a server and confirming its key list what's wrong above the form that was sent and
   say it beside each field. Settings list every problem at once, and a wrong password brings
-  each form back with what you typed (U.2b-2).
+  each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
+  since the page opened isn't offered again from that page: it takes opening the page again,
+  and looking, to decide it.
+- **The sign-in forms do the same.** Signing in, the two-factor code, setting up two-factor, the
+  first account, accepting an invitation and changing your password say what's wrong beside each
+  box. A refused sign-in still doesn't say whether the username or the password was wrong, and a
+  typed password is never sent back (U.2b-3).
 
 ## 0.1.18 (2026-12-12)
 

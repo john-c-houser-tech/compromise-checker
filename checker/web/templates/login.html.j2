@@ -1,16 +1,17 @@
 {% extends "base.html.j2" %}
 {% block title %}Sign in: {{ product_name() }}{% endblock %}
 {% import "icons.html.j2" as draw %}
+{% import "parts.html.j2" as parts %}
 {% block body_class %}auth{% endblock %}
 {% block main %}
 {{ draw.coil("coil coil-large") }}
 <h1>Sign in</h1>
-{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{{ parts.problem_list(problems) }}
 <form method="post">
   {{ csrf_input }}
   <input type="hidden" name="next" value="{{ next }}">
-  <label>Username <input name="username" autocomplete="username" required autofocus></label>
-  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <div class="field"><label for="f-username">Username</label>{{ parts.said(errors, "username") }} <input id="f-username" name="username" value="{{ username }}" autocomplete="username" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "username") }}></div>
+  <div class="field"><label for="f-password">Password</label>{{ parts.said(errors, "password") }} <input id="f-password" name="password" type="password" autocomplete="current-password" required{{ parts.about(errors, "password") }}></div>
   <button>Sign in</button>
 </form>
 {% endblock %}

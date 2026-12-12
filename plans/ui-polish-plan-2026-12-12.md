@@ -97,7 +97,13 @@ desktop width in both themes, so no Linode is needed.
       A wrong password on confirming a server's key doesn't contact the server to show the form
       again: it's listed above the button that asks for the key.
     - **U.2b-3:** the sign-in forms (sign in, two-factor code, setting up two-factor, the first
-      account, an invitation, changing a password).
+      account, an invitation, changing a password). A refused sign-in lists one problem linked to
+      neither box, so it still can't say which usernames exist; the username typed comes back, a
+      password never does. Sign-in security's three confirming forms carry their own prefixes
+      (`codes_`, `off_`). First, a fix to U.2b-2 (John, 2026-12-12): a baseline or rule whose effect
+      changed since the page opened, after a wrong password or a "look again" refusal, isn't offered
+      again from that page; it says so and links to the page opened again, since approving a rule
+      hides findings from then on.
 
 ### Design work (each waits on its decision)
 

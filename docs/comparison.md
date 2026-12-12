@@ -36,8 +36,6 @@ monitor, or a file-change detector.
   library only, so it is deliberately limited in what it can parse and carry.
 - Threat packs exist for only some attacks. Coverage grows with use and
   sponsorship (see [docs/packs.md](packs.md)).
-- It is an early release. Rough edges and the wrong default on an edge
-  case are more likely than with a ten-year-old tool.
 - It covers RHEL 9+ and Ubuntu 22.04+ servers only. Debian, SUSE and
   others are not yet supported (eligible for sponsorship: see
   [docs/sponsoring.md](sponsoring.md)).

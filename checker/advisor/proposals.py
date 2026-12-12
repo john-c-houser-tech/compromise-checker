@@ -64,6 +64,7 @@ OWNER_PLACEHOLDER = "proposal"  # only for validating; the file leaves it empty
 CRITICAL_CHECKS = {
     "account.uid0",
     "kernel.taint",
+    "net.hidden_listener",
     "package.changed",
     "persistence.ld_preload",
     "process.hidden",

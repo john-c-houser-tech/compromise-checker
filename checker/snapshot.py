@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 28
+SNAPSHOT_VERSION = 29
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -40,7 +40,8 @@ SNAPSHOT_VERSION = 28
 # as the collector sends them set aside as gaps (live: "set_aside"; GHSA-96cr-658g-hm2c); 28: for
 # the outside port scan's check, the server's own addresses, the ports its firewall forwards (from
 # every rule, other software's chains too) and IPVS serves (live: "addresses", "forwarding",
-# "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md)
+# "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md); 29: the firewall listings that failed, there
+# too (live: "forwarding" "failed")
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -1764,6 +1765,13 @@ class SnapshotBuilder:
     def _module_gap(self, module: str, why: str, name: str = "", data: Any = None) -> None:
         self._gaps.setdefault(module, []).append((why, _gap_sections(module, name, data or {})))
 
+    def _unknown(self, record: Record) -> None:
+        """A network record the outside port scan's check reads, set aside: what it would
+        have said is unknown, which isn't the same as nothing (a missing IPVS record means no
+        IPVS loaded)."""
+        if record.module == "network" and record.name in ("ip_vs", "addresses", "firewall_loaded"):
+            self.live[record.name] = {"unknown": True}
+
     def _set_aside(self, module: str, why: str, exc: Exception | None = None) -> None:
         """What wasn't read because it isn't as the collector sends it, or
         couldn't be read: a gap in all of its module's sections, and a note
@@ -1797,10 +1805,12 @@ class SnapshotBuilder:
         if field is not None:
             why = f"{record.name[:100]} record not as the collector sends it ({field[:50]})"
             self._set_aside(record.module, why)
+            self._unknown(record)
             return
         try:
             self._record(record)
         except Exception as exc:  # noqa: BLE001 - recorded as a gap
+            self._unknown(record)
             why = f"{record.name[:100]} record that couldn't be read ({type(exc).__name__})"
             self._set_aside(record.module, why, exc)
 
@@ -2615,6 +2625,14 @@ class SnapshotBuilder:
             self._module_gap(
                 "network", f"{name}: {data.get('command')} {data.get('reason') or ''}", name, data
             )
+            # A listing that failed may have sent part of its rules first: its forwarded ports
+            # can't be relied on (the outside port scan's check).
+            if name != "command_unavailable" and isinstance(data.get("command"), str):
+                found = self.live.setdefault(
+                    "forwarding",
+                    {"ports": [], "all_ports": False, "rules": [], "listings": [], "cut": False},
+                )
+                found.setdefault("failed", []).append(data["command"][:60])
         elif name == "nft_json_unread":
             # Not a gap in the section: the text listing has the rules.
             self.live["nft_json_unread"] = str(data.get("reason"))[:200]

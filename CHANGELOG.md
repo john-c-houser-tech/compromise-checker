@@ -11,19 +11,25 @@ reviewed.
 
 ## Unreleased
 
-- **Before each check, the controller tries every TCP port of the server from outside.** It
-  tries each address of the server it can reach: the one it logs in to, and the server's
-  other public ones, IPv4 and IPv6, from its last check, when they answer with the server's
-  own trusted SSH host key, so a server can't point the scan at another machine. It opens a
-  connection and closes it at once, sending nothing, and tries the ports that answered again
-  after the check. The results are kept, encrypted, with the check's record. This is the
-  first part of finding a listening port the server hides from its own tables, as a rootkit
-  does. It is on unless turned off for a server (in its settings on the web page, `checker
-  hosts port-scan NAME off`, or `hosts add --no-port-scan`), since a scan can set off an
-  intrusion detection system on the way. It adds up to a few minutes to each server's check.
-  The collector now also reads the server's own addresses, and the services of the kernel's
-  load balancer (IPVS). The scan touches the SSH port once an address, so that fail2ban's
-  aggressive sshd filter won't count the scan toward banning the machine it runs on.
+- **A listening port the server hides from its own tables is found, from outside.** Before
+  each check, the controller tries every TCP port of the server: the address it logs in to,
+  and the server's other public ones, IPv4 and IPv6, from its last check, when they answer
+  with the server's own trusted SSH host key, so a server can't point the scan at another
+  machine. It opens a connection and closes it at once, sending nothing, and tries the ports
+  that answered again after the check. A port that answered both times, at one of the
+  server's own addresses, with no listening socket for it in the server's tables and no
+  firewall rule or load balancer answering for it, is a critical finding
+  (`net.hidden_listener`), as a hidden process is: a rootkit hides a backdoor's listener the
+  way it hides a process. The scan is on unless turned off for a server (in its settings on
+  the web page, `checker hosts port-scan NAME off`, or `hosts add --no-port-scan`), since a
+  scan can set off an intrusion detection system on the way. It adds up to a few minutes to
+  each server's check, and its results are kept, encrypted, with the check's record. The
+  collector now also reads the server's own addresses, and the services of the kernel's load
+  balancer (IPVS). The scan touches the SSH port once an address, so that fail2ban's
+  aggressive sshd filter won't count the scan toward banning the machine it runs on. Before
+  the scan it tries a few ports at an address set aside for documentation, which nothing can
+  answer at: if something does, a transparent proxy near the controller is answering for
+  every address, and the check says so instead of comparing.
 
 ## 0.1.16 (2026-12-11)
 

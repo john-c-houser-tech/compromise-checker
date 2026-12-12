@@ -62,8 +62,12 @@ front of it answers for it.
   matches, Docker's and Kubernetes' chains too, which the compared rules summarise; IPVS's
   ports; the address records' shapes; `SNAPSHOT_VERSION` 28), and the SSH port touched once an
   address (fail2ban's aggressive sshd filter counts each touch). No check turns sshd's closed
-  pre-authentication connections into events, so none counts the scan's traces. P.2b: the check.
-  its band, its ATT&CK IDs (T1014 Rootkit, T1205 Traffic Signaling where it fits), `docs/checks.md` and the golden reports.
+  pre-authentication connections into events, so none counts the scan's traces (#356).
+  P.2b: the check, and a control try before each scan at addresses set aside for documentation
+  (192.0.2.1, 2001:db8::1), so a transparent proxy near the controller isn't read as the
+  server's open ports (John, 2026-12-11) (T1014 Rootkit only: T1205 Traffic Signaling is a port opened by a knock,
+  which a scan of every port doesn't show).
+  its band, its ATT&CK ID (T1014 Rootkit), `docs/checks.md` and the golden reports.
   No release before P.2 is in: until then the scan only records, and the form's note and the
   changelog describe it as finding hidden listeners (John, 2026-12-11).
 - **P.3** A proof on throwaway servers (John's OK for the cost): a hidden listener made the way

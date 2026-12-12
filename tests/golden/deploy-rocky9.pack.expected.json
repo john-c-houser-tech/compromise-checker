@@ -176,6 +176,11 @@
    "status": "ran"
   },
   {
+   "check": "net.hidden_listener",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
    "check": "net.listener",
    "findings": 3,
    "status": "ran"
@@ -5159,6 +5164,7 @@
   }
  ],
  "gaps": [
+  "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
   "login hours not judged for 3 accounts: fewer than 10 logins or 21 days of history"
  ],
  "score": {

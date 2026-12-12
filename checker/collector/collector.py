@@ -7073,10 +7073,11 @@ def _address(hex_address):
 
 
 def _table_lines(absolute):
-    """(lines after the header, truncated) of a /proc/net table."""
+    """(lines after the header, truncated) of a /proc/net table; lines None if it couldn't be
+    read."""
     data = read_proc(absolute, SOCKET_TABLE_BYTES)
     if data is None:
-        return [], False
+        return None, False
     truncated = len(data) >= SOCKET_TABLE_BYTES
     lines = data.decode("ascii", "replace").splitlines()[1:]
     if truncated and lines:
@@ -7093,6 +7094,17 @@ def read_sockets(run, module, sockets_of, namespaces):
         base = f"/proc/{reader}/net" if reader else "/proc/net"
         for table in SOCKET_TABLES:
             lines, cut = _table_lines(f"{base}/{table}")
+            if lines is None:
+                # The server's own TCP table there but unreadable: its listeners aren't all
+                # known (another namespace's reader may simply have exited; a table that
+                # isn't there, tcp6 with IPv6 off, holds nothing).
+                if (
+                    not reader
+                    and table in ("tcp", "tcp6")
+                    and os.path.exists(path(f"{base}/{table}"))
+                ):
+                    cut = True
+                lines = []
             truncated = truncated or cut
             for line in lines:
                 run.check_time()
@@ -7125,7 +7137,7 @@ def read_sockets(run, module, sockets_of, namespaces):
         # Type Proto Iface R Rmem User Inode.
         lines, cut = _table_lines(f"{base}/packet")
         truncated = truncated or cut
-        for line in lines:
+        for line in lines or []:
             parts = line.split()
             if len(parts) < 9:
                 continue
@@ -7597,6 +7609,15 @@ def _built_in(module_name):
     return any(line.rsplit("/", 1)[-1] == module_name + ".ko" for line in text.splitlines())
 
 
+def _tables_named(absolute):
+    """Whether legacy iptables has tables loaded: None when its list is there but can't be
+    read (unknown, which the outside port scan's check won't take as none)."""
+    text = read_small(absolute, 4096)
+    if text is None:
+        return None if os.path.exists(path(absolute)) else False
+    return bool(text.strip())
+
+
 def firewall_state():
     """Which firewalls are loaded. nft_compat (iptables-nft rules: ufw,
     Docker) is reported: the 2.4b experiment listed such rules 45 times on
@@ -7607,8 +7628,8 @@ def firewall_state():
     return {
         "nf_tables": nf_tables,
         "nft_compat": os.path.isdir(path("/sys/module/nft_compat")),
-        "ip_tables": bool((read_small("/proc/net/ip_tables_names", 4096) or "").strip()),
-        "ip6_tables": bool((read_small("/proc/net/ip6_tables_names", 4096) or "").strip()),
+        "ip_tables": _tables_named("/proc/net/ip_tables_names"),
+        "ip6_tables": _tables_named("/proc/net/ip6_tables_names"),
     }
 
 
@@ -7685,7 +7706,10 @@ def module_network(run):
     # The kernel's own load balancer (IPVS): a port it serves answers with no listener on the
     # server, so the outside port scan's check leaves its ports out. Only there if it's loaded.
     text, cut = read_whole_lines("/proc/net/ip_vs", IP_VS_BYTES)
-    if text is not None:
+    if text is None and os.path.exists(path("/proc/net/ip_vs")):
+        # There but unreadable: its services aren't known, which isn't the same as none.
+        run.stream.record(module, "ip_vs", {"lines": [], "truncated": True})
+    elif text is not None:
         lines = text.splitlines()
         run.stream.record(
             module,

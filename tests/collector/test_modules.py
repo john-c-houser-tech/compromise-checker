@@ -4814,6 +4814,22 @@ class ProcessTests(FixtureRoot):
         records = self.run_processes(SOCKET_TABLE_BYTES=200)
         self.assertTrue(records_named(records, "process_summary")[0]["sockets_truncated"])
 
+    def test_an_unreadable_tcp_table_of_the_servers_own_is_reported(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.fixture()
+        table = Path(self.root, "proc/net/tcp")
+        table.chmod(0)
+        try:
+            records = self.run_processes()
+        finally:
+            table.chmod(0o644)
+        self.assertTrue(records_named(records, "process_summary")[0]["sockets_truncated"])
+        # A table that isn't there (tcp6 with IPv6 off) holds nothing: not a gap.
+        os.remove(os.path.join(self.root, "proc/net/tcp6"))
+        records = self.run_processes()
+        self.assertFalse(records_named(records, "process_summary")[0]["sockets_truncated"])
+
     def test_a_hidden_process_s_sockets_name_it(self):
         self.fixture()
         fake_process(self.root, 40, comm="hidden", fds=("socket:[4242]",))
@@ -5451,6 +5467,29 @@ class NetworkTests(FixtureRoot):
         self.write("proc/net/ip_vs", table.encode())
         [found] = named(collect(self.root, ["network"]), "ip_vs")
         self.assertEqual(found["data"], {"lines": table.splitlines(), "truncated": False})
+
+    def test_an_unreadable_iptables_list_is_unknown_not_none(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.write("proc/net/ip_tables_names", b"nat\nfilter\n")
+        Path(self.root, "proc/net/ip_tables_names").chmod(0)
+        try:
+            [found] = named(collect(self.root, ["network"]), "firewall_loaded")
+        finally:
+            Path(self.root, "proc/net/ip_tables_names").chmod(0o644)
+        self.assertIsNone(found["data"]["ip_tables"])
+        self.assertIs(found["data"]["ip6_tables"], False)
+
+    def test_an_unreadable_ipvs_table_is_said(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.write("proc/net/ip_vs", b"IP Virtual Server version 1.2.1 (size=4096)\n")
+        Path(self.root, "proc/net/ip_vs").chmod(0)
+        try:
+            [found] = named(collect(self.root, ["network"]), "ip_vs")
+        finally:
+            Path(self.root, "proc/net/ip_vs").chmod(0o644)
+        self.assertEqual(found["data"], {"lines": [], "truncated": True})
 
     def test_nsswitch_conf_is_sent_with_its_sources_and_other_files_masked(self):
         # Through authselect's link, as on RHEL: the sources show (#250's P.5 check), and

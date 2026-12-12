@@ -270,7 +270,16 @@ def host_from_form(post, kept: Host | None = None) -> Host:
     try:
         host = Host.model_validate(data)
     except ValidationError as exc:
-        raise FormProblem(problems=_also(found, _problems(exc))) from None
+        found = _also(found, _problems(exc))
+        # The other fields' own checks, on what was typed as it stands, so they're listed too.
+        try:
+            unchecked = Host.model_construct(**data)
+            more = [
+                field_problem(field, words) for field, words in new_host_problems(unchecked, kept)
+            ]
+        except Exception:  # noqa: BLE001 - what the model check found is still listed
+            more = []
+        raise FormProblem(problems=_also(found, more)) from None
     problems = new_host_problems(host, kept)
     if (kept is None or kept.python != host.python) and not _PYTHON.fullmatch(host.python):
         problems.append(("python", "python3, python3.12 or a full path ending in one of those"))
@@ -297,7 +306,9 @@ def _problems(exc: ValidationError) -> list[Problem]:
         message = PLAIN.get(field) or str(error["msg"]).removeprefix("Value error, ")
         if error["type"] in ("missing", "string_type"):
             message = "this is needed"
-        said.append(field_problem(field, message) if field in LABELS else Problem(message))
+        said.append(
+            field_problem(field, message) if field in LABELS else Problem(message, "", field)
+        )
     return said
 
 

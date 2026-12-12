@@ -707,6 +707,7 @@ def _add_form(
     problems: tuple[Problem, ...] = (),
     status: int = 200,
     ask_same: bool = False,
+    same_ticked: bool = False,
 ):
     try:
         groups = manage.group_names(home())
@@ -720,6 +721,7 @@ def _add_form(
         ),
         **_form_problems(problems, SERVER_FORM),
         "ask_same": ask_same,
+        "same_ticked": same_ticked,
         "groups": manage.groups_for_the_page(groups),
         "code_needed": two_factor.code_needed(request),
     }
@@ -804,7 +806,7 @@ def _posted_name(request, **kwargs) -> str:
 def _add_again(request, problems):
     values = manage.form_values(request.POST)
     same = request.POST.get("same_server") == "on"
-    return _add_form(request, values, problems, 400, ask_same=same)
+    return _add_form(request, values, problems, 400, ask_same=same, same_ticked=same)
 
 
 @action("added a server", consequential=True, target=_posted_name, form=_add_again)

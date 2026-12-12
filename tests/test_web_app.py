@@ -10539,6 +10539,7 @@ def test_a_problem_reads_as_one_sentence_at_the_top_and_another_beside_its_field
     both = FormProblem(problems=[port, Problem("Someone changed it.")])
     assert str(both) == "SSH port: type a number, usually 22. Someone changed it."
     assert str(FormProblem("Just words.")) == "Just words."
+    assert str(FormProblem("Words as they came")) == "Words as they came"
     assert beside_fields([port, field_problem("port", "and more")]) == {
         "port": "Type a number, usually 22. And more."
     }
@@ -10569,6 +10570,11 @@ def test_a_server_forms_problems_are_listed_and_said_beside_each_field(web, unco
     page = said(client.post("/manage/adding", server_form(port="x", address="", prior="lots")))
     listed = page.split('<div class="problems"')[1].split("</div>")[0]
     for field in ("port", "address", "prior"):
+        assert listed.count(f'<a href="#f-{field}">') == 1, field
+    # Even when the port can't be a port at all, the rest are still checked.
+    page = said(client.post("/manage/adding", server_form(port="0", address="")))
+    listed = page.split('<div class="problems"')[1].split("</div>")[0]
+    for field in ("port", "address"):
         assert listed.count(f'<a href="#f-{field}">') == 1, field
 
 
@@ -10626,3 +10632,10 @@ def test_a_server_form_problem_with_no_field_is_listed_without_a_link(web, uncon
     listed = page.split('<div class="problems"')[1].split("</div>")[0]
     assert "<li>Someone changed this server's settings since this page opened" in listed
     assert "<a href" not in listed
+
+
+def test_a_wrong_password_keeps_the_same_server_box_ticked(web, unconfirmed):
+    client, _ = signed_in(web)
+    form = server_form(same_server="on", confirm_password="wrong")
+    page = said(client.post("/manage/adding", form))
+    assert '<input type="checkbox" name="same_server" checked>' in page

@@ -70,8 +70,7 @@ def record_if_possible(
 def confirmation_refused(request, action: str, target: str) -> Problem | None:
     """Why a consequential action can't go ahead, for the page; None if it can. Too many wrong
     passwords end the session, so whoever is guessing has to sign in to go on. With two-factor on,
-    it never says which of the password and the code was wrong: that would tell someone with a
-    stolen session that the password they tried is right."""
+    a wrong password and a wrong code get the same words."""
     session = request.session.session_key
     if not accounts.begin_confirmation(session):
         return Problem(_signed_out(request, action, target))

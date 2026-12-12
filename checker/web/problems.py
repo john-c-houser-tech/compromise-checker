@@ -37,7 +37,8 @@ class FormProblem(ValueError):
 
     def __init__(self, words: str = "", *, problems: Sequence[Problem] = ()):
         self.problems = tuple(problems) or (Problem(words),)
-        super().__init__(" ".join(problem.sentence for problem in self.problems))
+        # One message is kept exactly as it came, as the record has always had it.
+        super().__init__(" ".join(problem.sentence for problem in problems) if problems else words)
 
 
 def on_form(problems: Iterable[Problem], fields: Iterable[str]) -> tuple[Problem, ...]:

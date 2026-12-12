@@ -31,6 +31,6 @@
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
   {{ parts.confirm(with_code=code_needed) }}
-  <button>Remove {{ row.name }}</button>
+  <button class="danger">Remove {{ row.name }}</button>
 </form>
 {% endblock %}

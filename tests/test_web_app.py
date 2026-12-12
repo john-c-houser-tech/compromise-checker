@@ -2347,11 +2347,35 @@ def test_wrong_confirmations_cant_lock_the_login(web):
     assert response.status_code == 302
 
 
-def test_a_password_manager_is_asked_not_to_fill_the_confirmation(web):
+def test_a_password_manager_fills_the_confirmation_only_when_a_code_is_asked_too(web):
+    """Without two-factor the password is the only thing a browser left open lacks, so a password
+    manager is asked not to fill it in. With two-factor the code from the phone is, so the
+    password manager may help (John, 2026-12-12)."""
     from django.template.loader import get_template
 
-    box = get_template("parts.html.j2").template.module.confirm()
-    assert 'autocomplete="new-password"' in str(box)
+    confirm = get_template("parts.html.j2").template.module.confirm
+    assert 'autocomplete="new-password"' in str(confirm())
+    with_code = str(confirm(with_code=True))
+    assert 'name="confirm_password" type="password" autocomplete="current-password"' in with_code
+    assert 'autocomplete="one-time-code"' in with_code
+
+
+def test_the_confirmation_follows_the_accounts_two_factor(web, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import two_factor
+
+    client, _ = signed_in(web)
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    page = client.get("/manage/server?host=web01").content.decode()
+    assert 'autocomplete="new-password"' in page and "current-password" not in page
+    client.logout()
+    user = account_named("sam")
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client, "sam")
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    page = client.get("/manage/server?host=web01").content.decode()
+    assert 'autocomplete="current-password"' in page and "new-password" not in page
 
 
 def test_a_forwarded_address_that_isnt_one_is_ignored(web, settings_override):
@@ -10288,7 +10312,11 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
 
     client, _ = signed_in(web)
     page = client.get("/manage/add").content.decode()
-    assert '<input type="checkbox" name="port_scan" value="on" checked>' in page
+    box = (
+        '<input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox"'
+        ' name="port_scan" value="on" checked>'
+    )
+    assert box in page
     unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
     assert hosts_now()["web01"].port_scan
     form = page_form(client)
@@ -10299,7 +10327,7 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
         "Port scan from outside: on to off"
     )
     page = client.get("/manage/server?host=web01").content.decode()
-    assert '<input type="checkbox" name="port_scan" value="on">' in page
+    assert 'aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on">' in page
     assert (
         client.post("/manage/server/change", page_form(client, port_scan="on")).status_code == 302
     )
@@ -10395,3 +10423,103 @@ def test_recovery_codes_are_never_split_across_lines():
     assert "white-space: nowrap" in code and "overflow-wrap: normal" in code
     template = (web_dir / "templates/two_factor_codes.html.j2").read_text()
     assert "<li><code>{{ code }}</code></li>" in template
+
+
+# U.2a, forms and notices (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+TEMPLATES = Path(__file__).parents[1] / "checker/web/templates"
+
+
+def test_a_field_hint_describes_its_field_and_isnt_part_of_its_name():
+    hint = re.compile(r'<small id="(hint-[^"]+)">')
+    seen = 0
+    for path in TEMPLATES.glob("*.j2"):
+        text = path.read_text()
+        for label in re.findall(r"<label[^>]*>(.*?)</label>", text, re.S):
+            assert "<small" not in label, (path.name, label[:80])
+        for hint_id in hint.findall(text):
+            seen += 1
+            control = re.search(
+                r'<(input|select|textarea)\b[^>]*aria-describedby="' + hint_id, text
+            )
+            assert control, (path.name, hint_id)
+    assert seen >= 15
+
+
+def test_a_hint_is_read_in_place_and_as_its_fields_description(web):
+    client, _ = signed_in(web)
+    page = client.get("/manage/add").content.decode()
+    field = page.split('<label for="f-address">')[1].split("</div>")[0]
+    assert field.startswith("Address</label>")
+    assert '<small id="hint-address">Its host name or IP address.</small>' in field
+    assert '<input id="f-address" aria-describedby="hint-address"' in field
+
+
+def test_destructive_buttons_look_dangerous():
+    for name, button in (
+        ("manage_server.html.j2", '<button class="danger">Remove {{ host.name }}</button>'),
+        ("manage_person.html.j2", '<button class="danger">Remove {{ row.name }}</button>'),
+        ("manage_purge.html.j2", "permanently{% else %}Delete the leftover files permanently"),
+    ):
+        assert button in (TEMPLATES / name).read_text(), name
+    purge = (TEMPLATES / "manage_purge.html.j2").read_text()
+    assert (
+        '<button class="danger">{% if preview.checks %}Delete {{ preview.checks }} check' in purge
+    )
+
+
+def _rule(css, selector):
+    return re.search(re.escape(selector) + r" \{([^}]*)\}", css).group(1)
+
+
+def test_warnings_look_unlike_errors_and_only_errors_interrupt():
+    css = (TEMPLATES.parent / "static/style.css").read_text()
+    error = _rule(css, "p.error::before")
+    warning = _rule(css, "p.warning::before, .nudge.warning::before")
+    info = _rule(css, ".nudge:not(.warning)::before")
+    assert "border-radius: 50%" in error and "var(--critical)" in error
+    assert (
+        "clip-path: polygon(50% 0, 100% 100%, 0 100%)" in warning and "var(--elevated)" in warning
+    )
+    assert "var(--critical)" not in warning and "border-radius: 0" in warning
+    assert "var(--quiet)" in info
+    # Each mark is kept out of what a screen reader says, with a plain mark before it for
+    # browsers that can't do that.
+    for words, rule in (("!", error), ("!", warning), ("i", info)):
+        assert f'content: "{words}"; content: "{words}" / "";' in rule
+    assert "var(--critical)" in _rule(css, "main button.danger, .button.danger")
+    decide = (TEMPLATES / "decide.html.j2").read_text()
+    assert '{% if worried %}<p class="warning">' in decide
+    tag = re.compile(r"<[a-z]+\b[^>]*>")
+    for path in TEMPLATES.glob("*.j2"):
+        for element in tag.findall(path.read_text()):
+            classes = re.search(r'class="([^"]*)"', element)
+            if 'role="alert"' in element:
+                assert classes and "error" in classes.group(1).split(), (path.name, element)
+    # Something that can't be done is an error, not a caution.
+    purge = (TEMPLATES / "manage_purge.html.j2").read_text()
+    assert '<p class="error">Some of this is stored outside' in purge
+    schedule = (TEMPLATES / "manage_schedule.html.j2").read_text()
+    assert '<p class="error">The daily check on this machine runs another copy' in schedule
+    assert (
+        '<p class="error">A daily check is set up{% if time_known %} for {{ at }}'
+        "{% endif %}, but its timer" in schedule
+    )
+    # Losing the evidence key, or someone else using a sign-in link, is at risk.
+    fleet = (TEMPLATES / "fleet.html.j2").read_text()
+    assert '<p class="nudge warning">Your stored evidence can\'t be read without its key' in fleet
+    assert (
+        '<div class="nudge warning" role="status">'
+        in (TEMPLATES / "manage_people.html.j2").read_text()
+    )
+
+
+def test_optional_server_fields_say_so():
+    parts = (TEMPLATES / "parts.html.j2").read_text()
+    for label in (
+        "Group (optional)",
+        "Website folders (optional)",
+        "Starting estimate, in percent (optional)",
+    ):
+        assert f">{label}</label> <small" in parts, label
+    assert "<label>Python on the server (optional) <input" in parts

@@ -12,11 +12,11 @@
 {% elif running is sameas false %}
 <p class="error">A daily check is set up{% if time_known %} for {{ at }}{% endif %}, but its timer isn't running, so it won't happen. Save a time to start it{% if not time_known %}: that replaces what was set up by hand{% endif %}.</p>
 {% elif running is none %}
-<p class="error">A daily check is set up{% if time_known %} for {{ at }}{% endif %}, but this page can't tell whether its timer is running. Whoever looks after this machine can check with <code>checker schedule show</code>.</p>
+<p class="warning">A daily check is set up{% if time_known %} for {{ at }}{% endif %}, but this page can't tell whether its timer is running. Whoever looks after this machine can check with <code>checker schedule show</code>.</p>
 {% else %}
 {% if time_known %}<p>A daily check runs at {{ at }}, this machine's time.</p>{% else %}<p>A timer is set up by hand, at a time this page can't read. Saving a time here replaces it.</p>{% endif %}
 {% if on_a_mac %}<p class="note">On a Mac it runs only while someone is logged in at this machine.</p>{% endif %}
-{% if lingering is sameas false %}<p class="error">It runs only while someone is logged in to this machine. To run it with nobody logged in, whoever looks after this machine needs to run <code>sudo loginctl enable-linger</code> for the account this web server uses.</p>{% endif %}
+{% if lingering is sameas false %}<p class="warning">It runs only while someone is logged in to this machine. To run it with nobody logged in, whoever looks after this machine needs to run <code>sudo loginctl enable-linger</code> for the account this web server uses.</p>{% endif %}
 {% endif %}
 {% if not another_home %}<p class="note">Each day it checks every server, works out the results, writes a report, and deletes evidence past its retention period, keeping each server's baseline. Keep this machine switched on: if it's off or asleep at that time, the check runs late. A notify command, if one is set on the command line, is told what needs a look. The AI advisor isn't asked.</p>{% endif %}
 {% if stops %}
@@ -26,7 +26,7 @@
 {% endif %}
 {% if not another_home %}<form method="post" action="{{ url('schedule_save') }}">
   {{ csrf_input }}
-  <label>Time of day <small>This machine's time.</small> <input type="time" name="at" value="{{ at }}" required></label>
+  <div class="field"><label for="f-at">Time of day</label> <small id="hint-at">This machine's time.</small> <input id="f-at" aria-describedby="hint-at" type="time" name="at" value="{{ at }}" required></div>
   {{ parts.confirm(with_code=code_needed) }}
   <button>{% if installed %}Save this time{% else %}Check every day at this time{% endif %}</button>
 </form>{% endif %}

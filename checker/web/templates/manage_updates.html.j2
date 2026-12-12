@@ -27,7 +27,7 @@
 {% endif %}
 <h2>The newest version</h2>
 {% if newest %}
-<p{% if newest.security_fix %} class="error"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>It fixes a security problem</strong>, so install it soon.{% endif %}</p>
+<p{% if newest.security_fix %} class="warning"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>It fixes a security problem</strong>, so install it soon.{% endif %}</p>
 {% if by_installer and not requested and (not progress.state or progress.state in ("failed", "handed over")) %}
 <form method="post" action="{{ url('update_start') }}">
   {{ csrf_input }}

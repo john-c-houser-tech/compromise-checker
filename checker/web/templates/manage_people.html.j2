@@ -14,13 +14,14 @@
 {% endif %}
 {% if only_this_machine %}<p class="note">Right now this can be reached only from this machine, so someone on another computer can't use a link. The guide to the web interface says how to let them reach it.</p>{% endif %}
 
-<div class="record-wrap">
+<div class="record-wrap" role="region" aria-labelledby="people-caption" tabindex="0">
 <table class="record">
+  <caption id="people-caption" class="visually-hidden">People who can use this tool</caption>
   <thead><tr><th scope="col">Name</th><th scope="col">Access</th><th scope="col">Two-factor sign-in</th><th scope="col">Status</th></tr></thead>
   <tbody>
   {% for row in rows %}
   <tr>
-    <td>{% if row.me %}{{ row.name }} (you){% else %}<a href="{{ url('manage_person') }}?name={{ row.name | urlencode | e }}">{{ row.name }}</a>{% endif %}</td>
+    <th scope="row">{% if row.me %}{{ row.name }} (you){% else %}<a href="{{ url('manage_person') }}?name={{ row.name | urlencode | e }}">{{ row.name }}</a>{% endif %}</th>
     <td>{{ "Full access" if row.full else "View only" }}</td>
     <td>{{ "On" if row.two_factor else "Off" }}</td>
     <td>{% if row.expired %}Link ran out{% elif row.invited %}Hasn't used their link yet{% else %}Joined{% endif %}</td>

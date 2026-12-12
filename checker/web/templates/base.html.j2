@@ -14,6 +14,7 @@
 {% if false %}{% block body_class %}{% endblock %}{% endif %}
 {% set body_class = self.body_class() | trim %}
 <body{% if body_class %} class="{{ body_class }}"{% endif %}>
+<a class="skip-link" href="#main">Skip to main content</a>
 {% set signed_in = request is defined and fully_signed_in(request) %}
 {% set here = section(request) if request is defined else "" %}
 <header class="bar">
@@ -44,7 +45,7 @@
     </div>
   </div>
 </header>
-<main>
+<main id="main" tabindex="-1">
 {% block band %}{% endblock %}
 <div class="main-in">
 {% block nudge %}{% set nudge = two_factor_nudge(request) if request is defined else none %}{% if nudge == "off" %}

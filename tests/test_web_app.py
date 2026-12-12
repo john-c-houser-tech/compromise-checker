@@ -33,6 +33,7 @@ from checker.web import app as web_app  # noqa: E402
 PASSWORD = "correct horse battery 9"  # noqa: S105 - a test's
 BIDI = chr(0x202E)
 HOSTILE = "<script>alert(1)</script>\"'><img src=x onerror=alert(2)>evil" + BIDI
+MAIN = '<main id="main" tabindex="-1">'  # where every page's own content starts
 
 
 def browser(**kwargs):
@@ -5650,7 +5651,7 @@ def test_a_hostile_server_s_words_stay_out_of_the_record(web, unconfirmed, monke
     monkeypatch.setattr(manage, "fetch_host_key", fail)
     client, _ = signed_in(web)
     response = client.post("/manage/server/ask-key", {"host": "web01"})
-    assert response.status_code == 400 and "evil" not in said(response).split("<main>")[1]
+    assert response.status_code == 400 and "evil" not in said(response).split(MAIN)[1]
     assert "evil" not in records_of("asked a server for its host key")[-1].detail
 
 
@@ -9949,7 +9950,7 @@ def test_the_band_tag_follows_the_answer(web, monkeypatch):
 def test_the_answer_is_in_the_main_content(web):
     client, _ = signed_in(web)
     text = client.get("/").content.decode()
-    assert text.index("<main>") < text.index('<section class="band"') < text.index("</main>")
+    assert text.index(MAIN) < text.index('<section class="band"') < text.index("</main>")
 
 
 def test_no_servers_yet_points_to_first_setup(web):
@@ -10076,7 +10077,7 @@ def test_each_page_has_one_title_in_its_band_and_no_inline_style(web, path):
     assert text.count("<h1") == 1 and " style=" not in text
     band = text.split('<section class="band"')[1].split("</section>")[0]
     assert "<h1" in band and "from-server" not in band
-    assert text.index("<main>") < text.index('<section class="band"')
+    assert text.index(MAIN) < text.index('<section class="band"')
 
 
 def test_the_checks_band_has_its_button_for_full_access_only(web):
@@ -10303,3 +10304,79 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
         client.post("/manage/server/change", page_form(client, port_scan="on")).status_code == 302
     )
     assert hosts_now()["web01"].port_scan is True
+
+
+# U.1, page structure (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def test_every_page_starts_with_a_skip_link_to_its_own_content(web):
+    client, _ = web
+    for text in (
+        said(client.get("/login")),
+        said(signed_in(web)[0].get("/")),
+    ):
+        skip = text.index('<a class="skip-link" href="#main">Skip to main content</a>')
+        assert skip == text.index("<a ") < text.index("<header")
+        assert text.count(MAIN) == 1
+
+
+def test_each_page_has_its_own_title(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    assert "<title>Sign in: " in said(client.get("/login"))
+    assert "<title>This link isn't valid" in said(client.get("/join/no-such-token"))
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    assert "<title>Enter your code: " in said(client.get("/two-factor"))
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    manage = said(client.get("/two-factor/manage"))
+    assert "<title>Sign-in security: " in manage
+    # Its two parts belong to Two-factor sign-in, so they sit a level below it.
+    two_factor_at = manage.index("<h2>Two-factor sign-in</h2>")
+    assert two_factor_at < manage.index("<h3>New recovery codes</h3>")
+    assert two_factor_at < manage.index("<h3>Moving to a new phone</h3>")
+
+
+def test_tables_name_themselves_their_columns_and_their_rows(web, inventory):
+    from django.utils import timezone
+
+    from checker.web.models import CheckRun
+
+    client, _ = signed_in(web)
+    CheckRun.objects.create(
+        kind="analysis", hosts='["web01"]', who="jo", address="", started_at=timezone.now()
+    )
+    for page, caption in (
+        ("/checks", "checks-caption"),
+        ("/manage", "servers-caption"),
+        ("/manage/people", "people-caption"),
+    ):
+        text = said(client.get(page))
+        assert (
+            f'<div class="record-wrap" role="region" aria-labelledby="{caption}" tabindex="0">'
+            in text
+        ), page
+        assert f'<caption id="{caption}" class="visually-hidden">' in text, page
+        assert '<th scope="row">' in text, page
+        assert "<th>" not in text, page
+    assert '<th scope="row">' in said(client.get("/manage")).split("web01")[0][-200:]
+
+
+def test_the_threat_rule_table_says_what_each_change_link_changes(web, inventory):
+    client, _ = signed_in(web)
+    text = said(client.get("/manage/threats"))
+    if 'aria-labelledby="threat-servers-caption"' not in text:
+        pytest.skip("no servers listed on this page without packs")
+    assert '<th scope="col"><span class="visually-hidden">Change</span></th>' in text
+    assert 'Change<span class="visually-hidden"> threat updates for web01</span></a>' in text
+
+
+def test_recovery_codes_are_never_split_across_lines():
+    from pathlib import Path
+
+    css = (Path(__file__).parents[1] / "checker/web/static/style.css").read_text()
+    assert ".recovery-codes { columns: 2 8rem;" in css
+    assert ".recovery-codes code { white-space: nowrap; overflow-wrap: normal; }" in css

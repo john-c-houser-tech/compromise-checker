@@ -339,7 +339,8 @@ async def before(
                 tried.append(SSH_PORT)
                 entry["host_key"] = await same_server(target.address, SSH_PORT)
             entry["ssh_tried"] = tried
-            entry["ssh_at"] = tried[-1]
+            if entry["host_key"] in ("same", "different"):
+                entry["ssh_at"] = tried[-1]  # where SSH answered
             reached = (
                 "open" if entry["host_key"] in ("same", "different")
                 else "unreachable" if entry["host_key"] == "unreachable"

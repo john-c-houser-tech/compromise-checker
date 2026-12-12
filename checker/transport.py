@@ -621,6 +621,8 @@ async def same_server(
             ),
             timeout=15,
         )  # fmt: skip
+    except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        return "unknown"  # something answered, then gave up: not SSH with a key read
     except (OSError, TimeoutError):
         return "unreachable"
     except asyncssh.Error:

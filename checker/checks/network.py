@@ -1391,13 +1391,14 @@ def _why_not_scanned(entry: dict[str, Any]) -> str:
         return "the scan's time ran out first"
     key = entry.get("host_key")
     if key == "different":
-        return "it answered with another server's SSH host key"
+        at = f" at port {entry['ssh_at']}" if type(entry.get("ssh_at")) is int else ""
+        return f"it answered{at} with another server's SSH host key"
     if key == "unreachable":
         tried = [p for p in _list(entry.get("ssh_tried")) if type(p) is int]
         at = (" at port " + " or ".join(map(str, tried))) if tried else ""
         return (
-            f"the tool couldn't reach its SSH port{at} (no route from the tool's machine, such"
-            " as IPv6 where it has none, or nothing answering there)"
+            f"the tool couldn't reach SSH{at} (no route from the tool's machine, such as IPv6"
+            " where it has none, nothing listening, or no answer in time)"
         )
     if key == "unknown":
         return "it didn't show this server's trusted SSH host key"

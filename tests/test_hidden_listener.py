@@ -303,4 +303,4 @@ def test_an_address_the_tool_couldnt_reach_is_worded_so():
     c = context(scan(entry(), lost))
     hidden_listener(c)
     [gap] = [g for g in c.gaps if "2001:db8::5" in g]
-    assert "couldn't reach its SSH port at port 2222 or 22" in gap and "host key" not in gap
+    assert "couldn't reach SSH at port 2222 or 22" in gap and "host key" not in gap

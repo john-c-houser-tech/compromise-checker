@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -1304,3 +1305,22 @@ async def test_an_address_presenting_the_servers_trusted_key_is_the_same_server(
     port = closed.getsockname()[1]
     closed.close()
     assert await same_server(host, "127.0.0.1", server.known, port) == "unreachable"
+    # Something that accepts and then hangs up answered: not unreachable.
+    hangup = socket.socket()
+    hangup.bind(("127.0.0.1", 0))
+    hangup.listen()
+    port = hangup.getsockname()[1]
+
+    async def drop():
+        loop = asyncio.get_running_loop()
+        conn, _ = await loop.sock_accept(hangup)
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        conn.close()  # a reset
+
+    hangup.setblocking(False)
+    try:
+        task = asyncio.ensure_future(drop())
+        assert await same_server(host, "127.0.0.1", server.known, port) == "unknown"
+        await task
+    finally:
+        hangup.close()

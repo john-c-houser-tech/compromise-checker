@@ -17,7 +17,7 @@ reviewed.
   the server's trusted SSH host key, as if something else had answered there. The coverage now
   says the tool couldn't reach it. And when a server is logged in to through a forward to
   another port (a NAT box's 2222 to the server's 22), the server's own addresses are tried at
-  22 when the login port doesn't answer there, so they're scanned too (#359).
+  22 when the login port doesn't answer there, so they can be scanned too (#359).
 
 ## 0.1.17 (2026-12-11)
 

@@ -1314,8 +1314,14 @@ _WILDCARDS = (ipaddress.ip_address("0.0.0.0"), ipaddress.ip_address("::"))  # no
 _SCAN_FORMAT = 1  # checker.outside.FORMAT: the record this check reads
 
 
+def _list(value: Any) -> list[Any]:
+    """A list from the scan's record, or none: an odd value never makes the check raise."""
+    return value if isinstance(value, list) else []
+
+
 def _ranges_text(ranges: list[Any]) -> str:
     """[[1, 1023], [8080, 8080]] as "1-1023, 8080", the first few."""
+    ranges = _list(ranges)
     parts = []
     for item in ranges[:6]:
         if isinstance(item, list) and len(item) == 2:
@@ -1394,9 +1400,10 @@ def _not_answering_for_itself(context: Context) -> tuple[list[Any], list[int], l
     read = set((forwarding or {}).get("listings") or [])
     if not isinstance(live.get("firewall_loaded"), dict):
         problems.append("whether a firewall is loaded wasn't read")
-    missing = [listing for listing in wanted if listing not in read]
+    failed = set(_list((forwarding or {}).get("failed")))
+    missing = [listing for listing in wanted if listing not in read or listing in failed]
     if missing:
-        problems.append(f"the firewall's rules weren't read ({', '.join(missing)})")
+        problems.append(f"the firewall's rules weren't read whole ({', '.join(missing)})")
     if forwarding and forwarding.get("cut"):
         problems.append("the firewall's rules were cut short")
     if forwarding and forwarding.get("all_ports"):
@@ -1439,7 +1446,7 @@ def hidden_listener(context: Context) -> list[Finding]:
     listening = _listening(context)
     ssh_port = scan.get("ssh_port")
     findings = []
-    for entry in scan.get("addresses") or []:
+    for entry in _list(scan.get("addresses")):
         if not isinstance(entry, dict):
             continue
         address = str(entry.get("address") or "")
@@ -1458,23 +1465,29 @@ def hidden_listener(context: Context) -> list[Finding]:
             )
             context.gaps.append(f"the outside port scan of {address} wasn't compared: {why}")
             continue
-        if entry.get("untried"):
+        if _list(entry.get("untried")):
             context.gaps.append(
                 f"the outside port scan of {address} didn't try ports"
                 f" {_ranges_text(entry['untried'])}"
                 + (": the scan's time ran out" if entry.get("timed_out") else "")
                 + (": the network said nothing arrives" if entry.get("unreachable") else "")
             )
-        opened = [p for p in entry.get("open") or [] if type(p) is int and p != ssh_port]
-        again = {p for p in entry.get("again") or [] if type(p) is int}
-        if opened and "again" not in entry:
-            context.gaps.append(
-                f"the outside port scan of {address}: ports that answered weren't tried again"
-                " after the collection"
-            )
+        opened = [p for p in _list(entry.get("open")) if type(p) is int and p != ssh_port]
+        again = {p for p in _list(entry.get("again")) if type(p) is int}
+        # The second try may not have reached a port (its time ran out, the network gave up, or
+        # it never ran): such a port can't be confirmed, and is named, never taken as gone.
+        whole_again = (
+            isinstance(entry.get("again"), list)
+            and not entry.get("again_timed_out")
+            and not entry.get("again_unreachable")
+        )
+        retry_untried = _list(entry.get("again_untried"))
+        unconfirmed = []
         for port in opened:
             if port not in again:
-                continue  # it came or went between the two tries
+                if not whole_again or _covered(port, retry_untried):
+                    unconfirmed.append(port)
+                continue  # otherwise it came or went between the two tries
             if any(p == port and (a in _WILDCARDS or a == parsed) for a, p in listening):
                 continue
             if _covered(port, forwarded) or port in served:
@@ -1497,5 +1510,12 @@ def hidden_listener(context: Context) -> list[Finding]:
                     entry.get("again_at") or entry.get("ended_at"),
                     uncertain=None,
                 )
+            )
+        if unconfirmed:
+            shown = ", ".join(str(p) for p in unconfirmed[:10])
+            more = ", …" if len(unconfirmed) > 10 else ""
+            context.gaps.append(
+                f"the outside port scan of {address}: ports {shown}{more} answered but weren't"
+                " tried again after the collection, so they weren't compared"
             )
     return findings

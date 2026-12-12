@@ -27,14 +27,18 @@ def scan(*entries: dict[str, Any], **more: Any) -> dict[str, Any]:
     return {"format": 1, "ports": [[1, 65535]], "ssh_port": 22, "addresses": list(entries), **more}
 
 
+def _as_given(value: Any) -> Any:
+    return list(value) if isinstance(value, (list, tuple)) else value
+
+
 def entry(
     address: str = HOST, open_=(22, 80, 4444), again=(80, 4444), **more: Any
 ) -> dict[str, Any]:
     return {
         "address": address, "source": "login", "ssh_port": "open", "scanned": True,
         "started_at": "2026-12-11T10:00:00+00:00", "ended_at": "2026-12-11T10:03:00+00:00",
-        "open": list(open_), "counts": {}, "unreachable": False, "untried": [],
-        "timed_out": False, "again": list(again), "again_at": "2026-12-11T10:09:00+00:00",
+        "open": _as_given(open_), "counts": {}, "unreachable": False, "untried": [],
+        "timed_out": False, "again": _as_given(again), "again_at": "2026-12-11T10:09:00+00:00",
         **more,
     }  # fmt: skip
 
@@ -103,7 +107,7 @@ def test_what_stops_the_comparison_is_said():
         "listing": (
             context(scan(entry()), forwarding={"ports": [], "all_ports": False, "rules": [],
                                                "listings": [], "cut": False}),
-            "weren't read (nft)",
+            "weren't read whole (nft)",
         ),
         "every": (
             context(scan(entry()), forwarding={"ports": [], "all_ports": True, "rules": [],
@@ -183,3 +187,49 @@ def test_the_reports_evidence_line_says_what_answered():
     [line] = excerpts(finding, [], Snapshot(meta={}, sections={}), {})
     assert line["where"] == "the outside port scan"
     assert line["text"].startswith(f"{HOST} port 4444 answered before and after")
+
+
+def test_a_firewall_listing_that_failed_isnt_relied_on():
+    """It may have sent part of its rules before it failed: a forwarded port could be missing."""
+    c = context(scan(entry()), forwarding={"ports": [], "all_ports": False, "rules": [],
+                "listings": ["nft"], "cut": False, "failed": ["nft"]})  # fmt: skip
+    assert hidden_listener(c) == []
+    assert any("weren't read whole (nft)" in g for g in c.gaps)
+
+
+def test_a_port_the_second_try_didnt_reach_is_named_not_dropped():
+    cases = [
+        entry(again=[80], again_timed_out=True, again_untried=[[4444, 4444]]),
+        entry(again=[], again_unreachable=True),
+        entry(again=None),
+        {k: v for k, v in entry().items() if k != "again"},
+    ]
+    for case in cases:
+        c = context(scan(case))
+        assert hidden_listener(c) == []
+        assert any("4444" in g and "weren't tried again" in g for g in c.gaps), (case, c.gaps)
+    # A whole second try that didn't get an answer: the port came or went, nothing to say.
+    c = context(scan(entry(again=[80])))
+    assert hidden_listener(c) == [] and c.gaps == []
+
+
+def test_odd_values_in_the_scans_record_never_raise():
+    for odd in ({"addresses": 5}, {"addresses": [5, None, "x"]}):
+        assert hidden_listener(context(scan(**odd))) == []
+    for field in ("untried", "open", "again", "again_untried"):
+        hidden_listener(context(scan(entry(**{field: True}))))
+        hidden_listener(context(scan(entry(**{field: 5}))))
+
+
+def test_the_snapshot_marks_a_firewall_listing_that_failed(tmp_path):
+    from test_snapshot import command_source, host_records, rec, snapshot_of_records
+
+    records = host_records(
+        extra=[
+            rec("network", "firewall_loaded", nf_tables=True, ip_tables=False, ip6_tables=False),
+            *command_source(40, "network", ["/usr/sbin/nft", "list", "ruleset"], ""),
+            rec("network", "command_failed", command="nft", reason="nft exited with status 1"),
+        ]
+    )
+    forwarding = snapshot_of_records(records, tmp_path).live["forwarding"]
+    assert forwarding["listings"] == ["nft"] and forwarding["failed"] == ["nft"]

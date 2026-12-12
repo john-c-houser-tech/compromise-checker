@@ -197,10 +197,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "ldap_kerberos": ("T1087.002",),  # Account Discovery: Domain Account
         "*": ("T1021",),
     },
-    "net.tunnel": ("T1572", "T1021.004"),
-    "net.hidden_listener": (
-        "T1014",
-    ),  # Rootkit: a listener hidden from the server's tables  # Protocol Tunneling; SSH
+    "net.tunnel": ("T1572", "T1021.004"),  # Protocol Tunneling; SSH
+    "net.hidden_listener": ("T1014",),  # Rootkit: a listener hidden from the server's tables
     "net.config": {
         "firewall": ("T1686",),  # Disable or Modify System Firewall
         # An empty chain that blocks nothing; hosts, resolver and TCP wrappers files; what the

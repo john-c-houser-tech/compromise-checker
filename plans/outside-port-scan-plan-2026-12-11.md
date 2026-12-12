@@ -65,7 +65,7 @@ front of it answers for it.
   pre-authentication connections into events, so none counts the scan's traces (#356).
   P.2b: the check (T1014 Rootkit only: T1205 Traffic Signaling is a port opened by a knock,
   which a scan of every port doesn't show).
-  its band, its ATT&CK IDs (T1014 Rootkit, T1205 Traffic Signaling where it fits), `docs/checks.md` and the golden reports.
+  its band, its ATT&CK ID (T1014 Rootkit), `docs/checks.md` and the golden reports.
   No release before P.2 is in: until then the scan only records, and the form's note and the
   changelog describe it as finding hidden listeners (John, 2026-12-11).
 - **P.3** A proof on throwaway servers (John's OK for the cost): a hidden listener made the way

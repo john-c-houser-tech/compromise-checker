@@ -589,11 +589,15 @@ async def fetch_host_key(host: Host, known_hosts: Path | None = None) -> HostKey
     )
 
 
-async def same_server(host: Host, address: str, known_hosts: Path | None = None) -> str:
-    """Whether `address` answers SSH with one of the host keys trusted for `host`: "same",
-    "different" or "unknown" (no answer, or no trusted key). The outside port scan tries one of
-    the server's own addresses only when it is "same": the addresses come from the server, and
-    a broken-into server mustn't be able to point the tool at someone else's (checker.outside).
+async def same_server(
+    host: Host, address: str, known_hosts: Path | None = None, port: int | None = None
+) -> str:
+    """Whether `address` answers SSH at `port` (by default the one logged in to) with one of
+    the host keys trusted for `host`: "same", "different", "unreachable" (no connection: no
+    route from here, or nothing answering) or "unknown" (no trusted key, or no key read). The
+    outside port scan tries one of the server's own addresses only when it is "same": the
+    addresses come from the server, and a broken-into server mustn't be able to point the tool
+    at someone else's (checker.outside).
     No login: the key exchange alone, as `checker trust` does."""
     known_types, known = [], set()
     name = _known_hosts_name(host)
@@ -612,12 +616,14 @@ async def same_server(host: Host, address: str, known_hosts: Path | None = None)
     try:
         key = await asyncio.wait_for(
             asyncssh.get_server_host_key(
-                address, host.port, config=None,
+                address, port or host.port, config=None,
                 server_host_key_algs=list(dict.fromkeys(known_types)),
             ),
             timeout=15,
         )  # fmt: skip
-    except (OSError, TimeoutError, asyncssh.Error):
+    except (OSError, TimeoutError):
+        return "unreachable"
+    except asyncssh.Error:
         return "unknown"
     if key is None:
         return "unknown"

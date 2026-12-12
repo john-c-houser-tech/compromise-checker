@@ -162,7 +162,7 @@ async def collect_hosts(
                 scan = await outside.before(
                     found,
                     host.port,
-                    same_server=lambda address: same_server(host, address, known_hosts),
+                    same_server=lambda address, port: same_server(host, address, known_hosts, port),
                 )
                 # Said, so a login address the resolver couldn't find isn't read as scanned.
                 scan.record["login_resolved"] = bool(login)

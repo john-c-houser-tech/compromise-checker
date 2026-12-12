@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import os
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -1297,3 +1298,9 @@ async def test_an_address_presenting_the_servers_trusted_key_is_the_same_server(
     stranger = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
     other.write_text(f"[127.0.0.1]:{server.port} {stranger}")
     assert await same_server(host, "127.0.0.1", other) == "different"
+    # Nothing answering at the port: unreachable, not a key that isn't trusted (#359).
+    closed = socket.socket()
+    closed.bind(("127.0.0.1", 0))
+    port = closed.getsockname()[1]
+    closed.close()
+    assert await same_server(host, "127.0.0.1", server.known, port) == "unreachable"

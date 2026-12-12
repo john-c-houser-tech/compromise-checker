@@ -348,7 +348,7 @@ async def test_a_servers_own_address_is_scanned_only_with_its_trusted_host_key()
         answers = {}
         for said in ("same", "different", "unknown", None):
 
-            async def check(address, said=said):
+            async def check(address, port, said=said):
                 return said
 
             scan = await outside.before(
@@ -407,8 +407,8 @@ async def test_the_ssh_port_is_touched_once_an_address(monkeypatch):
         touched.append((address, port))
         return "open"
 
-    async def key_exchange(address):
-        touched.append((address, "handshake"))
+    async def key_exchange(address, port):
+        touched.append((address, "handshake", port))
         return "same"
 
     monkeypatch.setattr(outside, "attempt", counted)
@@ -420,7 +420,7 @@ async def test_the_ssh_port_is_touched_once_an_address(monkeypatch):
     await outside.after(scan, rate=1_000_000)
     assert [t for t in touched if t[1] in (22, "handshake")] == [
         ("192.0.2.1", 22),
-        ("198.51.100.1", "handshake"),
+        ("198.51.100.1", "handshake", 22),
     ]
 
 
@@ -451,3 +451,42 @@ async def test_the_control_try_tries_only_the_families_scanned(monkeypatch):
     scan = await outside.before([outside.Target("192.0.2.77", "login")], 22, ports=[1])
     assert scan.record["control"] == {"192.0.2.1 80": "silent"}
     assert scan.record["intercepted"] == []
+
+
+async def test_behind_a_forward_the_servers_own_address_is_tried_at_ssh_s_usual_port(monkeypatch):
+    """Logged in through a NAT box's 2222 to the server's 22 (#359): its own address has sshd at
+    22. That's where it is reached, scanned around, and not tried again."""
+    touched = []
+
+    async def counted(address, port, timeout=0):
+        touched.append((address, port))
+        return "open"
+
+    async def key_exchange(address, port):
+        touched.append((address, "handshake", port))
+        return "same" if port == 22 else "unreachable"
+
+    monkeypatch.setattr(outside, "attempt", counted)
+    found = [outside.Target("192.0.2.9", "login"), outside.Target("198.51.100.1", "server")]
+    scan = await outside.before(
+        found, 2222, ports=range(20, 25), rate=1_000_000, same_server=key_exchange
+    )
+    _, own = scan.record["addresses"]
+    assert own["scanned"] and own["ssh_at"] == 22 and own["ssh_tried"] == [2222, 22]
+    assert own["open"] == [20, 21, 22, 23, 24]
+    await outside.after(scan, rate=1_000_000)
+    assert 22 not in own["again"]
+    assert [t for t in touched if t[0] == "198.51.100.1" and 22 in t] == [
+        ("198.51.100.1", "handshake", 22)
+    ]
+
+
+async def test_an_address_the_tool_cant_reach_is_said_so(monkeypatch):
+    async def no_route(address, port):
+        return "unreachable"
+
+    found = [outside.Target("2001:db8::5", "server")]
+    scan = await outside.before(found, 22, ports=[22], rate=1_000_000, same_server=no_route)
+    [entry] = scan.record["addresses"]
+    assert entry["host_key"] == "unreachable" and not entry["scanned"]
+    assert entry["ssh_tried"] == [22]  # the login port is sshd's usual one: no second try

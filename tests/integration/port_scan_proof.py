@@ -197,10 +197,13 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
     nodes: list[dict] = []
     try:
         server_label, nat_label = proof.run_label("scan"), proof.run_label("nat")
-        (server, address, known), (nat, nat_address, nat_known) = await asyncio.gather(
-            started(api, server_label, root_key, region, work, nodes),
-            started(api, nat_label, root_key, region, work, nodes),
-        )
+        # A task group: if one start fails, the other is cancelled and has finished (its
+        # server, once made, noted in `nodes`) before the deletions below look.
+        async with asyncio.TaskGroup() as group:
+            first = group.create_task(started(api, server_label, root_key, region, work, nodes))
+            second = group.create_task(started(api, nat_label, root_key, region, work, nodes))
+        _, address, known = first.result()
+        _, nat_address, nat_known = second.result()
         home = work / "home"
         config, _ = initialise(home)
         store = Store(database_file(home))

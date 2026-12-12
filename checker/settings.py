@@ -651,6 +651,35 @@ def change_host_packs(
     return old, new
 
 
+def change_host_port_scan(home: Path, name: str, on: bool) -> tuple[bool, bool]:
+    """Turn a host's outside port scan on or off (checker.outside), recorded like a setting
+    (`hosts.<name>.port_scan` in `checker config history`): a scan turned off stays known,
+    with who and when. Returns (old, new)."""
+    from checker.inventory import hosts_file, load_inventory, save_inventory
+
+    path = hosts_file(home)
+    with locked(path):
+        inventory = load_inventory(path)
+        host = inventory.get(name)
+        old, new = host.port_scan, bool(on)
+        if new == old:
+            return old, new
+        host.port_scan = new
+        before = path.read_text(encoding="utf-8")
+        store = Store(database_file(home))
+        try:
+            store.record_config_change(
+                f"hosts.{name}.port_scan",
+                old,
+                new,
+                lambda: save_inventory(inventory, path),
+                lambda: atomic_write(path, before),
+            )
+        finally:
+            store.close()
+    return old, new
+
+
 class HostChangedMeanwhile(Exception):
     """The host isn't as it was when the change was asked for."""
 

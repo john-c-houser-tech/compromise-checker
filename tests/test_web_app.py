@@ -4232,7 +4232,9 @@ def test_a_check_stops_when_the_server_that_started_it_goes_and_a_purge_finds_wh
         (tmp_path / "known_hosts").write_text(f"{_known_hosts_name(host)} {key}\n")
         (tmp_path / "hosts.yaml").write_text(
             f"hosts:\n- name: db01\n  address: 127.0.0.1\n  port: {port}\n  user: scan\n"
-            "  auth: password\n"
+            # Not the outside port scan first, of all of this machine's ports: the check has
+            # to be under way, connected, when it's stopped.
+            "  auth: password\n  port_scan: false\n"
         )
         process = from_a_page(env, json.dumps({"db01": "x"}))
         time.sleep(3)

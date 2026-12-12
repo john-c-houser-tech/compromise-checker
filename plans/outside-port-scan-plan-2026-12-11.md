@@ -50,8 +50,13 @@ front of it answers for it.
 ## Steps
 
 - **P.1** The scan in the controller: the ports, the rate, the time limit, the second try,
-  where the result is kept. Tests against listeners on loopback.
+  where the result is kept. Tests against listeners on loopback. Done in two parts: P.1a
+  (#353), the collector reads the server's own addresses, which it didn't before; P.1b
+  (#354), the scan itself, kept in the session record.
 - **P.2** The check, `net.hidden_listener`, with the forwarding rules and the address test,
+  `SNAPSHOT_VERSION` raised so stored snapshots without the server's addresses are rebuilt
+  (deferred from P.1a, John 2026-12-11), the scan's own traces in the server's logs (sshd's
+  closed connections from the controller) left out of other checks,
   its band, its ATT&CK IDs (T1014 Rootkit, T1205 Traffic Signaling where it fits), `docs/checks.md` and the golden reports.
 - **P.3** A proof on throwaway servers (John's OK for the cost): a hidden listener made the way
   a rootkit hides one, found; a Docker published port, and a server behind NAT, not flagged.

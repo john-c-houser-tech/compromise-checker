@@ -10280,3 +10280,26 @@ def test_the_threats_page_names_each_install_under_its_server():
     # Not checked with this pack version yet, or removed: the old record's installs aren't shown.
     assert threat_with(packs_applied={"p1": 0})["installs"] == {}
     assert threat_with(removed=True)["installs"] == {}
+
+
+def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web, unconfirmed):
+    from checker.inventory import Host
+
+    client, _ = signed_in(web)
+    page = client.get("/manage/add").content.decode()
+    assert '<input type="checkbox" name="port_scan" value="on" checked>' in page
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    assert hosts_now()["web01"].port_scan
+    form = page_form(client)
+    del form["port_scan"]  # an unticked box isn't sent
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert hosts_now()["web01"].port_scan is False
+    assert records_of("changed a server's settings")[-1].detail == (
+        "Port scan from outside: on to off"
+    )
+    page = client.get("/manage/server?host=web01").content.decode()
+    assert '<input type="checkbox" name="port_scan" value="on">' in page
+    assert (
+        client.post("/manage/server/change", page_form(client, port_scan="on")).status_code == 302
+    )
+    assert hosts_now()["web01"].port_scan is True

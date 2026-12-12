@@ -48,6 +48,7 @@ LABELS = {
     "python": "Python on the server",
     "web_roots": "Website folders",
     "prior": "Starting estimate",
+    "port_scan": "Port scan from outside",
 }
 FORM_FIELDS = tuple(LABELS)
 # Words of ours, in place of a validator's, which can repeat what was typed or speak in fractions.
@@ -154,6 +155,7 @@ def blank_form(key_path: str = "") -> dict[str, str]:
         "auth": "key",
         "sudo": "nopasswd",
         "password_source": "prompt",
+        "port_scan": "on",  # on unless turned off (plans/outside-port-scan-plan-2026-12-11.md)
     }
 
 
@@ -184,6 +186,7 @@ def form_of(host: Host) -> dict[str, str]:
         "python": _shown(host.python),
         "web_roots": _shown("\n".join(host.web_roots or [])),
         "prior": _percent(host.prior),
+        "port_scan": "on" if host.port_scan else "",
     }
 
 
@@ -251,6 +254,7 @@ def host_from_form(post, kept: Host | None = None) -> Host:
         "python": text["python"] or "python3",
         "web_roots": _web_roots(post, kept),
         "prior": _prior(text["prior"], kept),
+        "port_scan": text["port_scan"] == "on",  # a box left unticked isn't sent at all
     }
     try:
         host = Host.model_validate(data)
@@ -314,6 +318,8 @@ def recorded(field: str, value: Any) -> str:
         return "none"
     if field == "prior":
         return f"{_percent(value)}%"
+    if field == "port_scan":
+        return "on" if value else "off"
     text = json.dumps(value, ensure_ascii=False)
     return text if len(text) <= _LONGEST_RECORDED else f"{text[:_LONGEST_RECORDED]}...(cut)"
 

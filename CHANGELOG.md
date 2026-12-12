@@ -18,8 +18,8 @@ reviewed.
   at once, sending nothing, and tries the ports that answered again after the check. The
   results are kept, encrypted, with the check's record. This is the first part of finding a
   listening port the server hides from its own tables, as a rootkit does. It is on unless
-  turned off for a server (`checker hosts port-scan NAME off`, or `hosts add
-  --no-port-scan`), since a scan can set off an intrusion detection system on the way. It
+  turned off for a server (in its settings on the web page, `checker hosts port-scan NAME
+  off`, or `hosts add --no-port-scan`), since a scan can set off an intrusion detection system on the way. It
   adds up to a few minutes to each server's check. The collector now also reads the server's
   own addresses.
 

@@ -53,6 +53,7 @@
 </label>
 <label>Group <small>Optional. Type a new name, or one you already use.</small> <input name="group" value="{{ values.group }}" list="known-groups"></label>
 <datalist id="known-groups">{% for group in groups %}<option value="{{ group }}"></option>{% endfor %}</datalist>
+<label class="tick"><input type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check <small>Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></label>
 <details>
   <summary>Rarely needed</summary>
   <label>Website folders <small>One per line, if its websites aren't in the usual places.</small> <textarea name="web_roots" rows="3">{{ values.web_roots }}</textarea></label>

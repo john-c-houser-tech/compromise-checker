@@ -232,7 +232,8 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                 await run(conn, OPEN_PORTS, "allowing the test ports")
                 await run(conn, PLAIN, "starting the plain listener")
 
-                async def checked(phase, host, port, compared, where):
+                async def checked(phase, host, port, compared, where, more=()):
+                    """`more`: lines of what fails the phase whatever the scan shows."""
                     own = {name: own_addresses(store, name, identity)}
                     [outcome] = await collect_hosts(
                         home, config, [host], known_hosts=host_known[host.address],
@@ -249,6 +250,8 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                     row = store.bundle(outcome.bundle_id)
                     session = json.loads(open_text(row["session"], identity) or "{}")
                     result = judge(phase, assessment, session.get("outside"), where, port, compared)
+                    result.lines += list(more)
+                    result.passed = result.passed and not more
                     results.append(result)
                     print(f"{phase}: {'PASS' if result.passed else 'FAIL'}")
 
@@ -264,13 +267,11 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                 said = await run(conn, IPV4_LISTENERS, "listing what listens on the port")
                 *listeners, version = said.splitlines() or [""]
                 print(f"docker, proxy off: Docker {version}; on the port over IPv4: {listeners}")
-                await checked("docker, proxy off", direct, DOCKER_PORT, True, address)
+                await checked(
+                    "docker, proxy off", direct, DOCKER_PORT, True, address,
+                    more=[f"on the port over IPv4 (ss): {line}" for line in listeners],
+                )  # fmt: skip
                 results[-1].lines.append(f"Docker {version}")
-                if listeners:
-                    results[-1].passed = False
-                    results[-1].lines += [
-                        f"on the port over IPv4 (ss): {line}" for line in listeners
-                    ]
                 await run(conn, allow_from(nat_address), "allowing logins through the NAT box")
             async with connect(nat_address, root_key, nat_known) as conn:
                 await run(conn, nat_rules(address), "setting up the NAT box")

@@ -8,7 +8,9 @@ too. The second is a NAT box in front of it. Four collections, each analysed:
 
 1. plain: a visible listener on 8443 (Python's web server);
 2. Docker, userland proxy on: an nginx container published on 8080 (docker-proxy listens);
-3. Docker, userland proxy off: the same port, forwarded by Docker's DNAT rule alone;
+3. DNAT rule: 9090 forwarded to the container's port 80 by a rule written by hand, nothing
+   listening on it (Docker 29 can't give this case: with its userland proxy off, it still
+   listens on a published port itself);
 4. NAT: logged in through the second server, which forwards its ports to the first (its port
    2222 to the server's SSH).
 
@@ -55,7 +57,7 @@ from checker.protocol import Limits
 from checker.schedule import own_addresses
 
 DISTRO = "ubuntu24.04"
-PLAIN_PORT, DOCKER_PORT, NAT_SSH_PORT = 8443, 8080, 2222
+PLAIN_PORT, DOCKER_PORT, DNAT_PORT, NAT_SSH_PORT = 8443, 8080, 9090, 2222
 OPEN_PORTS = f"ufw allow {PLAIN_PORT}/tcp >/dev/null && ufw allow {DOCKER_PORT}/tcp >/dev/null"
 PLAIN = (
     f"systemd-run --unit cc-proof-http --property=WorkingDirectory=/tmp"
@@ -65,25 +67,22 @@ DOCKER_ON = (
     f"docker run -d --name cc-proof-pub -p {DOCKER_PORT}:80 docker.io/library/nginx:alpine"
     " >/dev/null && sleep 3 && pgrep -x docker-proxy >/dev/null"
 )
-# From clean: the container removed and Docker stopped with any docker-proxy left over from the
-# proxy-on phase (docker.service's KillMode=process can leave one holding the port), then started
-# again with the proxy off and the container made afresh.
-DOCKER_OFF = (
-    "set -e; docker rm -f cc-proof-pub >/dev/null; systemctl stop docker docker.socket;"
-    " pkill -x docker-proxy || true; mkdir -p /etc/docker;"
-    " printf '%s\\n' '{\"userland-proxy\": false}' > /etc/docker/daemon.json;"
-    f" systemctl start docker; docker run -d --name cc-proof-pub -p {DOCKER_PORT}:80"
-    " docker.io/library/nginx:alpine >/dev/null; sleep 3"
+# A port that answers only through a forwarding rule, with nothing of the server's listening on
+# it: a DNAT rule written by hand (as for a service behind the server, or a load balancer set up
+# without a proxy), from 9090 to the container's port 80. Docker can't give this case: with its
+# userland proxy off, Docker 29 still listens on a published port itself (the second live run,
+# 2026-12-11: dockerd on 0.0.0.0:8080). The forwarded packets are let through ahead of ufw's and
+# Docker's FORWARD rules.
+DNAT = (
+    "set -e; ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'"
+    ' cc-proof-pub); [ -n "$ip" ];'
+    f' iptables -t nat -A PREROUTING -p tcp --dport {DNAT_PORT} -j DNAT --to-destination "$ip:80";'
+    ' iptables -I FORWARD 1 -p tcp -d "$ip" --dport 80 -j ACCEPT'
 )
-# Then the port should answer through Docker's DNAT rule alone, with nothing of the server's
-# listening on it over IPv4 (a proxy may still listen over IPv6 for an IPv4-only container).
-# What does listen is shown, and fails the phase: it wouldn't be the DNAT-only case.
-# A failed listing says so on stdout (its error too), so it fails the phase rather than reading
-# as nothing listening.
-IPV4_LISTENERS = (
-    f"ss -Hltnp4 'sport = :{DOCKER_PORT}' 2>&1 || echo 'the listing failed';"
-    " docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown"
-)
+# Then nothing should listen on the port over IPv4; what does is shown, and fails the phase. A
+# failed listing says so on stdout (its error too), so it fails the phase rather than reading as
+# nothing listening.
+IPV4_LISTENERS = f"ss -Hltnp4 'sport = :{DNAT_PORT}' 2>&1 || echo 'the listing failed'"
 
 
 def nat_rules(server: str) -> str:
@@ -263,15 +262,14 @@ async def prove(api, region: str, work: Path, results: list[Result]) -> None:
                 await checked("plain", direct, PLAIN_PORT, True, address)
                 await run(conn, DOCKER_ON, "publishing a container's port (proxy on)")
                 await checked("docker, proxy on", direct, DOCKER_PORT, True, address)
-                await run(conn, DOCKER_OFF, "turning Docker's userland proxy off")
+                await run(conn, DNAT, "writing the DNAT rule")
                 said = await run(conn, IPV4_LISTENERS, "listing what listens on the port")
-                *listeners, version = said.splitlines() or [""]
-                print(f"docker, proxy off: Docker {version}; on the port over IPv4: {listeners}")
+                listeners = said.splitlines()
+                print(f"dnat rule: on the port over IPv4: {listeners}")
                 await checked(
-                    "docker, proxy off", direct, DOCKER_PORT, True, address,
+                    "dnat rule", direct, DNAT_PORT, True, address,
                     more=[f"on the port over IPv4 (ss): {line}" for line in listeners],
                 )  # fmt: skip
-                results[-1].lines.append(f"Docker {version}")
                 await run(conn, allow_from(nat_address), "allowing logins through the NAT box")
             async with connect(nat_address, root_key, nat_known) as conn:
                 await run(conn, nat_rules(address), "setting up the NAT box")

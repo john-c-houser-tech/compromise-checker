@@ -1304,6 +1304,23 @@ async def test_a_peer_that_accepts_and_stays_silent_answered(server, monkeypatch
         silent.close()
 
 
+async def test_a_key_type_asyncssh_doesnt_know_is_unknown_not_an_error(server, tmp_path):
+    """One odd line in known_hosts mustn't stop the whole outside port scan."""
+    from checker import transport
+    from checker.transport import same_server
+
+    class Bogus:
+        def get(self, kind, default=None):
+            return ("bogus-alg",)
+
+    real = transport._KEY_ALGS
+    try:
+        transport._KEY_ALGS = Bogus()
+        assert await same_server(target_host(server), "127.0.0.1", server.known) == "unknown"
+    finally:
+        transport._KEY_ALGS = real
+
+
 async def test_an_address_presenting_the_servers_trusted_key_is_the_same_server(server, tmp_path):
     """The outside port scan tries a server-named address only when this holds (checker.outside)."""
     import asyncssh

@@ -645,8 +645,8 @@ async def same_server(
                 ),
                 timeout=max(0.1, deadline - loop.time()),
             )  # fmt: skip
-        except (OSError, TimeoutError, asyncssh.Error):
-            return "unknown"
+        except (OSError, TimeoutError, asyncssh.Error, ValueError):  # ValueError: a key type
+            return "unknown"  # in known_hosts asyncssh doesn't know, so no trusted key to ask for
     finally:
         if sock is not None:
             sock.close()

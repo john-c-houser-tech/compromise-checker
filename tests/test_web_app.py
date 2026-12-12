@@ -11412,3 +11412,38 @@ def test_a_wrong_password_on_changing_it_comes_back_with_the_problem_beside_it(w
     page = said(refused)
     assert refused.status_code == 403 and marked(page, "confirm_password")
     assert PASSWORD + "new" not in page and not marked(page, "password")
+
+
+def test_a_rule_moved_to_another_file_isnt_offered_again(two_checks):
+    from checker.web import decide
+
+    client, home, _ = two_checks
+    old = write_proposals(home[0], "web01", [proposal_rule()])
+    (rule,) = decide.previews(home[0], "web01", "jo")[0]
+    form = {"host": "web01", "file": rule.file, "rule": rule.id}
+    form |= {"digest": rule.digest, "sight": rule.sight}
+    old.unlink()
+    write_proposals(home[0], "web01", [proposal_rule(reason="edited")], stem="20261031T130000Z")
+    for password in ("no", PASSWORD):
+        page = said(client.post("/decide/approve", {**form, "confirm_password": password}))
+        assert 'action="/decide/approve"' not in page, password
+        assert "Open this page again to decide" in page
+        links_resolve(page)
+    assert not layer_of(home[0]).exists()
+
+
+def test_a_rule_that_cant_go_in_doesnt_hold_back_the_others_in_its_file(two_checks):
+    from datetime import date
+
+    from checker.web import decide
+
+    client, home, _ = two_checks
+    expired = proposal_rule("second", "net.peer", expires=date(2020, 1, 1))
+    write_proposals(home[0], "web01", [proposal_rule(), expired])
+    rules = decide.previews(home[0], "web01", "jo")[0]
+    (gone,) = [rule for rule in rules if rule.id == "second"]
+    assert gone.problem
+    form = {"host": "web01", "file": gone.file, "rule": gone.id}
+    form |= {"digest": gone.digest, "sight": gone.sight or "", "confirm_password": "no"}
+    page = said(client.post("/decide/approve", form))
+    assert 'action="/decide/approve"' in page and "Open this page again to decide" not in page

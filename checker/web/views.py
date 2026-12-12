@@ -2071,8 +2071,10 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
     prefixes = [_approve_prefix(rule.file, rule.digest) for rule in rules]
     shown |= {prefix for prefix, rule in zip(prefixes, rules, strict=True) if not rule.problem}
     withheld = _withheld(request, form, shown, choice, rules, prefixes)
-    # Said once: a refusal from the store already says it changed, in its own words.
-    store_said = any(not problem.field for problem in as_problems(problems))
+    # Said once: a refusal from the store may already say it changed, in its own words.
+    store_said = any(
+        not problem.field and "changed" in str(problem.words) for problem in as_problems(problems)
+    )
     problems, form = _placed(problems, form, form in shown and form not in withheld)
     if withheld and not store_said:
         words = (
@@ -2107,19 +2109,22 @@ def _decide_page(request, name: str, problems=(), form: str = "", status: int = 
 
 
 def _withheld(request, form: str, shown, choice, rules, prefixes) -> set[str]:
-    """The decision forms not to offer again: the one that was sent, if what it decides changed,
-    and for a rule, every rule from its file. A rule's form is named for its place and content in
-    the file, so when another one there is decided, or the file changes, the name it was sent
-    under has gone, and the rule under a new name is the same decision, changed."""
-    if form == "accept_":
+    """The decision forms not to offer again: the one that was sent, if what it decides changed.
+    A rule's form is named for its place and content in its file, so when another rule there is
+    decided, the file is edited or the rule moves to another file, the name it was sent under has
+    gone, and the rule under a new name is the same decision, changed: then every rule from that
+    file, and any with that rule's name, is held back."""
+    if form == "accept_" or form in prefixes:  # still where and as it was
         changed = form in shown and _decision_changed(request, form, choice, rules, prefixes)
         return {form} if changed else set()
     if not form.startswith("approve_"):
         return set()
-    if form in shown and not _decision_changed(request, form, choice, rules, prefixes):
-        return set()
-    file = request.POST.get("file", "")
-    return {prefix for prefix, rule in zip(prefixes, rules, strict=True) if rule.file == file}
+    file, name = request.POST.get("file", ""), request.POST.get("rule", "")
+    return {
+        prefix
+        for prefix, rule in zip(prefixes, rules, strict=True)
+        if rule.file == file or rule.id == name
+    }
 
 
 def _decision_changed(request, form: str, choice, rules, prefixes) -> bool:

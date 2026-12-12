@@ -796,7 +796,8 @@ firewall changes, promiscuous interfaces.
 - the server's own addresses, for the outside port scan: global IPv6
   addresses from `/proc/net/if_inet6` (each with its prefix, scope, flags and
   interface name; not loopback or link-local ones, which nothing outside can
-  reach) and IPv4 addresses outside 127.0.0.0/8 from `/proc/net/fib_trie`
+  reach) and IPv4 addresses outside 127.0.0.0/8 and 169.254.0.0/16 (loopback
+  and link-local) from `/proc/net/fib_trie`
   (each `/32 host LOCAL` entry; up to 4 MB read), at most 1,024 of each;
   `truncated` says when cut;
 - whether a firewall is loaded: nf_tables (`/sys/module/nf_tables`, or

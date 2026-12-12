@@ -5360,6 +5360,9 @@ FIB_TRIE = b"""Main:
               /32 host LOCAL
         |-- 127.255.255.255
            /32 link BROADCAST
+     +-- 169.254.0.0/16 2 0 2
+        |-- 169.254.10.20
+           /32 host LOCAL
      +-- 203.0.113.0/24 2 0 2
         |-- 203.0.113.5
            /32 host LOCAL
@@ -5410,8 +5413,9 @@ class NetworkTests(FixtureRoot):
         [found] = named(collect(self.root, ["network"]), "addresses")
         data = found["data"]
         # Each /32 host LOCAL leaf once (Main and Local list them both), not 127.0.0.0's /8,
-        # a broadcast address or loopback; IPv6's global address only: not loopback, nor the
-        # link-local one, which holds the card's hardware address (f0:3c:95:12:34:56).
+        # a broadcast address, loopback or link-local (169.254.10.20); IPv6's global address
+        # only: not loopback, nor the link-local one, which holds the card's hardware address
+        # (f0:3c:95:12:34:56).
         self.assertEqual(data["ipv4"], ["203.0.113.5"])
         self.assertEqual(
             data["ipv6"],

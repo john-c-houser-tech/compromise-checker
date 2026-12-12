@@ -57,9 +57,11 @@ front of it answers for it.
 
 ## Decisions
 
-1. **On by default, or turned on per server?** A scan of every port from the controller can set
-   off an intrusion detection system between it and the server, and some hosting providers
-   watch for scans. Not yet settled.
+1. **On by default, with a per-server off switch** (John, 2026-12-11). Its value is catching
+   what nobody thought to look for, and an opt-in check mostly stays off. A scan of every port
+   can set off an intrusion detection system between the controller and the server, or a
+   hosting provider's scan watch: the docs and the setting say so, and the scan goes at a
+   gentle rate.
 2. **Which ports, and how often.** Every TCP port (1 to 65535) on each run, or every port once a
    day and the listening ports seen before on each run. Not yet settled.
 3. **IPv6.** The address the controller logs in to only, or each of the server's public

@@ -26,8 +26,8 @@ front of it answers for it.
   listening socket for it in any of the server's tables, is a finding.
 - **Only what can't be explained otherwise.** Before a port counts, the check rules out what
   makes a port answer with no local listener:
-  - a forwarding rule in the server's own firewall (nftables or iptables NAT), such as
-    Docker's published ports when its userland proxy is off;
+  - a forwarding rule in the server's own firewall (nftables or iptables NAT), such as a
+    hand-written forward, or older Docker's published ports with its userland proxy off;
   - a virtual service of the kernel's own load balancer (IPVS, `/proc/net/ip_vs`), as some
     Kubernetes setups use;
   - a listener that came or went between the scan and the collection: a port that answered is
@@ -72,13 +72,17 @@ front of it answers for it.
   changelog describe it as finding hidden listeners (John, 2026-12-11).
 - **P.3** A proof on throwaway servers (John's OK for the cost) that ordinary setups raise no
   alarm: `tests/integration/port_scan_proof.py`, two Ubuntu 24.04 Nanodes for about an hour. A
-  plain listener, a Docker published port with its userland proxy on and then off (DNAT alone),
-  and the server logged in to through a NAT box: no `net.hidden_listener` finding, and each scan
-  really compared (the port answered both times, no gap saying it was skipped); behind NAT, the
-  NAT box's address named as not the server's own. Detection itself is proven in the tests
+  plain listener, a Docker published port, a port forwarded by a DNAT rule written by hand with
+  nothing listening on it, and the server logged in to through a NAT box: no
+  `net.hidden_listener` finding, and each scan really compared (the port answered both times, no
+  gap saying it was skipped); behind NAT, the NAT box's address named as not the server's own. Detection itself is proven in the tests
   (`tests/test_hidden_listener.py`: a recorded hidden port carried through a stored bundle and
   analysis), not on a live server: hiding a listener on one isn't part of this proof
   (2026-12-11).
+  The second live run (2026-12-11) raised no finding in any phase. It found that Docker 29.1.3,
+  with its userland proxy off, still listens on a published port itself (dockerd on
+  0.0.0.0:8080), so Docker can't give the forwarded-only case; the proof writes a DNAT rule by
+  hand instead.
 
 ## Decisions
 

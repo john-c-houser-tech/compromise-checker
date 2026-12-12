@@ -4,7 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Settings</h1>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+{{ parts.problem_list(problems) }}
 {% if saved %}<p role="status"><strong>Saved.</strong></p>{% endif %}
 <form method="post" action="{{ url('settings_save') }}">
   {{ csrf_input }}
@@ -14,10 +14,10 @@
   {% if section.note %}<p class="note">{{ section.note }}</p>{% endif %}
   {% if section.title == "AI advisor" %}<p class="note">{{ what_leaves | visible(3000) }}</p>{% endif %}
   {% for field in section.fields %}
-  {{ parts.setting_field(field) }}
+  {{ parts.setting_field(field, errors) }}
   {% endfor %}
   {% endfor %}
-  {{ parts.confirm(with_code=code_needed) }}
+  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>Save these settings</button>
 </form>
 <h2>Changed only on the command line</h2>

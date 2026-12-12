@@ -9,7 +9,7 @@
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>
 
 <h2>Confirm it's really this server</h2>
-{% if key_problem %}<p class="error" role="alert">{{ key_problem }}</p>{% endif %}
+{{ parts.problem_list(key_problems, level=3, name="key-problems") }}
 {% if trusted == "unreadable" %}
 <p class="error">The file of trusted keys on this machine can't be read.</p>
 {% elif offer and offer.status == "same" %}
@@ -25,9 +25,9 @@
 <form method="post" action="{{ url('server_key_trust') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ host.name }}">
-  <label>What it printed <input name="pasted" autocomplete="off" required></label>
-  {% if offer.status == "changed" %}<label class="tick"><input type="checkbox" name="replace"> I know why the key changed. Replace the old one.</label>{% endif %}
-  {{ parts.confirm(with_code=code_needed) }}
+  <div class="field"><label for="f-key_pasted">What it printed</label>{{ parts.said(errors, "key_pasted") }} <input id="f-key_pasted" name="pasted" value="{{ pasted }}" autocomplete="off" required{{ parts.about(errors, "key_pasted") }}></div>
+  {% if offer.status == "changed" %}<div class="field">{{ parts.said(errors, "key_replace") }}<label class="tick"><input id="f-key_replace" type="checkbox" name="replace"{{ parts.about(errors, "key_replace") }}> I know why the key changed. Replace the old one.</label></div>{% endif %}
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
   <button>Compare and confirm</button>
 </form>
 {% else %}
@@ -65,10 +65,11 @@
 
 <h2>Remove it</h2>
 <p>This stops checks of it. Its results stay until a purge after their retention period, and without it on the list, its baseline can go then too. Its whitelist rules and confirmed key stay, in case it comes back. To delete its results, <a href="{{ url('manage_purge') }}?what=host&amp;host={{ host.name | urlencode }}">delete its stored evidence</a>.</p>
+{{ parts.problem_list(remove_problems, level=3, name="remove-problems") }}
 <form method="post" action="{{ url('server_remove') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ host.name }}">
-  {{ parts.confirm(with_code=code_needed) }}
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="remove_") }}
   <button class="danger">Remove {{ host.name }}</button>
 </form>
 {% endblock %}

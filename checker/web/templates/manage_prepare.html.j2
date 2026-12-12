@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% import "parts.html.j2" as parts %}
 {% block title %}Set up {{ host.name }}: {{ product_name() }}{% endblock %}
 {% block main %}
 <p class="back"><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Back to {{ host.name }}</a></p>
@@ -17,10 +18,10 @@
 <h2>This machine's address</h2>
 <p>With this, the key is refused from any other address, so it's far less use to anyone who copies it. Anything else sharing that address, such as other machines on the same internet connection, isn't kept out. Type the address your servers see this machine connecting from: on a home or office connection, a "what is my IP" site shows it from this machine. If it can change, leave it empty.</p>
 {% if local_pc %}<p class="warning">This tool was installed for use from this machine alone, which usually means a PC on a home or office connection. That kind of address can change, and when it does, every server limited to it refuses this machine's key until an administrator there changes the address in the key's line in the account's authorized_keys file, or takes the account away, below, and sets it up again. Unless you know this machine's address is fixed, leave it empty.</p>{% endif %}
-{% if from_problem %}<p class="error" role="alert">{{ from_problem }}</p>{% endif %}
+{{ parts.problem_list(problems, level=3) }}
 <form method="get" action="{{ url('manage_prepare') }}">
   <input type="hidden" name="host" value="{{ host.name }}">
-  <label>Address <input name="from" value="{{ typed_from }}"></label>
+  <div class="field"><label for="f-from">Address</label>{{ parts.said(errors, "from") }} <input id="f-from" name="from" value="{{ typed_from }}"{{ parts.about(errors, "from") }}></div>
   <button>Put it in the commands</button>
 </form>
 {% if not from_problem %}

@@ -5,7 +5,7 @@
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Threat updates</h1>
 <p class="note">Each update teaches this tool about one known attack. They're signed, and only ever read here: they run nothing on your servers. <a href="{{ url('threats') }}">See what they found</a>.</p>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+{% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if outcome %}
 <section role="status">
   {% if outcome.up_to_date %}<p><strong>You already have the latest.</strong></p>
@@ -31,20 +31,22 @@
 
 <h2>In use</h2>
 {% if state_problem %}<p class="error">The record of threat updates can't be read, so what was stopped by hand may not show here.</p>{% endif %}
-{% for words in problems %}<p class="error">Not usable: {{ words }}</p>{% endfor %}
+{% for words in unusable %}<p class="error">Not usable: {{ words }}</p>{% endfor %}
 {% if not packs %}<p>{% if retired or held %}None in use right now.{% else %}None yet. Get the latest to start.{% endif %}</p>{% endif %}
 {% for pack in packs %}
 <section class="finding">
   <h3>{{ pack.title }}</h3>
   <p class="note">{{ pack.id }}, version {{ pack.version }}, published {{ pack.published | string }}.</p>
-  <details>
+  {% set form = "retire_" ~ pack.id ~ "_" %}
+  <details{% if problems_for == form %} open{% endif %}>
     <summary>Stop using this one</summary>
     <p>It won't be looked for on any server, and later updates won't bring it back until you put it back.</p>
+    {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
     <form method="post" action="{{ url('threat_retire') }}">
       {{ csrf_input }}
       <input type="hidden" name="pack" value="{{ pack.id }}">
-      <label>Why <input name="reason" required maxlength="500"></label>
-      {{ parts.confirm(with_code=code_needed) }}
+      <div class="field"><label for="f-{{ form }}reason">Why</label> <input id="f-{{ form }}reason" name="reason" value="{{ typed_reason if problems_for == form else "" }}" required maxlength="500"></div>
+      {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
       <button>Stop using it</button>
     </form>
   </details>
@@ -56,10 +58,12 @@
 {% for id, version in held %}
 <section class="finding">
   <h3>{{ id }}, version {{ version }}</h3>
+  {% set form = "back_" ~ id ~ "_" %}
+  {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
   <form method="post" action="{{ url('threat_put_back') }}">
     {{ csrf_input }}
     <input type="hidden" name="pack" value="{{ id }}">
-    {{ parts.confirm(with_code=code_needed) }}
+    {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
     <button>Put it back</button>
   </form>
 </section>

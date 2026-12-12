@@ -7,9 +7,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from checker.report import Shown
 
-def _sentence(text: str) -> str:
-    return text if text.endswith((".", "?", "!")) else f"{text}."
+
+def _sentence(text: str, like: str) -> str:
+    """Words already made visible stay marked so, or the page would cut them again, shorter."""
+    sentence = text if text.endswith((".", "?", "!")) else f"{text}."
+    return Shown(sentence) if isinstance(like, Shown) else sentence
 
 
 @dataclass(frozen=True)
@@ -24,12 +28,12 @@ class Problem:
     @property
     def sentence(self) -> str:
         """For the list at the top of the form and for the record."""
-        return _sentence(f"{self.label}: {self.words}" if self.label else self.words)
+        return _sentence(f"{self.label}: {self.words}" if self.label else self.words, self.words)
 
     @property
     def beside(self) -> str:
         """For beside its field."""
-        return _sentence(self.words[:1].upper() + self.words[1:])
+        return _sentence(self.words[:1].upper() + self.words[1:], self.words)
 
 
 class FormProblem(ValueError):
@@ -52,6 +56,25 @@ def on_form(problems: Iterable[Problem], fields: Sequence[str]) -> tuple[Problem
         for problem in problems
     ]
     return tuple(sorted(kept, key=lambda problem: place.get(problem.field, -1)))
+
+
+def as_problems(found) -> tuple[Problem, ...]:
+    """A page's problems from a tuple of them, or from one message, or none."""
+    if not found:
+        return ()
+    if isinstance(found, str):
+        return (Problem(found),)
+    return tuple(found)
+
+
+def in_form(problems: Iterable[Problem], form: str) -> tuple[Problem, ...]:
+    """For a page with several forms: each form's boxes carry its name, and so do its problems."""
+    return tuple(
+        Problem(problem.words, f"{form}{problem.field}", problem.label)
+        if problem.field
+        else problem
+        for problem in problems
+    )
 
 
 def beside_fields(problems: Iterable[Problem]) -> dict[str, str]:

@@ -87,9 +87,15 @@ desktop width in both themes, so no Linode is needed.
       error beside the password box and a 403. With two-factor on, it still doesn't say which of
       the two was wrong. Focus goes to the list as the page opens through `autofocus`, since
       pages carry no script.
-    - **U.2b-2:** the other Manage forms (settings, first setup, daily check, purge, people,
-      threat updates, updates, whitelist rules, the evidence key, preparing a server, a server's
-      host key).
+    - **U.2b-2:** the other Manage forms (settings, first setup, daily check, purge, people, threat
+      updates, updates, whitelist rules, the evidence key, preparing a server, a server's host key).
+      Settings show every field's problem at once, not the first. On a page with several forms (a
+      person's page, a server's, threat updates, deciding about a server), each form's boxes carry
+      their own prefix (`remove_`, `key_`, `retire_<update>_`, `approve_<digest>_`) so ids stay
+      unique, and its problems are listed above it. A form that has gone from the page by the time
+      it comes back, such as a rule that changed, has its problems listed at the top with no links.
+      A wrong password on confirming a server's key doesn't contact the server to show the form
+      again: it's listed above the button that asks for the key.
     - **U.2b-3:** the sign-in forms (sign in, two-factor code, setting up two-factor, the first
       account, an invitation, changing a password).
 

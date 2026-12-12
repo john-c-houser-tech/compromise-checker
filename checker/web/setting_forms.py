@@ -25,6 +25,7 @@ from checker.settings import (
     value_of,
 )
 from checker.web.manage import FormProblem, _shown, recorded
+from checker.web.problems import Problem
 
 _MODEL = re.compile(MODEL_NAME)
 _GEOGRAPHY = re.compile(r"[a-z]{2,16}")
@@ -281,9 +282,9 @@ FIRST_CHOICES = (
 )
 
 
-def first_choices(base: Path) -> dict[str, Any]:
+def first_choices(base: Path, typed=None) -> dict[str, Any]:
     """The choices `checker init` asks about, as the settings page shows them."""
-    found = page(base)
+    found = page(base, typed)
     fields = {field["key"]: field for section in found["sections"] for field in section["fields"]}
     return {
         "fields": [fields[key] for key in FIRST_CHOICES],
@@ -324,39 +325,42 @@ def _source_changed(config) -> bool:
     return config.packs.source != type(config.packs)().source
 
 
+def _wrong(field: Field, words: str) -> FormProblem:
+    return FormProblem(problems=[Problem(words, field.key, field.label)])
+
+
 def _typed_value(field: Field, text: str) -> str:
     """As `checker config set` takes it, or FormProblem."""
     text = text.strip()
-    wrong = f"{field.label}: "
     if field.kind == "choice":
         if text not in {option for option, _ in field.options}:
-            raise FormProblem(wrong + "choose one of the options.")
+            raise _wrong(field, "choose one of the options")
     elif field.kind == "onoff":
         if text not in ("on", "off"):
-            raise FormProblem(wrong + "choose on or off.")
+            raise _wrong(field, "choose on or off")
     elif field.kind == "whole":
         if not text.isascii() or not text.isdigit() or len(text) > _LONGEST_WHOLE:
-            raise FormProblem(wrong + "type a whole number of days.")
+            raise _wrong(field, "type a whole number of days")
     elif field.kind in ("percent", "money"):
         if not _NUMBER.fullmatch(text):
-            raise FormProblem(wrong + "type a number.")
+            raise _wrong(field, "type a number")
         number = float(text)
         if not math.isfinite(number):
-            raise FormProblem(wrong + "type a number.")
+            raise _wrong(field, "type a number")
         if field.kind == "percent":
             if not 0 < number < 100:
-                raise FormProblem(wrong + "type a percentage above 0 and below 100.")
+                raise _wrong(field, "type a percentage above 0 and below 100")
             return str(number / 100)
     elif not text:
         if not field.optional:
-            raise FormProblem(wrong + "this is needed.")
+            raise _wrong(field, "this is needed")
         return "none"
     elif field.kind == "geography":
         text = text.lower()
         if not _GEOGRAPHY.fullmatch(text):
-            raise FormProblem(wrong + "a short name in letters, such as us.")
+            raise _wrong(field, "a short name in letters, such as us")
     elif not _MODEL.fullmatch(text):
-        raise FormProblem(wrong + "that doesn't look like a name this can use.")
+        raise _wrong(field, "that doesn't look like a name this can use")
     return text
 
 
@@ -371,6 +375,7 @@ def save(base: Path, post) -> dict[str, tuple[Any, Any]]:
     if config_version(config) != version:
         raise ChangedMeanwhile(f"{meanwhile} These are the settings now.")
     texts = {}
+    problems: list[Problem] = []
     for key, field in BY_KEY.items():
         if key not in post:
             continue
@@ -380,7 +385,12 @@ def save(base: Path, post) -> dict[str, tuple[Any, Any]]:
         typed = post.get(key, "")
         if typed == _shown(_as_text(field, value)):
             continue
-        texts[key] = _typed_value(field, typed)
+        try:
+            texts[key] = _typed_value(field, typed)
+        except FormProblem as exc:  # every field's problem at once, not one at a time
+            problems.extend(exc.problems)
+    if problems:
+        raise FormProblem(problems=problems)
     if not texts:
         return {}
     try:

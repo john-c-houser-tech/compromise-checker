@@ -445,21 +445,26 @@ def trust(host: Host, check: HostKeyCheck, pasted: str, replace: bool) -> bool:
     if check.status == "same":
         return False
     if len(pasted) > LONGEST_PASTE:
-        raise FormProblem("That's too long to be what the command printed.")
+        raise FormProblem(
+            problems=[Problem("That's too long to be what the command printed.", "pasted")]
+        )
     found = _FINGERPRINT.findall(pasted)
     if not found:
-        raise FormProblem(
+        words = (
             "That doesn't contain a fingerprint. Paste the line the command printed, which has"
             " SHA256: in it."
         )
+        raise FormProblem(problems=[Problem(words, "pasted")])
     if check.fingerprint not in found:
-        raise FormProblem(
+        words = (
             "That is not the key this server is offering, so it was not trusted. Either the command"
             " was run on a different server or for a different key file, or something between here"
             " and the server is pretending to be it. Don't go on until you know which."
         )
+        raise FormProblem(problems=[Problem(words, "pasted")])
     if check.status == "changed" and not replace:
-        raise FormProblem("This replaces the key trusted before: tick the box to say you mean it.")
+        words = "This replaces the key trusted before: tick the box to say you mean it."
+        raise FormProblem(problems=[Problem(words, "replace")])
     try:
         trust_host_key(host, check, unchanged=True)
     except TrustedKeysChanged:

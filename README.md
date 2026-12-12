@@ -24,7 +24,7 @@ products, and for organizations that don't want to install a security agent on
 their servers. It works from the command line or from a web page with no
 command line required. Open source under the AGPL, from NouriLoop LLC.
 
-**Status:** Version 0.1.17 is out and everything described here works
+**Status:** Version 0.1.18 is out and everything described here works
 today. [How to install it](https://nouriloop.com/work/compromise-checker/install/).
 
 ## What you need

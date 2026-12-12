@@ -1,0 +1,185 @@
+"""net.hidden_listener (P.2b of plans/outside-port-scan-plan-2026-12-11.md): a port that
+answered the outside port scan, before and after the collection, at one of the server's own
+addresses, with no listener in the server's tables and nothing else that answers for it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from checker.checks import Context
+from checker.checks.network import hidden_listener
+from checker.snapshot import Section, Snapshot
+
+HOST = "203.0.113.5"
+
+
+def listener(port: int, address: str = "0.0.0.0", protocol: str = "tcp") -> dict[str, Any]:  # noqa: S104
+    return {
+        "protocol": protocol,
+        "state": "LISTEN",
+        "local": [address, port],
+        "remote": [],
+        "pids": [],
+    }
+
+
+def scan(*entries: dict[str, Any], **more: Any) -> dict[str, Any]:
+    return {"format": 1, "ports": [[1, 65535]], "ssh_port": 22, "addresses": list(entries), **more}
+
+
+def entry(
+    address: str = HOST, open_=(22, 80, 4444), again=(80, 4444), **more: Any
+) -> dict[str, Any]:
+    return {
+        "address": address, "source": "login", "ssh_port": "open", "scanned": True,
+        "started_at": "2026-12-11T10:00:00+00:00", "ended_at": "2026-12-11T10:03:00+00:00",
+        "open": list(open_), "counts": {}, "unreachable": False, "untried": [],
+        "timed_out": False, "again": list(again), "again_at": "2026-12-11T10:09:00+00:00",
+        **more,
+    }  # fmt: skip
+
+
+def context(
+    outside: dict[str, Any] | None,
+    sockets=None,
+    listeners_complete: bool = True,
+    **live: Any,
+) -> Context:
+    values = {
+        "sockets": list(sockets) if sockets is not None else [listener(22), listener(80)],
+        "addresses": {"ipv4": [HOST], "ipv6": [], "truncated": False},
+        "firewall_loaded": {"nf_tables": True, "ip_tables": False, "ip6_tables": False},
+        "forwarding": {"ports": [], "all_ports": False, "rules": [], "listings": ["nft"],
+                       "cut": False},
+        **live,
+    }  # fmt: skip
+    section = Section(complete=listeners_complete)
+    snapshot = Snapshot(meta={}, sections={"listeners": section}, live=values)
+    return Context(host="h", bundle_id="b", events=[], snapshot=snapshot, outside=outside)
+
+
+def test_a_port_answering_twice_with_no_listener_is_critical():
+    c = context(scan(entry()))
+    [finding] = hidden_listener(c)
+    assert finding.band == "critical" and finding.category == "compromise indicator"
+    assert finding.entities == [f"address:{HOST}", "port:4444"]
+    assert finding.evidence == [{"outside": [HOST, 4444]}]
+    assert "Cilium" in finding.summary and c.gaps == []
+
+
+def test_explained_ports_arent_reported():
+    # Bound to this address, forwarded (a range), served by IPVS, or in another namespace.
+    for c in (
+        context(scan(entry()), sockets=[listener(80), listener(4444, HOST)]),
+        context(scan(entry()), sockets=[listener(80), listener(4444, "::", "tcp6")]),
+        context(scan(entry()), forwarding={"ports": [[4000, 5000]], "all_ports": False,
+                                           "rules": [], "listings": ["nft"], "cut": False}),
+        context(scan(entry()), ip_vs={"ports": [4444], "all_ports": False, "truncated": False}),
+    ):  # fmt: skip
+        assert hidden_listener(c) == []
+
+
+def test_a_listener_on_another_address_doesnt_explain_it():
+    c = context(scan(entry()), sockets=[listener(80), listener(4444, "127.0.0.1")])
+    assert [f.entities[1] for f in hidden_listener(c)] == ["port:4444"]
+
+
+def test_a_port_that_answered_once_or_is_the_ssh_port_isnt_reported():
+    assert hidden_listener(context(scan(entry(again=[80])))) == []
+    # The SSH port isn't tried again, and the login went through it.
+    assert hidden_listener(context(scan(entry(open_=[22], again=[])), sockets=[])) == []
+
+
+def test_no_scan_says_nothing():
+    c = context(None)
+    assert hidden_listener(c) == [] and c.gaps == []
+
+
+def test_what_stops_the_comparison_is_said():
+    cases = {
+        "problem": (context(scan(problem="stopped")), "stopped"),
+        "format": (context({"format": 2}), "doesn't read"),
+        "sockets": (context(scan(entry()), listeners_complete=False), "listening sockets"),
+        "listing": (
+            context(scan(entry()), forwarding={"ports": [], "all_ports": False, "rules": [],
+                                               "listings": [], "cut": False}),
+            "weren't read (nft)",
+        ),
+        "every": (
+            context(scan(entry()), forwarding={"ports": [], "all_ports": True, "rules": [],
+                                               "listings": ["nft"], "cut": False}),
+            "every port",
+        ),
+        "cut": (
+            context(scan(entry()), forwarding={"ports": [], "all_ports": False, "rules": [],
+                                               "listings": ["nft"], "cut": True}),
+            "cut short",
+        ),
+        "ipvs": (
+            context(scan(entry()), ip_vs={"ports": [], "all_ports": True, "truncated": False}),
+            "IPVS",
+        ),
+        "nat": (context(scan(entry(address="198.51.100.9"))), "isn't one of the server's own"),
+        "own unread": (
+            context(scan(entry(address="198.51.100.9")),
+                    addresses={"ipv4": [], "ipv6": [], "truncated": True}),
+            "weren't all read",
+        ),
+    }  # fmt: skip
+    for name, (c, words) in cases.items():
+        assert hidden_listener(c) == [], name
+        assert any(words in gap for gap in c.gaps), (name, c.gaps)
+
+
+def test_no_firewall_loaded_needs_no_listing():
+    c = context(scan(entry()), firewall_loaded={"nf_tables": False, "ip_tables": False,
+                "ip6_tables": False}, forwarding=None)  # fmt: skip
+    assert [f.entities[1] for f in hidden_listener(c)] == ["port:4444"]
+
+
+def test_addresses_not_scanned_and_ports_not_tried_are_named():
+    not_scanned = {"address": "2001:db8::5", "source": "server", "host_key": "different",
+                   "ssh_port": "open", "scanned": False}  # fmt: skip
+    c = context(scan(entry(untried=[[60000, 65535]], timed_out=True), not_scanned))
+    hidden_listener(c)
+    assert any("2001:db8::5" in g and "another server's SSH host key" in g for g in c.gaps)
+    assert any("60000-65535" in g and "time ran out" in g for g in c.gaps)
+
+
+def test_an_ipv6_address_of_the_servers_own_is_compared():
+    c = context(
+        scan(entry(address="2001:db8::5", open_=[8443], again=[8443])),
+        addresses={"ipv4": [], "ipv6": [{"address": "2001:db8::5"}], "truncated": False},
+    )
+    assert [f.entities for f in hidden_listener(c)] == [["address:2001:db8::5", "port:8443"]]
+
+
+def test_the_scan_kept_with_the_session_reaches_the_check(home):
+    """End to end from the store: the session's sealed scan record, the snapshot's sockets and
+    addresses, one assessment."""
+    from test_snapshot import add_bundle, host_records, rec
+
+    from checker.assess import analyze
+
+    _, store, identity, config = home
+    records = host_records(
+        extra=[
+            rec("network", "addresses", ipv4=[HOST], ipv6=[], truncated=False),
+            rec("network", "firewall_loaded", nf_tables=False, ip_tables=False, ip6_tables=False),
+        ]
+    )
+    session = {"user": "scanner", "outside": scan(entry(open_=[22, 4444], again=[4444]))}
+    add_bundle(home, "b1", 0, records, session=session)
+    assessment = analyze(store, "web01", identity, config.recipients)
+    [finding] = [f for f in assessment["findings"] if f["check"] == "net.hidden_listener"]
+    assert finding["band"] == "critical" and "port:4444" in finding["entities"]
+    assert finding["attack"] == ["T1014"]
+
+
+def test_the_reports_evidence_line_says_what_answered():
+    from checker.report import excerpts
+
+    finding = {"evidence": [{"outside": [HOST, 4444]}]}
+    [line] = excerpts(finding, [], Snapshot(meta={}, sections={}), {})
+    assert line["where"] == "the outside port scan"
+    assert line["text"].startswith(f"{HOST} port 4444 answered before and after")

@@ -167,6 +167,11 @@
    "status": "ran"
   },
   {
+   "check": "net.hidden_listener",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
    "check": "net.listener",
    "status": "this bundle is the baseline"
   },

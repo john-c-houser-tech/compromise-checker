@@ -62,7 +62,9 @@ front of it answers for it.
   matches, Docker's and Kubernetes' chains too, which the compared rules summarise; IPVS's
   ports; the address records' shapes; `SNAPSHOT_VERSION` 28), and the SSH port touched once an
   address (fail2ban's aggressive sshd filter counts each touch). No check turns sshd's closed
-  pre-authentication connections into events, so none counts the scan's traces. P.2b: the check.
+  pre-authentication connections into events, so none counts the scan's traces (#356).
+  P.2b: the check (T1014 Rootkit only: T1205 Traffic Signaling is a port opened by a knock,
+  which a scan of every port doesn't show).
   its band, its ATT&CK IDs (T1014 Rootkit, T1205 Traffic Signaling where it fits), `docs/checks.md` and the golden reports.
   No release before P.2 is in: until then the scan only records, and the form's note and the
   changelog describe it as finding hidden listeners (John, 2026-12-11).

@@ -361,7 +361,13 @@ def test_a_new_masking_version_is_noted(tmp_path):
 # --- Stored, and baselines ---------------------------------------------------------------------
 
 
-def add_bundle(home, name, minutes, records, status="complete", host="web01", summary=None):
+def add_bundle(
+    home, name, minutes, records, status="complete", host="web01", summary=None, session=None
+):
+    """`session`: the run's session record (checker.transport.Session as a dict), sealed as
+    collect does; none by default."""
+    from checker.evidence import seal_text
+
     base, store, _, config = home
     keys = [x25519.Recipient.from_str(r) for r in config.recipients]
     plain = stream(records)
@@ -384,7 +390,7 @@ def add_bundle(home, name, minutes, records, status="complete", host="web01", su
             "ciphertext_sha256": hashlib.sha256(cipher).hexdigest(),
             "ciphertext_bytes": len(cipher),
             "recipients": json.dumps(config.recipients),
-            "session": None,
+            "session": seal_text(json.dumps(session), config.recipients) if session else None,
             "summary": summary,
             "problem": None,
         }

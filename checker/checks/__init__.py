@@ -48,8 +48,9 @@ from checker.snapshot import Snapshot
 # a module, files.privileged's device nodes, files.web by reason, package.changed by what
 # differs, sshd.config by what a setting governs, and persistence.homes' units, autostart entries
 # and lingering users, so each can carry its own ATT&CK techniques. 36: findings carry them
-# (`attack`), so an assessment from before has to be analysed again to show them.
-CHECKS_VERSION = 36
+# (`attack`), so an assessment from before has to be analysed again to show them. 37: ports that
+# answer the outside port scan with no listener on the server (net.hidden_listener).
+CHECKS_VERSION = 37
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"
@@ -141,6 +142,9 @@ class Context:
     # packages (checker.official): {"files": {path: result}, ...}, or None when that
     # wasn't done for this collection (turned off, or not run).
     official: dict[str, Any] | None = None
+    # The outside port scan's record (checker.outside), kept with the session: None when the
+    # scan is off for this server, or the collection is older than the scan.
+    outside: dict[str, Any] | None = None
 
     def of(self, *types: str) -> Iterator[tuple[int, Event]]:
         """(index, event) for events of these types (or type prefixes ending

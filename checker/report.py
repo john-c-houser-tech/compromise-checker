@@ -200,6 +200,18 @@ def excerpts(
                 ]
                 text = Shown(f"changed: {visible(key)}: " + "; ".join(changes))
             shown.append({"when": "", "where": f"{section}, since the baseline", "text": text})
+        elif "outside" in ref:
+            address, port = (list(ref["outside"]) + [None, None])[:2]
+            shown.append(
+                {
+                    "when": "",
+                    "where": "the outside port scan",
+                    "text": Shown(
+                        f"{visible(address, 80)} port {visible(port, 10)} answered before and"
+                        " after the collection; the server listed no listener for it"
+                    ),
+                }
+            )
         elif "live" in ref and ref["live"][0] == "web_requests":
             requests = snapshot.live.get("web_requests") or {}
             shown.append(

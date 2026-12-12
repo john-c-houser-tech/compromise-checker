@@ -1305,3 +1305,246 @@ def transfer(context: Context) -> list[Finding]:
                 )
             )
     return findings
+
+
+# --- The outside port scan (plans/outside-port-scan-plan-2026-12-11.md) ---------------------
+
+# A socket bound to every address (read, never bound to here).
+_ANY_IPV4 = ipaddress.ip_address("0.0.0.0")  # noqa: S104
+_ANY_IPV6 = ipaddress.ip_address("::")
+# checker.outside.FORMAT: the record this check reads. 1, from before the control try, can't
+# tell a transparent proxy's answers from the server's.
+_SCAN_FORMAT = 2
+
+
+def _explains(listening_at: Any, address: Any) -> bool:
+    """A socket listening at `listening_at` takes connections to `address`: the same address;
+    0.0.0.0, every IPv4 one; ::, every address (often dual-stack: taken so, whatever
+    IPV6_V6ONLY says, so as never to call a port hidden that a listener takes)."""
+    if listening_at == address or listening_at == _ANY_IPV6:
+        return True
+    return listening_at == _ANY_IPV4 and getattr(address, "version", None) == 4
+
+
+def _list(value: Any) -> list[Any]:
+    """A list from the scan's record, or none: an odd value never makes the check raise."""
+    return value if isinstance(value, list) else []
+
+
+def _ranges_text(ranges: list[Any]) -> str:
+    """[[1, 1023], [8080, 8080]] as "1-1023, 8080", the first few."""
+    ranges = _list(ranges)
+    parts = []
+    for item in ranges[:6]:
+        if isinstance(item, list) and len(item) == 2:
+            low, high = item
+            parts.append(str(low) if low == high else f"{low}-{high}")
+    return ", ".join(parts) + (", …" if len(ranges) > 6 else "")
+
+
+def _covered(port: int, ranges: list[Any]) -> bool:
+    return any(
+        isinstance(r, (list, tuple))
+        and len(r) == 2
+        and type(r[0]) is int
+        and type(r[1]) is int
+        and r[0] <= port <= r[1]
+        for r in _list(ranges)
+    )
+
+
+def _listening(context: Context) -> list[tuple[Any, int]]:
+    """Each TCP listening socket in the server's own tables: (its address, its port), in any
+    network namespace (a container's listener, reached through a forwarding rule, counts)."""
+    found = []
+    for sock in context.snapshot.live.get("sockets", []):
+        if not str(sock.get("protocol") or "").startswith("tcp"):
+            continue
+        if str(sock.get("state") or "").lower() != "listen":
+            continue
+        local = sock.get("local")
+        if isinstance(local, list) and len(local) == 2 and type(local[1]) is int:
+            found.append((_address(str(local[0])), local[1]))
+    return found
+
+
+def _own_addresses(context: Context) -> tuple[set[Any], bool]:
+    """The server's own addresses, as the collector read them in this run, and whether the
+    list is whole."""
+    recorded = context.snapshot.live.get("addresses")
+    if not isinstance(recorded, dict):
+        return set(), False
+    own = {_address(str(a)) for a in recorded.get("ipv4") or []}
+    own |= {
+        _address(str(entry.get("address")))
+        for entry in recorded.get("ipv6") or []
+        if isinstance(entry, dict)
+    }
+    own.discard(None)
+    return own, recorded.get("truncated") is False
+
+
+def _why_not_scanned(entry: dict[str, Any]) -> str:
+    if entry.get("over_limit"):
+        return "past the limit of addresses a server"
+    if entry.get("timed_out"):
+        return "the scan's time ran out first"
+    key = entry.get("host_key")
+    if key == "different":
+        return "it answered with another server's SSH host key"
+    if key == "unknown":
+        return "it didn't show this server's trusted SSH host key"
+    return f"its SSH port didn't answer ({entry.get('ssh_port') or 'not tried'})"
+
+
+def _not_answering_for_itself(context: Context) -> tuple[list[Any], list[int], list[str]]:
+    """What makes a port answer with no listener of the server's own: the ports its firewall
+    forwards or answers itself, and those IPVS serves. Each reason it can't be told, for the
+    coverage; then no port is compared (a false critical finding is worse than none)."""
+    live = context.snapshot.live
+    problems = []
+    loaded = live.get("firewall_loaded") if isinstance(live.get("firewall_loaded"), dict) else {}
+    forwarding = live.get("forwarding") if isinstance(live.get("forwarding"), dict) else None
+    wanted = [
+        listing
+        for listing, flag in (
+            ("nft", "nf_tables"),
+            ("iptables-legacy-save", "ip_tables"),
+            ("ip6tables-legacy-save", "ip6_tables"),
+        )
+        if loaded.get(flag)
+    ]
+    read = set((forwarding or {}).get("listings") or [])
+    flags = ("nf_tables", "ip_tables", "ip6_tables")
+    if not all(isinstance(loaded.get(flag), bool) for flag in flags):
+        problems.append("whether a firewall is loaded wasn't read")
+    failed = set(_list((forwarding or {}).get("failed")))
+    missing = [listing for listing in wanted if listing not in read or listing in failed]
+    if missing:
+        problems.append(f"the firewall's rules weren't read whole ({', '.join(missing)})")
+    if forwarding and forwarding.get("cut"):
+        problems.append("the firewall's rules were cut short")
+    if forwarding and forwarding.get("all_ports"):
+        problems.append("a firewall rule forwards or answers every port, or ports it can't name")
+    ip_vs = live.get("ip_vs") if isinstance(live.get("ip_vs"), dict) else None
+    if ip_vs and (ip_vs.get("unknown") or ip_vs.get("truncated") or ip_vs.get("all_ports")):
+        problems.append("the kernel load balancer's (IPVS) services weren't read whole")
+    forwarded = list((forwarding or {}).get("ports") or [])
+    served = [p for p in (ip_vs or {}).get("ports") or [] if type(p) is int]
+    return forwarded, served, problems
+
+
+@check("net.hidden_listener", "Ports that answer from outside with no listener on the server")
+def hidden_listener(context: Context) -> list[Finding]:
+    """A port that answered the controller before and after the collection, at one of the
+    server's own addresses, with no listening socket for it in the server's tables and nothing
+    else that answers for it: the server hides it, as a rootkit hides a process."""
+    scan = context.outside
+    if not isinstance(scan, dict):
+        context.gaps.append(
+            "no outside port scan with this collection (turned off for this server, or from"
+            " before the scan), so listeners hidden from the server's tables weren't looked for"
+        )
+        return []
+    if scan.get("problem"):
+        context.gaps.append(f"the outside port scan: {str(scan['problem'])[:120]}")
+        return []
+    if scan.get("format") != _SCAN_FORMAT:
+        context.gaps.append("the outside port scan: a record this version doesn't read")
+        return []
+    if _list(scan.get("intercepted")):
+        context.gaps.append(
+            "the outside port scan wasn't compared: something on the tool's own network answered"
+            " at an address set aside that nothing can answer at (a transparent proxy?), so an"
+            " open port says nothing about the server"
+        )
+        return []
+    if scan.get("login_resolved") is False:
+        context.gaps.append("the outside port scan: the login address didn't resolve")
+    listeners = context.snapshot.sections.get("listeners")
+    if listeners is None or not listeners.complete:
+        context.gaps.append(
+            "the outside port scan wasn't compared: the server's listening sockets weren't all read"
+        )
+        return []
+    forwarded, served, problems = _not_answering_for_itself(context)
+    if problems:
+        context.gaps.append("the outside port scan wasn't compared: " + "; ".join(problems))
+        return []
+    own, whole = _own_addresses(context)
+    listening = _listening(context)
+    ssh_port = scan.get("ssh_port")
+    findings = []
+    for entry in _list(scan.get("addresses")):
+        if not isinstance(entry, dict):
+            continue
+        address = str(entry.get("address") or "")
+        parsed = _address(address)
+        if not entry.get("scanned"):
+            context.gaps.append(
+                f"the outside port scan didn't scan {address}: {_why_not_scanned(entry)}"
+            )
+            continue
+        if parsed not in own:
+            why = (
+                "it isn't one of the server's own addresses (NAT, a load balancer or a proxy in"
+                " front)"
+                if whole
+                else "the server's own addresses weren't all read"
+            )
+            context.gaps.append(f"the outside port scan of {address} wasn't compared: {why}")
+            continue
+        if _list(entry.get("untried")):
+            context.gaps.append(
+                f"the outside port scan of {address} didn't try ports"
+                f" {_ranges_text(entry['untried'])}"
+                + (": the scan's time ran out" if entry.get("timed_out") else "")
+                + (": the network said nothing arrives" if entry.get("unreachable") else "")
+            )
+        opened = [p for p in _list(entry.get("open")) if type(p) is int and p != ssh_port]
+        again = {p for p in _list(entry.get("again")) if type(p) is int}
+        # The second try may not have reached a port (its time ran out, the network gave up, or
+        # it never ran): such a port can't be confirmed, and is named, never taken as gone.
+        whole_again = (
+            isinstance(entry.get("again"), list)
+            and not entry.get("again_timed_out")
+            and not entry.get("again_unreachable")
+        )
+        retry_untried = _list(entry.get("again_untried"))
+        unconfirmed = []
+        for port in opened:
+            if port not in again:
+                if not whole_again or _covered(port, retry_untried):
+                    unconfirmed.append(port)
+                continue  # otherwise it came or went between the two tries
+            if any(p == port and _explains(a, parsed) for a, p in listening):
+                continue
+            if _covered(port, forwarded) or port in served:
+                continue
+            findings.append(
+                Finding(
+                    "net.hidden_listener",
+                    "A port that answers from outside with no listener on the server",
+                    COMPROMISE,
+                    "critical",
+                    f"{address} port {port}: it answered the tool's connection before and after"
+                    " the collection, and no listening socket in the server's own tables"
+                    " matches it, nor a firewall forwarding rule or the kernel's load balancer"
+                    " (IPVS). The server may be hiding it, as a rootkit hides a process. An eBPF"
+                    " load balancer (Cilium's, for one) answers with neither: if this server"
+                    " runs one, check that first",
+                    [f"address:{address}", f"port:{port}"],
+                    [{"outside": [address, port]}],
+                    entry.get("started_at"),
+                    entry.get("again_at") or entry.get("ended_at"),
+                    uncertain=None,
+                )
+            )
+        if unconfirmed:
+            shown = ", ".join(str(p) for p in unconfirmed[:10])
+            more = ", …" if len(unconfirmed) > 10 else ""
+            context.gaps.append(
+                f"the outside port scan of {address}: ports {shown}{more} answered but weren't"
+                " tried again after the collection, so they weren't compared"
+            )
+    return findings

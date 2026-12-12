@@ -180,3 +180,25 @@ def test_hosts_add_records_web_roots(checker_home):
         )
         == 2
     )
+
+
+def test_a_hosts_port_scan_is_on_until_turned_off_and_the_change_is_recorded(home, capsys):
+    assert add_web01() == 0
+    assert load_inventory().get("web01").port_scan is True
+    capsys.readouterr()
+    assert main(["hosts", "port-scan", "web01"]) == 0
+    assert capsys.readouterr().out == "web01: port scan: on\n"
+    assert main(["hosts", "port-scan", "web01", "off"]) == 0
+    assert "port scan: on -> off (recorded)" in capsys.readouterr().out
+    assert load_inventory().get("web01").port_scan is False
+    assert main(["hosts", "port-scan", "web01", "off"]) == 0  # already off: nothing recorded
+    capsys.readouterr()
+    assert main(["config", "history"]) == 0
+    history = [line for line in capsys.readouterr().out.splitlines() if "port_scan" in line]
+    assert [line.split("  ", 2)[2] for line in history] == ["hosts.web01.port_scan: true -> false"]
+    assert main(["hosts", "port-scan", "nobody", "off"]) == 2
+
+
+def test_a_host_can_be_added_with_its_port_scan_off(checker_home):
+    assert add_web01("--no-port-scan") == 0
+    assert load_inventory().get("web01").port_scan is False

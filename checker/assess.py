@@ -636,7 +636,8 @@ def analyze(
     # The account this run logged in as (its stored session): known even
     # when the own-session filter couldn't tie its login to it (NAT).
     session_text = open_text(row["session"], identity)
-    scanner = (json.loads(session_text) or {}).get("user") if session_text else None
+    session = (json.loads(session_text) or {}) if session_text else {}
+    scanner = session.get("user")
 
     context = Context(
         host=host,
@@ -657,6 +658,7 @@ def analyze(
         packs=list(packs or []),
         collected_at=row["started_at"],
         official=official,
+        outside=session.get("outside") if isinstance(session.get("outside"), dict) else None,
     )
     found_dicts, ran, scored, applied = evaluate(context, prior, whitelist)
     counts = count(found_dicts)

@@ -216,6 +216,10 @@ WORDS = {
         "Your website's account contacted a company directory service. Some sites log users in this way; if yours doesn't, it can be how an attacker moves further in.",
         "Find out whether your site uses one. If it doesn't, treat this as urgent.",
     ),
+    "net.hidden_listener": (
+        "A port on this server answers from outside, but the server's own records show nothing listening on it. Very little legitimate software does this.",
+        "Treat this as urgent, and have someone investigate before restarting the server.",
+    ),
     "net.tunnel": (
         "A remote connection is carrying other traffic through this server, which can get around a firewall.",
         "Check that someone you know set it up.",

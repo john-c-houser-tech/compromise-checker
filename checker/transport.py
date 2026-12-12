@@ -85,6 +85,9 @@ class Session:
     bytes_received: int = 0
     stderr: str = ""
     error: str | None = None
+    # The outside port scan's record (checker.outside), set after the collection: what the
+    # controller saw of the server's ports from outside, before and after this session.
+    outside: dict | None = None
 
 
 # In sudo-password mode Python starts with this tiny program instead of `-`:
@@ -584,6 +587,41 @@ async def fetch_host_key(host: Host, known_hosts: Path | None = None) -> HostKey
         key_type=key.get_algorithm(),
         known_fingerprints=known,
     )
+
+
+async def same_server(host: Host, address: str, known_hosts: Path | None = None) -> str:
+    """Whether `address` answers SSH with one of the host keys trusted for `host`: "same",
+    "different" or "unknown" (no answer, or no trusted key). The outside port scan tries one of
+    the server's own addresses only when it is "same": the addresses come from the server, and
+    a broken-into server mustn't be able to point the tool at someone else's (checker.outside).
+    No login: the key exchange alone, as `checker trust` does."""
+    known_types, known = [], set()
+    name = _known_hosts_name(host)
+    for line in _read_known(known_hosts or known_hosts_file()):
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == name:
+            try:
+                known.add(
+                    asyncssh.import_public_key(" ".join(parts[1:3])).get_fingerprint("sha256")
+                )
+            except (asyncssh.Error, ValueError):
+                continue
+            known_types.extend(_KEY_ALGS.get(parts[1], (parts[1],)))
+    if not known:
+        return "unknown"
+    try:
+        key = await asyncio.wait_for(
+            asyncssh.get_server_host_key(
+                address, host.port, config=None,
+                server_host_key_algs=list(dict.fromkeys(known_types)),
+            ),
+            timeout=15,
+        )  # fmt: skip
+    except (OSError, TimeoutError, asyncssh.Error):
+        return "unknown"
+    if key is None:
+        return "unknown"
+    return "same" if key.get_fingerprint("sha256") in known else "different"
 
 
 class TrustedKeysChanged(TransportError):

@@ -4814,6 +4814,22 @@ class ProcessTests(FixtureRoot):
         records = self.run_processes(SOCKET_TABLE_BYTES=200)
         self.assertTrue(records_named(records, "process_summary")[0]["sockets_truncated"])
 
+    def test_an_unreadable_tcp_table_of_the_servers_own_is_reported(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.fixture()
+        table = Path(self.root, "proc/net/tcp")
+        table.chmod(0)
+        try:
+            records = self.run_processes()
+        finally:
+            table.chmod(0o644)
+        self.assertTrue(records_named(records, "process_summary")[0]["sockets_truncated"])
+        # A table that isn't there (tcp6 with IPv6 off) holds nothing: not a gap.
+        os.remove(os.path.join(self.root, "proc/net/tcp6"))
+        records = self.run_processes()
+        self.assertFalse(records_named(records, "process_summary")[0]["sockets_truncated"])
+
     def test_a_hidden_process_s_sockets_name_it(self):
         self.fixture()
         fake_process(self.root, 40, comm="hidden", fds=("socket:[4242]",))
@@ -5350,6 +5366,31 @@ FAKE_NFT = (
 ).encode()
 
 
+FIB_TRIE = b"""Main:
+  +-- 0.0.0.0/0 3 0 4
+     +-- 127.0.0.0/8 2 0 2
+        +-- 127.0.0.0/31 1 0 0
+           |-- 127.0.0.0
+              /8 host LOCAL
+           |-- 127.0.0.1
+              /32 host LOCAL
+        |-- 127.255.255.255
+           /32 link BROADCAST
+     +-- 169.254.0.0/16 2 0 2
+        |-- 169.254.10.20
+           /32 host LOCAL
+     +-- 203.0.113.0/24 2 0 2
+        |-- 203.0.113.5
+           /32 host LOCAL
+        |-- 203.0.113.255
+           /32 link BROADCAST
+Local:
+  +-- 0.0.0.0/0 3 0 4
+     |-- 203.0.113.5
+        /32 host LOCAL
+"""
+
+
 class NetworkTests(FixtureRoot):
     def setUp(self):
         super().setUp()
@@ -5363,6 +5404,14 @@ class NetworkTests(FixtureRoot):
         self.write("sys/class/net/eth0/statistics/tx_bytes", b"2000\n")
         self.write("sys/class/net/lo/flags", b"0x9\n")
         self.write("proc/net/route", b"Iface\tDestination\tGateway\n")
+        self.write(
+            "proc/net/if_inet6",
+            b"00000000000000000000000000000001 01 80 10 80       lo\n"
+            b"26003c0a000000000000000000001234 02 40 00 80     eth0\n"
+            b"fe80000000000000f03c95fffe123456 02 40 20 80     eth0\n"
+            b"not a line\n",
+        )
+        self.write("proc/net/fib_trie", FIB_TRIE)
 
     def test_files_interfaces_and_routes(self):
         records = collect(self.root, ["network"])
@@ -5375,6 +5424,72 @@ class NetworkTests(FixtureRoot):
         self.assertFalse(interfaces["lo"]["promiscuous"])
         self.assertEqual(interfaces["eth0"]["tx_bytes"], 2000)
         self.assertEqual(named(records, "routes")[0]["data"]["table"], "/proc/net/route")
+
+    def test_the_servers_own_addresses(self):
+        [found] = named(collect(self.root, ["network"]), "addresses")
+        data = found["data"]
+        # Each /32 host LOCAL leaf once (Main and Local list them both), not 127.0.0.0's /8,
+        # a broadcast address, loopback or link-local (169.254.10.20); IPv6's global address
+        # only: not loopback, nor the link-local one, which holds the card's hardware address
+        # (f0:3c:95:12:34:56).
+        self.assertEqual(data["ipv4"], ["203.0.113.5"])
+        self.assertEqual(
+            data["ipv6"],
+            [{"address": "2600:3c0a::1234", "prefix": 64, "scope": 0, "flags": 128,
+              "interface": "eth0"}],
+        )  # fmt: skip
+        self.assertNotIn("fe80", str(data))
+        self.assertFalse(data["truncated"])
+
+    def test_an_odd_fib_trie_leaf_is_skipped_not_fatal(self):
+        # A NUL makes inet_pton raise ValueError, not OSError: the module must go on.
+        self.write("proc/net/fib_trie", b"Main:\n  |-- 1.2.3.4\x00\n     /32 host LOCAL\n")
+        records = collect(self.root, ["network"])
+        [found] = named(records, "addresses")
+        self.assertEqual(found["data"]["ipv4"], [])
+        self.assertTrue(named(records, "firewall_loaded"))
+
+    def test_no_address_tables_send_empty_lists(self):
+        os.remove(os.path.join(self.root, "proc/net/if_inet6"))
+        os.remove(os.path.join(self.root, "proc/net/fib_trie"))
+        [found] = named(collect(self.root, ["network"]), "addresses")
+        self.assertEqual(found["data"], {"ipv4": [], "ipv6": [], "truncated": False})
+
+    def test_ipvs_services_are_sent_when_loaded(self):
+        self.assertEqual(named(collect(self.root, ["network"]), "ip_vs"), [])
+        table = (
+            "IP Virtual Server version 1.2.1 (size=4096)\n"
+            "Prot LocalAddress:Port Scheduler Flags\n"
+            "  -> RemoteAddress:Port Forward Weight ActiveConn InActConn\n"
+            "TCP  CB007105:7530 rr\n"
+            "  -> 0A000002:0050      Masq    1      0          0\n"
+        )
+        self.write("proc/net/ip_vs", table.encode())
+        [found] = named(collect(self.root, ["network"]), "ip_vs")
+        self.assertEqual(found["data"], {"lines": table.splitlines(), "truncated": False})
+
+    def test_an_unreadable_iptables_list_is_unknown_not_none(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.write("proc/net/ip_tables_names", b"nat\nfilter\n")
+        Path(self.root, "proc/net/ip_tables_names").chmod(0)
+        try:
+            [found] = named(collect(self.root, ["network"]), "firewall_loaded")
+        finally:
+            Path(self.root, "proc/net/ip_tables_names").chmod(0o644)
+        self.assertIsNone(found["data"]["ip_tables"])
+        self.assertIs(found["data"]["ip6_tables"], False)
+
+    def test_an_unreadable_ipvs_table_is_said(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads a file whatever its mode")
+        self.write("proc/net/ip_vs", b"IP Virtual Server version 1.2.1 (size=4096)\n")
+        Path(self.root, "proc/net/ip_vs").chmod(0)
+        try:
+            [found] = named(collect(self.root, ["network"]), "ip_vs")
+        finally:
+            Path(self.root, "proc/net/ip_vs").chmod(0o644)
+        self.assertEqual(found["data"], {"lines": [], "truncated": True})
 
     def test_nsswitch_conf_is_sent_with_its_sources_and_other_files_masked(self):
         # Through authselect's link, as on RHEL: the sources show (#250's P.5 check), and

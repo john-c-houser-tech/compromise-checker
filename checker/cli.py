@@ -110,6 +110,7 @@ def cmd_hosts_add(args: argparse.Namespace) -> int:
             python=args.python,
             web_roots=args.web_root,
             prior=args.prior,
+            port_scan=not args.no_port_scan,
         )
         if problems := new_host_problems(host):
             raise ValueError("; ".join(f"{field}: {words}" for field, words in problems))
@@ -136,6 +137,32 @@ def cmd_hosts_list(args: argparse.Namespace) -> int:
             f"  auth={host.auth} sudo={host.sudo}{group}{packs}"
         )
     return 0
+
+
+def cmd_hosts_port_scan(args: argparse.Namespace) -> int:
+    """Show whether a host's outside port scan is on, or turn it on or off (recorded:
+    `checker config history`; checker.outside)."""
+    from checker.settings import change_host_port_scan
+
+    base = home()
+    try:
+        if args.state is not None:
+            old, new = change_host_port_scan(base, args.name, args.state == "on")
+            if old != new:
+                print(f"{args.name}: port scan: {_on(old)} -> {_on(new)} (recorded).")
+        host = load_inventory(hosts_file(base)).get(args.name)
+    except KeyError as exc:
+        print(f"checker: {exc.args[0]}", file=sys.stderr)
+        return 2
+    except EvidenceError as exc:
+        print(f"checker: {exc}", file=sys.stderr)
+        return 2
+    print(f"{args.name}: port scan: {_on(host.port_scan)}")
+    return 0
+
+
+def _on(value: bool) -> str:
+    return "on" if value else "off"
 
 
 def cmd_hosts_packs(args: argparse.Namespace) -> int:
@@ -834,7 +861,24 @@ def build_parser() -> argparse.ArgumentParser:
             " (default: its group's, else the configuration's)"
         ),
     )
+    add.add_argument(
+        "--no-port-scan",
+        action="store_true",
+        help=(
+            "don't try every TCP port of the host from here before each check (on by default;"
+            " a scan can set off an intrusion detection system on the way)"
+        ),
+    )
     add.set_defaults(handler=cmd_hosts_add)
+
+    scanning = hosts_commands.add_parser(
+        "port-scan",
+        help="show whether a host's ports are tried from here before each check, or turn it"
+        " on or off",
+    )
+    scanning.add_argument("name")
+    scanning.add_argument("state", nargs="?", choices=["on", "off"])
+    scanning.set_defaults(handler=cmd_hosts_port_scan)
 
     choosing = hosts_commands.add_parser(
         "packs", help="show which threat packs apply to a host, or set its rule"

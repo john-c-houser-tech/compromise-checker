@@ -62,7 +62,7 @@ try:
 except ImportError:
     resource = None
 
-COLLECTOR_VERSION = "0.1.16"
+COLLECTOR_VERSION = "0.1.17"
 PROTOCOL = 1
 MASKING_VERSION = 8
 
@@ -7073,10 +7073,11 @@ def _address(hex_address):
 
 
 def _table_lines(absolute):
-    """(lines after the header, truncated) of a /proc/net table."""
+    """(lines after the header, truncated) of a /proc/net table; lines None if it couldn't be
+    read."""
     data = read_proc(absolute, SOCKET_TABLE_BYTES)
     if data is None:
-        return [], False
+        return None, False
     truncated = len(data) >= SOCKET_TABLE_BYTES
     lines = data.decode("ascii", "replace").splitlines()[1:]
     if truncated and lines:
@@ -7093,6 +7094,17 @@ def read_sockets(run, module, sockets_of, namespaces):
         base = f"/proc/{reader}/net" if reader else "/proc/net"
         for table in SOCKET_TABLES:
             lines, cut = _table_lines(f"{base}/{table}")
+            if lines is None:
+                # The server's own TCP table there but unreadable: its listeners aren't all
+                # known (another namespace's reader may simply have exited; a table that
+                # isn't there, tcp6 with IPv6 off, holds nothing).
+                if (
+                    not reader
+                    and table in ("tcp", "tcp6")
+                    and os.path.exists(path(f"{base}/{table}"))
+                ):
+                    cut = True
+                lines = []
             truncated = truncated or cut
             for line in lines:
                 run.check_time()
@@ -7125,7 +7137,7 @@ def read_sockets(run, module, sockets_of, namespaces):
         # Type Proto Iface R Rmem User Inode.
         lines, cut = _table_lines(f"{base}/packet")
         truncated = truncated or cut
-        for line in lines:
+        for line in lines or []:
             parts = line.split()
             if len(parts) < 9:
                 continue
@@ -7597,6 +7609,15 @@ def _built_in(module_name):
     return any(line.rsplit("/", 1)[-1] == module_name + ".ko" for line in text.splitlines())
 
 
+def _tables_named(absolute):
+    """Whether legacy iptables has tables loaded: None when its list is there but can't be
+    read (unknown, which the outside port scan's check won't take as none)."""
+    text = read_small(absolute, 4096)
+    if text is None:
+        return None if os.path.exists(path(absolute)) else False
+    return bool(text.strip())
+
+
 def firewall_state():
     """Which firewalls are loaded. nft_compat (iptables-nft rules: ufw,
     Docker) is reported: the 2.4b experiment listed such rules 45 times on
@@ -7607,8 +7628,8 @@ def firewall_state():
     return {
         "nf_tables": nf_tables,
         "nft_compat": os.path.isdir(path("/sys/module/nft_compat")),
-        "ip_tables": bool((read_small("/proc/net/ip_tables_names", 4096) or "").strip()),
-        "ip6_tables": bool((read_small("/proc/net/ip6_tables_names", 4096) or "").strip()),
+        "ip_tables": _tables_named("/proc/net/ip_tables_names"),
+        "ip6_tables": _tables_named("/proc/net/ip6_tables_names"),
     }
 
 
@@ -7681,6 +7702,20 @@ def module_network(run):
                 "truncated": cut or len(lines) > ROUTE_LINES,
             },
         )
+    run.stream.record(module, "addresses", local_addresses())
+    # The kernel's own load balancer (IPVS): a port it serves answers with no listener on the
+    # server, so the outside port scan's check leaves its ports out. Only there if it's loaded.
+    text, cut = read_whole_lines("/proc/net/ip_vs", IP_VS_BYTES)
+    if text is None and os.path.exists(path("/proc/net/ip_vs")):
+        # There but unreadable: its services aren't known, which isn't the same as none.
+        run.stream.record(module, "ip_vs", {"lines": [], "truncated": True})
+    elif text is not None:
+        lines = text.splitlines()
+        run.stream.record(
+            module,
+            "ip_vs",
+            {"lines": lines[:IP_VS_LINES], "truncated": cut or len(lines) > IP_VS_LINES},
+        )
     loaded = firewall_state()
     run.stream.record(module, "firewall_loaded", loaded)
     if loaded["nf_tables"]:
@@ -7691,6 +7726,64 @@ def module_network(run):
         _firewall_command(run, module, "ip6tables-legacy-save", [])
     fail2ban_history(run, module)
     fail2ban_database(run, module)
+
+
+ADDRESS_COUNT = 1024  # of each family: more is a router, not a server
+IP_VS_BYTES = 1024 * 1024
+IP_VS_LINES = 20000
+FIB_TRIE_BYTES = 4 * 1024 * 1024
+
+
+def local_addresses():
+    """The server's own addresses, so the controller can try its ports from outside and tell
+    whether the address it logs in to is the server's (plans/outside-port-scan-plan-2026-12-11.md).
+    IPv6 from /proc/net/if_inet6 (address, interface index, prefix, scope, flags, name), IPv4
+    from /proc/net/fib_trie: each "/32 host LOCAL" leaf is one of the host's addresses. Only
+    global IPv6 addresses, and IPv4 outside 127.0.0.0/8 (loopback) and 169.254.0.0/16
+    (link-local): nothing outside can reach those, and an IPv6 link-local one often holds the
+    network card's hardware address."""
+    found = {"ipv4": [], "ipv6": [], "truncated": False}
+    text, cut = read_whole_lines("/proc/net/if_inet6", 256 * 1024)
+    found["truncated"] = found["truncated"] or cut
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if len(parts) < 6 or len(parts[0]) != 32:
+            continue
+        try:
+            address = socket.inet_ntop(socket.AF_INET6, bytes.fromhex(parts[0]))
+            prefix, scope, flags = int(parts[2], 16), int(parts[3], 16), int(parts[4], 16)
+        except ValueError:
+            continue
+        if scope != 0:  # link-local, host (loopback) or site: not reachable from outside
+            continue
+        if len(found["ipv6"]) >= ADDRESS_COUNT:
+            found["truncated"] = True
+            break
+        found["ipv6"].append(
+            {"address": address, "prefix": prefix, "scope": scope, "flags": flags,
+             "interface": parts[5]}
+        )  # fmt: skip
+    text, cut = read_whole_lines("/proc/net/fib_trie", FIB_TRIE_BYTES)
+    found["truncated"] = found["truncated"] or cut
+    leaf = None
+    seen = set()
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("|-- "):
+            leaf = stripped[4:]
+        elif leaf and stripped.split()[:3] == ["/32", "host", "LOCAL"] and leaf not in seen:
+            try:
+                socket.inet_pton(socket.AF_INET, leaf)
+            except (OSError, ValueError):  # ValueError: a NUL in the text
+                continue
+            if leaf.startswith(("127.", "169.254.")):  # loopback, link-local
+                continue
+            if len(found["ipv4"]) >= ADDRESS_COUNT:
+                found["truncated"] = True
+                break
+            seen.add(leaf)
+            found["ipv4"].append(leaf)
+    return found
 
 
 # fail2ban's own log (plans/f2b-table-after-reboot-plan-2026-11-30.md; John, 2026-11-30):

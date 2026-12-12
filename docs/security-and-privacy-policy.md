@@ -63,6 +63,14 @@ collects.**
 - It never writes, renames, deletes or changes the permissions of anything.
 - It runs at the lowest CPU and disk priority, with a time limit and size
   limits, so that it does not disturb the server's normal work.
+- Before each check, unless it is turned off for that server, the tool
+  tries every TCP port of the server from the machine it runs on. It does so
+  at the address it logs in to and the server's other public addresses that
+  it can reach. Each try opens a connection and closes it at once, sending
+  nothing. After the check, it tries the ports that answered once more. This
+  is how it finds a listening port the server hides from its own records. A
+  scan like this can set off an intrusion detection system between that
+  machine and the server.
 - The collector is a single, human-readable file published with the
   software. A fingerprint (SHA-256 hash) of the exact collector that ran is
   stored with every collection, so you can always check what ran.
@@ -78,6 +86,9 @@ Any login leaves records. The tool's runs leave these:
   account uses sudo, sudo's one-time notice marker;
 - records of the commands run, if the server's audit system is configured to
   keep them;
+- the port scan's connections, from the address of the machine the tool runs
+  on, where a service or firewall logs connection attempts. An SSH server may
+  log a closed connection before and after each check;
 - on a server whose `sudo` takes rules from a directory service (such as
   SSSD or LDAP), the tool's look-up of the scanner account's own `sudo`
   rules: the directory service may refresh its cache of those rules as it

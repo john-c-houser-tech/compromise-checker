@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.1.17 (2026-12-11)
 
 - **A listening port the server hides from its own tables is found, from outside.** Before
   each check, the controller tries every TCP port of the server: the address it logs in to,

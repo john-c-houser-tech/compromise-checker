@@ -2832,6 +2832,26 @@ def test_a_wait_at_a_confirmation_isnt_counted_either(web):
     assert WrongConfirmation.objects.filter(session_key=key).count() == 1
 
 
+def test_while_codes_wait_a_confirmation_gets_the_same_answer_whatever_the_password(web):
+    from checker.web.accounts import MAX_WRONG_CONFIRMATIONS
+    from checker.web.models import WrongConfirmation
+
+    view, done = an_action(consequential=True)
+    user = account()
+    device = with_app(user)
+    key = request_for(user).session.session_key
+    in_the_wait(device)
+    answers = set()
+    for password in [PASSWORD, "wrong"] * MAX_WRONG_CONFIRMATIONS:
+        data = {"confirm_password": password, "confirm_code": "000000"}
+        response = view(request_for(user, data, session=key))
+        words = re.search(r"<h1[^>]*>(.*?)</h1>", response.content.decode(), re.S).group(1)
+        answers.add((response.status_code, words))
+    assert len(answers) == 1 and "more minute" in answers.pop()[1] and not done
+    # Nothing was checked, so nothing counts against the session.
+    assert WrongConfirmation.objects.filter(session_key=key).count() == 0
+
+
 def test_a_code_works_only_once(web):
     client, _ = web
     device = with_app(account())

@@ -73,13 +73,15 @@ def confirmation_refused(request, action: str, target: str) -> str | None:
     if not accounts.begin_confirmation(session):
         return _signed_out(request, action, target)
     user = request.user
-    right_password = user.check_password(request.POST.get("confirm_password", ""))
     code_needed = two_factor.code_needed(request)
     code = request.POST.get("confirm_code", "")
-    # The password first: a code isn't used up on someone who doesn't know it.
-    if right_password and code_needed and (wait := two_factor.minutes_to_wait(user, code)):
+    # While codes can't be checked, nothing is: the answer is the same whatever the password, and
+    # no try is counted (John, 2026-12-12).
+    if code_needed and (wait := two_factor.minutes_to_wait(user, code)):
         accounts.forgive_one_confirmation(session)
         return two_factor.wait_words(wait)
+    right_password = user.check_password(request.POST.get("confirm_password", ""))
+    # The password before the code: a code isn't used up on someone who doesn't know it.
     if right_password and (not code_needed or two_factor.check_code(user, code)):
         accounts.clear_confirmations(session)
         return None

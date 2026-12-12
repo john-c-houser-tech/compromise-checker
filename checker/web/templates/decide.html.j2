@@ -41,7 +41,7 @@
   <input type="hidden" name="host" value="{{ name }}">
   <input type="hidden" name="bundle" value="{{ choice.bundle }}">
   <input type="hidden" name="sight" value="{{ choice.sight }}">
-  <div class="field"><label for="f-accept_reason">Why these changes are expected</label> <input id="f-accept_reason" name="reason" value="{{ typed_reason if problems_for == "accept_" else "" }}" required></div>
+  <div class="field"><label for="f-accept_reason">Why these changes are expected</label>{{ parts.said(errors, "accept_reason") }} <input id="f-accept_reason" name="reason" value="{{ typed_reason if problems_for == "accept_" else "" }}" required{{ parts.about(errors, "accept_reason") }}></div>
   {{ parts.confirm(with_code=code_needed, errors=errors, form="accept_") }}
   <button>Accept this as the baseline</button>
 </form>

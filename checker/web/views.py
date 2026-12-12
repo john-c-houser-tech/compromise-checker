@@ -1317,8 +1317,8 @@ def threat_rule_save(request) -> HttpResponse:
         request.action_detail = threat_updates.save_rule(home(), scope, request.POST)
     except threat_updates.UpdateProblem as exc:
         words = visible(str(exc), 800)
-        try:
-            page = _rule_page(request, scope, problems=words, status=400)
+        try:  # what was chosen stays, unless the rule changed meanwhile
+            page = _rule_page(request, scope, problems=words, status=400, typed=True)
         except Exception:  # noqa: BLE001 - the words are what matter
             page = None
         if page is not None and page.status_code == 404:  # it's gone: say so, not "not found"
@@ -1519,7 +1519,9 @@ def _purge_page(request, done=None, problems=(), status: int = 200) -> HttpRespo
         "cant_problems": cant,
         "code_needed": two_factor.code_needed(request),
     }
-    context["errors"] = {**beside_fields(cant), **context["errors"]}
+    context["errors"] = beside_fields([*cant, *context["problems"]])
+    # Only one list takes focus as the page opens: the refused purge's, when there's one.
+    context["cant_focus"] = not context["problems"]
     return render(request, "manage_purge.html.j2", context, status=status)
 
 
@@ -2091,10 +2093,26 @@ def _deciding(request, work, form: str = "") -> HttpResponse:
     return _back_to_decide(name)
 
 
+def _reason_given(request) -> None:
+    """Before the confirmation, so a code isn't used up on a form that can't work."""
+    if request.POST.get("reason", "").strip():
+        return
+    words = "Say why these changes are expected, so the record explains it."
+    name = request.POST.get("host", "")
+    page = None
+    try:
+        if _known_host(name):
+            page = _decide_page(request, name, (Problem(words, "reason"),), "accept_", 400)
+    except Exception:  # noqa: BLE001 - the words are what matter
+        page = None
+    raise ActionFailed(words, page=page if page is not None and page.status_code == 400 else None)
+
+
 @action(
     "accepted a baseline",
     consequential=True,
     target=_posted_host,
+    check=_reason_given,
     form=_decide_again(lambda request: "accept_"),
 )
 def baseline_accept(request) -> HttpResponse:

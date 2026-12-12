@@ -29,7 +29,7 @@
   <div class="field"><label for="f-before">Before this date</label> <small id="hint-before">Needed for every server's. Optional for one server's: empty means all of it. It means the start of that day in UTC.</small>{{ parts.said(errors, "before") }} <input id="f-before" aria-describedby="hint-before{{ parts.also(errors, "before") }}" type="date" name="before" value="{{ before }}"{{ parts.invalid(errors, "before") }}></div>
   <button>Show what this would delete</button>
 </form>
-{{ parts.problem_list(cant_problems, name="cant-problems") }}
+{{ parts.problem_list(cant_problems, name="cant-problems", focus=cant_focus) }}
 {% if preview %}
 <h2>What this would delete</h2>
 {% for host in preview.kept %}<p>{{ host }}'s current baseline stays, though it's older: it goes when a newer one is accepted.</p>{% endfor %}

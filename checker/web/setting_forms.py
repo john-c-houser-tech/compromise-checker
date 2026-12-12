@@ -22,6 +22,7 @@ from checker.settings import (
     advisor_question,
     change_many,
     config_version,
+    problems_in,
     value_of,
 )
 from checker.web.manage import FormProblem, _shown, recorded
@@ -389,6 +390,12 @@ def save(base: Path, post) -> dict[str, tuple[Any, Any]]:
             texts[key] = _typed_value(field, typed)
         except FormProblem as exc:  # every field's problem at once, not one at a time
             problems.extend(exc.problems)
+    for where, words in problems_in(base, texts):  # what the settings as a whole would refuse
+        field = BY_KEY.get(where)
+        if field is not None:
+            problems.append(Problem(words, field.key, field.label))
+        else:
+            problems.append(Problem(_readable(f"{where}: {words}" if where else words)))
     if problems:
         raise FormProblem(problems=problems)
     if not texts:

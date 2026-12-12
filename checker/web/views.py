@@ -802,6 +802,7 @@ def _server_page(
         "remove_problems": in_form(as_problems(remove_problems), "remove_"),
         "offer": offer,
         "pasted": escape(_shown(pasted)) if len(pasted) <= manage.LONGEST_PASTE else "",
+        "replace_ticked": bool(pasted) and request.POST.get("replace") == "on",
         "trusted": manage.trust_of(host),
         "stops": schedule.host_problems_in_plain_words(host),
         "earlier": earlier,
@@ -1055,6 +1056,10 @@ def _person_page(request, name: str, problems=(), form: str = "") -> HttpRespons
         return None
     row["form_name"] = escape(name)  # the pages' filter for server text would change it
     found = in_form(as_problems(problems), form)
+    if form == "access_" and (request.POST.get("access") == "full") == row["full"]:
+        # Already as asked: the form now offers the opposite, which mustn't pass unremarked.
+        now = "They already have full access" if row["full"] else "They're already view only"
+        found = (Problem(f"{now}: someone changed it since this page opened."), *found)
     context = {
         "row": row,
         "code_needed": two_factor.code_needed(request),
@@ -1278,9 +1283,15 @@ def _rule_page(
         ticked = set(request.POST.getlist("ids"))
         for choice in found["choices"]:
             choice["ticked"] = choice["id"] in ticked
+    fields = [
+        "rule_kind",
+        *(["ids"] if found["choices"] else []),
+        "confirm_password",
+        "confirm_code",
+    ]
     context = {
         **found,
-        **_form_problems(problems),
+        **_form_problems(problems, fields),
         "code_needed": two_factor.code_needed(request),
     }
     return render(request, "manage_rule.html.j2", context, status=status)
@@ -1318,7 +1329,8 @@ def threat_rule_save(request) -> HttpResponse:
     except threat_updates.UpdateProblem as exc:
         words = visible(str(exc), 800)
         try:  # what was chosen stays, unless the rule changed meanwhile
-            page = _rule_page(request, scope, problems=words, status=400, typed=True)
+            found = (Problem(words, exc.field),)
+            page = _rule_page(request, scope, problems=found, status=400, typed=True)
         except Exception:  # noqa: BLE001 - the words are what matter
             page = None
         if page is not None and page.status_code == 404:  # it's gone: say so, not "not found"
@@ -1512,9 +1524,12 @@ def _purge_page(request, done=None, problems=(), status: int = 200) -> HttpRespo
     fields = ("host", "before") + (
         ("word", "confirm_password", "confirm_code") if confirming else ()
     )
+    same = confirming and request.POST.get("sight") == preview["sight"]
+    word_kept = same and problems and not any(problem.field == "word" for problem in problems)
     context = {
         **found,
         "done": done,
+        "typed_word": escape(_shown(request.POST.get("word", ""))) if word_kept else "",
         **_form_problems(problems, fields),
         "cant_problems": cant,
         "code_needed": two_factor.code_needed(request),
@@ -1566,10 +1581,13 @@ def purge_confirm(request) -> HttpResponse:
 
 def _updates_page(request, problems=(), said: str = "", status: int = 200) -> HttpResponse:
     found = updates.status(home())
+    state = (found.get("progress") or {}).get("state")
+    offered = bool(found.get("newest")) and found.get("by_installer") and not found.get("requested")
+    present = bool(offered) and (not state or state in ("failed", "handed over"))
     context = {
         **found,
         "problem_found": found.pop("problem", None),
-        **_form_problems(problems),
+        **_form_problems(_placed(problems, "", present)[0]),
         "said": said,
         "progress_words": updates.words_for(found["progress"]),
         "code_needed": two_factor.code_needed(request),
@@ -1712,10 +1730,12 @@ def first_setup_key_saved(request) -> HttpResponse:
 
 
 def _key_page(request, shown: str = "", problems=(), status: int = 200) -> HttpResponse:
+    facts = first_setup.key_facts(home())
+    present = bool(facts["evidence_key"]) and not facts["evidence_key_lost"] and not shown
     context = {
-        **first_setup.key_facts(home()),
+        **facts,
         "shown": shown,
-        **_form_problems(problems),
+        **_form_problems(_placed(problems, "", present)[0]),
         "code_needed": two_factor.code_needed(request),
     }
     return render(request, "manage_evidence_key.html.j2", context, status=status)

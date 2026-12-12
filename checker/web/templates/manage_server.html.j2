@@ -26,7 +26,7 @@
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ host.name }}">
   <div class="field"><label for="f-key_pasted">What it printed</label>{{ parts.said(errors, "key_pasted") }} <input id="f-key_pasted" name="pasted" value="{{ pasted }}" autocomplete="off" required{{ parts.about(errors, "key_pasted") }}></div>
-  {% if offer.status == "changed" %}<div class="field">{{ parts.said(errors, "key_replace") }}<label class="tick"><input id="f-key_replace" type="checkbox" name="replace"{{ parts.about(errors, "key_replace") }}> I know why the key changed. Replace the old one.</label></div>{% endif %}
+  {% if offer.status == "changed" %}<div class="field">{{ parts.said(errors, "key_replace") }}<label class="tick"><input id="f-key_replace" type="checkbox" name="replace"{% if replace_ticked %} checked{% endif %}{{ parts.about(errors, "key_replace") }}> I know why the key changed. Replace the old one.</label></div>{% endif %}
   {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
   <button>Compare and confirm</button>
 </form>

@@ -55,7 +55,7 @@
   <input type="hidden" name="host" value="{{ host }}">
   <input type="hidden" name="before" value="{{ before }}">
   <input type="hidden" name="sight" value="{{ preview.sight }}">
-  <div class="field"><label for="f-word">Type purge to say you mean it</label>{{ parts.said(errors, "word") }} <input id="f-word" name="word" autocomplete="off" required{{ parts.about(errors, "word") }}></div>
+  <div class="field"><label for="f-word">Type purge to say you mean it</label>{{ parts.said(errors, "word") }} <input id="f-word" name="word" value="{{ typed_word }}" autocomplete="off" required{{ parts.about(errors, "word") }}></div>
   {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button class="danger">{% if preview.checks %}Delete {{ preview.checks }} check{{ "" if preview.checks == 1 else "s" }} permanently{% else %}Delete the leftover files permanently{% endif %}</button>
 </form>

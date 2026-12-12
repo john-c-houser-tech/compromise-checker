@@ -513,6 +513,34 @@ def config_version(config: Config) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def problems_in(home: Path, texts: dict[str, str]) -> list[tuple[str, str]]:
+    """What's wrong with setting these together, as (where, words), changing nothing: each value
+    that can't be read, or else everything the settings as a whole would refuse. `where` is the
+    setting's key, or empty when it's about more than one."""
+    data = load_config(home).model_dump()
+    found = []
+    for key, text in texts.items():
+        setting = SETTABLE.get(key)
+        if setting is None:
+            found.append((key, f"no setting {key!r}"))
+            continue
+        try:
+            value = setting.parse(text)
+        except ValueError as exc:
+            found.append((key, str(exc)))
+            continue
+        _get(data, setting.path[:-1])[setting.path[-1]] = value
+    if found:
+        return found
+    try:
+        Config.model_validate(data)
+    except ValidationError as exc:
+        for error in exc.errors():
+            where = ".".join(str(part) for part in error["loc"])
+            found.append((where, error["msg"].removeprefix("Value error, ")))
+    return found
+
+
 def change_many(home: Path, texts: dict[str, str], expected: str) -> dict[str, tuple[Any, Any]]:
     """Several settings as one change: validated together, recorded together, all or none, and
     only if the configuration is still the version they were worked out from. Returns each that

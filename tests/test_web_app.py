@@ -11154,3 +11154,83 @@ def test_a_threat_rules_own_problem_keeps_what_was_chosen(team_pack):
     form.pop("ids", None)
     refused = client.post("/manage/threats/rule/save", form)
     assert refused.status_code == 400 and 'value="only" checked' in said(refused)
+
+
+# What Copilot found on #376.
+
+
+def test_access_changed_meanwhile_is_said_when_the_form_comes_back(web):
+    from django.contrib.auth import get_user_model
+
+    from checker.web import accounts
+
+    client, _ = signed_in(web)
+    account_named("sam", full=False)
+    form = form_values_of(client, "/manage/people/access", name="sam")
+    assert form["access"] == "full"
+    me = get_user_model().objects.exclude(username="sam").get()
+    accounts.set_access(me, "sam", True)
+    page = said(client.post("/manage/people/access", {**form, "confirm_password": "no"}))
+    assert "They already have full access: someone changed it" in page
+    assert "Make view only" in page
+
+
+def test_the_settings_as_a_whole_are_checked_with_every_field_at_once(web, inventory):
+    client, _ = signed_in(web)
+    form = {**settings_form(client), "retention_days": "0", "prior": "x"}
+    page = said(client.post("/manage/settings/save", form))
+    listed = problems_listed(page)
+    assert '<a href="#f-retention_days">' in listed and '<a href="#f-prior">' in listed
+    assert marked(page, "retention_days") and marked(page, "prior")
+
+
+def test_a_purge_word_stays_when_only_the_password_was_wrong(web, inventory):
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": "no"}))
+    reader = _FormReader("/manage/delete/confirm")
+    reader.feed(page)
+    assert reader.fields["word"] == "purge"
+    page = said(client.post("/manage/delete/confirm", {**form, "word": "yes"}))
+    reader = _FormReader("/manage/delete/confirm")
+    reader.feed(page)
+    assert reader.fields["word"] == ""
+
+
+def test_the_replace_tick_stays_when_the_paste_is_wrong(web, unconfirmed, offered):
+    client, _ = signed_in(web)
+    client.post("/manage/server/trust-key", trust_form(printed(offered["key"])))
+    offered["key"] = asyncssh.generate_private_key("ssh-ed25519")
+    page = said(client.post("/manage/server/trust-key", trust_form("nothing", replace="on")))
+    assert '<input id="f-key_replace" type="checkbox" name="replace" checked' in page
+
+
+def test_a_rules_own_problem_links_to_its_controls(team_pack):
+    client, _ = team_pack
+    form = {**rule_form_of(client, "all"), "rule_kind": "only"}
+    form.pop("ids", None)
+    page = said(client.post("/manage/threats/rule/save", form))
+    assert '<a href="#f-ids">' in problems_listed(page)
+    # A group's words describe its fieldset, and each of its boxes is marked.
+    assert '<fieldset aria-describedby="error-ids">' in page and 'id="error-ids"' in page
+    assert 'aria-invalid="true"' in page.split('id="f-ids"')[1].split(">")[0]
+
+
+def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypatch, tmp_path):
+    from checker import updates
+
+    client, home = signed_in(web)
+    _installed(monkeypatch, tmp_path)
+    _found(home)
+    real = updates.status
+    monkeypatch.setattr(updates, "status", lambda base: {**real(base), "requested": True})
+    pages = [
+        said(client.post("/manage/updates/start", {"version": "0.2.0", "confirm_password": "no"}))
+    ]
+    (home[0] / "keys" / "evidence-identity.txt").unlink()
+    pages.append(said(show_key(client, "no")))
+    for page in pages:
+        assert "That password didn" in page
+        for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+            assert f'id="{target}"' in page, target

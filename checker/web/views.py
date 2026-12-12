@@ -2009,12 +2009,10 @@ def decide_page(request) -> HttpResponse:
     return page
 
 
-def _decide_page(
-    request, name: str, problems=(), form: str = "", status: int = 200, retry: bool = False
-):
-    """`form`: whose boxes `problems` are about, since each rule has its own forms. `retry`: it's
-    back after a wrong password, so if what that form decides changed meanwhile, the page says so
-    and the reason isn't kept: its new tokens mustn't carry the old decision over."""
+def _decide_page(request, name: str, problems=(), form: str = "", status: int = 200):
+    """`form`: whose boxes `problems` are about, since each rule has its own forms. If what that
+    form decides changed since the page it was sent from, it isn't offered again: deciding the
+    new version takes opening the page again and looking at it (John, 2026-12-12)."""
     try:
         found = read_host(home(), name)
         choice = decide.baseline_choice(home(), name)
@@ -2031,10 +2029,14 @@ def _decide_page(
         shown.add("accept_")
     prefixes = [_approve_prefix(rule.file, rule.digest) for rule in rules]
     shown |= {prefix for prefix, rule in zip(prefixes, rules, strict=True) if not rule.problem}
-    problems, form = _placed(problems, form, form in shown)
-    changed = retry and form and _decision_changed(request, form, choice, rules, prefixes)
+    changed = form in shown and _decision_changed(request, form, choice, rules, prefixes)
+    withheld = form if changed else ""
+    problems, form = _placed(problems, form, form in shown and not changed)
     if changed:
-        words = "What this decides changed since this page opened. Look at it again."
+        words = (
+            "What this decides changed since this page opened. Look at what it would do now, then"
+            " open the page again to decide."
+        )
         problems = (Problem(words), *problems)
     return render(
         request,
@@ -2052,6 +2054,7 @@ def _decide_page(
             "choice": choice,
             "rules": rules,
             "rule_forms": prefixes,
+            "withheld": withheld,
             "more_rules": more_rules,
             "advisor_on": enabled,
             "code_needed": two_factor.code_needed(request),
@@ -2079,7 +2082,7 @@ def _decide_again(form):
         name = request.POST.get("host", "")
         if not _known_host(name):
             return None
-        page = _decide_page(request, name, problems, form(request), retry=True)
+        page = _decide_page(request, name, problems, form(request))
         return page if page.status_code == 200 else None
 
     return again

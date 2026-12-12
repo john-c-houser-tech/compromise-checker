@@ -11236,18 +11236,31 @@ def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypa
             assert f'id="{target}"' in page, target
 
 
-def test_a_decision_changed_meanwhile_is_said_and_its_reason_not_carried_over(two_checks):
+def test_a_decision_changed_meanwhile_isnt_offered_again_until_the_page_is_opened(two_checks):
+    """A rule hides findings from then on: its newer version is decided from a page opened to see
+    it, never by retyping a password (John, 2026-12-12)."""
     client, home, _ = two_checks
     sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
     write_proposals(home[0], "web01", [proposal_rule()])
     rule = rule_form(home[0])
     analysed(home, "b3", 30, host_records(listening=(("tcp", ["0.0.0.0", 5555], "listen", 702),)))
     form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
-    page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
-    assert "What this decides changed since this page opened" in page
-    assert 'value="my upgrade"' not in page
+    for sent in (
+        client.post("/decide/baseline", {**form, "confirm_password": "no"}),
+        client.post("/decide/baseline", {**form, "confirm_password": PASSWORD}),
+        client.post("/decide/approve", {**rule, "confirm_password": "no"}),
+        client.post("/decide/approve", {**rule, "confirm_password": PASSWORD}),
+    ):
+        page = said(sent)
+        assert sent.status_code in (400, 403)
+        assert "What this decides changed since this page opened" in problems_listed(page)
+        assert 'href="/decide?host=web01">Open this page again to decide</a>' in page
+        assert 'value="my upgrade"' not in page
+        ids_are_unique(page)
     page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
-    assert "What this decides changed since this page opened" in page
+    assert 'action="/decide/approve"' not in page, "the changed rule's only form"
+    assert 'action="/decide/approve"' in decide_text(client), "opened again, it's offered"
+    assert not layer_of(home[0]).exists()
 
 
 def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inventory):

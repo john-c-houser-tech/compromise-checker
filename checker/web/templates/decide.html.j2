@@ -36,6 +36,7 @@
 {% endfor %}
 {% endif %}
 {% if problems_for == "accept_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
+{% if withheld == "accept_" %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
 <form method="post" action="{{ url('baseline_accept') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ name }}">
@@ -44,7 +45,7 @@
   <div class="field"><label for="f-accept_reason">Why these changes are expected</label>{{ parts.said(errors, "accept_reason") }} <input id="f-accept_reason" name="reason" value="{{ typed_reason if problems_for == "accept_" else "" }}" required{{ parts.about(errors, "accept_reason") }}></div>
   {{ parts.confirm(with_code=code_needed, errors=errors, form="accept_") }}
   <button>Accept this as the baseline</button>
-</form>
+</form>{% endif %}
 {% endif %}
 {% endif %}
 
@@ -76,12 +77,13 @@
   {% if rule.problem %}<p class="error">It can't be approved: {{ rule.problem }}.</p>{% else %}
   {% set form = rule_forms[loop.index0] %}
   {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
+  {% if withheld == form %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
   <form method="post" action="{{ url('rule_approve') }}">
     {{ csrf_input }}
     <input type="hidden" name="host" value="{{ name }}"><input type="hidden" name="file" value="{{ rule.file }}"><input type="hidden" name="rule" value="{{ rule.id }}"><input type="hidden" name="digest" value="{{ rule.digest }}"><input type="hidden" name="sight" value="{{ rule.sight }}">
     {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
     <button>Approve this rule, in my name</button>
-  </form>
+  </form>{% endif %}
   {% endif %}
   {% if rule.digest %}
   <form method="post" action="{{ url('rule_refuse') }}">

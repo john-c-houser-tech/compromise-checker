@@ -3326,16 +3326,23 @@ def test_a_wrong_password_doesnt_use_up_a_code(web):
     assert two_factor.check_code(user, code) is not None
 
 
-def test_the_record_says_which_was_wrong(web):
+def test_with_two_factor_the_record_doesnt_say_which_was_wrong(web, capfd):
     from checker.web.models import ActionRecord
 
     view, _ = an_action(consequential=True)
     user = account()
-    with_app(user)
+    device = with_app(user)
     view(request_for(user, {"confirm_password": "wrong"}))
-    assert ActionRecord.objects.order_by("-id").first().detail == "wrong password"
+    assert ActionRecord.objects.order_by("-id").first().detail == "wrong password or code"
+    assert "refused for jo: wrong password" in capfd.readouterr().err
+    fresh(device)  # past the short wait a wrong try leaves
     view(request_for(user, {"confirm_password": PASSWORD, "confirm_code": "000000"}))
-    assert ActionRecord.objects.order_by("-id").first().detail == "wrong code"
+    assert ActionRecord.objects.order_by("-id").first().detail == "wrong password or code"
+    assert "refused for jo: wrong code" in capfd.readouterr().err
+    # Without two-factor there's only the password to be wrong.
+    other = account_named("sam")
+    view(request_for(other, {"confirm_password": "wrong"}))
+    assert ActionRecord.objects.order_by("-id").first().detail == "wrong password"
 
 
 def test_a_refused_replay_doesnt_claim_nothing_changed(web):
@@ -7882,7 +7889,7 @@ def test_with_two_factor_on_the_key_takes_a_code_too(web):
     assert client.post("/two-factor", {"code": fresh(device)}).status_code == 302
     without = client.post("/manage/evidence-key/show", {"confirm_password": PASSWORD})
     assert without.status_code == 403 and "AGE-SECRET-KEY-" not in said(without)
-    assert records_of("showed the evidence key")[-1].detail == "wrong code"
+    assert records_of("showed the evidence key")[-1].detail == "wrong password or code"
     data = {"confirm_password": PASSWORD, "confirm_code": fresh(device)}
     assert secret_key_of(home) in said(client.post("/manage/evidence-key/show", data))
 

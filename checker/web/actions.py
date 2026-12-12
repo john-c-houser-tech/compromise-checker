@@ -92,6 +92,12 @@ def confirmation_refused(request, action: str, target: str) -> str | None:
     if accounts.confirmations_used_up(session):
         return _signed_out(request, action, target)
     wrong = "wrong code" if right_password else "wrong password"
+    if code_needed:
+        # Anyone signed in can read the record, so with two-factor on it doesn't say which: the web
+        # server's own log does, for whoever runs this machine (John, 2026-12-12).
+        who = str(visible(user.get_username(), 150))
+        print(f"checker web: {action}: refused for {who}: {wrong}", file=sys.stderr)
+        wrong = "wrong password or code"
     record_if_possible(request, action, target, "refused", wrong)
     if code_needed:  # not "nothing was changed": a double-click's other request may have worked
         return (

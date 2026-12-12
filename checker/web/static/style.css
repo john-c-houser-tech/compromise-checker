@@ -119,7 +119,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .icon { width: 18px; height: 18px; flex: none; }
 
 /* The top bar: NouriLoop green, near black in dark. Everything in it sits on one text line; on a
-   phone the menu is a row of its own that scrolls sideways, rather than piling up in rows. */
+   phone the menu is a row of its own: Servers, Checks and "More", which opens over the page. */
 .bar { background: var(--bar); color: var(--on-bar); border-bottom: 1px solid var(--bar-rule); }
 .bar :focus-visible { outline-color: var(--on-bar); }
 .bar-in {
@@ -139,8 +139,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .brand-words strong { font-size: 1.0625rem; line-height: 1; }
 .brand-words span { font-size: 0.75rem; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; color: var(--bar-quiet); }
 .bar-nav { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-.bar-nav .phone-only { display: none; }
+.bar-nav .more { display: none; }
 .bar-nav a,
+.more summary,
 .bar-button,
 .theme-switch button,
 .avatar {
@@ -156,6 +157,41 @@ a { color: inherit; text-underline-offset: 3px; }
 .bar-nav a { padding: 0 0.75rem; border-radius: 8px; text-decoration: none; color: var(--bar-quiet); }
 .bar-nav a:hover { color: var(--on-bar); }
 .bar-nav a[aria-current] { background: var(--bar-active); color: var(--on-bar); font-weight: 700; }
+.bar .more summary {  /* .bar: over the page's own summaries, set further down */
+  display: flex;  /* a box of its own, so it lines up with the links beside it */
+  margin: 0;
+  font-size: 0.9375rem;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--bar-rule);
+  color: var(--on-bar);
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.more summary::-webkit-details-marker { display: none; }
+.more summary.here { background: var(--bar-active); }
+.more summary .icon { width: 16px; height: 16px; }
+.more[open] summary .icon { transform: rotate(180deg); }
+/* Without script it stays open until "More" is pressed again, over the page below. */
+.more-menu {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  min-width: 12rem;
+  padding: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+.bar-nav .more-menu a { height: auto; min-height: 44px; padding: 0 0.75rem; color: var(--ink); }
+.bar-nav .more-menu a:hover { color: var(--ink); text-decoration: underline; }
+.bar-nav .more-menu a[aria-current] { background: color-mix(in srgb, var(--accent) 14%, var(--sheet)); color: var(--ink); }
+.more-menu :focus-visible { outline-color: var(--ink); }
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 0.625rem; }
 .bar-end form { margin: 0; display: flex; }
 .avatar {
@@ -196,15 +232,22 @@ main:focus { outline: none; }
 /* The bar on a phone, after the rules it changes so it wins. */
 @media (max-width: 52rem) {
   .bar-in { padding: 0.5rem 1rem; gap: 0.5rem 1rem; }
-  .bar-nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; margin: 0 -0.25rem; padding: 0 0.25rem 0.25rem; }
-  .bar-nav a { flex: none; }
+  .bar-nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; position: relative; margin: 0 -0.25rem; padding: 0 0.25rem 0.25rem; }
+  .bar-nav a, .bar-nav .more { flex: none; }
+  .bar-nav .wide-only { display: none; }
+  .bar-nav .more { display: block; }
+  .bar-nav { align-items: center; }
   .brand-words span { display: none; }
   .bar-end .avatar { display: none; }  /* Sign-in security is in the menu instead */
-  .bar-nav .phone-only { display: inline-flex; }
   .brand { gap: 0.5rem; }
   .brand-words strong { font-size: 0.9375rem; }
   .bar-end { gap: 0.5rem; }
   .bar-button { padding: 0 0.625rem; }
+}
+/* The narrowest phones: the name would push Sign out onto a row of its own. The coil still goes
+   to Servers, and screen readers still hear the name. */
+@media (max-width: 24rem) {
+  .brand-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Buttons: one main kind in NouriLoop green, a quieter outlined kind, and one for removing things. */

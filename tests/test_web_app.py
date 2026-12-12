@@ -10287,7 +10287,11 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
 
     client, _ = signed_in(web)
     page = client.get("/manage/add").content.decode()
-    assert '<input type="checkbox" name="port_scan" value="on" checked>' in page
+    box = (
+        '<input aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"'
+        " checked>"
+    )
+    assert box in page
     unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
     assert hosts_now()["web01"].port_scan
     form = page_form(client)
@@ -10298,8 +10302,57 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
         "Port scan from outside: on to off"
     )
     page = client.get("/manage/server?host=web01").content.decode()
-    assert '<input type="checkbox" name="port_scan" value="on">' in page
+    assert 'aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on">' in page
     assert (
         client.post("/manage/server/change", page_form(client, port_scan="on")).status_code == 302
     )
     assert hosts_now()["web01"].port_scan is True
+
+
+# U.2a, forms and notices (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+TEMPLATES = Path(__file__).parents[1] / "checker/web/templates"
+
+
+def test_a_field_hint_describes_its_field_and_isnt_part_of_its_name():
+    label = re.compile(r"<label[^>]*>(.*?)</label>", re.S)
+    seen = 0
+    for path in TEMPLATES.glob("*.j2"):
+        for body in label.findall(path.read_text()):
+            if "<small" not in body:
+                continue
+            seen += 1
+            hint = re.search(r'<small id="(hint-[^"]+)" aria-hidden="true">', body)
+            assert hint, (path.name, body[:80])
+            assert f'aria-describedby="{hint.group(1)}"' in body, (path.name, body[:80])
+    assert seen >= 15
+
+
+def test_destructive_buttons_look_dangerous():
+    for name, button in (
+        ("manage_server.html.j2", '<button class="danger">Remove {{ host.name }}</button>'),
+        ("manage_person.html.j2", '<button class="danger">Remove {{ row.name }}</button>'),
+        ("manage_purge.html.j2", '<button class="danger">Delete this permanently</button>'),
+    ):
+        assert button in (TEMPLATES / name).read_text(), name
+
+
+def test_warnings_look_unlike_errors_and_only_errors_interrupt():
+    css = (TEMPLATES.parent / "static/style.css").read_text()
+    for rule in ("p.error::before {", "p.warning::before, .nudge.warning::before {"):
+        assert rule in css, rule
+    assert '.nudge:not(.warning)::before { content: "i" / "";' in css
+    decide = (TEMPLATES / "decide.html.j2").read_text()
+    assert '{% if worried %}<p class="warning">' in decide
+    for path in TEMPLATES.glob("*.j2"):
+        assert 'class="warning" role="alert"' not in path.read_text(), path.name
+
+
+def test_optional_server_fields_say_so():
+    parts = (TEMPLATES / "parts.html.j2").read_text()
+    for label in (
+        "Group (optional)",
+        "Website folders (optional)",
+        "Starting estimate, in percent (optional)",
+    ):
+        assert f"<label>{label} <small" in parts, label

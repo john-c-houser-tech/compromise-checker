@@ -4,7 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('host', name=name) }}">Back to {{ name }}</a></p>
 <h1 class="page-title">Decide what's normal on {{ name }}</h1>
-{% if worried %}<p class="error" role="alert">This server is assessed as worrying. Don't accept anything here until you know why: both of these can hide what an intruder did.</p>{% endif %}
+{% if worried %}<p class="warning">This server is assessed as worrying. Don't accept anything here until you know why: both of these can hide what an intruder did.</p>{% endif %}
 
 <h2>Accept how it is now</h2>
 {% if not choice %}
@@ -18,7 +18,7 @@
 {% elif choice.problem %}
 <p class="error">{{ choice.problem }}</p>
 {% else %}
-{% for note in choice.notes %}<p class="error">{{ note }}</p>{% endfor %}
+{% for note in choice.notes %}<p class="warning">{{ note }}</p>{% endfor %}
 {% if not choice.changes %}<p>Nothing has changed since the current baseline.</p>{% else %}
 <h3>What would stop being reported</h3>
 {% for change in choice.changes %}
@@ -29,8 +29,8 @@
   {% for item in change.removed %}<p>- {{ item }}</p>{% endfor %}
   {% for item in change.changed %}<p>~ {{ item }}</p>{% endfor %}
   </div>
-  {% if change.more %}<p class="error">And {{ change.more }} more not listed here. Look at them in the server's evidence before accepting.</p>{% endif %}
-  {% for note in change.notes %}<p class="error">Not comparable: {{ note }}</p>{% endfor %}
+  {% if change.more %}<p class="warning">And {{ change.more }} more not listed here. Look at them in the server's evidence before accepting.</p>{% endif %}
+  {% for note in change.notes %}<p class="warning">Not comparable: {{ note }}</p>{% endfor %}
 </details>
 {% endfor %}
 {% endif %}

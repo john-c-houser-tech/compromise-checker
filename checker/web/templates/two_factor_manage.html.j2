@@ -15,7 +15,7 @@
 {% for problem in password_problems %}<p class="error" role="alert">{{ problem }}</p>{% endfor %}
 <form method="post" action="{{ url('password_change') }}">
   {{ csrf_input }}
-  <label>New password <small>At least 12 characters, not used anywhere else.</small> <input name="password" type="password" autocomplete="new-password" required></label>
+  <label>New password <small id="hint-password" aria-hidden="true">At least 12 characters, not used anywhere else.</small> <input aria-describedby="hint-password" name="password" type="password" autocomplete="new-password" required></label>
   <label>New password again <input name="password2" type="password" autocomplete="new-password" required></label>
   {{ parts.confirm(with_code=code_needed) }}
   <button>Change your password</button>
@@ -25,12 +25,12 @@
 <p>Two-factor sign-in is off. <a href="{{ url('two_factor_setup') }}">Turn it on</a>.</p>
 {% else %}
 <p>Two-factor sign-in is on. You have {{ left }} recovery code{{ "" if left == 1 else "s" }} left.</p>
-{% if unsaved %}<p class="error">Your recovery codes may not have been saved: nobody has said they were. If you don't have them, make new ones now.</p>
+{% if unsaved %}<p class="warning">Your recovery codes may not have been saved: nobody has said they were. If you don't have them, make new ones now.</p>
 <form method="post" action="{{ url('two_factor_codes_saved') }}">
   {{ csrf_input }}
   <button>I have them saved</button>
 </form>{% endif %}
-{% if left == 0 %}<p class="error">You have no recovery codes left, so a lost phone would lock you out. Make new ones now.</p>{% elif left == 1 %}<p>With a lost phone it takes one code to sign in and one to change anything here, so make new ones soon.</p>{% endif %}
+{% if left == 0 %}<p class="warning">You have no recovery codes left, so a lost phone would lock you out. Make new ones now.</p>{% elif left == 1 %}<p>With a lost phone it takes one code to sign in and one to change anything here, so make new ones soon.</p>{% endif %}
 <h2>New recovery codes</h2>
 <p>Replaces the ones you have, if you've used most of them or think someone has seen them.</p>
 <form method="post" action="{{ url('two_factor_new_codes') }}">

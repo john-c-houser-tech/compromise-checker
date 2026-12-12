@@ -33,7 +33,7 @@
 <h2>Add someone</h2>
 <form method="post" action="{{ url('person_invite') }}">
   {{ csrf_input }}
-  <label>Their name <small>They'll sign in with this, and the activity record will show it.</small> <input name="name" autocomplete="off" required></label>
+  <label>Their name <small id="hint-name" aria-hidden="true">They'll sign in with this, and the activity record will show it.</small> <input aria-describedby="hint-name" name="name" autocomplete="off" required></label>
   <label>What they may do
     <select name="access">
       <option value="view" selected>View only</option>

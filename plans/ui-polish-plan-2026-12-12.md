@@ -65,12 +65,19 @@ desktop width in both themes, so no Linode is needed.
   gets a name and its "Change" links say what they change. Scroll wrappers become labelled,
   focusable regions. Counts, excerpts and timelines keep list semantics (`role="list"`).
   Recovery codes drop to one column when narrow. Small metadata (12–13 px) moves up to 14 px.
-- **U.2 Forms.** `current-password` for reconfirming. Danger style on Remove server, Remove
-  person and Delete permanently, with the object named in the button. Hints become descriptions
-  (`aria-describedby`) instead of part of the label. On a failed submit: an error summary at the
-  top linking to each field, the error beside the field, `aria-invalid` on it, entered values
-  kept. Three notice styles, error, warning and information, told apart by text and icon as
-  well as colour; `role="alert"` only for errors. Optional fields marked.
+- **U.2 Forms**, split in two (John, 2026-12-12), since the field-level errors change how each
+  form reports its problems:
+  - **U.2a Forms and notices.** Danger style on Remove server, Remove person and Delete
+    permanently, with the object named in the button. Hints become descriptions
+    (`aria-describedby`, the hint hidden from the label's name) instead of part of the label.
+    Three notice styles, error, warning and information, told apart by their mark and words as
+    well as colour; `role="alert"` only for errors. Optional fields marked. As built: the
+    review's `current-password` for reconfirming was NOT made, because the security review of
+    2026-10-31 (5.10) chose `new-password` on purpose, so that a password manager doesn't fill
+    the confirmation in for whoever is at a browser left open (`docs/web.md`); John to decide.
+  - **U.2b Field-level errors.** On a failed submit: an error summary at the top linking to each
+    field, the error beside the field, `aria-invalid` on it, entered values kept. Each form's
+    problems carry the field they belong to, with a test per form.
 
 ### Design work (each waits on its decision)
 

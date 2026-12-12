@@ -4,7 +4,7 @@
 <p class="back"><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Back to {{ host.name }}</a></p>
 <h1 class="page-title">What to set up on {{ host.name }}</h1>
 <p>This makes a new account just for this tool, called {{ host.user }}. It must be a new one, not an account anyone logs in with: if it already exists, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
-<p class="error">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
+<p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
 {% if not plain_account %}
 <p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Choose a plain one</a>, such as scanner, or follow the guide in <code>docs/scanner-account.md</code>.</p>
 {% elif not uses_sudo_rule %}
@@ -16,7 +16,7 @@
 {% else %}
 <h2>This machine's address</h2>
 <p>With this, the key is refused from any other address, so it's far less use to anyone who copies it. Anything else sharing that address, such as other machines on the same internet connection, isn't kept out. Type the address your servers see this machine connecting from: on a home or office connection, a "what is my IP" site shows it from this machine. If it can change, leave it empty.</p>
-{% if local_pc %}<p class="error">This tool was installed for use from this machine alone, which usually means a PC on a home or office connection. That kind of address can change, and when it does, every server limited to it refuses this machine's key until an administrator there changes the address in the key's line in the account's authorized_keys file, or takes the account away, below, and sets it up again. Unless you know this machine's address is fixed, leave it empty.</p>{% endif %}
+{% if local_pc %}<p class="warning">This tool was installed for use from this machine alone, which usually means a PC on a home or office connection. That kind of address can change, and when it does, every server limited to it refuses this machine's key until an administrator there changes the address in the key's line in the account's authorized_keys file, or takes the account away, below, and sets it up again. Unless you know this machine's address is fixed, leave it empty.</p>{% endif %}
 {% if from_problem %}<p class="error" role="alert">{{ from_problem }}</p>{% endif %}
 <form method="get" action="{{ url('manage_prepare') }}">
   <input type="hidden" name="host" value="{{ host.name }}">

@@ -9,6 +9,13 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **The web pages' forms and notices are clearer.** Remove and delete buttons are red; a field's
+  hint is read as its description, so its name stays short; errors, warnings and information
+  look different, each with its own mark, and only errors interrupt a screen reader; optional
+  fields say so (U.2a of `plans/ui-polish-plan-2026-12-12.md`).
+
 ## 0.1.18 (2026-12-12)
 
 - **The outside port scan says when it couldn't reach an address, and finds a server's own

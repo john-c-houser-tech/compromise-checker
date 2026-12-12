@@ -44,14 +44,14 @@
     <h2>Make this machine's key{{ state("key") }}</h2>
     {% if made %}
     <p>This machine logs in to your servers with this key. The tool keeps it in a file only its own account can read, with no passphrase, so daily checks can use it.</p>
-    <p class="error">Anyone who gets this file can act as an administrator on every server that accepts it. Protect this machine accordingly.</p>
+    <p class="warning">Anyone who gets this file can act as an administrator on every server that accepts it. Protect this machine accordingly.</p>
     <p class="command">{{ key_file | visible(2000) }}</p>
     <p class="note">To use it for a server already in the list, name that file in the server's settings.</p>
     {% elif done.key %}
     <p>Your servers already have their own way of logging in, so this isn't needed.</p>
     {% else %}
     <p>This machine needs a key to log in to your servers. The tool can make one, kept in a file only its own account can read. It has no passphrase, so daily checks can use it.</p>
-    <p class="error">Anyone who gets that file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
+    <p class="warning">Anyone who gets that file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
     <form method="post" action="{{ url('first_setup_make_key') }}">
       {{ csrf_input }}
       {{ parts.confirm(with_code=code_needed) }}

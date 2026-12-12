@@ -105,8 +105,8 @@
   {% for x in nothing_came %}<p class="error">A newer request for the {{ x.name }} came to nothing ({{ x.at | when }}): {{ x.note | visible(400) }}.</p>{% endfor %}
   {% if explain %}
   <div class="from-ai">
-    {% if explain.meta.stale %}<p class="error">This is about an older check, not the one shown here.</p>{% endif %}
-    {% if explain.meta.warning %}<p class="error">{{ explain.meta.warning | visible(600) }}</p>{% endif %}
+    {% if explain.meta.stale %}<p class="warning">This is about an older check, not the one shown here.</p>{% endif %}
+    {% if explain.meta.warning %}<p class="warning">{{ explain.meta.warning | visible(600) }}</p>{% endif %}
     <p><strong>{{ explain.verdict | visible(80) }}.</strong> {{ explain.summary | visible(2000) }}</p>
     {% if explain.important %}<h3>Most important</h3><ul>{% for p in explain.important %}<li>{{ p.finding | visible(20) }}: {{ p.why | visible(1000) }}</li>{% endfor %}</ul>{% endif %}
     {% if explain.innocent %}<h3>Possible innocent explanations</h3><ul>{% for p in explain.innocent %}<li>{{ p.finding | visible(20) }}: {{ p.explanation | visible(1000) }}</li>{% endfor %}</ul>{% endif %}
@@ -117,8 +117,8 @@
   {% if remediation %}
   <div class="from-ai">
     <h3>Suggested steps: {{ remediation.urgency }}</h3>
-    {% if remediation.meta.stale %}<p class="error">This is about an older check, not the one shown here.</p>{% endif %}
-    {% if remediation.meta.warning %}<p class="error">{{ remediation.meta.warning | visible(600) }}</p>{% endif %}
+    {% if remediation.meta.stale %}<p class="warning">This is about an older check, not the one shown here.</p>{% endif %}
+    {% if remediation.meta.warning %}<p class="warning">{{ remediation.meta.warning | visible(600) }}</p>{% endif %}
     <p>{{ remediation.summary | visible(2000) }}</p>
     <p class="note">Nothing here has been run. Have someone who knows this server read each command before using it.</p>
     {% for stage in remediation.stages %}

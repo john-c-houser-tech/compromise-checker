@@ -334,3 +334,63 @@ def test_the_servers_addresses_come_from_its_newest_stored_snapshot(monkeypatch)
     assert schedule.own_addresses(None, "h", None) == ["8.8.8.8"]  # 7 has none stored
     snapshots.clear()
     assert schedule.own_addresses(None, "h", None) == []
+
+
+async def test_a_servers_own_address_is_scanned_only_with_its_trusted_host_key():
+    """The server names its own addresses; a broken-into one mustn't aim the scan elsewhere."""
+    listener = _listener()
+    try:
+        port = listener.getsockname()[1]
+        found = [outside.Target("127.0.0.1", "server")]
+        answers = {}
+        for said in ("same", "different", "unknown", None):
+
+            async def check(address, said=said):
+                return said
+
+            scan = await outside.before(
+                found, port, ports=[port], rate=10_000, same_server=check if said else None
+            )
+            [entry] = scan.record["addresses"]
+            answers[said] = (entry["scanned"], entry["host_key"])
+        assert answers == {
+            "same": (True, "same"),
+            "different": (False, "different"),
+            "unknown": (False, "unknown"),
+            None: (False, "unknown"),
+        }
+        # The login address the operator chose needs no such check.
+        scan = await outside.before(
+            [outside.Target("127.0.0.1", "login")], port, ports=[port], rate=10_000
+        )
+        assert scan.record["addresses"][0]["scanned"]
+        assert "host_key" not in scan.record["addresses"][0]
+    finally:
+        listener.close()
+
+
+async def test_an_address_with_no_trusted_key_is_unknown(tmp_path):
+    from checker.inventory import Host
+    from checker.transport import same_server
+
+    host = Host(name="h", address="192.0.2.1", user="u", auth="agent")
+    assert await same_server(host, "127.0.0.1", tmp_path / "known_hosts") == "unknown"
+
+
+async def test_tries_waiting_their_turn_when_an_address_is_given_up_arent_made(monkeypatch):
+    tried = []
+
+    async def unreachable(address, port, timeout=0):
+        tried.append(port)
+        return "unreachable"
+
+    class Slow:
+        async def wait(self):
+            await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(outside, "attempt", unreachable)
+    found = await outside.scan_address(
+        "192.0.2.1", range(1, 5000), time.monotonic() + 60, Slow(), concurrency=128
+    )
+    assert found["unreachable"]
+    assert len(tried) < 2 * 128  # those already connecting finish; none start after

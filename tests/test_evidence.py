@@ -231,6 +231,7 @@ async def test_collect_store_show_verify_and_detect_tampering(server, checker_ho
     assert scanned["address"] == "127.0.0.1" and scanned["source"] == "login"
     assert scanned["ssh_port"] == "open" and scanned["scanned"] is True
     assert session["outside"]["ports"] == [[1, 2]]
+    assert session["outside"]["login_resolved"] is True
     sidecar = json.loads((checker_home / "evidence/web01" / f"{row['id']}.json").read_text())
     assert sidecar["ciphertext_sha256"] == row["ciphertext_sha256"]
     assert set(sidecar) == {
@@ -1282,3 +1283,17 @@ def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
     assert "\x1b" not in out and "\u202e" not in out
     assert "web\\x1b[2J\\u202e01" in out and "\\ud800" in out
     assert "Problem    sudo: \\x1b[31mok\\\\x1b" in out
+
+
+async def test_an_address_presenting_the_servers_trusted_key_is_the_same_server(server, tmp_path):
+    """The outside port scan tries a server-named address only when this holds (checker.outside)."""
+    import asyncssh
+
+    from checker.transport import same_server
+
+    host = target_host(server)
+    assert await same_server(host, "127.0.0.1", server.known) == "same"
+    other = tmp_path / "other_known_hosts"
+    stranger = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+    other.write_text(f"[127.0.0.1]:{server.port} {stranger}")
+    assert await same_server(host, "127.0.0.1", other) == "different"

@@ -27,7 +27,14 @@ from checker.evidence import (
 )
 from checker.inventory import Host
 from checker.protocol import Limits, Settings, build_program, collector_sha256
-from checker.transport import PasswordProvider, Session, TransportError, collect, collect_many
+from checker.transport import (
+    PasswordProvider,
+    Session,
+    TransportError,
+    collect,
+    collect_many,
+    same_server,
+)
 
 DEFAULT_LIMITS = Limits(overall_seconds=600, module_seconds=120, source_bytes=256 * 1024 * 1024)
 
@@ -150,11 +157,15 @@ async def collect_hosts(
         scan_problem: str | None = None
         if host.port_scan:
             try:
-                found = outside.targets(
-                    await outside.login_addresses(host.address, host.port),
-                    (server_addresses or {}).get(host.name, []),
+                login = await outside.login_addresses(host.address, host.port)
+                found = outside.targets(login, (server_addresses or {}).get(host.name, []))
+                scan = await outside.before(
+                    found,
+                    host.port,
+                    same_server=lambda address: same_server(host, address, known_hosts),
                 )
-                scan = await outside.before(found, host.port)
+                # Said, so a login address the resolver couldn't find isn't read as scanned.
+                scan.record["login_resolved"] = bool(login)
             except Exception as exc:  # noqa: BLE001 - the collection goes ahead all the same
                 scan_problem = f"the outside port scan stopped: {type(exc).__name__}"
         # Last before the collection: from here on its bundle is always

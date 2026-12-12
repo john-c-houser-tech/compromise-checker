@@ -8,7 +8,9 @@ it records what answered, what didn't, and what wasn't tried.
 
 Decisions (John, 2026-12-11): on by default with a per-server off switch (`Host.port_scan`);
 every TCP port on every run, with a time limit per server; every public address the
-controller can reach, each other than the login address tried first at the SSH port.
+controller can reach, each other than the login address tried first at the SSH port, and
+scanned only if it presents the server's own trusted SSH host key (Copilot's point, John's yes,
+2026-12-11): the server names those addresses, and mustn't be able to aim the scan elsewhere.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import ipaddress
 import socket
 import struct
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -219,6 +222,8 @@ async def scan_address(
                 stop.set()
                 return
             await pace.wait()
+            if stop.is_set():  # given up while this one waited its turn
+                return
             if time.monotonic() >= deadline:  # the wait for its turn can pass the limit
                 timed_out = True
                 stop.set()
@@ -257,6 +262,7 @@ async def before(
     concurrency: int = CONCURRENCY,
     timeout: float = CONNECT_SECONDS,
     rate: int = RATE,
+    same_server: Callable[[str], Awaitable[str]] | None = None,
 ) -> Scan:
     """The scan before a collection: each address is first tried at the SSH port, and one
     that doesn't answer there isn't scanned (decision 3)."""
@@ -284,7 +290,11 @@ async def before(
             continue
         reached = await attempt(target.address, ssh_port, max(timeout, 5.0))
         entry["ssh_port"] = reached
-        if reached != "open":
+        if reached == "open" and target.source == "server":
+            # One of the addresses the server says it has: scanned only if it is this server,
+            # by its trusted SSH host key, so a broken-into server can't aim the scan elsewhere.
+            entry["host_key"] = await same_server(target.address) if same_server else "unknown"
+        if reached != "open" or entry.get("host_key", "same") != "same":
             entry["scanned"] = False
         else:
             entry["scanned"] = True

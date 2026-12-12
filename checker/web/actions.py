@@ -26,6 +26,7 @@ from django.views.decorators.http import require_POST
 from checker.report import visible
 from checker.web import accounts, two_factor
 from checker.web.models import ActionRecord
+from checker.web.problems import Problem
 
 GATED = set()  # every view `action` made: no attribute a view could set by hand gets in here
 
@@ -66,12 +67,14 @@ def record_if_possible(
         print(f"checker web: not recorded: {action}: {type(exc).__name__}", file=sys.stderr)
 
 
-def confirmation_refused(request, action: str, target: str) -> str | None:
-    """Why a consequential action can't go ahead, in words for the page; None if it can. Too many
-    wrong passwords end the session, so whoever is guessing has to sign in to go on."""
+def confirmation_refused(request, action: str, target: str) -> Problem | None:
+    """Why a consequential action can't go ahead, for the page; None if it can. Too many wrong
+    passwords end the session, so whoever is guessing has to sign in to go on. With two-factor on,
+    it never says which of the password and the code was wrong: that would tell someone with a
+    stolen session that the password they tried is right."""
     session = request.session.session_key
     if not accounts.begin_confirmation(session):
-        return _signed_out(request, action, target)
+        return Problem(_signed_out(request, action, target))
     user = request.user
     right_password = user.check_password(request.POST.get("confirm_password", ""))
     code_needed = two_factor.code_needed(request)
@@ -79,21 +82,22 @@ def confirmation_refused(request, action: str, target: str) -> str | None:
     # The password first: a code isn't used up on someone who doesn't know it.
     if right_password and code_needed and (wait := two_factor.minutes_to_wait(user, code)):
         accounts.forgive_one_confirmation(session)
-        return two_factor.wait_words(wait)
+        return Problem(two_factor.wait_words(wait), "confirm_code")
     if right_password and (not code_needed or two_factor.check_code(user, code)):
         accounts.clear_confirmations(session)
         return None
     if accounts.confirmations_used_up(session):
-        return _signed_out(request, action, target)
+        return Problem(_signed_out(request, action, target))
     wrong = "wrong code" if right_password else "wrong password"
     record_if_possible(request, action, target, "refused", wrong)
     if code_needed:  # not "nothing was changed": a double-click's other request may have worked
-        return (
+        words = (
             "That password or code didn't work. A code works only once, so if you just used one,"
             " wait for the next. If you clicked twice, the first click may have gone through: the"
             " Activity page shows what ran."
         )
-    return "That password didn't work, so nothing was changed."
+        return Problem(words, "confirm_password")
+    return Problem("That password didn't work, so nothing was changed.", "confirm_password")
 
 
 def _signed_out(request, action: str, target: str) -> str:
@@ -109,9 +113,31 @@ def _refused_page(request, words: str, status: int = 403):
     return render(request, "problem.html.j2", context, status=status)
 
 
-def action(name: str, consequential: bool = False, target=lambda request, **kwargs: "", check=None):
+def _form_again(form, request, problem: Problem):
+    """Signed out by too many wrong tries, there's no form to go back to."""
+    if form is None or not problem.field or not request.user.is_authenticated:
+        return None
+    try:
+        page = form(request, (problem,))
+    except Exception as exc:  # noqa: BLE001 - the refusal's own page says what happened
+        print(f"checker web: can't show the form again: {type(exc).__name__}", file=sys.stderr)
+        return None
+    if page is not None:
+        page.status_code = 403  # refused, as on the refusal's own page
+    return page
+
+
+def action(
+    name: str,
+    consequential: bool = False,
+    target=lambda request, **kwargs: "",
+    check=None,
+    form=None,
+):
     """Make a view an action. `target` says what it acts on, for the record. `check` raises
-    ActionFailed for a form that can't work, before a code is used up confirming it."""
+    ActionFailed for a form that can't work, before a code is used up confirming it. `form` shows
+    the form again, with what was typed and a tuple of Problems, when the password or code to
+    confirm it is wrong; it returns None if it can't, and the refusal gets a page of its own."""
 
     def decorate(view):
         if getattr(view, "csrf_exempt", False):
@@ -140,7 +166,8 @@ def action(name: str, consequential: bool = False, target=lambda request, **kwar
             if consequential:
                 refused = confirmation_refused(request, name, on)
                 if refused:
-                    return _refused_page(request, refused)
+                    again = _form_again(form, request, refused)
+                    return again or _refused_page(request, refused.words)
             record(request, name, on, "started")  # if this fails, nothing has happened
             try:
                 response = view(request, *args, **kwargs)

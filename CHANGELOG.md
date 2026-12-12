@@ -20,7 +20,13 @@ reviewed.
   hint is read as its description, so its name stays short; errors, warnings and information
   look different, each with its own mark, and only errors interrupt a screen reader; optional
   fields say so; and with two-factor sign-in on, a password manager may fill in the password an
-  action asks for again, since the code from your phone is also needed (U.2a of `plans/ui-polish-plan-2026-12-12.md`).
+  action asks for again, since the code from your phone is also needed (U.2a of
+  `plans/ui-polish-plan-2026-12-12.md`).
+- **The server forms say what's wrong field by field.** Adding a server and changing its settings
+  list their problems at the top, each linking to its field, which shows its own error and is
+  marked invalid for screen readers; what you typed stays. A wrong password to confirm brings
+  the form back with what you typed, instead of a page of its own (U.2b of
+  `plans/ui-polish-plan-2026-12-12.md`).
 
 ## 0.1.18 (2026-12-12)
 

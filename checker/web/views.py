@@ -56,6 +56,7 @@ from checker.web.actions import ActionFailed, action, record, record_if_possible
 from checker.web.app import HERE
 from checker.web.middleware import before_second_step, for_viewers, setting_it_up
 from checker.web.models import ActionRecord, CheckRun
+from checker.web.problems import Problem, beside_fields, on_form
 from checker.whitelist import WhitelistError
 
 # Where a login may go on to: not a form's address, which would land on an error.
@@ -691,7 +692,22 @@ def manage_page(request) -> HttpResponse:
     return render(request, "manage.html.j2", {"rows": rows, "groups": groups})
 
 
-def _add_form(request, values=None, problem: str = "", status: int = 200, ask_same: bool = False):
+SERVER_FORM = (*manage.FORM_FIELDS, "confirm_password", "confirm_code")
+
+
+def _form_problems(problems, fields) -> dict:
+    """The list at the top of a form, and the words beside each field."""
+    problems = on_form(problems, fields)
+    return {"problems": problems, "errors": beside_fields(problems)}
+
+
+def _add_form(
+    request,
+    values=None,
+    problems: tuple[Problem, ...] = (),
+    status: int = 200,
+    ask_same: bool = False,
+):
     try:
         groups = manage.group_names(home())
     except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
@@ -702,7 +718,7 @@ def _add_form(request, values=None, problem: str = "", status: int = 200, ask_sa
             if values is not None
             else manage.blank_form(first_setup.key_path_if_made(home()))
         ),
-        "problem": problem,
+        **_form_problems(problems, SERVER_FORM),
         "ask_same": ask_same,
         "groups": manage.groups_for_the_page(groups),
         "code_needed": two_factor.code_needed(request),
@@ -721,7 +737,7 @@ def _server_page(
     name: str,
     values=None,
     version=None,
-    problem="",
+    problems: tuple[Problem, ...] = (),
     key_problem="",
     offer=None,
     status=200,
@@ -739,7 +755,8 @@ def _server_page(
         "host": host,
         "values": manage.for_the_page(values if values is not None else manage.form_of(host)),
         "version": version or host.version(),
-        "problem": problem,
+        # The name isn't on this form: a problem with it is only listed.
+        **_form_problems(problems, set(SERVER_FORM) - {"name"}),
         "key_problem": key_problem,
         "offer": offer,
         "trusted": manage.trust_of(host),
@@ -784,7 +801,13 @@ def _posted_name(request, **kwargs) -> str:
     return request.POST.get("name", "")
 
 
-@action("added a server", consequential=True, target=_posted_name)
+def _add_again(request, problems):
+    values = manage.form_values(request.POST)
+    same = request.POST.get("same_server") == "on"
+    return _add_form(request, values, problems, 400, ask_same=same)
+
+
+@action("added a server", consequential=True, target=_posted_name, form=_add_again)
 def server_add(request) -> HttpResponse:
     """Password again: every later check connects to what this names, as root."""
     values = manage.form_values(request.POST)
@@ -795,7 +818,7 @@ def server_add(request) -> HttpResponse:
     except manage.FormProblem as exc:
         words = visible(str(exc), 800)
         same = isinstance(exc, manage.EarlierResults)
-        page = _add_form(request, values, words, 400, ask_same=same)
+        page = _add_form(request, values, exc.problems, 400, ask_same=same)
         raise ActionFailed(words, page=page) from None
     except MANAGE_FAILURES as exc:
         print(f"checker web: adding a server failed: {type(exc).__name__}", file=sys.stderr)
@@ -815,7 +838,16 @@ def _listed(request) -> str:
     return name
 
 
-@action("changed a server's settings", consequential=True, target=_posted_host)
+def _change_again(request, problems):
+    name = request.POST.get("host", "")
+    if not _known_host(name):
+        return None
+    values = manage.form_values(request.POST)
+    version = request.POST.get("version", "")
+    return _server_page(request, name, values, version, problems, status=400)
+
+
+@action("changed a server's settings", consequential=True, target=_posted_host, form=_change_again)
 def server_change(request) -> HttpResponse:
     """Password again: its group, for one, decides which rules hide its findings."""
     name = _listed(request)
@@ -826,13 +858,13 @@ def server_change(request) -> HttpResponse:
     except manage.ChangedMeanwhile as exc:
         # The settings as they are now, so saving again can't undo what someone else did unseen.
         words = str(exc)
-        page = _server_page(request, name, problem=words, status=400)
+        page = _server_page(request, name, problems=exc.problems, status=400)
         raise ActionFailed(words, page=page) from None
     except manage.FormProblem as exc:
         # What they typed, against what they started from: if that's old, saving again is refused.
         words = visible(str(exc), 800)
         page = _server_page(
-            request, name, values=values, version=version, problem=words, status=400
+            request, name, values=values, version=version, problems=exc.problems, status=400
         )
         raise ActionFailed(words, page=page) from None
     except KeyError:

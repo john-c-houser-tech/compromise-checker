@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from checker import attack
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
@@ -810,13 +810,21 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             moment = _moment(event.corrected)
             if moment is None:
                 continue
+            # As fine as the log itself: the clock correction is measured to the microsecond,
+            # so a whole-second log line's corrected time is rounded back to the second.
+            logged = _moment(getattr(event, "time", None))
+            precise = logged is not None and logged.microsecond != 0
+            if not precise:
+                moment = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
             step = steps.setdefault(
                 index,
                 {
                     "kind": "step",
                     "anchor": f"E-{index}",
+                    "index": index,
+                    "precise": precise,
                     "moment": moment,
-                    "when": event.corrected,
+                    "when": moment.isoformat(),
                     "source": visible(event.source, 80),
                     "text": visible(event.line, 200) if event.line else _brief(event.fields, 200),
                     "findings": [],
@@ -824,15 +832,20 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             )
             if led_to not in step["findings"]:
                 step["findings"].append(led_to)
-    ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["anchor"]))
+    # Lines logged in the same second keep the log's own order.
+    ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
     count = len(ordered)
     if count > MAX_TIMELINE:
         head, tail = ordered[: MAX_TIMELINE // 3], ordered[-(MAX_TIMELINE - MAX_TIMELINE // 3) :]
         left_out = count - len(head) - len(tail)
-        cut = {"kind": "cut", "moment": head[-1]["moment"], "text": f"{left_out} steps not shown"}
-        ordered = [*head, cut, *tail]
+        said = f"{left_out} step{'' if left_out == 1 else 's'} not shown"
+        ordered = [*head, {"kind": "cut", "moment": head[-1]["moment"], "text": said}, *tail]
     marks = []
-    for mark in exposure_marks(assessment):
+    try:
+        windows = exposure_marks(assessment)
+    except Exception:  # noqa: BLE001 - odd stored exposures lose their marks, not the steps
+        windows = []
+    for mark in windows:
         moment = _moment(mark.get("when"))
         if moment is not None:
             marks.append({"kind": "mark", "moment": moment, "text": mark["text"]})
@@ -844,8 +857,9 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
         elif item["kind"] == "step":
             item["clock"] = _clock(item["moment"])
             if before is not None:
-                item["gap"] = _gap((item["moment"] - before).total_seconds())
-            before = item["moment"]
+                seconds = (item["moment"] - before["moment"]).total_seconds()
+                item["gap"] = _gap(seconds, item["precise"] and before["precise"])
+            before = item
     days: list[dict] = []
     for item in items:
         day = item["moment"].strftime("%-d %b %Y")
@@ -880,12 +894,18 @@ def _clock(moment: datetime) -> str:
     return moment.strftime("%H:%M:%S") + (f".{fraction}" if fraction else "")
 
 
-def _gap(seconds: float) -> str:
-    """The time since the step before, as a person says it."""
-    if seconds < 0.05:
-        return "At the same moment"
-    if seconds < 10:
-        return f"{seconds:.1f} s later"
+def _gap(seconds: float, precise: bool = True) -> str:
+    """The time since the step before, as a person says it, and no finer than the logs:
+    `precise` when both lines were logged finer than the second."""
+    if precise:
+        if seconds < 0.0005:
+            return "At the same moment"
+        if round(seconds * 1000) < 1000:
+            return f"{round(seconds * 1000)} ms later"
+        if round(seconds, 1) < 10:
+            return f"{seconds:.1f} s later"
+    elif round(seconds) == 0:
+        return "In the same second"
     whole = round(seconds)
     if whole < 60:
         return f"{whole} s later"

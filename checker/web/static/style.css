@@ -711,7 +711,8 @@ details p, details li { font-size: 0.9375rem; color: var(--quiet); }
 }
 .led-to { font-size: 0.875rem; }
 .led-to a { display: inline-block; padding: 0.25rem 0; }
-.in-order { font-size: 0.875rem; margin: 0.5rem 0 0; }
+.in-order { font-size: 0.875rem; margin: 0.25rem 0 0; }
+.in-order a { display: inline-flex; align-items: center; min-height: 44px; }
 .facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 0.25rem 1rem; font-size: 0.875rem; overflow-wrap: anywhere; }
 .facts dd { margin: 0; }
 .custody { font-size: 0.875rem; padding-inline-start: 1.25rem; }

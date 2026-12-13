@@ -661,18 +661,25 @@ def test_the_filters_narrow_by_rating_section_and_new(query, numbers):
 # U.5b-1: what happened, in order.
 
 
-def _event(corrected, line="a line", source="auth_log:/var/log/secure"):
+def _event(corrected, line="a line", source="auth_log:/var/log/secure", time=None):
     from types import SimpleNamespace
 
-    return SimpleNamespace(corrected=corrected, source=source, line=line, fields={}, type="t")
+    logged = corrected if time is None else time
+    return SimpleNamespace(
+        corrected=corrected, time=logged, source=source, line=line, fields={}, type="t"
+    )
 
 
 @pytest.mark.parametrize(
     ("seconds", "said"),
     [
         (0, "At the same moment"),
-        (0.4, "0.4 s later"),
+        (0.0001, "At the same moment"),
+        (0.04, "40 ms later"),
+        (0.4, "400 ms later"),
+        (0.9996, "1.0 s later"),
         (3.14, "3.1 s later"),
+        (9.96, "10 s later"),
         (42, "42 s later"),
         (729, "12 min 9 s later"),
         (120, "2 min later"),
@@ -685,6 +692,61 @@ def test_the_time_since_the_step_before_is_said_as_a_person_would(seconds, said)
     from checker.web.wording import _gap
 
     assert _gap(seconds) == said
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"), [(0, "In the same second"), (0.4, "In the same second"), (3, "3 s later")]
+)
+def test_whole_second_logs_give_whole_second_gaps(seconds, said):
+    from checker.web.wording import _gap
+
+    assert _gap(seconds, precise=False) == said
+
+
+def test_the_clock_correction_adds_no_precision_the_log_lacked():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T05:01:49.612+00:00", "a", time="2026-11-19T05:01:50+00:00"),
+        _event("2026-11-19T05:01:52.613+00:00", "b", time="2026-11-19T05:01:53+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    first, second = sequence_of(listed, events, {})["days"][0]["items"]
+    assert (first["clock"], second["clock"], second["gap"]) == ("05:01:50", "05:01:53", "3 s later")
+    assert first["when"] == "2026-11-19T05:01:50+00:00"
+
+
+def test_lines_logged_in_the_same_second_keep_the_logs_order():
+    from checker.web.wording import sequence_of
+
+    events = [_event("2026-11-19T05:00:00+00:00", f"line {n}") for n in range(12)]
+    listed = [
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": n} for n in range(12)]}
+    ]
+    found = sequence_of(listed, events, {})
+    items = found["days"][0]["items"]
+    assert [i["text"] for i in items] == [f"line {n}" for n in range(12)]
+    assert items[1]["gap"] == "In the same second" and found["first_step"] == {1: "E-0"}
+
+
+def test_threat_windows_sit_among_the_steps_and_odd_ones_lose_only_themselves():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T05:00:00+00:00", "before"),
+        _event("2026-11-21T05:00:00+00:00", "after"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    exposures = [
+        {"pack": "p", "version": 1, "share": 1, "window_start": "2026-11-20T00:00:00+00:00"}
+    ]
+    days = sequence_of(listed, events, {"exposures": exposures})["days"]
+    assert [d["date"] for d in days] == ["19 Nov 2026", "20 Nov 2026", "21 Nov 2026"]
+    assert days[1]["items"][0]["kind"] == "mark" and "window opens" in days[1]["items"][0]["text"]
+    assert days[2]["items"][0]["gap"] == "2 days later", "a mark doesn't break the steps' gaps"
+    for odd in ({"pack": "p"}, ["not a dict"]):
+        found = sequence_of(listed, events, {"exposures": odd})
+        assert found["count"] == 2, "the steps stay"
 
 
 def test_a_steps_time_is_to_the_second_and_finer_where_the_log_gives_it():
@@ -746,7 +808,7 @@ def test_for_information_findings_add_their_steps_without_a_link():
     assert first["findings"] == [
         {"number": 2, "band_words": "For information", "title": "account changed", "linked": False}
     ]
-    assert second["gap"] == "9.0 s later" and second["findings"][0]["linked"]
+    assert second["gap"] == "9 s later" and second["findings"][0]["linked"]
     assert found["count"] == 2 and found["first_step"] == {1: "E-1"}, "no link back from F-2"
 
 
@@ -761,5 +823,8 @@ def test_a_long_sequence_keeps_both_ends_and_says_what_it_left_out(monkeypatch):
     ]
     items = sequence_of(listed, events, {})["days"][0]["items"]
     assert [i.get("text") for i in items if i["kind"] == "cut"] == ["4 steps not shown"]
+    monkeypatch.setattr(report, "MAX_TIMELINE", 9)
+    items = sequence_of(listed, events, {})["days"][0]["items"]
+    assert [i.get("text") for i in items if i["kind"] == "cut"] == ["1 step not shown"]
     after = items[[i["kind"] for i in items].index("cut") + 1]
     assert "gap" not in after, "no time since a step that isn't shown"

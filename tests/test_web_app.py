@@ -8507,6 +8507,7 @@ VIEW_ONLY_MAY_USE = {
     "fleet",
     "host",
     "host_findings",
+    "host_in_order",
     "evidence",
     "threats",
     "activity",
@@ -12238,16 +12239,22 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
 def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
     client, _ = signed_in(web)
     events = [
-        log_event(line="wget x", corrected="2027-01-02T12:00:03.250+00:00"),
+        log_event(
+            line="wget x",
+            corrected="2027-01-02T12:00:03.250+00:00",
+            time="2027-01-02T12:00:03.250+00:00",
+        ),
         log_event(line="sh -c id", corrected="2027-01-02T12:00:00+00:00"),
     ]
     page = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
     switch = page.split('<nav class="view-switch"')[1].split("</nav>")[0]
     assert (
-        '<a href="/hosts/x" aria-current="page">What happened, in order <span>(2)</span></a>'
+        '<a href="/hosts/x" aria-current="page">What happened, in order <span>(2 steps)</span></a>'
         in switch
     )
-    assert '<a href="/hosts/x/findings">Findings and evidence <span>(' in switch
+    assert (
+        '<a href="/hosts/x/findings">Findings and evidence <span>(2 findings)</span></a>' in switch
+    )
     steps = page.split('<section class="sequence"')[1].split("</section>")[0]
     assert steps.index("sh -c id") < steps.index("wget x"), "in order of time"
     assert "<h3>2 Jan 2027, UTC</h3>" in steps
@@ -12255,7 +12262,9 @@ def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
         '<li class="step" id="E-1">' in steps
         and '<time datetime="2027-01-02T12:00:00+00:00">12:00:00</time>' in steps
     )
-    assert '<p class="gap">3.2 s later</p>' in steps and ">12:00:03.25</time>" in steps
+    assert "Times are in UTC" in steps
+    assert ">12:00:03.25</time>" in steps, "as fine as its log"
+    assert '<p class="gap">3 s later</p>' in steps, "no finer than the coarser of the two logs"
     assert '<a href="/hosts/x/findings#F-2">F-2 · ' in steps, (
         "each step names the finding it led to"
     )
@@ -12274,8 +12283,37 @@ def test_a_for_information_findings_step_names_it_without_a_link(web, monkeypatc
 
     page = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x")
     steps = page.split('<section class="sequence"')[1].split("</section>")[0]
-    assert '<p class="led-to">F-1 · For information: ' in steps and "#F-1" not in steps
+    assert '<p class="led-to">For information: ' in steps and "#F-1" not in steps
+    assert "F-1" not in steps, "no number that's shown nowhere else"
     assert '<a href="/hosts/x/findings#F-2">F-2 · Serious: ' in steps
+
+
+def test_a_server_with_only_for_information_steps_leads_with_its_findings(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="useradd x"), log_event(line="usermod x")]
+
+    def informational(assessment):
+        for finding in assessment["findings"]:
+            finding["band"] = "info"
+        return assessment
+
+    page = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x")
+    assert 'class="sequence"' not in page, "nothing tied to a finding with a card"
+    switch = page.split('<nav class="view-switch"')[1].split("</nav>")[0]
+    assert (
+        '<a href="/hosts/x/in-order">What happened, in order <span>(2 steps)</span></a>' in switch
+    )
+    assert '<a href="/hosts/x/findings" aria-current="page">' in switch
+    in_order = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x/in-order")
+    assert "useradd x" in in_order.split('<section class="sequence"')[1]
+    assert "What the AI advisor" not in in_order, "the advisor stays with the view that leads"
+
+
+def test_the_findings_view_keeps_its_address_through_sign_in(web):
+    client, _ = web
+    response = client.get("/hosts/web01/findings")
+    assert response["Location"] == "/login?next=/hosts/web01/findings"
+    assert client.get("/hosts/web01/in-order")["Location"] == "/login?next=/hosts/web01/in-order"
 
 
 def test_a_server_with_no_steps_leads_with_its_findings(web):
@@ -12397,19 +12435,25 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
         assert f'<a href="#F-{n}"><span class="number">F-{n}</span>' in page
         assert f'id="F-{n}"' in page, "each overview line lands"
     ids_are_unique(page)
-    page = said(client.get("/hosts/x?severity=critical"))
+    old = client.get("/hosts/x?severity=critical&new=1")
+    assert old.status_code == 302, "a filtered link from before U.5b"
+    assert old["Location"] == "/hosts/x/findings?severity=critical&new=1"
+    page = said(client.get("/hosts/x/findings?severity=critical"))
     assert page.split('<dl class="glance">')[1].split("</dl>")[0] == glance, "the whole server"
     assert '<h2 id="overview-name">6 findings shown</h2>' in page, "open while filtered"
-    assert "Showing 6 of 16 findings." in page and '<a href="/hosts/x">Show all 16</a>' in page
+    assert (
+        "Showing 6 of 16 findings." in page
+        and '<a href="/hosts/x/findings">Show all 16</a>' in page
+    )
     assert '<option value="critical" selected>Very serious</option>' in page
     assert "Possible signs of a break-in <span>(6 of 16)</span>" in page
-    assert 'id="F-2"' not in page and '<a href="/hosts/x#F-2">F-2</a>' in page, (
+    assert 'id="F-2"' not in page and '<a href="/hosts/x/findings#F-2">F-2</a>' in page, (
         "a link to a finding filtered out goes to the whole page"
     )
     assert "Each finding has its own rating" in page
-    nothing = said(client.get("/hosts/x?severity=critical&new=1"))
+    nothing = said(client.get("/hosts/x/findings?severity=critical&new=1"))
     assert "None of this server's 16 findings match these choices." not in nothing, "no new"
     assessment["findings"][0]["new"] = True
-    nothing = said(client.get("/hosts/x?severity=high&new=1"))
+    nothing = said(client.get("/hosts/x/findings?severity=high&new=1"))
     assert "None of this server's 16 findings match these choices." in nothing
     assert nothing.split('<dl class="glance">')[1].split("</dl>")[0] == glance

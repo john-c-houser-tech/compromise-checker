@@ -84,17 +84,19 @@
 </div>
 <div class="host-main">
 {% for note in evidence_notes %}<p class="warning">{{ note }}</p>{% endfor %}
-{% if steps %}
+{% if switch %}
 {# The two views of a server, the same switch on both (U.5b, John, 2026-12-12). #}
 <nav class="view-switch" aria-label="Views of this server's results">
-  <a href="{{ in_order_url }}"{% if view == "sequence" %} aria-current="page"{% endif %}>What happened, in order <span>({{ steps }})</span></a>
-  <a href="{{ findings_url }}"{% if view == "findings" %} aria-current="page"{% endif %}>Findings and evidence <span>({{ filters.total }})</span></a>
+  <a href="{{ in_order_url }}"{% if view == "sequence" %} aria-current="page"{% endif %}>What happened, in order{% if steps %} <span>({{ steps }} {{ "step" if steps == 1 else "steps" }})</span>{% endif %}</a>
+  <a href="{{ findings_url }}"{% if view == "findings" %} aria-current="page"{% endif %}>Findings and evidence <span>({{ filters.total }} {{ "finding" if filters.total == 1 else "findings" }})</span></a>
 </nav>
 {% endif %}
 {% if view == "sequence" %}
 <section class="sequence" aria-labelledby="sequence-name">
   <h2 id="sequence-name">What happened, in order</h2>
-  <p class="note">Times are the server's, corrected for its clock where that could be measured, to the second or finer where the log gives it, with the time since the step before. A server that was broken into can have false logs.</p>
+  <p class="note">Times are in UTC, from the server's logs, corrected for its clock where that could be measured. Each step says how long after the one before it came. A server that was broken into can have false logs.</p>
+  {# The first step may only be where the logs begin. #}
+  {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {% for day in sequence.days %}
   <h3>{{ day.date }}, UTC</h3>
   <ol class="happened" role="list">
@@ -106,7 +108,7 @@
       <div class="step-body">
         <p class="step-source"><span class="from-server">{{ s.source }}</span></p>
         <p class="from-server">{{ s.text }}</p>
-        {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
+        {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
       </div>
     </li>
     {% elif s.kind == "mark" %}
@@ -205,7 +207,7 @@
 {% if row.exposures %}<p><a href="{{ url('threats') }}">What to do about these known threats</a></p>{% endif %}
 {% endif %}
 {# The AI advisor's words go under whichever view leads: the steps, or the findings. #}
-{% if view == "sequence" or not steps %}
+{% if leading %}
 {% if advice_unreadable %}<p class="error">What the AI advisor said can't be read.</p>{% endif %}
 {% if explain or remediation or nothing_came %}
 <section class="findings ai">
@@ -220,7 +222,7 @@
     {% if explain.important %}<h3>Most important</h3><ul>{% for p in explain.important %}<li>{{ p.finding | visible(20) }}: {{ p.why | visible(1000) }}</li>{% endfor %}</ul>{% endif %}
     {% if explain.innocent %}<h3>Possible innocent explanations</h3><ul>{% for p in explain.innocent %}<li>{{ p.finding | visible(20) }}: {{ p.explanation | visible(1000) }}</li>{% endfor %}</ul>{% endif %}
     {% if explain.settle %}<h3>What would settle it</h3><ul>{% for q in explain.settle %}<li>{{ q | visible(1000) }}</li>{% endfor %}</ul>{% endif %}
-    <p class="note">{{ explain.meta.model }}, {{ explain.meta.at | when }}.{% if explain.meta.declined_by %} Declined first by {{ explain.meta.declined_by | join(", ") }}.{% endif %}{% if explain.meta.redaction %} Redaction: {{ explain.meta.redaction }}.{% endif %}{% if explain.meta.local %} A local model: read it with more care.{% endif %} "F-" numbers are the findings above.</p>
+    <p class="note">{{ explain.meta.model }}, {{ explain.meta.at | when }}.{% if explain.meta.declined_by %} Declined first by {{ explain.meta.declined_by | join(", ") }}.{% endif %}{% if explain.meta.redaction %} Redaction: {{ explain.meta.redaction }}.{% endif %}{% if explain.meta.local %} A local model: read it with more care.{% endif %} "F-" numbers are the findings {% if view == "sequence" %}under "Findings and evidence"{% else %}above{% endif %}.</p>
   </div>
   {% endif %}
   {% if remediation %}

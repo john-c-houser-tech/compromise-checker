@@ -37,8 +37,9 @@ reviewed.
 - **What happened, in order.** A server's page opens on the steps behind its findings in the
   order they happened, each to the second (finer where the log gives it), with the time since
   the step before, its log, and the finding it led to. A switch at the top goes to the findings
-  and their evidence, each of which links back to its first step. A server with no such steps
-  opens on its findings.
+  and their evidence; a finding drawn from the logs links back to its first step. A server with
+  no step tied to a rated finding opens on its findings, and its steps and known threats' dates
+  stay a switch away.
 - **A list of the findings, and filters.** A server's page with four or more findings lists them
   at the top, each linking to it. One with more than 15 can be narrowed by rating, by section or
   to what's new since the last check.

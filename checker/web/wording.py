@@ -794,7 +794,12 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     which a step links to; `also` are the "For information" ones, whose events are steps too
     but with no card to link to (John, 2026-12-12). A step's anchor is its event's place in
     this check's parse, so it stays put. Steps are grouped by day (UTC). Past MAX_TIMELINE
-    steps both ends are kept: the first signs and the latest."""
+    steps both ends are kept: the first signs and the latest.
+
+    A finding about a state has no time of its own: one resting on a change goes in as "some
+    time between" the two checks it fell between (U.5b-2): the last check and this one when it
+    was certainly made since the last (`since_previous`), the baseline's and this one
+    otherwise, placed at the earlier. A step whose finding is part of a pattern says so."""
     from checker.report import MAX_MARKED, MAX_TIMELINE, _brief, exposure_marks
 
     steps: dict[int, dict] = {}
@@ -839,6 +844,12 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             )
             if led_to not in step["findings"]:
                 step["findings"].append(led_to)
+    stepped = {f["number"] for s in steps.values() for f in s["findings"]}
+    between = _between(carded, stepped, assessment)
+    patterns = _links(assessment)
+    for item in [*steps.values(), *between]:
+        titles = [link["title"] for f in item["findings"] for link in patterns.get(f["number"], [])]
+        item["patterns"] = list(dict.fromkeys(titles))
     # Lines logged in the same second keep the log's own order.
     ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
     count = len(ordered)
@@ -869,7 +880,7 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     "text": mark["text"],
                 }
             )
-    items = sorted([*ordered, *marks], key=lambda s: s["moment"])
+    items = sorted([*ordered, *marks, *between], key=lambda s: s["moment"])
     before = None
     for item in items:
         if item["kind"] == "cut":
@@ -901,6 +912,56 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             if led_to["linked"]:
                 first_step.setdefault(led_to["number"], item["anchor"])
     return {"days": days, "count": count, "first_step": first_step, "leads": leads}
+
+
+def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) -> list[dict]:
+    """The findings about a state, by the two checks each fell between (sequence_of). The
+    checks' times are the controller's own (`span`), so they need no correction."""
+    span = assessment.get("span") if isinstance(assessment, dict) else None
+    span = span if isinstance(span, dict) else {}
+    collected = _moment(span.get("collected"))
+    if collected is None:
+        return []
+    kinds = {
+        "since-previous": (_moment(span.get("previous")), "the last check"),
+        "since-baseline": (_moment(span.get("baseline")), "the baseline check"),
+    }
+    found: dict[str, dict] = {}
+    for finding, linked in carded:
+        about = _finding(finding)
+        evidence = finding.get("evidence")
+        changes = (
+            [e for e in evidence if isinstance(e, dict) and "change" in e]
+            if (isinstance(evidence, list))
+            else []
+        )
+        if about["number"] in stepped or not changes:
+            continue
+        since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
+        start, named = kinds[since]
+        if start is None and since == "since-previous":
+            since = "since-baseline"
+            start, named = kinds[since]
+        if start is None or start >= collected:
+            continue
+        led_to = {"number": about["number"], "band_words": about["band_words"]}
+        led_to.update(title=about["title"], linked=linked)
+        item = found.setdefault(
+            since,
+            {
+                "kind": "between",
+                "anchor": since,
+                "moment": start,
+                "shown": start,
+                "from": named,
+                "start": when(start.isoformat()),
+                "end": when(collected.isoformat()),
+                "findings": [],
+            },
+        )
+        if led_to not in item["findings"]:
+            item["findings"].append(led_to)
+    return list(found.values())
 
 
 def _moment(value: object) -> datetime | None:

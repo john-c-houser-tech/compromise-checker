@@ -12337,6 +12337,43 @@ def test_a_server_with_only_threat_windows_offers_them_in_order(web, monkeypatch
     assert "the threat&#39;s window opens" in in_order or "the threat's window opens" in in_order
 
 
+def test_the_steps_view_shows_patterns_and_state_findings_between_checks(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="sh -c id"), log_event(line="wget x")]
+
+    def stated(assessment):
+        assessment["findings"].append(
+            {
+                "check": "files.suid",
+                "band": "high",
+                "category": "compromise indicator",
+                "title": "a new setuid file",
+                "summary": "s",
+                "evidence": [{"change": ["b", "files", "/tmp/x", "added"]}],
+                "since_previous": True,
+            }
+        )
+        assessment["span"] = {
+            "baseline": "2027-01-01T00:00:00+00:00",
+            "previous": "2027-01-02T09:00:00+00:00",
+            "collected": "2027-01-02T13:00:00+00:00",
+        }
+        assessment["score"] = {"chains": [{"findings": [0, 1], "title": "A web shell at work"}]}
+        return assessment  # in place: the page's own copy, too
+
+    page = _evidence_page(monkeypatch, client, stated, events, path="/hosts/x")
+    steps = page.split('<section class="sequence"')[1].split("</section>")[0]
+    assert (
+        "Some time between the last check, on 2 Jan 2027, 09:00 UTC, and this one, on"
+        " 2 Jan 2027, 13:00 UTC:" in steps
+    )
+    assert '<li class="step between" id="since-previous">' in steps
+    assert "<strong>Part of a pattern:</strong> a web shell at work.</span>" in steps
+    assert steps.index('id="since-previous"') < steps.index("sh -c id"), "at the earlier check"
+    findings = said(client.get("/hosts/x/findings"))
+    assert '<a href="/hosts/x#since-previous">See F-3 in order</a>' in findings
+
+
 def test_a_server_with_no_steps_leads_with_its_findings(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)

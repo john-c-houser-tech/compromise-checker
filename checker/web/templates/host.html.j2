@@ -1,6 +1,7 @@
 {% extends "base.html.j2" %}
 {% from "parts.html.j2" import scale, notes, finding_scale, finding_detail %}
 {% import "icons.html.j2" as draw %}
+{% macro patterns(s) %}{% for title in s.patterns %}<p class="linked">{{ draw.icon("link") }}<span><strong>Part of a pattern{% if title %}:{% endif %}</strong>{% if title %} {{ title }}.{% endif %}</span></p>{% endfor %}{% endmacro %}
 {% block title %}{{ row.host.host }}: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="server-name">
@@ -108,8 +109,15 @@
       <div class="step-body">
         <p class="step-source"><span class="from-server">{{ s.source }}</span></p>
         <p class="from-server">{{ s.text }}</p>
+        {{ patterns(s) }}
         {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
       </div>
+    </li>
+    {% elif s.kind == "between" %}
+    <li class="step between" id="{{ s.anchor }}">
+      <p>Some time between {{ s["from"] }}, on {{ s.start }}, and this one, on {{ s.end }}:</p>
+      {{ patterns(s) }}
+      {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
     </li>
     {% elif s.kind == "mark" %}
     <li class="step mark"><p class="step-time"><time datetime="{{ s.when }}">{{ s.clock }}</time></p><p>{{ s.text }}</p></li>

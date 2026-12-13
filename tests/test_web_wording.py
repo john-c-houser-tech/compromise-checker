@@ -931,3 +931,83 @@ def test_a_long_sequence_keeps_both_ends_and_says_what_it_left_out(monkeypatch):
     assert [i.get("text") for i in items if i["kind"] == "cut"] == ["1 step not shown"]
     after = items[[i["kind"] for i in items].index("cut") + 1]
     assert "gap" not in after, "no time since a step that isn't shown"
+
+
+# U.5b-2: findings about a state, and patterns.
+
+SPAN = {
+    "baseline": "2026-11-01T00:00:00+00:00",
+    "previous": "2026-11-18T04:00:00+00:00",
+    "collected": "2026-11-19T05:00:00+00:00",
+}
+
+
+def _changed(number, band="high", since_previous=True, title="a file changed"):
+    finding = {
+        "number": number,
+        "band": band,
+        "title": title,
+        "evidence": [{"change": ["b", "s", "k", "added"]}],
+    }
+    return {**finding, "since_previous": True} if since_previous else finding
+
+
+def test_a_state_finding_sits_between_the_two_checks_it_fell_between():
+    from checker.web.wording import sequence_of
+
+    events = [_event("2026-11-18T12:00:00+00:00", "a step"), _event("2026-11-18T12:00:05+00:00")]
+    listed = [
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]},
+        _changed(2),
+        _changed(3, since_previous=False),
+    ]
+    info = [_changed(4, band="info")]
+    found = sequence_of(listed, events, {"span": SPAN}, also=info)
+    items = [i for d in found["days"] for i in d["items"]]
+    assert [i["kind"] for i in items] == ["between", "between", "step", "step"]
+    baseline, last = items[0], items[1]
+    assert (baseline["anchor"], baseline["from"]) == ("since-baseline", "the baseline check")
+    assert [f["number"] for f in baseline["findings"]] == [3]
+    assert (last["anchor"], last["from"], last["start"], last["end"]) == (
+        "since-previous",
+        "the last check",
+        "18 Nov 2026, 04:00 UTC",
+        "19 Nov 2026, 05:00 UTC",
+    )
+    assert [(f["number"], f["linked"]) for f in last["findings"]] == [(2, True), (4, False)]
+    assert items[3]["gap"] == "5 s later", "a between doesn't break the steps' gaps"
+    assert found["count"] == 2, "only steps are counted"
+    assert found["first_step"] == {1: "E-0", 2: "since-previous", 3: "since-baseline"}
+
+
+def test_a_state_finding_needs_a_change_and_known_checks():
+    from checker.web.wording import sequence_of
+
+    state = {"number": 1, "band": "high", "title": "a weak setting", "evidence": [{"setting": "x"}]}
+    assert sequence_of([state, _changed(2)], [], {"span": SPAN})["first_step"] == {
+        2: "since-previous"
+    }
+    assert sequence_of([_changed(2)], [], {})["days"] == [], "no span stored"
+    no_last = {**SPAN, "previous": None}
+    found = sequence_of([_changed(2)], [], {"span": no_last})
+    assert found["first_step"] == {2: "since-baseline"}, "with no last check, since the baseline"
+    odd = {**SPAN, "baseline": SPAN["collected"], "previous": "odd"}
+    assert sequence_of([_changed(2)], [], {"span": odd})["days"] == []
+
+
+def test_a_step_from_a_pattern_says_so():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-18T12:00:00+00:00", "login"),
+        _event("2026-11-18T12:00:05+00:00", "other"),
+    ]
+    listed = [
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}]},
+        {"number": 2, "band": "high", "title": "u", "evidence": [{"event": 0}]},
+        {"number": 3, "band": "high", "title": "v", "evidence": [{"event": 1}]},
+    ]
+    chains = [{"findings": [0, 1], "title": "A login, then root"}, {"findings": [1], "title": ""}]
+    assessment = {"findings": listed, "score": {"chains": chains}}
+    first, second = sequence_of(listed, events, assessment)["days"][0]["items"]
+    assert first["patterns"] == ["a login, then root", ""] and second["patterns"] == []

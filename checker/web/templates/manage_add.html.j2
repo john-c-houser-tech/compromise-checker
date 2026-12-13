@@ -4,7 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Add a server</h1>
-<p>It needs an account on the server made just for this tool: <a href="{{ url('help') }}#scanner-account">setting up a server for checks</a>.</p>
+<p>An account on the server made just for this tool is safest: <a href="{{ url('help') }}#scanner-account">setting up a server for checks</a>.</p>
 {{ parts.problem_list(problems) }}
 <form method="post" action="{{ url('server_add') }}">
   {{ csrf_input }}

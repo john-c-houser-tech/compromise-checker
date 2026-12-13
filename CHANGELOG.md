@@ -34,6 +34,8 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **A one-row top bar on phones.** Servers and Checks stay in the bar, and the other pages are
+  under "More", so the page with your servers' results is always one tap away (U.3-1).
 - **The sign-in forms do the same.** Signing in, the two-factor code, setting up two-factor, the
   first account, accepting an invitation and changing your password say what's wrong beside each
   box. A refused sign-in still doesn't say whether the username or the password was wrong, and a

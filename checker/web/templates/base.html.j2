@@ -21,13 +21,28 @@
   <div class="bar-in">
     <a class="brand" href="{{ url('fleet') }}">{{ draw.coil() }}<span class="brand-words"><strong>{{ product_name() }}</strong><span>NouriLoop</span></span></a>
     {% if signed_in %}
+    {# Servers and Checks always show. On a phone the rest are behind "More", so the bar stays one
+       row and Servers, where a phone's reader has usually been sent, is never out of sight
+       (decision 6, John, 2026-12-12). The rest are drawn twice, once for each width: the set
+       not shown is hidden from screen readers too. Names here start with bar_: a name set at the
+       top of this template would hide a page's own value of that name. #}
+    {% set bar_rest = [("threats", "threats", "Known threats")] + ([("manage", "manage", "Manage")] if full_access(request) else []) + [("activity", "activity", "Activity"), ("security", "two_factor_manage", "Sign-in security")] %}
+    {% set bar_in_rest = here in bar_rest | map(attribute=0) | list %}
+    {% macro bar_link(part, view, words, class="") %}<a{% if class %} class="{{ class }}"{% endif %} href="{{ url(view) }}"{% if here == part %} aria-current="{{ 'page' if request.resolver_match.url_name == view else 'true' }}"{% endif %}>{{ draw.icon(part) }}{{ words }}</a>{% endmacro %}
     <nav class="bar-nav" aria-label="Main">
-      {% for part, view, words in [("servers", "fleet", "Servers"), ("checks", "checks", "Checks"), ("threats", "threats", "Known threats"), ("manage", "manage", "Manage"), ("activity", "activity", "Activity")] %}
-      {% if part != "manage" or full_access(request) %}
-      <a href="{{ url(view) }}"{% if here == part %} aria-current="{{ 'page' if request.resolver_match.url_name == view else 'true' }}"{% endif %}>{{ draw.icon(part) }}{{ words }}</a>
-      {% endif %}
+      {{ bar_link("servers", "fleet", "Servers") }}
+      {{ bar_link("checks", "checks", "Checks") }}
+      {% for part, view, words in bar_rest if part != "security" %}{# the avatar, on a wide screen #}
+      {{ bar_link(part, view, words, "wide-only") }}
       {% endfor %}
-      <a class="phone-only" href="{{ url('two_factor_manage') }}"{% if here == "security" %} aria-current="{{ 'page' if request.resolver_match.url_name == 'two_factor_manage' else 'true' }}"{% endif %}>{{ draw.icon("security") }}Sign-in security</a>
+      <details class="more">
+        <summary{% if bar_in_rest %} class="here"{% endif %}>More{% if bar_in_rest %}<span class="visually-hidden">, where this page is</span>{% endif %}{{ draw.icon("more") }}</summary>
+        <div class="more-menu">
+          {% for part, view, words in bar_rest %}
+          {{ bar_link(part, view, words) }}
+          {% endfor %}
+        </div>
+      </details>
     </nav>
     {% endif %}
     <div class="bar-end">

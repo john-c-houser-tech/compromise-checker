@@ -9865,7 +9865,10 @@ def test_the_top_bar_marks_where_you_are(web):
     client, _ = signed_in(web)
     page = client.get("/threats").content.decode()
     nav = page.split('<nav class="bar-nav"')[1].split("</nav>")[0]
-    assert nav.count("aria-current") == 1 and 'href="/threats" aria-current="page"' in nav
+    wide, menu = nav.split("<details")
+    for links in (wide, menu):  # one set for each width
+        assert links.count("aria-current") == 1, links
+        assert 'href="/threats" aria-current="page"' in links
     security = client.get("/two-factor/manage").content.decode()
     assert 'class="avatar" href="/two-factor/manage"' in security
     assert (
@@ -9875,7 +9878,7 @@ def test_the_top_bar_marks_where_you_are(web):
     # A page within Sign-in security is in it, and isn't the page the links go to.
     within = client.get("/two-factor/setup").content.decode()
     assert 'aria-current="page"' not in within.split("</header>")[0]
-    assert within.split("</header>")[0].count('aria-current="true"') == 2  # phone link, avatar
+    assert within.split("</header>")[0].count('aria-current="true"') == 2  # "More" link, avatar
 
 
 def test_a_page_within_a_part_marks_the_part_not_the_page(web):
@@ -11447,3 +11450,64 @@ def test_a_rule_that_cant_go_in_doesnt_hold_back_the_others_in_its_file(two_chec
     form |= {"digest": gone.digest, "sight": gone.sight or "", "confirm_password": "no"}
     page = said(client.post("/decide/approve", form))
     assert 'action="/decide/approve"' in page and "Open this page again to decide" not in page
+
+
+# U.3-1, the top bar on a phone (plans/ui-polish-plan-2026-12-12.md, decision 6, John, 2026-12-12).
+
+
+def bar_of(page):
+    nav = page.split('<nav class="bar-nav" aria-label="Main">')[1].split("</nav>")[0]
+    wide, menu = nav.split('<details class="more">')
+    return wide, menu
+
+
+def test_on_a_phone_servers_and_checks_stay_in_the_bar_and_the_rest_are_under_more(web):
+    client, _ = signed_in(web)
+    wide, menu = bar_of(said(client.get("/")))
+    bar = re.findall(r'href="([^"]+)"', wide)
+    assert bar == ["/", "/checks", "/threats", "/manage", "/activity"], "Sign-in: the avatar"
+    links = wide.split("<a")[1:]
+    assert not any("wide-only" in link for link in links[:2]), "Servers and Checks: always"
+    assert all('class="wide-only"' in link for link in links[2:])
+    under = re.findall(r'href="([^"]+)"', menu)
+    assert under == ["/threats", "/manage", "/activity", "/two-factor/manage"]
+    assert "<summary>More" in menu and "visually-hidden" not in menu.split("</summary>")[0]
+
+
+def test_more_says_when_this_page_is_under_it(web):
+    client, _ = signed_in(web)
+    _, menu = bar_of(said(client.get("/activity")))
+    summary = menu.split("</summary>")[0]
+    assert 'class="here"' in summary and ", where this page is" in summary
+    assert 'href="/activity" aria-current="page"' in menu
+    _, menu = bar_of(said(client.get("/checks")))
+    assert 'class="here"' not in menu, "Checks is in the bar itself"
+
+
+def test_a_viewer_has_no_manage_under_more(web):
+    client, _ = web
+    client.force_login(account_named("vi", full=False))
+    wide, menu = bar_of(said(client.get("/")))
+    assert 'href="/manage"' not in wide and 'href="/manage"' not in menu
+    assert re.findall(r'href="([^"]+)"', menu) == ["/threats", "/activity", "/two-factor/manage"]
+
+
+def test_the_phone_bar_shows_one_set_of_links(web):
+    css = said(web[0].get("/style.css"))
+    phone = css.split("/* The bar on a phone")[1].split("\n}\n")[0]
+    assert ".bar-nav .wide-only { display: none; }" in phone
+    assert ".bar-nav .more { display: block; }" in phone
+    assert ".bar-nav .more { display: none; }" in css.split("/* The bar on a phone")[0]
+    assert "overflow-x" not in phone, "an overflowing row would clip the open menu"
+    assert "nowrap" not in phone.split(".bar-nav {")[1].split("}")[0], (
+        "wraps, never scrolls sideways"
+    )
+
+
+def test_a_missing_page_still_has_the_bar_with_nothing_marked(web):
+    client, _ = signed_in(web)
+    response = client.get("/no-such-page")
+    assert response.status_code == 404
+    wide, menu = bar_of(said(response))
+    assert 'href="/"' in wide and "aria-current" not in wide + menu
+    assert 'class="here"' not in menu

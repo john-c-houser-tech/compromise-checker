@@ -123,6 +123,15 @@ desktop width in both themes, so no Linode is needed.
   short with the full name in the link's accessible name. For several servers it is one line,
   "**2 servers** need attention now", linking to Servers filtered to them, coloured by the most
   serious band among them. Server-rendered, no script.
+  Split into three PRs (John, 2026-12-12): **U.3-1** the top bar; **U.3-2** the Servers page (phone
+  summary, the caveat's `details`, the lighthouse, counts and filters, the "No longer checked"
+  filter); **U.3-3** the alert strip, last because it sits under the bar U.3-1 changes. **U.3-1 as
+  built:** on a phone the bar is the brand row (coil, name, theme, Sign out) over one row of
+  Servers, Checks and a "More" `details` holding Known threats, Manage (full access only), Activity
+  and Sign-in security. "More" is highlighted, and says so to screen readers, when the page is under
+  it; Servers stays in the bar on every page. The links past Checks are drawn twice, once for each
+  width, with the set not shown hidden from screen readers too. Below 24rem the product name is kept
+  for screen readers only, so Sign out stays on the brand row.
 - **U.3b Notifications link to the server** (John, 2026-12-12). When the web interface's
   address is set, each line of the notify command's summary carries a link to that server's
   page, which opens on "What happened, in order", since an admin away from work reads the

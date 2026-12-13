@@ -83,7 +83,7 @@
   {% if t.references %}
   <details>
     <summary>Where this comes from ({{ t.references | length }})</summary>
-    <ul>{% for link, label in t.references %}<li><a href="{{ link | visible(600) }}" rel="noreferrer noopener">{{ label | visible(200) }}</a></li>{% endfor %}</ul>
+    <ul class="threat-refs">{% for link, label in t.references %}<li><a href="{{ link | visible(600) }}" rel="noreferrer noopener">{{ label | visible(200) }}</a></li>{% endfor %}</ul>
   </details>
   {% endif %}
 </article>

@@ -2340,3 +2340,107 @@ def test_a_working_copy_that_still_names_the_dataset_anywhere_is_refused(tmp_pat
     (dataset / "hosts.yaml").write_text(f"hosts: []\n# was in {dataset}\n")
     with pytest.raises(demo.DemoError, match=r"still names .*\(hosts\.yaml\)"):
         demo.working_copy(dataset, tmp_path / "scratch")
+
+
+# --- The accessibility scan (U.10) ---------------------------------------------------------
+
+
+def _package(script=b"/*! axe */ window.axe = {};"):
+    import base64
+    import hashlib
+    import io
+    import tarfile
+
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as archive:
+        member = tarfile.TarInfo("package/axe.min.js")
+        member.size = len(script)
+        archive.addfile(member, io.BytesIO(script))
+    raw = data.getvalue()
+    return raw, "sha512-" + base64.b64encode(hashlib.sha512(raw).digest()).decode()
+
+
+def test_the_scan_uses_axe_only_as_published(tmp_path, monkeypatch):
+    """axe-core runs in the pages it scans: a copy that isn't the release's is refused, and taken
+    away, even one already in the cache. It needs no browser to import, so this runs in CI."""
+    import axe_check
+
+    raw, integrity = _package()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    tarball = cache / f"axe-core-{axe_check.AXE_VERSION}.tgz"
+    tarball.write_bytes(raw)
+    monkeypatch.setattr(axe_check, "AXE_INTEGRITY", integrity)
+    assert axe_check.axe_source(cache) == "/*! axe */ window.axe = {};"
+    tarball.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))  # one bit changed
+    with pytest.raises(SystemExit, match="isn't the published release"):
+        axe_check.axe_source(cache)
+    assert not tarball.exists()
+
+
+def test_the_scan_s_pinned_digest_is_the_registry_s_form():
+    """`npm view axe-core@VERSION dist.integrity` is pasted as is: an algorithm, then base64, and
+    the comment above it names the same version as the one fetched."""
+    import base64
+
+    import axe_check
+
+    algorithm, digest = axe_check.AXE_INTEGRITY.split("-", 1)
+    assert algorithm == "sha512" and len(base64.b64decode(digest)) == 64
+    text = (HERE / "axe_check.py").read_text()
+    assert f"npm view axe-core@{axe_check.AXE_VERSION} dist.integrity" in text
+
+
+def test_the_scan_never_writes_into_the_dataset(tmp_path, monkeypatch):
+    """Copilot's review: `--json RUN/hosts.yaml` would have replaced the saved inventory. Refused
+    before anything is fetched or copied."""
+    import axe_check
+
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    for flag, where in (
+        ("--json", dataset / "hosts.yaml"),
+        ("--cache", dataset),
+        ("--cache", dataset / "axe"),
+    ):
+        monkeypatch.setattr(sys, "argv", ["axe_check", "--dataset", str(dataset), flag, str(where)])
+        with pytest.raises(SystemExit, match="is in the dataset, which is only read"):
+            axe_check.main()
+    assert list(dataset.iterdir()) == []
+
+
+def test_two_first_scans_at_once_each_keep_a_whole_package(tmp_path, monkeypatch):
+    """Copilot's review: two first runs shared one partial file, and one could lose it."""
+    import threading
+
+    import axe_check
+
+    raw, integrity = _package()
+    monkeypatch.setattr(axe_check, "AXE_INTEGRITY", integrity)
+    together = threading.Barrier(8)  # every download ends at once, so they race every time
+
+    class Answer:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            together.wait(timeout=10)
+            return raw
+
+    monkeypatch.setattr(axe_check.urllib.request, "urlopen", Answer)
+    got, cache = [], tmp_path / "cache"
+    runs = [
+        threading.Thread(target=lambda: got.append(axe_check.axe_source(cache))) for _ in range(8)
+    ]
+    for run in runs:
+        run.start()
+    for run in runs:
+        run.join()
+    assert got == ["/*! axe */ window.axe = {};"] * 8
+    assert [p.name for p in cache.iterdir()] == [f"axe-core-{axe_check.AXE_VERSION}.tgz"]

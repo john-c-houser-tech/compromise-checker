@@ -13410,3 +13410,12 @@ def test_a_refused_key_form_s_problems_are_in_sight(web, inventory):
     # What the key is for comes before the warning about its file.
     assert key.index("needs a key to log in") < key.index('class="warning"')
     assert "Add a server offers it as the key file" in key
+
+
+def test_the_threat_reference_links_are_targets_of_their_own(web):
+    """WCAG 2.2's 24 px target size, which the U.10 axe scan found them under (2026-12-13)."""
+    css = said(web[0].get("/style.css"))
+    rule = css.split(".threat-refs a {")[1].split("}")[0]
+    assert "display: inline-block" in rule and "padding-block: 0.25rem" in rule
+    template = (Path(__file__).parent.parent / "checker/web/templates/threats.html.j2").read_text()
+    assert '<ul class="threat-refs">' in template

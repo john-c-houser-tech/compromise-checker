@@ -26,7 +26,8 @@
   <p class="tone-critical"><strong>{% if open_hosts | length == 1 %}1 server is{% else %}{{ open_hosts | length }} servers are{% endif %} open to a known threat:</strong> {{ servers(open_hosts) }}.</p>
   {% elif any_judged %}
   <p>No server is open to a known threat, as far as the checks can tell.</p>
-  {% else %}
+  {# With doubt and nothing judged, the doubt's own line below says it all. #}
+  {% elif not unsure_hosts %}
   <p>No server has been checked for a known threat yet.</p>
   {% endif %}
   {% if unsure_hosts %}
@@ -41,8 +42,10 @@
 {% if not threats %}<p>No threat matches this filter. <a href="{{ url('threats') }}">See all threats</a>.</p>{% endif %}
 {% endif %}
 {% for t in threats %}
-<article class="threat" id="threat-{{ t.id }}" aria-labelledby="threat-{{ t.id }}-title">
-  <h2 id="threat-{{ t.id }}-title">{{ t.title }}</h2>
+{# "_" can't be in a pack id, so these can't clash with each other ("foo" and "foo-title") or
+   with the page's own ids. #}
+<article class="threat" id="threat_{{ t.id }}" aria-labelledby="threat_{{ t.id }}_title">
+  <h2 id="threat_{{ t.id }}_title">{{ t.title }}</h2>
   <p class="note">Published {{ t.published }}{% if t.cves %}. {{ t.cves | join(", ") }}{% endif %}.</p>
   {% if t.action %}
   <div class="affected tone-critical">

@@ -1626,16 +1626,34 @@ def test_a_threat_no_server_was_judged_for_never_reads_as_checked(web, monkeypat
     assert "could judge" not in text and "as far as the checks can tell" not in text
 
 
+def test_doubt_with_nothing_judged_isnt_called_unchecked(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    hosts = [
+        FleetHost(
+            "a",
+            state="analysed",
+            packs_applied={"p1": 1},
+            pack_records={"p1": {"status": "can't judge", "share": 1.0}},
+        )
+    ]
+    client, _ = signed_in(web)
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: threats_stored(hosts))
+    text = client.get("/threats").content.decode()
+    assert "The check can't judge 1 server for at least one threat:" in text
+    assert "has been checked" not in text and "as far as the checks can tell" not in text
+
+
 def test_threat_ids_on_the_page_cant_clash_with_the_page_own(web, monkeypatch):
     from checker.fleet import FleetHost
 
     client, _ = signed_in(web)
     stored = threats_stored([FleetHost("a", state="no_evidence")])
-    stored["packs"] = [pack_named(id="page"), pack_named(id="main")]
+    stored["packs"] = [pack_named(id=i) for i in ("page", "main", "foo", "foo-title")]
     monkeypatch.setattr("checker.web.views.read_threats", lambda base: stored)
     text = client.get("/threats").content.decode()
     ids = re.findall(r'\bid="([^"]+)"', text)
-    assert len(ids) == len(set(ids)) and 'id="threat-page-title"' in text
+    assert len(ids) == len(set(ids)) and 'id="threat_page_title"' in text
 
 
 @pytest.mark.parametrize(

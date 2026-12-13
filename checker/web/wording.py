@@ -281,9 +281,16 @@ def _exposure_words(host: FleetHost, pack: str, how: str) -> str:
     return f"{start} to a known threat while it was active, and {end}: {pack}."
 
 
-# Cautions a server stops being checked earns just by time passing: not a reason to keep it in
-# sight once it's removed.
-_OUT_OF_DATE = {
+# Doubts a server earns just by no longer being checked: not a reason to keep it in sight once
+# it's removed. A failed, partial or unanalysed collection is not among them.
+_OUT_OF_DATE = (
+    "collected more than",
+    "the threat packs",
+    "the whitelist",
+    "a whitelist rule",
+    "the host's starting",
+)
+_OUT_OF_DATE_CAUTIONS = {
     ("No strong signs, but don't rely on this yet", FRESH_CHECK),
     ("Not checked against the current threat updates", FRESH_CHECK),
 }
@@ -296,11 +303,13 @@ def _nothing_worrying(host: FleetHost, tone: str, cautions: list[_Caution]) -> b
     sight (U.3-2 review, 2026-12-12)."""
     if host.state in ("no_evidence", "purged"):
         return True
-    if host.state != "analysed" or tone not in ("low", "unknown"):
+    if host.state != "analysed" or host.band != "Low" or tone not in ("low", "unknown"):
         return False
-    if host.probability is None:
+    if host.probability is None or host.last_failed:
         return False
-    return all((c.verdict, c.action) in _OUT_OF_DATE for c in cautions)
+    return all(d.startswith(_OUT_OF_DATE) for d in host.doubts) and all(
+        (c.verdict, c.action) in _OUT_OF_DATE_CAUTIONS for c in cautions
+    )
 
 
 def _row(host: FleetHost, now: datetime) -> Row:

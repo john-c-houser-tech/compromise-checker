@@ -34,6 +34,9 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **A list of the findings, and filters.** A server's page with four or more findings lists them
+  at the top, each linking to it. One with more than 15 can be narrowed by rating, by section or
+  to what's new since the last check.
 - **The evidence is on the server's page.** Each finding shows the excerpts it rests on, with
   their source and time, and the page also has the order of events, the rule hiding each hidden
   finding, and the collection's fingerprints and record of custody. The evidence page's address

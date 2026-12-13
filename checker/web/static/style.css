@@ -614,6 +614,31 @@ main .phone-only { display: none; }
 }
 :root[data-theme="dark"] .finding .severity { background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone); }
 
+/* The findings' filters and overview list, at their top (U.5-3). */
+.finding-filter fieldset { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1rem; max-width: 54rem; box-sizing: border-box; margin: 0 0 1rem; padding: 0.5rem 1.125rem 1rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); }
+.finding-filter legend { padding: 0 0.25rem; font-weight: 700; }
+.finding-filter label { flex: 1 1 13rem; margin: 0; }
+.finding-filter label.tick { flex: 0 1 auto; align-items: center; min-height: 44px; }
+.finding-filter button { min-height: 44px; }
+.narrowed { margin: 0 0 1rem; }
+.overview { max-width: 54rem; margin: 0 0 2rem; }
+.overview > details > summary { min-height: 44px; display: list-item; color: var(--ink); }
+.overview > details > summary h2 { display: inline; }
+.overview h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
+.overview > details > h3:first-of-type, .overview > h2 + h3 { margin-top: 0.75rem; }
+.overview ol { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); overflow: hidden; }
+.overview li { --tone: var(--quiet); display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; padding-inline-end: 1rem; border-top: 1px solid var(--rule); border-inline-start: 4px solid var(--tone); }
+.overview li:first-child { border-top: 0; }
+.overview .band-critical { --tone: var(--critical); }
+.overview .band-high { --tone: var(--high); }
+.overview .band-medium { --tone: var(--elevated); }
+.overview a { flex: 1 1 20rem; display: block; box-sizing: border-box; min-height: 44px; padding: 0.625rem 0.875rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.overview a:hover .rating, .overview a:focus-visible .rating { text-decoration: underline; }
+.overview .number { display: inline-block; min-width: 3.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.overview .rating { font-weight: 700; }
+.overview .rating::after { content: " \00b7" / ""; font-weight: 400; }
+.overview .fresh { margin-inline-start: 0.25rem; padding: 0 0.5rem; border: 1px solid currentcolor; border-radius: 6px; font-size: 0.8125rem; font-weight: 700; }
+
 /* A card with several findings from one check: a row each, the first open (decision 5). */
 .finding-rows { margin-top: 0.875rem; border-top: 1px solid var(--rule); }
 .finding-row { border-bottom: 1px solid var(--rule); padding: 0 0 0.75rem; }

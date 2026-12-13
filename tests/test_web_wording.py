@@ -564,3 +564,95 @@ def test_a_finding_in_a_chain_says_what_its_linked_with():
     sections = host_details({"findings": findings, "score": {"chains": odd}})["sections"]
     rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
     assert [x["title"] for x in rows[1]["links"]] == ["IPv6 then root", "", "a b"], rows[1]
+
+
+# U.5-3: the overview list and the filters.
+
+
+def _many(count=16, **extra):
+    findings = []
+    for n in range(count):
+        findings.append(
+            {
+                "check": f"c{n % 3}",
+                "variant": "v",
+                "band": ("critical", "high", "medium")[n % 3],
+                "category": ("compromise indicator", "exposure")[n % 2],
+                "title": f"t{n}",
+                "summary": "s",
+                "new": n == 4,
+                **extra,
+            }
+        )
+    findings.append({**findings[0], "band": "info", "title": "minor"})
+    return findings
+
+
+def test_the_filters_show_only_past_fifteen_findings():
+    from checker.web.wording import host_details, narrowed
+
+    few = narrowed(host_details({"findings": _many(15)}), {"severity": "critical"})
+    assert not few["filters"]["offered"] and len(few["overview"]) == 15, "ignored with none"
+    many = narrowed(host_details({"findings": _many(16)}), {})
+    assert many["filters"]["offered"] and not many["filters"]["narrowing"]
+    assert [b for b, _ in many["filters"]["choices"]["severity"]] == ["critical", "high", "medium"]
+    assert [k for k, _ in many["filters"]["choices"]["section"]] == ["signs", "threats"]
+    assert many["filters"]["choices"]["new"] is True
+    assert sorted(r["number"] for r in many["overview"]) == list(range(1, 17))
+    order = [r["number"] for s in many["sections"] for c in s["cards"] for r in c["rows"]]
+    assert [r["number"] for r in many["overview"]] == order, "in the cards' order"
+
+
+@pytest.mark.parametrize(("count", "shown"), [(3, False), (4, True)])
+def test_the_overview_shows_from_four_findings(count, shown):
+    from checker.web.wording import host_details, narrowed
+
+    found = narrowed(host_details({"findings": _many(count)}), {})
+    assert found["overview_shown"] is shown and not found["filters"]["offered"]
+
+
+def test_the_overview_is_split_by_section_in_the_cards_order():
+    from checker.web.wording import host_details, narrowed
+
+    found = narrowed(host_details({"findings": _many(16)}), {})
+    titles = [title for title, _ in found["overview_sections"]]
+    assert titles == ["Possible signs of a break-in", "Known threats and exposed settings"]
+    split = [r["number"] for _, rows in found["overview_sections"] for r in rows]
+    assert split == [r["number"] for r in found["overview"]]
+    assert all(r["number"] % 2 == 1 for r in found["overview_sections"][0][1]), "signs: odd F-n"
+
+
+def test_a_finding_in_no_known_section_can_be_filtered_by_its_own():
+    from checker.web.wording import host_details, narrowed
+
+    findings = _many(16)
+    findings[2] = {**findings[2], "category": "something new"}
+    found = narrowed(host_details({"findings": findings}), {"section": "other"})
+    assert [r["number"] for r in found["overview"]] == [3]
+
+
+@pytest.mark.parametrize(
+    ("query", "numbers"),
+    [
+        ({"severity": "critical"}, [1, 4, 7, 10, 13, 16]),
+        ({"section": "threats"}, [2, 4, 6, 8, 10, 12, 14, 16]),
+        ({"severity": "critical", "section": "threats"}, [4, 10, 16]),
+        ({"new": "1"}, [5]),
+        ({"severity": "info"}, None),  # not an offered choice: everything
+        ({"section": "../x", "new": "yes"}, None),
+    ],
+)
+def test_the_filters_narrow_by_rating_section_and_new(query, numbers):
+    from checker.web.wording import host_details, narrowed
+
+    found = narrowed(host_details({"findings": _many(16)}), query)
+    shown = sorted(r["number"] for r in found["overview"])
+    assert shown == (numbers or list(range(1, 17)))
+    assert found["filters"]["narrowing"] is (numbers is not None)
+    assert found["shown_numbers"] == set(shown)
+    for section in found["sections"]:
+        assert section["shown"] == sum(len(c["rows"]) for c in section["cards"])
+        assert not (numbers and section["minor"]), "for information goes while filtered"
+        for card in section["cards"]:
+            assert card["number"] == card["rows"][0]["number"], "the card is its first row's"
+            assert card["numbers"] == [r["number"] for r in card["rows"]]

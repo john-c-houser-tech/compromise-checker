@@ -24,7 +24,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from checker.report import visible
-from checker.web import accounts, two_factor
+from checker.web import accounts, alerts, two_factor
 from checker.web.models import ActionRecord
 from checker.web.problems import Problem
 
@@ -180,6 +180,8 @@ def action(
             except Exception as exc:
                 record_if_possible(request, name, on, "failed", type(exc).__name__)
                 raise
+            finally:
+                alerts.forget()  # it may have changed which servers need attention
             done = "done" if response.status_code < 400 else f"failed: {response.status_code}"
             # It has happened: say what it did. A view can add the tool's own words about it.
             record_if_possible(request, name, on, done, getattr(request, "action_detail", ""))

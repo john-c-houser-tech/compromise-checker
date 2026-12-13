@@ -11631,7 +11631,8 @@ def test_one_server_needing_attention_is_said_under_the_bar_on_other_pages(web, 
         assert strip is not None, path
         assert ' tone-critical" aria-label="Needs attention now">' in strip
         assert '<a href="/hosts/shop-web-1">' in strip
-        assert "<strong>shop-web-1</strong>: Strong signs of a break-in" in strip
+        name = '<strong class="alert-name">shop-web-1</strong>:</span><span class="alert-said">'
+        assert name + "Strong signs of a break-in" in strip
         assert '<span class="visually-hidden">. See what happened.</span>' in strip
     page = said(client.get("/checks"))
     assert page.index("</header>") < page.index("alert-strip") < page.index('<main id="main"')
@@ -11651,11 +11652,9 @@ def test_several_servers_are_counted_and_linked_to_the_list_of_them(web, monkeyp
     )
     strip = strip_of(said(client.get("/hosts/a")))
     assert " tone-critical" in strip, "the most serious among them"
-    assert (
-        '<a href="/?show=attention">' in strip
-        and "<strong>2 servers</strong> need attention" in strip
-    )
-    assert ": b, a. See them." in strip
+    assert '<a href="/?show=attention">' in strip and "<strong>2 servers</strong>" in strip
+    assert "need attention now<span" in strip and "See them." in strip
+    assert ">b<" not in strip and ">a<" not in strip, "the names are on the page it links to"
     page = said(client.get("/", {"show": "attention"}))
     assert listed(page) == ["b", "a"] and "<h2>Your servers: Need attention now</h2>" in page
 
@@ -11689,7 +11688,10 @@ def test_the_strip_needs_a_full_sign_in_and_never_takes_a_page_down(web, monkeyp
     alerts.forget()
     client.force_login(get_user_model_user("jo"))
     response = client.get("/checks")
-    assert response.status_code == 200 and strip_of(said(response)) is None
+    strip = strip_of(said(response))
+    assert response.status_code == 200, "never the page down"
+    assert "<strong>Results can't be read</strong>" in strip, "no answer isn't all clear"
+    assert '<a href="/">' in strip and " tone-unknown" in strip
 
 
 def get_user_model_user(name):
@@ -11715,5 +11717,95 @@ def test_the_answer_is_kept_a_short_while(web, monkeypatch):
         client.get("/checks")
     assert len(reads) == 1
     monkeypatch.setattr(alerts, "KEPT_FOR", 0.0)
+    client.get("/checks")
+    assert len(reads) == 2
+
+
+def test_a_failed_read_is_kept_too_so_pages_dont_wait_on_it(web, monkeypatch, capsys):
+    from checker.web import alerts
+
+    client, _ = signed_in(web)
+    tries = []
+
+    def broken(*a, **k):
+        tries.append(1)
+        raise OSError("/etc/secret-path is out of reach")
+
+    monkeypatch.setattr("checker.web.views.read_fleet", broken)
+    alerts.forget()
+    for _ in range(3):
+        assert "Results can't be read" in strip_of(said(client.get("/checks")))
+    assert len(tries) == 1
+    err = capsys.readouterr().err
+    assert "can't read the results: OSError" in err and "secret-path" not in err
+
+
+def test_the_strip_counts_what_the_servers_page_counts(web, monkeypatch):
+    from checker.fleet import UNREADABLE, FleetHost
+
+    client, _ = signed_in(web)
+    urgent_fleet(
+        monkeypatch,
+        FleetHost("gone-bad", None, "analysed", "High", 0.8, removed=True),
+        FleetHost("gone", None, "analysed", "Low", 0.02, removed=True),
+        FleetHost("locked", "db", "unreadable", unreadable_why=next(iter(UNREADABLE))),
+        FleetHost("ok", "db", "analysed", "Low", 0.02),
+    )
+    strip = strip_of(said(client.get("/checks")))
+    assert "<strong>2 servers</strong>" in strip
+    assert listed(said(client.get("/", {"show": "attention"}))) == ["locked", "gone-bad"]
+    page = said(client.get("/", {"show": "attention", "group": "db"}))
+    assert listed(page) == ["locked", "gone-bad"], "a removed one has no group: kept in sight"
+
+
+def test_the_one_server_strip_isnt_on_any_of_its_own_pages(web, monkeypatch):
+    from types import SimpleNamespace
+
+    from checker.fleet import FleetHost
+    from checker.web import templating
+
+    client, _ = signed_in(web)
+    urgent_fleet(monkeypatch, FleetHost("x", "web", "analysed", "Critical", 0.99))
+    monkeypatch.setattr(templating, "fully_signed_in", lambda request: True)
+
+    def on(page, name=None, host=None):
+        match = SimpleNamespace(url_name=page, kwargs={"name": name} if name else {})
+        request = SimpleNamespace(resolver_match=match, GET={"host": host} if host else {})
+        return templating.alert_strip(request)
+
+    assert on("host", "x") is None and on("evidence", "x") is None
+    assert on("decide", host="x") is None
+    assert on("host", "y") is not None and on("decide", host="y") is not None
+    assert on("checks") is not None
+
+
+def test_no_strip_before_the_second_sign_in_step(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    urgent_fleet(monkeypatch, FleetHost("x", "web", "analysed", "Critical", 0.99))
+    past_the_password(client)
+    assert strip_of(said(client.get("/two-factor"))) is None
+
+
+def test_anything_done_from_these_pages_works_the_answer_out_again(web, monkeypatch):
+    from checker.fleet import FleetHost
+    from checker.web import alerts
+
+    client, _ = signed_in(web)
+    reads = []
+
+    def counted(*a, **k):
+        reads.append(1)
+        return [FleetHost("x", "web", "analysed", "Critical", 0.99)], []
+
+    monkeypatch.setattr("checker.web.views.read_fleet", counted)
+    alerts.forget()
+    client.get("/checks")
+    client.get("/checks")
+    assert len(reads) == 1
+    invite(client)
     client.get("/checks")
     assert len(reads) == 2

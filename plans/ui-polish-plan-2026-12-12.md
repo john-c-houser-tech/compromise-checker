@@ -146,14 +146,18 @@ desktop width in both themes, so no Linode is needed.
   doubled.
   **U.3-3 as built:** the strip is an `aside` ("Needs attention now") between the bar and the page,
   on every page but Servers, for fully signed-in people. It counts the servers the Servers headline
-  calls "need attention now" (tones critical and high, a removed one with such a result included).
-  One server: its name and its own verdict, linking to its page, which U.5b opens on "What happened,
-  in order"; not shown on that server's page. Several: "N servers need attention now", linking to
-  Servers filtered to them (`?show=attention`). The full text is in the page, with ". See what
-  happened." or the names for screen readers; only the eye sees it cut at two lines. Working it out
-  reads every server's latest result (about 250 ms for 7 servers), so the answer is kept for 30
-  seconds per process: a new alarm reaches the other pages within that time, and the Servers page is
-  always fresh. Dark theme: a tint with the colour drawn on it, as the badges are.
+  calls "need attention now" (tones critical and high: break-in signs, or a result that can't be
+  read; a removed one with such a result included). One server: its name and its own verdict,
+  linking to its page, which U.5b opens on "What happened, in order"; not shown on that server's own
+  pages (its page, its evidence, deciding about it). A long name is cut short on a line of its own,
+  so the verdict after it is always seen; the page holds the name whole. Several: "N servers need
+  attention now", linking to Servers filtered to them (`?show=attention`); the names are on that
+  page, not read out on every other. Working it out reads every server's latest result (about 250 ms
+  for 7 servers), so the answer is kept for 30 seconds per process, one read at a time, and
+  forgotten after anything done from these pages; the Servers page is always fresh. If the results
+  can't be read at all, the strip says so and links to Servers (no answer is not "all clear"); that
+  is kept too, so a store out of reach doesn't hold up every page. Dark theme: a tint with the
+  colour drawn on it, as the badges are.
 - **U.3b Notifications link to the server** (John, 2026-12-12). When the web interface's
   address is set, each line of the notify command's summary carries a link to that server's
   page, which opens on "What happened, in order", since an admin away from work reads the

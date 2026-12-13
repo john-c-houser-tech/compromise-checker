@@ -98,9 +98,13 @@ def alert_strip(request):
     try:
         found = alerts.urgent(home())
     except Exception:  # noqa: BLE001 - the strip mustn't take the page down
-        return None
-    if found and len(found.names) == 1 and page == "host":
-        if (getattr(match, "kwargs", None) or {}).get("name") == found.names[0]:
+        return alerts.UNREADABLE
+    if found and len(found.names) == 1:
+        # Not on that server's own pages: its page, its evidence, deciding about it.
+        here = (getattr(match, "kwargs", None) or {}).get("name") or (
+            request.GET.get("host") if page == "decide" else None
+        )
+        if page in ("host", "evidence", "decide") and here == found.names[0]:
             return None
     return found
 

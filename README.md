@@ -65,9 +65,9 @@ today. [How to install it](https://nouriloop.com/work/compromise-checker/install
 
 | The server scores | Which means |
 | --- | --- |
-| **Low** | No strong signs. A fresh server scores 5.8%. |
-| **Elevated** | Something needs an explanation. |
-| **High** | Likely broken into. Look today. |
+| **Low** | No strong signs of a break-in. A fresh server scores 5.8%. |
+| **Elevated** | Some warning signs. Something needs an explanation. |
+| **High** | Signs of a break-in. Look into this today. |
 | **Critical** | Strong signs of a break-in. Act on this now. |
 
 A clean result is an estimate, not proof: the report also lists what the

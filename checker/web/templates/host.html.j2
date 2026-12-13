@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "parts.html.j2" import scale, notes %}
+{% from "parts.html.j2" import scale, notes, finding_scale %}
 {% import "icons.html.j2" as draw %}
 {% block title %}{{ row.host.host }}: {{ product_name() }}{% endblock %}
 {% block band %}
@@ -83,6 +83,7 @@
 </div>
 <div class="host-main">
 {% if (sections or suppressed) and not full_access(request) %}<p><a href="{{ url('evidence', name=row.host.host) }}">See the evidence behind these findings</a></p>{% endif %}
+{% if sections | selectattr("findings") | list %}{{ finding_scale() }}{% endif %}
 {% for section in sections %}
 <section class="findings">
   <h2>{{ section.title }} <span>({{ section.findings | length }})</span></h2>

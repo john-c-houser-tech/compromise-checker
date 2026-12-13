@@ -67,6 +67,16 @@ def test_the_report_is_confidential_self_contained_and_escaped(home):
     assert '<span class="mono">T1136.001</span> Create Account: Local Account' in html
     assert "A program in a scratch directory" in html
     assert "Chain of custody" in html and "analysed" in html
+    # A band carries its one name in words (decision 3, plans/ui-polish-plan-2026-12-12.md).
+    phrases = ("Strong signs of a break-in", "Signs of a break-in", "Some warning signs")
+    phrases += ("No strong signs of a break-in",)
+    table = re.findall(r'<span class="band-words">([^<]*)</span>', html)
+    assert table and all(p in phrases for p in table), table
+    scorelines = re.findall(r'<span class="score [a-z]+">[^<]*·[^<]*</span>', html)
+    named = re.compile(r"(Critical|High|Elevated|Low): [a-z]")
+    assert scorelines and all(named.search(b) for b in scorelines), scorelines
+    assert "Findings, each by its own rating" in html
+    assert ".scoreline .score { white-space: normal;" in html, "the longer label can wrap"
     actions = [r["action"] for r in store.custody_of("b2")]
     assert actions[-1] == "reported"
 

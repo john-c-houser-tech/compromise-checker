@@ -29,12 +29,14 @@ table { border-collapse: collapse; width: 100%; margin: 8px 0; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-weight: 600; color: var(--muted); font-size: .85rem; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.group { text-align: center; border-bottom: 1px solid var(--line); }
+.band-words { font-size: .8rem; color: var(--muted); }
 .band { display: inline-block; min-width: 4.5em; text-align: center; border-radius: 4px; padding: 0 6px;
   font-size: .78rem; font-weight: 700; color: #fff; }
 .band.critical { background: var(--critical); }
 .score { font-weight: 700; padding: 1px 8px; border-radius: 4px; color: #fff; background: var(--low); white-space: nowrap; }
 .score.elevated { background: var(--medium); } .score.high { background: var(--high); } .score.critical { background: var(--critical); }
-.scoreline { font-size: 1.1rem; } .band.high { background: var(--high); } .band.medium { background: var(--medium); }
+.scoreline { font-size: 1.1rem; } .scoreline .score { white-space: normal; display: inline-block; max-width: 100%; } .band.high { background: var(--high); } .band.medium { background: var(--medium); }
 .band.low { background: var(--low); } .band.info { background: var(--info); }
 .finding { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
 .finding .title { font-weight: 600; }
@@ -78,6 +80,7 @@ policy §9).</p>
 
 <h2>Summary</h2>
 <div class="wrap"><table>
+<tr><th colspan="4"></th><th colspan="4" class="group">Findings, each by its own rating</th><th colspan="3"></th></tr>
 <tr><th>Host</th><th>Collected</th><th>Bundle</th><th>Probability</th>
 <th class="num">Critical</th><th class="num">High</th><th class="num">Medium</th><th class="num">Low</th>
 <th class="num">Hygiene</th><th class="num">Exposure</th><th class="num">Coverage gaps</th></tr>
@@ -87,7 +90,7 @@ policy §9).</p>
 <td><a href="#host-{{ loop.index }}">{{ r.host|visible(60) }}</a></td>
 <td class="mono">{{ r.row["started_at"][:16] }}</td>
 <td class="mono">{{ r.row["status"] }}</td>
-<td><span class="score {{ r.assessment.score.band|lower }}">{{ r.assessment.score.probability|percent }} {{ r.assessment.score.band }}</span></td>
+<td><span class="score {{ r.assessment.score.band|lower }}">{{ r.assessment.score.probability|percent }} {{ r.assessment.score.band }}</span><br><span class="band-words">{{ r.assessment.score.band|band_phrase }}</span></td>
 <td class="num">{{ c.get("critical", 0) }}</td><td class="num">{{ c.get("high", 0) }}</td><td class="num">{{ c.get("medium", 0) }}</td><td class="num">{{ c.get("low", 0) }}</td>
 <td class="num">{{ r.counts.get("hygiene", {}).values()|sum }}</td>
 <td class="num">{{ r.counts.get("exposure", {}).values()|sum }}</td>
@@ -132,7 +135,7 @@ baseline <span class="mono">{{ r.assessment.baseline_id|visible(120) }}</span>{%
 
 {% set s = r.assessment.score %}
 <h3>Probability of compromise</h3>
-<p class="scoreline"><span class="score {{ s.band|lower }}">{{ s.probability|percent }} · {{ s.band }}</span>
+<p class="scoreline"><span class="score {{ s.band|lower }}">{{ s.probability|percent }} · {{ s.band|band_named }}</span>
 <span class="muted">from a prior of {{ s.prior|percent }} ({{ s.prior_source|visible(60) }}){% if s.raised_prior %}, raised to {{ s.raised_prior|percent }} by exposure to {% for b in s.raised_by %}{{ b.pack|visible(80) }} v{{ b.version }} ({{ (b.share * 100)|round|int }}% of its window, at most){% if not loop.last %}, {% endif %}{% endfor %}{% endif %};
 {{ r.assessment.coverage.gaps|length }} coverage gap(s) below. Hygiene and exposure, rated separately: {{ s.hygiene_and_exposure.band }}.</span></p>
 {% if s.contributors %}

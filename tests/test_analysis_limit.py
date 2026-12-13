@@ -427,16 +427,20 @@ def test_checker_analyze_says_which_newer_collections_were_stopped(home, capsys)
 
 
 def test_an_honest_earlier_bundle_isn_t_blamed_for_time_another_used(home, slow, children):
-    """The bundle analysed takes almost all the time, and the kill lands while an
-    earlier one is read: only the one analysed is kept as stopped."""
+    """The bundle analysed takes most of the time, and the kill lands while an
+    earlier one is read: only the one analysed is kept as stopped.
+
+    Of the 12 seconds, b2 takes 7. Starting the child gets the other 5 (with only 1,
+    the kill sometimes landed in b2's own reading on a busy runner), and b1 is read
+    for less than half the limit whatever the start took, so it's never to blame."""
     _, store, identity, config = home
     add_bundle(home, "b0", 0, host_records())
     add_bundle(home, "b1", 10, host_records())  # never analysed: read after b2's own reading
     add_bundle(home, "b2", 20, host_records())
     analysis_limit.analyze(store, "web01", identity, config.recipients, "b0")
-    slow.reading({"b2": 5, "b1": 120})
+    slow.reading({"b2": 7, "b1": 120})
     with pytest.raises(AnalysisStopped):
-        analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=6)
+        analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=12)
     assert slow.started.read_text() == "b1"  # stopped while reading b1
     assert set(store.stopped("web01")) == {"b2"}
     assert _no_children(children)

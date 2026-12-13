@@ -12851,3 +12851,55 @@ def test_a_long_line_in_the_steps_scrolls_in_its_box_and_never_widens_the_page()
     assert ".step-body { min-width: 0; }" in css
     rule = css.split("pre.line {")[1].split("}")[0]
     assert "overflow-x: auto" in rule and "white-space: nowrap" in rule
+
+
+def test_the_pages_progress_mark_is_the_runs():
+    from checker import schedule
+    from checker.web import runs
+
+    assert runs.PROGRESS == schedule.PROGRESS
+
+
+def test_progress_outlasts_the_output_kept():
+    from checker.web import runs
+
+    output = runs._Output()
+    output.add(b"Progress: Done with a (1 of 2).\n")
+    output.add(b"Progress: Writing the report.\n")
+    for _ in range(3000):
+        output.add(b"x" * 100 + b"\n")  # far past what's kept
+    assert not any(line.startswith("Progress") for line in output.lines())
+    assert list(output.progress) == [
+        "Progress: Done with a (1 of 2).",
+        "Progress: Writing the report.",
+    ]
+    for n in range(80):
+        output.add(f"Progress: Working out the results for a{n}.\n".encode())
+    assert len(output.progress) == runs.PROGRESS_KEPT
+
+
+def test_a_check_ended_by_a_restart_says_no_time_it_cant_know(web):
+    from django.utils import timezone
+
+    from checker.web import runs
+    from checker.web.models import CheckRun
+
+    client, _ = signed_in(web)
+    started = timezone.now() - timezone.timedelta(days=3)
+    run = CheckRun.objects.create(
+        kind="check", hosts='["web01"]', who="jo", address="", started_at=started
+    )
+    runs.close_interrupted()  # as at the next start, days later
+    text = client.get(f"/checks/{run.id}").content.decode()
+    assert f"<dt>State</dt><dd>{runs.RESTARTED[:1].upper()}{runs.RESTARTED[1:]}</dd>" in text
+    assert "<dt>Took</dt>" not in text, "its end was only written down later"
+    assert runs.snapshot(run)["end"] is None
+
+
+def test_the_update_rate_can_be_chosen_where_nothing_reloads(web):
+    client, _ = signed_in(web)
+    text = client.get("/checks").content.decode()
+    assert '<form class="update-every" method="post" action="/checks/updates">' in text
+    assert '<input type="hidden" name="back" value="/checks">' in text
+    assert 'name="csrfmiddlewaretoken"' in text.split('class="update-every"')[1]
+    assert "http-equiv" not in text

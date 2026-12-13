@@ -2018,7 +2018,13 @@ def checks_page(request) -> HttpResponse:
     return render(
         request,
         "checks.html.j2",
-        {"rows": [_run_row(run) for run in rows]},
+        {
+            "rows": [_run_row(run) for run in rows],
+            # Here as well, on a page that doesn't update itself, so the choice can be made
+            # without a reload in the middle of it (review).
+            "update_every": _update_every(request.user),
+            "update_choices": UPDATE_CHOICES,
+        },
     )
 
 
@@ -2136,9 +2142,10 @@ def check_page(request, run_id: int) -> HttpResponse:
         return not_found(request)
     lines = runs.output_lines(run.id)
     checking = run.kind == "check" and not runs.is_running(run.id)
-    row = _run_row(run)
+    now_seen = runs.snapshot(run)
+    row = {**_run_row(run), "state": now_seen["state"], "running": now_seen["running"]}
     now = timezone.now()
-    end = now if row["running"] else run.finished_at
+    end = now_seen["end"]
     return render(
         request,
         "check.html.j2",
@@ -2146,7 +2153,7 @@ def check_page(request, run_id: int) -> HttpResponse:
             "run": row,
             "lines": lines,
             "so_far": {
-                **runs.progress_of(lines, json.loads(run.hosts)),
+                **runs.progress_of(runs.progress_lines(run.id), json.loads(run.hosts)),
                 "took": wording.elapsed((end - run.started_at).total_seconds()) if end else "",
             },
             "update_every": (every := _update_every(request.user)),

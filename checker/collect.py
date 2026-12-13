@@ -303,4 +303,6 @@ async def collect_hosts(
     for name, result in results.items():
         if name not in recorded:
             outcomes.append(Outcome(name, "", "not_recorded", str(result), 0))
+            if on_collected is not None:
+                on_collected(name, "not_recorded")
     return sorted(outcomes, key=lambda outcome: outcome.host)

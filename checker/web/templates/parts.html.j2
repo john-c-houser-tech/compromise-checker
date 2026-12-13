@@ -1,4 +1,15 @@
 {% import "icons.html.j2" as draw %}
+{# How often a running check's page updates for this person (U.7): on that page, and on All
+   checks, which doesn't update itself, so the choice is never cut short by a reload. #}
+{% macro update_every_form(choices, chosen, back) %}
+<form class="update-every" method="post" action="{{ url('check_updates') }}">{{ csrf_input }}
+  <input type="hidden" name="back" value="{{ back }}">
+  <label for="every">Update running checks' pages</label>
+  <select id="every" name="every">{% for seconds, words in choices %}<option value="{{ seconds }}"{% if seconds == chosen %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+  <button class="quiet">Save</button>
+  <p class="note">For your account, in any browser.</p>
+</form>
+{% endmacro %}
 {% macro scale(probability) %}
 <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
   <rect class="zone-low" x="0" y="3" width="10" height="4"/>

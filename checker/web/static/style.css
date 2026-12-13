@@ -877,7 +877,7 @@ form .field :is(input, select, textarea) { scroll-margin-block-start: 10rem; }
 .run-summary dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1.25rem; margin: 0 0 1rem; }
 .run-summary dl > div { display: contents; }
 .run-summary dt { color: var(--quiet); }
-.run-summary dd { margin: 0; font-weight: 700; }
+.run-summary dd { margin: 0; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .run-summary .last-step dd { font-weight: 400; }
 .run-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.75rem 0; }
 .run-controls form, .run-controls p { margin: 0; }

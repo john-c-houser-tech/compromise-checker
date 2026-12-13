@@ -380,6 +380,14 @@ desktop width in both themes, so no Linode is needed.
   any); `?busy=1` is kept, so someone whose check didn't start keeps reading why. Refresh is a GET
   form for the same reason, with the update time beside it, in UTC. Stop has the danger style and,
   on a check, "Stopping keeps what it has collected so far."
+  Copilot's review: the newest 50 progress lines are kept apart from the rolling output, so a big
+  run's summary outlasts it; state, running and end are read together (`runs.snapshot`); a run ended
+  by a restart shows no "Took", its end having been written down only at the next start; a server
+  whose bundle couldn't even be created still gets its "Couldn't collect" line, once the collection
+  ends; a long last step wraps; and the rate form is on the Checks page too, which never reloads, so
+  a keyboard or screen reader can make the choice without a reload cutting it short. Not taken: a
+  typed password that is also a server's name or a word of a sentence is masked in a progress line
+  too, so the summary stops updating; the masking stays, since it matters more.
 - **U.8 Known threats.** The page says at the top that it shows exposure to known threats, which
   is separate from signs of a break-in. A summary of servers open to any threat, with a filter.
   Each threat leads with "Action needed" and "Can't judge yet"; clear, removed and past states go

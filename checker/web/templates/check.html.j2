@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% from "parts.html.j2" import update_every_form with context %}
 {% block title %}{{ run.kind }}: {{ product_name() }}{% endblock %}
 {# Each update is a new address (`at`), so it reloads the page and lands at the newest output,
    where the same address with only its #latest would just scroll (U.7). #}
@@ -24,13 +25,7 @@
   <form method="get" action="{{ request.path }}#latest"><input type="hidden" name="at" value="{{ stamp }}">{% if keep %}<input type="hidden" name="busy" value="1">{% endif %}<button>Refresh</button></form>
   <p class="note">Updated at {{ updated }}</p>
 </div>
-<form class="update-every" method="post" action="{{ url('check_updates') }}">{{ csrf_input }}
-  <input type="hidden" name="back" value="{{ request.path }}{% if keep %}?busy=1{% endif %}">
-  <label for="every">Update running checks' pages</label>
-  <select id="every" name="every">{% for seconds, words in update_choices %}<option value="{{ seconds }}"{% if seconds == update_every %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
-  <button class="quiet">Save</button>
-  <p class="note">For your account, in any browser.</p>
-</form>
+{{ update_every_form(update_choices, update_every, request.path ~ ("?busy=1" if keep else "")) }}
 {% if full_access(request) %}<form class="stop" method="post" action="{{ url('check_stop', run_id=run.id) }}">{{ csrf_input }}<button class="danger">Stop this check</button>
   {% if run.kind == "Check" %}<p class="note">Stopping keeps what it has collected so far.</p>{% endif %}</form>{% endif %}
 {% else %}

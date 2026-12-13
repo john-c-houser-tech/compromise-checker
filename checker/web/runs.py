@@ -53,15 +53,25 @@ class AlreadyRunning(Exception):
         self.run_id = run_id
 
 
+PROGRESS = "Progress: "  # checker.schedule.PROGRESS, which a test keeps in step
+PROGRESS_KEPT = 50
+
+
 class _Output:
     """The end of what a run reported."""
 
     def __init__(self):
         self._lines: deque[tuple[int, str]] = deque()
         self._size = 0
+        # The newest progress lines, apart: on a big run the output kept can lose them all, and
+        # the summary needs only the newest step and the newest "Done with" (U.7, review).
+        self.progress: deque[str] = deque(maxlen=PROGRESS_KEPT)
 
     def add(self, raw: bytes) -> None:
-        self._lines.append((len(raw), raw.decode("utf-8", "replace").rstrip("\r\n")))
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        self._lines.append((len(raw), line))
+        if line.startswith(PROGRESS):
+            self.progress.append(line)
         self._size += len(raw)
         while self._size > OUTPUT_KEPT_BYTES and len(self._lines) > 1:
             self._size -= self._lines.popleft()[0]
@@ -340,6 +350,30 @@ def close_interrupted() -> None:
             run.save()
 
 
+def progress_lines(run_id: int) -> list[str]:
+    output = _output.get(run_id)
+    return list(output.progress) if output else []
+
+
+def snapshot(run: CheckRun) -> dict:
+    """Its state, whether it's running, and when it ended, read together so a run ending this
+    moment can't show as neither (U.7, review). No end for one stopped by a restart: its end was
+    only written down at the next start, which could be days later."""
+    state = state_of(run)
+    with _lock:
+        running = is_running(run.id)
+        if running:
+            end = timezone.now()
+        elif run.id in _unrecorded:
+            end, state = _unrecorded[run.id]
+        else:
+            row = CheckRun.objects.filter(pk=run.id).values_list("finished_at", "ended").first()
+            end, state = (row[0], row[1] or state) if row else (None, state)
+    if state in (RESTARTED, RESTARTED_ANALYSIS):
+        end = None
+    return {"state": state, "running": running, "end": end}
+
+
 def output_lines(run_id: int) -> list[str]:
     """It can quote what a server sent, so pages treat it as hostile."""
     output = _output.get(run_id)
@@ -369,8 +403,6 @@ def progress_of(lines: list[str], hosts: list[str]) -> dict:
     """What a check's progress lines (checker.schedule.PROGRESS) say so far: its newest step, and
     how many of its servers are done. Only the run's own sentences, about its own servers, count:
     anything else is left as output (U.7)."""
-    from checker.schedule import PROGRESS
-
     step, done = "", 0
     for line in lines:
         if not line.startswith(PROGRESS):

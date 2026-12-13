@@ -457,6 +457,7 @@ async def test_hosts_whose_bundle_cannot_be_recorded_are_reported(
         raise OSError("disk full")
 
     monkeypatch.setattr(collect_module, "BundleWriter", broken_writer)
+    told = []
     [outcome] = await collect_hosts(
         checker_home,
         config,
@@ -464,9 +465,11 @@ async def test_hosts_whose_bundle_cannot_be_recorded_are_reported(
         known_hosts=server.known,
         limits=LIMITS,
         modules=MODULES,
+        on_collected=lambda name, status: told.append((name, status)),
     )
     assert outcome.status == "not_recorded"
     assert "disk full" in outcome.error
+    assert told == [(outcome.host, "not_recorded")], "a running check's page hears of it too"
 
 
 # --- Copilot's second review of PR #8 -------------------------------------------------

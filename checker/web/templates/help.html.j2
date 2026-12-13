@@ -50,6 +50,11 @@
 stop() { echo "STOPPED: $1, so nothing was changed."; exit 1; }
 id scanner &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called scanner already exists"
 [ ! -e /home/scanner ] || stop "/home/scanner already exists"
+# Sudo must find the same Python the rule names.
+found=$(command -v python3 || true)
+[ -n "$found" ] || stop "there's no python3 here"
+[ "$(readlink -f "$found")" = "$(readlink -f /usr/bin/python3)" ] \
+  || stop "another Python comes before /usr/bin/python3 here"
 # The one thing it may run as an administrator, checked before anything is made.
 rule=$(mktemp)
 trap 'rm -f "$rule"' EXIT
@@ -66,6 +71,7 @@ echo 'restrict,from="ADDRESS",command="sudo -n -- python3 -I -B -" PUBLIC-KEY' \
   &gt; /home/scanner/.ssh/authorized_keys
 chown scanner:scanner /home/scanner/.ssh/authorized_keys
 chmod 600 /home/scanner/.ssh/authorized_keys
+if command -v restorecon &gt; /dev/null; then restorecon -R /home/scanner/.ssh; fi
 
 install -m 440 -o root -g root "$rule" /etc/sudoers.d/compromise-checker
 echo "Set up."

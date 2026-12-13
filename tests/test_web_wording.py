@@ -559,3 +559,8 @@ def test_a_finding_in_a_chain_says_what_its_linked_with():
     )["sections"]
     rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
     assert rows[1]["links"][0]["title"] == "SSH keys added"
+    odd = [{"title": "IPv6 then root", "findings": [0, 1]}, {"title": "  ", "findings": [0, 2]}]
+    odd += [{"title": "A b", "findings": [0, 1]}, {"title": "A b", "findings": [0, 1, 0]}]
+    sections = host_details({"findings": findings, "score": {"chains": odd}})["sections"]
+    rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
+    assert [x["title"] for x in rows[1]["links"]] == ["IPv6 then root", "", "a b"], rows[1]

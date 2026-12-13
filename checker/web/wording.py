@@ -519,7 +519,11 @@ def _host_details(assessment: dict) -> dict:
         for card in section["cards"]:
             for row in card["rows"]:
                 kept = [{**x, "with": [n for n in x["with"] if n in carded]} for x in row["links"]]
-                row["links"] = [x for x in kept if x["with"] or x["title"]]
+                shown = []
+                for x in kept:  # once each, also when filtering left two the same
+                    if (x["with"] or x["title"]) and x not in shown:
+                        shown.append(x)
+                row["links"] = shown
     coverage = assessment.get("coverage")
     coverage = coverage if isinstance(coverage, dict) else {}
     gaps = coverage.get("gaps")
@@ -561,9 +565,9 @@ def _links(assessment: dict) -> dict[int, list[dict]]:
             )
         )
         title = chain.get("title")
-        said = title if isinstance(title, str) else ""
-        first = said.split()[0] if said.split() else ""
-        if said and not (len(first) > 1 and first.isupper()):  # "SSH keys…" keeps its capitals
+        said = title.strip() if isinstance(title, str) else ""
+        first = said.split()[0] if said else ""
+        if said and not any(c.isupper() for c in first[1:]):  # "SSH…", "IPv6…" keep theirs
             said = f"{said[0].lower()}{said[1:]}"
         for number in numbers:
             link = {"with": [n for n in numbers if n != number], "title": said}

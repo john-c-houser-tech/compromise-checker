@@ -12229,12 +12229,46 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     row = page.split('id="F-2">')[1].split("</details>")[0]
     assert "wget x" in first and "sh -c id" not in first, "each row has its own excerpts"
     assert '<ul class="excerpts" role="list" aria-label="What F-2 is based on">' in row
-    assert '<p class="from-server">sh -c id</p>' in row and "wget x" not in row
-    assert '<span class="from-server">web_logs:<b>x</span>' in row, "its source, boxed"
-    assert "2027" in row, "its time"
+    assert (
+        '<pre class="from-server line" tabindex="0" role="group"'
+        ' aria-label="Line 1 of F-2\'s evidence">sh -c id</pre>' in row
+    ), "a line of its own, reachable by keyboard to scroll"
+    assert "wget x" not in row
+    head = row.split('<p class="excerpt-head">')[1].split("</p>")[0]
+    assert '<span class="from-server">web_logs:<b>x</span>' in head, "its source, boxed"
+    assert "2027" in head and '<span class="where">F-2</span>' in head, "its time and number"
     assert "For an investigator" in page and "Reload the page" not in page
     assert "What happened, in order</h2>" not in page, "the steps are the other view"
     assert '<a href="/hosts/x#E-1">See F-2 in order</a>' in row, "to its first step"
+
+
+def test_long_evidence_lines_scroll_or_wrap_as_the_address_says(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="GET /a/b/c?</pre><script>x</script>"), log_event(line="sh -c id")]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events)
+    assert 'class="from-server line"' in page and "wrapped" not in page, "scrolls by default"
+    raw = client.get("/hosts/x/findings").content.decode()  # as sent, before any unescaping
+    assert "GET /a/b/c?&lt;/pre&gt;&lt;script&gt;x" in raw and "<wbr>" not in raw, "no breaks"
+    assert "<script>x" not in raw
+    raw = client.get("/hosts/x/findings?wrap=1").content.decode()
+    assert "GET /<wbr>a/<wbr>b/<wbr>c?&lt;/<wbr>pre&gt;&lt;script&gt;x" in raw, "breaks, escaped"
+    assert "<script>x" not in raw
+    assert (
+        '<p class="wrap-switch"><a href="/hosts/x/findings?wrap=1">Wrap long lines</a></p>' in page
+    )
+    wrapped = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings?wrap=1"
+    )
+    assert 'class="from-server line wrapped"' in wrapped
+    assert '<a href="/hosts/x/findings">Show long lines unwrapped</a>' in wrapped
+    assert '<a href="/hosts/x?wrap=1">What happened, in order' in wrapped, "remembered across"
+    steps = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x?wrap=1")
+    sequence = steps.split('<section class="sequence"')[1].split("</section>")[0]
+    assert (
+        'class="from-server line wrapped"' in sequence
+        and 'aria-label="The line logged at 12:00:00"' in sequence
+    )
+    assert '<a href="/hosts/x">Show long lines unwrapped</a>' in sequence
 
 
 def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
@@ -12567,6 +12601,10 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
             False,
         ),
     )
+    wrapped = said(client.get("/hosts/x/findings?severity=critical&wrap=1"))
+    assert '<input type="hidden" name="wrap" value="1">' in wrapped, "the filters keep it"
+    assert '<a href="/hosts/x/findings?wrap=1">Show all 16</a>' in wrapped
+    assert "wrap-switch" not in wrapped, "no evidence lines here: no switch"
     page = said(client.get("/hosts/x"))
     assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
     assert '<details><summary><h2 id="overview-name">All 16 findings</h2></summary>' in page, (
@@ -12599,3 +12637,19 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     nothing = said(client.get("/hosts/x/findings?severity=high&new=1"))
     assert "None of this server's 16 findings match these choices." in nothing
     assert nothing.split('<dl class="glance">')[1].split("</dl>")[0] == glance
+
+
+def test_the_wrap_switch_keeps_the_pages_other_choices():
+    from django.test import RequestFactory
+
+    from checker.web.views import _wrap_choice
+
+    request = RequestFactory().get("/hosts/x/findings", {"severity": "critical", "wrap": "1"})
+    assert _wrap_choice(request) == {
+        "wrap": True,
+        "wrap_url": "/hosts/x/findings?severity=critical",
+        "keep_wrap": "?wrap=1",
+    }
+    request = RequestFactory().get("/hosts/x/findings", {"severity": "critical"})
+    assert _wrap_choice(request)["wrap_url"] == "/hosts/x/findings?severity=critical&wrap=1"
+    assert _wrap_choice(RequestFactory().get("/hosts/x", {"wrap": "1"}))["wrap_url"] == "/hosts/x"

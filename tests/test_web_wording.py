@@ -1113,3 +1113,19 @@ def test_a_link_into_a_folded_list_asks_for_it_open():
 
     found = sequence_of([_changed(n) for n in range(1, 7)], [], {"span": SPAN})
     assert found["first_step"][3] == "?open=since-previous#since-previous-F-3"
+
+
+@pytest.mark.parametrize(
+    ("value", "said"),
+    [
+        ("2026-11-18T04:15:09", "18 Nov 2026, 04:15:09 UTC"),
+        ("2026-11-18T06:15:09+02:00", "18 Nov 2026, 04:15:09 UTC"),
+        ("", ""),
+        (None, ""),
+        ("odd", "odd"),
+    ],
+)
+def test_an_excerpts_time_is_said_to_the_second(value, said):
+    from checker.web.wording import _logged_at
+
+    assert _logged_at(value) == said

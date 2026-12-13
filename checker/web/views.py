@@ -690,8 +690,8 @@ def host_findings(request, name: str) -> HttpResponse:
 
 
 def _wrap_choice(request) -> dict:
-    """Whether long evidence lines wrap (U.6), from the address: the switch's own link, with
-    the page's other choices kept, and what the page's other links carry to remember it."""
+    """Whether long evidence lines wrap (U.6), from the address, and the switch's own link,
+    with the page's other choices kept. The page's other links keep it (`wrapping`)."""
     wrap = request.GET.get("wrap") == "1"
     query = request.GET.copy()
     if wrap:
@@ -702,7 +702,6 @@ def _wrap_choice(request) -> dict:
     return {
         "wrap": wrap,
         "wrap_url": f"{request.path}?{encoded}" if encoded else request.path,
-        "keep_wrap": "?wrap=1" if wrap else "",
     }
 
 

@@ -1021,15 +1021,18 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
 def _logged_at(value: object) -> str:
     """An excerpt's time for its header (U.6), as the page says times, to the second: the
     report gives the corrected time, in UTC, cut to the second. Anything else as it is."""
+    said = str(value) if value else ""
+    # A time on the server's own clock, when its offset couldn't be measured (report.py).
+    own = said.endswith(" (host clock)")
     try:
-        moment = datetime.fromisoformat(str(value)) if value else None
+        moment = datetime.fromisoformat(said.removesuffix(" (host clock)")) if said else None
     except (ValueError, OverflowError):
-        return str(value)
+        return said
     if moment is None:
         return ""
     if moment.tzinfo is not None:
         moment = moment.astimezone(UTC)
-    return moment.strftime("%-d %b %Y, %H:%M:%S UTC")
+    return moment.strftime("%-d %b %Y, %H:%M:%S") + (" (server's clock)" if own else " UTC")
 
 
 def _moment(value: object) -> datetime | None:

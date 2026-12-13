@@ -684,13 +684,21 @@ details p, details li { font-size: 0.9375rem; color: var(--quiet); }
 /* Where an excerpt came from and when, above it. */
 .excerpt-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; margin: 0; font-size: 0.875rem; }
 .excerpt-head + .from-server { margin-top: 0.25rem; }
-/* A line of evidence (U.6): body size, its own line breaks kept, scrolling sideways unless the
-   page wraps it, and then at spaces and slashes before anywhere. */
+/* A line of evidence (U.6): body size, on one row that scrolls sideways unless the page wraps
+   it, and then at spaces and slashes before anywhere. Runs of spaces collapse, as they did in
+   the boxes before. A shade at an edge shows there's more to scroll to: the box's own colour
+   covers it at the line's ends, moving with the text (`local`). */
 pre.line {
   margin: 0; padding: 0.5rem 0.75rem; border-radius: 10px; font-size: 1rem; line-height: 1.5;
-  white-space: pre; overflow-x: auto; overflow-wrap: normal;
+  white-space: nowrap; overflow-x: auto; overflow-wrap: normal;
+  background:
+    linear-gradient(to right, var(--code) 40%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--code) 40%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) left / 0.875rem 100% no-repeat scroll,
+    linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) right / 0.875rem 100% no-repeat scroll,
+    var(--code);
 }
-pre.line.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.line.wrapped { white-space: normal; overflow-wrap: anywhere; background: var(--code); }
 pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wrap-switch { margin: 0.5rem 0 1rem; font-size: 0.9375rem; }
 .wrap-switch a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -713,6 +721,7 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .step .gap { grid-column: 1 / -1; font-size: 0.875rem; color: var(--quiet); }
 .step-time time { font-variant-numeric: tabular-nums; font-weight: 700; }
 .step-body > * + * { margin-top: 0.25rem; }
+.step-body { min-width: 0; } /* a long line scrolls in its own box, never widening the page */
 .step-source { font-size: 0.875rem; }
 .step.mark { font-weight: 700; color: var(--unknown); }
 .step.cut { display: block; }

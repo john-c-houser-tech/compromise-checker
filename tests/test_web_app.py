@@ -12254,21 +12254,37 @@ def test_long_evidence_lines_scroll_or_wrap_as_the_address_says(web, monkeypatch
     assert "GET /<wbr>a/<wbr>b/<wbr>c?&lt;/<wbr>pre&gt;&lt;script&gt;x" in raw, "breaks, escaped"
     assert "<script>x" not in raw
     assert (
-        '<p class="wrap-switch"><a href="/hosts/x/findings?wrap=1">Wrap long lines</a></p>' in page
+        '<p class="wrap-switch">A long line of evidence scrolls sideways.'
+        ' <a href="/hosts/x/findings?wrap=1">Wrap long lines</a></p>' in page
     )
+    odd = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings?wrap=0"
+    )
+    assert "wrapped" not in odd and 'href="/hosts/x/findings?wrap=1">Wrap' in odd, "only 1 wraps"
     wrapped = _evidence_page(
         monkeypatch, client, lambda same: same, events, path="/hosts/x/findings?wrap=1"
     )
-    assert 'class="from-server line wrapped"' in wrapped
-    assert '<a href="/hosts/x/findings">Show long lines unwrapped</a>' in wrapped
+    assert '<pre class="from-server line wrapped">' in wrapped, "nothing to scroll: no stop"
+    assert 'tabindex="0"' not in wrapped.split('<ul class="excerpts"')[1]
+    assert (
+        'Long lines of evidence are wrapped. <a href="/hosts/x/findings">Show each on one line</a>'
+        in wrapped
+    )
     assert '<a href="/hosts/x?wrap=1">What happened, in order' in wrapped, "remembered across"
+    assert '<a href="/hosts/x?wrap=1#E-1">See F-2 in order</a>' in wrapped, "and to its step"
     steps = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x?wrap=1")
     sequence = steps.split('<section class="sequence"')[1].split("</section>")[0]
+    assert '<pre class="from-server line wrapped">' in sequence
+    assert '<a href="/hosts/x">Show each on one line</a>' in sequence
+    assert 'href="/hosts/x/findings?wrap=1#F-2"' in sequence, "the steps' findings keep it"
+    assert sequence.index('class="wrap-switch"') < sequence.index("<ol"), "just above the list"
+    unwrapped = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
+    sequence = unwrapped.split('<section class="sequence"')[1].split("</section>")[0]
     assert (
-        'class="from-server line wrapped"' in sequence
-        and 'aria-label="The line logged at 12:00:00"' in sequence
+        '<pre class="from-server line" tabindex="0" role="group"'
+        ' aria-label="The line logged at 12:00:00">' in sequence
     )
-    assert '<a href="/hosts/x">Show long lines unwrapped</a>' in sequence
+    assert 'href="/hosts/x/findings#F-2"' in sequence
 
 
 def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
@@ -12648,8 +12664,36 @@ def test_the_wrap_switch_keeps_the_pages_other_choices():
     assert _wrap_choice(request) == {
         "wrap": True,
         "wrap_url": "/hosts/x/findings?severity=critical",
-        "keep_wrap": "?wrap=1",
     }
     request = RequestFactory().get("/hosts/x/findings", {"severity": "critical"})
     assert _wrap_choice(request)["wrap_url"] == "/hosts/x/findings?severity=critical&wrap=1"
     assert _wrap_choice(RequestFactory().get("/hosts/x", {"wrap": "1"}))["wrap_url"] == "/hosts/x"
+
+
+@pytest.mark.parametrize(
+    ("url", "wrap", "kept"),
+    [
+        ("/hosts/x", True, "/hosts/x?wrap=1"),
+        ("/hosts/x#E-3", True, "/hosts/x?wrap=1#E-3"),
+        (
+            "?open=since-baseline#since-baseline-F-2",
+            True,
+            "?open=since-baseline&wrap=1#since-baseline-F-2",
+        ),
+        ("/hosts/x/findings#F-2", True, "/hosts/x/findings?wrap=1#F-2"),
+        ("/hosts/x#E-3", False, "/hosts/x#E-3"),
+    ],
+)
+def test_links_on_a_servers_page_keep_the_wrap_choice(url, wrap, kept):
+    from checker.web.templating import wrapping
+
+    assert wrapping(url, wrap) == kept
+
+
+def test_a_long_line_in_the_steps_scrolls_in_its_box_and_never_widens_the_page():
+    css = (Path(__file__).parent.parent / "checker/web/static/style.css").read_text()
+    # A grid item is as wide as its content unless it may shrink: a line on one row would push
+    # the page sideways (found in review, at 390 px and 1280 px).
+    assert ".step-body { min-width: 0; }" in css
+    rule = css.split("pre.line {")[1].split("}")[0]
+    assert "overflow-x: auto" in rule and "white-space: nowrap" in rule

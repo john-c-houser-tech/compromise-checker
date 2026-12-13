@@ -35,6 +35,15 @@ def breakable(value) -> Markup:
     return escape(str(visible(value))).replace("/", Markup("/<wbr>"))
 
 
+def wrapping(url: str, wrap: bool) -> str:
+    """A link on a server's page that keeps its "Wrap long lines" choice (U.6): `wrap=1`
+    joined to the address's own query, before any fragment."""
+    if not wrap:
+        return url
+    base, hashed, fragment = url.partition("#")
+    return f"{base}{'&' if '?' in base else '?'}wrap=1{hashed}{fragment}"
+
+
 def fully_signed_in(request) -> bool:
     """As the gate sees it, for pages it doesn't reach, like a missing address. An error page
     mustn't fail for want of it."""
@@ -194,6 +203,7 @@ def environment(**options) -> Environment:
     env.filters["band_phrase"] = band_phrase
     env.filters["when"] = when
     env.filters["breakable"] = breakable
+    env.filters["wrapping"] = wrapping
     env.globals["url"] = lambda view, **kwargs: reverse(view, kwargs=kwargs or None)
     env.globals["product_name"] = product_name
     env.globals["two_factor_nudge"] = two_factor_nudge

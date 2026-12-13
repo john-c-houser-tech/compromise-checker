@@ -36,9 +36,9 @@ reviewed.
   and looking, to decide it.
 - **Evidence that's easier to read.** Each excerpt has a short header with its source, its time
   to the second and its finding's number, and its text is at body size. A long line scrolls
-  sideways in its own box, which can be reached by keyboard; "Wrap long lines" wraps them
-  instead, breaking at spaces and slashes first, and the page remembers the choice. The text
-  itself is unchanged.
+  sideways in its own box, which can be reached by keyboard and is shaded at an edge with more
+  to see; "Wrap long lines" wraps them instead, breaking at spaces and slashes first, and the
+  page's links keep the choice. The text itself is unchanged.
 - **What happened, in order.** A server's page opens on the steps behind its findings in the
   order they happened, each to the second (finer where the log gives it), with the time since
   the step before, its log, and the finding it led to. A switch at the top goes to the findings

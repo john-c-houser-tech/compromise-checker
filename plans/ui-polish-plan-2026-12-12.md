@@ -342,15 +342,22 @@ desktop width in both themes, so no Linode is needed.
   with a link that switches to wrapped lines (a query string, remembered for the page); wrapping
   breaks at spaces and slashes before it breaks anywhere. The raw text itself is untouched.
   **U.6 as built:** each excerpt's header gives its source, its time to the second ("18 Nov 2026,
-  04:15:09 UTC", the report's corrected time) and its F-number. An evidence line, in the findings
-  view's excerpts and the steps view alike, is a `<pre>` at body size (1rem) that keeps its own line
-  breaks and scrolls sideways; it can be focused (`tabindex="0"`, `role="group"` with a label) so a
-  keyboard can scroll it. "Wrap long lines" adds `?wrap=1`, kept by the page's other choices (the
-  filters, "Show all", the view switch); wrapped, a line breaks at spaces and at the `<wbr>` put
-  after each slash, and anywhere only when it must. The `<wbr>` goes in only when wrapping, since
-  browsers break at one even in a line that doesn't wrap, and the text is escaped before it, so
-  what's copied is the line as logged. The switch shows above the filters when a finding has
-  excerpts, and under the steps view's notes.
+  04:15:09 UTC", the report's corrected time; "(server's clock)" for a time it couldn't correct) and
+  its F-number. An evidence line, in the findings view's excerpts and the steps view alike, is a
+  `<pre>` at body size (1rem) on one row that scrolls sideways (runs of spaces collapse, as they did
+  before; a line break was already shown as `\u000a`). A shade at an edge shows there's more to
+  scroll to (a `local`/`scroll` background pair, no script), and the line can be focused
+  (`tabindex="0"`, `role="group"` with a label) so a keyboard can scroll it. In the steps' grid the
+  body may shrink (`min-width: 0`), or a long line would widen the page (review). "Wrap long lines"
+  adds `?wrap=1`, and every link on the page keeps it (`wrapping`, joined to any `?open=` before the
+  fragment): the filters, "Show all", the view switch, "See F-n in order", the steps' finding links
+  and "Linked with". Wrapped, a line breaks at spaces and at the `<wbr>` put after each slash, and
+  anywhere only when it must; it isn't a tab stop then, having nothing to scroll. The `<wbr>` goes
+  in only when wrapping, since browsers break at one even in a line that doesn't wrap, and the text
+  is escaped before it, so what's copied is the line as logged. The switch, with a sentence saying
+  what it does ("A long line of evidence scrolls sideways." / "Long lines of evidence are wrapped."
+  with "Show each on one line"), shows above the filters when a finding has excerpts, and just above
+  the steps.
 - **U.7 A running check** (decision 4). A run summary above the output: state, elapsed time,
   servers done, last meaningful step. Updates every 30 seconds by default, each person's
   own rate kept with their account, and a Refresh button. Stop gets the danger style and a line

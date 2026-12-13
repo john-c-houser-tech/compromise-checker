@@ -118,14 +118,15 @@
 {# `here`: the F-numbers on the page; a link to one filtered out goes to the whole page. #}
 {# A line of evidence from a server (U.6): at body size, in a box that scrolls sideways and
    can be reached by keyboard, or wrapped when the page asks (at spaces and slashes first).
-   Browsers break at a <wbr> even in a line that doesn't wrap, so it's there only to wrap. #}
-{% macro evidence_line(text, label, wrap=false) %}<pre class="from-server line{% if wrap %} wrapped{% endif %}" tabindex="0" role="group" aria-label="{{ label }}">{% if wrap %}{{ text | breakable }}{% else %}{{ text }}{% endif %}</pre>{% endmacro %}
+   Browsers break at a <wbr> even in a line that doesn't wrap, so it's there only to wrap;
+   a wrapped line doesn't scroll, so it isn't a stop for the keyboard either. #}
+{% macro evidence_line(text, label, wrap=false) %}<pre class="from-server line{% if wrap %} wrapped{% endif %}"{% if not wrap %} tabindex="0" role="group" aria-label="{{ label }}"{% endif %}>{% if wrap %}{{ text | breakable }}{% else %}{{ text }}{% endif %}</pre>{% endmacro %}
 
 {% macro finding_detail(r, title=false, here=none, page="", in_order="", wrap=false) %}
 {% if title %}<p>{{ r.title }}</p>{% endif %}
 <p class="from-server">{{ r.summary | visible(400) }}</p>
 {% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ r.uncertain }}</p>{% endif %}
-{% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="{{ '' if here is none or n in here else page }}#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
+{% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="{{ '' if here is none or n in here else page | wrapping(wrap) }}#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
 {% if r.excerpts is defined %}
 {% if r.excerpts %}
 <ul class="excerpts" role="list" aria-label="What F-{{ r.number }} is based on">

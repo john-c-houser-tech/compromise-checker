@@ -1123,6 +1123,7 @@ def test_a_link_into_a_folded_list_asks_for_it_open():
         ("", ""),
         (None, ""),
         ("odd", "odd"),
+        ("2026-11-18T04:15:09 (host clock)", "18 Nov 2026, 04:15:09 (server's clock)"),
     ],
 )
 def test_an_excerpts_time_is_said_to_the_second(value, said):

@@ -1,6 +1,7 @@
 """The demo fleet's planning: its tags and end date, the commands it sends, and what `down`
 deletes (the servers are only in the real run)."""
 
+import argparse
 import importlib.util
 import json
 import os
@@ -2444,3 +2445,50 @@ def test_two_first_scans_at_once_each_keep_a_whole_package(tmp_path, monkeypatch
         run.join()
     assert got == ["/*! axe */ window.axe = {};"] * 8
     assert [p.name for p in cache.iterdir()] == [f"axe-core-{axe_check.AXE_VERSION}.tgz"]
+
+
+def test_the_keyboard_check_never_writes_into_the_dataset(tmp_path, monkeypatch):
+    """Its pictures go anywhere but the saved run, which is only read."""
+    import keyboard_check
+
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    for where in (dataset, dataset / "shots"):
+        monkeypatch.setattr(
+            sys, "argv", ["keyboard_check", "--dataset", str(dataset), "--shots", str(where)]
+        )
+        with pytest.raises(SystemExit, match="is in the dataset, which is only read"):
+            keyboard_check.main()
+    assert list(dataset.iterdir()) == []
+
+
+def test_a_left_copy_of_the_dataset_stops_the_next_run(tmp_path, monkeypatch):
+    """A copy an earlier run couldn't delete holds the evidence key: the next run says where it
+    is and copies nothing more."""
+    import axe_check
+
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    left = tmp_path / "saves" / ".keyboard-data-abc"
+    left.mkdir()
+    args = argparse.Namespace(fresh=False, dataset=dataset)
+    with pytest.raises(SystemExit, match=r"\.keyboard-data-abc"):
+        axe_check.on_a_copy(args, "keyboard", lambda home, saved: 0)
+    assert sorted(p.name for p in (tmp_path / "saves").iterdir()) == [".keyboard-data-abc", "run"]
+
+
+def test_the_keyboard_check_s_servers_are_this_machine_s_own(tmp_path, monkeypatch):
+    """A new machine's run sends a check and a key request, so only to 127.0.0.1; the long name
+    and group are the longest the inventory allows."""
+    import keyboard_check
+
+    from checker.inventory import _NAME, hosts_file, load_inventory
+
+    home = tmp_path / "home"
+    (home / "keys").mkdir(parents=True)
+    monkeypatch.setenv("CHECKER_HOME", str(home))
+    keyboard_check._local_servers(home, 2222)
+    hosts = load_inventory(hosts_file()).hosts
+    assert {h.address for h in hosts} == {"127.0.0.1"}
+    assert len(keyboard_check.LONG) == len(keyboard_check.GROUP) == 63
+    assert _NAME.fullmatch(keyboard_check.LONG) and _NAME.fullmatch(keyboard_check.GROUP)

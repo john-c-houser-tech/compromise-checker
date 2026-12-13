@@ -109,44 +109,68 @@ def main() -> int:
                 if where == dataset or dataset in where.parents:
                     sys.exit(f"axe_check: {flag} {where} is in the dataset, which is only read")
     source = axe_source(args.cache)
-    # Either way the copy holds an evidence key: a stop by signal (a closed terminal, kill) still
-    # deletes it.
+    return on_a_copy(args, "axe", lambda home, saved: scan(home, source, args, key_saved=saved))
+
+
+def on_a_copy(args, prefix: str, work) -> int:
+    """`work(home, key_saved)` on a home of this run's own: a new machine's (`args.fresh`), or a
+    throwaway copy of `args.dataset`, which is only read. Either holds an evidence key, so it's
+    deleted however the run ends, a stop by signal (a closed terminal, kill) too. Also
+    keyboard_check.py's."""
+    name = f"{prefix}_check"
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda n, frame: sys.exit(128 + n))
     if args.fresh:
-        with tempfile.TemporaryDirectory(prefix="axe-fresh-") as scratch:
+        with tempfile.TemporaryDirectory(prefix=f"{prefix}-fresh-") as scratch:
             from checker.evidence import initialise
 
             home = Path(scratch) / "home"
             os.environ["CHECKER_HOME"] = str(home)
             initialise(home)
-            return scan(home, source, args, key_saved=False)
+            return work(home, False)
     import demo
 
     dataset = args.dataset.resolve()
-    left = sorted(dataset.parent.glob(".axe-data-*"))
+    left = sorted(dataset.parent.glob(f".{prefix}-data-*"))
     if left:
         sys.exit(
-            "axe_check: an earlier run's copy, with the evidence key in it, is still there: "
+            f"{name}: an earlier run's copy, with the evidence key in it, is still there: "
             + ", ".join(map(str, left))
             + ". Delete it, then run again."
         )
-    scratch = Path(tempfile.mkdtemp(prefix=".axe-data-", dir=dataset.parent))
+    scratch = Path(tempfile.mkdtemp(prefix=f".{prefix}-data-", dir=dataset.parent))
     try:
         home = demo.working_copy(dataset, scratch)
         os.environ["CHECKER_HOME"] = str(home)
-        return scan(home, source, args)
+        return work(home, True)
     except demo.DemoError as exc:
-        sys.exit(f"axe_check: {exc}")
+        sys.exit(f"{name}: {exc}")
     finally:
         try:
             shutil.rmtree(scratch)
         except OSError as exc:
             print(
-                f"axe_check: the copy at {scratch} wasn't deleted ({exc}). Delete it: it holds"
+                f"{name}: the copy at {scratch} wasn't deleted ({exc}). Delete it: it holds"
                 " the evidence key.",
                 file=sys.stderr,
             )
+
+
+def serve(home: Path):
+    """The copy's pages on a port of their own on this machine: the server, and its address."""
+    from django.conf import settings
+
+    from checker.web.app import configure
+
+    if not settings.configured:  # keyboard_check.py sets it up first, to add its servers
+        configure(home)
+
+    from django.core.wsgi import get_wsgi_application
+    from screenshots import Quiet
+
+    server = make_server("127.0.0.1", 0, get_wsgi_application(), handler_class=Quiet)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
 
 
 def pages_of(home: Path) -> list[str]:
@@ -275,17 +299,10 @@ def _accounts(home: Path, key_saved: bool) -> dict:
 
 
 def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
-    from checker.web.app import configure
-
-    configure(home)
-
-    from django.core.wsgi import get_wsgi_application
     from playwright.sync_api import sync_playwright
-    from screenshots import Quiet, sign_in
+    from screenshots import sign_in
 
-    server = make_server("127.0.0.1", 0, get_wsgi_application(), handler_class=Quiet)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}"
+    server, base = serve(home)
     from checker.web import accounts
 
     results: list[dict] = []

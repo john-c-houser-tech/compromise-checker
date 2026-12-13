@@ -1,0 +1,586 @@
+"""Keyboard and reflow checks (plans/ui-polish-plan-2026-12-12.md, U.10, decision 8): the
+review's tasks done with the keyboard alone, every page tabbed through, and every page at 320 px
+(400 % zoom) and 640 px (200 %), in a real browser.
+
+The pages are served as axe_check.py serves them, from a new machine's home (--fresh) or a
+throwaway copy of a demo dataset (--dataset), with the same accounts made for the run.
+
+- Tabbing: every page signed in, light and dark, tabbed through from the top until focus comes
+  back round. Each stop has to show a focus indicator (an outline of 2 px or more, or a shadow)
+  and not be covered by anything at its middle (the top bar, say), and focus can't stick.
+- Tasks, with the keyboard alone once a page is open (a page is opened by its address, as a
+  person typing it would): signing in with a code; setting up two-factor sign-in; adding a
+  server, and asking it for its key; starting a check and stopping it; following a finding from
+  the overview to its card and its evidence in order; accepting a baseline; and previewing a
+  deletion. Which ones depends on the home: the dataset has findings and baselines; a new machine
+  has servers this run makes, at 127.0.0.1 only. No check or key request is ever sent to a
+  dataset's servers, whose addresses aren't this run's to use.
+- Reflow: every page at 320 px and 640 px wide, light, with a server whose name and group are
+  the longest allowed (on a new machine). A page wider than the window fails, unless what's wider
+  is inside a region of its own that scrolls (a wide table, a long line of evidence), which WCAG
+  allows.
+
+With --shots, pictures of a few pages at 320 px and in forced colours go there, to look at.
+
+    python tests/integration/keyboard_check.py --fresh [--shots DIR]
+    python tests/integration/keyboard_check.py --dataset ~/demo-saves/RUN [--shots DIR]
+
+Exits 1 when any check fails, each failure printed. Needs the `shots` extra and a Chromium.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import socket
+import sys
+import threading
+from pathlib import Path
+
+from axe_check import _accounts, _now_code, _pending_code, on_a_copy, pages_of, serve
+
+# What the focused element is, and whether a person can see that it is.
+FOCUS = """() => {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+  const style = getComputedStyle(el);
+  const box = el.getBoundingClientRect();
+  const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
+  const shadow = style.boxShadow && style.boxShadow !== "none";
+  const x = Math.min(Math.max(box.left + box.width / 2, 0), innerWidth - 1);
+  const y = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
+  const top = document.elementFromPoint(x, y);
+  const covered = !top || !(el.contains(top) || top.contains(el)
+    || [...(el.labels || [])].some(label => label.contains(top)));
+  const path = [];
+  for (let node = el; node && node.nodeType === 1 && path.length < 4; node = node.parentElement)
+    path.unshift(node.tagName.toLowerCase() + (node.id ? "#" + node.id : "")
+      + (node.classList.length ? "." + [...node.classList].join(".") : ""));
+  return {
+    // Each element marked the first time it has focus: two alike (lines of evidence that read
+    // the same) are still two stops.
+    key: el.dataset.kbStop
+      || (el.dataset.kbStop = String(window.kbStops = (window.kbStops || 0) + 1)),
+    where: path.join(" > "),
+    words: (el.getAttribute("aria-label") || el.textContent || el.name || "").trim().slice(0, 50),
+    shown: outline || shadow,
+    covered: covered,
+    size: [Math.round(box.width), Math.round(box.height)],
+    parts: ["date", "time", "datetime-local", "month", "week"].includes(el.type),
+  };
+}"""
+
+# Elements wider than the window that aren't inside a region that scrolls sideways.
+WIDER = """() => {
+  if (document.documentElement.scrollWidth <= innerWidth + 1) return [];
+  const scrolls = el => { for (let n = el.parentElement; n; n = n.parentElement) {
+    const x = getComputedStyle(n).overflowX; if (x === "auto" || x === "scroll") return true; }
+    return false; };
+  const out = [];
+  for (const el of document.body.querySelectorAll("*")) {
+    const box = el.getBoundingClientRect();
+    if (box.right > innerWidth + 1 && box.width > 0 && !scrolls(el)) {
+      const inner = [...el.children].some(c => c.getBoundingClientRect().right > innerWidth + 1);
+      const name = el.className ? "." + String(el.className).split(" ").join(".") : "";
+      if (!inner) out.push(el.tagName.toLowerCase() + name + " (" + Math.round(box.right)
+        + " px): " + (el.textContent || "").trim().slice(0, 40));
+    }
+  }
+  return out.slice(0, 4);
+}"""
+
+LONG = "a-server-with-the-longest-name-allowed-for-checking-reflow-0123"  # 63 characters
+GROUP = "a-group-name-as-long-as-allowed-so-reflow-is-checked-with-it-012"[:63]
+
+
+class Failures(list):
+    def add(self, where: str, what: str) -> None:
+        self.append(f"{where}: {what}")
+        print(f"FAIL {where}: {what}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--dataset", type=Path, help="a folder `demo.py save` made")
+    where.add_argument("--fresh", action="store_true", help="a new machine's pages instead")
+    parser.add_argument("--shots", type=Path, help="put pictures of a few pages here")
+    parser.add_argument("--chromium", default=os.environ.get("CHROMIUM", "/usr/bin/chromium"))
+    args = parser.parse_args()
+    if args.dataset is not None and args.shots is not None:
+        dataset, shots = args.dataset.resolve(), args.shots.resolve()
+        if shots == dataset or dataset in shots.parents:
+            sys.exit(f"keyboard_check: --shots {shots} is in the dataset, which is only read")
+    return on_a_copy(args, "keyboard", lambda home, saved: run(home, args, saved))
+
+
+def _silent_listener() -> int:
+    """A port on this machine that takes a connection and never answers: a check sent there
+    waits, so it can be stopped."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(8)
+    held = []
+
+    def accept():
+        while True:
+            connection, _ = listener.accept()
+            held.append(connection)
+
+    threading.Thread(target=accept, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def _closed_port() -> int:
+    """A port on this machine nothing listens on: asking it for a key is refused at once."""
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def _local_servers(home: Path, silent: int) -> None:
+    """On a new machine: one server confirmed at the silent port (to start and stop a check
+    against), and one with the longest name and group (for reflow), not confirmed, so never
+    checked. Both at 127.0.0.1, with a key made here."""
+    import asyncssh
+
+    from checker.inventory import Host, Inventory, hosts_file, known_hosts_file, save_inventory
+    from checker.transport import _known_hosts_name
+
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key_path = home / "keys" / "keyboard-check-key"
+    key_path.write_bytes(key.export_private_key())
+    key_path.chmod(0o600)
+    quiet = Host(
+        name="kb-silent",
+        address="127.0.0.1",
+        port=silent,
+        user="scanner",
+        auth="key",
+        key_path=str(key_path),
+        port_scan=False,
+    )
+    long = Host(
+        name=LONG,
+        address="127.0.0.1",
+        port=_closed_port(),
+        user="scanner",
+        auth="key",
+        key_path=str(key_path),
+        group=GROUP,
+        port_scan=False,
+    )
+    save_inventory(Inventory(hosts=[quiet, long]), hosts_file())
+    host_key = key.export_public_key("openssh").decode().split()[:2]
+    known_hosts_file().write_text(f"{_known_hosts_name(quiet)} {' '.join(host_key)}\n")
+
+
+def run(home: Path, args, key_saved: bool) -> int:
+    from playwright.sync_api import sync_playwright
+    from screenshots import sign_in
+
+    from checker.web.app import configure
+
+    configure(home)
+    if not key_saved:  # a new machine: servers of this run's own, at 127.0.0.1
+        _local_servers(home, _silent_listener())
+    server, base = serve(home)
+    made = _accounts(home, key_saved)
+    password, device = made["password"], made["device"]
+    pages = pages_of(home)
+    failures = Failures()
+    stops = 0
+    try:
+        with sync_playwright() as play:
+            browser = play.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
+
+            def context(scheme="light", width=1280, **more):
+                return browser.new_context(
+                    viewport={"width": width, "height": 800}, color_scheme=scheme, **more
+                )
+
+            # Tabbing through every page, in both colour schemes.
+            for scheme in ("light", "dark"):
+                signed = context(scheme)
+                page = signed.new_page()
+                sign_in(page, base, password, device)
+                for path in pages:
+                    stops += tab_through(page, base + path, f"{path} ({scheme})", failures)
+                signed.close()
+
+            # The tasks, each said done or not.
+            tasks = context()
+            page = tasks.new_page()
+
+            def task(name, work, *more):
+                before = len(failures)
+                done = work(*more)
+                said = "FAILED" if len(failures) > before else "skipped" if done is False else "ok"
+                print(f"{said}: {name}")
+
+            task("signing in", sign_in_by_keyboard, page, base, password, device, failures)
+            task("two-factor setup", set_up_two_factor_by_keyboard, browser, base, made, failures)
+            if key_saved:
+                task("a finding to its evidence", follow_a_finding, page, base, pages, failures)
+                task(
+                    "accepting a baseline",
+                    accept_a_baseline,
+                    page,
+                    base,
+                    pages,
+                    password,
+                    device,
+                    failures,
+                )
+            else:
+                key_file = str(home / "keys" / "keyboard-check-key")
+                task(
+                    "adding a server, asking its key",
+                    add_a_server,
+                    page,
+                    base,
+                    password,
+                    device,
+                    key_file,
+                    failures,
+                )
+                task(
+                    "starting and stopping a check",
+                    start_and_stop_a_check,
+                    page,
+                    base,
+                    password,
+                    device,
+                    failures,
+                )
+            task("previewing a deletion", preview_a_deletion, page, base, failures)
+            tasks.close()
+
+            # Reflow, and pictures.
+            for width, zoom in ((320, "400 %"), (640, "200 %")):
+                narrow = context(width=width)
+                page = narrow.new_page()
+                sign_in(page, base, password, device)
+                for path in pages:
+                    page.goto(base + path)
+                    for wider in page.evaluate(WIDER):
+                        failures.add(
+                            f"{path} at {width} px ({zoom})", f"wider than the window: {wider}"
+                        )
+                if args.shots is not None:
+                    args.shots.mkdir(parents=True, exist_ok=True)
+                    for name, path in _pictured(pages):
+                        page.goto(base + path)
+                        page.screenshot(
+                            path=str(args.shots / f"{name}-{width}.png"), full_page=True
+                        )
+                narrow.close()
+            if args.shots is not None:
+                forced = context(forced_colors="active")
+                page = forced.new_page()
+                sign_in(page, base, password, device)
+                for name, path in _pictured(pages):
+                    page.goto(base + path)
+                    page.keyboard.press("Tab")
+                    page.keyboard.press("Tab")
+                    page.screenshot(path=str(args.shots / f"{name}-forced.png"))
+                forced.close()
+            browser.close()
+    finally:
+        server.shutdown()
+    print(
+        f"\n{len(pages)} pages tabbed through in two colour schemes ({stops} focus stops),"
+        f" the tasks done by keyboard, every page at 320 px and 640 px."
+    )
+    print(f"{len(failures)} failure{'s' if len(failures) != 1 else ''}.")
+    return 1 if failures else 0
+
+
+def _pictured(pages: list[str]) -> list[tuple[str, str]]:
+    hosts = [path for path in pages if path.startswith("/hosts/") and path.count("/") == 2]
+    chosen = [("fleet", "/"), ("add", "/manage/add"), ("first-setup", "/first-setup")]
+    return chosen + ([("host", hosts[0])] if hosts else [])
+
+
+def tab_through(page, address: str, label: str, failures: Failures, limit: int = 600) -> int:
+    """Tab from the top of the page until focus comes back round. Returns the stops."""
+    page.goto(address)
+    page.evaluate(
+        "() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); }"
+    )
+    seen: list[str] = []
+    repeats = 0
+    for _ in range(limit):
+        page.keyboard.press("Tab")
+        state = page.evaluate(FOCUS)
+        if state is None:  # past the last stop, into the browser's own
+            break
+        if seen and state["key"] == seen[0]:
+            break
+        # A date or time field takes Tab into its own parts (hour, minute), so it is met a few
+        # times running; anything met more often than that holds the keyboard.
+        if seen and state["key"] == seen[-1]:
+            repeats += 1
+            if repeats >= (6 if state["parts"] else 2):
+                failures.add(label, f"focus stuck at {state['where']}")
+                break
+            continue
+        repeats = 0
+        if not state["shown"]:
+            failures.add(label, f"no focus indicator on {state['where']} ({state['words']!r})")
+        if state["covered"]:
+            failures.add(label, f"focus covered at {state['where']} ({state['words']!r})")
+        seen.append(state["key"])
+    else:
+        failures.add(label, f"focus never came back round in {limit} stops")
+    if not seen:
+        failures.add(label, "nothing to tab to")
+    return len(seen)
+
+
+def tab_to(page, test: str, failures: Failures, label: str, limit: int = 400) -> bool:
+    """Tab until the focused element matches the CSS selector `test`: it may have it already, a
+    field that takes focus by itself."""
+    here = "t => !!document.activeElement && document.activeElement.matches(t)"
+    if page.evaluate(here, test):
+        return True
+    for _ in range(limit):
+        page.keyboard.press("Tab")
+        if page.evaluate(here, test):
+            return True
+    failures.add(label, f"never reached {test} by tabbing")
+    return False
+
+
+def _enter(page) -> None:
+    """Enter, on a field or a button that sends its form, or on a link: waits for the page it
+    brings, since a page read straight after the key press can still be the old one."""
+    with page.expect_navigation(timeout=15000):
+        page.keyboard.press("Enter")
+    page.wait_for_load_state()
+
+
+def _fresh_code(device) -> str:
+    return _now_code(device)
+
+
+def sign_in_by_keyboard(page, base, password, device, failures) -> None:
+    label = "task: signing in"
+    context = page.context
+    context.clear_cookies()
+    page.goto(f"{base}/login")
+    if tab_to(page, "input[name=username]", failures, label):
+        page.keyboard.type("demo")
+        page.keyboard.press("Tab")
+        page.keyboard.type(password)
+        _enter(page)
+    if "/two-factor" not in page.url:
+        said = page.locator(".problems").inner_text() if page.locator(".problems").count() else ""
+        failures.add(label, f"no code step, at {page.url} {said[:160]!r}")
+        return
+    # The code field takes focus by itself; if not, tab to it.
+    if not page.evaluate("() => document.activeElement && document.activeElement.name === 'code'"):
+        tab_to(page, "input[name=code]", failures, label)
+    page.keyboard.type(_fresh_code(device))
+    _enter(page)
+    if page.url.rstrip("/") != base:
+        failures.add(label, f"not signed in, at {page.url}")
+
+
+def set_up_two_factor_by_keyboard(browser, base, made, failures) -> None:
+    label = "task: setting up two-factor sign-in"
+    newcomer = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = newcomer.new_page()
+    page.goto(f"{base}/login")
+    tab_to(page, "input[name=username]", failures, label)
+    page.keyboard.type("newcomer-light")
+    page.keyboard.press("Tab")
+    page.keyboard.type(made["newcomer"])
+    _enter(page)
+    page.goto(f"{base}/two-factor/setup")
+    if tab_to(page, "form[action='/two-factor/start'] [name=confirm_password]", failures, label):
+        page.keyboard.type(made["newcomer"])
+        _enter(page)
+    if not page.locator(".qr").count():
+        failures.add(label, "no code to scan after the password")
+        newcomer.close()
+        return
+    if tab_to(page, "form[action='/two-factor/turn-on'] [name=code]", failures, label):
+        page.keyboard.type(_pending_code("newcomer-light"))
+        _enter(page)
+    if tab_to(page, "form[action='/two-factor/codes-saved'] button", failures, label):
+        _enter(page)
+    if "/two-factor/manage" not in page.url and page.url.rstrip("/") != base:
+        failures.add(label, f"didn't finish, at {page.url}")
+    newcomer.close()
+
+
+def _confirm_by_keyboard(page, form: str, password, device, failures, label) -> None:
+    if tab_to(page, f"{form} [name=confirm_password]", failures, label):
+        page.keyboard.type(password)
+    if page.locator(f"{form} [name=confirm_code]").count():
+        page.keyboard.press("Tab")
+        page.keyboard.type(_fresh_code(device))
+
+
+def add_a_server(page, base, password, device, key_file, failures) -> None:
+    label = "task: adding a server"
+    page.goto(f"{base}/manage/add")
+    typed = {
+        "name": "kb-added",
+        "address": "127.0.0.1",
+        "port": str(_closed_port()),
+        "user": "scanner",
+        "key_path": key_file,  # its fold is open: logging in with a key file is the default
+    }
+    for name, value in typed.items():
+        if tab_to(page, f"main form [name={name}]", failures, label):
+            page.keyboard.press("Control+A")
+            page.keyboard.type(value)
+    _confirm_by_keyboard(
+        page, "main form[action='/manage/adding']", password, device, failures, label
+    )
+    _enter(page)
+    if "/manage/server" not in page.url:
+        problems = (
+            page.locator(".problems").inner_text() if page.locator(".problems").count() else ""
+        )
+        failures.add(label, f"not added, at {page.url} {problems[:200]!r}")
+        return
+    # Asking it for its key: refused at once, since nothing listens there; the problem is said,
+    # and focus goes to it.
+    label = "task: asking a server for its key"
+    if tab_to(page, "form[action='/manage/server/ask-key'] button", failures, label):
+        _enter(page)
+    focused = page.evaluate("() => document.activeElement && document.activeElement.className")
+    if not page.locator(".problems").count():
+        failures.add(label, "no problem said when the server couldn't be reached")
+    elif "problems" not in (focused or ""):
+        failures.add(label, f"focus not on the problem, but on {focused!r}")
+
+
+def start_and_stop_a_check(page, base, password, device, failures) -> None:
+    label = "task: starting and stopping a check"
+    page.goto(f"{base}/checks/new")
+    if tab_to(page, "form[action='/checks/start'] button", failures, label):
+        _enter(page)
+    if "/checks/" not in page.url or page.url.endswith("/checks/new"):
+        failures.add(label, f"not started, at {page.url}")
+        return
+    if not tab_to(page, "form.stop button", failures, label):
+        return
+    _enter(page)
+    if page.locator("form.stop button").count():
+        page.wait_for_timeout(2000)
+        page.reload()
+    if page.locator("form.stop button").count():
+        failures.add(label, "still running after Stop")
+
+
+def follow_a_finding(page, base, pages, failures) -> None:
+    label = "task: following a finding to its evidence"
+    # A finding with a step in order, on a server page whose overview lists it.
+    pick = """() => {
+      const stepped = [...document.querySelectorAll("p.in-order a")]
+        .map(a => (a.textContent.match(/F-(\\d+)/) || [])[1]).filter(Boolean);
+      const link = [...document.querySelectorAll(".overview a")]
+        .find(a => stepped.includes((a.getAttribute("href").match(/F-(\\d+)$/) || [])[1]));
+      return link ? link.getAttribute("href") : null;
+    }"""
+    target, stepped = None, True
+    for path in pages:
+        if path.startswith("/hosts/") and path.count("/") == 2:
+            page.goto(base + path)
+            if target := page.evaluate(pick):
+                break
+    if target is None:
+        # A dataset analysed before the order of events was kept has no steps: a finding from the
+        # overview then, followed to its evidence, without "See it in order".
+        stepped = False
+        for path in pages:
+            if path.startswith("/hosts/") and path.count("/") == 2:
+                page.goto(base + path)
+                target = page.evaluate(
+                    """() => { const a = [...document.querySelectorAll(".overview a")].find(a => {
+                      const el = document.getElementById(a.getAttribute("href").slice(1));
+                      return el && el.querySelector("pre.from-server.line[tabindex]"); });
+                      return a ? a.getAttribute("href") : null; }"""
+                )
+                if target:
+                    break
+    if target is None:
+        failures.add(label, "no server page with an overview of findings")
+        return
+    number = target.rsplit("F-", 1)[1]
+    if not tab_to(page, f".overview a[href='{target}']", failures, label):
+        return
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    if not page.url.endswith(target):
+        failures.add(label, f"Enter on {target} went to {page.url}")
+        return
+    # Following the link opens the finding's row, and the keyboard goes on from there: its own
+    # "See it in order" link is ahead.
+    opened = page.evaluate(
+        "id => { const el = document.getElementById(id); const d = el && el.closest('details');"
+        " return !d || d.open; }",
+        f"F-{number}",
+    )
+    if not opened:
+        failures.add(label, f"{target}'s row wasn't opened by following the link")
+    if not stepped:
+        print(f"note {label}: no finding here has a step in order; followed to its evidence")
+        if tab_to(page, "pre.from-server.line", failures, label, limit=80):
+            inside = page.evaluate(
+                "id => document.getElementById(id).contains(document.activeElement)",
+                f"F-{number}",
+            )
+            if not inside:
+                failures.add(label, f"the first evidence line reached isn't {target}'s")
+        return
+    if tab_to(page, "p.in-order a", failures, label, limit=80):
+        words = page.evaluate("() => document.activeElement.textContent")
+        if f"F-{number} " not in words + " ":
+            failures.add(label, f"from {target}, the first in-order link was {words!r}")
+        _enter(page)
+        if "/in-order" not in page.url:
+            failures.add(label, f"See it in order went to {page.url}")
+
+
+def accept_a_baseline(page, base, pages, password, device, failures) -> bool | None:
+    label = "task: accepting a baseline"
+    form = "form[action='/decide/baseline']"
+    hosts = [p.split("/")[2] for p in pages if p.startswith("/hosts/") and p.count("/") == 2]
+    for part in hosts:
+        page.goto(f"{base}/decide?host={part}")
+        if page.locator(form).count():
+            break
+    else:
+        print(f"note {label}: no server here has a change to accept as its baseline")
+        return False
+    if tab_to(page, f"{form} [name=reason]", failures, label):
+        page.keyboard.type("Expected: the keyboard check's own run.")
+    if page.locator(f"{form} [name=confirm_password]").count():
+        _confirm_by_keyboard(page, form, password, device, failures, label)
+    _enter(page)
+    if page.locator(".problems").count():
+        failures.add(label, f"refused: {page.locator('.problems').inner_text()[:200]!r}")
+    elif "/decide" in page.url and page.locator(form).count():
+        failures.add(label, "the form is still there: nothing was accepted")
+
+
+def preview_a_deletion(page, base, failures) -> None:
+    label = "task: previewing a deletion"
+    page.goto(f"{base}/manage/delete")
+    if tab_to(page, "form[action='/manage/delete'] input[value=expired]", failures, label):
+        page.keyboard.press("Space")
+    if tab_to(page, "form[action='/manage/delete'] button", failures, label):
+        _enter(page)
+    if "what=expired" not in page.url:
+        failures.add(label, f"no preview, at {page.url}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

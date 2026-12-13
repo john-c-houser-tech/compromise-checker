@@ -442,6 +442,25 @@ desktop width in both themes, so no Linode is needed.
   best-practice ones are listed. The first run found one: the Known threats reference links, one
   to a line, were under the 24 px target size; each now has a taller target. Then 117 page states
   over the five-day demo run and 75 over a new machine, with nothing found.
+  **U.10-2's keyboard and reflow part, as built** (no fleet needed):
+  `tests/integration/keyboard_check.py`, on the same copies as `axe_check.py` (whose home,
+  accounts and server it shares). Every page, signed in, light and dark, tabbed through from the
+  top until focus comes back round: each stop has to show a focus indicator (an outline of 2 px or
+  more, or a shadow) and not be covered at its middle, and focus can't stick (a time field's own
+  parts aside). The review's tasks by keyboard alone once a page is open: signing in with a code;
+  setting up two-factor sign-in through its recovery codes; a finding from the overview to its row
+  (opened by the link) and on to its evidence, or its "See it in order"; accepting a baseline
+  where a server has a change to accept; previewing a deletion. On a new machine, also adding a
+  server and asking it for its key (refused, with focus on the problem) and starting a check and
+  stopping it, against 127.0.0.1 only: a dataset's servers' addresses aren't this run's to use.
+  Every page at 320 px (400 % zoom) and 640 px (200 %), on a new machine with a server whose name
+  and group are the longest allowed: a page wider than its window fails, unless what's wider is in
+  a region of its own that scrolls sideways. `--shots` adds pictures at both widths and in forced
+  colours, looked at by eye. The first runs found nothing in the pages; the fixes were in the
+  script's own steps. Over the five-day demo run: 42 pages, 2,678 focus stops; over a new
+  machine: 30 pages, 1,088 stops; no failures. The demo run has no change to accept as a baseline
+  and no finding with a step in order (analysed by an older version), so those two steps wait for
+  the fresh fleet.
 
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.

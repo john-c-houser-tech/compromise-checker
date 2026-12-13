@@ -909,11 +909,17 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             before = item
     # Under the day its shown time falls on (a rounded 23:59:59.6 is the next day's 00:00:00),
     # and never back to a day already passed.
+    # Seen at this check has a heading of its own, after the days: the check can run past
+    # midnight, so the last day's heading may not be its date.
     days: list[dict] = []
     for item in items:
         day = item.get("shown", item["moment"]).date()
+        if item.get("seen"):
+            days.append({"day": day, "date": "", "heading": "At this check", "items": [item]})
+            continue
         if not days or day > days[-1]["day"]:
-            days.append({"day": day, "date": day.strftime("%-d %b %Y"), "items": []})
+            date = day.strftime("%-d %b %Y")
+            days.append({"day": day, "date": date, "heading": f"{date}, UTC", "items": []})
         days[-1]["items"].append(item)
     first_step: dict[int, str] = {}
     for item in items:

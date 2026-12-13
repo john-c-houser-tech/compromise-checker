@@ -1011,6 +1011,11 @@ def test_seen_at_this_check_is_last_even_after_lines_logged_while_it_ran():
     items = [i for d in found["days"] for i in d["items"]]
     assert [i["kind"] for i in items] == ["step", "mark", "between"] and items[-1]["seen"]
     assert items[-1]["end"] == "19 Nov 2026, 05:00 UTC", "its own words keep its date"
+    assert [d["heading"] for d in found["days"]] == [
+        "20 Nov 2026, UTC",
+        "21 Nov 2026, UTC",
+        "At this check",
+    ], "under a heading of its own, never another day's"
 
 
 def test_a_finding_on_log_lines_that_cant_be_placed_is_left_to_the_note():

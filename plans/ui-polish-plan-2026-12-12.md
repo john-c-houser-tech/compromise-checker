@@ -318,25 +318,25 @@ desktop width in both themes, so no Linode is needed.
   with no step (a state seen only now, such as a program running, a weak setting, or an `uncertain`
   change, or a change whose window is empty) goes in one last item, "Seen at this check, on …, with
   no earlier time known:", last of all, after anything logged while the check ran (its time is when
-  it started) (John, 2026-12-12, over the first build, which left them out: on the demo's busiest
-  server 18 of its 53 rated findings, 14 of them possible signs of a break-in such as a reverse
-  shell, were in no item). So every finding is somewhere in the order, except one resting on log
-  lines that can't be placed (no usable time, or from an older version), which the page's note
-  covers, and one whose steps fall in a long list's cut. "For information" findings fill these items
-  too, unlinked, so any server with a stored span and a finding in effect offers the in-order view.
-  It folds and links the same way, with the anchor `seen-now`. Its anchors are `since-previous` and
-  `since-baseline`, and each finding's line has its own (`since-baseline-F-n`, highlighted when
-  landed on), which is where "See F-n in order" lands. Past 5 findings the list folds behind its
-  sentence and a count (John, 2026-12-12: on the demo's busiest server the baseline item held 28,
-  all before the attack's steps); a link to a line inside asks for that list open
-  (`?open=since-baseline`), so every browser shows it. The steps view says, when there are such
-  items, that a change found by comparing has no logged time and is shown at the earlier check, with
-  the times this tool made the checks, and that what this check saw with no time of its own is at
-  the end. A step whose finding is in a chain carries the findings view's "Part of a pattern: …"
-  line, once per pattern title (an untitled one only when there's no titled one); in a between item
-  each finding carries its own, under its line, since the findings there are unrelated. Which view
-  leads still turns on timed steps only. The demo saves have no chains, so patterns rest on the
-  tests.
+  it started), under a heading of its own, "At this check", since the check can run past midnight
+  (John, 2026-12-12, over the first build, which left them out: on the demo's busiest server 18 of
+  its 53 rated findings, 14 of them possible signs of a break-in such as a reverse shell, were in no
+  item). So every finding is somewhere in the order, except one resting on log lines that can't be
+  placed (no usable time, or from an older version), which the page's note covers, and one whose
+  steps fall in a long list's cut. "For information" findings fill these items too, unlinked, so any
+  server with a stored span and a finding in effect offers the in-order view. It folds and links the
+  same way, with the anchor `seen-now`. Its anchors are `since-previous` and `since-baseline`, and
+  each finding's line has its own (`since-baseline-F-n`, highlighted when landed on), which is where
+  "See F-n in order" lands. Past 5 findings the list folds behind its sentence and a count (John,
+  2026-12-12: on the demo's busiest server the baseline item held 28, all before the attack's
+  steps); a link to a line inside asks for that list open (`?open=since-baseline`), so every browser
+  shows it. The steps view says, when there are such items, that a change found by comparing has no
+  logged time and is shown at the earlier check, with the times this tool made the checks, and that
+  what this check saw with no time of its own is at the end. A step whose finding is in a chain
+  carries the findings view's "Part of a pattern: …" line, once per pattern title (an untitled one
+  only when there's no titled one); in a between item each finding carries its own, under its line,
+  since the findings there are unrelated. Which view leads still turns on timed steps only. The demo
+  saves have no chains, so patterns rest on the tests.
 - **U.6 Evidence readability.** A compact header on each excerpt: source, event time, finding
   number. Evidence text at body size. Long lines scroll inside a focusable region by default,
   with a link that switches to wrapped lines (a query string, remembered for the page); wrapping

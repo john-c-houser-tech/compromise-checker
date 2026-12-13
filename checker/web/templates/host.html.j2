@@ -101,7 +101,7 @@
   {# The first step may only be where the logs begin. #}
   {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {% for day in sequence.days %}
-  <h3>{{ day.date }}, UTC</h3>
+  <h3>{{ day.heading }}</h3>
   <ol class="happened" role="list">
     {% for s in day["items"] %}
     {% if s.kind == "step" %}

@@ -13132,6 +13132,19 @@ def test_help_opens_signed_out_and_holds_the_five_topics(web):
     assert '<footer class="foot">' in login and 'href="/help#recovering-access"' in login
 
 
+def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
+    import html
+
+    client, _ = web
+    text = said(client.get("/help"))
+    block = html.unescape(text.split('<pre class="command">sudo bash -eu')[1].split("</pre>")[0])
+    first_change = block.index("useradd --create-home")
+    # One script, stopping at the first failure, and every check before the first change.
+    for guard in ("id scanner", "[ ! -e /home/scanner ]", "visudo -cf"):
+        assert block.index(guard) < first_change, guard
+    assert block.rstrip().endswith("END_OF_SETUP")
+
+
 def test_help_opens_at_the_code_step(web):
     client, _ = web
     with_app(account())

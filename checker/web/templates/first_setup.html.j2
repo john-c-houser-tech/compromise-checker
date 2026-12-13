@@ -91,5 +91,5 @@
   <li><a href="{{ url('manage_schedule') }}">Check every day</a>, so you find out without having to ask.</li>
   <li><a href="{{ url('two_factor_manage') }}">Turn on two-factor sign-in</a>, if you haven't.</li>
 </ul>
-<p class="note">Evidence is kept for {{ retention_days }} days. Your first check is the baseline later ones are compared with: if a server may already have been broken into, what's there now counts as normal until you look at it.</p>
+<p class="note">Evidence is kept for {{ retention_days }} days (<a href="{{ url('help') }}#evidence-kept">how long evidence is kept</a>). Your first check is the baseline later ones are compared with: if a server may already have been broken into, what's there now counts as normal until you look at it.</p>
 {% endblock %}

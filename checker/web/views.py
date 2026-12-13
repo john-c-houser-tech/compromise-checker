@@ -50,6 +50,7 @@ from checker.web import (
     purging,
     runs,
     setting_forms,
+    templating,
     threat_updates,
     two_factor,
     wording,
@@ -172,6 +173,23 @@ def theme(request) -> HttpResponse:
     else:
         response.delete_cookie(settings.CHECKER_THEME_COOKIE, path="/", samesite="Lax")
     return response
+
+
+@before_second_step
+@require_GET
+def help_page(request) -> HttpResponse:
+    """Short answers on five topics (decision 7). Open before signing in and at the code step,
+    since getting back in is one of them; it holds nothing about any server. The two numbers
+    come from the settings for someone signed in, when they can be read: how long evidence is
+    kept is no one else's business. Otherwise the text gives the defaults."""
+    try:
+        if not templating.fully_signed_in(request):
+            raise PermissionError("not signed in")
+        config = load_config(home())
+        days = {"retention_days": config.retention_days, "stale_days": config.stale_after_days}
+    except Exception:  # noqa: BLE001 - the page reads fine without them
+        days = {"retention_days": None, "stale_days": None}
+    return render(request, "help.html.j2", days)
 
 
 @before_second_step

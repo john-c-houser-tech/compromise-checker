@@ -309,7 +309,7 @@ ssh-keygen -lf "$home/.ssh/authorized_keys" > /dev/null 2>&1 \\
 # The one thing it may run as an administrator, and proof that it can.
 install -m 440 -o root -g root "$rule" {rule_file}
 su -s /bin/sh {user} -c 'sudo -n -- {host.python} -I -B -' < /dev/null \\
-  || stop "sudo refused it. Take this away again, and see docs/scanner-account.md."
+  || stop "sudo refused it. Take this away again, and see Other set-ups in this tool's Help."
 echo "Set up. Now confirm its identity on the server's page."
 END_OF_SETUP
 """

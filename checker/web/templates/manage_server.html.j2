@@ -9,6 +9,7 @@
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>
 
 <h2>Confirm it's really this server</h2>
+<p class="note"><a href="{{ url('help') }}#host-key">Why this matters, and how it's done</a></p>
 {{ parts.problem_list(key_problems, level=3, name="key-problems") }}
 {% if trusted == "unreadable" %}
 <p class="error">The file of trusted keys on this machine can't be read.</p>

@@ -27,7 +27,7 @@
        not shown is hidden from screen readers too. Names here start with bar_: a name set at the
        top of this template would hide a page's own value of that name. #}
     {% set bar_rest = [("threats", "threats", "Known threats")] + ([("manage", "manage", "Manage")] if full_access(request) else []) + [("activity", "activity", "Activity"), ("security", "two_factor_manage", "Sign-in security")] %}
-    {% set bar_in_rest = here in bar_rest | map(attribute=0) | list %}
+    {% set bar_in_rest = here in (bar_rest | map(attribute=0) | list) + ["help"] %}
     {% macro bar_link(part, view, words, class="") %}<a{% if class %} class="{{ class }}"{% endif %} href="{{ url(view) }}"{% if here == part %} aria-current="{{ 'page' if request.resolver_match.url_name == view else 'true' }}"{% endif %}>{{ draw.icon(part) }}{{ words }}</a>{% endmacro %}
     <nav class="bar-nav" aria-label="Main">
       {{ bar_link("servers", "fleet", "Servers") }}
@@ -41,6 +41,8 @@
           {% for part, view, words in bar_rest %}
           {{ bar_link(part, view, words) }}
           {% endfor %}
+          {# Help is here on a phone and in the footer on a computer, never the bar (decision 7). #}
+          {{ bar_link("help", "help", "Help") }}
         </div>
       </details>
     </nav>
@@ -98,5 +100,9 @@
 {% block main %}{% endblock %}
 </div>
 </main>
+{# Signed in, a phone has Help under More; signed out there's no More, so it shows here at any width. #}
+<footer class="foot{% if signed_in %} wide-only{% endif %}">
+  <div class="foot-in"><a href="{{ url('help') }}"{% if here == "help" %} aria-current="page"{% endif %}>{{ draw.icon("help") }}Help</a></div>
+</footer>
 </body>
 </html>

@@ -2960,6 +2960,7 @@ def test_with_only_a_password_nothing_opens_but_the_second_step(web):
     from checker.web.middleware import BEFORE_SECOND_STEP, SETTING_IT_UP
 
     assert BEFORE_SECOND_STEP == {
+        views.help_page,
         views.font,
         views.stylesheet,
         views.icon,
@@ -4475,6 +4476,7 @@ def test_every_page_but_the_open_ones_asks_who_you_are(web):
 
     client, _ = web
     open_ones = {
+        views.help_page,
         views.font,
         views.stylesheet,
         views.icon,
@@ -8872,6 +8874,7 @@ VIEW_ONLY_MAY_USE = {
     "two_factor_turn_off",
     "password_change",
     # Open before anyone is known to be anyone.
+    "help",
     "login",
     "logout",
     "two_factor",
@@ -11873,7 +11876,7 @@ def test_on_a_phone_servers_and_checks_stay_in_the_bar_and_the_rest_are_under_mo
     assert not any("wide-only" in link for link in links[:2]), "Servers and Checks: always"
     assert all('class="wide-only"' in link for link in links[2:])
     under = re.findall(r'href="([^"]+)"', menu)
-    assert under == ["/threats", "/manage", "/activity", "/two-factor/manage"]
+    assert under == ["/threats", "/manage", "/activity", "/two-factor/manage", "/help"]
     assert "<summary>More" in menu and "visually-hidden" not in menu.split("</summary>")[0]
 
 
@@ -11892,7 +11895,12 @@ def test_a_viewer_has_no_manage_under_more(web):
     client.force_login(account_named("vi", full=False))
     wide, menu = bar_of(said(client.get("/")))
     assert 'href="/manage"' not in wide and 'href="/manage"' not in menu
-    assert re.findall(r'href="([^"]+)"', menu) == ["/threats", "/activity", "/two-factor/manage"]
+    assert re.findall(r'href="([^"]+)"', menu) == [
+        "/threats",
+        "/activity",
+        "/two-factor/manage",
+        "/help",
+    ]
 
 
 def test_the_phone_bar_shows_one_set_of_links(web):
@@ -13106,6 +13114,140 @@ def test_the_update_rate_can_be_chosen_where_nothing_reloads(web):
     assert '<input type="hidden" name="back" value="/checks">' in text
     assert 'name="csrfmiddlewaretoken"' in text.split('class="update-every"')[1]
     assert "http-equiv" not in text
+
+
+# U.9-1, Help (plans/ui-polish-plan-2026-12-12.md, decision 7, John, 2026-12-12).
+
+HELP_TOPICS = ("scanner-account", "host-key", "estimate", "evidence-kept", "recovering-access")
+
+
+def test_help_opens_signed_out_and_holds_the_five_topics(web):
+    client, _ = web
+    text = said(client.get("/help"))
+    for topic in HELP_TOPICS:
+        assert f'id="{topic}"' in text and f'href="#{topic}"' in text
+    assert "checker web-password USERNAME" in text
+    # Signed out, the footer's Help shows at any width: a phone has no More menu then.
+    login = said(client.get("/login"))
+    assert '<footer class="foot">' in login and 'href="/help#recovering-access"' in login
+
+
+def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
+    import html
+
+    client, _ = web
+    text = said(client.get("/help"))
+    block = html.unescape(text.split('<pre class="command">sudo bash -eu')[1].split("</pre>")[0])
+    first_change = block.index("useradd --create-home")
+    # One script, stopping at the first failure, and every check before the first change.
+    for guard in (
+        "id scanner",
+        "[ ! -e /home/scanner ]",
+        "readlink -f /usr/bin/python3",
+        "visudo -cf",
+    ):
+        assert block.index(guard) < first_change, guard
+    assert "restorecon -R /home/scanner/.ssh" in block  # SELinux labels, where there are any
+    assert "\\\\\n" not in block, "a line continues with one backslash"
+    assert block.rstrip().endswith("END_OF_SETUP")
+
+
+def test_help_opens_at_the_code_step(web):
+    client, _ = web
+    with_app(account())
+    past_the_password(client)
+    text = said(client.get("/help"))
+    assert 'id="recovering-access"' in text
+
+
+def test_help_shows_this_machine_s_days(web, monkeypatch):
+    from types import SimpleNamespace
+
+    client, _ = signed_in(web)
+    monkeypatch.setattr(
+        "checker.web.views.load_config",
+        lambda base: SimpleNamespace(retention_days=30, stale_after_days=1),
+    )
+    text = said(client.get("/help"))
+    assert "encrypted, for 30 days" in text and "more than 1 day old" in text
+
+    def unreadable(base):
+        raise OSError("no")
+
+    monkeypatch.setattr("checker.web.views.load_config", unreadable)
+    text = said(client.get("/help"))
+    assert "90 days unless Settings says otherwise" in text and "a few days old" in text
+
+
+def test_help_is_in_the_footer_on_a_computer_and_under_more_on_a_phone(web):
+    client, _ = signed_in(web)
+    text = said(client.get("/"))
+    wide, menu = bar_of(text)
+    assert "/help" not in wide, "never the bar itself"
+    assert 'href="/help"' in menu
+    assert '<footer class="foot wide-only">' in text
+    _, menu = bar_of(said(client.get("/help")))
+    assert 'class="here"' in menu.split("</summary>")[0]
+
+
+def test_pages_link_to_the_help_topic_they_raise(web, inventory, home):
+    client, home = signed_in(web)
+    analysed(home, "b1", 10, CLEAN)
+    pages = {
+        "/manage/server?host=web01": "#host-key",
+        "/hosts/web01": "#estimate",
+        "/manage/delete": "#evidence-kept",
+    }
+    for path, topic in pages.items():
+        assert f'href="/help{topic}"' in said(client.get(path)), path
+    turn_on_two_factor(client)
+    assert 'href="/help#recovering-access"' in said(client.get("/two-factor/manage"))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},  # the usual case: the commands themselves
+        {"user": "root"},
+        {"sudo": "root"},
+        {"sudo": "password"},
+        {"auth": "agent", "key_path": None},
+        {"auth": "password", "key_path": None},
+    ],
+)
+def test_the_prepare_page_names_no_repository_file(keyed, unconfirmed, changes):
+    from checker.inventory import Host
+
+    client, home = keyed
+    fields = {"name": "web01", "address": "192.0.2.1", "user": "scanner", "auth": "key",
+              "key_path": str(key_file_of(home))}  # fmt: skip
+    unconfirmed(Host(**{**fields, **changes}))
+    text = said(client.get("/manage/server/prepare?host=web01"))
+    assert "docs/" not in text
+    if changes:  # each other set-up points to Help instead
+        assert 'href="/help#scanner-account"' in text
+    else:  # the commands render, so what they say is covered too
+        assert "Set up." in text
+
+
+def test_help_tells_nobody_signed_out_anything_about_this_machine(web, monkeypatch):
+    from types import SimpleNamespace
+
+    client, home = web
+    with_app(account())
+    analysed(home, "b1", 10, ROOTED)  # an alarming server: its name mustn't show
+    monkeypatch.setattr(
+        "checker.web.views.load_config",
+        lambda base: SimpleNamespace(retention_days=30, stale_after_days=1),
+    )
+    for step in ("signed out", "at the code step"):
+        if step == "at the code step":
+            past_the_password(client)
+        text = said(client.get("/help"))
+        assert "web01" not in text and "alert-strip" not in text, step
+        assert "90 days unless Settings says otherwise" in text and "30 days" not in text, step
+        assert '<footer class="foot">' in text, f"{step}: no More menu, so at any width"
+        assert 'href="/help" aria-current="page"' in text, step
 
 
 def test_the_update_rate_form_lines_up(web):

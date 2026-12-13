@@ -14,4 +14,5 @@
   <div class="field"><label for="f-password">Password</label>{{ parts.said(errors, "password") }} <input id="f-password" name="password" type="password" autocomplete="current-password" required{{ parts.about(errors, "password") }}></div>
   <button>Sign in</button>
 </form>
+<p class="note"><a href="{{ url('help') }}#recovering-access">Can't sign in?</a></p>
 {% endblock %}

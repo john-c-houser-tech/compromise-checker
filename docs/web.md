@@ -267,7 +267,8 @@ commands it gives you on that server, confirm its identity, and run a first chec
   acting as an administrator on every server that accepts it. It's never replaced by the page.
 - **The commands** are for a new, plainly named account logging in with a key file, using one sudo rule, and
   stop without changing anything if that account already exists. For anything else, the page says so and
-  points to [setting up a scanner account](scanner-account.md).
+  points to its Help page, which has the steps for setting the account up by hand (and
+  [setting up a scanner account](scanner-account.md) has them in full).
   They can limit the key to this machine's address. On a machine the installer set up for use from itself
   alone, usually a PC, the page warns that such an address can change, and that every server limited to it
   then refuses the key until an administrator there changes the address in the key's line in the account's

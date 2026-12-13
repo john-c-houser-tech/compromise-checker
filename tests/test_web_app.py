@@ -13351,6 +13351,9 @@ def test_each_first_setup_step_to_do_is_in_three_parts(web, inventory):
     assert re.findall(r"<dt>([^<]+)</dt>", _step(text, "Set it up, and confirm")) == parts
     assert "<dt>" not in _step(text, "Make this machine's key"), "done: no steps left"
     assert "What to set up on web01</a>: not confirmed yet" in _step(text, "Set it up, and confirm")
+    # Confirming asks for the password too, and is what a check needs first, not all it needs.
+    ready = _step(text, "Set it up, and confirm")
+    assert "Then your password, to confirm it." in ready and "a check can start" in ready
     ready = _step(text, "Set it up, and confirm")
     assert 'href="/help#scanner-account"' in ready and 'href="/help#host-key"' in ready
 
@@ -13384,6 +13387,7 @@ def test_a_done_first_setup_step_keeps_one_line(web, inventory):
     # The fixture's server is confirmed: the set-up step is done too, its links kept.
     ready = _step(setup_page(client), "Set it up, and confirm")
     assert "<dt>" not in ready and 'href="/manage/server/prepare?host=web01">web01</a>' in ready
+    assert "identity is confirmed" in ready and "set up and confirmed" not in ready
 
 
 def test_first_setup_asks_for_a_code_where_its_forms_do(web):
@@ -13404,4 +13408,4 @@ def test_a_refused_key_form_s_problems_are_in_sight(web, inventory):
     assert "f-key_confirm_password" not in _folded(key)
     # What the key is for comes before the warning about its file.
     assert key.index("needs a key to log in") < key.index('class="warning"')
-    assert "The server you add next uses it" in key
+    assert "Add a server offers it as the key file" in key

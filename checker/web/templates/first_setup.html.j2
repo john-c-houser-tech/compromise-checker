@@ -78,8 +78,8 @@
     <p class="warning">Anyone who gets this key's file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
     {% if problems_for == "key_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
     {% call three("Your password" ~ and_code ~ ".",
-                  "For a server already in the list, name the key's file in that server's settings; the next server you add uses it. Step 5 sets each server up to accept it." if hosts
-                  else "The server you add next uses it, and step 5 sets that server up to accept it.") %}
+                  "Add a server offers it as the key file, and step 5 sets a new server up to accept it. A server already in the list doesn't change: to use it there, an administrator first adds its public half to that server's account, then you name its file in the server's settings." if hosts
+                  else "Add a server offers it as the key file, and step 5 sets that server up to accept it.") %}
       <p>The tool makes it for you:</p>
       <form method="post" action="{{ url('first_setup_make_key') }}">
         {{ csrf_input }}
@@ -108,10 +108,10 @@
   <li>
     <h2>Set it up, and confirm it's really that server{{ state("ready") }}</h2>
     {% if hosts and done.ready %}
-    <p>Your servers are set up and confirmed. What each needed: {% for name in hosts %}<a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    <p>Each server's identity is confirmed. What to set up on each: {% for name in hosts %}<a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
     {% elif hosts %}
-    {% call three("Someone who can log in to the server and use sudo there.",
-                  "Once it's confirmed, the tool can check it.") %}
+    {% call three("Someone who can log in to the server and use sudo there. Then your password" ~ and_code ~ ", to confirm it.",
+                  "Once it's confirmed, a check can start. If the check can't get in, it says why.") %}
       <p>They run a few commands on the server, then you confirm its identity on its page:</p>
       <ul>{% for name in hosts %}<li><a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">What to set up on {{ name }}</a>{% if name in unconfirmed %}: not confirmed yet{% endif %}</li>{% endfor %}</ul>
     {% endcall %}
@@ -123,7 +123,7 @@
     {% if done.check %}
     <p><a href="{{ url('fleet') }}">See the results</a>.</p>
     {% elif done.ready %}
-    {% call three("A few minutes, usually. It reads logs and settings without changing anything.",
+    {% call three("A few minutes, usually. A server that logs in or uses sudo with a password asks for that server account's password when the check starts. The check reads logs and settings without changing anything.",
                   "This step is done once a check has collected something. If it can't get in, it says why and what to look at.") %}
       <p><a href="{{ url('check_new') }}">Check your servers</a>.</p>
     {% endcall %}

@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "parts.html.j2" import scale, notes, finding_scale, finding_detail, evidence_link %}
+{% from "parts.html.j2" import scale, notes, finding_scale, finding_detail %}
 {% import "icons.html.j2" as draw %}
 {% block title %}{{ row.host.host }}: {{ product_name() }}{% endblock %}
 {% block band %}
@@ -44,7 +44,6 @@
     {% if full_access(request) and (can_check or sections or suppressed) %}
     <div class="actions">
       {% if can_check %}<a class="button" href="{{ url('check_new') }}?host={{ row.host.host | urlencode }}">{{ draw.icon("checks") }}Check this server now</a>{% endif %}
-      {% if sections or suppressed %}<a class="button quiet" href="{{ url('evidence', name=row.host.host) }}">{{ draw.icon("evidence") }}See the evidence</a>{% endif %}
       {% if can_check %}<a class="button quiet" href="{{ url('decide') }}?host={{ row.host.host | urlencode }}">Decide what's normal here</a>
       <form method="post" action="{{ url('analyze_start') }}">
         {{ csrf_input }}
@@ -78,11 +77,12 @@
     <div>
       <p>This is an estimate, not proof either way. A finding is a reason to look, and many have innocent explanations. Before changing anything on a server you think was broken into, get advice: what's on it may be evidence.</p>
       <p>Text in a box like <span class="from-server">this</span> comes from the server, and an intruder could have written it. This tool's advice only appears under "What to do", and the AI advisor's words, if any, have their own labelled section.</p>
+      <p>Secrets were masked on the server before anything left it. These results describe weaknesses an attacker could use, so take care where you share them.</p>
     </div>
   </section>
 </div>
 <div class="host-main">
-{% if (sections or suppressed) and not full_access(request) %}<p><a href="{{ url('evidence', name=row.host.host) }}">See the evidence behind these findings</a></p>{% endif %}
+{% for note in evidence_notes %}<p class="warning">{{ note }}</p>{% endfor %}
 {% if sections | selectattr("findings") | list %}{{ finding_scale() }}{% endif %}
 {% for section in sections %}
 <section class="findings">
@@ -103,14 +103,13 @@
         {# The anchor is inside the row: a browser opens a closed row to show what a link points at. #}
         <details class="finding-row"{% if loop.first %} open{% endif %}>
           <summary>{% if r.number %}<strong class="number">F-{{ r.number }}</strong> {% endif %}{{ r.title }}{% if r.new %} <span class="fresh">New since the last check</span>{% endif %}</summary>
-          <div class="finding-row-body"{% if r.number %} id="F-{{ r.number }}"{% endif %}>{{ finding_detail(r, row.host.host) }}</div>
+          <div class="finding-row-body"{% if r.number %} id="F-{{ r.number }}"{% endif %}>{{ finding_detail(r) }}</div>
         </details>
         {% endfor %}
       </div>
       {% else %}
-      {{ finding_detail(f.rows[0], row.host.host, title=true, link=false) }}
+      {{ finding_detail(f.rows[0], title=true) }}
       <p class="todo">{{ draw.icon("todo") }}<span><strong>What to do:</strong> {{ f.todo }}</span></p>
-      {{ evidence_link(f.rows[0], row.host.host) }}
       {% endif %}
       {% if f.attack %}<p class="note attack">MITRE ATT&amp;CK: {% for t in f.attack %}<a href="{{ t.url }}" rel="external noreferrer">{{ t.id }}</a> {{ t.name }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     </div>
@@ -164,11 +163,35 @@
 {% elif advisor_off %}
 <p class="note">The AI advisor is off. It can explain these findings in more detail if your organization turns it on.</p>
 {% endif %}
+{# Until U.5b puts the steps in order above, the evidence page's list of events stays here,
+   folded: a busy server's runs to dozens, and what's below it would be out of reach. #}
+{% if timeline %}
+<section class="findings">
+  <h2>What happened, in order</h2>
+  <p class="note">Times are the server's, corrected for its clock where that could be measured. A server that was broken into can have false logs.</p>
+  <details class="timeline-all">
+  <summary>Show the {{ timeline | length }} event{{ "" if timeline | length == 1 else "s" }}</summary>
+  <ol class="timeline" role="list">
+    {% for e in timeline %}
+    <li class="{{ 'mark' if e.type == 'threat pack' else '' }}">
+      {% if e.when %}<time>{{ e.when | when }}</time>{% endif %}
+      {% if e.type == "threat pack" or not e.when %}
+      <p>{{ e.text }}</p>
+      {% else %}
+      <p class="from-server">{{ e.text }}</p>
+      {% if e.findings %}<p class="led-to">{{ e.findings | join("; ") }}</p>{% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  </details>
+</section>
+{% endif %}
 {% if suppressed %}
 <section class="findings">
   <h2>Hidden by your list of accepted activity <span>({{ suppressed | length }})</span></h2>
   <p class="note">You or someone with access decided these are expected. If that's not right, they shouldn't be hidden.</p>
-  <ul>{% for f in suppressed %}<li>{{ f.band_words }}: {{ f.title }} <span class="from-server">{{ f.summary }}</span></li>{% endfor %}</ul>
+  <ul>{% for f in suppressed %}<li>{{ f.band_words }}: {{ f.title }} <span class="from-server">{{ f.summary }}</span>{% if f.rule %} Rule {{ f.rule }}{% if f.layer %} in {{ f.layer }}{% endif %}{% if f.owner %}, by {{ f.owner }}{% endif %}{% if f.reason %}: {{ f.reason }}{% endif %}.{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if gaps or reach is not none %}
@@ -176,6 +199,28 @@
   <h2>What the check couldn't see</h2>
   {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {% if gaps %}<ul>{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}
+{% if custody or bundle %}
+<section class="findings">
+  <h2>For an investigator</h2>
+  <details>
+    <summary>This collection's fingerprints and record of custody</summary>
+    <p class="note">The record shows what the command line did. Views of this page are in the activity record instead.</p>
+    {% if bundle %}
+    <dl class="facts">
+      <dt>Collection</dt><dd>{{ bundle.id }}</dd>
+      <dt>Status</dt><dd>{{ bundle.status }}</dd>
+      <dt>SHA-256 of the contents</dt><dd>{{ bundle.plaintext_sha256 }}</dd>
+      <dt>SHA-256 of the encrypted file</dt><dd>{{ bundle.ciphertext_sha256 }}</dd>
+    </dl>
+    {% endif %}
+    {% if custody %}
+    <ol class="custody">
+      {% for c in custody %}<li>{{ c.at | when }}: {{ c.action }}, by {{ c.operator }} on {{ c.controller }}</li>{% endfor %}
+    </ol>
+    {% endif %}
+  </details>
 </section>
 {% endif %}
 </div>

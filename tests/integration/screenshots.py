@@ -39,7 +39,6 @@ PAGES = (
     ("fleet-dark", "/", 1280, "dark", True),
     ("fleet-phone", "/", 390, "light", False),
     ("host", "/hosts/shop-web-1", 1280, "light", False),
-    ("evidence", "/hosts/shop-web-1/evidence", 1280, "light", False),
     ("threats", "/threats", 1280, "light", True),
 )
 # Who and where this ran, and what the proofs call things: none belongs in a picture.
@@ -163,7 +162,7 @@ def score_again(home: Path, scoring_changed: bool = False) -> None:
     server's latest is one of those, still the old code's, the run stops.
 
     Everything is read in this process, from the copy's store: `checker report` would add a
-    custody entry to each check, and the evidence page shows them."""
+    custody entry to each check, and the server page shows them."""
     before, was = results(home), stored(home)
     _analyze_all(home)
     after, now = results(home), stored(home)

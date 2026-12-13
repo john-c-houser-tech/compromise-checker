@@ -669,8 +669,19 @@ def host_page(request, name: str) -> HttpResponse:
         return _unavailable(request, "A settings file or the evidence key can't be read.")
     if found is None:
         return not_found(request)
-    record_if_possible(request, "viewed a server's results", name)
     host, assessment, advice, enabled = found
+    details = wording.host_details(assessment)
+    evidence = _evidence_for(name, assessment)
+    if evidence is not None:
+        details = wording.with_evidence(details, evidence)
+    elif assessment is not None:
+        details["evidence_notes"] = [
+            "What these findings are based on can't be read just now, so their excerpts and the"
+            " order of events are missing. Reloading the page may show them."
+        ]
+    # Opening the page shows the evidence (U.5-2), and the activity record says so.
+    shown = "evidence" if evidence is not None else "results"
+    record_if_possible(request, f"viewed a server's {shown}", name)
     try:
         can_check = any(h.name == name for h in load_inventory().hosts)
     except Exception:  # noqa: BLE001 - a broken inventory only loses the button here
@@ -681,27 +692,35 @@ def host_page(request, name: str) -> HttpResponse:
         {
             "row": wording.row(host),
             "can_check": can_check,
-            **wording.host_details(assessment),
+            **details,
             **wording.advice_details(advice, enabled),
         },
     )
+
+
+def _evidence_for(name: str, assessment: dict | None) -> dict | None:
+    """What a server's findings rest on, for its page: None when there are no findings to show
+    it for, it can't be read, or a newer check came in between the two reads (its numbers would
+    point at another check's findings)."""
+    if assessment is None:
+        return None
+    try:
+        stored = read_evidence(home(), name)
+    except Exception as exc:  # noqa: BLE001 - the page still shows its findings without it
+        print(f"checker web: can't read the evidence: {type(exc).__name__}", file=sys.stderr)
+        return None
+    if stored is None or stored.get("assessment") != assessment:
+        return None
+    return wording.evidence_details(stored)
 
 
 @for_viewers
 @login_required
 @require_GET
 def evidence_page(request, name: str) -> HttpResponse:
-    try:
-        stored = read_evidence(home(), name)
-    except EvidenceError as exc:
-        return _unavailable(request, str(exc))
-    except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
-        print(f"checker web: can't read the results: {type(exc).__name__}", file=sys.stderr)
-        return _unavailable(request, "A settings file or the evidence key can't be read.")
-    if stored is None:
-        return not_found(request)
-    record_if_possible(request, "viewed a server's evidence", name)
-    return render(request, "evidence.html.j2", {"host": name, **wording.evidence_details(stored)})
+    """The evidence is on the server's page since U.5-2; an old link goes there, and its
+    #F-n keeps working, since a browser carries it over."""
+    return HttpResponseRedirect(reverse("host", kwargs={"name": name}))
 
 
 @for_viewers

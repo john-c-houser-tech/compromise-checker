@@ -29,18 +29,16 @@ just runs. One that needs the SSH agent works only if the server was started whe
 the page says why not if it can't. If an agent asks for a passphrase, nobody sees the request: use a key
 already unlocked, or Stop the check.
 
-Each server has its own page, with what was found in plain words, and an evidence page for
-whoever looks into it: the excerpts behind each finding, what happened in order, and the
-collection's fingerprints and chain of custody. Pages show what is stored, and if part of a
+Each server has its own page with what was found, and under each finding the excerpts it rests
+on, each with its source and time. The page also shows what happened in order, and for whoever
+looks into it, the collection's fingerprints and chain of custody. Pages show what is stored, and if part of a
 check's details isn't stored they say so. Text from a server is boxed apart, since an intruder
 could have written it.
 
-Each server's page, and the evidence behind it, from a demo fleet of throwaway servers attacked on
+Each server's page, from a demo fleet of throwaway servers attacked on
 purpose. These are real results from this tool, with addresses replaced:
 
 ![A server's page](screenshots/host.png)
-
-![The evidence behind its findings](screenshots/evidence.png)
 
 ![Known threats](screenshots/threats.png)
 

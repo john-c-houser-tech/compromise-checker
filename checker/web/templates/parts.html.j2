@@ -113,14 +113,24 @@
 <p class="finding-scale">Each finding has its own rating, from Very serious down to For information. The server's verdict {{ verdict_where }} is worked out separately, mostly from the possible signs of a break-in, so a long list of weak spots doesn't make it worse on its own.</p>
 {% endmacro %}
 {# One finding's own lines on a card: what it is, what the server said, the chains it's in, and
-   its evidence. `title` is for a card with one finding, where the meaning is the heading. #}
-{% macro finding_detail(r, host, title=false, link=true) %}
+   the excerpts it rests on, each with its source and time. `title` is for a card with one
+   finding, where the meaning is the heading. #}
+{% macro finding_detail(r, title=false) %}
 {% if title %}<p>{{ r.title }}</p>{% endif %}
 <p class="from-server">{{ r.summary | visible(400) }}</p>
 {% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ r.uncertain }}</p>{% endif %}
 {% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
-{% if link %}{{ evidence_link(r, host) }}{% endif %}
-{% endmacro %}
-{% macro evidence_link(r, host) %}
-{% if r.number %}<p class="evidence-link"><a href="{{ url('evidence', name=host) }}#F-{{ r.number }}">See the evidence for F-{{ r.number }}</a></p>{% endif %}
+{% if r.excerpts is defined %}
+{% if r.excerpts %}
+<ul class="excerpts" role="list" aria-label="What F-{{ r.number }} is based on">
+  {% for e in r.excerpts %}
+  <li>
+    {% if e.where or e.when %}<p class="excerpt-head">{% if e.where %}<span class="{{ 'from-server' if e.from_server else 'where' }}">{{ e.where }}</span>{% endif %}{% if e.when %} <span class="where">{{ e.when }}</span>{% endif %}</p>
+    <p class="from-server">{{ e.text }}</p>{% else %}<p class="note">{{ e.text }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if r.missing or not r.excerpts %}<p class="note">Some or all of this finding's evidence couldn't be shown.</p>{% endif %}
+{% endif %}
 {% endmacro %}

@@ -486,7 +486,7 @@ def _host_details(assessment: dict) -> dict:
     )
     findings = [f for f in findings if len(f) > 1]
     in_effect = [f for f in findings if not f.get("suppressed_by")]
-    hidden = [_finding(f) for f in findings if f.get("suppressed_by")]
+    hidden = [{**_finding(f), **_hidden_by(f)} for f in findings if f.get("suppressed_by")]
     # Anything in a category not known here still shows, under its own heading.
     titles = [*SECTIONS.items(), (None, "Other findings")]
     sections = []
@@ -543,6 +543,33 @@ def _host_details(assessment: dict) -> dict:
 
 
 _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
+
+
+def _hidden_by(finding: dict) -> dict:
+    """The accepted-activity rule hiding a finding, from the organization's own list."""
+    by = finding.get("suppressed_by")
+    by = by if isinstance(by, dict) else {}
+    return {key: by.get(key) for key in ("rule", "layer", "owner", "reason")}
+
+
+def with_evidence(details: dict, evidence: dict) -> dict:
+    """A server page's findings with what each rests on (U.5-2: the evidence page merged in):
+    each row's excerpts, found by its F-number, and the page's notes, order of events and
+    record of custody. Both come from the same stored analysis, so the numbers match."""
+    by_number = {f["number"]: f for f in evidence["findings"] if f.get("number")}
+    for section in details["sections"]:
+        for card in section["cards"]:
+            for row in card["rows"]:
+                found = by_number.get(row.get("number"))
+                row["excerpts"] = found["excerpts"] if found else []
+                row["missing"] = found["missing"] if found else True
+    return {
+        **details,
+        "evidence_notes": evidence["notes"],
+        "timeline": evidence["timeline"],
+        "bundle": evidence["bundle"],
+        "custody": evidence["custody"],
+    }
 
 
 def _links(assessment: dict) -> dict[int, list[dict]]:
@@ -669,16 +696,7 @@ def evidence_details(stored: dict) -> dict:
     from checker.report import current_versions, excerpts, timeline_of
     from checker.snapshot import Snapshot
 
-    empty = {
-        "notes": [],
-        "findings": [],
-        "information": [],
-        "timeline": [],
-        "suppressed": [],
-        "bundle": None,
-        "custody": [],
-        "collected_at": None,
-    }
+    empty = {"notes": [], "findings": [], "timeline": [], "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):
         return {
@@ -719,9 +737,13 @@ def evidence_details(stored: dict) -> dict:
     listed.sort(
         key=lambda f: _BAND_ORDER.get(f.get("band"), 9) if isinstance(f.get("band"), str) else 9
     )
+    # The logs' names, once: worked out for each finding, a busy server's page took seconds.
+    sources = {str(visible(source, 80)) for source in {e.source for e in events or []}}
     shown = []
     for finding in listed:
-        shown.append(_with_excerpts(finding, events or [], snapshot, baselines, excerpts, Snapshot))
+        shown.append(
+            _with_excerpts(finding, events or [], snapshot, baselines, excerpts, Snapshot, sources)
+        )
     try:
         timeline = timeline_of(in_effect, events or [], assessment)
     except Exception:  # noqa: BLE001 - as above
@@ -732,30 +754,12 @@ def evidence_details(stored: dict) -> dict:
         and not any(e.get("type") != "threat pack" for e in timeline)
     ):
         notes.append("The order of events can't be shown: those log lines have no usable time.")
-    suppressed = []
-    for finding in findings:
-        by = finding.get("suppressed_by")
-        if by:
-            by = by if isinstance(by, dict) else {}
-            suppressed.append(
-                {
-                    "title": finding.get("title"),
-                    "summary": finding.get("summary"),
-                    "rule": by.get("rule"),
-                    "layer": by.get("layer"),
-                    "owner": by.get("owner"),
-                    "reason": by.get("reason"),
-                }
-            )
     return {
         "notes": notes,
         "findings": shown,
-        "information": [f for f in in_effect if f not in listed],
         "timeline": timeline,
-        "suppressed": suppressed,
         "bundle": row or None,
         "custody": stored.get("custody") or [],
-        "collected_at": row.get("started_at"),
     }
 
 
@@ -765,7 +769,7 @@ def _event_refs(finding: dict) -> list[int]:
     return [r["event"] for r in refs if isinstance(r, dict) and isinstance(r.get("event"), int)]
 
 
-def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type) -> dict:
+def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type, sources) -> dict:
     """A finding's excerpts. "and N more" counts only what could really be shown, and a
     reference that leads nowhere is said, so nothing reads as more evidence than there is."""
     try:
@@ -773,7 +777,6 @@ def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type
     except Exception:  # noqa: BLE001 - one finding's odd data loses its own excerpts only
         return {**_finding(finding), "excerpts": [], "missing": True}
     real = [e for e in found if e.get("where") or e.get("when")]
-    sources = {str(visible(e.source, 80)) for e in events}
     real = [{**e, "from_server": str(e.get("where")) in sources} for e in real]
     refs = finding.get("evidence")
     refs = [r for r in refs if isinstance(r, dict)] if isinstance(refs, list) else []

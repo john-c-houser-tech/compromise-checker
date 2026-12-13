@@ -557,15 +557,29 @@ def with_evidence(details: dict, evidence: dict) -> dict:
     each row's excerpts, found by its F-number, and the page's notes, order of events and
     record of custody. Both come from the same stored analysis, so the numbers match."""
     by_number = {f["number"]: f for f in evidence["findings"] if f.get("number")}
-    for section in details["sections"]:
-        for card in section["cards"]:
-            for row in card["rows"]:
-                found = by_number.get(row.get("number"))
-                row["excerpts"] = found["excerpts"] if found else []
-                row["missing"] = found["missing"] if found else True
-                row["cited"] = found["cited"] if found else True
+
+    def rested(row: dict) -> dict:
+        found = by_number.get(row.get("number")) or {}
+        return {
+            **row,
+            "excerpts": found.get("excerpts", []),
+            "missing": found.get("missing", True),
+            "cited": found.get("cited", True),
+        }
+
+    # New rows, never changed in place: a failure partway leaves `details` as it was.
+    sections = [
+        {
+            **section,
+            "cards": [
+                {**card, "rows": [rested(row) for row in card["rows"]]} for card in section["cards"]
+            ],
+        }
+        for section in details["sections"]
+    ]
     return {
         **details,
+        "sections": sections,
         "evidence_notes": evidence["notes"],
         "timeline": evidence["timeline"],
         "bundle": evidence["bundle"],
@@ -776,7 +790,7 @@ def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type
     try:
         found = excerpts(finding, events, snapshot or snapshot_type({}, {}), baselines)
     except Exception:  # noqa: BLE001 - one finding's odd data loses its own excerpts only
-        return {**_finding(finding), "excerpts": [], "missing": True}
+        return {**_finding(finding), "excerpts": [], "missing": True, "cited": True}
     real = [e for e in found if e.get("where") or e.get("when")]
     real = [{**e, "from_server": str(e.get("where")) in sources} for e in real]
     refs = finding.get("evidence")

@@ -12233,6 +12233,45 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     assert "<summary>Show the list (2 entries)</summary>" in page, "the order of events, folded"
 
 
+def test_one_findings_odd_evidence_loses_only_its_own_excerpts(web, monkeypatch):
+    from checker import report
+
+    real = report.excerpts
+
+    def excerpts(finding, *a):
+        if finding.get("title") == "one":
+            raise ValueError("odd")
+        return real(finding, *a)
+
+    monkeypatch.setattr(report, "excerpts", excerpts)
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events)
+    first = page.split('id="F-1">')[1].split("</details>")[0]
+    second = page.split('id="F-2">')[1].split("</details>")[0]
+    assert "couldn't be shown" in first and "wget x" not in first
+    assert "sh -c id" in second and "For an investigator" in page
+    assert "evidence can't be shown" not in page
+
+
+def test_a_failure_partway_through_the_merge_leaves_the_findings_as_they_were():
+    from checker.web import wording
+
+    details = wording.host_details(
+        {
+            "findings": [
+                {"check": "c", "variant": v, "band": "high", "title": v, "summary": "s"}
+                for v in ("a", "b")
+            ]
+        }
+    )
+    rows = [r for s in details["sections"] for c in s["cards"] for r in c["rows"]]
+    evidence = {"findings": [{"number": 1, "excerpts": ["x"], "missing": False, "cited": True}]}
+    with pytest.raises(KeyError):
+        wording.with_evidence(details, evidence)  # no notes, order of events or custody
+    assert all("excerpts" not in r for r in rows), "nothing half-merged"
+
+
 def test_excerpts_from_another_check_are_never_put_on_these_findings(web, monkeypatch):
     client, _ = signed_in(web)
     page = _evidence_page(

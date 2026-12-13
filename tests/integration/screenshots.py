@@ -370,9 +370,12 @@ def make_account(home: Path, key_saved: bool = True):
     """An account with full access and two-factor sign-in, made in the copy's web.db for this
     run (also axe_check.py): its password and its device. With `key_saved`, the evidence key is
     said to be backed up, as a click on the first-day reminder would."""
+    from django.conf import settings
+
     from checker.web.app import configure
 
-    configure(home)
+    if not settings.configured:  # axe_check.py has set it up already
+        configure(home)
 
     from django.contrib.auth import get_user_model
     from django.utils import timezone

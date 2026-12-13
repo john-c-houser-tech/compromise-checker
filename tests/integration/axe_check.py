@@ -3,8 +3,11 @@ a demo dataset that `demo.py save` made, in its main states, through the real pa
 browser.
 
 Every page is visited signed in, in light and dark colours, with each folded `details` opened so
-what's inside is scanned too; a few at a phone's width; the pages open before signing in; and the
-forms sent back with something to fix. axe-core is fetched from the npm registry at the version
+what's inside is scanned too; a few at a phone's width; the pages open before signing in, with an
+invitation's and (on a new machine) the first account's link; setting up two-factor sign-in; the
+"not found" page; the evidence key shown; and the forms sent back with something to fix. Each
+page has to answer 200 where it was asked for, or the run stops: a clean run of the wrong page
+means nothing. axe-core is fetched from the npm registry at the version
 below and checked against its published digest before it's used, and it is added to each page
 with the page's content security policy set aside in this test browser only: the pages
 themselves run no script.
@@ -34,6 +37,7 @@ import hashlib
 import io
 import json
 import os
+import secrets
 import shutil
 import signal
 import sys
@@ -41,12 +45,9 @@ import tarfile
 import tempfile
 import threading
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from wsgiref.simple_server import make_server
-
-import demo
-from playwright.sync_api import sync_playwright
-from screenshots import Quiet, make_account, sign_in
 
 AXE_VERSION = "4.14.1"
 AXE_URL = f"https://registry.npmjs.org/axe-core/-/axe-core-{AXE_VERSION}.tgz"
@@ -76,7 +77,10 @@ def axe_source(cache: Path) -> str:
         tarball.unlink()
         sys.exit(f"axe_check: {AXE_URL} isn't the published release (its digest differs)")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        member = archive.extractfile("package/axe.min.js")
+        try:
+            member = archive.extractfile("package/axe.min.js")
+        except KeyError:
+            member = None
         if member is None:
             sys.exit("axe_check: the package has no axe.min.js")
         return member.read().decode()
@@ -94,6 +98,10 @@ def main() -> int:
     )
     args = parser.parse_args()
     source = axe_source(args.cache)
+    # Either way the copy holds an evidence key: a stop by signal (a closed terminal, kill) still
+    # deletes it.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda n, frame: sys.exit(128 + n))
     if args.fresh:
         with tempfile.TemporaryDirectory(prefix="axe-fresh-") as scratch:
             from checker.evidence import initialise
@@ -102,6 +110,8 @@ def main() -> int:
             os.environ["CHECKER_HOME"] = str(home)
             initialise(home)
             return scan(home, source, args, key_saved=False)
+    import demo
+
     dataset = args.dataset.resolve()
     left = sorted(dataset.parent.glob(".axe-data-*"))
     if left:
@@ -110,9 +120,6 @@ def main() -> int:
             + ", ".join(map(str, left))
             + ". Delete it, then run again."
         )
-    # The copy holds the evidence key: a stop by signal (a closed terminal, kill) still deletes it.
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda n, frame: sys.exit(128 + n))
     scratch = Path(tempfile.mkdtemp(prefix=".axe-data-", dir=dataset.parent))
     try:
         home = demo.working_copy(dataset, scratch)
@@ -145,7 +152,6 @@ def pages_of(home: Path) -> list[str]:
         "/threats?show=open",
         "/activity",
         "/help",
-        "/decide",
         "/checks",
         "/checks/new",
         "/manage",
@@ -159,46 +165,118 @@ def pages_of(home: Path) -> list[str]:
         "/manage/updates",
         "/first-setup",
         "/manage/people",
+        "/manage/people/person?name=colleague",  # scan() invites the account
         "/two-factor/manage",
     ]
-    pages.append("/manage/people/person?name=colleague")  # scan() makes the account
     for name in names:
         part = quote(name, safe="")
         pages += [f"/hosts/{part}", f"/hosts/{part}/in-order", f"/hosts/{part}/findings"]
     if names:
         first = quote(names[0], safe="")
-        pages += [f"/manage/server?host={first}", f"/manage/server/prepare?host={first}"]
-    run = CheckRun.objects.order_by("-started_at").first()
-    if run is not None:
-        pages.append(f"/checks/{run.pk}")
+        pages += [
+            f"/decide?host={first}",
+            f"/manage/server?host={first}",
+            f"/manage/server/prepare?host={first}",
+        ]
+    pages += [f"/checks/{run.pk}" for run in CheckRun.objects.order_by("-started_at")[:1]]
     return pages
 
 
-# Forms sent back with something to fix: the page, the form's action, and what's typed in it.
-# The browser's own checks are set aside, so an empty field reaches the server and comes back.
+# Forms sent back with something to fix: the page, the form's action, and what's typed in it
+# (PASSWORD and CODE stand for the account's own, so a form gets past its confirmation and is
+# refused for its fields). The browser's own checks are set aside, so an empty field reaches the
+# server and comes back.
 REFUSED = (
-    ("/manage/add", "/manage/adding", {"address": "not an address!", "confirm_password": "x"}),
+    (
+        "/manage/add",
+        "/manage/adding",
+        {"address": "not an address!", "confirm_password": "PASSWORD", "confirm_code": "CODE"},
+    ),
     ("/manage/settings", "/manage/settings/save", {"confirm_password": "x"}),
     ("/first-setup", "/first-setup/choices", {"confirm_password": "x"}),
     ("/two-factor/manage", "/sign-in/password", {"confirm_password": "x"}),
 )
+# What a form refused for its fields has to show: the field itself marked, not only a problem.
+MARKED = {"/manage/add": '#f-address[aria-invalid="true"]'}
+
+
+def _now_code(device) -> str:
+    """A code the device would show, still counting: as screenshots.sign_in does, on a thread of
+    its own, since Django won't touch the database from Playwright's."""
+    from django_otp.oath import totp
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    with ThreadPoolExecutor(1) as one:
+        one.submit(TOTPDevice.objects.filter(pk=device.pk).update, last_t=-1).result()
+    return f"{totp(device.bin_key):06d}"
+
+
+def _accounts(home: Path, key_saved: bool) -> dict:
+    """The accounts this run uses, made in its copy: the signed-in one, a view-only colleague
+    invited and not yet joined (their invitation is a page), and a newcomer with a password and no
+    two-factor sign-in yet (setting it up is a page)."""
+    import json as _json
+
+    from django.contrib.auth import get_user_model
+    from django.utils import timezone
+    from screenshots import make_account
+
+    from checker.inventory import hosts_file, load_inventory
+    from checker.web import accounts
+    from checker.web.models import Access, CheckRun
+
+    made: dict = {}
+    made["password"], made["device"] = make_account(home, key_saved=key_saved)
+    demo_user = get_user_model().objects.get(username="demo")
+    made["join"] = "/join/" + accounts.invite(demo_user, "colleague", full=False)
+    made["newcomer"] = secrets.token_urlsafe(24)
+    newcomer = get_user_model().objects.create_user("newcomer", password=made["newcomer"])
+    Access.objects.create(user=newcomer, full=False)
+    # A finished check, if there's none, so a check's page is scanned.
+    if not CheckRun.objects.exists():
+        names = [host.name for host in load_inventory(hosts_file(home)).hosts]
+        now = timezone.now()
+        CheckRun.objects.create(
+            kind="check",
+            hosts=_json.dumps(names),
+            who="demo",
+            address="",
+            started_at=now,
+            finished_at=now,
+        )
+    return made
 
 
 def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
+    from checker.web.app import configure
+
+    configure(home)
+
     from django.core.wsgi import get_wsgi_application
+    from playwright.sync_api import sync_playwright
+    from screenshots import Quiet, sign_in
 
-    password, device = make_account(home, key_saved=key_saved)
-    from django.contrib.auth import get_user_model
-
-    # A second account, view-only, so a person's page has someone to show (one's own goes back
-    # to the list). Made only in this run's copy, like the first.
-    get_user_model().objects.create_user("colleague", password=None)
-    pages = pages_of(home)
     server = make_server("127.0.0.1", 0, get_wsgi_application(), handler_class=Quiet)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
+    from checker.web import accounts
+
     results: list[dict] = []
     try:
+        # On a new machine, the first account's link, while there's no account: it works only then.
+        if accounts.no_accounts():
+            setup = "/s/" + accounts.setup_link(base).rsplit("/s/", 1)[1]
+            with sync_playwright() as play:
+                browser = play.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
+                for scheme in ("light", "dark"):
+                    first = browser.new_context(color_scheme=scheme, bypass_csp=True)
+                    page = first.new_page()
+                    results.append(check(page, base, setup, scheme, source, "/s/…"))
+                    first.close()
+                browser.close()
+        made = _accounts(home, key_saved)
+        password, device = made["password"], made["device"]
+        pages = pages_of(home)
         with sync_playwright() as play:
             browser = play.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
 
@@ -209,37 +287,52 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                     bypass_csp=True,  # to add axe; in this test browser only
                 )
 
-            # Before signing in: the sign-in page, refused, and the code step; Help.
+            def signs_in(page, who: str, typed: str, label: str, lands: str = "/") -> None:
+                page.goto(f"{base}/login")
+                page.fill("input[name=username]", who)
+                page.fill("input[name=password]", typed)
+                page.click("main button")
+                page.wait_for_load_state()
+                if not page.url.startswith(f"{base}{lands}"):
+                    sys.exit(f"axe_check: {label} expected, at {page.url}")
+
             for scheme in ("light", "dark"):
+                # Before signing in: the sign-in page, refused, and the code step; Help; the
+                # links that make an account.
                 signed_out = context(scheme)
                 page = signed_out.new_page()
                 for path in ("/login", "/help"):
                     results.append(check(page, base, path, scheme, source))
-                for typed, label, lands in (
-                    ("wrong", "/login refused", "/login"),
-                    (password, "/two-factor", "/two-factor"),
-                ):
-                    page.goto(f"{base}/login")
-                    page.fill("input[name=username]", "demo")
-                    page.fill("input[name=password]", typed)
-                    page.click("main button")
-                    page.wait_for_load_state()
-                    if not page.url.startswith(f"{base}{lands}"):
-                        sys.exit(f"axe_check: {label} expected, at {page.url}")
-                    results.append(check(page, base, None, scheme, source, label))
+                results.append(check(page, base, made["join"], scheme, source, "/join/…"))
+                signs_in(page, "demo", "wrong", "/login refused", "/login")
+                results.append(check(page, base, None, scheme, source, "/login refused"))
+                signs_in(page, "demo", password, "/two-factor", "/two-factor")
+                results.append(check(page, base, None, scheme, source, "/two-factor"))
                 signed_out.close()
 
-            for scheme in ("light", "dark"):
+                # Someone without two-factor sign-in, setting it up.
+                newcomer = context(scheme)
+                page = newcomer.new_page()
+                signs_in(page, "newcomer", made["newcomer"], "the newcomer signed in")
+                results.append(check(page, base, "/two-factor/setup", scheme, source))
+                newcomer.close()
+
                 signed = context(scheme)
                 page = signed.new_page()
                 sign_in(page, base, password, device)
                 for path in pages:
                     results.append(check(page, base, path, scheme, source))
+                results.append(check(page, base, "/no-such-page", scheme, source, status=404))
                 for path, action, typed in REFUSED:
                     page.goto(base + path)
-                    form = page.locator(f'main form[action="{action}"]').first
+                    form = page.locator(f'main form[action="{action}"]')
+                    if not form.count():
+                        sys.exit(f"axe_check: {path} has no form sent to {action}")
+                    form = form.first
                     form.evaluate("f => { f.noValidate = true; }")
                     for name, value in typed.items():
+                        value = {"PASSWORD": password}.get(value, value)
+                        value = _now_code(device) if value == "CODE" else value
                         field = form.locator(f'[name="{name}"]')
                         if field.count():
                             field.first.fill(value)
@@ -247,7 +340,19 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                     page.wait_for_load_state()
                     if not page.locator(".problems").count():
                         sys.exit(f"axe_check: {path} came back with no problem list")
+                    if path in MARKED and not page.locator(MARKED[path]).count():
+                        sys.exit(f"axe_check: {path} came back without {MARKED[path]}")
                     results.append(check(page, base, None, scheme, source, f"{path} refused"))
+                # The evidence key, shown after confirming.
+                page.goto(f"{base}/manage/evidence-key")
+                form = page.locator('main form[action="/manage/evidence-key/show"]')
+                form.locator('[name="confirm_password"]').fill(password)
+                form.locator('[name="confirm_code"]').fill(_now_code(device))
+                form.locator("button").last.click()
+                page.wait_for_load_state()
+                if "AGE-SECRET-KEY-" not in page.content():
+                    sys.exit("axe_check: the evidence key wasn't shown")
+                results.append(check(page, base, None, scheme, source, "evidence key shown"))
                 signed.close()
 
             phone = context("light", 390)
@@ -262,15 +367,17 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
     return report(results, args.json)
 
 
-def check(page, base, path, scheme, source, label=None) -> dict:
-    """axe's results for one page, every folded `details` opened first."""
+def check(page, base, path, scheme, source, label=None, status=200) -> dict:
+    """axe's results for one page, every folded `details` opened first. A page asked for has to
+    answer `status` where it was asked for: one that sends the browser elsewhere, or answers "not
+    found", wasn't the page meant, whatever axe says of the one it got."""
     if path is not None:
         response = page.goto(base + path)
-        if response is None or response.status >= 500:
-            sys.exit(f"axe_check: {path}: {response.status if response else 'no answer'}")
-        # A page that sent the browser elsewhere wasn't scanned, whatever axe says of the other.
+        got = response.status if response else "no answer"
+        if got != status:
+            sys.exit(f"axe_check: {label or path}: {got}")
         if page.url != base + path:
-            sys.exit(f"axe_check: {path} went to {page.url}")
+            sys.exit(f"axe_check: {label or path} went to {page.url}")
     page.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)")
     page.add_script_tag(content=source)
     found = page.evaluate(

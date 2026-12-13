@@ -2362,8 +2362,7 @@ def _package(script=b"/*! axe */ window.axe = {};"):
 
 def test_the_scan_uses_axe_only_as_published(tmp_path, monkeypatch):
     """axe-core runs in the pages it scans: a copy that isn't the release's is refused, and taken
-    away, even one already in the cache."""
-    pytest.importorskip("playwright")
+    away, even one already in the cache. It needs no browser to import, so this runs in CI."""
     import axe_check
 
     raw, integrity = _package()
@@ -2380,12 +2379,13 @@ def test_the_scan_uses_axe_only_as_published(tmp_path, monkeypatch):
 
 
 def test_the_scan_s_pinned_digest_is_the_registry_s_form():
-    """`npm view axe-core@VERSION dist.integrity` is pasted as is: an algorithm, then base64."""
-    pytest.importorskip("playwright")
+    """`npm view axe-core@VERSION dist.integrity` is pasted as is: an algorithm, then base64, and
+    the comment above it names the same version as the one fetched."""
     import base64
 
     import axe_check
 
     algorithm, digest = axe_check.AXE_INTEGRITY.split("-", 1)
     assert algorithm == "sha512" and len(base64.b64decode(digest)) == 64
-    assert axe_check.AXE_VERSION in axe_check.AXE_URL
+    text = (HERE / "axe_check.py").read_text()
+    assert f"npm view axe-core@{axe_check.AXE_VERSION} dist.integrity" in text

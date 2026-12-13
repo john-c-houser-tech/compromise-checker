@@ -17,6 +17,7 @@ KEPT_FOR = 30.0  # seconds
 URGENT = ("critical", "high")
 _kept: dict[str, tuple[float, Urgent | None]] = {}
 _working_out = threading.Lock()  # one read at a time: the others wait for its answer
+_forgotten = 0  # how many times the answer was forgotten: a read begun before that isn't kept
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ def urgent(base: Path) -> Urgent | None:
     with _working_out:
         if (found := _fresh(key)) is not None:  # worked out while this one waited
             return found[0]
+        began = _forgotten
         try:
             answer = _work_out(base)
         except Exception as exc:  # noqa: BLE001 - a page goes on; Servers says what's wrong
@@ -44,7 +46,8 @@ def urgent(base: Path) -> Urgent | None:
             # that's out of reach doesn't hold up every page while it's tried again.
             print(f"checker web: can't read the results: {type(exc).__name__}", file=sys.stderr)
             answer = UNREADABLE
-        _kept[key] = (time.monotonic(), answer)
+        if began == _forgotten:  # nothing changed while it was read; else the next page reads again
+            _kept[key] = (time.monotonic(), answer)
         return answer
 
 
@@ -56,7 +59,10 @@ def _fresh(key: str) -> tuple[Urgent | None] | None:
 
 
 def forget() -> None:
-    """After anything done from these pages, which may have changed the answer, and for tests."""
+    """After anything done from these pages or a check they started, which may have changed the
+    answer, and for tests. A scheduled check run elsewhere shows within KEPT_FOR."""
+    global _forgotten
+    _forgotten += 1
     _kept.clear()
 
 

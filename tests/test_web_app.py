@@ -11631,7 +11631,7 @@ def test_one_server_needing_attention_is_said_under_the_bar_on_other_pages(web, 
         assert strip is not None, path
         assert ' tone-critical" aria-label="Needs attention now">' in strip
         assert '<a href="/hosts/shop-web-1">' in strip
-        name = '<strong class="alert-name">shop-web-1</strong>:</span><span class="alert-said">'
+        name = '<strong class="alert-name">shop-web-1</strong>:</span> <span class="alert-said">'
         assert name + "Strong signs of a break-in" in strip
         assert '<span class="visually-hidden">. See what happened.</span>' in strip
     page = said(client.get("/checks"))
@@ -11768,13 +11768,20 @@ def test_the_one_server_strip_isnt_on_any_of_its_own_pages(web, monkeypatch):
     urgent_fleet(monkeypatch, FleetHost("x", "web", "analysed", "Critical", 0.99))
     monkeypatch.setattr(templating, "fully_signed_in", lambda request: True)
 
-    def on(page, name=None, host=None):
+    def on(page, name=None, host=None, posted=None):
         match = SimpleNamespace(url_name=page, kwargs={"name": name} if name else {})
-        request = SimpleNamespace(resolver_match=match, GET={"host": host} if host else {})
+        request = SimpleNamespace(
+            resolver_match=match,
+            GET={"host": host} if host else {},
+            POST={"host": posted} if posted else {},
+        )
         return templating.alert_strip(request)
 
     assert on("host", "x") is None and on("evidence", "x") is None
     assert on("decide", host="x") is None
+    assert on("rule_approve", posted="x") is None, "a decide form shown again"
+    assert on("rule_approve", posted="y") is not None
+    assert on("checks", posted="x") is not None
     assert on("host", "y") is not None and on("decide", host="y") is not None
     assert on("checks") is not None
 
@@ -11809,3 +11816,73 @@ def test_anything_done_from_these_pages_works_the_answer_out_again(web, monkeypa
     invite(client)
     client.get("/checks")
     assert len(reads) == 2
+
+
+def test_a_read_begun_before_something_changed_isnt_kept(web, monkeypatch):
+    from checker.fleet import FleetHost
+    from checker.web import alerts
+
+    client, _ = signed_in(web)
+    reads = []
+
+    def changed_meanwhile(*a, **k):
+        reads.append(1)
+        if len(reads) == 1:
+            alerts.forget()  # a removal finishing while this read was under way
+        return [FleetHost("x", "web", "analysed", "Critical", 0.99)], []
+
+    monkeypatch.setattr("checker.web.views.read_fleet", changed_meanwhile)
+    alerts.forget()
+    client.get("/checks")
+    client.get("/checks")
+    client.get("/checks")
+    assert len(reads) == 2, "the old answer wasn't kept; the next one was"
+
+
+def test_one_read_at_a_time(web, monkeypatch):
+    import threading
+
+    from checker.fleet import FleetHost
+    from checker.web import alerts
+
+    reads, inside, most = [], [0], [0]
+    gate = threading.Event()
+
+    def slow(*a, **k):
+        inside[0] += 1
+        most[0] = max(most[0], inside[0])
+        gate.wait(2)
+        reads.append(1)
+        inside[0] -= 1
+        return [FleetHost("x", "web", "analysed", "Critical", 0.99)], []
+
+    monkeypatch.setattr("checker.web.views.read_fleet", slow)
+    alerts.forget()
+    base = web[1]
+    threads = [threading.Thread(target=alerts.urgent, args=(base,)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    gate.set()
+    for t in threads:
+        t.join(5)
+    assert most[0] == 1 and len(reads) == 1, "the others waited for its answer"
+
+
+def test_a_check_finishing_in_the_background_works_the_answer_out_again(monkeypatch):
+    from types import SimpleNamespace
+
+    from checker.web import alerts, runs
+
+    alerts._kept["somewhere"] = (time.monotonic(), None)
+    child = runs._Child.__new__(runs._Child)
+    monkeypatch.setattr(runs, "_kind_of", lambda run_id: "check")
+    monkeypatch.setattr(runs, "ending_words", lambda kind, status: "done")
+    monkeypatch.setattr(runs, "_write_down_endings", lambda: None)
+    monkeypatch.setattr(runs, "close_old_connections", lambda: None)
+    monkeypatch.setattr(runs.connection, "close", lambda: None)
+    child.process = SimpleNamespace(returncode=0, stdin=BytesIO())
+    child.ran_too_long = False
+    child.stopping_since = None
+    runs._finish(-1, child)
+    runs._unrecorded.pop(-1, None)
+    assert "somewhere" not in alerts._kept

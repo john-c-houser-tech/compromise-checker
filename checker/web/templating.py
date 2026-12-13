@@ -82,10 +82,13 @@ def machine_notices(request) -> list[str]:
     return machine_status.notices()
 
 
+DECIDE_FORMS = ("baseline_accept", "rule_approve", "rule_refuse", "rule_discard", "rules_ask")
+
+
 def alert_strip(request):
     """The servers that need attention now, for the strip under the top bar: not on the Servers
-    page, which says it already, nor on the one server's own page. Nothing if it can't be read:
-    the Servers page says why."""
+    page, which says it already, nor on the one server's own pages. If the results can't be read,
+    a strip that says so: the Servers page says why."""
     from checker.inventory import home
     from checker.web import alerts
 
@@ -101,10 +104,11 @@ def alert_strip(request):
         return alerts.UNREADABLE
     if found and len(found.names) == 1:
         # Not on that server's own pages: its page, its evidence, deciding about it.
+        deciding = page == "decide" or page in DECIDE_FORMS  # a form there shown again
         here = (getattr(match, "kwargs", None) or {}).get("name") or (
-            request.GET.get("host") if page == "decide" else None
+            (request.GET.get("host") or request.POST.get("host")) if deciding else None
         )
-        if page in ("host", "evidence", "decide") and here == found.names[0]:
+        if (page in ("host", "evidence") or deciding) and here == found.names[0]:
             return None
     return found
 

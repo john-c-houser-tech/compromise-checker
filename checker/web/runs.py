@@ -222,6 +222,9 @@ def _finish(run_id: int, child: _Child) -> None:
             _running.pop(run_id, None)
             _write_down_endings()
         _close_quietly(child.process.stdin)
+        from checker.web import alerts
+
+        alerts.forget()  # its results may change which servers need attention
     finally:
         connection.close()
 

@@ -69,7 +69,7 @@
   {% if strip.unreadable %}
   <a href="{{ url('fleet') }}">{{ draw.icon("unknown") }}<span class="alert-words"><strong>Results can't be read</strong> <span class="alert-said">right now<span class="visually-hidden">. See why.</span></span></span>{{ draw.icon("forward") }}</a>
   {% elif strip.names | length == 1 %}
-  <a href="{{ host_url(strip.names[0]) or url('fleet') }}">{{ draw.icon(strip.tone) }}<span class="alert-words"><span class="alert-who"><strong class="alert-name">{{ strip.names[0] }}</strong>:</span><span class="alert-said">{{ strip.verdict }}<span class="visually-hidden">. See what happened.</span></span></span>{{ draw.icon("forward") }}</a>
+  <a href="{{ host_url(strip.names[0]) or url('fleet') }}">{{ draw.icon(strip.tone) }}<span class="alert-words"><span class="alert-who"><strong class="alert-name">{{ strip.names[0] }}</strong>:</span> <span class="alert-said">{{ strip.verdict }}<span class="visually-hidden">. See what happened.</span></span></span>{{ draw.icon("forward") }}</a>
   {% else %}
   <a href="{{ url('fleet') }}?show=attention">{{ draw.icon(strip.tone) }}<span class="alert-words"><strong>{{ strip.names | length }} servers</strong> <span class="alert-said">need attention now<span class="visually-hidden">. See them.</span></span></span>{{ draw.icon("forward") }}</a>
   {% endif %}

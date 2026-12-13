@@ -60,6 +60,18 @@
     </div>
   </div>
 </header>
+{# Under the bar on every page but Servers, while any server is at "Strong signs of a break-in"
+   or "Signs of a break-in" (U.3-3). Its whole text is in the page: only the eye sees it cut. #}
+{% set strip = alert_strip(request) if request is defined else none %}
+{% if strip %}
+<aside class="alert-strip tone-{{ strip.tone }}" aria-label="Needs attention now">
+  {% if strip.names | length == 1 %}
+  <a href="{{ host_url(strip.names[0]) or url('fleet') }}">{{ draw.icon(strip.tone) }}<span class="alert-words"><strong>{{ strip.names[0] }}</strong>: {{ strip.verdict }}<span class="visually-hidden">. See what happened.</span></span>{{ draw.icon("forward") }}</a>
+  {% else %}
+  <a href="{{ url('fleet') }}?show=attention">{{ draw.icon(strip.tone) }}<span class="alert-words"><strong>{{ strip.names | length }} servers</strong> need attention now<span class="visually-hidden">: {{ strip.names | join(", ") }}. See them.</span></span>{{ draw.icon("forward") }}</a>
+  {% endif %}
+</aside>
+{% endif %}
 <main id="main" tabindex="-1">
 {% block band %}{% endblock %}
 <div class="main-in">

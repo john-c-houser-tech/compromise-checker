@@ -124,6 +124,9 @@ def web(_django, home):
     for model in models:
         model.objects.all().delete()
     clear_the_record()
+    from checker.web import alerts
+
+    alerts.forget()  # what the last test's servers showed isn't this one's
     return browser(), home
 
 
@@ -11596,3 +11599,121 @@ def test_the_counts_are_the_only_filter_by_result(web, monkeypatch):
     assert listed(page) == ["bad"] and "<h2>Your servers: Strong signs</h2>" in page
     assert '<a href="?show=critical" aria-current="true">' in page
     assert "<h2>Your servers</h2>" in fleet_of(client, monkeypatch, hosts, show="<b>")
+
+
+# U.3-3, the alert strip (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
+
+
+def strip_of(page):
+    if '<aside class="alert-strip' not in page:
+        return None
+    return page.split('<aside class="alert-strip')[1].split("</aside>")[0]
+
+
+def urgent_fleet(monkeypatch, *hosts):
+    from checker.web import alerts
+
+    monkeypatch.setattr("checker.web.views.read_fleet", lambda *a, **k: (list(hosts), []))
+    alerts.forget()
+
+
+def test_one_server_needing_attention_is_said_under_the_bar_on_other_pages(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    urgent_fleet(
+        monkeypatch,
+        FleetHost("shop-web-1", "web", "analysed", "Critical", 0.99),
+        FleetHost("fine", "web", "analysed", "Low", 0.02),
+    )
+    for path in ("/checks", "/threats", "/activity", "/two-factor/manage", "/hosts/fine"):
+        strip = strip_of(said(client.get(path)))
+        assert strip is not None, path
+        assert ' tone-critical" aria-label="Needs attention now">' in strip
+        assert '<a href="/hosts/shop-web-1">' in strip
+        assert "<strong>shop-web-1</strong>: Strong signs of a break-in" in strip
+        assert '<span class="visually-hidden">. See what happened.</span>' in strip
+    page = said(client.get("/checks"))
+    assert page.index("</header>") < page.index("alert-strip") < page.index('<main id="main"')
+    assert strip_of(said(client.get("/"))) is None, "the Servers page says it already"
+    assert strip_of(said(client.get("/hosts/shop-web-1"))) is None, "nor on its own page"
+
+
+def test_several_servers_are_counted_and_linked_to_the_list_of_them(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    urgent_fleet(
+        monkeypatch,
+        FleetHost("a", "web", "analysed", "High", 0.8),
+        FleetHost("b", "db", "analysed", "Critical", 0.99),
+        FleetHost("c", "db", "analysed", "Elevated", 0.4),
+    )
+    strip = strip_of(said(client.get("/hosts/a")))
+    assert " tone-critical" in strip, "the most serious among them"
+    assert (
+        '<a href="/?show=attention">' in strip
+        and "<strong>2 servers</strong> need attention" in strip
+    )
+    assert ": b, a. See them." in strip
+    page = said(client.get("/", {"show": "attention"}))
+    assert listed(page) == ["b", "a"] and "<h2>Your servers: Need attention now</h2>" in page
+
+
+def test_no_strip_without_a_server_at_signs_of_a_break_in(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    urgent_fleet(
+        monkeypatch,
+        FleetHost("c", "db", "analysed", "Elevated", 0.4),
+        FleetHost("d", "db", "analysed", "Low", 0.02),
+    )
+    assert strip_of(said(client.get("/checks"))) is None, "not for some warning signs"
+
+
+def test_the_strip_needs_a_full_sign_in_and_never_takes_a_page_down(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = web
+    account()
+    urgent_fleet(monkeypatch, FleetHost("x", "web", "analysed", "Critical", 0.99))
+    assert strip_of(said(client.get("/login"))) is None
+
+    def broken(*a, **k):
+        raise OSError("the store is gone")
+
+    monkeypatch.setattr("checker.web.views.read_fleet", broken)
+    from checker.web import alerts
+
+    alerts.forget()
+    client.force_login(get_user_model_user("jo"))
+    response = client.get("/checks")
+    assert response.status_code == 200 and strip_of(said(response)) is None
+
+
+def get_user_model_user(name):
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.get(username=name)
+
+
+def test_the_answer_is_kept_a_short_while(web, monkeypatch):
+    from checker.fleet import FleetHost
+    from checker.web import alerts
+
+    client, _ = signed_in(web)
+    reads = []
+
+    def counted(*a, **k):
+        reads.append(1)
+        return [FleetHost("x", "web", "analysed", "Critical", 0.99)], []
+
+    monkeypatch.setattr("checker.web.views.read_fleet", counted)
+    alerts.forget()
+    for _ in range(3):
+        client.get("/checks")
+    assert len(reads) == 1
+    monkeypatch.setattr(alerts, "KEPT_FOR", 0.0)
+    client.get("/checks")
+    assert len(reads) == 2

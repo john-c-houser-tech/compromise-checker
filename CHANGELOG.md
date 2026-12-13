@@ -34,6 +34,9 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **An alert strip under the top bar.** While any server shows strong signs or signs of a
+  break-in, every other page says so in a red strip that links to it, or to the list of them
+  (U.3-3).
 - **A tidier Servers page.** Servers no longer checked have their own filter, so the answer at
   the top and "All" count the same servers. The counts at the top are the filter by result,
   without a second set of buttons. On a phone the answer, one button and the counts come first,

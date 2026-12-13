@@ -564,3 +564,65 @@ def test_a_finding_in_a_chain_says_what_its_linked_with():
     sections = host_details({"findings": findings, "score": {"chains": odd}})["sections"]
     rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
     assert [x["title"] for x in rows[1]["links"]] == ["IPv6 then root", "", "a b"], rows[1]
+
+
+# U.5-3: the overview list and the filters.
+
+
+def _many(count=16, **extra):
+    findings = []
+    for n in range(count):
+        findings.append(
+            {
+                "check": f"c{n % 3}",
+                "variant": "v",
+                "band": ("critical", "high", "medium")[n % 3],
+                "category": ("compromise indicator", "exposure")[n % 2],
+                "title": f"t{n}",
+                "summary": "s",
+                "new": n == 4,
+                **extra,
+            }
+        )
+    findings.append({**findings[0], "band": "info", "title": "minor"})
+    return findings
+
+
+def test_the_filters_show_only_past_fifteen_findings():
+    from checker.web.wording import host_details, narrowed
+
+    few = narrowed(host_details({"findings": _many(15)}), {"severity": "critical"})
+    assert not few["filters"]["offered"] and len(few["overview"]) == 15, "ignored with none"
+    many = narrowed(host_details({"findings": _many(16)}), {})
+    assert many["filters"]["offered"] and not many["filters"]["narrowing"]
+    assert [b for b, _ in many["filters"]["choices"]["severity"]] == ["critical", "high", "medium"]
+    assert [k for k, _ in many["filters"]["choices"]["section"]] == ["signs", "threats"]
+    assert many["filters"]["choices"]["new"] is True
+    assert [r["number"] for r in many["overview"]][:1] and len(many["overview"]) == 16
+
+
+@pytest.mark.parametrize(
+    ("query", "numbers"),
+    [
+        ({"severity": "critical"}, [1, 4, 7, 10, 13, 16]),
+        ({"section": "threats"}, [2, 4, 6, 8, 10, 12, 14, 16]),
+        ({"severity": "critical", "section": "threats"}, [4, 10, 16]),
+        ({"new": "1"}, [5]),
+        ({"severity": "info"}, None),  # not an offered choice: everything
+        ({"section": "../x", "new": "yes"}, None),
+    ],
+)
+def test_the_filters_narrow_by_rating_section_and_new(query, numbers):
+    from checker.web.wording import host_details, narrowed
+
+    found = narrowed(host_details({"findings": _many(16)}), query)
+    shown = sorted(r["number"] for r in found["overview"])
+    assert shown == (numbers or list(range(1, 17)))
+    assert found["filters"]["narrowing"] is (numbers is not None)
+    assert found["shown_numbers"] == set(shown)
+    for section in found["sections"]:
+        assert section["shown"] == sum(len(c["rows"]) for c in section["cards"])
+        assert not (numbers and section["minor"]), "for information goes while filtered"
+        for card in section["cards"]:
+            assert card["number"] == card["rows"][0]["number"], "the card is its first row's"
+            assert card["numbers"] == [r["number"] for r in card["rows"]]

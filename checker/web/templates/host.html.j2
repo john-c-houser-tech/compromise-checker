@@ -84,9 +84,40 @@
 <div class="host-main">
 {% for note in evidence_notes %}<p class="warning">{{ note }}</p>{% endfor %}
 {% if sections | selectattr("findings") | list %}{{ finding_scale() }}{% endif %}
+{% if filters.offered %}
+{# The filters, with no script: a form that asks for this page again (U.5-3). #}
+<form class="finding-filter" method="get" action="{{ request.path }}">
+  <fieldset>
+    <legend>Show only</legend>
+    <label>Rating
+      <select name="severity">
+        <option value="">Any rating</option>
+        {% for band, words in filters.choices.severity %}<option value="{{ band }}"{% if filters.severity == band %} selected{% endif %}>{{ words }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Section
+      <select name="section">
+        <option value="">Every section</option>
+        {% for key, title in filters.choices.section %}<option value="{{ key }}"{% if filters.section == key %} selected{% endif %}>{{ title }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if filters.choices.new %}<label class="tick"><input type="checkbox" name="new" value="1"{% if filters.new %} checked{% endif %}> New since the last check</label>{% endif %}
+    <button class="quiet">Show</button>
+  </fieldset>
+</form>
+{% if filters.narrowing %}<p class="narrowed" role="status">Showing {{ overview | length }} of {{ filters.total }} findings. <a href="{{ request.path }}">Show all {{ filters.total }}</a></p>{% endif %}
+{% endif %}
+{% if overview | length > 3 %}
+<nav class="overview" aria-labelledby="overview-name">
+  <h2 id="overview-name">{{ "These" if filters.narrowing else "All" }} {{ overview | length }} findings</h2>
+  <ol role="list">
+    {% for r in overview %}<li class="band-{{ r.band_class }}"><a href="#F-{{ r.number }}"><span class="number">F-{{ r.number }}</span> <span class="rating">{{ r.band_words }}</span> {{ r.title }}</a>{% if r.new %} <span class="fresh">New</span>{% endif %}</li>{% endfor %}
+  </ol>
+</nav>
+{% endif %}
 {% for section in sections %}
 <section class="findings">
-  <h2>{{ section.title }} <span>({{ section.findings | length }})</span></h2>
+  <h2>{{ section.title }} <span>({% if filters.narrowing %}{{ section.shown }} of {% endif %}{{ section.findings | length }})</span></h2>
   {# One card per check and variant (decision 5): its meaning, threat and advice once, then a
      row per finding, the first open. #}
   {% for f in section.cards %}
@@ -103,12 +134,12 @@
         {# The anchor is inside the row: a browser opens a closed row to show what a link points at. #}
         <details class="finding-row"{% if loop.first %} open{% endif %}>
           <summary>{% if r.number %}<strong class="number">F-{{ r.number }}</strong> {% endif %}{{ r.title }}{% if r.new %} <span class="fresh">New since the last check</span>{% endif %}</summary>
-          <div class="finding-row-body"{% if r.number %} id="F-{{ r.number }}"{% endif %}>{{ finding_detail(r) }}</div>
+          <div class="finding-row-body"{% if r.number %} id="F-{{ r.number }}"{% endif %}>{{ finding_detail(r, here=shown_numbers, page=request.path) }}</div>
         </details>
         {% endfor %}
       </div>
       {% else %}
-      {{ finding_detail(f.rows[0], title=true) }}
+      {{ finding_detail(f.rows[0], title=true, here=shown_numbers, page=request.path) }}
       <p class="todo">{{ draw.icon("todo") }}<span><strong>What to do:</strong> {{ f.todo }}</span></p>
       {% endif %}
       {% if f.attack %}<p class="note attack">MITRE ATT&amp;CK: {% for t in f.attack %}<a href="{{ t.url }}" rel="external noreferrer">{{ t.id }}</a> {{ t.name }}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}

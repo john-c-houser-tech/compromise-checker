@@ -505,6 +505,7 @@ def _host_details(assessment: dict) -> dict:
         if shown or folded:
             sections.append(
                 {
+                    "key": SECTION_KEYS.get(category, "other"),
                     "title": title,
                     "findings": shown,
                     "cards": _cards(shown, links),
@@ -543,6 +544,78 @@ def _host_details(assessment: dict) -> dict:
 
 
 _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
+
+# A section's name in a filter's query string.
+SECTION_KEYS = {"compromise indicator": "signs", "exposure": "threats", "hygiene": "weak-spots"}
+# Filters show once a server has more findings than this (U.5: "more than about 15").
+FILTER_ABOVE = 15
+
+
+def narrowed(details: dict, query) -> dict:
+    """A server page's findings with the overview list at their top and, past FILTER_ABOVE,
+    the filters (U.5-3): by rating, by section and to the new ones, from the query string.
+    Anything in it that isn't an offered choice is left out, so it can't narrow to nothing
+    by mistake. A card keeps its rows that pass; a section with none goes while it's filtered,
+    and so does its list of findings only for information."""
+    rows = [r for s in details["sections"] for c in s["cards"] for r in c["rows"]]
+    choices = {
+        "severity": [
+            (b, words) for b, words in BAND_WORDS.items() if any(r["band_class"] == b for r in rows)
+        ],
+        "section": [(s["key"], s["title"]) for s in details["sections"] if s["cards"]],
+        "new": any(r["new"] for r in rows),
+    }
+    offered = len(rows) > FILTER_ABOVE
+    severity = query.get("severity") if offered else None
+    severity = severity if severity in dict(choices["severity"]) else None
+    section = query.get("section") if offered else None
+    section = section if section in dict(choices["section"]) else None
+    new = offered and choices["new"] and query.get("new") == "1"
+    narrowing = bool(severity or section or new)
+
+    def passes(key: str, row: dict) -> bool:
+        return (
+            (not severity or row["band_class"] == severity)
+            and (not section or key == section)
+            and (not new or row["new"])
+        )
+
+    sections = []
+    for s in details["sections"]:
+        cards = []
+        for card in s["cards"]:
+            kept = [r for r in card["rows"] if passes(s["key"], r)]
+            if kept:
+                # The card's own fields are its first row's: those of the first that passed.
+                cards.append(
+                    {
+                        **card,
+                        "rows": kept,
+                        "number": kept[0]["number"],
+                        "numbers": [r["number"] for r in kept if r.get("number")],
+                        "new": any(r["new"] for r in kept),
+                    }
+                )
+        if cards or not narrowing:
+            shown = sum(len(c["rows"]) for c in cards)
+            minor = [] if narrowing else s["minor"]
+            sections.append({**s, "cards": cards, "shown": shown, "minor": minor})
+    listed = [r for s in sections for c in s["cards"] for r in c["rows"]]
+    return {
+        **details,
+        "sections": sections,
+        "overview": listed,
+        "shown_numbers": {r["number"] for r in listed if r.get("number")},
+        "filters": {
+            "offered": offered,
+            "choices": choices,
+            "severity": severity,
+            "section": section,
+            "new": new,
+            "narrowing": narrowing,
+            "total": len(rows),
+        },
+    }
 
 
 def _hidden_by(finding: dict) -> dict:

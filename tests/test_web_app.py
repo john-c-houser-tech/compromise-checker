@@ -12307,3 +12307,44 @@ def test_excerpts_from_another_check_are_never_put_on_these_findings(web, monkey
     assert "sh -c id" not in page and 'class="excerpts"' not in page
     assert "Reload the page to see them" in page and "For an investigator" not in page
     assert "F-1" in page, "the findings still show"
+
+
+def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    findings = [
+        {
+            "check": f"c{n % 3}",
+            "variant": "v",
+            "band": ("critical", "high", "medium")[n % 3],
+            "category": "compromise indicator",
+            "title": f"title {n}",
+            "summary": "s",
+        }
+        for n in range(16)
+    ]
+    assessment = {"findings": findings, "score": {"chains": [{"title": "A b", "findings": [0, 1]}]}}
+    monkeypatch.setattr(
+        "checker.web.views.read_host",
+        lambda base, name: (
+            FleetHost("x", "web", "analysed", "High", 0.6, first=False),
+            assessment,
+            {},
+            False,
+        ),
+    )
+    page = said(client.get("/hosts/x"))
+    assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
+    assert '<h2 id="overview-name">All 16 findings</h2>' in page
+    for n in range(1, 17):
+        assert f'<a href="#F-{n}"><span class="number">F-{n}</span>' in page
+        assert f'id="F-{n}"' in page, "each overview line lands"
+    ids_are_unique(page)
+    page = said(client.get("/hosts/x?severity=critical"))
+    assert "Showing 6 of 16 findings." in page and '<a href="/hosts/x">Show all 16</a>' in page
+    assert '<option value="critical" selected>Very serious</option>' in page
+    assert "Possible signs of a break-in <span>(6 of 16)</span>" in page
+    assert 'id="F-2"' not in page and '<a href="/hosts/x#F-2">F-2</a>' in page, (
+        "a link to a finding filtered out goes to the whole page"
+    )

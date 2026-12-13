@@ -680,6 +680,7 @@ def host_page(request, name: str) -> HttpResponse:
             evidence, why = None, UNREADABLE_EVIDENCE
     if why:
         details["evidence_notes"] = [why]
+    details = wording.narrowed(details, request.GET)
     # Opening the page shows the evidence (U.5-2), and the activity record says so.
     shown = "evidence" if evidence is not None else "results"
     record_if_possible(request, f"viewed a server's {shown}", name)

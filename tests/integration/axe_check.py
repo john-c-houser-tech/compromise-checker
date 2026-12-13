@@ -139,7 +139,7 @@ def on_a_copy(args, prefix: str, work) -> int:
         sys.exit(
             f"{name}: an earlier run's copy, with the evidence key in it, is still there: "
             + ", ".join(map(str, left))
-            + ". Delete it, then run again."
+            + ". If no other scan is running on this dataset, delete it, then run again."
         )
     scratch = Path(tempfile.mkdtemp(prefix=f".{prefix}-data-", dir=dataset.parent))
     try:

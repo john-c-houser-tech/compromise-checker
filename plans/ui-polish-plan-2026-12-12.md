@@ -446,7 +446,8 @@ desktop width in both themes, so no Linode is needed.
   `tests/integration/keyboard_check.py`, on the same copies as `axe_check.py` (whose home,
   accounts and server it shares). Every page, signed in, light and dark, every fold opened, tabbed
   through from the top until focus comes back round. Each stop has to show a focus outline of
-  2 px or more (or a shadow). It also has to be seen: a size, in the window, not see-through, not
+  2 px or more that stands out 3:1 from what's drawn behind it, or a shadow it doesn't have without
+  focus (a card's own shadow isn't an indicator). It also has to be seen: a size, in the window, not see-through, not
   cut off by a box around it, and not covered on every line it takes. Focus can't stick (a time
   field's own parts aside), and anything that takes focus but wasn't reached fails. Each page has
   to answer 200 where it was asked. The review's tasks are done by keyboard alone once a page is
@@ -456,12 +457,19 @@ desktop width in both themes, so no Linode is needed.
   deletion. On a new machine only (`--fresh`, the task plan's own test), also adding a server and
   asking it for its key (refused, with focus on the problem), and starting a check and stopping it
   (its record has to say stopped), all against 127.0.0.1: a dataset's servers' addresses aren't
-  this run's to use. Each task says ok, partly, skipped or failed. Every page, folds open, is
+  this run's to use. Each task says ok, partly, skipped or failed; one that lands on a refusal or
+  an error page, or anywhere but where it should, fails, and a server error stops the run. Every page, folds open, is
   checked at 320 px (400 % zoom), 640 px (200 %) and 1280 px, on a new machine with a server whose
   name and group are 63 characters with nowhere to break (and that server's own pages). A page
-  fails when it's wider than its window, when text runs past it, when a box cuts its text off, or
-  when an ordinary word (under 20 characters) is split between two letters. A region that scrolls
-  sideways may hold something wider if it fits itself, and text fields' own scrolling is allowed.
+  fails when something reaches past the window on either side, when text runs past it, when a box
+  cuts its text off (sideways or below), or when an ordinary word (under 20 characters) is split
+  between two letters, anywhere on the page. A region that scrolls
+  sideways may hold something wider if it fits itself; text fields' own scrolling is allowed, and so
+  is the alert strip's name, cut short on purpose (John, 2026-12-12). The long-named server is
+  never checked, so states with a result (the alert strip, findings) are measured with the demo
+  run's shorter names only. Not checked: a word split across two elements, an overlay that lets
+  clicks through, and a focus ring cut off at its edges but not its middle (the first and last
+  overview rows lose part of theirs to the list's rounded corners and stay plainly marked).
   `--shots` adds pictures at each width and in forced colours, looked at by eye.
   What it found, fixed. The long name pushed ten pages wider than 320 px (in headings, labels, a
   filter, the Remove button and back links). Now text in the page breaks a word that can't fit
@@ -471,7 +479,9 @@ desktop width in both themes, so no Linode is needed.
   sideways at 640 px: a hidden column label in the scrolling table was placed outside the
   scrolling box. The box is now its own positioned box. The agent review found the first version's
   check let all of that pass; it also asked for the stricter focus, reach, status, stop and safety
-  checks above. Final runs: the five-day demo run, 42 pages and 3,130 focus stops; a new machine,
+  checks above. A second review found the focus check passed a card's own shadow and outlines that
+  can't be seen, and the baseline and deletion tasks could pass on an error page; fixed as above,
+  and a tile with its outline removed now fails. Final runs: the five-day demo run, 42 pages and 3,130 focus stops; a new machine,
   33 pages and 1,242; no failures; the axe scan still finds nothing. The demo run has no change to
   accept as a baseline and no finding with a step in order (analysed by an older version), so
   those two steps wait for the fresh fleet.

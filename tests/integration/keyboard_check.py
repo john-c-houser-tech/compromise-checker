@@ -1,26 +1,32 @@
 """Keyboard and reflow checks (plans/ui-polish-plan-2026-12-12.md, U.10, decision 8): the
 review's tasks done with the keyboard alone, every page tabbed through, and every page at 320 px
-(400 % zoom) and 640 px (200 %), in a real browser.
+(400 % zoom), 640 px (200 %) and 1280 px, in a real browser.
 
 The pages are served as axe_check.py serves them, from a new machine's home (--fresh) or a
-throwaway copy of a demo dataset (--dataset), with the same accounts made for the run.
+throwaway copy of a demo dataset (--dataset), with the same accounts made for the run. Each page
+has to answer 200 where it was asked.
 
-- Tabbing: every page signed in, light and dark, tabbed through from the top until focus comes
-  back round. Each stop has to show a focus indicator (an outline of 2 px or more, or a shadow)
-  and not be covered by anything at its middle (the top bar, say), and focus can't stick.
+- Tabbing: every page signed in, light and dark, every fold open, tabbed through from the top
+  until focus comes back round. Each stop has to show a focus indicator: an outline of 2 px or
+  more that stands out 3:1 from what's behind it, or a shadow the element doesn't have without
+  focus. It has to be seen (a size, in the window, not see-through, its middle not cut off by a
+  box around it) and not covered on every line it takes. Focus can't stick, and anything that
+  takes focus but wasn't reached fails.
 - Tasks, with the keyboard alone once a page is open (a page is opened by its address, as a
-  person typing it would): signing in with a code; setting up two-factor sign-in; adding a
-  server, and asking it for its key; starting a check and stopping it; following a finding from
-  the overview to its card and its evidence in order; accepting a baseline; and previewing a
-  deletion. Which ones depends on the home: the dataset has findings and baselines; a new machine
-  has servers this run makes, at 127.0.0.1 only. No check or key request is ever sent to a
-  dataset's servers, whose addresses aren't this run's to use.
-- Reflow: every page at 320 px and 640 px wide, light, with a server whose name and group are
-  the longest allowed (on a new machine). A page wider than the window fails, unless what's wider
-  is inside a region of its own that scrolls (a wide table, a long line of evidence), which WCAG
-  allows.
+  person typing it would): signing in with a code; setting up two-factor sign-in; following a
+  finding from the overview to its row and its evidence, or "See it in order"; accepting a
+  baseline; previewing a deletion. On a new machine only, adding a server and asking it for its
+  key, and starting a check and stopping it, all at 127.0.0.1: no check or key request is ever
+  sent to a dataset's servers, whose addresses aren't this run's to use (`task_plan`). Each task
+  says ok, partly, skipped or FAILED.
+- Reflow: every page, folds open, at each width, with a server whose name and group are 63
+  characters with nowhere to break (on a new machine). A page fails when something reaches past
+  the window on either side, when text runs past it, when a box cuts its text off (sideways or
+  below), or when an ordinary word is split between two letters. A region that scrolls sideways
+  may hold something wider (a wide table, a long line of evidence), which WCAG allows; a field's
+  own scrolling and the alert strip's name, cut short on purpose, are allowed too.
 
-With --shots, pictures of a few pages at 320 px and in forced colours go there, to look at.
+With --shots, pictures of a few pages at each width and in forced colours go there, to look at.
 
     python tests/integration/keyboard_check.py --fresh [--shots DIR]
     python tests/integration/keyboard_check.py --dataset ~/demo-saves/RUN [--shots DIR]
@@ -47,8 +53,28 @@ FOCUS = """() => {
   if (el.dataset.kbStart !== undefined) return {start: true};
   const style = getComputedStyle(el);
   const box = el.getBoundingClientRect();
-  const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
-  const shadow = style.boxShadow && style.boxShadow !== "none";
+  // An outline that can be seen against what's behind it, or a shadow the element doesn't have
+  // when it hasn't focus (a card's own shadow isn't an indicator).
+  const rgb = text => (text.match(/[\\d.]+/g) || []).map(Number);
+  const light = ([r, g, b]) => [r, g, b].map(v => (v /= 255) <= 0.03928 ? v / 12.92
+    : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  // What's drawn where the outline is: just outside the element's left edge, by its middle
+  // (a link over the top bar has the bar behind it, not the page).
+  const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) / 2;
+  const px = Math.min(Math.max(box.left - ring, 0), innerWidth - 1);
+  const py = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
+  let behind = [255, 255, 255];
+  const under = document.elementsFromPoint(px, py).find(n => !el.contains(n));
+  for (let n = under; n; n = n.parentElement) {
+    const back = rgb(getComputedStyle(n).backgroundColor);
+    if (back.length >= 3 && (back.length < 4 || back[3] > 0.5)) { behind = back; break; }
+  }
+  const ink = rgb(style.outlineColor);
+  const [a, b] = [light(ink), light(behind)].sort((x, y) => y - x);
+  const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2
+    && (ink.length < 4 || ink[3] > 0.5) && (a + 0.05) / (b + 0.05) >= 3;
+  const shadow = style.boxShadow && style.boxShadow !== "none"
+    && style.boxShadow !== el.dataset.kbRestShadow;
   // Seen at all: a size, in the window, not see-through, not cut off by a box around it.
   const problems = [];
   if (box.width < 2 || box.height < 2) problems.push("has no size");
@@ -97,6 +123,9 @@ FOCUS = """() => {
 # took focus by itself would otherwise have Tab start there.
 FROM_THE_TOP = """() => {
   for (const d of document.querySelectorAll("details")) d.open = true;
+  if (document.activeElement) document.activeElement.blur();
+  for (const el of document.querySelectorAll("*"))
+    el.dataset.kbRestShadow = getComputedStyle(el).boxShadow;
   const start = document.createElement("span");
   start.tabIndex = -1;
   start.dataset.kbStart = "";
@@ -110,17 +139,16 @@ FROM_THE_TOP = """() => {
 MISSED = """() => {
   const takes = "a[href], button, input:not([type=hidden]), select, textarea, summary,"
     + " [tabindex]:not([tabindex^='-'])";
-  const groups = new Set();
-  for (const el of document.querySelectorAll("[data-kb-stop]"))
-    if (el.type === "radio") groups.add((el.form ? el.form.action : "") + "|" + el.name);
+  const reached = document.querySelectorAll("[data-kb-stop]");
+  const grouped = el => [...reached].some(other => other.type === "radio"
+    && other.name === el.name && other.form === el.form);
   const out = [];
   for (const el of document.querySelectorAll(takes)) {
-    if (el.disabled || el.closest("[inert]") || el.tabIndex < 0) continue;
+    if (el.matches(":disabled") || el.closest("[inert]") || el.tabIndex < 0) continue;
     if (el.tagName === "SUMMARY" && el.parentElement.firstElementChild !== el) continue;
     if (!el.getClientRects().length || getComputedStyle(el).visibility === "hidden") continue;
     if (el.dataset.kbStop) continue;
-    if (el.type === "radio" && groups.has((el.form ? el.form.action : "") + "|" + el.name))
-      continue;
+    if (el.type === "radio" && grouped(el)) continue;
     out.push(el.tagName.toLowerCase() + (el.name ? "[name=" + el.name + "]" : "")
       + ": " + (el.textContent || el.value || "").trim().slice(0, 40));
   }
@@ -145,16 +173,24 @@ WIDER = """() => {
     if (!box.width && !box.height) continue;
     if (inside(el)) continue;
     const spill = el.scrollWidth - el.clientWidth;
+    const below = el.scrollHeight - el.clientHeight;
+    // A field's own text scrolls inside it as it is typed, which is how fields work. The alert
+    // strip's server name is cut short with an ellipsis on purpose, its link going to the server
+    // (John, 2026-12-12: "the name is still the part that gets cut").
+    const own = ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)
+      || (el.matches(".alert-name") && style.textOverflow === "ellipsis");
     let what = "";
     if (box.right > W + 1) what = "reaches " + Math.round(box.right) + " px";
-    // A field's own text scrolls inside it as it is typed, which is how fields work.
-    else if (!scrolls(el) && el.clientWidth > 2 && spill > 1
-             && !["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) {
+    else if (box.left < -1) what = "starts " + Math.round(-box.left) + " px left of the window";
+    else if (!scrolls(el) && !own && el.clientWidth > 2 && spill > 1) {
       if (["hidden", "clip"].includes(style.overflowX))
         what = "cuts off " + spill + " px of its content";
       else if (box.right + spill > W + 1)
         what = "spills to " + Math.round(box.right + spill) + " px";
     }
+    if (!what && !own && el.clientHeight > 2 && below > 1
+        && ["hidden", "clip"].includes(style.overflowY))
+      what = "cuts off " + below + " px of its content below";
     if (what) found.push([el, what]);
   }
   // The innermost of each: an element whose content spills makes every box around it spill too.
@@ -171,8 +207,7 @@ WIDER = """() => {
 # long for a line, not for a squeezed button or column.
 SPLIT = """() => {
   const out = [];
-  const walk = document.createTreeWalker(document.querySelector("main") || document.body,
-    NodeFilter.SHOW_TEXT);
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const holder = node.parentElement;
     if (!holder.getClientRects().length || holder.closest("pre, code, .command")) continue;
@@ -191,14 +226,16 @@ SPLIT = """() => {
         const one = document.createRange();
         one.setStart(node, match.index + i);
         one.setEnd(node, match.index + i + 1);
-        const box = [...one.getClientRects()].find(r => r.width);
+        // The last: after a soft hyphen, a letter's range also holds the hyphen drawn on the
+        // line before.
+        const box = [...one.getClientRects()].filter(r => r.width).pop();
         return box ? Math.round(box.top) : null;
       };
       const word = match[0];
       for (let i = 1; i < word.length; i++) {
         const before = top(i - 1), after = top(i);
         if (before !== null && after !== null && after > before
-            && /[A-Za-z0-9]/.test(word[i - 1]) && /[A-Za-z0-9]/.test(word[i])) {
+            && /[\\p{L}\\p{N}]/u.test(word[i - 1]) && /[\\p{L}\\p{N}]/u.test(word[i])) {
           out.push(word + " in " + holder.tagName.toLowerCase()
             + "." + String(holder.className).trim().split(/\\s+/).join("."));
           break;
@@ -498,12 +535,22 @@ def tab_to(page, test: str, failures: Failures, label: str, limit: int = 400) ->
     return False
 
 
-def _enter(page) -> None:
+class ServerError(Exception):
+    """A page that broke: never what a task means to reach, so the run stops on it."""
+
+
+def _enter(page) -> int:
     """Enter, on a field or a button that sends its form, or on a link: waits for the page it
-    brings, since a page read straight after the key press can still be the old one."""
-    with page.expect_navigation(timeout=15000):
+    brings, since a page read straight after the key press can still be the old one. Its status,
+    which a task checks where a refusal would otherwise read as done."""
+    with page.expect_navigation(timeout=15000) as going:
         page.keyboard.press("Enter")
     page.wait_for_load_state()
+    answer = going.value
+    status = answer.status if answer is not None else 200  # a link within the page
+    if status >= 500:
+        raise ServerError(f"{page.url} answered {status}")
+    return status
 
 
 def _fresh_code(device) -> str:
@@ -704,9 +751,9 @@ def follow_a_finding(c) -> str | None:
         words = page.evaluate("() => document.activeElement.textContent")
         if f"F-{number} " not in words + " ":
             failures.add(label, f"from {target}, the first in-order link was {words!r}")
-        _enter(page)
-        if "/in-order" not in page.url:
-            failures.add(label, f"See it in order went to {page.url}")
+        status = _enter(page)
+        if status != 200 or "/in-order" not in page.url:
+            failures.add(label, f"See it in order went to {page.url} ({status})")
 
 
 def accept_a_baseline(c) -> str | None:
@@ -731,10 +778,14 @@ def accept_a_baseline(c) -> str | None:
         page.keyboard.type("Expected: the keyboard check's own run.")
     if page.locator(f"{form} [name=confirm_password]").count():
         _confirm_by_keyboard(page, form, password, device, failures, label)
-    _enter(page)
+    status = _enter(page)
+    # Accepted, it comes back to the server's decide page, with no problem said: a refusal is a
+    # problem list there, or a page of its own (a server not in the list, a store not readable).
     if page.locator(".problems").count():
         failures.add(label, f"refused: {page.locator('.problems').inner_text()[:200]!r}")
-    elif "/decide" in page.url and page.locator(form).count():
+    elif status != 200 or "/decide?host=" not in page.url:
+        failures.add(label, f"not back on the decide page, at {page.url} ({status})")
+    elif page.locator(form).count() and not page.get_by_text("already is the baseline").count():
         failures.add(label, "the form is still there: nothing was accepted")
 
 
@@ -744,10 +795,11 @@ def preview_a_deletion(c) -> None:
     page.goto(f"{base}/manage/delete")
     if tab_to(page, "form[action='/manage/delete'] input[value=expired]", failures, label):
         page.keyboard.press("Space")
+    status = None
     if tab_to(page, "form[action='/manage/delete'] button", failures, label):
-        _enter(page)
-    if "what=expired" not in page.url:
-        failures.add(label, f"no preview, at {page.url}")
+        status = _enter(page)
+    if status != 200 or "what=expired" not in page.url:
+        failures.add(label, f"no preview, at {page.url} ({status})")
 
 
 if __name__ == "__main__":

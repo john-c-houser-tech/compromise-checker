@@ -168,6 +168,9 @@ def action(
                     again = _form_again(form, request, refused)
                     return again or _refused_page(request, refused.words)
             record(request, name, on, "started")  # if this fails, nothing has happened
+            # Before as well as after: a page the view draws itself, such as what a purge says
+            # when it's done, reads the answer afresh, after the change.
+            alerts.forget()
             try:
                 response = view(request, *args, **kwargs)
             except ActionFailed as exc:

@@ -11813,9 +11813,10 @@ def test_anything_done_from_these_pages_works_the_answer_out_again(web, monkeypa
     client.get("/checks")
     client.get("/checks")
     assert len(reads) == 1
-    invite(client)
-    client.get("/checks")
+    invite(client)  # its own page reads the answer after the change
     assert len(reads) == 2
+    client.get("/checks")
+    assert len(reads) == 3, "and forgotten again once it's done"
 
 
 def test_a_read_begun_before_something_changed_isnt_kept(web, monkeypatch):
@@ -11886,3 +11887,15 @@ def test_a_check_finishing_in_the_background_works_the_answer_out_again(monkeypa
     runs._finish(-1, child)
     runs._unrecorded.pop(-1, None)
     assert "somewhere" not in alerts._kept
+
+
+def test_a_page_an_action_draws_itself_shows_the_answer_after_the_change(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    urgent_fleet(monkeypatch, FleetHost("x", "web", "analysed", "Critical", 0.99))
+    assert "x</strong>" in strip_of(said(client.get("/checks")))
+    monkeypatch.setattr("checker.web.views.read_fleet", lambda *a, **k: ([], []))  # x is gone
+    response = invite(client)
+    assert response.status_code == 200, "it draws its own page"
+    assert strip_of(said(response)) is None, "not the answer from before the change"

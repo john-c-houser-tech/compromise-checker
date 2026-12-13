@@ -545,6 +545,17 @@ def own_addresses(store, host: str, identity) -> list[str]:
 OWN_ADDRESS_BUNDLES = 5  # the newest bundles looked at for a stored snapshot
 
 
+# What a running check says it's doing, a line each, for the page that started it to sum up
+# (U.7; John, 2026-12-13). A server's own text the run prints is made visible first, so it can't
+# start a line, and the page reads only the exact sentences below, about the run's own servers:
+# at worst a false line would show a wrong step, never hide anything.
+PROGRESS = "Progress: "
+
+
+def _servers(count: int) -> str:
+    return f"{count} server" if count == 1 else f"{count} servers"
+
+
 def run(
     base: Path,
     config,
@@ -559,12 +570,14 @@ def run(
     collect: Callable | None = None,
     environ: dict[str, str] | None = None,
     typed_passwords: dict[str, str] | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> RunResult:
     """Collect, analyze, report and purge what has expired; say what needs a
     look. Each step's trouble is caught and reported, so the later steps
     and the notification still happen. Raises Busy if another run holds the
     lock. `typed_passwords` are what someone gave for this run, by host, from
-    the web interface: an unattended run uses them and asks for nothing."""
+    the web interface: an unattended run uses them and asks for nothing. `progress`: told each
+    step as it begins or ends, in the tool's own words (PROGRESS)."""
     from checker.analysis_limit import AnalysisStopped, Verifying, analyze
     from checker.assess import prior_for
     from checker.baseline import USABLE
@@ -643,7 +656,31 @@ def run(
                 for h in todo
             }
             outcomes = []
+
+            told_ok = progress is not None
+
+            def step(words: str) -> None:
+                # Only for the page: if it can't be said (the page's pipe gone, say), the run
+                # carries on without it, its state, report and notice all still to come.
+                nonlocal told_ok
+                if told_ok:
+                    try:
+                        progress(words)
+                    except Exception:  # noqa: BLE001 - progress is never worth the run
+                        told_ok = False
+
+            collected_so_far = 0
+
+            def collected(name: str, status: str) -> None:
+                nonlocal collected_so_far
+                collected_so_far += 1
+                done = "Collected from" if status in USABLE else "Couldn't collect from"
+                step(f"{done} {name} ({collected_so_far} of {len(todo)}).")
+
             if todo:
+                some = f"{len(todo)} of " if len(todo) != len(hosts) else ""
+                step(f"Collecting from {some}{_servers(len(hosts))}.")
+                told = {"on_collected": collected} if progress is not None else {}
                 own = {h.name: own_addresses(store, h.name, identity) for h in todo if h.port_scan}
                 before_sigterm = signal.getsignal(signal.SIGTERM)
                 try:
@@ -657,6 +694,7 @@ def run(
                                 parallel=parallel,
                                 password_provider=provider,
                                 server_addresses=own,
+                                **told,
                             )
                         )
                     )
@@ -684,7 +722,13 @@ def run(
                 place = 0 if host.name in reached_last else 1
                 return place, 0, not (before.get(host.name) or {}).get("unfinished")
 
-            for host in sorted(hosts, key=turn):
+            def each_told(ordered: list) -> Iterator:
+                # Said when a host's turn is over, however it ended (the loop's `continue`s too).
+                for number, host in enumerate(ordered, 1):
+                    yield host
+                    step(f"Done with {host.name} ({number} of {len(ordered)}).")
+
+            for host in each_told(sorted(hosts, key=turn)):
                 outcome = by_host.get(host.name)
                 item = HostResult(host.name, outcome.status if outcome else "not run")
                 result.hosts.append(item)
@@ -711,6 +755,7 @@ def run(
                     # with the others at the front.
                     (waiting if host.name in stopped_last else not_reached).append(host.name)
                     continue
+                step(f"Working out the results for {host.name}.")
                 try:
                     assessment = analyze(
                         store,
@@ -757,6 +802,7 @@ def run(
             result.hosts.sort(key=lambda item: order[item.host])
             analysed.sort(key=order.__getitem__)
             if analysed:
+                step("Writing the report.")
                 try:
                     result.report = write_report(
                         store,

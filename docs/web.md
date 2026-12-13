@@ -16,8 +16,13 @@ take that away. Pages that show results only read: the evidence store is opened 
 
 **Checks** starts a check from a page and shows how it's going. It's the same run as `checker run
 --unattended`, in a process of its own: it collects, analyzes, writes a report, purges what has expired
-and sends any notification. You can leave the page while it runs, and anyone signed in can stop it: what
-it has collected so far is kept and recorded, so a purge can find it. One check runs at a time, including
+and sends any notification. Above its output, the page sums it up: its state, how long it has taken,
+how many servers are done and its last step (an analysis or AI advice shows its state and time). It
+updates every 30 seconds, landing at the newest output, or at the rate each person chooses on the page
+(every 15 seconds to every 2 minutes, or only when they press Refresh), kept with their account and
+also chosen on the Checks page.
+You can leave the page while it runs, and anyone with full access can stop it: what it has collected so
+far is kept and recorded, so a purge can find it. One check runs at a time, including
 any on a timer, and one still going after 4 hours is ended, since it may be waiting for a prompt nobody
 can answer. A restart of the web server stops a check that's running, keeping what it collected. A server's page can also work its
 results out again from what was last collected, connecting to nothing, which is useful after a threat

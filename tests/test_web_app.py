@@ -1813,6 +1813,7 @@ def route_problems(client):
         views.join_page,
         views.two_factor_page,
         views.theme,  # changes nothing here: only a cookie in the browser that chose it
+        views.check_updates,  # only how often the person's own running-check pages update
     }
     problems = []
     for pattern in get_resolver("checker.web.urls").url_patterns:
@@ -3776,6 +3777,155 @@ def test_a_running_check_updates_itself_and_can_be_stopped(web, inventory, child
     run = finished()
     assert run.ended == "stopped" and not runs.is_running(run.id)
     assert the_record()[-1][2] == "stopped"
+
+
+def _page_once(client, location, words, seconds=10):
+    """The page once its output says `words`: the run's output arrives as it's written."""
+    deadline = time.monotonic() + seconds
+    while True:
+        text = html.unescape(client.get(location).content.decode())
+        if words in text or time.monotonic() > deadline:
+            return text
+        time.sleep(0.05)
+
+
+def test_a_running_check_sums_up_how_far_it_has_got(web, inventory, child, agent):
+    programs, _ = child
+    programs["code"] = (
+        "import time\n"
+        "for line in ['Collecting from 2 servers.', 'Collected from web01 (1 of 2).',"
+        " 'Working out the results for web01.', 'Done with web01 (1 of 2).',"
+        " 'Done with elsewhere (2 of 2).', 'Writing the report? no']:\n"
+        "    print('Progress: ' + line, flush=True)\n"
+        "print('Progress: Writing the report.', flush=True)\n"
+        "print('Done with web01 (1 of 2).', flush=True)\n"
+        "time.sleep(60)"
+    )
+    client, _ = signed_in(web)
+    second = key_host("web02").model_copy(update={"address": "192.0.2.3"})
+    inventory(key_host(), second)
+    location = client.post("/checks/start", [("host", "web01"), ("host", "web02")])["Location"]
+    text = _page_once(client, location, "Done with web01 (1 of 2).</p>")
+    summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
+    assert '<dt>State</dt><dd id="run-state">Running</dd>' in summary
+    assert "<dt>Time so far</dt><dd>" in summary
+    assert "<dt>Servers done</dt><dd>1 of 2</dd>" in summary, "another server's line doesn't count"
+    assert "<dt>Last step</dt><dd>Writing the report.</dd>" in summary, "only its own sentences"
+    run_id = location.rsplit("/", 1)[1]
+    assert re.search(
+        rf'<meta http-equiv="refresh" content="30; url=/checks/{run_id}\?at=\d+#latest">', text
+    ), "every 30 seconds by default, landing at the newest output"
+    assert "This page updates every 30 seconds, and you can leave it: it carries on." in text
+    assert re.search(
+        rf'<form method="get" action="/checks/{run_id}#latest"><input type="hidden" name="at"'
+        r' value="\d+"><button>Refresh</button></form>',
+        text,
+    )
+    assert re.search(r"Updated at \d\d:\d\d:\d\d UTC", text)
+    assert '<option value="30" selected>Every 30 seconds</option>' in text
+    assert '<button class="danger">Stop this check</button>' in text
+    assert "Stopping keeps what it has collected so far." in text
+    assert '<p id="latest">Done with web01 (1 of 2).</p>' in text, "the newest output"
+    assert client.post("/checks/updates", {"every": "0", "back": location})["Location"] == location
+    text = client.get(location).content.decode()
+    assert 'http-equiv="refresh"' not in text, "only when Refresh is pressed"
+    assert "This page updates when you press Refresh" in text
+    assert '<option value="0" selected>Only when I press Refresh</option>' in text
+    client.post("/checks/updates", {"every": "7", "back": location})
+    assert '<option value="0" selected>' in client.get(location).content.decode(), "unchanged"
+    client.post(f"{location}/stop", {"x": "1"})
+    run = finished()
+    text = client.get(location).content.decode()
+    assert "<dt>Took</dt>" in text and "Refresh" not in text and "Update running" not in text
+    assert "<dt>Last step</dt>" in text, "stopped: how far it got"
+    assert run.ended == "stopped"
+
+
+def test_a_finished_check_and_an_analysis_say_only_what_fits(web, inventory, child, agent):
+    programs, _ = child
+    programs["code"] = (
+        "print('Progress: Collecting from 1 server.'); print('Progress: Writing the report.')"
+    )
+    client, _ = signed_in(web)
+    inventory(key_host())
+    location = client.post("/checks/start", {"host": "web01"})["Location"]
+    finished()
+    text = client.get(location).content.decode()
+    summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
+    assert '<dd id="run-state">Finished</dd>' in summary and "<dt>Took</dt>" in summary
+    assert "Last step" not in summary, "finished: its last step would read as still going"
+    assert "Servers done" not in summary, "one server is done when the check is"
+    programs["code"] = "import time; time.sleep(60)"
+    location = client.post("/checks/analyze", {"host": "web01"})["Location"]
+    text = client.get(location).content.decode()
+    summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
+    assert '<section class="run-summary" aria-labelledby="so-far-name" id="latest">' in text, (
+        "no output yet: an update lands at the summary"
+    )
+    assert '<dd id="run-state">Running</dd>' in summary and "Last step" not in summary
+    assert "Stop this check" in text and "keeps what it has collected" not in text, (
+        "collects nothing"
+    )
+    client.post(f"{location}/stop", {"x": "1"})
+    finished()
+
+
+def test_someone_whose_check_didnt_start_keeps_reading_why(web, inventory, child, agent):
+    programs, _ = child
+    programs["code"] = "import time; time.sleep(60)"
+    client, _ = signed_in(web)
+    inventory(key_host())
+    location = client.post("/checks/start", {"host": "web01"})["Location"]
+    text = client.get(f"{location}?busy=1").content.decode()
+    assert "so yours didn't start" in text
+    assert re.search(rf'url={location}\?at=\d+&amp;busy=1#latest">', text), "each update"
+    assert '<input type="hidden" name="busy" value="1"><button>Refresh</button>' in text
+    assert f'<input type="hidden" name="back" value="{location}?busy=1">' in text, "and Save"
+    assert "&amp;busy" not in client.get(location).content.decode(), "only when it's so"
+    client.post(f"{location}/stop", {"x": "1"})
+    finished()
+
+
+def test_each_person_chooses_their_own_update_rate(web):
+    from checker.web.models import Preferences
+
+    viewer = person("viewer")
+    response = viewer.post("/checks/updates", {"every": "120", "back": "/checks"})
+    assert response.status_code == 302 and response["Location"] == "/checks"
+    assert (
+        viewer.post("/checks/updates", {"every": "60", "back": "https://elsewhere/"})["Location"]
+        == "/"
+    ), "never off this site"
+    boss = person("boss", full=True)
+    boss.post("/checks/updates", {"every": "15", "back": "/checks"})
+    assert dict(Preferences.objects.values_list("user__username", "update_every")) == {
+        "viewer": 60,
+        "boss": 15,
+    }
+
+
+def test_a_checks_progress_is_read_only_from_its_own_sentences():
+    from checker.web.runs import progress_of
+
+    lines = [
+        "Progress: Collecting from 2 servers.",
+        "Progress: Collected from a (1 of 2).",
+        "Progress: Couldn't collect from b (2 of 2).",
+        "Progress: Done with b (1 of 2).",
+        "Progress: Working out the results for a.",
+        "Progress: Done with c (2 of 2).",  # not this run's server
+        "Progress: Done with a (9 of 2).",  # never more than there are
+        "Progress: something else",
+        "a   Progress: Writing the report.",
+        "Writing the report.",
+    ]
+    assert progress_of(lines, ["a", "b"]) == {
+        "step": "Done with a (9 of 2).",
+        "done": 2,
+        "total": 2,
+    }
+    assert progress_of(lines[:5], ["a", "b"])["step"] == "Working out the results for a."
+    assert progress_of([], ["a"]) == {"step": "", "done": 0, "total": 1}
 
 
 def test_stopping_twice_only_asks_once(web, inventory, child, agent, monkeypatch):
@@ -8504,6 +8654,7 @@ VIEW_ONLY_MAY_USE = {
     "favicon_svg",
     "favicon_ico",
     "theme",
+    "check_updates",
     "fleet",
     "host",
     "host_findings",
@@ -8617,7 +8768,7 @@ def pages_with_everything(web, inventory, home, monkeypatch):
 def links_and_forms(client, page):
     text = html.unescape(client.get(page).content.decode())
     links = re.findall(r'<a href="(/[^"]*)"', text)
-    forms = re.findall(r'<form method="post" action="(/[^"]*)"', text)
+    forms = re.findall(r'<form(?: class="[^"]*")? method="post" action="(/[^"]*)"', text)
     return links, forms
 
 
@@ -12700,3 +12851,60 @@ def test_a_long_line_in_the_steps_scrolls_in_its_box_and_never_widens_the_page()
     assert ".step-body { min-width: 0; }" in css
     rule = css.split("pre.line {")[1].split("}")[0]
     assert "overflow-x: auto" in rule and "white-space: nowrap" in rule
+
+
+def test_the_pages_progress_mark_is_the_runs():
+    from checker import schedule
+    from checker.web import runs
+
+    assert runs.PROGRESS == schedule.PROGRESS
+
+
+def test_progress_outlasts_the_output_kept():
+    from checker.web import runs
+
+    output = runs._Output()
+    output.add(b"Progress: Done with a (1 of 2).\n")
+    output.add(b"Progress: Writing the report.\n")
+    for _ in range(3000):
+        output.add(b"x" * 100 + b"\n")  # far past what's kept
+    assert not any(line.startswith("Progress") for line in output.lines())
+    assert list(output.progress) == [
+        "Progress: Done with a (1 of 2).",
+        "Progress: Writing the report.",
+    ]
+    for n in range(80):
+        output.add(f"Progress: Working out the results for a{n}.\n".encode())
+    assert len(output.progress) == runs.PROGRESS_KEPT
+    before = list(output.progress)
+    output.add(b"y" * 4096)  # a long line's first piece
+    output.add(b"Progress: Writing the report.\n")  # its rest, which only looks like progress
+    output.add(b"Progress: Working out the results for a")  # a piece with no end yet
+    assert list(output.progress) == before, "only a whole line, from its start"
+
+
+def test_a_check_ended_by_a_restart_says_no_time_it_cant_know(web):
+    from django.utils import timezone
+
+    from checker.web import runs
+    from checker.web.models import CheckRun
+
+    client, _ = signed_in(web)
+    started = timezone.now() - timezone.timedelta(days=3)
+    run = CheckRun.objects.create(
+        kind="check", hosts='["web01"]', who="jo", address="", started_at=started
+    )
+    runs.close_interrupted()  # as at the next start, days later
+    text = client.get(f"/checks/{run.id}").content.decode()
+    assert f'<dd id="run-state">{runs.RESTARTED[:1].upper()}{runs.RESTARTED[1:]}</dd>' in text
+    assert "<dt>Took</dt>" not in text, "its end was only written down later"
+    assert runs.snapshot(run)["end"] is None
+
+
+def test_the_update_rate_can_be_chosen_where_nothing_reloads(web):
+    client, _ = signed_in(web)
+    text = client.get("/checks").content.decode()
+    assert '<form class="update-every" method="post" action="/checks/updates">' in text
+    assert '<input type="hidden" name="back" value="/checks">' in text
+    assert 'name="csrfmiddlewaretoken"' in text.split('class="update-every"')[1]
+    assert "http-equiv" not in text

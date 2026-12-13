@@ -7,7 +7,7 @@ import getpass
 import hashlib
 import json
 import sys
-from datetime import timedelta
+from datetime import UTC, timedelta
 from urllib.parse import urlencode, urlsplit
 
 import yaml
@@ -58,7 +58,7 @@ from checker.web.actions import ActionFailed, action, record, record_if_possible
 from checker.web.app import HERE
 from checker.web.manage import _shown
 from checker.web.middleware import before_second_step, for_viewers, setting_it_up
-from checker.web.models import ActionRecord, CheckRun
+from checker.web.models import UPDATE_CHOICES, UPDATE_EVERY, ActionRecord, CheckRun, Preferences
 from checker.web.problems import Problem, as_problems, beside_fields, in_form, on_form
 from checker.whitelist import WhitelistError
 
@@ -2018,7 +2018,13 @@ def checks_page(request) -> HttpResponse:
     return render(
         request,
         "checks.html.j2",
-        {"rows": [_run_row(run) for run in rows]},
+        {
+            "rows": [_run_row(run) for run in rows],
+            # Here as well, on a page that doesn't update itself, so the choice can be made
+            # without a reload in the middle of it (review).
+            "update_every": _update_every(request.user),
+            "update_choices": UPDATE_CHOICES,
+        },
     )
 
 
@@ -2134,20 +2140,60 @@ def check_page(request, run_id: int) -> HttpResponse:
     run = CheckRun.objects.filter(pk=run_id).first()
     if run is None:
         return not_found(request)
+    # The state first, then the output: a run ending in between then shows its last lines.
+    now_seen = runs.snapshot(run)
     lines = runs.output_lines(run.id)
-    checking = run.kind == "check" and not runs.is_running(run.id)
+    checking = run.kind == "check" and not now_seen["running"]
+    row = {**_run_row(run), "state": now_seen["state"], "running": now_seen["running"]}
+    now = timezone.now()
+    end = now_seen["end"]
     return render(
         request,
         "check.html.j2",
         {
-            "run": _run_row(run),
+            "run": row,
             "lines": lines,
+            "so_far": {
+                **runs.progress_of(runs.progress_lines(run.id), json.loads(run.hosts)),
+                "took": wording.elapsed((end - run.started_at).total_seconds()) if end else "",
+            },
+            "update_every": (every := _update_every(request.user)),
+            "update_words": dict(UPDATE_CHOICES)[every].lower()
+            if every
+            else "when you press Refresh",
+            "update_choices": UPDATE_CHOICES,
+            "updated": now.astimezone(UTC).strftime("%H:%M:%S UTC"),
+            "stamp": int(now.timestamp()),
+            # Kept by each update, so someone whose check didn't start still reads why.
+            "keep": "&busy=1" if "busy" in request.GET else "",
             "try_these": first_setup.what_to_try(lines) if checking else [],
             "check_hosts": json.loads(run.hosts),
             "busy": "busy" in request.GET,
             "from_decide": run.kind == "advice",
         },
     )
+
+
+def _update_every(user) -> int:
+    """How often this person's running-check pages update themselves (U.7): 30 seconds unless
+    they chose otherwise."""
+    chosen = Preferences.objects.filter(user=user).values_list("update_every", flat=True).first()
+    return chosen if chosen in UPDATE_EVERY else 30
+
+
+@for_viewers
+@login_required
+@require_POST
+def check_updates(request) -> HttpResponse:
+    """Someone's choice of how often a running check's page updates, kept with their account so
+    it follows them to any browser (decision 4). Anyone signed in may choose their own."""
+    try:
+        every = int(request.POST.get("every", ""))
+    except ValueError:
+        every = -1
+    if every in UPDATE_EVERY:
+        Preferences.objects.update_or_create(user=request.user, defaults={"update_every": every})
+    return HttpResponseRedirect(_safe_back(request))
 
 
 @action("stopped a check", target=lambda request, run_id, **kwargs: str(run_id))

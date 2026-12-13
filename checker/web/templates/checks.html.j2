@@ -1,5 +1,6 @@
 {% extends "base.html.j2" %}
 {% import "icons.html.j2" as draw %}
+{% from "parts.html.j2" import update_every_form with context %}
 {% block title %}Checks: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="page-title">
@@ -23,4 +24,5 @@
 </table>
 </div>
 {% endif %}
+{{ update_every_form(update_choices, update_every, request.path) }}
 {% endblock %}

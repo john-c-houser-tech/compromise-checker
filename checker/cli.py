@@ -3280,6 +3280,13 @@ class _WithoutThese:
         return getattr(self._stream, name)
 
 
+def _progress_line(words: str) -> None:
+    """A step of a check run from a page, at once, for the page's summary (U.7)."""
+    from checker.schedule import PROGRESS
+
+    print(f"{PROGRESS}{words}", flush=True)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """One pass, as a timer starts it: collect, analyze, report, purge what
     has expired, and alert on hosts that got worse (checker.schedule)."""
@@ -3318,6 +3325,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             base, config, hosts, identity, inventory,
             unattended=args.unattended, days=args.days, parallel=args.parallel,
             typed_passwords=typed,
+            progress=_progress_line if args.from_web_page else None,
         )  # fmt: skip
     except schedule.Busy as exc:
         print(f"checker: {exc}", file=sys.stderr)

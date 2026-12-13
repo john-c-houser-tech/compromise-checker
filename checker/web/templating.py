@@ -4,6 +4,7 @@ invisible characters shown, whether or not the template asked. Host text can't o
 from django.db import DatabaseError
 from django.urls import NoReverseMatch, reverse
 from jinja2 import Environment, Undefined
+from markupsafe import Markup, escape
 
 from checker.product import product_name
 from checker.report import _finalize, visible
@@ -25,6 +26,22 @@ def _finalize_page(value):
     if isinstance(value, Undefined):
         return ""
     return value if hasattr(value, "__html__") else _finalize(value)
+
+
+def breakable(value) -> Markup:
+    """Text from a server, made visible and escaped as any is, with a chance to break the line
+    after each slash, so wrapped paths and addresses break there before anywhere (U.6). The
+    break is markup (`<wbr>`): the text itself, as copied, is untouched."""
+    return escape(str(visible(value))).replace("/", Markup("/<wbr>"))
+
+
+def wrapping(url: str, wrap: bool) -> str:
+    """A link on a server's page that keeps its "Wrap long lines" choice (U.6): `wrap=1`
+    joined to the address's own query, before any fragment."""
+    if not wrap:
+        return url
+    base, hashed, fragment = url.partition("#")
+    return f"{base}{'&' if '?' in base else '?'}wrap=1{hashed}{fragment}"
 
 
 def fully_signed_in(request) -> bool:
@@ -185,6 +202,8 @@ def environment(**options) -> Environment:
     env.filters["percent"] = percent
     env.filters["band_phrase"] = band_phrase
     env.filters["when"] = when
+    env.filters["breakable"] = breakable
+    env.filters["wrapping"] = wrapping
     env.globals["url"] = lambda view, **kwargs: reverse(view, kwargs=kwargs or None)
     env.globals["product_name"] = product_name
     env.globals["two_factor_nudge"] = two_factor_nudge

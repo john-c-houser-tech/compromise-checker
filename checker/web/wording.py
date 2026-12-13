@@ -1018,6 +1018,23 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
     return list(found.values())
 
 
+def _logged_at(value: object) -> str:
+    """An excerpt's time for its header (U.6), as the page says times, to the second: the
+    report gives the corrected time, in UTC, cut to the second. Anything else as it is."""
+    said = str(value) if value else ""
+    # A time on the server's own clock, when its offset couldn't be measured (report.py).
+    own = said.endswith(" (host clock)")
+    try:
+        moment = datetime.fromisoformat(said.removesuffix(" (host clock)")) if said else None
+    except (ValueError, OverflowError):
+        return said
+    if moment is None:
+        return ""
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC)
+    return moment.strftime("%-d %b %Y, %H:%M:%S") + (" (server's clock)" if own else " UTC")
+
+
 def _moment(value: object) -> datetime | None:
     """A stored time with its zone, in UTC; None for anything else."""
     try:
@@ -1160,7 +1177,10 @@ def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type
     except Exception:  # noqa: BLE001 - one finding's odd data loses its own excerpts only
         return {**_finding(finding), "excerpts": [], "missing": True, "cited": True}
     real = [e for e in found if e.get("where") or e.get("when")]
-    real = [{**e, "from_server": str(e.get("where")) in sources} for e in real]
+    real = [
+        {**e, "from_server": str(e.get("where")) in sources, "when": _logged_at(e.get("when"))}
+        for e in real
+    ]
     refs = finding.get("evidence")
     refs = [r for r in refs if isinstance(r, dict)] if isinstance(refs, list) else []
     lost = sum(

@@ -689,6 +689,22 @@ def host_findings(request, name: str) -> HttpResponse:
     return _show_server(request, name, "findings")
 
 
+def _wrap_choice(request) -> dict:
+    """Whether long evidence lines wrap (U.6), from the address, and the switch's own link,
+    with the page's other choices kept. The page's other links keep it (`wrapping`)."""
+    wrap = request.GET.get("wrap") == "1"
+    query = request.GET.copy()
+    if wrap:
+        query.pop("wrap", None)
+    else:
+        query["wrap"] = "1"
+    encoded = query.urlencode()
+    return {
+        "wrap": wrap,
+        "wrap_url": f"{request.path}?{encoded}" if encoded else request.path,
+    }
+
+
 def _show_server(request, name: str, view: str) -> HttpResponse:
     try:
         found = read_host(home(), name)
@@ -738,6 +754,13 @@ def _show_server(request, name: str, view: str) -> HttpResponse:
             "switch": shown,
             "leading": view == default,  # the AI advisor's words go under the view that leads
             "open_item": request.GET.get("open", ""),  # a folded list a link asked to open
+            **_wrap_choice(request),
+            "any_excerpts": any(
+                r.get("excerpts")
+                for s in details.get("sections", [])
+                for c in s["cards"]
+                for r in c["rows"]
+            ),
             "view": view,
             "in_order_url": reverse("host" if leads else "host_in_order", kwargs={"name": name}),
             "findings_url": reverse("host_findings", kwargs={"name": name}),

@@ -354,7 +354,7 @@ desktop width in both themes, so no Linode is needed.
   and "Linked with". Wrapped, a line breaks at spaces and at the `<wbr>` put after each slash, and
   anywhere only when it must; it isn't a tab stop then, having nothing to scroll. The `<wbr>` goes
   in only when wrapping, since browsers break at one even in a line that doesn't wrap, and the text
-  is escaped before it, so what's copied is the line as logged. The switch, with a sentence saying
+  is escaped before it, so the page's text is unchanged. The switch, with a sentence saying
   what it does ("A long line of evidence scrolls sideways." / "Long lines of evidence are wrapped."
   with "Show each on one line"), shows above the filters when a finding has excerpts, and just above
   the steps.

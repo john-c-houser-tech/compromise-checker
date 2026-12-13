@@ -138,7 +138,7 @@
   {% endfor %}
 </ul>
 {% endif %}
-{% if r.step and in_order %}<p class="in-order"><a href="{{ in_order }}{{ r.step }}">See F-{{ r.number }} in order</a></p>{% endif %}
+{% if r.step and in_order %}<p class="in-order"><a href="{{ (in_order ~ r.step) | wrapping(wrap) }}">See F-{{ r.number }} in order</a></p>{% endif %}
 {# A finding that cites nothing (a state, a count) has nothing missing to say so about. #}
 {% if r.cited and (r.missing or not r.excerpts) %}<p class="note">Some or all of this finding's evidence couldn't be shown.</p>{% endif %}
 {% endif %}

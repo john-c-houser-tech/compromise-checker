@@ -12460,6 +12460,9 @@ def test_a_long_list_between_two_checks_is_folded(web, monkeypatch):
     findings = said(client.get("/hosts/x/findings"))
     link = '<a href="/hosts/x?open=since-baseline#since-baseline-F-3">See F-3 in order</a>'
     assert link in findings, "a link into the fold asks for it open"
+    wrapped = said(client.get("/hosts/x/findings?wrap=1"))
+    link = '<a href="/hosts/x?open=since-baseline&wrap=1#since-baseline-F-3">See F-3 in order</a>'
+    assert link in wrapped, "and keeps the wrap choice, in the query"
     opened = _evidence_page(
         monkeypatch, client, stated, events, path="/hosts/x?open=since-baseline"
     )

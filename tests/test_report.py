@@ -76,6 +76,7 @@ def test_the_report_is_confidential_self_contained_and_escaped(home):
     named = re.compile(r"(Critical|High|Elevated|Low): [a-z]")
     assert scorelines and all(named.search(b) for b in scorelines), scorelines
     assert "Findings, each by its own rating" in html
+    assert ".scoreline .score { white-space: normal;" in html, "the longer label can wrap"
     actions = [r["action"] for r in store.custody_of("b2")]
     assert actions[-1] == "reported"
 

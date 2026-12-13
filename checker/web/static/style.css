@@ -179,7 +179,8 @@ a { color: inherit; text-underline-offset: 3px; }
   z-index: 5;
   inset-block-start: calc(100% + 0.25rem);
   inset-inline-end: 0;
-  min-width: 12rem;
+  min-width: min(12rem, calc(100vw - 2rem));  /* never wider than the screen, even with large text */
+  max-width: calc(100vw - 2rem);
   padding: 0.375rem;
   display: flex;
   flex-direction: column;
@@ -188,7 +189,7 @@ a { color: inherit; text-underline-offset: 3px; }
   border-radius: 12px;
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
 }
-.bar-nav .more-menu a { height: auto; min-height: 44px; padding: 0 0.75rem; color: var(--ink); }
+.bar-nav .more-menu a { height: auto; min-height: 44px; padding: 0.5rem 0.75rem; line-height: 1.25; color: var(--ink); }
 .bar-nav .more-menu a:hover { color: var(--ink); text-decoration: underline; }
 .bar-nav .more-menu a[aria-current] { background: color-mix(in srgb, var(--accent) 14%, var(--sheet)); color: var(--ink); }
 .more-menu :focus-visible { outline-color: var(--ink); }

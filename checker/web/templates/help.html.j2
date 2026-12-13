@@ -1,0 +1,90 @@
+{% extends "base.html.j2" %}
+{% block title %}Help: {{ product_name() }}{% endblock %}
+{# Short answers on five topics (decision 7, John, 2026-12-12), each linked from the page where it
+   comes up. Open before signing in, since getting back in is one of them: nothing here is about
+   any server. #}
+{% block band %}
+<section class="band" aria-labelledby="page-title">
+  <div class="band-in page-band">
+    <h1 id="page-title" class="page-title">Help</h1>
+    <p class="note">Short answers to the questions that come up most. The pages where each one comes up link here.</p>
+  </div>
+</section>
+{% endblock %}
+{% block main %}
+<nav class="help-contents" aria-label="On this page">
+  <ul>
+    <li><a href="#scanner-account">Setting up a server for checks</a></li>
+    <li><a href="#host-key">Confirming it's really your server</a></li>
+    <li><a href="#estimate">What the estimate means</a></li>
+    <li><a href="#evidence-kept">How long evidence is kept</a></li>
+    <li><a href="#recovering-access">Getting back in</a></li>
+  </ul>
+</nav>
+
+<section class="help-topic" id="scanner-account" aria-labelledby="scanner-account-title">
+  <h2 id="scanner-account-title">Setting up a server for checks</h2>
+  <p>This tool logs in to each server over SSH with an account made just for it, usually called scanner. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
+  <p class="warning">That account can act as an administrator. Whoever has this machine's key can run anything as an administrator on every server set up this way, so keep this machine and its key as safe as an administrator's password. If someone looks after security at your organization, they should know about the account and agree.</p>
+  <p>What limits it: the account has no password, so it can only log in with this machine's key. The key can run only the one command, and only from this machine's address if you give one. The server's own logs record every use, and the tool never removes those records.</p>
+  <h3>How to set it up</h3>
+  <ol>
+    <li>Add the server under Manage.</li>
+    <li>On its page, choose "What to set up on this server". It gives commands for someone who can already be an administrator on the server to paste there, all at once, from its provider's console or an SSH session.</li>
+    <li>They make the account, its key and its one sudo rule. If an account by that name already exists, they stop without changing anything.</li>
+    <li>Then confirm it's really your server, below, and run a check.</li>
+  </ol>
+  <p>The same page has the commands that take the account away again.</p>
+  <h3>Other set-ups</h3>
+  <p>The commands cover a new account that logs in with this machine's key and uses sudo with no password. A server set up another way needs the account made by hand:</p>
+  <ul>
+    <li><strong>Logging in as root</strong> works, but most organizations forbid it, and it gives up the separate record of what the scanner account did.</li>
+    <li><strong>Sudo with a password</strong> suits an administrator's own account. Its sudo rule must let it run python3, and the key can't be limited to one command.</li>
+    <li><strong>A key in an SSH agent</strong> isn't on this machine, so the commands can't include it: make the same account by hand with that key's public half.</li>
+    <li><strong>Logging in with a password</strong> works, but isn't recommended.</li>
+  </ul>
+</section>
+
+<section class="help-topic" id="host-key" aria-labelledby="host-key-title">
+  <h2 id="host-key-title">Confirming it's really your server</h2>
+  <p>Every server has a key of its own that proves which machine it is. Before the first check, you confirm that key, so a check never sends anything to a machine pretending to be your server.</p>
+  <ol>
+    <li>On the server's page under Manage, ask the server for its key.</li>
+    <li>Run the command shown on the server itself, from its provider's console or through someone who already looks after it, and paste what it prints.</li>
+    <li>The tool compares the two. If they match, the key is confirmed and checks can start.</li>
+  </ol>
+  <p>Don't run that command over the connection you're checking: something in between could answer for the server both times.</p>
+  <p>If a server later offers a different key, its checks stop. It may have been rebuilt, or something between here and the server may be pretending to be it. Find out which before you replace the key, for example by asking whoever rebuilt it, then confirm the new key the same way.</p>
+</section>
+
+<section class="help-topic" id="estimate" aria-labelledby="estimate-title">
+  <h2 id="estimate-title">What the estimate means</h2>
+  <p>Each server's page leads with words that say how things look and what to do. Beside them is a model's estimate, as a percentage, of how likely it is that the server was broken into, from what its logs and settings showed at its last check.</p>
+  <p>It's an estimate, so it can be wrong either way. A low number doesn't promise a clean server: a careful intruder can leave little behind, and a check sees only what's on the server when it runs. A high number is a reason to look closely and get advice before changing anything.</p>
+  <p>The estimate is flagged when its check is more than {% if stale_days %}{{ stale_days }} day{{ "" if stale_days == 1 else "s" }}{% else %}a few days{% endif %} old, or when the check could see only part of the server. Check the server again before relying on it.</p>
+  <p>Known threats is a separate question: whether a server runs software that known attacks can use.</p>
+</section>
+
+<section class="help-topic" id="evidence-kept" aria-labelledby="evidence-kept-title">
+  <h2 id="evidence-kept-title">How long evidence is kept</h2>
+  <p>What each check collects is stored on this machine, encrypted, for {% if retention_days %}{{ retention_days }} day{{ "" if retention_days == 1 else "s" }}{% else %}90 days unless Settings says otherwise{% endif %}. After that, the next check deletes it, whether that's the daily check or one started from a page, and so does Delete stored evidence under Manage.</p>
+  <p>Each server's baseline, the check later ones are compared with, is kept past that until a newer one is accepted. Deleting a check's evidence deletes the reports made from it too.</p>
+  <p class="warning">If you think a server was broken into, keep its evidence until you've had advice: raise the number of days in Settings and stop the daily check before it runs out, since every check deletes what's past it.</p>
+  <p>The evidence can only be read with its key. Back the key up from Manage, then Evidence key: if it's lost, all the evidence is lost with it.</p>
+</section>
+
+<section class="help-topic" id="recovering-access" aria-labelledby="recovering-access-title">
+  <h2 id="recovering-access-title">Getting back in</h2>
+  <h3>Lost your phone</h3>
+  <p>Sign in with one of your recovery codes where the code from your app would go. Each works once, and it takes one to sign in and another to change anything, unless it's your last. Then, under Sign-in security, turn two-factor sign-in off and set it up again on your new phone, which gives you new recovery codes.</p>
+  <h3>Forgot your password, or lost your phone and your codes</h3>
+  <p>Someone with full access can make you a new link from your page under Manage, then People. It signs you out and clears your password and two-factor sign-in until you use it to choose a new password.</p>
+  <h3>Nobody with full access can sign in</h3>
+  <p>Whoever owns the tool's files on this machine runs these there, in this order, for the account:</p>
+  <pre class="command">checker web-password USERNAME
+checker web-two-factor-off USERNAME</pre>
+  <p>The password comes first, since anyone who knew the old one could otherwise set up two-factor sign-in as theirs. Both end the account's sessions, and the activity record notes them.</p>
+  <h3>Someone may have your password</h3>
+  <p>That's likely if a sign-in asks for a code when you never set one up, if it tells you to wait after wrong codes you didn't type, or if the Activity page shows them. Change the password with <code>checker web-password USERNAME</code> on this machine, which also ends every session of that account.</p>
+</section>
+{% endblock %}

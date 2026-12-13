@@ -406,6 +406,10 @@ desktop width in both themes, so no Linode is needed.
   Connection, Authentication and Administrator access, with fields for one sign-in method inside
   that method's `details`. First setup's steps trimmed to "What you need", "What to do", "What
   happens next".
+  Split in three (John, 2026-12-13): U.9-1 the Help page and its links; U.9-2 the server form;
+  U.9-3 first setup. Help is open before signing in and at the code step, since getting back in
+  is one of its topics, and holds nothing about any server; signed out, its footer link shows at
+  every width, as there's no More menu then.
 
 ### Checking it
 

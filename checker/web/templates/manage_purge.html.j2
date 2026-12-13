@@ -13,7 +13,7 @@
   {% for host in done.moved %}<p>{{ host }}'s baseline went too. Its oldest remaining check becomes the baseline when results are next worked out.</p>{% endfor %}
 </section>
 {% else %}
-<p class="note">This can't be undone. A record that it happened stays. A check that's stored here is evidence: if you think a server was broken into, get advice before deleting anything. The daily check, and any check started from a page, also delete what's past the days kept, so stop the daily check and raise the days kept in Settings until you've had that advice.</p>
+<p class="note">This can't be undone. A record that it happened stays. A check that's stored here is evidence: if you think a server was broken into, get advice before deleting anything. The daily check, and any check started from a page, also delete what's past the days kept, so stop the daily check and raise the days kept in Settings until you've had that advice. <a href="{{ url('help') }}#evidence-kept">How long evidence is kept</a></p>
 <form method="get" action="{{ url('manage_purge') }}">
   <fieldset>
     <legend>What to delete</legend>

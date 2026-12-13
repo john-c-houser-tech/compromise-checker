@@ -176,6 +176,20 @@ def theme(request) -> HttpResponse:
 
 @before_second_step
 @require_GET
+def help_page(request) -> HttpResponse:
+    """Short answers on five topics (decision 7). Open before signing in and at the code step,
+    since getting back in is one of them; it holds nothing about any server. The two numbers
+    come from the settings when they can be read, else the text gives the defaults."""
+    try:
+        config = load_config(home())
+        days = {"retention_days": config.retention_days, "stale_days": config.stale_after_days}
+    except Exception:  # noqa: BLE001 - the page reads fine without them
+        days = {"retention_days": None, "stale_days": None}
+    return render(request, "help.html.j2", days)
+
+
+@before_second_step
+@require_GET
 def stylesheet(request) -> HttpResponse:
     response = HttpResponse((HERE / "static" / "style.css").read_bytes(), content_type="text/css")
     response["Cache-Control"] = "max-age=3600"

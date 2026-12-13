@@ -7,7 +7,7 @@
 {% block main %}
 {{ draw.coil("coil coil-large") }}
 <h1>Enter your code</h1>
-<p>Open your authenticator app and type the six digits it shows for this account. If you've lost your phone, type one of your recovery codes instead.</p>
+<p>Open your authenticator app and type the six digits it shows for this account. If you've lost your phone, type one of your recovery codes instead. <a href="{{ url('help') }}#recovering-access">Getting back in</a></p>
 {{ parts.problem_list(problems) }}
 <form method="post">
   {{ csrf_input }}

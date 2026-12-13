@@ -42,6 +42,7 @@
   <button>Make new recovery codes</button>
 </form>
 <h3>Moving to a new phone</h3>
+<p class="note"><a href="{{ url('help') }}#recovering-access">Lost your phone or your codes?</a></p>
 <p>{% if required %}Turn this off, and you'll be asked to set it up again on the new phone straight away.{% else %}Turn this off, then turn it on again with the new phone. While it's off, a stolen password is enough to get in.{% endif %}</p>
 {% if problems_for == "off_" %}{{ parts.problem_list(problems, level=4) }}{% endif %}
 <form method="post" action="{{ url('two_factor_turn_off') }}">

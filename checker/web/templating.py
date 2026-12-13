@@ -177,6 +177,7 @@ SECTIONS = (  # which part of the top bar each page belongs to, by its URL name'
     ("analyze", "checks"),
     ("threats", "threats"),
     ("activity", "activity"),
+    ("help", "help"),
     ("fleet", "servers"),
     ("host", "servers"),
     ("decide", "servers"),

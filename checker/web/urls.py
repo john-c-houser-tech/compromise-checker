@@ -10,6 +10,7 @@ urlpatterns = [
     path("hosts/<path:name>", views.host_page, name="host"),
     path("threats", views.threats_page, name="threats"),
     path("activity", views.activity_page, name="activity"),
+    path("help", views.help_page, name="help"),
     path("decide", views.decide_page, name="decide"),
     path("decide/baseline", views.baseline_accept, name="baseline_accept"),
     path("decide/approve", views.rule_approve, name="rule_approve"),

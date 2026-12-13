@@ -179,7 +179,7 @@ desktop width in both themes, so no Linode is needed.
   **U.4-2 as built:** the four phrases live once, as `BAND_PHRASES` in `checker/scoring.py`, beside
   the bands' thresholds; the verdicts, the counts and the Servers filter heading use them
   unshortened, the same for one server or ten (only "Needs a closer look" changes with the count).
-  The decide page says a band by its words ("from 67% (Signs of a break-in) to 9% (Some warning
+  The decide page says a band by its words ("from 67% (Signs of a break-in) to 12% (Some warning
   signs)"), and the README's table matches. The HTML report's score line prints "Elevated: some
   warning signs"; its summary table keeps the short band in the pill with the phrase under it (the
   PDF's columns stay readable), and its finding-count columns are headed "Findings, each by its own

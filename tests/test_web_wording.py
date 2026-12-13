@@ -985,19 +985,31 @@ def test_a_state_finding_sits_between_the_two_checks_it_fell_between():
     assert not last["folded"]
 
 
-def test_a_state_finding_needs_a_change_and_known_checks():
+def test_a_state_with_no_change_is_seen_at_this_check_at_the_end():
     from checker.web.wording import sequence_of
 
     state = {"number": 1, "band": "high", "title": "a weak setting", "evidence": [{"setting": "x"}]}
-    assert sequence_of([state, _changed(2)], [], {"span": SPAN})["first_step"] == {
-        2: "#since-previous-F-2"
-    }
+    events = [_event("2026-11-19T05:00:00+00:00", "logged as the check ran")]
+    timed = {"number": 3, "band": "high", "title": "t", "evidence": [{"event": 0}]}
+    found = sequence_of([state, _changed(2), timed], events, {"span": SPAN})
+    assert found["first_step"] == {1: "#seen-now-F-1", 2: "#since-previous-F-2", 3: "#E-0"}
+    items = [i for d in found["days"] for i in d["items"]]
+    assert [i.get("anchor") for i in items] == ["since-previous", "E-0", "seen-now"]
+    seen = items[-1]
+    assert seen["seen"] and seen["end"] == "19 Nov 2026, 05:00 UTC", "after a step at that moment"
+    assert found["seen"] and found["between"] and found["count"] == 1
+
+
+def test_a_state_finding_needs_known_checks():
+    from checker.web.wording import sequence_of
+
     assert sequence_of([_changed(2)], [], {})["days"] == [], "no span stored"
     no_last = {**SPAN, "previous": None}
     found = sequence_of([_changed(2)], [], {"span": no_last})
     assert found["first_step"] == {2: "#since-baseline-F-2"}, "with no last check, the baseline"
     odd = {**SPAN, "baseline": SPAN["collected"], "previous": "odd"}
-    assert sequence_of([_changed(2)], [], {"span": odd})["days"] == []
+    found = sequence_of([_changed(2)], [], {"span": odd})
+    assert found["first_step"] == {2: "#seen-now-F-2"}, "no window to fall in: seen at this check"
 
 
 @pytest.mark.parametrize(("count", "folded"), [(5, False), (6, True)])
@@ -1059,7 +1071,7 @@ def test_an_uncertain_change_gets_no_window():
     found = sequence_of(
         [{**_changed(1), "uncertain": "the baseline was partial"}], [], {"span": SPAN}
     )
-    assert found["days"] == [] and found["first_step"] == {}
+    assert found["first_step"] == {1: "#seen-now-F-1"}, "seen at this check: no window"
 
 
 def test_a_link_into_a_folded_list_asks_for_it_open():

@@ -97,6 +97,7 @@
   <h2 id="sequence-name">What happened, in order</h2>
   <p class="note">Times are in UTC, from the server's logs, corrected for its clock where that could be measured. Each step says how long after the one before it came. A server that was broken into can have false logs.</p>
   {% if sequence.between %}<p class="note">A change found by comparing with an earlier check has no logged time: it's shown at the earlier of the two checks it fell between, with the times this tool made them.</p>{% endif %}
+  {% if sequence.seen %}<p class="note">What this check saw with no time of its own, such as a program running now, is at the end.</p>{% endif %}
   {# The first step may only be where the logs begin. #}
   {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {% for day in sequence.days %}
@@ -116,7 +117,7 @@
     </li>
     {% elif s.kind == "between" %}
     <li class="step between" id="{{ s.anchor }}">
-      {% set said %}Some time between {{ s["from"] }}, on {{ s.start }}, and this one, on {{ s.end }}:{% endset %}
+      {% set said %}{% if s.seen %}Seen at this check, on {{ s.end }}, with no earlier time known:{% else %}Some time between {{ s["from"] }}, on {{ s.start }}, and this one, on {{ s.end }}:{% endif %}{% endset %}
       {# Folded past FOLD_BETWEEN_ABOVE, so the steps after it aren't pushed far down; each
          finding's line has its own anchor, which opens the fold (John, 2026-12-12). #}
       {% if s.folded %}<details{% if open_item == s.anchor %} open{% endif %}><summary>{{ said }} {{ s.findings | length }} findings</summary>{% else %}<p>{{ said }}</p>{% endif %}

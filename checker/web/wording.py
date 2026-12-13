@@ -887,7 +887,8 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     "text": mark["text"],
                 }
             )
-    items = sorted([*ordered, *marks, *between], key=lambda s: s["moment"])
+    # A stable sort: an item seen at this check stays after a step logged at the same moment.
+    items = sorted([*ordered, *marks, *between], key=lambda s: (s["moment"], s.get("seen", False)))
     before = None
     for item in items:
         if item["kind"] == "cut":
@@ -930,7 +931,8 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
         "count": count,
         "first_step": first_step,
         "leads": leads,
-        "between": bool(between),
+        "between": any(not item["seen"] for item in between),
+        "seen": any(item["seen"] for item in between),
     }
 
 
@@ -944,8 +946,11 @@ def _patterns(findings: list[dict], links: dict[int, list[dict]]) -> list[str]:
 
 
 def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) -> list[dict]:
-    """The findings about a state, by the two checks each fell between (sequence_of). The
-    checks' times are the controller's own (`span`), so they need no correction."""
+    """The findings with no step of their own (sequence_of): one resting on a change, by the
+    two checks it fell between; any other, such as a state seen only now, as seen at this
+    check, with no earlier time known (John, 2026-12-12), so every finding is somewhere in
+    the order. The checks' times are the controller's own (`span`), so they need no
+    correction."""
     span = assessment.get("span") if isinstance(assessment, dict) else None
     span = span if isinstance(span, dict) else {}
     collected = _moment(span.get("collected"))
@@ -964,23 +969,26 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
             if (isinstance(evidence, list))
             else []
         )
-        # One that may rest on a wrong comparison (`uncertain`) may predate the baseline, so
-        # it gets no window, as the whitelist's span leaves it out (whitelist.py).
-        if about["number"] in stepped or not changes or finding.get("uncertain"):
-            continue
-        since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
-        start, named = kinds[since]
-        if since == "since-previous" and (start is None or start == kinds["since-baseline"][0]):
-            since = "since-baseline"  # no last check, or the last was the baseline: one item
-            start, named = kinds[since]
-        if start is None or start >= collected:
+        if about["number"] in stepped:
             continue
         led_to = {"number": about["number"], "band_words": about["band_words"]}
         led_to.update(title=about["title"], linked=linked)
+        # One that may rest on a wrong comparison (`uncertain`) may predate the baseline, so
+        # it gets no window, as the whitelist's span leaves it out (whitelist.py).
+        since, start, named = "seen-now", collected, "this check"
+        if changes and not finding.get("uncertain"):
+            since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
+            start, named = kinds[since]
+            if since == "since-previous" and (start is None or start == kinds["since-baseline"][0]):
+                since = "since-baseline"  # no last check, or the last was the baseline: one item
+                start, named = kinds[since]
+            if start is None or start >= collected:
+                since, start, named = "seen-now", collected, "this check"
         item = found.setdefault(
             since,
             {
                 "kind": "between",
+                "seen": since == "seen-now",
                 "anchor": since,
                 "moment": start,
                 "shown": start,
@@ -994,7 +1002,8 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
             item["findings"].append(led_to)
     for item in found.values():
         item["folded"] = len(item["findings"]) > FOLD_BETWEEN_ABOVE
-    return list(found.values())
+    # Seen at this check goes last, after anything logged at the same moment.
+    return sorted(found.values(), key=lambda item: item["seen"])
 
 
 def _moment(value: object) -> datetime | None:
@@ -1049,7 +1058,14 @@ def evidence_details(stored: dict) -> dict:
     from checker.report import current_versions, excerpts
     from checker.snapshot import Snapshot
 
-    nothing = {"days": [], "count": 0, "first_step": {}, "leads": False, "between": False}
+    nothing = {
+        "days": [],
+        "count": 0,
+        "first_step": {},
+        "leads": False,
+        "between": False,
+        "seen": False,
+    }
     empty = {"notes": [], "findings": [], "sequence": nothing, "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):

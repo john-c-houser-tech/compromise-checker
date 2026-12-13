@@ -12447,9 +12447,21 @@ def test_a_server_with_no_steps_leads_with_its_findings(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
     page = said(client.get("/hosts/web01"))
-    assert 'class="view-switch"' not in page and 'class="sequence"' not in page
-    assert 'id="F-1"' in page, "nothing in order to show: its findings lead"
+    assert 'class="sequence"' not in page and 'id="F-1"' in page, "no timed step: findings lead"
+    assert '<a href="/hosts/web01/in-order">What happened, in order</a>' in page
     in_order = said(client.get("/hosts/web01/in-order"))
+    assert "Seen at this check, on " in in_order, "what it saw now is still in the order"
+    assert '<a href="/hosts/web01/in-order#seen-now-F-1">See F-1 in order</a>' in page
+
+
+def test_a_server_with_nothing_to_put_in_order_has_no_switch(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(corrected=None), log_event(corrected=None)]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
+    assert 'class="view-switch"' not in page and 'id="F-1"' in page, "no span: nothing to place"
+    in_order = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/in-order"
+    )
     assert 'class="sequence"' not in in_order and 'id="F-1"' in in_order, "nothing to show there"
 
 

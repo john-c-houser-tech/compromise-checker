@@ -35,6 +35,7 @@ import os
 import socket
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from axe_check import _accounts, _now_code, _pending_code, on_a_copy, pages_of, serve
@@ -43,15 +44,37 @@ from axe_check import _accounts, _now_code, _pending_code, on_a_copy, pages_of, 
 FOCUS = """() => {
   const el = document.activeElement;
   if (!el || el === document.body || el === document.documentElement) return null;
+  if (el.dataset.kbStart !== undefined) return {start: true};
   const style = getComputedStyle(el);
   const box = el.getBoundingClientRect();
   const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2;
   const shadow = style.boxShadow && style.boxShadow !== "none";
-  const x = Math.min(Math.max(box.left + box.width / 2, 0), innerWidth - 1);
-  const y = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
-  const top = document.elementFromPoint(x, y);
-  const covered = !top || !(el.contains(top) || top.contains(el)
-    || [...(el.labels || [])].some(label => label.contains(top)));
+  // Seen at all: a size, in the window, not see-through, not cut off by a box around it.
+  const problems = [];
+  if (box.width < 2 || box.height < 2) problems.push("has no size");
+  if (box.right <= 0 || box.bottom <= 0 || box.left >= innerWidth || box.top >= innerHeight)
+    problems.push("is outside the window");
+  let opacity = 1;
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const s = getComputedStyle(n);
+    opacity *= parseFloat(s.opacity);
+    if (s.visibility === "hidden") problems.push("is hidden");
+    if (n !== el && s.overflow !== "visible") {
+      const around = n.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      if (x < around.left || x > around.right || y < around.top || y > around.bottom)
+        problems.push("is cut off by " + n.tagName.toLowerCase());
+    }
+  }
+  if (opacity < 0.5) problems.push("is see-through");
+  // A link that wraps has a box per line, and the middle of all of them can be between: each
+  // line's own middle is looked at, and focus is covered when every one is.
+  const covered = [...el.getClientRects()].every(part => {
+    const x = Math.min(Math.max(part.left + part.width / 2, 0), innerWidth - 1);
+    const y = Math.min(Math.max(part.top + part.height / 2, 0), innerHeight - 1);
+    const top = document.elementFromPoint(x, y);
+    return !top || !(el.contains(top) || [...(el.labels || [])].some(label => label.contains(top)));
+  });
   const path = [];
   for (let node = el; node && node.nodeType === 1 && path.length < 4; node = node.parentElement)
     path.unshift(node.tagName.toLowerCase() + (node.id ? "#" + node.id : "")
@@ -64,33 +87,131 @@ FOCUS = """() => {
     where: path.join(" > "),
     words: (el.getAttribute("aria-label") || el.textContent || el.name || "").trim().slice(0, 50),
     shown: outline || shadow,
+    unseen: problems.join(", "),
     covered: covered,
-    size: [Math.round(box.width), Math.round(box.height)],
     parts: ["date", "time", "datetime-local", "month", "week"].includes(el.type),
   };
 }"""
 
-# Elements wider than the window that aren't inside a region that scrolls sideways.
-WIDER = """() => {
-  if (document.documentElement.scrollWidth <= innerWidth + 1) return [];
-  const scrolls = el => { for (let n = el.parentElement; n; n = n.parentElement) {
-    const x = getComputedStyle(n).overflowX; if (x === "auto" || x === "scroll") return true; }
-    return false; };
+# Every fold opened, and the start of the page made the place Tab goes on from: a field that
+# took focus by itself would otherwise have Tab start there.
+FROM_THE_TOP = """() => {
+  for (const d of document.querySelectorAll("details")) d.open = true;
+  const start = document.createElement("span");
+  start.tabIndex = -1;
+  start.dataset.kbStart = "";
+  document.body.prepend(start);
+  start.focus();
+  window.scrollTo(0, 0);
+}"""
+
+# What Tab should reach and didn't: every element that takes focus in sequence, shown, and not
+# disabled; of a group of radio buttons, one.
+MISSED = """() => {
+  const takes = "a[href], button, input:not([type=hidden]), select, textarea, summary,"
+    + " [tabindex]:not([tabindex^='-'])";
+  const groups = new Set();
+  for (const el of document.querySelectorAll("[data-kb-stop]"))
+    if (el.type === "radio") groups.add((el.form ? el.form.action : "") + "|" + el.name);
   const out = [];
+  for (const el of document.querySelectorAll(takes)) {
+    if (el.disabled || el.closest("[inert]") || el.tabIndex < 0) continue;
+    if (el.tagName === "SUMMARY" && el.parentElement.firstElementChild !== el) continue;
+    if (!el.getClientRects().length || getComputedStyle(el).visibility === "hidden") continue;
+    if (el.dataset.kbStop) continue;
+    if (el.type === "radio" && groups.has((el.form ? el.form.action : "") + "|" + el.name))
+      continue;
+    out.push(el.tagName.toLowerCase() + (el.name ? "[name=" + el.name + "]" : "")
+      + ": " + (el.textContent || el.value || "").trim().slice(0, 40));
+  }
+  return out.slice(0, 4);
+}"""
+
+# Why the page is wider than its window, or what it cuts off. A region that scrolls sideways
+# may hold something wider (WCAG allows that) as long as the region itself fits; text that runs
+# out of its box, or is cut off by it, is reported wherever it is, outside such a region.
+WIDER = """() => {
+  const W = innerWidth;
+  const scrolls = n => ["auto", "scroll"].includes(getComputedStyle(n).overflowX);
+  const inside = el => {
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement)
+      if (scrolls(n)) return true;
+    return false;
+  };
+  const found = [];
   for (const el of document.body.querySelectorAll("*")) {
+    const style = getComputedStyle(el);
     const box = el.getBoundingClientRect();
-    if (box.right > innerWidth + 1 && box.width > 0 && !scrolls(el)) {
-      const inner = [...el.children].some(c => c.getBoundingClientRect().right > innerWidth + 1);
-      const name = el.className ? "." + String(el.className).split(" ").join(".") : "";
-      if (!inner) out.push(el.tagName.toLowerCase() + name + " (" + Math.round(box.right)
-        + " px): " + (el.textContent || "").trim().slice(0, 40));
+    if (!box.width && !box.height) continue;
+    if (inside(el)) continue;
+    const spill = el.scrollWidth - el.clientWidth;
+    let what = "";
+    if (box.right > W + 1) what = "reaches " + Math.round(box.right) + " px";
+    // A field's own text scrolls inside it as it is typed, which is how fields work.
+    else if (!scrolls(el) && el.clientWidth > 2 && spill > 1
+             && !["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) {
+      if (["hidden", "clip"].includes(style.overflowX))
+        what = "cuts off " + spill + " px of its content";
+      else if (box.right + spill > W + 1)
+        what = "spills to " + Math.round(box.right + spill) + " px";
+    }
+    if (what) found.push([el, what]);
+  }
+  // The innermost of each: an element whose content spills makes every box around it spill too.
+  const out = found.filter(([el]) => !found.some(([other]) => other !== el && el.contains(other)))
+    .map(([el, what]) => el.tagName.toLowerCase()
+      + (el.className ? "." + String(el.className).trim().split(/\\s+/).join(".") : "")
+      + " " + what + ": " + (el.textContent || "").trim().slice(0, 50));
+  const width = document.documentElement.scrollWidth;
+  if (width > W + 1 && !out.length) out.push("the page is " + width + " px wide; cause not found");
+  return out.slice(0, 5);
+}"""
+
+# Ordinary words (under 20 characters) split across two lines: breaking anywhere is for names too
+# long for a line, not for a squeezed button or column.
+SPLIT = """() => {
+  const out = [];
+  const walk = document.createTreeWalker(document.querySelector("main") || document.body,
+    NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const holder = node.parentElement;
+    if (!holder.getClientRects().length || holder.closest("pre, code, .command")) continue;
+    // Whole words between spaces: a long path from a server breaks where it must, which may be
+    // inside one of its parts.
+    for (const match of node.textContent.matchAll(/\\S+/g)) {
+      if (match[0].length < 2 || match[0].length > 19) continue;
+      const range = document.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const parts = [...range.getClientRects()].filter(r => r.width);
+      if (new Set(parts.map(r => Math.round(r.top))).size < 2) continue;
+      // Where the line breaks: after a hyphen or a stop is where words break; between two
+      // letters or digits isn't.
+      const top = i => {
+        const one = document.createRange();
+        one.setStart(node, match.index + i);
+        one.setEnd(node, match.index + i + 1);
+        const box = [...one.getClientRects()].find(r => r.width);
+        return box ? Math.round(box.top) : null;
+      };
+      const word = match[0];
+      for (let i = 1; i < word.length; i++) {
+        const before = top(i - 1), after = top(i);
+        if (before !== null && after !== null && after > before
+            && /[A-Za-z0-9]/.test(word[i - 1]) && /[A-Za-z0-9]/.test(word[i])) {
+          out.push(word + " in " + holder.tagName.toLowerCase()
+            + "." + String(holder.className).trim().split(/\\s+/).join("."));
+          break;
+        }
+      }
     }
   }
   return out.slice(0, 4);
 }"""
 
-LONG = "a-server-with-the-longest-name-allowed-for-checking-reflow-0123"  # 63 characters
-GROUP = "a-group-name-as-long-as-allowed-so-reflow-is-checked-with-it-012"[:63]
+# A server name and a group as long as allowed, with nowhere a line could break.
+LONG = "averylongservernamewithnowheretobreakitsothatreflowischecked012"
+GROUP = "agroupnameaslongasallowedwithnowheretobreakitsoreflowischecked0"
 
 
 class Failures(list):
@@ -177,19 +298,48 @@ def _local_servers(home: Path, silent: int) -> None:
     known_hosts_file().write_text(f"{_known_hosts_name(quiet)} {' '.join(host_key)}\n")
 
 
+def task_plan(fresh: bool) -> list[tuple[str, object]]:
+    """The tasks, in order. Adding a server, asking it for its key and starting a check send
+    something to a server's address, so they are a new machine's only, where every server is at
+    127.0.0.1: a dataset's servers' addresses aren't this run's to use."""
+    plan = [
+        ("signing in", sign_in_by_keyboard),
+        ("two-factor setup", set_up_two_factor_by_keyboard),
+    ]
+    if fresh:
+        plan += [
+            ("adding a server, asking its key", add_a_server),
+            ("starting and stopping a check", start_and_stop_a_check),
+        ]
+    else:
+        plan += [
+            ("a finding to its evidence", follow_a_finding),
+            ("accepting a baseline", accept_a_baseline),
+        ]
+    return plan + [("previewing a deletion", preview_a_deletion)]
+
+
 def run(home: Path, args, key_saved: bool) -> int:
+    from types import SimpleNamespace
+
     from playwright.sync_api import sync_playwright
     from screenshots import sign_in
 
     from checker.web.app import configure
 
     configure(home)
-    if not key_saved:  # a new machine: servers of this run's own, at 127.0.0.1
+    if args.fresh:  # servers of this run's own, at 127.0.0.1
         _local_servers(home, _silent_listener())
     server, base = serve(home)
     made = _accounts(home, key_saved)
     password, device = made["password"], made["device"]
     pages = pages_of(home)
+    if args.fresh:  # the long-named server's own pages too, not only the first server's
+        pages += [
+            f"/decide?host={LONG}",
+            f"/manage/server?host={LONG}",
+            f"/manage/server/prepare?host={LONG}",
+        ]
     failures = Failures()
     stops = 0
     try:
@@ -210,68 +360,45 @@ def run(home: Path, args, key_saved: bool) -> int:
                     stops += tab_through(page, base + path, f"{path} ({scheme})", failures)
                 signed.close()
 
-            # The tasks, each said done or not.
+            # The tasks, each said done, partly done or not.
             tasks = context()
-            page = tasks.new_page()
-
-            def task(name, work, *more):
+            c = SimpleNamespace(
+                page=tasks.new_page(),
+                browser=browser,
+                base=base,
+                pages=pages,
+                made=made,
+                password=password,
+                device=device,
+                failures=failures,
+                key_file=str(home / "keys" / "keyboard-check-key"),
+            )
+            for name, work in task_plan(args.fresh):
                 before = len(failures)
-                done = work(*more)
-                said = "FAILED" if len(failures) > before else "skipped" if done is False else "ok"
+                done = work(c)
+                said = "FAILED" if len(failures) > before else done or "ok"
                 print(f"{said}: {name}")
-
-            task("signing in", sign_in_by_keyboard, page, base, password, device, failures)
-            task("two-factor setup", set_up_two_factor_by_keyboard, browser, base, made, failures)
-            if key_saved:
-                task("a finding to its evidence", follow_a_finding, page, base, pages, failures)
-                task(
-                    "accepting a baseline",
-                    accept_a_baseline,
-                    page,
-                    base,
-                    pages,
-                    password,
-                    device,
-                    failures,
-                )
-            else:
-                key_file = str(home / "keys" / "keyboard-check-key")
-                task(
-                    "adding a server, asking its key",
-                    add_a_server,
-                    page,
-                    base,
-                    password,
-                    device,
-                    key_file,
-                    failures,
-                )
-                task(
-                    "starting and stopping a check",
-                    start_and_stop_a_check,
-                    page,
-                    base,
-                    password,
-                    device,
-                    failures,
-                )
-            task("previewing a deletion", preview_a_deletion, page, base, failures)
             tasks.close()
 
-            # Reflow, and pictures.
-            for width, zoom in ((320, "400 %"), (640, "200 %")):
+            # Reflow, every fold open, and pictures.
+            for width, zoom in ((320, "400 %"), (640, "200 %"), (1280, "100 %")):
                 narrow = context(width=width)
                 page = narrow.new_page()
                 sign_in(page, base, password, device)
                 for path in pages:
-                    page.goto(base + path)
+                    where = f"{path} at {width} px ({zoom})"
+                    if not opened(page, base + path, where, failures):
+                        continue
+                    page.evaluate(
+                        "() => document.querySelectorAll('details').forEach(d => d.open = true)"
+                    )
                     for wider in page.evaluate(WIDER):
-                        failures.add(
-                            f"{path} at {width} px ({zoom})", f"wider than the window: {wider}"
-                        )
+                        failures.add(where, wider)
+                    for word in page.evaluate(SPLIT):
+                        failures.add(where, f"a word split across lines: {word}")
                 if args.shots is not None:
                     args.shots.mkdir(parents=True, exist_ok=True)
-                    for name, path in _pictured(pages):
+                    for name, path in _pictured(pages, args.fresh):
                         page.goto(base + path)
                         page.screenshot(
                             path=str(args.shots / f"{name}-{width}.png"), full_page=True
@@ -281,7 +408,7 @@ def run(home: Path, args, key_saved: bool) -> int:
                 forced = context(forced_colors="active")
                 page = forced.new_page()
                 sign_in(page, base, password, device)
-                for name, path in _pictured(pages):
+                for name, path in _pictured(pages, args.fresh):
                     page.goto(base + path)
                     page.keyboard.press("Tab")
                     page.keyboard.press("Tab")
@@ -291,31 +418,44 @@ def run(home: Path, args, key_saved: bool) -> int:
     finally:
         server.shutdown()
     print(
-        f"\n{len(pages)} pages tabbed through in two colour schemes ({stops} focus stops),"
-        f" the tasks done by keyboard, every page at 320 px and 640 px."
+        f"\n{len(pages)} pages tabbed through in two colour schemes, every fold open"
+        f" ({stops} focus stops), the tasks done by keyboard, every page at 320, 640 and 1280 px."
     )
     print(f"{len(failures)} failure{'s' if len(failures) != 1 else ''}.")
     return 1 if failures else 0
 
 
-def _pictured(pages: list[str]) -> list[tuple[str, str]]:
+def _pictured(pages: list[str], fresh: bool) -> list[tuple[str, str]]:
     hosts = [path for path in pages if path.startswith("/hosts/") and path.count("/") == 2]
+    if fresh:  # the long-named server's
+        hosts = [path for path in hosts if path.endswith(LONG)]
     chosen = [("fleet", "/"), ("add", "/manage/add"), ("first-setup", "/first-setup")]
     return chosen + ([("host", hosts[0])] if hosts else [])
 
 
-def tab_through(page, address: str, label: str, failures: Failures, limit: int = 600) -> int:
-    """Tab from the top of the page until focus comes back round. Returns the stops."""
-    page.goto(address)
-    page.evaluate(
-        "() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); }"
-    )
+def opened(page, address: str, label: str, failures: Failures) -> bool:
+    """The page itself, answered with 200 where it was asked: a clean run of a "not found" page,
+    or of the sign-in page a lost session bounces to, would mean nothing."""
+    answer = page.goto(address)
+    if answer is None or answer.status != 200 or page.url != address:
+        status = answer.status if answer is not None else "nothing"
+        failures.add(label, f"answered {status} at {page.url}, not the page itself")
+        return False
+    return True
+
+
+def tab_through(page, address: str, label: str, failures: Failures, limit: int = 1500) -> int:
+    """Every fold opened, Tab from the top of the page until focus comes back round, then a look
+    for anything that takes focus and wasn't reached. Returns the stops."""
+    if not opened(page, address, label, failures):
+        return 0
+    page.evaluate(FROM_THE_TOP)
     seen: list[str] = []
     repeats = 0
     for _ in range(limit):
         page.keyboard.press("Tab")
         state = page.evaluate(FOCUS)
-        if state is None:  # past the last stop, into the browser's own
+        if state is None or state.get("start"):  # round, past the browser's own controls
             break
         if seen and state["key"] == seen[0]:
             break
@@ -330,6 +470,8 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
         repeats = 0
         if not state["shown"]:
             failures.add(label, f"no focus indicator on {state['where']} ({state['words']!r})")
+        if state["unseen"]:
+            failures.add(label, f"focus {state['unseen']}: {state['where']} ({state['words']!r})")
         if state["covered"]:
             failures.add(label, f"focus covered at {state['where']} ({state['words']!r})")
         seen.append(state["key"])
@@ -337,6 +479,8 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
         failures.add(label, f"focus never came back round in {limit} stops")
     if not seen:
         failures.add(label, "nothing to tab to")
+    for missed in page.evaluate(MISSED):
+        failures.add(label, f"never reached by Tab: {missed}")
     return len(seen)
 
 
@@ -366,7 +510,8 @@ def _fresh_code(device) -> str:
     return _now_code(device)
 
 
-def sign_in_by_keyboard(page, base, password, device, failures) -> None:
+def sign_in_by_keyboard(c) -> None:
+    page, base, password, device, failures = c.page, c.base, c.password, c.device, c.failures
     label = "task: signing in"
     context = page.context
     context.clear_cookies()
@@ -389,7 +534,8 @@ def sign_in_by_keyboard(page, base, password, device, failures) -> None:
         failures.add(label, f"not signed in, at {page.url}")
 
 
-def set_up_two_factor_by_keyboard(browser, base, made, failures) -> None:
+def set_up_two_factor_by_keyboard(c) -> None:
+    browser, base, made, failures = c.browser, c.base, c.made, c.failures
     label = "task: setting up two-factor sign-in"
     newcomer = browser.new_context(viewport={"width": 1280, "height": 800})
     page = newcomer.new_page()
@@ -425,7 +571,9 @@ def _confirm_by_keyboard(page, form: str, password, device, failures, label) -> 
         page.keyboard.type(_fresh_code(device))
 
 
-def add_a_server(page, base, password, device, key_file, failures) -> None:
+def add_a_server(c) -> None:
+    page, base, password, device, failures = c.page, c.base, c.password, c.device, c.failures
+    key_file = c.key_file
     label = "task: adding a server"
     page.goto(f"{base}/manage/add")
     typed = {
@@ -461,7 +609,8 @@ def add_a_server(page, base, password, device, key_file, failures) -> None:
         failures.add(label, f"focus not on the problem, but on {focused!r}")
 
 
-def start_and_stop_a_check(page, base, password, device, failures) -> None:
+def start_and_stop_a_check(c) -> None:
+    page, base, failures = c.page, c.base, c.failures
     label = "task: starting and stopping a check"
     page.goto(f"{base}/checks/new")
     if tab_to(page, "form[action='/checks/start'] button", failures, label):
@@ -472,14 +621,26 @@ def start_and_stop_a_check(page, base, password, device, failures) -> None:
     if not tab_to(page, "form.stop button", failures, label):
         return
     _enter(page)
-    if page.locator("form.stop button").count():
-        page.wait_for_timeout(2000)
-        page.reload()
-    if page.locator("form.stop button").count():
-        failures.add(label, "still running after Stop")
+    if page.locator(".problems").count():  # "That check isn't running any more", say
+        failures.add(label, f"Stop refused: {page.locator('.problems').inner_text()[:200]!r}")
+        return
+    # Its record says it was stopped, not that it ended some other way first.
+    from checker.web.models import CheckRun
+
+    run_id = int(page.url.split("/checks/", 1)[1].split("?")[0].strip("/"))
+    # Playwright's loop is running in this thread, and Django won't touch the database from one.
+    with ThreadPoolExecutor(1) as aside:
+        for _ in range(50):
+            run = aside.submit(CheckRun.objects.get, pk=run_id).result()
+            if run.finished_at is not None:
+                break
+            page.wait_for_timeout(200)
+    if run.ended != "stopped":
+        failures.add(label, f"the check ended {run.ended!r}, not stopped")
 
 
-def follow_a_finding(page, base, pages, failures) -> None:
+def follow_a_finding(c) -> str | None:
+    page, base, pages, failures = c.page, c.base, c.pages, c.failures
     label = "task: following a finding to its evidence"
     # A finding with a step in order, on a server page whose overview lists it.
     pick = """() => {
@@ -531,7 +692,6 @@ def follow_a_finding(page, base, pages, failures) -> None:
     if not opened:
         failures.add(label, f"{target}'s row wasn't opened by following the link")
     if not stepped:
-        print(f"note {label}: no finding here has a step in order; followed to its evidence")
         if tab_to(page, "pre.from-server.line", failures, label, limit=80):
             inside = page.evaluate(
                 "id => document.getElementById(id).contains(document.activeElement)",
@@ -539,7 +699,7 @@ def follow_a_finding(page, base, pages, failures) -> None:
             )
             if not inside:
                 failures.add(label, f"the first evidence line reached isn't {target}'s")
-        return
+        return "partly (no finding here has a step in order, so not See it in order)"
     if tab_to(page, "p.in-order a", failures, label, limit=80):
         words = page.evaluate("() => document.activeElement.textContent")
         if f"F-{number} " not in words + " ":
@@ -549,7 +709,15 @@ def follow_a_finding(page, base, pages, failures) -> None:
             failures.add(label, f"See it in order went to {page.url}")
 
 
-def accept_a_baseline(page, base, pages, password, device, failures) -> bool | None:
+def accept_a_baseline(c) -> str | None:
+    page, base, pages, password, device, failures = (
+        c.page,
+        c.base,
+        c.pages,
+        c.password,
+        c.device,
+        c.failures,
+    )
     label = "task: accepting a baseline"
     form = "form[action='/decide/baseline']"
     hosts = [p.split("/")[2] for p in pages if p.startswith("/hosts/") and p.count("/") == 2]
@@ -558,8 +726,7 @@ def accept_a_baseline(page, base, pages, password, device, failures) -> bool | N
         if page.locator(form).count():
             break
     else:
-        print(f"note {label}: no server here has a change to accept as its baseline")
-        return False
+        return "skipped (no server here has a change to accept as its baseline)"
     if tab_to(page, f"{form} [name=reason]", failures, label):
         page.keyboard.type("Expected: the keyboard check's own run.")
     if page.locator(f"{form} [name=confirm_password]").count():
@@ -571,7 +738,8 @@ def accept_a_baseline(page, base, pages, password, device, failures) -> bool | N
         failures.add(label, "the form is still there: nothing was accepted")
 
 
-def preview_a_deletion(page, base, failures) -> None:
+def preview_a_deletion(c) -> None:
+    page, base, failures = c.page, c.base, c.failures
     label = "task: previewing a deletion"
     page.goto(f"{base}/manage/delete")
     if tab_to(page, "form[action='/manage/delete'] input[value=expired]", failures, label):

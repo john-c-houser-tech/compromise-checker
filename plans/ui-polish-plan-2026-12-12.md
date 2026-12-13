@@ -444,23 +444,37 @@ desktop width in both themes, so no Linode is needed.
   over the five-day demo run and 75 over a new machine, with nothing found.
   **U.10-2's keyboard and reflow part, as built** (no fleet needed):
   `tests/integration/keyboard_check.py`, on the same copies as `axe_check.py` (whose home,
-  accounts and server it shares). Every page, signed in, light and dark, tabbed through from the
-  top until focus comes back round: each stop has to show a focus indicator (an outline of 2 px or
-  more, or a shadow) and not be covered at its middle, and focus can't stick (a time field's own
-  parts aside). The review's tasks by keyboard alone once a page is open: signing in with a code;
-  setting up two-factor sign-in through its recovery codes; a finding from the overview to its row
-  (opened by the link) and on to its evidence, or its "See it in order"; accepting a baseline
-  where a server has a change to accept; previewing a deletion. On a new machine, also adding a
-  server and asking it for its key (refused, with focus on the problem) and starting a check and
-  stopping it, against 127.0.0.1 only: a dataset's servers' addresses aren't this run's to use.
-  Every page at 320 px (400 % zoom) and 640 px (200 %), on a new machine with a server whose name
-  and group are the longest allowed: a page wider than its window fails, unless what's wider is in
-  a region of its own that scrolls sideways. `--shots` adds pictures at both widths and in forced
-  colours, looked at by eye. The first runs found nothing in the pages; the fixes were in the
-  script's own steps. Over the five-day demo run: 42 pages, 2,678 focus stops; over a new
-  machine: 30 pages, 1,088 stops; no failures. The demo run has no change to accept as a baseline
-  and no finding with a step in order (analysed by an older version), so those two steps wait for
-  the fresh fleet.
+  accounts and server it shares). Every page, signed in, light and dark, every fold opened, tabbed
+  through from the top until focus comes back round. Each stop has to show a focus outline of
+  2 px or more (or a shadow). It also has to be seen: a size, in the window, not see-through, not
+  cut off by a box around it, and not covered on every line it takes. Focus can't stick (a time
+  field's own parts aside), and anything that takes focus but wasn't reached fails. Each page has
+  to answer 200 where it was asked. The review's tasks are done by keyboard alone once a page is
+  open: signing in with a code; setting up two-factor sign-in through its recovery codes; a
+  finding from the overview to its row (opened by the link) and on to its evidence, or its "See
+  it in order"; accepting a baseline where a server has a change to accept; previewing a
+  deletion. On a new machine only (`--fresh`, the task plan's own test), also adding a server and
+  asking it for its key (refused, with focus on the problem), and starting a check and stopping it
+  (its record has to say stopped), all against 127.0.0.1: a dataset's servers' addresses aren't
+  this run's to use. Each task says ok, partly, skipped or failed. Every page, folds open, is
+  checked at 320 px (400 % zoom), 640 px (200 %) and 1280 px, on a new machine with a server whose
+  name and group are 63 characters with nowhere to break (and that server's own pages). A page
+  fails when it's wider than its window, when text runs past it, when a box cuts its text off, or
+  when an ordinary word (under 20 characters) is split between two letters. A region that scrolls
+  sideways may hold something wider if it fits itself, and text fields' own scrolling is allowed.
+  `--shots` adds pictures at each width and in forced colours, looked at by eye.
+  What it found, fixed. The long name pushed ten pages wider than 320 px (in headings, labels, a
+  filter, the Remove button and back links). Now text in the page breaks a word that can't fit
+  (`overflow-wrap: break-word` on `main`), and buttons, filters and back links break anywhere
+  within the page's width. "Anywhere" on all of `main` was tried first: it let the Manage tiles
+  shrink until "Settings" split, which the split-word check caught. Known threats scrolled
+  sideways at 640 px: a hidden column label in the scrolling table was placed outside the
+  scrolling box. The box is now its own positioned box. The agent review found the first version's
+  check let all of that pass; it also asked for the stricter focus, reach, status, stop and safety
+  checks above. Final runs: the five-day demo run, 42 pages and 3,130 focus stops; a new machine,
+  33 pages and 1,242; no failures; the axe scan still finds nothing. The demo run has no change to
+  accept as a baseline and no finding with a step in order (analysed by an older version), so
+  those two steps wait for the fresh fleet.
 
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.

@@ -316,7 +316,8 @@ button, .button {
   text-decoration: none;
   cursor: pointer;
 }
-main button, .button { background: var(--accent); color: var(--on-accent); }
+/* A button or filter that names a server keeps to the width of the page (U.10-2). */
+main button, .button { background: var(--accent); color: var(--on-accent); max-width: 100%; overflow-wrap: anywhere; }
 main button:hover, .button:hover { filter: brightness(1.08); }
 main button.quiet, .button.quiet { background: var(--sheet); color: var(--ink); border-color: var(--quiet); }
 main button.danger, .button.danger { background: var(--critical); color: var(--on-tone); }
@@ -327,7 +328,10 @@ main button.danger, .button.danger { background: var(--critical); color: var(--o
   :root:not([data-theme="light"]) .button.danger { background: transparent; color: var(--critical); border-color: var(--critical); }
 }
 
-main { display: block; }
+/* A server or group name can be 63 characters with nowhere to break: it breaks anywhere rather
+   than push the page wider than a phone or 400 % zoom (U.10-2). Only a word that can't fit its
+   line breaks: "anywhere" would let tiles shrink until short words split. */
+main { display: block; overflow-wrap: break-word; }
 .main-in { max-width: 80rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
 h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; letter-spacing: -0.01em; margin: 0 0 1rem; max-width: 30ch; }
 /* The headline band: the answer first, on a tint a step darker than the page. */
@@ -389,6 +393,8 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
   text-decoration: none;
   background: var(--chip);
   color: var(--ink);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .filters a[aria-current] { background: var(--accent); color: var(--on-accent); }
 
@@ -497,7 +503,7 @@ main .phone-only { display: none; }
 .mark { stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; }
 
 .back { margin: 0 0 1rem; }
-.back a { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--quiet); text-decoration: none; }
+.back a { display: inline-flex; max-width: 100%; overflow-wrap: anywhere; align-items: center; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--quiet); text-decoration: none; }
 .back a:hover { color: var(--ink); }
 .note { color: var(--quiet); max-width: 62ch; }
 .who a { text-underline-offset: 3px; }
@@ -780,7 +786,9 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .record tbody tr:last-child td, .record tbody tr:last-child th { border-bottom: 0; }
 .record tbody th { font-weight: 400; }
 @media (max-width: 52rem) { .record th, .record td { padding: 0.5rem 0.625rem; } }
-.record-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
+/* Its own positioned box, so a hidden label in the table is inside what scrolls, not out past it
+   widening the page (U.10-2). */
+.record-wrap { position: relative; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius); }
 
 form label { display: block; margin: 0.75rem 0; font-weight: 700; }
 form input { display: block; width: 100%; max-width: 24rem; min-height: 44px; padding: 0.5rem 0.75rem; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--quiet); border-radius: 10px; }

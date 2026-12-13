@@ -131,7 +131,10 @@ def on_a_copy(args, prefix: str, work) -> int:
     import demo
 
     dataset = args.dataset.resolve()
-    left = sorted(dataset.parent.glob(f".{prefix}-data-*"))
+    # Any scan's: axe_check's and keyboard_check's copies are alike.
+    left = sorted(dataset.parent.glob(".axe-data-*")) + sorted(
+        dataset.parent.glob(".keyboard-data-*")
+    )
     if left:
         sys.exit(
             f"{name}: an earlier run's copy, with the evidence key in it, is still there: "
@@ -162,8 +165,16 @@ def serve(home: Path):
 
     from checker.web.app import configure
 
-    if not settings.configured:  # keyboard_check.py sets it up first, to add its servers
+    if not settings.configured:
         configure(home)
+    # keyboard_check.py sets it up first, to add its servers: the same home's, or the pages
+    # would be another's.
+    database = settings.DATABASES["default"]
+    if (
+        database["ENGINE"].endswith("sqlite3")
+        and Path(database["NAME"]).resolve() != (home / "web.db").resolve()
+    ):
+        sys.exit(f"the pages would be served from {database['NAME']}, not from {home}")
 
     from django.core.wsgi import get_wsgi_application
     from screenshots import Quiet

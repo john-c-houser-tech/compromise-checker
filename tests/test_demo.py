@@ -2462,19 +2462,33 @@ def test_the_keyboard_check_never_writes_into_the_dataset(tmp_path, monkeypatch)
     assert list(dataset.iterdir()) == []
 
 
-def test_a_left_copy_of_the_dataset_stops_the_next_run(tmp_path, monkeypatch):
-    """A copy an earlier run couldn't delete holds the evidence key: the next run says where it
-    is and copies nothing more."""
+@pytest.mark.parametrize("left_by", ["keyboard", "axe"])
+@pytest.mark.parametrize("prefix", ["keyboard", "axe"])
+def test_a_left_copy_of_the_dataset_stops_the_next_run(tmp_path, monkeypatch, left_by, prefix):
+    """A copy an earlier run couldn't delete holds the evidence key: the next run of either
+    script says where it is and copies nothing more."""
     import axe_check
 
+    monkeypatch.setattr(axe_check.signal, "signal", lambda *how: None)  # not this test run's
     dataset = tmp_path / "saves" / "run"
     dataset.mkdir(parents=True)
-    left = tmp_path / "saves" / ".keyboard-data-abc"
+    left = tmp_path / "saves" / f".{left_by}-data-abc"
     left.mkdir()
     args = argparse.Namespace(fresh=False, dataset=dataset)
-    with pytest.raises(SystemExit, match=r"\.keyboard-data-abc"):
-        axe_check.on_a_copy(args, "keyboard", lambda home, saved: 0)
-    assert sorted(p.name for p in (tmp_path / "saves").iterdir()) == [".keyboard-data-abc", "run"]
+    with pytest.raises(SystemExit, match=rf"\.{left_by}-data-abc"):
+        axe_check.on_a_copy(args, prefix, lambda home, saved: 0)
+    assert sorted(p.name for p in (tmp_path / "saves").iterdir()) == [left.name, "run"]
+
+
+def test_a_dataset_s_servers_are_never_sent_anything():
+    """A saved run's servers had real addresses that may be someone else's now: with --dataset,
+    no task adds a server, asks one for its key or starts a check."""
+    import keyboard_check
+
+    sending = {keyboard_check.add_a_server, keyboard_check.start_and_stop_a_check}
+    dataset_tasks = {work for _, work in keyboard_check.task_plan(fresh=False)}
+    assert not dataset_tasks & sending
+    assert sending <= {work for _, work in keyboard_check.task_plan(fresh=True)}
 
 
 def test_the_keyboard_check_s_servers_are_this_machine_s_own(tmp_path, monkeypatch):

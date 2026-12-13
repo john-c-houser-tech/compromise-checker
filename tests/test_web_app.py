@@ -13419,3 +13419,21 @@ def test_the_threat_reference_links_are_targets_of_their_own(web):
     assert "display: inline-block" in rule and "padding-block: 0.25rem" in rule
     template = (Path(__file__).parent.parent / "checker/web/templates/threats.html.j2").read_text()
     assert '<ul class="threat-refs">' in template
+
+
+def test_a_name_with_nowhere_to_break_keeps_to_the_page(web):
+    """A server or group name can be 63 characters with no break: at 320 px it pushed ten pages
+    wider than the window, which the U.10-2 keyboard and reflow check found (2026-12-13). Text in
+    the page breaks a word that can't fit; buttons, filters and back links, whose width follows
+    their words, break anywhere and keep to the page."""
+    css = said(web[0].get("/style.css"))
+
+    def rule(selector):
+        return css.split("\n" + selector + " {")[1].split("}")[0]
+
+    assert "overflow-wrap: break-word" in rule("main")
+    assert "anywhere" not in rule("main")  # tiles would shrink until "Settings" split
+    for selector in ("main button, .button", ".filters a", ".back a"):
+        assert "max-width: 100%" in rule(selector) and "overflow-wrap: anywhere" in rule(selector)
+    # A hidden label in the scrolling table stays inside what scrolls.
+    assert "position: relative" in rule(".record-wrap")

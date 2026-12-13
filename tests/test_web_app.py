@@ -13106,3 +13106,13 @@ def test_the_update_rate_can_be_chosen_where_nothing_reloads(web):
     assert '<input type="hidden" name="back" value="/checks">' in text
     assert 'name="csrfmiddlewaretoken"' in text.split('class="update-every"')[1]
     assert "http-equiv" not in text
+
+
+def test_the_update_rate_form_lines_up(web):
+    """Save level with the choice (no form button's top margin), the hint on its own line, and
+    space above so it doesn't touch the list (John, 2026-12-13)."""
+    css = said(web[0].get("/style.css"))
+    assert "main .update-every button { margin-top: 0; }" in css
+    rule = css.split(".update-every .note {")[1].split("}")[0]
+    assert "flex-basis: 100%" in rule and "max-width: none" in rule
+    assert "margin: 1.25rem 0;" in css.split(".update-every {")[1].split("}")[0]

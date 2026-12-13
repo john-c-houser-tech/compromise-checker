@@ -3,24 +3,42 @@
 {% block title %}First setup: {{ product_name() }}{% endblock %}
 {% macro state(step) %}{% if done[step] %} <span class="done">(done)</span>{% endif %}{% endmacro %}
 {% block main %}
+{% set and_code = " and a code" if code_needed else "" %}
 <h1 class="page-title">First setup</h1>
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if not current %}<p><strong>Your first server is checked.</strong> <a href="{{ url('fleet') }}">See the results</a>.</p>{% endif %}
+{# Each step in three parts, the deeper reading in a disclosure (U.9-3; review: first setup). #}
+{% macro three(need, next) %}
+    <dl class="step-parts">
+      <dt>What you need</dt><dd>{{ need }}</dd>
+      <dt>What to do</dt><dd>{{ caller() }}</dd>
+      <dt>What happens next</dt><dd>{{ next }}</dd>
+    </dl>
+{% endmacro %}
 <ol class="steps" role="list">
   <li>
     <h2>Back up the evidence key{{ state("backup") }}</h2>
     {% if evidence_key_lost %}
     <p class="error" role="alert">The evidence key isn't where it should be, at {{ evidence_key | visible(2000) }}. Without it, what's stored can't be read. Put your backup back there.</p>
     {% elif evidence_key %}
-    <p>The evidence this tool stores is encrypted to one key, which is on this machine. If it's lost, stored evidence can't be read by anyone. <a href="{{ url('manage_evidence_key') }}">Show the key</a>, with your password{% if code_needed %} and a code{% endif %}, and paste its one line into a password manager, not on this machine. Or copy the file, if you prefer, or ask whoever looks after this machine to copy it for you:</p>
-    <p class="command">{{ evidence_key | visible(2000) }}</p>
-    <p class="note">Anyone with that key and a copy of the evidence can read it, so keep it as private as the evidence. The tool doesn't back up the evidence itself: if this machine is lost, each server's history goes with it. <a href="{{ url('manage_evidence_key') }}">What that means</a>.</p>
-    {% if not done.backup %}
-    <form method="post" action="{{ url('first_setup_key_saved') }}">
-      {{ csrf_input }}
-      <button>I've backed it up</button>
-    </form>
+    {% if done.backup %}
+    <p><a href="{{ url('manage_evidence_key') }}">Show the key again</a>, if you need another copy.</p>
+    {% else %}
+    {% call three("Your password" ~ and_code ~ ", and a password manager or another private place away from this machine: anyone with the key and a copy of the evidence can read it.",
+                  "The step is marked done. If this machine's copy of the key is lost, your backup is the only way to read stored evidence again.") %}
+      <p><a href="{{ url('manage_evidence_key') }}">Show the key</a> and paste its one line into the password manager. Then:</p>
+      <form method="post" action="{{ url('first_setup_key_saved') }}">
+        {{ csrf_input }}
+        <button>I've backed it up</button>
+      </form>
+    {% endcall %}
     {% endif %}
+    <details>
+      <summary>More about the evidence key</summary>
+      <p>The evidence this tool stores is encrypted to this one key, which is on this machine. If it's lost, stored evidence can't be read by anyone. Instead of the password manager, you can copy the file, or ask whoever looks after this machine to copy it for you:</p>
+      <p class="command">{{ evidence_key | visible(2000) }}</p>
+      <p>The tool doesn't back up the evidence itself: if this machine is lost, each server's history goes with it. <a href="{{ url('manage_evidence_key') }}">What that means</a>.</p>
+    </details>
     {% else %}<p>The key isn't on this machine, so there's nothing to do here.</p>{% endif %}
   </li>
   <li>
@@ -28,16 +46,22 @@
     {% if done.choices %}
     <p><a href="{{ url('manage_settings') }}">Change these in Settings</a>.</p>
     {% else %}
-    <p>Collecting more finds more, and holds more of your organization's data.</p>
-    <p class="note">{{ choices.what_leaves | visible(3000) }}</p>
-    <form method="post" action="{{ url('first_setup_choices') }}">
-      {{ csrf_input }}
-      <input type="hidden" name="version" value="{{ choices.version }}">
-      {% for field in choices.fields %}{{ parts.setting_field(field, errors) }}{% endfor %}
-      <p class="note">If you turn on the AI advisor, it needs an API key on this machine before it can be used. Whoever looks after this machine can set one: <code>checker config check-key</code> says whether it can be read.</p>
-      {{ parts.confirm(with_code=code_needed, errors=errors) }}
-      <button>Save these choices</button>
-    </form>
+    {% call three("A decision: collecting more finds more, and holds more of your organization's data. Then your password" ~ and_code ~ ", to save it.",
+                  "Each check collects what you chose here. The AI advisor's choices only come into it when someone asks the advisor to look at a server. You can change any of them later in Settings.") %}
+      {# Above the fields: "What's hidden before sending" points up to it. #}
+      <p class="note">{{ choices.what_leaves | visible(3000) }}</p>
+      <form method="post" action="{{ url('first_setup_choices') }}">
+        {{ csrf_input }}
+        <input type="hidden" name="version" value="{{ choices.version }}">
+        {% for field in choices.fields %}{{ parts.setting_field(field, errors) }}{% endfor %}
+        {{ parts.confirm(with_code=code_needed, errors=errors) }}
+        <button>Save these choices</button>
+      </form>
+    {% endcall %}
+    <details>
+      <summary>If you turn on the AI advisor</summary>
+      <p>It needs an API key on this machine before it can be used. Whoever looks after this machine can set one: <code>checker config check-key</code> says whether it can be read.</p>
+    </details>
     {% endif %}
   </li>
   <li>
@@ -46,19 +70,28 @@
     <p>This machine logs in to your servers with this key. The tool keeps it in a file only its own account can read, with no passphrase, so daily checks can use it.</p>
     <p class="warning">Anyone who gets this file can act as an administrator on every server that accepts it. Protect this machine accordingly.</p>
     <p class="command">{{ key_file | visible(2000) }}</p>
-    <p class="note">To use it for a server already in the list, name that file in the server's settings.</p>
+    <p class="note">To use it for a server already in the list, an administrator first adds its public half to that server's account; then name that file in the server's settings.</p>
     {% elif done.key %}
     <p>Your servers already have their own way of logging in, so this isn't needed.</p>
     {% else %}
-    <p>This machine needs a key to log in to your servers. The tool can make one, kept in a file only its own account can read. It has no passphrase, so daily checks can use it.</p>
-    <p class="warning">Anyone who gets that file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
+    <p>This machine needs a key to log in to your servers.</p>
+    <p class="warning">Anyone who gets this key's file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
     {% if problems_for == "key_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
-    <form method="post" action="{{ url('first_setup_make_key') }}">
-      {{ csrf_input }}
-      {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
-      <button>Make this machine's key</button>
-    </form>
-    <p class="note">If you already have a key for this, with no passphrase, skip this step: name its file when you add a server.</p>
+    {% call three("Your password" ~ and_code ~ ".",
+                  "Add a server offers it as the key file, and step 5 sets a new server up to accept it. A server already in the list doesn't change: to use it there, an administrator first adds its public half to that server's account, then you name its file in the server's settings." if hosts
+                  else "Add a server offers it as the key file, and step 5 sets that server up to accept it.") %}
+      <p>The tool makes it for you:</p>
+      <form method="post" action="{{ url('first_setup_make_key') }}">
+        {{ csrf_input }}
+        {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
+        <button>Make this machine's key</button>
+      </form>
+    {% endcall %}
+    <details>
+      <summary>More about the key, or using your own</summary>
+      <p>It's kept in a file only this tool's own account can read. It has no passphrase, so daily checks can use it.</p>
+      <p>If you already have a key for this, with no passphrase, skip this step: name its file when you add a server.</p>
+    </details>
     {% endif %}
   </li>
   <li>
@@ -66,14 +99,23 @@
     {% if hosts %}
     <p><a href="{{ url('manage') }}">Your servers</a>: {{ hosts | join(", ") | visible(5000) }}.</p>
     {% else %}
-    <p><a href="{{ url('manage_add') }}">Add a server</a>. You'll need its address.</p>
+    {% call three("The server's address and the account this tool will log in with, and your password" ~ and_code ~ ".",
+                  "Its page says what to set up on the server.") %}
+      <p><a href="{{ url('manage_add') }}">Add a server</a>.</p>
+    {% endcall %}
     {% endif %}
   </li>
   <li>
     <h2>Set it up, and confirm it's really that server{{ state("ready") }}</h2>
-    {% if hosts %}
-    <p>Someone who can log in to the server runs a few commands there, then you confirm its identity on its page.</p>
-    <ul>{% for name in hosts %}<li><a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">What to set up on {{ name }}</a>{% if name in unconfirmed %}: not confirmed yet{% endif %}</li>{% endfor %}</ul>
+    {% if hosts and done.ready %}
+    <p>Each server's identity is confirmed. What to set up on each: {% for name in hosts %}<a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    {% elif hosts %}
+    {% call three("For a server not set up yet, someone who can log in to it as root or use sudo there. To confirm it, someone who can run one command on the server itself (from its provider's console, say), and your password" ~ and_code ~ ".",
+                  "Once it's confirmed, a check can start. If the check can't get in, it says why.") %}
+      <p>They run a few commands on the server, then you confirm its identity on its page:</p>
+      <ul>{% for name in hosts %}<li><a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">What to set up on {{ name }}</a>{% if name in unconfirmed %}: not confirmed yet{% endif %}</li>{% endfor %}</ul>
+    {% endcall %}
+    <p class="note"><a href="{{ url('help') }}#scanner-account">Setting up a server for checks</a> and <a href="{{ url('help') }}#host-key">confirming it's really your server</a>, in Help.</p>
     {% else %}<p>This comes after adding a server.</p>{% endif %}
   </li>
   <li>
@@ -81,7 +123,10 @@
     {% if done.check %}
     <p><a href="{{ url('fleet') }}">See the results</a>.</p>
     {% elif done.ready %}
-    <p><a href="{{ url('check_new') }}">Check your servers</a>. It reads logs and settings without changing anything, and usually takes a few minutes. If it can't get in, it says why and what to look at. This step is done once a check has collected something.</p>
+    {% call three("A few minutes, usually. A server whose password is set to be " ~ '"Typed when a check starts"' ~ " asks for that server account's password then. The check reads logs and settings without changing anything.",
+                  "This step is done once a check has collected something. If it can't get in, it says why and what to look at.") %}
+      <p><a href="{{ url('check_new') }}">Check your servers</a>.</p>
+    {% endcall %}
     {% else %}<p>This comes last.</p>{% endif %}
   </li>
 </ol>

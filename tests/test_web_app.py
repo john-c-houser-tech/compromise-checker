@@ -11957,7 +11957,7 @@ def test_an_old_partial_check_is_flagged_under_the_verdict_and_in_the_panel(web,
         0.02,
         first=False,
         gaps=2,
-        doubts=("collected more than 3 days ago",),
+        doubts=("collected more than 3 days ago", "this collection was partial"),
     )
     page = host_page_of(client, monkeypatch, host)
     title = page.split('<div class="host-title">')[1].split("</div>\n  </div>")[0]
@@ -11966,6 +11966,7 @@ def test_an_old_partial_check_is_flagged_under_the_verdict_and_in_the_panel(web,
     panel = panel_of(page)
     assert '<li class="flag">' in panel and ": may be out of date</span>" in panel
     assert "Partial check: 2 things couldn't be checked" in panel
+    assert panel.count('<li class="flag">') == 2
     notes = (
         page.split('<ul class="notes">')[1].split("</ul>")[0]
         if '<ul class="notes">' in page
@@ -11981,6 +11982,7 @@ def test_no_estimate_keeps_the_checked_time_with_the_group(web, monkeypatch):
     host = FleetHost("x", "web", "not_analysed", collected_at="2026-12-01T00:00:00+00:00")
     page = host_page_of(client, monkeypatch, host)
     assert '<p class="none">No estimate</p>' in panel_of(page)
+    assert "What this estimate means" not in panel_of(page), "no estimate to explain"
     assert '<p class="meta">web · ' in page
 
 
@@ -11991,12 +11993,37 @@ def test_a_servers_row_says_model_estimate_and_flags_a_partial_check(web, monkey
     monkeypatch.setattr(
         "checker.web.views.read_fleet",
         lambda *a, **k: (
-            [FleetHost("x", "web", "analysed", "Elevated", 0.3, first=False, gaps=1)],
+            [
+                FleetHost(
+                    "x",
+                    "web",
+                    "analysed",
+                    "Elevated",
+                    0.3,
+                    first=False,
+                    gaps=1,
+                    doubts=("this collection was partial",),
+                )
+            ],
             [],
         ),
     )
     page = said(client.get("/"))
     item = page.split('<li class="server')[1].split("</li>")[0]
-    assert "<p><span>Model estimate</span> <strong>30%</strong></p>" in item
+    assert '<p class="estimate-name">Model estimate</p>' in item
+    assert "<p><strong>30%</strong> <span>chance of a break-in</span></p>" in item
     assert "Partial check" not in item, "said once, under the verdict; the count is on its page"
     assert '<p class="flag">Part of this server couldn\'t be checked.</p>' in item
+
+
+def test_routine_gaps_are_a_quiet_line_and_an_unknown_time_is_flagged(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    host = FleetHost("x", "web", "analysed", "Low", 0.02, first=False, gaps=3)
+    panel = panel_of(host_page_of(client, monkeypatch, host))
+    assert "<li>" in panel and "3 things couldn't be checked</span>" in panel
+    assert "Partial check" not in panel
+    page = host_page_of(client, monkeypatch, host)
+    assert page.count("3 things couldn't be checked") == 1, "said in the panel, not the notes too"
+    assert '<li class="flag">' in panel and "When it was checked isn't known" in panel

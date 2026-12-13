@@ -437,6 +437,7 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .server .chance p { margin: 0 0 0.375rem; display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .server .chance strong { font-size: 1.375rem; line-height: 1; color: var(--tone); font-variant-numeric: tabular-nums; }
 .server .chance span { font-size: 0.875rem; color: var(--quiet); text-align: end; }
+.server .chance .estimate-name { margin: 0 0 0.25rem; display: block; font-size: 0.8125rem; font-weight: 700; color: var(--quiet); }
 .meter { display: block; width: 100%; height: 8px; border-radius: 999px; overflow: hidden; }
 .meter-track { fill: var(--track); }
 .meter-fill { fill: var(--tone); }
@@ -508,7 +509,7 @@ main .phone-only { display: none; }
 .host-title { display: flex; gap: 1rem; align-items: flex-start; }
 .host-title h1 { font-size: clamp(1.875rem, 1.3rem + 2.4vw, 2.75rem); line-height: 1.05; margin: 0 0 0.375rem; max-width: none; overflow-wrap: anywhere; }
 .host-title .badge { width: 3rem; height: 3rem; margin-top: 0.25rem; flex: none; }
-.host-title .verdict { font-size: 1.25rem; }
+.host-title .verdict { font-size: 1.625rem; line-height: 1.2; } /* the band's words lead (U.4) */
 .host-title .action { font-size: 1rem; }
 .host-title > div { min-width: 0; }
 .host-title .meta { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--quiet); overflow-wrap: anywhere; }
@@ -543,7 +544,7 @@ main .phone-only { display: none; }
 .estimate-facts .flag .icon { color: inherit; }
 .estimate-means { font-size: 0.875rem; }
 .estimate-means summary { display: list-item; min-height: 44px; padding-block: 0.625rem; margin: 0 0 -0.625rem; line-height: 1.5; box-sizing: border-box; font-size: inherit; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.estimate-means p { margin: 0.375rem 0 0; color: var(--ink); max-width: 60ch; }
+.estimate .estimate-means p { display: block; margin: 0.375rem 0 0; font-size: 0.9375rem; line-height: 1.5; color: var(--ink); max-width: 60ch; }
 .host-band .actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 0.75rem; }
 .host-band .actions form { margin: 0; }
 .host-band .actions button { margin: 0; }

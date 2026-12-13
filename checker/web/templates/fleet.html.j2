@@ -87,7 +87,8 @@
     </div>
     <div class="chance">
       {% if row.host.probability is not none and row.host.state == "analysed" %}
-      <p><span>Model estimate</span> <strong>{{ row.host.probability | percent }}</strong></p>
+      <p class="estimate-name">Model estimate</p>
+      <p><strong>{{ row.host.probability | percent }}</strong> <span>chance of a break-in</span></p>
       {{ meter(row.host.probability) }}
       {% else %}
       <p class="none">No estimate</p>

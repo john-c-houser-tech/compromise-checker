@@ -118,7 +118,8 @@ class Row:
     # estimate's panel. Old is past the stale_after_days setting, as "collected more than" says.
     flags: tuple[str, ...] = ()
     old: bool = False
-    coverage: str = ""  # "Partial check: 2 things couldn't be checked", or nothing
+    coverage: str = ""  # "Partial check: 2 things couldn't be checked", "1 thing couldn't be ..."
+    partial: bool = False  # the tool's own judgment: the check saw only part of this server
 
 
 @dataclass(frozen=True)
@@ -321,17 +322,19 @@ OLD_CHECK = "This server hasn't been checked recently."
 PARTIAL_CHECK = "Part of this server couldn't be checked."
 
 
-def _coverage(host: FleetHost) -> str:
+# The tool's own doubts that say a check saw only part of the server: a collection that didn't
+# complete, or part of what it reads that couldn't be read. Routine gaps, such as a log cut short
+# or no list of boots, aren't a partial check: they stay a quiet note.
+PARTIAL_DOUBTS = ("this collection was", "part of this server")
+PARTIAL_NOTES = {words for start, words, _ in DOUBTS if start in PARTIAL_DOUBTS}
+
+
+def _coverage(host: FleetHost, partial: bool) -> str:
     """What the estimate's panel says about how much of the server the check saw."""
-    if host.state != "analysed":
-        return ""
-    if host.gaps:
-        return (
-            f"Partial check: {host.gaps} thing{'s' if host.gaps != 1 else ''} couldn't be checked"
-        )
-    if any(d.startswith("this collection was") for d in host.doubts):
-        return "Partial check"
-    return ""
+    things = f"{host.gaps} thing{'s' if host.gaps != 1 else ''} couldn't be checked"
+    if partial:
+        return f"Partial check: {things}" if host.gaps else "Partial check"
+    return things if host.gaps else ""
 
 
 def _row(host: FleetHost, now: datetime) -> Row:
@@ -377,11 +380,15 @@ def _row(host: FleetHost, now: datetime) -> Row:
             verdict = "No longer being checked"
     if host.last_failed and host.state != "collections_failed":
         notes.append("The last check didn't finish.")
-    old = host.state == "analysed" and any(d.startswith("collected more than") for d in host.doubts)
-    coverage = _coverage(host)
+    analysed = host.state == "analysed"
+    old = analysed and any(d.startswith("collected more than") for d in host.doubts)
+    partial = analysed and any(d.startswith(PARTIAL_DOUBTS) for d in host.doubts)
+    coverage = _coverage(host, partial) if analysed else ""
     # Said once, under the verdict: not again among the notes.
-    flags = tuple(f for f, on in ((OLD_CHECK, old), (PARTIAL_CHECK, bool(coverage))) if on)
-    notes = [n for n in notes if n not in flags]
+    flags = tuple(f for f, on in ((OLD_CHECK, old), (PARTIAL_CHECK, partial)) if on)
+    notes = [n for n in notes if n not in flags and not (partial and n in PARTIAL_NOTES)]
+    if host.gaps and analysed and not partial:
+        notes.append(f"{coverage} on this server.")
     if host.first and host.state == "analysed":
         notes.append("This is its first check, so changes will show from the next one.")
     if OLDER_CHECKS in host.out_of_date:
@@ -409,6 +416,7 @@ def _row(host: FleetHost, now: datetime) -> Row:
         flags,
         old,
         coverage,
+        partial,
     )
 
 

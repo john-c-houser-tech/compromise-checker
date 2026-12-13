@@ -27,18 +27,19 @@
       <p class="estimate-figure"><strong>{{ row.host.probability | percent }}</strong> <span>chance of a break-in</span></p>
       {{ scale(row.host.probability) }}
       <ul class="estimate-facts" role="list">
-        <li{% if row.old %} class="flag"{% endif %}>{{ draw.icon("clock") }}<span>{{ row.checked or "When it was checked isn't known" }}{% if row.old %}: may be out of date{% endif %}</span></li>
-        {% if row.coverage %}<li class="flag">{{ draw.icon("partial") }}<span>{{ row.coverage }}</span></li>{% endif %}
+        {# A time that's missing or ahead of now can't show the result is recent. #}
+        <li{% if row.old or not row.checked %} class="flag"{% endif %}>{{ draw.icon("clock") }}<span>{{ row.checked or "When it was checked isn't known" }}{% if row.old %}: may be out of date{% endif %}</span></li>
+        {% if row.coverage %}<li{% if row.partial %} class="flag"{% endif %}>{{ draw.icon("partial") }}<span>{{ row.coverage }}</span></li>{% endif %}
       </ul>
+      <details class="estimate-means">
+        <summary>What this estimate means</summary>
+        <p>A model's estimate of how likely it is that this server was broken into, from what its logs and settings showed at its last check. A low number doesn't promise a clean server: the verdict says what to do.</p>
+      </details>
       {% else %}
       <p class="none">No estimate</p>
       {% endif %}
-      <details class="estimate-means">
-        <summary>What this estimate means</summary>
-        <p>A model's estimate of how likely it is that this server was broken into, from what its logs and settings showed at its last check. It isn't proof either way. A low number doesn't promise a clean server: the verdict says what to do.</p>
-      </details>
     </section>
-    {{ notes(row) }}
+    {{ notes(row, said=[row.coverage ~ " on this server."] if row.coverage else []) }}
     {% if full_access(request) and (can_check or sections or suppressed) %}
     <div class="actions">
       {% if can_check %}<a class="button" href="{{ url('check_new') }}?host={{ row.host.host | urlencode }}">{{ draw.icon("checks") }}Check this server now</a>{% endif %}

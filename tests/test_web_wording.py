@@ -186,19 +186,31 @@ def test_a_removed_server_with_a_bad_result_stays_loud():
 
 def test_gaps_and_a_first_check_are_said_without_taking_green_away():
     made = row(analysed("Low", gaps=2, first=True), NOW)
-    assert made.tone == "low"
-    assert made.coverage == "Partial check: 2 things couldn't be checked"
-    assert made.flags == ("Part of this server couldn't be checked.",) and not made.old
+    assert made.tone == "low", "routine gaps don't take green away"
+    assert any("2 things couldn't be checked on this server." == n for n in made.notes)
+    assert made.flags == () and not made.partial, "nor make a partial check: a quiet note"
+    assert made.coverage == "2 things couldn't be checked"
     assert any("first check" in n for n in made.notes)
 
 
-def test_a_check_that_only_saw_part_is_partial_and_a_full_one_says_nothing():
-    made = row(analysed("Low", doubts=("this collection was partial",)), NOW)
-    assert made.coverage == "Partial check" and "Part of this server" in made.flags[0]
-    one = row(analysed("Elevated", gaps=1), NOW)
-    assert one.coverage == "Partial check: 1 thing couldn't be checked"
+@pytest.mark.parametrize(
+    "doubt",
+    ["this collection was partial", "part of this server couldn't be read: not collected: x"],
+)
+def test_a_check_the_tool_says_saw_only_part_is_flagged_once(doubt):
+    made = row(analysed("Low", doubts=(doubt,), gaps=1), NOW)
+    assert made.partial and made.flags == ("Part of this server couldn't be checked.",)
+    assert made.coverage == "Partial check: 1 thing couldn't be checked"
+    said = " ".join(made.notes)
+    assert "only saw part" not in said and "couldn't be read" not in said
+    assert "couldn't be checked" not in said, "the flag says it"
+    bare = row(analysed("Elevated", doubts=("this collection was partial",)), NOW)
+    assert bare.coverage == "Partial check"
+
+
+def test_a_full_check_says_nothing_about_coverage():
     whole = row(analysed("Low"), NOW)
-    assert whole.flags == () and whole.coverage == "" and not whole.old
+    assert whole.flags == () and whole.coverage == "" and not whole.old and not whole.partial
 
 
 def test_no_estimate_has_no_old_or_partial_flags():

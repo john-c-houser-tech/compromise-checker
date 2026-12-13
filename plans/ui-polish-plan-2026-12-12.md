@@ -311,15 +311,21 @@ desktop width in both themes, so no Linode is needed.
   **U.5b-2 as built:** a finding with no step of its own that rests on a change (`evidence` with
   `change`) goes in as one "Some time between …" item per pair of checks, taken from the stored
   `span` (the controller's own times): the last check and this one when the finding is marked
-  `since_previous`, the baseline's and this one otherwise (or when there was no last check). It sits
-  at the earlier check, so the order stays true, and doesn't count as a step or break the gaps;
-  findings about a state that rest on no change (a weak setting) stay out, as they fell between
-  nothing. Its anchors are `since-previous` and `since-baseline`, and each finding's line has its
-  own (`since-baseline-F-n`), which is where "See F-n in order" lands. Past 5 findings the list
-  folds behind its sentence and a count (John, 2026-12-12: on the demo's busiest server the baseline
-  item held 28, all before the attack's steps); a link to a line inside opens the fold where the
-  browser supports it. A step or item whose finding is in a chain carries the findings view's "Part
-  of a pattern: …" line, once per chain. Which view leads still turns on timed steps only. The demo
+  `since_previous`, the baseline's and this one otherwise, or when there was no last check or the
+  last was the baseline (one item, never two for the same window). One marked `uncertain` (its
+  comparison may be wrong) gets no window, as the whitelist's span leaves it out. It sits at the
+  earlier check, so the order stays true, and doesn't count as a step or break the gaps; findings
+  about a state that rest on no change (a weak setting) stay out, as they fell between nothing. Its
+  anchors are `since-previous` and `since-baseline`, and each finding's line has its own (`since-
+  baseline-F-n`, highlighted when landed on), which is where "See F-n in order" lands. Past 5
+  findings the list folds behind its sentence and a count (John, 2026-12-12: on the demo's busiest
+  server the baseline item held 28, all before the attack's steps); a link to a line inside asks for
+  that list open (`?open=since-baseline`), so every browser shows it. The steps view says, when
+  there's such an item, that a change found by comparing has no logged time and is shown at the
+  earlier check, with the times this tool made the checks. A step whose finding is in a chain
+  carries the findings view's "Part of a pattern: …" line, once per pattern title (an untitled one
+  only when there's no titled one); in a between item each finding carries its own, under its line,
+  since the findings there are unrelated. Which view leads still turns on timed steps only. The demo
   saves have no chains, so patterns rest on the tests.
 - **U.6 Evidence readability.** A compact header on each excerpt: source, event time, finding
   number. Evidence text at body size. Long lines scroll inside a focusable region by default,

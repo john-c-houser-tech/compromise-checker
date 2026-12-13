@@ -31,7 +31,8 @@ already unlocked, or Stop the check.
 
 Each server has its own page. It opens on what happened, in order: the logged steps behind its
 findings, each to the second with the time since the step before, so the pace shows. A finding
-about a change, with no logged time of its own, sits between the two checks it fell between. A
+about a change, with no logged time of its own, sits between the two checks it fell between, and
+a step that's part of a pattern says so. A
 switch at the top goes to what was found, and under each finding the excerpts it rests on, each
 with its source and time, and for whoever looks into it, the collection's fingerprints and record
 of custody. A server with no step tied to a finding rated above For information opens on what was

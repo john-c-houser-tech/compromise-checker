@@ -848,10 +848,15 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                 step["findings"].append(led_to)
     stepped = {f["number"] for s in steps.values() for f in s["findings"]}
     between = _between(carded, stepped, assessment)
-    patterns = _links(assessment)
-    for item in [*steps.values(), *between]:
-        titles = [link["title"] for f in item["findings"] for link in patterns.get(f["number"], [])]
-        item["patterns"] = list(dict.fromkeys(titles))
+    # A step's findings share one log line, so its patterns are the step's; a between item's
+    # findings are unrelated, so each carries its own.
+    links = _links(assessment)
+    for item in steps.values():
+        item["patterns"] = _patterns(item["findings"], links)
+    for item in between:
+        item["patterns"] = []
+        for led_to in item["findings"]:
+            led_to["patterns"] = _patterns([led_to], links)
     # Lines logged in the same second keep the log's own order.
     ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
     count = len(ordered)
@@ -912,12 +917,30 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     for item in items:
         for led_to in item.get("findings", []):
             if led_to["linked"]:
-                # A finding between two checks has its own line, which opens a folded list.
-                own = (
-                    f"{item['anchor']}-F-{led_to['number']}" if item["kind"] == "between" else None
-                )
-                first_step.setdefault(led_to["number"], own or item["anchor"])
-    return {"days": days, "count": count, "first_step": first_step, "leads": leads}
+                # The address after the page's, for "See F-n in order": a finding between two
+                # checks lands on its own line, and a folded list is asked to open, so no
+                # browser needs to open it by itself.
+                where = f"#{item['anchor']}"
+                if item["kind"] == "between":
+                    opened = f"?open={item['anchor']}" if item["folded"] else ""
+                    where = f"{opened}#{item['anchor']}-F-{led_to['number']}"
+                first_step.setdefault(led_to["number"], where)
+    return {
+        "days": days,
+        "count": count,
+        "first_step": first_step,
+        "leads": leads,
+        "between": bool(between),
+    }
+
+
+def _patterns(findings: list[dict], links: dict[int, list[dict]]) -> list[str]:
+    """The patterns these findings are part of, by title, each once; an untitled one only
+    when there is no titled one to say it."""
+    titles = list(
+        dict.fromkeys(link["title"] for f in findings for link in links.get(f["number"], []))
+    )
+    return [t for t in titles if t] or titles
 
 
 def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) -> list[dict]:
@@ -941,12 +964,14 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
             if (isinstance(evidence, list))
             else []
         )
-        if about["number"] in stepped or not changes:
+        # One that may rest on a wrong comparison (`uncertain`) may predate the baseline, so
+        # it gets no window, as the whitelist's span leaves it out (whitelist.py).
+        if about["number"] in stepped or not changes or finding.get("uncertain"):
             continue
         since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
         start, named = kinds[since]
-        if start is None and since == "since-previous":
-            since = "since-baseline"
+        if since == "since-previous" and (start is None or start == kinds["since-baseline"][0]):
+            since = "since-baseline"  # no last check, or the last was the baseline: one item
             start, named = kinds[since]
         if start is None or start >= collected:
             continue
@@ -1024,7 +1049,7 @@ def evidence_details(stored: dict) -> dict:
     from checker.report import current_versions, excerpts
     from checker.snapshot import Snapshot
 
-    nothing = {"days": [], "count": 0, "first_step": {}, "leads": False}
+    nothing = {"days": [], "count": 0, "first_step": {}, "leads": False, "between": False}
     empty = {"notes": [], "findings": [], "sequence": nothing, "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):
@@ -1080,7 +1105,10 @@ def evidence_details(stored: dict) -> dict:
         sequence, notes = None, [*notes, "The order of events couldn't be worked out."]
     if sequence is not None and events and any(_event_refs(f) for f in in_effect):
         if not sequence["count"]:
-            notes.append("The order of events can't be shown: those log lines have no usable time.")
+            notes.append(
+                "The log lines behind these findings have no usable time, so they can't be put"
+                " in order."
+            )
     return {
         "notes": notes,
         "findings": shown,

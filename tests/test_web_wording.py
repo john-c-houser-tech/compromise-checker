@@ -727,7 +727,7 @@ def test_lines_logged_in_the_same_second_keep_the_logs_order():
     found = sequence_of(listed, events, {})
     items = found["days"][0]["items"]
     assert [i["text"] for i in items] == [f"line {n}" for n in range(12)]
-    assert items[1]["gap"] == "In the same second" and found["first_step"] == {1: "E-0"}
+    assert items[1]["gap"] == "In the same second" and found["first_step"] == {1: "#E-0"}
 
 
 def test_threat_windows_sit_among_the_steps_and_odd_ones_lose_only_themselves():
@@ -830,7 +830,7 @@ def test_a_time_at_the_calendars_end_loses_only_its_own_step():
     ]
     listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
     found = sequence_of(listed, events, {})
-    assert found["count"] == 1 and found["first_step"] == {1: "E-1"}
+    assert found["count"] == 1 and found["first_step"] == {1: "#E-1"}
 
 
 def test_which_view_leads_is_decided_before_the_cut(monkeypatch):
@@ -896,7 +896,7 @@ def test_the_steps_are_in_order_with_their_findings_and_anchors():
     assert [f["number"] for f in first["findings"]] == [1, 2] and "gap" not in first
     assert second["gap"] == "3.1 s later" and second["findings"][0]["band_words"] == "Very serious"
     assert found["days"][1]["items"][0]["gap"] == "18 h 58 min later"
-    assert found["first_step"] == {1: "E-1", 2: "E-1", 4: "E-3"}, "no step for an untimed one"
+    assert found["first_step"] == {1: "#E-1", 2: "#E-1", 4: "#E-3"}, "no step for an untimed one"
     assert all(f["linked"] for f in first["findings"])
 
 
@@ -912,7 +912,7 @@ def test_for_information_findings_add_their_steps_without_a_link():
         {"number": 2, "band_words": "For information", "title": "account changed", "linked": False}
     ]
     assert second["gap"] == "9 s later" and second["findings"][0]["linked"]
-    assert found["count"] == 2 and found["first_step"] == {1: "E-1"}, "no link back from F-2"
+    assert found["count"] == 2 and found["first_step"] == {1: "#E-1"}, "no link back from F-2"
 
 
 def test_a_long_sequence_keeps_both_ends_and_says_what_it_left_out(monkeypatch):
@@ -978,9 +978,9 @@ def test_a_state_finding_sits_between_the_two_checks_it_fell_between():
     assert items[3]["gap"] == "5 s later", "a between doesn't break the steps' gaps"
     assert found["count"] == 2, "only steps are counted"
     assert found["first_step"] == {
-        1: "E-0",
-        2: "since-previous-F-2",
-        3: "since-baseline-F-3",
+        1: "#E-0",
+        2: "#since-previous-F-2",
+        3: "#since-baseline-F-3",
     }, "a state finding's own line"
     assert not last["folded"]
 
@@ -990,12 +990,12 @@ def test_a_state_finding_needs_a_change_and_known_checks():
 
     state = {"number": 1, "band": "high", "title": "a weak setting", "evidence": [{"setting": "x"}]}
     assert sequence_of([state, _changed(2)], [], {"span": SPAN})["first_step"] == {
-        2: "since-previous-F-2"
+        2: "#since-previous-F-2"
     }
     assert sequence_of([_changed(2)], [], {})["days"] == [], "no span stored"
     no_last = {**SPAN, "previous": None}
     found = sequence_of([_changed(2)], [], {"span": no_last})
-    assert found["first_step"] == {2: "since-baseline-F-2"}, "with no last check, the baseline"
+    assert found["first_step"] == {2: "#since-baseline-F-2"}, "with no last check, the baseline"
     odd = {**SPAN, "baseline": SPAN["collected"], "previous": "odd"}
     assert sequence_of([_changed(2)], [], {"span": odd})["days"] == []
 
@@ -1023,4 +1023,47 @@ def test_a_step_from_a_pattern_says_so():
     chains = [{"findings": [0, 1], "title": "A login, then root"}, {"findings": [1], "title": ""}]
     assessment = {"findings": listed, "score": {"chains": chains}}
     first, second = sequence_of(listed, events, assessment)["days"][0]["items"]
-    assert first["patterns"] == ["a login, then root", ""] and second["patterns"] == []
+    assert first["patterns"] == ["a login, then root"], "an untitled one only when alone"
+    assert second["patterns"] == []
+    alone = {"findings": listed, "score": {"chains": [{"findings": [2], "title": ""}]}}
+    assert sequence_of(listed, events, alone)["days"][0]["items"][1]["patterns"] == [""]
+
+
+def test_a_between_items_patterns_are_each_findings_own():
+    from checker.web.wording import sequence_of
+
+    listed = [_changed(1), _changed(2), _changed(3)]
+    chains = [{"findings": [0], "title": "A web shell"}]
+    found = sequence_of(listed, [], {"span": SPAN, "findings": listed, "score": {"chains": chains}})
+    item = found["days"][0]["items"][0]
+    assert item["patterns"] == [] and [f["patterns"] for f in item["findings"]] == [
+        ["a web shell"],
+        [],
+        [],
+    ]
+
+
+def test_a_last_check_that_was_the_baseline_gives_one_item():
+    from checker.web.wording import sequence_of
+
+    span = {**SPAN, "previous": SPAN["baseline"]}
+    found = sequence_of([_changed(1), _changed(2, since_previous=False)], [], {"span": span})
+    items = found["days"][0]["items"]
+    assert [(i["anchor"], i["from"]) for i in items] == [("since-baseline", "the baseline check")]
+    assert [f["number"] for f in items[0]["findings"]] == [1, 2]
+
+
+def test_an_uncertain_change_gets_no_window():
+    from checker.web.wording import sequence_of
+
+    found = sequence_of(
+        [{**_changed(1), "uncertain": "the baseline was partial"}], [], {"span": SPAN}
+    )
+    assert found["days"] == [] and found["first_step"] == {}
+
+
+def test_a_link_into_a_folded_list_asks_for_it_open():
+    from checker.web.wording import sequence_of
+
+    found = sequence_of([_changed(n) for n in range(1, 7)], [], {"span": SPAN})
+    assert found["first_step"][3] == "?open=since-previous#since-previous-F-3"

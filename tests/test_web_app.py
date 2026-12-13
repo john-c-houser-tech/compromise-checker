@@ -12406,6 +12406,41 @@ def test_a_long_list_between_two_checks_is_folded(web, monkeypatch):
     )
     folded = steps.split("<details>")[1].split("</details>")[0]
     assert '<p class="led-to" id="since-baseline-F-3">' in folded, "a line to land on, inside"
+    assert "A change found by comparing with an earlier check has no logged time" in steps
+    findings = said(client.get("/hosts/x/findings"))
+    link = '<a href="/hosts/x?open=since-baseline#since-baseline-F-3">See F-3 in order</a>'
+    assert link in findings, "a link into the fold asks for it open"
+    opened = _evidence_page(
+        monkeypatch, client, stated, events, path="/hosts/x?open=since-baseline"
+    )
+    assert "<details open><summary>Some time between the baseline check" in opened
+
+
+def test_a_server_with_only_changes_between_checks_leads_with_its_findings(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(corrected=None), log_event(corrected=None)]
+
+    def changed(assessment):
+        for finding in assessment["findings"]:
+            finding["evidence"] = [{"change": ["b", "files", "/tmp/x", "added"]}]
+            finding["since_previous"] = True
+        assessment["span"] = {
+            "baseline": "2027-01-01T00:00:00+00:00",
+            "previous": "2027-01-02T09:00:00+00:00",
+            "collected": "2027-01-02T13:00:00+00:00",
+        }
+        assessment["score"] = {"chains": [{"findings": [0], "title": "A web shell at work"}]}
+        return assessment  # in place: the page's own copy, too
+
+    page = _evidence_page(monkeypatch, client, changed, events, path="/hosts/x")
+    assert 'class="sequence"' not in page and 'id="F-1"' in page, "no timed step: findings lead"
+    assert '<a href="/hosts/x/in-order">What happened, in order</a>' in page
+    assert '<a href="/hosts/x/in-order#since-previous-F-1">See F-1 in order</a>' in page
+    in_order = _evidence_page(monkeypatch, client, changed, events, path="/hosts/x/in-order")
+    item = in_order.split('id="since-previous">')[1].split("</li>")[0]
+    first, second = item.split('id="since-previous-F-2"')
+    assert "Part of a pattern:</strong> a web shell at work." in first, "under its own finding"
+    assert "Part of a pattern" not in second
 
 
 def test_a_server_with_no_steps_leads_with_its_findings(web):

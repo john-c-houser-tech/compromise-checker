@@ -68,9 +68,12 @@ def axe_source(cache: Path) -> str:
         cache.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(AXE_URL, timeout=60) as response:  # noqa: S310 (fixed https)
             data = response.read()
-        partial = tarball.with_suffix(".part")
-        partial.write_bytes(data)
-        partial.rename(tarball)
+        # A file of this download's own, then one rename: two first runs at once (--fresh and
+        # --dataset, say) each leave a whole package or none, never the other's half.
+        handle, name = tempfile.mkstemp(prefix=tarball.name + ".", suffix=".part", dir=cache)
+        with os.fdopen(handle, "wb") as partial:
+            partial.write(data)
+        os.replace(name, tarball)
     data = tarball.read_bytes()
     algorithm, expected = AXE_INTEGRITY.split("-", 1)
     if base64.b64encode(hashlib.new(algorithm, data).digest()).decode() != expected:

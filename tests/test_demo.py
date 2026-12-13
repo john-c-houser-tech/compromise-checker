@@ -2407,3 +2407,40 @@ def test_the_scan_never_writes_into_the_dataset(tmp_path, monkeypatch):
         with pytest.raises(SystemExit, match="is in the dataset, which is only read"):
             axe_check.main()
     assert list(dataset.iterdir()) == []
+
+
+def test_two_first_scans_at_once_each_keep_a_whole_package(tmp_path, monkeypatch):
+    """Copilot's review: two first runs shared one partial file, and one could lose it."""
+    import threading
+
+    import axe_check
+
+    raw, integrity = _package()
+    monkeypatch.setattr(axe_check, "AXE_INTEGRITY", integrity)
+    together = threading.Barrier(8)  # every download ends at once, so they race every time
+
+    class Answer:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            together.wait(timeout=10)
+            return raw
+
+    monkeypatch.setattr(axe_check.urllib.request, "urlopen", Answer)
+    got, cache = [], tmp_path / "cache"
+    runs = [
+        threading.Thread(target=lambda: got.append(axe_check.axe_source(cache))) for _ in range(8)
+    ]
+    for run in runs:
+        run.start()
+    for run in runs:
+        run.join()
+    assert got == ["/*! axe */ window.axe = {};"] * 8
+    assert [p.name for p in cache.iterdir()] == [f"axe-core-{axe_check.AXE_VERSION}.tgz"]

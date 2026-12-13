@@ -1,6 +1,7 @@
 {% extends "base.html.j2" %}
 {% from "parts.html.j2" import scale, notes, finding_scale, finding_detail %}
 {% import "icons.html.j2" as draw %}
+{% macro patterns(s) %}{% for title in s.patterns %}<p class="linked">{{ draw.icon("link") }}<span><strong>Part of a pattern{% if title %}:{% else %}.{% endif %}</strong>{% if title %} {{ title }}.{% endif %}</span></p>{% endfor %}{% endmacro %}
 {% block title %}{{ row.host.host }}: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="server-name">
@@ -95,10 +96,12 @@
 <section class="sequence" aria-labelledby="sequence-name">
   <h2 id="sequence-name">What happened, in order</h2>
   <p class="note">Times are in UTC, from the server's logs, corrected for its clock where that could be measured. Each step says how long after the one before it came. A server that was broken into can have false logs.</p>
+  {% if sequence.between %}<p class="note">A change found by comparing with an earlier check has no logged time: it's shown at the earlier of the two checks it fell between, with the times this tool made them.</p>{% endif %}
+  {% if sequence.seen %}<p class="note">What this check saw with no time of its own, such as a program running now, is at the end.</p>{% endif %}
   {# The first step may only be where the logs begin. #}
   {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {% for day in sequence.days %}
-  <h3>{{ day.date }}, UTC</h3>
+  <h3>{{ day.heading }}</h3>
   <ol class="happened" role="list">
     {% for s in day["items"] %}
     {% if s.kind == "step" %}
@@ -108,8 +111,18 @@
       <div class="step-body">
         <p class="step-source"><span class="from-server">{{ s.source }}</span></p>
         <p class="from-server">{{ s.text }}</p>
+        {{ patterns(s) }}
         {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
       </div>
+    </li>
+    {% elif s.kind == "between" %}
+    <li class="step between" id="{{ s.anchor }}">
+      {% set said %}{% if s.seen %}Seen at this check, on {{ s.end }}, with no earlier time known:{% else %}Some time between {{ s["from"] }}, on {{ s.start }}, and this one, on {{ s.end }}:{% endif %}{% endset %}
+      {# Folded past FOLD_BETWEEN_ABOVE, so the steps after it aren't pushed far down; each
+         finding's line has its own anchor, which opens the fold (John, 2026-12-12). #}
+      {% if s.folded %}<details{% if open_item == s.anchor %} open{% endif %}><summary>{{ said }} {{ s.findings | length }} findings</summary>{% else %}<p>{{ said }}</p>{% endif %}
+      {% for f in s.findings %}<p class="led-to" id="{{ s.anchor }}-F-{{ f.number }}">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{{ patterns(f) }}{% endfor %}
+      {% if s.folded %}</details>{% endif %}
     </li>
     {% elif s.kind == "mark" %}
     <li class="step mark"><p class="step-time"><time datetime="{{ s.when }}">{{ s.clock }}</time></p><p>{{ s.text }}</p></li>

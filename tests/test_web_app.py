@@ -12337,13 +12337,132 @@ def test_a_server_with_only_threat_windows_offers_them_in_order(web, monkeypatch
     assert "the threat&#39;s window opens" in in_order or "the threat's window opens" in in_order
 
 
+def test_the_steps_view_shows_patterns_and_state_findings_between_checks(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="sh -c id"), log_event(line="wget x")]
+
+    def stated(assessment):
+        assessment["findings"].append(
+            {
+                "check": "files.suid",
+                "band": "high",
+                "category": "compromise indicator",
+                "title": "a new setuid file",
+                "summary": "s",
+                "evidence": [{"change": ["b", "files", "/tmp/x", "added"]}],
+                "since_previous": True,
+            }
+        )
+        assessment["span"] = {
+            "baseline": "2027-01-01T00:00:00+00:00",
+            "previous": "2027-01-02T09:00:00+00:00",
+            "collected": "2027-01-02T13:00:00+00:00",
+        }
+        assessment["score"] = {"chains": [{"findings": [0, 1], "title": "A web shell at work"}]}
+        return assessment  # in place: the page's own copy, too
+
+    page = _evidence_page(monkeypatch, client, stated, events, path="/hosts/x")
+    steps = page.split('<section class="sequence"')[1].split("</section>")[0]
+    assert (
+        "Some time between the last check, on 2 Jan 2027, 09:00 UTC, and this one, on"
+        " 2 Jan 2027, 13:00 UTC:" in steps
+    )
+    assert '<li class="step between" id="since-previous">' in steps
+    assert "<strong>Part of a pattern:</strong> a web shell at work.</span>" in steps
+    assert steps.index('id="since-previous"') < steps.index("sh -c id"), "at the earlier check"
+    findings = said(client.get("/hosts/x/findings"))
+    assert '<a href="/hosts/x#since-previous-F-3">See F-3 in order</a>' in findings
+    assert '<p class="led-to" id="since-previous-F-3">' in steps and "<details>" not in steps
+
+
+def test_a_long_list_between_two_checks_is_folded(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="sh -c id"), log_event(line="wget x")]
+
+    def stated(assessment):
+        for n in range(6):
+            assessment["findings"].append(
+                {
+                    "check": "files.suid",
+                    "band": "high",
+                    "category": "compromise indicator",
+                    "title": f"a new setuid file {n}",
+                    "summary": "s",
+                    "evidence": [{"change": ["b", "files", f"/tmp/{n}", "added"]}],
+                }
+            )
+        assessment["span"] = {
+            "baseline": "2027-01-01T00:00:00+00:00",
+            "previous": None,
+            "collected": "2027-01-02T13:00:00+00:00",
+        }
+        return assessment  # in place: the page's own copy, too
+
+    page = _evidence_page(monkeypatch, client, stated, events, path="/hosts/x")
+    steps = page.split('<section class="sequence"')[1].split("</section>")[0]
+    assert (
+        "<details><summary>Some time between the baseline check, on 1 Jan 2027, 00:00 UTC, and"
+        " this one, on 2 Jan 2027, 13:00 UTC: 6 findings</summary>" in steps
+    )
+    folded = steps.split("<details>")[1].split("</details>")[0]
+    assert '<p class="led-to" id="since-baseline-F-3">' in folded, "a line to land on, inside"
+    assert "A change found by comparing with an earlier check has no logged time" in steps
+    findings = said(client.get("/hosts/x/findings"))
+    link = '<a href="/hosts/x?open=since-baseline#since-baseline-F-3">See F-3 in order</a>'
+    assert link in findings, "a link into the fold asks for it open"
+    opened = _evidence_page(
+        monkeypatch, client, stated, events, path="/hosts/x?open=since-baseline"
+    )
+    assert "<details open><summary>Some time between the baseline check" in opened
+
+
+def test_a_server_with_only_changes_between_checks_leads_with_its_findings(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(corrected=None), log_event(corrected=None)]
+
+    def changed(assessment):
+        for finding in assessment["findings"]:
+            finding["evidence"] = [{"change": ["b", "files", "/tmp/x", "added"]}]
+            finding["since_previous"] = True
+        assessment["span"] = {
+            "baseline": "2027-01-01T00:00:00+00:00",
+            "previous": "2027-01-02T09:00:00+00:00",
+            "collected": "2027-01-02T13:00:00+00:00",
+        }
+        assessment["score"] = {"chains": [{"findings": [0], "title": "A web shell at work"}]}
+        return assessment  # in place: the page's own copy, too
+
+    page = _evidence_page(monkeypatch, client, changed, events, path="/hosts/x")
+    assert 'class="sequence"' not in page and 'id="F-1"' in page, "no timed step: findings lead"
+    assert '<a href="/hosts/x/in-order">What happened, in order</a>' in page
+    assert '<a href="/hosts/x/in-order#since-previous-F-1">See F-1 in order</a>' in page
+    in_order = _evidence_page(monkeypatch, client, changed, events, path="/hosts/x/in-order")
+    item = in_order.split('id="since-previous">')[1].split("</li>")[0]
+    first, second = item.split('id="since-previous-F-2"')
+    assert "Part of a pattern:</strong> a web shell at work." in first, "under its own finding"
+    assert "Part of a pattern" not in second
+
+
 def test_a_server_with_no_steps_leads_with_its_findings(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
     page = said(client.get("/hosts/web01"))
-    assert 'class="view-switch"' not in page and 'class="sequence"' not in page
-    assert 'id="F-1"' in page, "nothing in order to show: its findings lead"
+    assert 'class="sequence"' not in page and 'id="F-1"' in page, "no timed step: findings lead"
+    assert '<a href="/hosts/web01/in-order">What happened, in order</a>' in page
     in_order = said(client.get("/hosts/web01/in-order"))
+    assert "Seen at this check, on " in in_order, "what it saw now is still in the order"
+    assert "What this check saw with no time of its own, such as a program running now" in in_order
+    assert '<a href="/hosts/web01/in-order#seen-now-F-1">See F-1 in order</a>' in page
+
+
+def test_a_server_with_nothing_to_put_in_order_has_no_switch(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(corrected=None), log_event(corrected=None)]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
+    assert 'class="view-switch"' not in page and 'id="F-1"' in page, "no span: nothing to place"
+    in_order = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/in-order"
+    )
     assert 'class="sequence"' not in in_order and 'id="F-1"' in in_order, "nothing to show there"
 
 

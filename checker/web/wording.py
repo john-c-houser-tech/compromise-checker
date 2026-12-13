@@ -549,6 +549,8 @@ _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
 SECTION_KEYS = {"compromise indicator": "signs", "exposure": "threats", "hygiene": "weak-spots"}
 # Filters show once a server has more findings than this (U.5: "more than about 15").
 FILTER_ABOVE = 15
+# A "some time between" list in the order of events folds past this many (John, 2026-12-12).
+FOLD_BETWEEN_ABOVE = 5
 # The overview list shows from this many findings: below it, the cards are the overview.
 OVERVIEW_FROM = 4
 
@@ -794,7 +796,12 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     which a step links to; `also` are the "For information" ones, whose events are steps too
     but with no card to link to (John, 2026-12-12). A step's anchor is its event's place in
     this check's parse, so it stays put. Steps are grouped by day (UTC). Past MAX_TIMELINE
-    steps both ends are kept: the first signs and the latest."""
+    steps both ends are kept: the first signs and the latest.
+
+    A finding about a state has no time of its own: one resting on a change goes in as "some
+    time between" the two checks it fell between (U.5b-2): the last check and this one when it
+    was certainly made since the last (`since_previous`), the baseline's and this one
+    otherwise, placed at the earlier. A step whose finding is part of a pattern says so."""
     from checker.report import MAX_MARKED, MAX_TIMELINE, _brief, exposure_marks
 
     steps: dict[int, dict] = {}
@@ -839,6 +846,17 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             )
             if led_to not in step["findings"]:
                 step["findings"].append(led_to)
+    stepped = {f["number"] for s in steps.values() for f in s["findings"]}
+    between = _between(carded, stepped, assessment)
+    # A step's findings share one log line, so its patterns are the step's; a between item's
+    # findings are unrelated, so each carries its own.
+    links = _links(assessment)
+    for item in steps.values():
+        item["patterns"] = _patterns(item["findings"], links)
+    for item in between:
+        item["patterns"] = []
+        for led_to in item["findings"]:
+            led_to["patterns"] = _patterns([led_to], links)
     # Lines logged in the same second keep the log's own order.
     ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
     count = len(ordered)
@@ -869,7 +887,9 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     "text": mark["text"],
                 }
             )
-    items = sorted([*ordered, *marks], key=lambda s: s["moment"])
+    # Seen at this check goes last outright: the check's time is when it started, and lines
+    # logged while it ran, or a threat's window closing later, still come before it.
+    items = sorted([*ordered, *marks, *between], key=lambda s: (s.get("seen", False), s["moment"]))
     before = None
     for item in items:
         if item["kind"] == "cut":
@@ -889,18 +909,113 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             before = item
     # Under the day its shown time falls on (a rounded 23:59:59.6 is the next day's 00:00:00),
     # and never back to a day already passed.
+    # Seen at this check has a heading of its own, after the days: the check can run past
+    # midnight, so the last day's heading may not be its date.
     days: list[dict] = []
     for item in items:
         day = item.get("shown", item["moment"]).date()
+        if item.get("seen"):
+            days.append({"day": day, "date": "", "heading": "At this check", "items": [item]})
+            continue
         if not days or day > days[-1]["day"]:
-            days.append({"day": day, "date": day.strftime("%-d %b %Y"), "items": []})
+            date = day.strftime("%-d %b %Y")
+            days.append({"day": day, "date": date, "heading": f"{date}, UTC", "items": []})
         days[-1]["items"].append(item)
     first_step: dict[int, str] = {}
     for item in items:
         for led_to in item.get("findings", []):
             if led_to["linked"]:
-                first_step.setdefault(led_to["number"], item["anchor"])
-    return {"days": days, "count": count, "first_step": first_step, "leads": leads}
+                # The address after the page's, for "See F-n in order": a finding between two
+                # checks lands on its own line, and a folded list is asked to open, so no
+                # browser needs to open it by itself.
+                where = f"#{item['anchor']}"
+                if item["kind"] == "between":
+                    opened = f"?open={item['anchor']}" if item["folded"] else ""
+                    where = f"{opened}#{item['anchor']}-F-{led_to['number']}"
+                first_step.setdefault(led_to["number"], where)
+    return {
+        "days": days,
+        "count": count,
+        "first_step": first_step,
+        "leads": leads,
+        "between": any(not item["seen"] for item in between),
+        "seen": any(item["seen"] for item in between),
+    }
+
+
+def _patterns(findings: list[dict], links: dict[int, list[dict]]) -> list[str]:
+    """The patterns these findings are part of, by title, each once; an untitled one only
+    when there is no titled one to say it."""
+    titles = list(
+        dict.fromkeys(link["title"] for f in findings for link in links.get(f["number"], []))
+    )
+    return [t for t in titles if t] or titles
+
+
+def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) -> list[dict]:
+    """The findings with no step of their own (sequence_of): one resting on a change, by the
+    two checks it fell between; any other, such as a state seen only now, as seen at this
+    check, with no earlier time known (John, 2026-12-12), so every finding is somewhere in
+    the order. The checks' times are the controller's own (`span`), so they need no
+    correction."""
+    span = assessment.get("span") if isinstance(assessment, dict) else None
+    span = span if isinstance(span, dict) else {}
+    collected = _moment(span.get("collected"))
+    if collected is None:
+        return []
+    kinds = {
+        "since-previous": (_moment(span.get("previous")), "the last check"),
+        "since-baseline": (_moment(span.get("baseline")), "the baseline check"),
+    }
+    found: dict[str, dict] = {}
+    for finding, linked in carded:
+        about = _finding(finding)
+        evidence = finding.get("evidence")
+        changes = (
+            [e for e in evidence if isinstance(e, dict) and "change" in e]
+            if (isinstance(evidence, list))
+            else []
+        )
+        # One resting on log lines that can't be placed is left to the page's note on them.
+        if about["number"] in stepped or _event_refs(finding):
+            continue
+        led_to = {"number": about["number"], "band_words": about["band_words"]}
+        led_to.update(title=about["title"], linked=linked)
+        # One that may rest on a wrong comparison (`uncertain`) may predate the baseline, so
+        # it gets no window, as the whitelist's span leaves it out (whitelist.py).
+        since, start, named = "seen-now", collected, "this check"
+        if changes and not finding.get("uncertain"):
+            since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
+            start, named = kinds[since]
+            last = start
+            if since == "since-previous" and (
+                last is None or last == kinds["since-baseline"][0] or last >= collected
+            ):
+                # No last check, the last was the baseline (one item), or an odd one: a change
+                # since the last check is a change since the baseline too.
+                since = "since-baseline"
+                start, named = kinds[since]
+            if start is None or start >= collected:
+                since, start, named = "seen-now", collected, "this check"
+        item = found.setdefault(
+            since,
+            {
+                "kind": "between",
+                "seen": since == "seen-now",
+                "anchor": since,
+                "moment": start,
+                "shown": start,
+                "from": named,
+                "start": when(start.isoformat()),
+                "end": when(collected.isoformat()),
+                "findings": [],
+            },
+        )
+        if led_to not in item["findings"]:
+            item["findings"].append(led_to)
+    for item in found.values():
+        item["folded"] = len(item["findings"]) > FOLD_BETWEEN_ABOVE
+    return list(found.values())
 
 
 def _moment(value: object) -> datetime | None:
@@ -955,7 +1070,14 @@ def evidence_details(stored: dict) -> dict:
     from checker.report import current_versions, excerpts
     from checker.snapshot import Snapshot
 
-    nothing = {"days": [], "count": 0, "first_step": {}, "leads": False}
+    nothing = {
+        "days": [],
+        "count": 0,
+        "first_step": {},
+        "leads": False,
+        "between": False,
+        "seen": False,
+    }
     empty = {"notes": [], "findings": [], "sequence": nothing, "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):
@@ -1011,7 +1133,10 @@ def evidence_details(stored: dict) -> dict:
         sequence, notes = None, [*notes, "The order of events couldn't be worked out."]
     if sequence is not None and events and any(_event_refs(f) for f in in_effect):
         if not sequence["count"]:
-            notes.append("The order of events can't be shown: those log lines have no usable time.")
+            notes.append(
+                "The log lines behind these findings have no usable time, so they can't be put"
+                " in order."
+            )
     return {
         "notes": notes,
         "findings": shown,

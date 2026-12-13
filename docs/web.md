@@ -30,13 +30,16 @@ the page says why not if it can't. If an agent asks for a passphrase, nobody see
 already unlocked, or Stop the check.
 
 Each server has its own page. It opens on what happened, in order: the logged steps behind its
-findings, each to the second with the time since the step before, so the pace shows. A switch at
-the top goes to what was found, and under each finding the excerpts it rests on, each with its
-source and time, and for whoever looks into it, the collection's fingerprints and record of
-custody. A server with no step tied to a finding rated above For information opens on what was
-found, with its steps a switch away. Pages show what is stored, and if
-part of a check's details isn't stored they say so. Text from a server is boxed apart, since an
-intruder could have written it.
+findings, each to the second with the time since the step before, so the pace shows. A finding
+about a change, with no logged time of its own, sits between the two checks it fell between;
+anything else the check saw with no time of its own, such as a program running then, is at the
+end, as seen at that check; and a step that's part of a pattern says so. A
+switch at the top goes to what was found, and under each finding the excerpts it rests on, each
+with its source and time, and for whoever looks into it, the collection's fingerprints and record
+of custody. A server with no step tied to a finding rated above For information opens on what was
+found, with its steps a switch away. Pages show what is stored, and if part of a check's details
+isn't stored they say so. Text from a server is boxed apart, since an intruder could have written
+it.
 
 Each server's page, from a demo fleet of throwaway servers attacked on purpose. These are real
 results from this tool, with addresses replaced:

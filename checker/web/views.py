@@ -737,6 +737,7 @@ def _show_server(request, name: str, view: str) -> HttpResponse:
             "steps": sequence.get("count", 0),
             "switch": shown,
             "leading": view == default,  # the AI advisor's words go under the view that leads
+            "open_item": request.GET.get("open", ""),  # a folded list a link asked to open
             "view": view,
             "in_order_url": reverse("host" if leads else "host_in_order", kwargs={"name": name}),
             "findings_url": reverse("host_findings", kwargs={"name": name}),

@@ -1348,7 +1348,15 @@ def threat_details(stored: dict, show: str | None = None) -> dict:
                 "past": past,
                 "other": other,
                 "other_counts": list(counts.items()),
-                "worst": min((order.index(r["key"]) for r in rows), default=99),
+                # By section first, so a threat with a server needing action always comes
+                # before one with only doubt, then by the standings' own order within it.
+                "worst": (
+                    0 if action else 1 if unsure else 2 if past else 3,
+                    min((order.index(r["key"]) for r in rows), default=99),
+                ),
+                # "Clear" is earned: with none (and none fixed since), no server was judged
+                # for this threat at all, so nothing may read as checked.
+                "judged": any(r["key"] in ("clear", *FIXED_SINCE) for r in rows),
                 "remediation": pack.remediation,
                 "mitigations": [m.text for m in pack.mitigations],
                 "references": [(url, reference_label(url)) for url in pack.references],
@@ -1364,6 +1372,7 @@ def threat_details(stored: dict, show: str | None = None) -> dict:
         "unsure_count": sum(1 for t in threats if t["unsure"]),
         "show": show,
         "open_hosts": sorted(open_hosts),
+        "any_judged": any(t["judged"] for t in threats),
         "unsure_hosts": sorted(unsure_hosts),
         "threat_problem": bool(stored["problems"]),
         "retired": stored["retired"],
@@ -1374,24 +1383,33 @@ def reference_label(url: str) -> str:
     """A reference link's words: the site and the last part of its address (John, 2026-12-13),
     so five advisories on one site read apart: "github.com: GHSA-w8hw-w9fx-j79w". An `id=`
     in the query names the page where the path doesn't (cve.org, Bugzilla); a bare number
-    keeps the part before it ("issues/494")."""
+    keeps the part before it ("issues/494"). The site always shows whole at its end, with
+    any port, and a last part that could pass for another site's ("x: y", "a/b") isn't
+    shown, so the words can't mislead about where the link goes."""
     try:
         parts = urlsplit(url)
         site = (parts.hostname or "").removeprefix("www.")
+        port = parts.port
     except ValueError:
         return url[:80]
     if not site:
         return url[:80]
+    if port is not None:
+        site = f"{site}:{port}"
+    if len(site) > 60:  # cut from the left: the end of a host name is what says whose it is
+        site = "…" + site[-59:]
     ids = parse_qs(parts.query).get("id")
+    segments = [unquote(s) for s in parts.path.split("/") if s]
     if ids and ids[0].strip():
         last = ids[0].strip()
-    else:
-        segments = [unquote(s) for s in parts.path.split("/") if s]
-        if not segments:
-            return site
+    elif segments:
         last = segments[-1]
-        if last.isdigit() and len(segments) > 1:
-            last = f"{segments[-2]}/{last}"
+    else:
+        return site
+    if ":" in last or "/" in last:
+        return site
+    if not ids and last.isdigit() and len(segments) > 1 and not set(":/") & set(segments[-2]):
+        last = f"{segments[-2]}/{last}"
     last = " ".join(last.split())
     if len(last) > 80:
         last = last[:79] + "…"

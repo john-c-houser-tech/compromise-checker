@@ -24,8 +24,10 @@
   <h2 id="summary-title" class="visually-hidden">Across your servers</h2>
   {% if open_hosts %}
   <p class="tone-critical"><strong>{% if open_hosts | length == 1 %}1 server is{% else %}{{ open_hosts | length }} servers are{% endif %} open to a known threat:</strong> {{ servers(open_hosts) }}.</p>
-  {% else %}
+  {% elif any_judged %}
   <p>No server is open to a known threat, as far as the checks can tell.</p>
+  {% else %}
+  <p>No server has been checked for a known threat yet.</p>
   {% endif %}
   {% if unsure_hosts %}
   <p class="tone-unknown"><strong>The check can't judge {% if unsure_hosts | length == 1 %}1 server{% else %}{{ unsure_hosts | length }} servers{% endif %} for at least one threat:</strong> {{ servers(unsure_hosts) }}.</p>
@@ -39,8 +41,8 @@
 {% if not threats %}<p>No threat matches this filter. <a href="{{ url('threats') }}">See all threats</a>.</p>{% endif %}
 {% endif %}
 {% for t in threats %}
-<article class="threat" id="{{ t.id }}" aria-labelledby="{{ t.id }}-title">
-  <h2 id="{{ t.id }}-title">{{ t.title }}</h2>
+<article class="threat" id="threat-{{ t.id }}" aria-labelledby="threat-{{ t.id }}-title">
+  <h2 id="threat-{{ t.id }}-title">{{ t.title }}</h2>
   <p class="note">Published {{ t.published }}{% if t.cves %}. {{ t.cves | join(", ") }}{% endif %}.</p>
   {% if t.action %}
   <div class="affected tone-critical">
@@ -57,11 +59,11 @@
   {% if t.past %}
   <div class="affected tone-elevated">
     <h3>Fixed now: check for a break-in <span>({{ t.past | length }})</span></h3>
-    <p class="note">These were open while attackers were using this threat. Each server's page shows any signs of a break-in.</p>
+    <p class="note">These were, or may have been, open while attackers were using this threat. Each server's page shows any signs of a break-in.</p>
     {{ rows(t.past) }}
   </div>
   {% endif %}
-  {% if not t.action and not t.unsure and not t.past %}<p>No server needs action for this threat, and the check could judge every one.</p>{% endif %}
+  {% if t.action or t.unsure or t.past %}{% elif t.judged %}<p>No server needs action for this threat, and the check could judge every server it checked.</p>{% else %}<p>No server has been checked for this threat.</p>{% endif %}
   {% if t.other %}
   <details class="threat-other">
     <summary>{% if t.action or t.unsure or t.past %}Other servers{% else %}Servers{% endif %} ({{ t.other | length }}): {% for words, n in t.other_counts %}{{ words | lower }} ({{ n }}){% if not loop.last %}; {% endif %}{% endfor %}</summary>

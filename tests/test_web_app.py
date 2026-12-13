@@ -1580,10 +1580,73 @@ def test_the_threats_page_shows_the_summary_and_filters(web, monkeypatch):
     assert 'href="?show=open" aria-current="true"' in narrowed
 
 
+def _one_threat_each(*standings):
+    """A threat per pack record, each on its own server; the rest kept off."""
+    from checker.fleet import FleetHost
+
+    ids = [f"p{n}" for n in range(1, len(standings) + 1)]
+    hosts = [
+        FleetHost(
+            f"h{n}",
+            state="analysed",
+            packs_applied=dict.fromkeys(ids, 1),
+            pack_records={pid: record},
+        )
+        for n, (pid, record) in enumerate(zip(ids, standings, strict=True), 1)
+    ]
+    stored = threats_stored(hosts)
+    stored["packs"] = [pack_named(id=pid, version=1, title=pid) for pid in ids]
+    stored["applies"] = {h.host: {ids[n]} for n, h in enumerate(hosts)}
+    return stored
+
+
+def test_a_threat_needing_action_always_comes_before_one_with_only_doubt():
+    from checker.web.wording import threat_details
+
+    doubt = {"status": "can't judge", "share": 1.0}
+    old_code = {"status": "fixed", "share": 1.0, "exposed_until": None}
+    page = threat_details(_one_threat_each(doubt, old_code))
+    assert [t["id"] for t in page["threats"]] == ["p2", "p1"]
+    assert page["threats"][0]["action"][0]["key"] == "old_code"
+
+
+def test_a_threat_no_server_was_judged_for_never_reads_as_checked(web, monkeypatch):
+    from checker.fleet import FleetHost
+    from checker.web.wording import threat_details
+
+    hosts = [FleetHost("a", state="analysed", packs_applied={"p1": 1})]
+    stored = threats_stored(hosts, applies={"a": set()})  # kept off by the settings
+    (threat,) = threat_details(stored)["threats"]
+    assert not threat["judged"] and not threat_details(stored)["any_judged"]
+    client, _ = signed_in(web)
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: stored)
+    text = client.get("/threats").content.decode()
+    assert "No server has been checked for this threat." in text
+    assert "No server has been checked for a known threat yet." in text
+    assert "could judge" not in text and "as far as the checks can tell" not in text
+
+
+def test_threat_ids_on_the_page_cant_clash_with_the_page_own(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    stored = threats_stored([FleetHost("a", state="no_evidence")])
+    stored["packs"] = [pack_named(id="page"), pack_named(id="main")]
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: stored)
+    text = client.get("/threats").content.decode()
+    ids = re.findall(r'\bid="([^"]+)"', text)
+    assert len(ids) == len(set(ids)) and 'id="threat-page-title"' in text
+
+
 @pytest.mark.parametrize(
     ("url", "label"),
     [
         ("https://www.cve.org/CVERecord?id=CVE-2026-90817", "cve.org: CVE-2026-90817"),
+        ("https://github.com:8443/x/GHSA-1", "github.com:8443: GHSA-1"),
+        # A last part that could pass for another site's: the site alone.
+        ("https://evil.example/x?id=%20github.com%3A%20GHSA-real", "evil.example"),
+        ("https://evil.example/github.com%2FGHSA-1", "evil.example"),
+        ("https://evil.example/a%3Ab/494", "evil.example: 494"),
         (
             "https://github.com/php/php-src/security/advisories/GHSA-w8hw-w9fx-j79w",
             "github.com: GHSA-w8hw-w9fx-j79w",
@@ -1610,6 +1673,16 @@ def test_a_long_reference_label_is_cut():
 
     label = reference_label("https://example.com/" + "a" * 400)
     assert label.startswith("example.com: aaa") and label.endswith("…") and len(label) < 100
+
+
+def test_a_long_host_keeps_its_end_so_the_real_site_shows():
+    from checker.web.wording import reference_label
+
+    long = ".".join(["a" * 63] * 3)
+    label = reference_label(f"https://github.com.{long}.evil.example/GHSA-x")
+    assert label.startswith("…") and label.endswith("evil.example: GHSA-x") and len(label) < 200
+    # Decoded bidi marks are left to the page's `visible` filter, which shows them escaped.
+    assert reference_label("https://a.example/x%E2%80%AEy") == "a.example: x\u202ey"
 
 
 def test_long_pack_text_and_a_date_show_whole(web, monkeypatch):

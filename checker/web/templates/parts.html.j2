@@ -66,32 +66,53 @@
 {% endif %}
 {% endmacro %}
 {% macro server_fields(values, groups, errors={}) %}
-<div class="field"><label for="f-address">Address</label> <small id="hint-address">Its host name or IP address.</small>{{ said(errors, "address") }} <input id="f-address" aria-describedby="hint-address{{ also(errors, "address") }}"{{ invalid(errors, "address") }} name="address" value="{{ values.address }}" required></div>
-<div class="field"><label for="f-port">SSH port</label>{{ said(errors, "port") }} <input id="f-port"{{ about(errors, "port") }} name="port" value="{{ values.port }}" inputmode="numeric" required></div>
-<div class="field"><label for="f-user">Account</label> <small id="hint-user">The account that logs in, usually one made just for this.</small>{{ said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ also(errors, "user") }}"{{ invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
-<div class="field"><label for="f-auth">How it logs in</label>{{ said(errors, "auth") }}
-  <select id="f-auth"{{ about(errors, "auth") }} name="auth">
-    <option value="key"{% if values.auth == "key" %} selected{% endif %}>A key file on this machine</option>
-    <option value="agent"{% if values.auth == "agent" %} selected{% endif %}>An SSH agent</option>
-    <option value="password"{% if values.auth == "password" %} selected{% endif %}>A password</option>
-  </select>
-</div>
-<div class="field"><label for="f-key_path">Key file</label> <small id="hint-key_path">The full path on this machine, if it logs in with a key file.</small>{{ said(errors, "key_path") }} <input id="f-key_path" aria-describedby="hint-key_path{{ also(errors, "key_path") }}"{{ invalid(errors, "key_path") }} name="key_path" value="{{ values.key_path }}"></div>
-<div class="field"><label for="f-sudo">How it gets administrator rights</label>{{ said(errors, "sudo") }}
-  <select id="f-sudo"{{ about(errors, "sudo") }} name="sudo">
-    <option value="nopasswd"{% if values.sudo == "nopasswd" %} selected{% endif %}>sudo, with no password</option>
-    <option value="password"{% if values.sudo == "password" %} selected{% endif %}>sudo, with a password</option>
-    <option value="root"{% if values.sudo == "root" %} selected{% endif %}>It logs in as root</option>
-  </select>
-</div>
-<div class="field"><label for="f-password_source">Where the password comes from</label> <small id="hint-password_source">Only if it uses one. A scheduled check can't type a password, so it needs the keyring.</small>{{ said(errors, "password_source") }} <select id="f-password_source" aria-describedby="hint-password_source{{ also(errors, "password_source") }}"{{ invalid(errors, "password_source") }} name="password_source">
-    <option value="prompt"{% if values.password_source == "prompt" %} selected{% endif %}>Typed when a check starts</option>
-    <option value="keyring"{% if values.password_source == "keyring" %} selected{% endif %}>This machine's keyring</option>
-  </select>
-</div>
+{# Three groups (U.9-2, as the review recommends), and a field for one way of signing in inside
+   that way's `details`: open when it's the one chosen, holds a value, or has something to fix,
+   so a link from the problem list never lands on a closed one. No script: a closed one's field
+   is still sent. #}
+{% set uses_password = values.auth == "password" or values.sudo == "password" %}
+<fieldset class="form-group">
+  <legend>Connection</legend>
+  <div class="field"><label for="f-address">Address</label> <small id="hint-address">Its host name or IP address.</small>{{ said(errors, "address") }} <input id="f-address" aria-describedby="hint-address{{ also(errors, "address") }}"{{ invalid(errors, "address") }} name="address" value="{{ values.address }}" required></div>
+  <div class="field"><label for="f-port">SSH port</label>{{ said(errors, "port") }} <input id="f-port"{{ about(errors, "port") }} name="port" value="{{ values.port }}" inputmode="numeric" required></div>
+  <div class="field"><label class="tick"><input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check</label> <small id="hint-port_scan">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></div>
+</fieldset>
+<fieldset class="form-group">
+  <legend>Authentication</legend>
+  <div class="field"><label for="f-user">Account</label> <small id="hint-user">The account that logs in, usually one made just for this.</small>{{ said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ also(errors, "user") }}"{{ invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
+  <div class="field"><label for="f-auth">How it logs in</label>{{ said(errors, "auth") }}
+    <select id="f-auth"{{ about(errors, "auth") }} name="auth">
+      <option value="key"{% if values.auth == "key" %} selected{% endif %}>A key file on this machine</option>
+      <option value="agent"{% if values.auth == "agent" %} selected{% endif %}>An SSH agent</option>
+      <option value="password"{% if values.auth == "password" %} selected{% endif %}>A password</option>
+    </select>
+  </div>
+  <details class="method"{% if values.auth == "key" or values.key_path or errors.get("key_path") %} open{% endif %}>
+    <summary>With a key file: which one</summary>
+    <div class="field"><label for="f-key_path">Key file</label> <small id="hint-key_path">The full path on this machine.</small>{{ said(errors, "key_path") }} <input id="f-key_path" aria-describedby="hint-key_path{{ also(errors, "key_path") }}"{{ invalid(errors, "key_path") }} name="key_path" value="{{ values.key_path }}"></div>
+  </details>
+  {# One password serves both: for logging in with one, for sudo with one, or for both. #}
+  <details class="method"{% if uses_password or values.password_source == "keyring" or errors.get("password_source") %} open{% endif %}>
+    <summary>With a password, to log in or for sudo: where it comes from</summary>
+    <div class="field"><label for="f-password_source">Where the password comes from</label> <small id="hint-password_source">A scheduled check can't type a password, so it needs the keyring.</small>{{ said(errors, "password_source") }} <select id="f-password_source" aria-describedby="hint-password_source{{ also(errors, "password_source") }}"{{ invalid(errors, "password_source") }} name="password_source">
+        <option value="prompt"{% if values.password_source == "prompt" %} selected{% endif %}>Typed when a check starts</option>
+        <option value="keyring"{% if values.password_source == "keyring" %} selected{% endif %}>This machine's keyring</option>
+      </select>
+    </div>
+  </details>
+</fieldset>
+<fieldset class="form-group">
+  <legend>Administrator access</legend>
+  <div class="field"><label for="f-sudo">How it gets administrator rights</label> <small id="hint-sudo">With a password, sudo uses the one set under Authentication.</small>{{ said(errors, "sudo") }}
+    <select id="f-sudo" aria-describedby="hint-sudo{{ also(errors, "sudo") }}"{{ invalid(errors, "sudo") }} name="sudo">
+      <option value="nopasswd"{% if values.sudo == "nopasswd" %} selected{% endif %}>sudo, with no password</option>
+      <option value="password"{% if values.sudo == "password" %} selected{% endif %}>sudo, with a password</option>
+      <option value="root"{% if values.sudo == "root" %} selected{% endif %}>It logs in as root</option>
+    </select>
+  </div>
+</fieldset>
 <div class="field"><label for="f-group">Group (optional)</label> <small id="hint-group">Type a new name, or one you already use.</small>{{ said(errors, "group") }} <input id="f-group" aria-describedby="hint-group{{ also(errors, "group") }}"{{ invalid(errors, "group") }} name="group" value="{{ values.group }}" list="known-groups"></div>
 <datalist id="known-groups">{% for group in groups %}<option value="{{ group }}"></option>{% endfor %}</datalist>
-<div class="field"><label class="tick"><input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check</label> <small id="hint-port_scan">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></div>
 {# Open when something in it needs changing, or the link to it would go nowhere. #}
 <details{% if errors and (errors.get("web_roots") or errors.get("python") or errors.get("prior")) %} open{% endif %}>
   <summary>Rarely needed</summary>

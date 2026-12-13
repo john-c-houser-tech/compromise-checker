@@ -841,6 +841,12 @@ form .field :is(input, select, textarea) { scroll-margin-block-start: 10rem; }
 .recovery-codes { columns: 2 8rem; max-width: 28rem; }
 .recovery-codes code { white-space: nowrap; overflow-wrap: normal; }
 
+/* The server form's groups (U.9-2): each a box with its name, and a way of signing in's own
+   field folded under it until it's the one chosen. */
+form .form-group { max-width: 44rem; box-sizing: border-box; margin: 0 0 1.25rem; padding: 0.5rem 1.125rem 1rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); min-width: 0; }
+form .form-group legend { padding: 0 0.25rem; font-weight: 700; }
+form details.method { margin-top: 0.75rem; }
+form details.method > summary { cursor: pointer; min-height: 44px; display: list-item; padding-block: 0.625rem; line-height: 1.5; }
 /* The footer: Help, on a computer (decision 7), and at any width when signed out. */
 .foot { border-top: 1px solid var(--rule); }
 .foot-in { max-width: 80rem; margin: 0 auto; padding: 1rem 1.5rem 1.5rem; font-size: 0.875rem; }

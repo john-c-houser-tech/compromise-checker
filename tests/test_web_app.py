@@ -13250,6 +13250,64 @@ def test_help_tells_nobody_signed_out_anything_about_this_machine(web, monkeypat
         assert 'href="/help" aria-current="page"' in text, step
 
 
+# U.9-2, the server form (plans/ui-polish-plan-2026-12-12.md; review: group the server fields).
+
+
+def _opened(page: str) -> dict[str, bool]:
+    """Each way of signing in's `details`, by its first field, and whether it opens."""
+    found = re.findall(r'<details class="method"( open)?>.*?<[a-z]+ id="f-([a-z_]+)"', page, re.S)
+    return {field: bool(is_open) for is_open, field in found}
+
+
+def test_the_server_form_is_in_three_groups_in_the_problem_list_s_order(web, unconfirmed):
+    from checker.web.views import SERVER_FORM
+
+    client, _ = signed_in(web)
+    page = said(client.get("/manage/add"))
+    legends = re.findall(r'<fieldset class="form-group">\s*<legend>([^<]+)</legend>', page)
+    assert legends == ["Connection", "Authentication", "Administrator access"]
+    # Where the password comes from is with how it logs in, beside the key file.
+    authentication = page.split("<legend>Authentication</legend>")[1].split("</fieldset>")[0]
+    assert 'id="f-key_path"' in authentication and 'id="f-password_source"' in authentication
+    # Help is above the form, so following it loses nothing typed.
+    assert page.index('href="/help#scanner-account"') < page.index('action="/manage/adding"')
+    form = page.split('action="/manage/adding"')[1].split("</form>")[0]
+    fields = [f for f in re.findall(r'id="f-([a-z_]+)"', form) if f in SERVER_FORM]
+    assert fields == [f for f in SERVER_FORM if f in fields], "the list at the top follows the page"
+    assert len(fields) >= 13
+
+
+@pytest.mark.parametrize(
+    ("changes", "key_open", "password_open"),
+    [
+        ({"auth": "key", "key_path": ""}, True, False),  # chosen, nothing typed yet
+        ({"auth": "agent", "key_path": ""}, False, False),
+        ({"auth": "password", "key_path": ""}, False, True),
+        ({"auth": "agent", "key_path": "", "sudo": "password"}, False, True),
+        ({"auth": "agent", "key_path": "/etc/old-key"}, True, False),  # a value: in sight
+        ({"auth": "agent", "key_path": "", "password_source": "keyring"}, False, True),
+    ],
+)
+def test_a_way_of_signing_in_s_field_opens_when_it_s_chosen(
+    web, unconfirmed, changes, key_open, password_open
+):
+    client, _ = signed_in(web)
+    # A wrong password sends the form back with its values, so each state can be seen.
+    page = said(client.post("/manage/adding", server_form(**changes, confirm_password="wrong")))
+    assert _opened(page) == {"key_path": key_open, "password_source": password_open}
+
+
+def test_a_field_with_something_to_fix_is_never_folded_away(web, unconfirmed):
+    client, _ = signed_in(web)
+    page = said(client.post("/manage/adding", server_form(auth="agent", key_path="relative")))
+    assert 'href="#f-key_path"' in page and _opened(page)["key_path"]
+    # Neither chosen nor used, it opens for its problem alone.
+    page = said(client.post("/manage/adding", server_form(password_source="bogus")))
+    assert 'href="#f-password_source"' in page and _opened(page)["password_source"]
+    # Closed or open, every field is still sent: nothing depends on a script.
+    assert "<script" not in page
+
+
 def test_the_update_rate_form_lines_up(web):
     """Save level with the choice (no form button's top margin), the hint on its own line, and
     space above so it doesn't touch the list (John, 2026-12-13)."""

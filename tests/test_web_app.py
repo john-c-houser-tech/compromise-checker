@@ -11465,8 +11465,10 @@ def test_on_a_phone_servers_and_checks_stay_in_the_bar_and_the_rest_are_under_mo
     client, _ = signed_in(web)
     wide, menu = bar_of(said(client.get("/")))
     bar = re.findall(r'href="([^"]+)"', wide)
-    assert bar[:2] == ["/", "/checks"], "Servers first, then Checks, outside the menu"
-    assert all('class="wide-only"' in link for link in wide.split("<a")[3:])
+    assert bar == ["/", "/checks", "/threats", "/manage", "/activity"], "Sign-in: the avatar"
+    links = wide.split("<a")[1:]
+    assert not any("wide-only" in link for link in links[:2]), "Servers and Checks: always"
+    assert all('class="wide-only"' in link for link in links[2:])
     under = re.findall(r'href="([^"]+)"', menu)
     assert under == ["/threats", "/manage", "/activity", "/two-factor/manage"]
     assert "<summary>More" in menu and "visually-hidden" not in menu.split("</summary>")[0]
@@ -11497,3 +11499,15 @@ def test_the_phone_bar_shows_one_set_of_links(web):
     assert ".bar-nav .more { display: block; }" in phone
     assert ".bar-nav .more { display: none; }" in css.split("/* The bar on a phone")[0]
     assert "overflow-x" not in phone, "an overflowing row would clip the open menu"
+    assert "nowrap" not in phone.split(".bar-nav {")[1].split("}")[0], (
+        "wraps, never scrolls sideways"
+    )
+
+
+def test_a_missing_page_still_has_the_bar_with_nothing_marked(web):
+    client, _ = signed_in(web)
+    response = client.get("/no-such-page")
+    assert response.status_code == 404
+    wide, menu = bar_of(said(response))
+    assert 'href="/"' in wide and "aria-current" not in wide + menu
+    assert 'class="here"' not in menu

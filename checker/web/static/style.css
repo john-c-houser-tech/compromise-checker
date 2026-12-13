@@ -232,7 +232,9 @@ main:focus { outline: none; }
 /* The bar on a phone, after the rules it changes so it wins. */
 @media (max-width: 52rem) {
   .bar-in { padding: 0.5rem 1rem; gap: 0.5rem 1rem; }
-  .bar-nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; position: relative; margin: 0 -0.25rem; padding: 0 0.25rem 0.25rem; }
+  /* It wraps only when it must, as with large text on a small phone: never sideways scrolling. */
+  .bar-nav { order: 3; flex: 1 0 100%; position: relative; margin: 0 -0.25rem; padding: 0 0.25rem 0.25rem; }
+  .bar-nav a, .bar .more summary, .brand { min-height: 44px; }
   .bar-nav a, .bar-nav .more { flex: none; }
   .bar-nav .wide-only { display: none; }
   .bar-nav .more { display: block; }
@@ -243,6 +245,10 @@ main:focus { outline: none; }
   .brand-words strong { font-size: 0.9375rem; }
   .bar-end { gap: 0.5rem; }
   .bar-button { padding: 0 0.625rem; }
+}
+/* Very narrow, or large text on a small phone: the words alone, so the row stays one row. */
+@media (max-width: 22rem) {
+  .bar-nav > a .icon, .bar .more summary .icon { display: none; }
 }
 /* The narrowest phones: the name would push Sign out onto a row of its own. The coil still goes
    to Servers, and screen readers still hear the name. */

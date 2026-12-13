@@ -169,12 +169,13 @@ def serve(home: Path):
         configure(home)
     # keyboard_check.py sets it up first, to add its servers: the same home's, or the pages
     # would be another's.
+    # Accounts are made for the run: only in this copy's own file, never in a database it names.
     database = settings.DATABASES["default"]
     if (
-        database["ENGINE"].endswith("sqlite3")
-        and Path(database["NAME"]).resolve() != (home / "web.db").resolve()
+        not database["ENGINE"].endswith("sqlite3")
+        or Path(database["NAME"]).resolve() != (home / "web.db").resolve()
     ):
-        sys.exit(f"the pages would be served from {database['NAME']}, not from {home}")
+        sys.exit(f"the pages would be served from {database['NAME']}, not from {home}/web.db")
 
     from django.core.wsgi import get_wsgi_application
     from screenshots import Quiet

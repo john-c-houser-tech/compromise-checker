@@ -55,7 +55,21 @@ FOCUS = """() => {
   const box = el.getBoundingClientRect();
   // An outline that can be seen against what's behind it, or a shadow the element doesn't have
   // when it hasn't focus (a card's own shadow isn't an indicator).
-  const rgb = text => (text.match(/[\\d.]+/g) || []).map(Number);
+  // A computed colour: rgb(255 255 255 / 0.5) and the like, or color(srgb 1 1 1 / 0.5) from
+  // color-mix, whose channels run 0 to 1. Gives [r, g, b, alpha], channels 0 to 255.
+  const rgb = text => {
+    const numbers = (text.match(/-?[\\d.]+(e-?\\d+)?/g) || []).map(Number);
+    if (numbers.length < 3) return null;
+    const scale = text.startsWith("color(") ? 255 : 1;
+    return [...numbers.slice(0, 3).map(v => v * scale), numbers.length > 3 ? numbers[3] : 1];
+  };
+  // A box-shadow with something drawn: a colour not see-through and a size.
+  const drawn = shadow => shadow && shadow !== "none"
+    && shadow.split(/,(?![^(]*\\))/).some(part => {
+      const colour = part.match(/(rgba?|color)\\([^)]*\\)/);
+      const sizes = part.replace(colour ? colour[0] : "", "").match(/-?[\\d.]+px/g) || [];
+      return (!colour || rgb(colour[0])[3] > 0.1) && sizes.some(v => parseFloat(v) !== 0);
+    });
   const light = ([r, g, b]) => [r, g, b].map(v => (v /= 255) <= 0.03928 ? v / 12.92
     : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   // What's drawn where the outline is: just outside the element's left edge, by its middle
@@ -67,14 +81,15 @@ FOCUS = """() => {
   const under = document.elementsFromPoint(px, py).find(n => !el.contains(n));
   for (let n = under; n; n = n.parentElement) {
     const back = rgb(getComputedStyle(n).backgroundColor);
-    if (back.length >= 3 && (back.length < 4 || back[3] > 0.5)) { behind = back; break; }
+    if (back && back[3] > 0.5) { behind = back; break; }
   }
-  const ink = rgb(style.outlineColor);
-  const [a, b] = [light(ink), light(behind)].sort((x, y) => y - x);
+  // The outline as painted: its colour laid over what's behind by its own opacity.
+  const ink = rgb(style.outlineColor) || [0, 0, 0, 0];
+  const painted = [0, 1, 2].map(i => ink[3] * ink[i] + (1 - ink[3]) * behind[i]);
+  const [a, b] = [light(painted), light(behind)].sort((x, y) => y - x);
   const outline = style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2
-    && (ink.length < 4 || ink[3] > 0.5) && (a + 0.05) / (b + 0.05) >= 3;
-  const shadow = style.boxShadow && style.boxShadow !== "none"
-    && style.boxShadow !== el.dataset.kbRestShadow;
+    && (a + 0.05) / (b + 0.05) >= 3;
+  const shadow = drawn(style.boxShadow) && style.boxShadow !== el.dataset.kbRestShadow;
   // Seen at all: a size, in the window, not see-through, not cut off by a box around it.
   const problems = [];
   if (box.width < 2 || box.height < 2) problems.push("has no size");
@@ -171,7 +186,8 @@ WIDER = """() => {
     const style = getComputedStyle(el);
     const box = el.getBoundingClientRect();
     if (!box.width && !box.height) continue;
-    if (inside(el)) continue;
+    // Inside a region that scrolls sideways, only what its own box cuts off counts.
+    const held = inside(el);
     const spill = el.scrollWidth - el.clientWidth;
     const below = el.scrollHeight - el.clientHeight;
     // A field's own text scrolls inside it as it is typed, which is how fields work. The alert
@@ -180,12 +196,13 @@ WIDER = """() => {
     const own = ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)
       || (el.matches(".alert-name") && style.textOverflow === "ellipsis");
     let what = "";
-    if (box.right > W + 1) what = "reaches " + Math.round(box.right) + " px";
-    else if (box.left < -1) what = "starts " + Math.round(-box.left) + " px left of the window";
+    if (!held && box.right > W + 1) what = "reaches " + Math.round(box.right) + " px";
+    else if (!held && box.left < -1)
+      what = "starts " + Math.round(-box.left) + " px left of the window";
     else if (!scrolls(el) && !own && el.clientWidth > 2 && spill > 1) {
       if (["hidden", "clip"].includes(style.overflowX))
         what = "cuts off " + spill + " px of its content";
-      else if (box.right + spill > W + 1)
+      else if (!held && box.right + spill > W + 1)
         what = "spills to " + Math.round(box.right + spill) + " px";
     }
     if (!what && !own && el.clientHeight > 2 && below > 1
@@ -494,7 +511,9 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
         state = page.evaluate(FOCUS)
         if state is None or state.get("start"):  # round, past the browser's own controls
             break
-        if seen and state["key"] == seen[0]:
+        # Back at the first stop after leaving it: round. Met again straight away, it may be
+        # holding the keyboard, which the next test sees.
+        if len(seen) > 1 and state["key"] == seen[0]:
             break
         # A date or time field takes Tab into its own parts (hour, minute), so it is met a few
         # times running; anything met more often than that holds the keyboard.
@@ -800,6 +819,10 @@ def preview_a_deletion(c) -> None:
         status = _enter(page)
     if status != 200 or "what=expired" not in page.url:
         failures.add(label, f"no preview, at {page.url} ({status})")
+    elif page.locator(".problems").count():
+        failures.add(label, f"refused: {page.locator('.problems').inner_text()[:200]!r}")
+    elif not page.get_by_role("heading", name="What this would delete").count():
+        failures.add(label, "no preview shown")
 
 
 if __name__ == "__main__":

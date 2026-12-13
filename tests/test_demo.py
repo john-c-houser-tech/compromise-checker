@@ -2506,3 +2506,79 @@ def test_the_keyboard_check_s_servers_are_this_machine_s_own(tmp_path, monkeypat
     assert {h.address for h in hosts} == {"127.0.0.1"}
     assert len(keyboard_check.LONG) == len(keyboard_check.GROUP) == 63
     assert _NAME.fullmatch(keyboard_check.LONG) and _NAME.fullmatch(keyboard_check.GROUP)
+
+
+@pytest.fixture(scope="module")
+def browser_page():
+    """A Chromium page for the keyboard check's probes, where there is one (the `shots` extra and
+    a Chromium); skipped elsewhere, as in CI."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    chromium = os.environ.get("CHROMIUM", "/usr/bin/chromium")
+    if not Path(chromium).exists():
+        pytest.skip("no Chromium")
+    with sync_api.sync_playwright() as play:
+        browser = play.chromium.launch(executable_path=chromium, args=["--no-sandbox"])
+        yield browser.new_page(viewport={"width": 320, "height": 600})
+        browser.close()
+
+
+def _focus_of(page, css):
+    import keyboard_check
+
+    page.set_content(f"<style>body{{background:#fff}} {css}</style><p><a href='#'>Go</a></p>")
+    page.evaluate(keyboard_check.FROM_THE_TOP)
+    page.keyboard.press("Tab")
+    return page.evaluate(keyboard_check.FOCUS)
+
+
+@pytest.mark.parametrize(
+    ("css", "shown"),
+    [
+        ("a:focus-visible{outline:3px solid #2f6b4f}", True),
+        ("a:focus-visible{outline:none; box-shadow:0 0 0 3px #2f6b4f}", True),
+        # Copilot's review of #397: nothing drawn, or nothing that stands out, isn't an indicator.
+        ("a:focus-visible{outline:none; box-shadow:0 0 0 3px transparent}", False),
+        ("a:focus-visible{outline:3px solid rgba(119,119,119,0.6)}", False),
+        (
+            "p{background:color-mix(in srgb, white 100%, black)}"
+            " a:focus-visible{outline:3px solid color(srgb 1 1 1)}",
+            False,
+        ),
+        # The second agent review: a card's own shadow, there with focus or without, isn't one.
+        ("a{box-shadow:0 1px 3px #000} a:focus-visible{outline:none}", False),
+    ],
+)
+def test_the_keyboard_check_sees_only_a_focus_indicator_that_shows(browser_page, css, shown):
+    assert _focus_of(browser_page, css)["shown"] is shown
+
+
+def test_the_keyboard_check_sees_text_cut_off_inside_a_scrolling_region(browser_page):
+    """Copilot's review of #397: a region that scrolls sideways may be wide inside, but a box in it
+    that cuts its own text off still loses it."""
+    import keyboard_check
+
+    browser_page.set_content(
+        "<div style='overflow-x:auto'><p style='height:1.2em;overflow:hidden;width:200px'>"
+        + "word " * 60
+        + "</p></div>"
+    )
+    assert any("cuts off" in found for found in browser_page.evaluate(keyboard_check.WIDER))
+
+
+def test_the_keyboard_check_sees_a_lone_stop_that_holds_the_keyboard(
+    browser_page, tmp_path, monkeypatch
+):
+    """Copilot's review of #397: one control that keeps Tab for itself is stuck, not round."""
+    import keyboard_check
+
+    page_file = tmp_path / "trap.html"
+    page_file.write_text(
+        "<input id=f><script>document.getElementById('f').addEventListener('keydown',"
+        " e => { if (e.key === 'Tab') e.preventDefault(); })</script>"
+    )
+    failures = keyboard_check.Failures()
+    monkeypatch.setattr(  # a file answers no status
+        keyboard_check, "opened", lambda page, address, label, failures: page.goto(address) or True
+    )
+    keyboard_check.tab_through(browser_page, page_file.as_uri(), "trap", failures)
+    assert any("focus stuck" in failure for failure in failures)

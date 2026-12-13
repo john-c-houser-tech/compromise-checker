@@ -805,6 +805,22 @@ def test_rounding_a_whole_second_line_never_reverses_the_order():
     )
 
 
+def test_a_line_rounded_past_midnight_goes_under_the_next_day():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T23:59:59.600+00:00", "rounded", time="2026-11-20T00:00:00+00:00"),
+        _event("2026-11-19T23:59:59.800+00:00", "finer", time="2026-11-19T23:59:59.800+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    days = sequence_of(listed, events, {})["days"]
+    assert [d["date"] for d in days] == ["20 Nov 2026"], "never back to a day already passed"
+    assert [(i["text"], i["clock"]) for i in days[0]["items"]] == [
+        ("rounded", "00:00:00"),
+        ("finer", "23:59:59.8"),
+    ]
+
+
 def test_a_time_at_the_calendars_end_loses_only_its_own_step():
     from checker.web.wording import sequence_of
 

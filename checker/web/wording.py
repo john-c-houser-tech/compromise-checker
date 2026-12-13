@@ -887,11 +887,13 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     seconds = (shown - before["shown"].replace(microsecond=0)).total_seconds()
                     item["gap"] = _gap(max(seconds, 0), precise=False)
             before = item
+    # Under the day its shown time falls on (a rounded 23:59:59.6 is the next day's 00:00:00),
+    # and never back to a day already passed.
     days: list[dict] = []
     for item in items:
-        day = item["moment"].strftime("%-d %b %Y")
-        if not days or days[-1]["date"] != day:
-            days.append({"date": day, "items": []})
+        day = item.get("shown", item["moment"]).date()
+        if not days or day > days[-1]["day"]:
+            days.append({"day": day, "date": day.strftime("%-d %b %Y"), "items": []})
         days[-1]["items"].append(item)
     first_step: dict[int, str] = {}
     for item in items:

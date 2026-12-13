@@ -1,3 +1,4 @@
+{% import "icons.html.j2" as draw %}
 {% macro scale(probability) %}
 <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
   <rect class="zone-low" x="0" y="3" width="10" height="4"/>
@@ -110,4 +111,16 @@
    2026-12-12): said once, above the findings. #}
 {% macro finding_scale(verdict_where="above") %}
 <p class="finding-scale">Each finding has its own rating, from Very serious down to For information. The server's verdict {{ verdict_where }} is worked out separately, mostly from the possible signs of a break-in, so a long list of weak spots doesn't make it worse on its own.</p>
+{% endmacro %}
+{# One finding's own lines on a card: what it is, what the server said, the chains it's in, and
+   its evidence. `title` is for a card with one finding, where the meaning is the heading. #}
+{% macro finding_detail(r, host, title=false, link=true) %}
+{% if title %}<p>{{ r.title }}</p>{% endif %}
+<p class="from-server">{{ r.summary | visible(400) }}</p>
+{% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ r.uncertain }}</p>{% endif %}
+{% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
+{% if link %}{{ evidence_link(r, host) }}{% endif %}
+{% endmacro %}
+{% macro evidence_link(r, host) %}
+{% if r.number %}<p class="evidence-link"><a href="{{ url('evidence', name=host) }}#F-{{ r.number }}">See the evidence for F-{{ r.number }}</a></p>{% endif %}
 {% endmacro %}

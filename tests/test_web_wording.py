@@ -744,6 +744,7 @@ def test_threat_windows_sit_among_the_steps_and_odd_ones_lose_only_themselves():
     days = sequence_of(listed, events, {"exposures": exposures})["days"]
     assert [d["date"] for d in days] == ["19 Nov 2026", "20 Nov 2026", "21 Nov 2026"]
     assert days[1]["items"][0]["kind"] == "mark" and "window opens" in days[1]["items"][0]["text"]
+    assert days[1]["items"][0]["clock"] == "00:00:00", "a mark shows its time"
     assert days[2]["items"][0]["gap"] == "2 days later", "a mark doesn't break the steps' gaps"
     for odd in ({"pack": "p"}, ["not a dict"]):
         found = sequence_of(listed, events, {"exposures": odd})
@@ -755,14 +756,24 @@ def test_threat_windows_sit_among_the_steps_and_odd_ones_lose_only_themselves():
 
 
 @pytest.mark.parametrize(
-    ("first", "second", "said"),
+    ("first", "second", "order", "said"),
     [
-        # A finer line at .7, then a whole-second one whose corrected .6 shows as :01.
-        (("10:00:00.700", "10:00:00.700"), ("10:00:00.600", "10:00:01"), "1 s later"),
-        (("10:00:00", "10:00:00"), ("10:00:00.600", "10:00:00.600"), "In the same second"),
+        # A finer line at .9, then a whole-second one whose corrected .2 shows as :01.
+        (("10:00:00.900", "10:00:00.900"), ("10:00:01.200", "10:00:02"), "ab", "1 s later"),
+        # A whole-second line whose corrected .6 shows as :01, then a finer one at .7: in time
+        # order, and the gap is never below nothing.
+        (
+            ("10:00:00.700", "10:00:00.700"),
+            ("10:00:00.600", "10:00:01"),
+            "ba",
+            "In the same second",
+        ),
+        (("10:00:00", "10:00:00"), ("10:00:00.600", "10:00:00.600"), "ab", "In the same second"),
     ],
 )
-def test_a_gap_between_a_finer_and_a_whole_second_line_matches_the_clocks(first, second, said):
+def test_a_gap_between_a_finer_and_a_whole_second_line_matches_the_clocks(
+    first, second, order, said
+):
     from checker.web.wording import sequence_of
 
     day = "2026-11-19T"
@@ -772,7 +783,26 @@ def test_a_gap_between_a_finer_and_a_whole_second_line_matches_the_clocks(first,
     ]
     listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
     items = sequence_of(listed, events, {})["days"][0]["items"]
-    assert [i["text"] for i in items] == ["a", "b"] and items[1]["gap"] == said
+    assert [i["text"] for i in items] == list(order) and items[1]["gap"] == said
+
+
+def test_rounding_a_whole_second_line_never_reverses_the_order():
+    from checker.web.wording import sequence_of
+
+    # A finer line logged at .000 looks whole: its corrected .600 shows as :01, yet the line
+    # logged .200 later (corrected .800) still comes after it.
+    events = [
+        _event("2026-11-19T10:00:00.800+00:00", "later", time="2026-11-19T10:00:00.200+00:00"),
+        _event("2026-11-19T10:00:00.600+00:00", "first", time="2026-11-19T10:00:00+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    first, second = sequence_of(listed, events, {})["days"][0]["items"]
+    assert (first["text"], first["clock"]) == ("first", "10:00:01")
+    assert (second["text"], second["clock"], second["gap"]) == (
+        "later",
+        "10:00:00.8",
+        "In the same second",
+    )
 
 
 def test_a_time_at_the_calendars_end_loses_only_its_own_step():

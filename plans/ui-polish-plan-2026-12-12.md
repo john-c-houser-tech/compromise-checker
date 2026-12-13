@@ -289,14 +289,16 @@ desktop width in both themes, so no Linode is needed.
   for the server's clock); its anchor `E-<n>` is the event's place in that check's parse, and lines
   in the same second keep the log's order. Steps are grouped by day (UTC). A time is to the second,
   or to the millisecond when the log line itself was finer: the clock correction is measured to the
-  microsecond, so a whole-second line's corrected time is rounded back. The gap is said as a person
-  would ("400 ms later", "3.1 s later", "12 min 9 s later", "2 days 1 h later"), in whole seconds
-  ("In the same second", "3 s later") when either line was logged to the second, counted from the
-  seconds the two clocks show so the gap never contradicts them. The threat packs' windows sit among
-  the steps as marks, and odd stored windows lose only themselves. A time a step can't hold loses
-  only that step. Which view leads is decided before any cut. Past 300 steps both ends are kept and
-  the gap after the cut is left out. The events behind "For information" findings are steps too,
-  named by their rating and title with no link or number, since those findings have no card (John,
+  microsecond, so a whole-second line's corrected time is shown rounded back, while the order
+  follows the unrounded times so rounding never reverses it (a stored time keeps no trailing zeros,
+  so a finer line logged at .000 counts as whole). The gap is said as a person would ("400 ms
+  later", "3.1 s later", "12 min 9 s later", "2 days 1 h later"), in whole seconds ("In the same
+  second", "3 s later") when either line was logged to the second, counted from the seconds the two
+  clocks show and never below nothing. The threat packs' windows sit among the steps as marks with
+  their own time, and odd stored windows lose only themselves. A time a step can't hold loses only
+  that step. Which view leads is decided before any cut. Past 300 steps both ends are kept and the
+  gap after the cut is left out. The events behind "For information" findings are steps too, named
+  by their rating and title with no link or number, since those findings have no card (John,
   2026-12-12: on the demo's busiest server, 4 of 64 steps, all account changes from the logs). Each
   carded finding drawn from the logs links "See F-n in order" to its first step. The steps view also
   shows how far back the logs go, since the first step may only be where they begin. The AI

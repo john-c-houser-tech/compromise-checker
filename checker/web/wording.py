@@ -810,13 +810,16 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             moment = _moment(event.corrected)
             if moment is None:
                 continue
-            # As fine as the log itself: the clock correction is measured to the microsecond,
-            # so a whole-second log line's corrected time is rounded back to the second.
+            # Shown as fine as the log itself: the clock correction is measured to the
+            # microsecond, so a whole-second line's corrected time is shown rounded back to the
+            # second. The order still follows the unrounded times, so rounding never reverses
+            # it (a stored time keeps no trailing zeros, so a finer line at .000 looks whole).
             logged = _moment(getattr(event, "time", None))
             precise = logged is not None and logged.microsecond != 0
+            shown = moment
             if not precise:
                 try:
-                    moment = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+                    shown = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
                 except (OverflowError, ValueError):
                     continue  # a time at the calendar's end loses only its own step
             step = steps.setdefault(
@@ -827,7 +830,8 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     "index": index,
                     "precise": precise,
                     "moment": moment,
-                    "when": moment.isoformat(),
+                    "shown": shown,
+                    "when": shown.isoformat(),
                     "source": visible(event.source, 80),
                     "text": visible(event.line, 200) if event.line else _brief(event.fields, 200),
                     "findings": [],
@@ -856,22 +860,32 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     for mark in windows:
         moment = _moment(mark.get("when"))
         if moment is not None:
-            marks.append({"kind": "mark", "moment": moment, "text": mark["text"]})
+            marks.append(
+                {
+                    "kind": "mark",
+                    "moment": moment,
+                    "when": moment.isoformat(),
+                    "clock": _clock(moment),
+                    "text": mark["text"],
+                }
+            )
     items = sorted([*ordered, *marks], key=lambda s: s["moment"])
     before = None
     for item in items:
         if item["kind"] == "cut":
             before = None  # the time since a step not shown would mislead
         elif item["kind"] == "step":
-            item["clock"] = _clock(item["moment"])
+            item["clock"] = _clock(item["shown"])
             if before is not None:
                 if item["precise"] and before["precise"]:
                     item["gap"] = _gap((item["moment"] - before["moment"]).total_seconds())
                 else:
                     # From the seconds the two clocks show, so the gap never contradicts them.
-                    shown = item["moment"].replace(microsecond=0)
-                    seconds = (shown - before["moment"].replace(microsecond=0)).total_seconds()
-                    item["gap"] = _gap(seconds, precise=False)
+                    # Never below nothing: a whole-second line rounded up can show a second
+                    # past a finer line that came just after it.
+                    shown = item["shown"].replace(microsecond=0)
+                    seconds = (shown - before["shown"].replace(microsecond=0)).total_seconds()
+                    item["gap"] = _gap(max(seconds, 0), precise=False)
             before = item
     days: list[dict] = []
     for item in items:

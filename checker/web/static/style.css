@@ -704,7 +704,8 @@ details p, details li { font-size: 0.9375rem; color: var(--quiet); }
 .step-time time { font-variant-numeric: tabular-nums; font-weight: 700; }
 .step-body > * + * { margin-top: 0.25rem; }
 .step-source { font-size: 0.875rem; }
-.step.mark, .step.cut { display: block; font-weight: 700; color: var(--unknown); }
+.step.mark { font-weight: 700; color: var(--unknown); }
+.step.cut { display: block; }
 .step.cut { color: var(--quiet); font-weight: 400; font-style: italic; }
 @media (max-width: 40rem) {
   .step { grid-template-columns: 1fr; }

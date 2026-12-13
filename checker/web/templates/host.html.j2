@@ -112,7 +112,7 @@
       </div>
     </li>
     {% elif s.kind == "mark" %}
-    <li class="step mark"><p>{{ s.text }}</p></li>
+    <li class="step mark"><p class="step-time"><time datetime="{{ s.when }}">{{ s.clock }}</time></p><p>{{ s.text }}</p></li>
     {% else %}
     <li class="step cut"><p>{{ s.text }}</p></li>
     {% endif %}

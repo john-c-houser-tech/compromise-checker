@@ -13306,3 +13306,13 @@ def test_a_field_with_something_to_fix_is_never_folded_away(web, unconfirmed):
     assert 'href="#f-password_source"' in page and _opened(page)["password_source"]
     # Closed or open, every field is still sent: nothing depends on a script.
     assert "<script" not in page
+
+
+def test_the_update_rate_form_lines_up(web):
+    """Save level with the choice (no form button's top margin), the hint on its own line, and
+    space above so it doesn't touch the list (John, 2026-12-13)."""
+    css = said(web[0].get("/style.css"))
+    assert "main .update-every button { margin-top: 0; }" in css
+    rule = css.split(".update-every .note {")[1].split("}")[0]
+    assert "flex-basis: 100%" in rule and "max-width: none" in rule
+    assert "margin: 1.25rem 0;" in css.split(".update-every {")[1].split("}")[0]

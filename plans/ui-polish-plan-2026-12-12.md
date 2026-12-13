@@ -433,15 +433,15 @@ desktop width in both themes, so no Linode is needed.
   npm registry and checked against its published digest each run) over every template: signed in,
   light and dark, each `details` opened first; the pages open before signing in, a refused sign-in,
   the code step, an invitation's link and (on a new machine) the first account's; setting up
-  two-factor sign-in; a check's page; "not found"; the evidence key shown; four forms sent back
+  two-factor sign-in through to its code to scan and recovery codes; a check's page; "not found"; the evidence key shown; four forms sent back
   with a problem list (Add a server past its confirmation, so its fields are marked); three pages
   at 390 px. Over a saved demo run (`--dataset`) and over a new machine's pages (`--fresh`, no
   servers, first setup with nothing done). Each page has to answer 200 where it was asked, and a
   refused form has to show its problems, or the run stops: the agent review found `/decide` with
   no server scanned as a "not found" page before this. WCAG 2.2 A and AA rules fail the run;
   best-practice ones are listed. The first run found one: the Known threats reference links, one
-  to a line, were under the 24 px target size; each now has a taller target. Then 113 page states
-  over the five-day demo run and 71 over a new machine, with nothing found.
+  to a line, were under the 24 px target size; each now has a taller target. Then 117 page states
+  over the five-day demo run and 75 over a new machine, with nothing found.
 
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.

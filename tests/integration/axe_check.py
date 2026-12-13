@@ -97,6 +97,14 @@ def main() -> int:
         "--cache", type=Path, default=Path.home() / ".cache" / "compromise-checker-axe"
     )
     args = parser.parse_args()
+    if args.dataset is not None:
+        # The dataset is only read: nothing this writes may land in it, or be it.
+        dataset = args.dataset.resolve()
+        for flag, where in (("--json", args.json), ("--cache", args.cache)):
+            if where is not None:
+                where = where.resolve()
+                if where == dataset or dataset in where.parents:
+                    sys.exit(f"axe_check: {flag} {where} is in the dataset, which is only read")
     source = axe_source(args.cache)
     # Either way the copy holds an evidence key: a stop by signal (a closed terminal, kill) still
     # deletes it.
@@ -211,6 +219,18 @@ def _now_code(device) -> str:
     return f"{totp(device.bin_key):06d}"
 
 
+def _pending_code(username: str) -> str:
+    """The code a newcomer's app would show for the device they're setting up."""
+    from django_otp.oath import totp
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    with ThreadPoolExecutor(1) as one:
+        device = one.submit(
+            TOTPDevice.objects.get, user__username=username, confirmed=False
+        ).result()
+    return f"{totp(device.bin_key):06d}"
+
+
 def _accounts(home: Path, key_saved: bool) -> dict:
     """The accounts this run uses, made in its copy: the signed-in one, a view-only colleague
     invited and not yet joined (their invitation is a page), and a newcomer with a password and no
@@ -229,9 +249,13 @@ def _accounts(home: Path, key_saved: bool) -> dict:
     made["password"], made["device"] = make_account(home, key_saved=key_saved)
     demo_user = get_user_model().objects.get(username="demo")
     made["join"] = "/join/" + accounts.invite(demo_user, "colleague", full=False)
+    # One for each colour scheme, since setting it up turns it on.
     made["newcomer"] = secrets.token_urlsafe(24)
-    newcomer = get_user_model().objects.create_user("newcomer", password=made["newcomer"])
-    Access.objects.create(user=newcomer, full=False)
+    for scheme in ("light", "dark"):
+        newcomer = get_user_model().objects.create_user(
+            f"newcomer-{scheme}", password=made["newcomer"]
+        )
+        Access.objects.create(user=newcomer, full=False)
     # A finished check, if there's none, so a check's page is scanned.
     if not CheckRun.objects.exists():
         names = [host.name for host in load_inventory(hosts_file(home)).hosts]
@@ -305,16 +329,35 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                     results.append(check(page, base, path, scheme, source))
                 results.append(check(page, base, made["join"], scheme, source, "/join/…"))
                 signs_in(page, "demo", "wrong", "/login refused", "/login")
+                if not page.locator(".problems").count():
+                    sys.exit("axe_check: the refused sign-in came back with no problem list")
                 results.append(check(page, base, None, scheme, source, "/login refused"))
                 signs_in(page, "demo", password, "/two-factor", "/two-factor")
                 results.append(check(page, base, None, scheme, source, "/two-factor"))
                 signed_out.close()
 
-                # Someone without two-factor sign-in, setting it up.
+                # Someone without two-factor sign-in, setting it up: the first page, the code to
+                # scan, and the recovery codes.
                 newcomer = context(scheme)
                 page = newcomer.new_page()
-                signs_in(page, "newcomer", made["newcomer"], "the newcomer signed in")
+                who = f"newcomer-{scheme}"
+                signs_in(page, who, made["newcomer"], "the newcomer signed in")
                 results.append(check(page, base, "/two-factor/setup", scheme, source))
+                page.fill(
+                    "main form[action='/two-factor/start'] [name=confirm_password]",
+                    made["newcomer"],
+                )
+                page.click("main form[action='/two-factor/start'] button")
+                page.wait_for_load_state()
+                if not page.locator(".qr").count():
+                    sys.exit("axe_check: setting up two-factor sign-in showed no code to scan")
+                results.append(check(page, base, None, scheme, source, "two-factor code to scan"))
+                page.fill("main form[action='/two-factor/turn-on'] [name=code]", _pending_code(who))
+                page.click("main form[action='/two-factor/turn-on'] button")
+                page.wait_for_load_state()
+                if not page.locator("main form[action='/two-factor/codes-saved']").count():
+                    sys.exit("axe_check: turning on two-factor sign-in showed no recovery codes")
+                results.append(check(page, base, None, scheme, source, "recovery codes"))
                 newcomer.close()
 
                 signed = context(scheme)

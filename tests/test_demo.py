@@ -2389,3 +2389,21 @@ def test_the_scan_s_pinned_digest_is_the_registry_s_form():
     assert algorithm == "sha512" and len(base64.b64decode(digest)) == 64
     text = (HERE / "axe_check.py").read_text()
     assert f"npm view axe-core@{axe_check.AXE_VERSION} dist.integrity" in text
+
+
+def test_the_scan_never_writes_into_the_dataset(tmp_path, monkeypatch):
+    """Copilot's review: `--json RUN/hosts.yaml` would have replaced the saved inventory. Refused
+    before anything is fetched or copied."""
+    import axe_check
+
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    for flag, where in (
+        ("--json", dataset / "hosts.yaml"),
+        ("--cache", dataset),
+        ("--cache", dataset / "axe"),
+    ):
+        monkeypatch.setattr(sys, "argv", ["axe_check", "--dataset", str(dataset), flag, str(where)])
+        with pytest.raises(SystemExit, match="is in the dataset, which is only read"):
+            axe_check.main()
+    assert list(dataset.iterdir()) == []

@@ -395,12 +395,31 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .meter-track { fill: var(--track); }
 .meter-fill { fill: var(--tone); }
 .chance .none { margin: 0; font-size: 0.9375rem; color: var(--quiet); }
+/* Something said one way on a wide screen and another on a phone: the one not shown is hidden
+   from screen readers too. */
+main .phone-only { display: none; }
+.caveat summary { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.caveat p { margin-top: 0.5rem; }
 @media (max-width: 52rem) {
   .band-in { padding: 1.75rem 1rem; }
   .main-in { padding: 1.5rem 1rem 3rem; }
   .drawing { width: 5rem; height: 5rem; }
   .server { grid-template-columns: 2.75rem minmax(0, 1fr); padding: 1rem; }
   .server .what, .server .chance { grid-column: 2; }
+  main .phone-only { display: block; }
+  main .wide-only { display: none; }
+  main .button.wide-only { display: none; }
+}
+/* The lighthouse is decoration: on a small screen the room goes to the answer. */
+@media (max-width: 40rem) {
+  .band-side .drawing { display: none; }
+}
+/* A narrow phone, or large text on one (em here follows the reader's own text size): the result
+   and the estimate take the row's whole width, under the badge and the name. */
+@media (max-width: 30em) {
+  .server { grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 0.75rem; }
+  .server .what, .server .chance { grid-column: 1 / -1; }
+  .server .chance p { flex-wrap: wrap; }
 }
 
 /* The scale on a server's own page: four zones and a mark. */

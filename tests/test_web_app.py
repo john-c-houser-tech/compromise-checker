@@ -13140,8 +13140,15 @@ def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
     block = html.unescape(text.split('<pre class="command">sudo bash -eu')[1].split("</pre>")[0])
     first_change = block.index("useradd --create-home")
     # One script, stopping at the first failure, and every check before the first change.
-    for guard in ("id scanner", "[ ! -e /home/scanner ]", "visudo -cf"):
+    for guard in (
+        "id scanner",
+        "[ ! -e /home/scanner ]",
+        "readlink -f /usr/bin/python3",
+        "visudo -cf",
+    ):
         assert block.index(guard) < first_change, guard
+    assert "restorecon -R /home/scanner/.ssh" in block  # SELinux labels, where there are any
+    assert "\\\\\n" not in block, "a line continues with one backslash"
     assert block.rstrip().endswith("END_OF_SETUP")
 
 

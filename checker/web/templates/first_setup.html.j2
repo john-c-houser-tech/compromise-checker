@@ -3,6 +3,7 @@
 {% block title %}First setup: {{ product_name() }}{% endblock %}
 {% macro state(step) %}{% if done[step] %} <span class="done">(done)</span>{% endif %}{% endmacro %}
 {% block main %}
+{% set and_code = " and a code" if code_needed else "" %}
 <h1 class="page-title">First setup</h1>
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if not current %}<p><strong>Your first server is checked.</strong> <a href="{{ url('fleet') }}">See the results</a>.</p>{% endif %}
@@ -20,21 +21,23 @@
     {% if evidence_key_lost %}
     <p class="error" role="alert">The evidence key isn't where it should be, at {{ evidence_key | visible(2000) }}. Without it, what's stored can't be read. Put your backup back there.</p>
     {% elif evidence_key %}
-    {% call three("A password manager, or another safe place away from this machine.",
-                  "If this machine's copy of the key is lost, your backup is the only way to read stored evidence again.") %}
-      <p><a href="{{ url('manage_evidence_key') }}">Show the key</a>, with your password{% if code_needed %} and a code{% endif %}, and paste its one line into the password manager.</p>
-      {% if not done.backup %}
+    {% if done.backup %}
+    <p><a href="{{ url('manage_evidence_key') }}">Show the key again</a>, if you need another copy.</p>
+    {% else %}
+    {% call three("Your password" ~ and_code ~ ", and a password manager or another private place away from this machine: anyone with the key and a copy of the evidence can read it.",
+                  "The step is marked done. If this machine's copy of the key is lost, your backup is the only way to read stored evidence again.") %}
+      <p><a href="{{ url('manage_evidence_key') }}">Show the key</a> and paste its one line into the password manager. Then:</p>
       <form method="post" action="{{ url('first_setup_key_saved') }}">
         {{ csrf_input }}
         <button>I've backed it up</button>
       </form>
-      {% endif %}
     {% endcall %}
+    {% endif %}
     <details>
       <summary>More about the evidence key</summary>
       <p>The evidence this tool stores is encrypted to this one key, which is on this machine. If it's lost, stored evidence can't be read by anyone. Instead of the password manager, you can copy the file, or ask whoever looks after this machine to copy it for you:</p>
       <p class="command">{{ evidence_key | visible(2000) }}</p>
-      <p>Anyone with that key and a copy of the evidence can read it, so keep it as private as the evidence. The tool doesn't back up the evidence itself: if this machine is lost, each server's history goes with it. <a href="{{ url('manage_evidence_key') }}">What that means</a>.</p>
+      <p>The tool doesn't back up the evidence itself: if this machine is lost, each server's history goes with it. <a href="{{ url('manage_evidence_key') }}">What that means</a>.</p>
     </details>
     {% else %}<p>The key isn't on this machine, so there's nothing to do here.</p>{% endif %}
   </li>
@@ -43,7 +46,7 @@
     {% if done.choices %}
     <p><a href="{{ url('manage_settings') }}">Change these in Settings</a>.</p>
     {% else %}
-    {% call three("A decision: collecting more finds more, and holds more of your organization's data.",
+    {% call three("A decision: collecting more finds more, and holds more of your organization's data. Then your password" ~ and_code ~ ", to save it.",
                   "Every check collects what you chose. You can change it later in Settings.") %}
       {# Above the fields: "What's hidden before sending" points up to it. #}
       <p class="note">{{ choices.what_leaves | visible(3000) }}</p>
@@ -71,10 +74,13 @@
     {% elif done.key %}
     <p>Your servers already have their own way of logging in, so this isn't needed.</p>
     {% else %}
+    <p>This machine needs a key to log in to your servers.</p>
     <p class="warning">Anyone who gets this key's file can act as an administrator on every server that accepts it, so this machine has to be kept safe.</p>
     {% if problems_for == "key_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
-    {% call three("Your password" ~ (" and a code" if code_needed else "") ~ ". The tool makes the key.",
-                  "Each server you add is set up to accept it, in step 5.") %}
+    {% call three("Your password" ~ and_code ~ ".",
+                  "For a server already in the list, name the key's file in that server's settings; the next server you add uses it. Step 5 sets each server up to accept it." if hosts
+                  else "The server you add next uses it, and step 5 sets that server up to accept it.") %}
+      <p>The tool makes it for you:</p>
       <form method="post" action="{{ url('first_setup_make_key') }}">
         {{ csrf_input }}
         {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
@@ -93,7 +99,7 @@
     {% if hosts %}
     <p><a href="{{ url('manage') }}">Your servers</a>: {{ hosts | join(", ") | visible(5000) }}.</p>
     {% else %}
-    {% call three("The server's address, and its SSH port if that isn't 22.",
+    {% call three("The server's address and the account this tool will log in with, and your password" ~ and_code ~ ".",
                   "Its page says what to set up on the server.") %}
       <p><a href="{{ url('manage_add') }}">Add a server</a>.</p>
     {% endcall %}
@@ -101,7 +107,9 @@
   </li>
   <li>
     <h2>Set it up, and confirm it's really that server{{ state("ready") }}</h2>
-    {% if hosts %}
+    {% if hosts and done.ready %}
+    <p>Your servers are set up and confirmed. What each needed: {% for name in hosts %}<a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    {% elif hosts %}
     {% call three("Someone who can log in to the server and use sudo there.",
                   "Once it's confirmed, the tool can check it.") %}
       <p>They run a few commands on the server, then you confirm its identity on its page:</p>
@@ -115,7 +123,7 @@
     {% if done.check %}
     <p><a href="{{ url('fleet') }}">See the results</a>.</p>
     {% elif done.ready %}
-    {% call three("A few minutes. It reads logs and settings without changing anything.",
+    {% call three("A few minutes, usually. It reads logs and settings without changing anything.",
                   "This step is done once a check has collected something. If it can't get in, it says why and what to look at.") %}
       <p><a href="{{ url('check_new') }}">Check your servers</a>.</p>
     {% endcall %}

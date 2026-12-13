@@ -415,7 +415,9 @@ desktop width in both themes, so no Linode is needed.
   longer reading goes into a `details` under the step: where the evidence key's file is and what
   losing this machine means, the AI advisor's API key, using a key of your own. Warnings stay in
   sight, and so does the note on what the AI advisor sends, since the field under it points up to
-  it. Setting up a server links to Help's two topics on it.
+  it. Setting up a server links to Help's two topics on it. A step that's done keeps one line (the
+  backup: "Show the key again"; the set-up: each server's link). Each "What you need" names the
+  password, and a code when two-factor sign-in is on, wherever the step's form asks for them.
 
 ### Checking it
 

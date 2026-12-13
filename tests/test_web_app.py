@@ -13373,3 +13373,35 @@ def test_first_setup_folds_the_reading_and_never_a_warning(web):
     # What could cost someone a server stays in sight.
     assert 'class="warning"' in key and 'class="warning"' not in _folded(key)
     assert "Make this machine's key</button>" not in _folded(key)
+
+
+def test_a_done_first_setup_step_keeps_one_line(web, inventory):
+    client, _ = signed_in(web)
+    client.post("/first-setup/key-saved", {"a": "b"})
+    backup = _step(setup_page(client), "Back up the evidence key")
+    assert "(done)" in backup and "<dt>" not in backup and "I've backed it up" not in backup
+    assert 'href="/manage/evidence-key">Show the key again</a>' in backup
+    # The fixture's server is confirmed: the set-up step is done too, its links kept.
+    ready = _step(setup_page(client), "Set it up, and confirm")
+    assert "<dt>" not in ready and 'href="/manage/server/prepare?host=web01">web01</a>' in ready
+
+
+def test_first_setup_asks_for_a_code_where_its_forms_do(web):
+    client, _ = signed_in(web)
+    turn_on_two_factor(client)
+    text = setup_page(client)
+    for title in ("Back up the evidence key", "Choose what's collected", "Make this machine's key"):
+        need = _step(text, title).split("<dt>What you need</dt><dd>")[1].split("</dd>")[0]
+        assert "your password and a code" in need.lower(), title
+
+
+def test_a_refused_key_form_s_problems_are_in_sight(web, inventory):
+    inventory()  # no servers: the key step is still to do
+    client, _ = signed_in(web)
+    page = said(client.post("/first-setup/make-key", {"key_confirm_password": "wrong"}))
+    key = _step(page, "Make this machine's key")
+    assert 'href="#f-key_confirm_password"' in key and 'id="f-key_confirm_password"' in key
+    assert "f-key_confirm_password" not in _folded(key)
+    # What the key is for comes before the warning about its file.
+    assert key.index("needs a key to log in") < key.index('class="warning"')
+    assert "The server you add next uses it" in key

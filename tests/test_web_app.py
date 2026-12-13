@@ -945,7 +945,7 @@ def test_the_host_page_says_what_was_found_in_plain_words(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
     text = client.get("/hosts/web01").content.decode()
-    assert "Signs of a break-in" in text
+    assert "<h2>Possible signs of a break-in <span>" in text, "a section, not a band's name"
     assert "same total control as the administrator" in text  # account.uid0's meaning
     assert "What to do:" in text and "Very serious" in text
     assert 'class="from-server"' in text and "toor" in text  # marked as the server's text
@@ -12067,10 +12067,10 @@ def test_a_findings_rating_is_labelled_as_its_own_scale(web, monkeypatch):
         ),
     )
     page = said(client.get("/hosts/x"))
-    line = "Each finding is rated on its own, from Very serious to Minor"
+    line = "Each finding has its own rating, from Very serious down to For information."
     assert page.count(line) == 1
     assert page.index(line) < page.index('<section class="findings">')
-    assert "The server's verdict above weighs them all together." in page
+    assert "The server's verdict above is worked out separately" in page
     monkeypatch.setattr(
         "checker.web.views.read_host",
         lambda base, name: (
@@ -12081,3 +12081,14 @@ def test_a_findings_rating_is_labelled_as_its_own_scale(web, monkeypatch):
         ),
     )
     assert line not in said(client.get("/hosts/x")), "no findings, no scale to explain"
+
+
+def test_the_decide_page_says_a_band_by_its_words():
+    from checker.web.templating import environment
+
+    env = environment()
+    said_before = env.from_string("{{ band | band_phrase }}").render(band="High")
+    assert said_before == "Signs of a break-in"
+    assert env.from_string("{{ band | band_phrase }}").render(band="Odd") == "Odd"
+    source = (Path(web_app.__file__).parent / "templates" / "decide.html.j2").read_text()
+    assert "rule.before[1] | band_phrase" in source and "rule.after[1] | band_phrase" in source

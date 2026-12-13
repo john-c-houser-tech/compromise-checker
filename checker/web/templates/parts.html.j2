@@ -109,5 +109,5 @@
 {# A finding's rating is its own scale, apart from the server's band (decision 3, John,
    2026-12-12): said once, above the findings. #}
 {% macro finding_scale(verdict_where="above") %}
-<p class="finding-scale">Each finding is rated on its own, from Very serious to Minor: how much it matters by itself. The server's verdict {{ verdict_where }} weighs them all together.</p>
+<p class="finding-scale">Each finding has its own rating, from Very serious down to For information. The server's verdict {{ verdict_where }} is worked out separately, mostly from the possible signs of a break-in, so a long list of weak spots doesn't make it worse on its own.</p>
 {% endmacro %}

@@ -53,8 +53,9 @@ GROUPING_ENTITIES = ("path:", "pid:")
 # Probability bands (DESIGN.md §11.4), highest first.
 PROBABILITY_BANDS = ((0.90, "Critical"), (0.50, "High"), (0.10, "Elevated"), (0.0, "Low"))
 
-# Each band's one name in words, used everywhere a server's band is shown (decision 3 of
-# plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12). A finding's own rating is another scale.
+# Each band's one name in words, on the web pages and in the reports (decision 3 of
+# plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12). The command line keeps the bare band,
+# which scripts read. A finding's own rating is another scale.
 BAND_PHRASES = {
     "Critical": "Strong signs of a break-in",
     "High": "Signs of a break-in",
@@ -63,6 +64,12 @@ BAND_PHRASES = {
 }
 
 COMPROMISE = "compromise indicator"
+
+
+def band_phrase(band: object) -> str:
+    """A band's words alone, "Some warning signs"; anything else as it is."""
+    phrase = BAND_PHRASES.get(band) if isinstance(band, str) else None
+    return phrase or str(band)
 
 
 def band_named(band: object) -> str:

@@ -69,7 +69,7 @@ from checker.purge import execute, expired_count, leftovers, parse_before
 from checker.purge import plan as purge_plan
 from checker.releases import ReleaseError
 from checker.report import visible, write_report
-from checker.scoring import band_named, percent
+from checker.scoring import percent
 from checker.settings import (
     EXEC_RECORDS,
     HOME_TEXT,
@@ -1818,7 +1818,7 @@ def cmd_fleet(args: argparse.Namespace) -> int:
         elif item.state != "analysed":
             print(f"{name}  {words[item.state]}")
         else:
-            score = visible(band_named(item.band) if item.band else "no score", 60)
+            score = visible(item.band or "no score", 20)
             shown = f" {item.probability:.1%}" if item.probability is not None else ""
             print(f"{name}  {score}{shown}  collected {item.collected_at}")
         if item.removed:
@@ -3332,7 +3332,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"checker: the notify command failed too: {failed}", file=sys.stderr)
         return schedule.EXIT_FAILED
     for item in result.hosts:
-        band = band_named(item.band) if item.band else "-"
+        band = item.band or "-"
         shown = f" ({percent(item.probability)})" if item.probability is not None else ""
         if args.from_web_page:  # results stay encrypted: the page points to where they're shown
             print(f"{item.host:20} {item.collected}")

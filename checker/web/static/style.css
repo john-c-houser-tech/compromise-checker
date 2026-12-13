@@ -577,6 +577,8 @@ main .phone-only { display: none; }
 .findings h2 span { font-weight: 400; color: var(--quiet); }
 .finding-scale { margin: 0 0 1rem; max-width: 62ch; font-size: 0.9375rem; color: var(--quiet); }
 .host-main > .finding-scale { margin-top: 2rem; }
+.host-main > .finding-scale:first-child { margin-top: 0; }
+.finding-scale + .findings { margin-top: 0; }
 .findings ul { padding-inline-start: 1.1rem; }
 .finding { margin: 0 0 0.875rem; border-radius: var(--radius); border: 1px solid var(--rule); background: var(--sheet); overflow: hidden; max-width: 54rem; }
 .finding h3 { font-size: 1.0625rem; line-height: 1.35; margin: 0; }

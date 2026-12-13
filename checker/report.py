@@ -48,7 +48,7 @@ from checker.baseline import USABLE, OnlyStopped, no_usable, stopped_since, usab
 from checker.checks import BANDS, CATEGORIES, CHECKS_VERSION
 from checker.correlate import find_chains
 from checker.evidence import EvidenceError, Store, open_text, who_and_where
-from checker.scoring import DEFAULT_PRIOR, band_named, percent, prior_raise_of, score
+from checker.scoring import DEFAULT_PRIOR, band_named, band_phrase, percent, prior_raise_of, score
 from checker.snapshot import Snapshot
 from checker.whitelist import Whitelist, reapply
 
@@ -488,6 +488,7 @@ def render(
     environment.filters["visible"] = visible
     environment.filters["percent"] = percent
     environment.filters["band_named"] = band_named
+    environment.filters["band_phrase"] = band_phrase
     environment.filters["attack"] = attack.shown
     template = environment.get_template("report.html.j2")
     return template.render(

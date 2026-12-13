@@ -178,12 +178,17 @@ desktop width in both themes, so no Linode is needed.
   band's green it is 3.8:1, so the lines under the verdict are ink.
   **U.4-2 as built:** the four phrases live once, as `BAND_PHRASES` in `checker/scoring.py`, beside
   the bands' thresholds; the verdicts, the counts and the Servers filter heading use them
-  unshortened, and the same for one server or ten (only "Needs a closer look" changes with the
-  count). The HTML report's fleet table and score line, and the command line's run and fleet
-  listings, print the band with its phrase: "Elevated: some warning signs". Above the findings, on a
-  server's page and its evidence page, one line says each finding is rated on its own, from Very
-  serious to Minor, and that the server's verdict weighs them together. The notify summary follows
-  in U.3b.
+  unshortened, the same for one server or ten (only "Needs a closer look" changes with the count).
+  The decide page says a band by its words ("from 67% (Signs of a break-in) to 9% (Some warning
+  signs)"), and the README's table matches. The HTML report's score line prints "Elevated: some
+  warning signs"; its summary table keeps the short band in the pill with the phrase under it (the
+  PDF's columns stay readable), and its finding-count columns are headed "Findings, each by its own
+  rating". The command line keeps the bare band, which scripts and the demo tooling read. Above the
+  findings, on a server's page and its evidence page, one line says each finding has its own rating,
+  from Very serious down to For information, and that the verdict is worked out separately, mostly
+  from the possible signs of a break-in. The findings section that was "Signs of a break-in", the
+  High band's name, is now "Possible signs of a break-in" (John, 2026-12-12). The notify summary
+  follows in U.3b.
 - **U.3b Notifications link to the server** (John, 2026-12-12). When the web interface's
   address is set, each line of the notify command's summary carries a link to that server's
   page, which opens on "What happened, in order", since an admin away from work reads the

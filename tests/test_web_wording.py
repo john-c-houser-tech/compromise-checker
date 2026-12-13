@@ -514,6 +514,21 @@ def test_findings_from_one_check_and_variant_share_a_card():
     assert pair["numbers"] == [2, 3] and pair["band_class"] == "high"
 
 
+def test_findings_that_need_other_words_or_techniques_keep_their_own_cards():
+    from checker.web.wording import host_details
+
+    # Same check, no variant, the same rating: the title gives each its own words.
+    findings = [
+        {**_found("files.dev", None), "title": "A device node outside /dev"},
+        {**_found("files.dev", None), "title": "A regular file under /dev"},
+        {**_found("pack.exposure", "vulnerable"), "attack": ["T1190"]},
+        {**_found("pack.exposure", "vulnerable"), "attack": ["T1505.003"]},
+    ]
+    cards = host_details({"findings": findings})["sections"][0]["cards"]
+    assert all(len(c["rows"]) == 1 for c in cards), [c["numbers"] for c in cards]
+    assert len({c["meaning"] for c in cards[:2]}) == 2
+
+
 def test_a_finding_in_a_chain_says_what_its_linked_with():
     from checker.web.wording import host_details
 
@@ -524,7 +539,23 @@ def test_a_finding_in_a_chain_says_what_its_linked_with():
     assert rows[1]["links"][0]["with"] == [2] and rows[2]["links"][0]["with"] == [1], "no F-10"
     assert rows[1]["links"][0]["title"] == "a guessed login, then a new key"
     assert rows[3]["links"] == []
+    twice = {"title": "A guessed login, then a new key", "findings": [0, 0, 1]}
+    sections = host_details({"findings": findings, "score": {"chains": [twice, twice]}})["sections"]
+    rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
+    assert rows[1]["links"] == [{"with": [2], "title": "a guessed login, then a new key"}]
+    assert rows[2]["links"][0]["with"] == [1], "a number said once"
     findings[1] = {**findings[1], "suppressed_by": {"rule": "r"}}
     sections = host_details({"findings": findings, "score": {"chains": [chain]}})["sections"]
     rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
-    assert rows[1]["links"] == [], "F-2 is hidden as accepted: no card to link to"
+    assert rows[1]["links"] == [{"with": [], "title": "a guessed login, then a new key"}], (
+        "F-2 is hidden as accepted: no card to link to, but F-1 still says it's in a pattern"
+    )
+    findings[1] = {**_found("account.changes", "new"), "band": "info"}
+    sections = host_details({"findings": findings, "score": {"chains": [chain]}})["sections"]
+    rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
+    assert rows[1]["links"][0]["with"] == [], "F-2 is folded into For information"
+    sections = host_details(
+        {"findings": findings, "score": {"chains": [{**chain, "title": "SSH keys added"}]}}
+    )["sections"]
+    rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
+    assert rows[1]["links"][0]["title"] == "SSH keys added"

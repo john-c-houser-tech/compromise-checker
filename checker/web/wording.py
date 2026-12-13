@@ -511,13 +511,15 @@ def _host_details(assessment: dict) -> dict:
                     "minor": folded,
                 }
             )
-    # A link goes only to a finding with a card of its own: not one hidden or folded away.
+    # A link goes only to a finding with a card of its own; hidden and folded ones have none.
+    # A chain whose other steps aren't on a card (a login in the logs, or a hidden finding)
+    # still says the finding is part of it, with nothing to link to.
     carded = {r["number"] for s in sections for c in s["cards"] for r in c["rows"]}
     for section in sections:
         for card in section["cards"]:
             for row in card["rows"]:
                 kept = [{**x, "with": [n for n in x["with"] if n in carded]} for x in row["links"]]
-                row["links"] = [x for x in kept if x["with"]]
+                row["links"] = [x for x in kept if x["with"] or x["title"]]
     coverage = assessment.get("coverage")
     coverage = coverage if isinstance(coverage, dict) else {}
     gaps = coverage.get("gaps")
@@ -551,17 +553,22 @@ def _links(assessment: dict) -> dict[int, list[dict]]:
     for chain in chains if isinstance(chains, list) else []:
         if not isinstance(chain, dict) or not isinstance(chain.get("findings"), list):
             continue
-        numbers = [
-            n + 1
-            for n in chain["findings"]
-            if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < count
-        ]
+        numbers = list(
+            dict.fromkeys(
+                n + 1
+                for n in chain["findings"]
+                if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < count
+            )
+        )
         title = chain.get("title")
-        said = f"{title[0].lower()}{title[1:]}" if isinstance(title, str) and title else ""
+        said = title if isinstance(title, str) else ""
+        first = said.split()[0] if said.split() else ""
+        if said and not (len(first) > 1 and first.isupper()):  # "SSH keys…" keeps its capitals
+            said = f"{said[0].lower()}{said[1:]}"
         for number in numbers:
-            others = [n for n in numbers if n != number]
-            if others:
-                links.setdefault(number, []).append({"with": others, "title": said})
+            link = {"with": [n for n in numbers if n != number], "title": said}
+            if link not in links.get(number, []):
+                links.setdefault(number, []).append(link)
     return links
 
 
@@ -575,11 +582,16 @@ def _cards(findings: list[dict], links: dict[int, list[dict]]) -> list[dict]:
     for finding in findings:
         number = finding.get("number")
         row = {**finding, "links": links.get(number, []) if isinstance(number, int) else []}
+        # The words come from the title too (TITLE_FIRST, BY_TITLE), and a threat pack's
+        # findings carry its own techniques: a card shares them only when every row would.
         key = (
             finding["check"],
             finding["variant"],
             finding["band_class"],
+            finding["meaning"],
+            finding["todo"],
             str(finding["raised_by"]),  # stored data: anything, so never a key of its own
+            tuple(str(t.get("id")) for t in finding["attack"] or ()),
         )
         if finding["check"] is None or key not in by_key:
             card = {**finding, "rows": [row]}

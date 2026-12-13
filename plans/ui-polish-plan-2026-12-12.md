@@ -213,14 +213,17 @@ desktop width in both themes, so no Linode is needed.
   **U.5 split** (like U.3 and U.4): U.5-1 groups the server page's finding cards; U.5-2 merges the
   evidence page into that view (excerpts in each row, the overview list, the filters, the redirect).
   The evidence page's timeline stays until U.5b replaces it, so no build is without one. **U.5-1 as
-  built:** findings from the same check and variant share one card, with its explanation, known-
-  threat line and advice once, then a row per finding (`details`, the first open) with its F-number,
-  title, what the server said and an "Evidence for F-n" link. Findings rated differently, or raised
-  by a different known threat, keep cards of their own, so a card never states one rating or threat
-  for a finding that has another; a card with one finding looks as before. Each finding has a stable
-  `id="F-n"` on the server page and on the evidence page. A finding in a chain carries "Linked with
-  F-n: what the chain found", linking only to findings that have a card (not ones hidden as accepted
-  or folded into For information).
+  built:** findings share one card when they have the same check, variant, rating, words (the title
+  can change them), known-threat line and ATT&CK techniques: its explanation, known-threat line and
+  advice once, then a row per finding (`details`, the first open) with its F-number, title, what the
+  server said and a "See the evidence for F-n" link. Anything else keeps a card of its own, so a
+  card never states something one of its rows wouldn't; a card with one finding looks as before,
+  with its evidence link and any chain line added. Each finding with a card has a stable `id="F-n"`
+  on the server page and on the evidence page; in a grouped card it sits inside the row, so
+  following a link opens a closed row. A finding in a chain says "Linked with F-n: what the chain
+  found", linking only to findings that have a card; when none of its chain's other steps has one (a
+  login seen only in the logs, or a finding hidden as accepted), it says "Part of a pattern: what
+  the chain found".
 - **U.5b What happened, in order** (John, 2026-12-12; drawn on the canvas's "What happened, in
   order" board and approved by John the same day). It is the server page's DEFAULT view, under
   the headline band (John, 2026-12-12); the findings ("Signs of a break-in" and the rest) become

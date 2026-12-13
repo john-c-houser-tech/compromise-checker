@@ -12125,14 +12125,34 @@ def test_a_card_holds_a_row_per_finding_with_anchors_links_and_evidence(web, mon
     page = said(client.get("/hosts/x"))
     assert page.count('<article class="finding ') == 2, "two cards for three findings"
     assert '<span class="number">2 findings: F-1, F-2</span>' in page
-    assert '<details class="finding-row" id="F-1" open>' in page
-    assert '<details class="finding-row" id="F-2">' in page, "only the first row open"
+    assert (
+        '<details class="finding-row" open>' in page
+        and page.count('<details class="finding-row"') == 2
+    )
+    assert '<div class="finding-row-body" id="F-1">' in page, "the anchor opens a closed row"
     assert page.count("<strong>What to do:</strong>") == 2, "the advice once per card"
     assert '<article class="finding band-high" id="F-3">' in page
     for n in (1, 2, 3):
-        assert f'href="/hosts/x/evidence#F-{n}">Evidence for F-{n}</a>' in page
+        assert f'href="/hosts/x/evidence#F-{n}">See the evidence for F-{n}</a>' in page
     assert 'Linked with <a href="#F-3">F-3</a>:</strong> a shell after recon.' in page
     assert 'Linked with <a href="#F-2">F-2</a>:</strong> a shell after recon.' in page
     for target in re.findall(r'<a href="#(F-[^"]+)">', page):
         assert f'id="{target}"' in page, target
     ids_are_unique(page)
+
+    def stored(*a):
+        from checker.report import current_versions
+
+        return {
+            "assessment": {**assessment, "versions": current_versions()},
+            "row": {},
+            "events": [],
+            "snapshot": None,
+            "baselines": {},
+            "custody": [],
+        }
+
+    monkeypatch.setattr("checker.web.views.read_evidence", stored)
+    evidence = said(client.get("/hosts/x/evidence"))
+    for n in (1, 2, 3):
+        assert f'id="F-{n}"' in evidence, "each evidence link lands"

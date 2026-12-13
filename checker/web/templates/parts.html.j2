@@ -118,9 +118,9 @@
 {% if title %}<p>{{ r.title }}</p>{% endif %}
 <p class="from-server">{{ r.summary | visible(400) }}</p>
 {% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ r.uncertain }}</p>{% endif %}
-{% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>Linked with {% for n in link.with %}<a href="#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
+{% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
 {% if link %}{{ evidence_link(r, host) }}{% endif %}
 {% endmacro %}
 {% macro evidence_link(r, host) %}
-{% if r.number %}<p class="evidence-link"><a href="{{ url('evidence', name=host) }}#F-{{ r.number }}">Evidence for F-{{ r.number }}</a></p>{% endif %}
+{% if r.number %}<p class="evidence-link"><a href="{{ url('evidence', name=host) }}#F-{{ r.number }}">See the evidence for F-{{ r.number }}</a></p>{% endif %}
 {% endmacro %}

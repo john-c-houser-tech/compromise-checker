@@ -63,7 +63,7 @@
   <section class="side-card">
     <h2>At a glance</h2>
     <dl class="glance">
-      {# The cards each section shows, as its heading counts them; what's only for information on its own line. #}
+      {# The findings each section shows, as its heading counts them; what's only for information on its own line. #}
       {% for section in sections if section.findings %}<dt>{{ section.title }}</dt><dd>{{ section.findings | length }}</dd>{% endfor %}
       {% set information = sections | map(attribute="minor") | map("length") | sum %}
       {% if information %}<dt>For information</dt><dd>{{ information }}</dd>{% endif %}
@@ -100,9 +100,10 @@
       <p class="todo">{{ draw.icon("todo") }}<span><strong>What to do:</strong> {{ f.todo }}</span></p>
       <div class="finding-rows">
         {% for r in f.rows %}
-        <details class="finding-row"{% if r.number %} id="F-{{ r.number }}"{% endif %}{% if loop.first %} open{% endif %}>
+        {# The anchor is inside the row: a browser opens a closed row to show what a link points at. #}
+        <details class="finding-row"{% if loop.first %} open{% endif %}>
           <summary>{% if r.number %}<strong class="number">F-{{ r.number }}</strong> {% endif %}{{ r.title }}{% if r.new %} <span class="fresh">New since the last check</span>{% endif %}</summary>
-          {{ finding_detail(r, row.host.host) }}
+          <div class="finding-row-body"{% if r.number %} id="F-{{ r.number }}"{% endif %}>{{ finding_detail(r, row.host.host) }}</div>
         </details>
         {% endfor %}
       </div>

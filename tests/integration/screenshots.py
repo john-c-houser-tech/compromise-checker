@@ -317,34 +317,9 @@ def photograph(home: Path, protect: list[str], names: dict[str, str], args) -> i
     os.environ["CHECKER_HOME"] = str(home)
     os.environ["CHECKER_PRODUCT_NAME"] = args.name
 
-    from checker.web.app import configure
-
-    configure(home)
-
-    from django.contrib.auth import get_user_model
     from django.core.wsgi import get_wsgi_application
-    from django.utils import timezone
-    from django_otp.oath import totp
-    from django_otp.plugins.otp_totp.models import TOTPDevice
 
-    from checker.web import first_setup
-    from checker.web.models import Access, ActionRecord
-
-    password = secrets.token_urlsafe(24)
-    user = get_user_model().objects.create_user("demo", password=password)
-    Access.objects.create(user=user, full=True)
-    # The pictures show the pages in use, not the first-day reminder to back up the evidence key:
-    # in the copy, the account says it's backed up, the line a click on the reminder would add.
-    ActionRecord.objects.create(
-        at=timezone.now(),
-        who="demo",
-        address="",
-        action=first_setup.KEY_SAVED,
-        target=first_setup.this_key(home),
-        outcome="done",
-        detail="",
-    )
-    device = TOTPDevice.objects.create(user=user, name="demo", confirmed=True)
+    password, device = make_account(home)
     seen: list[str] = []
     server = make_server(
         "127.0.0.1", 0, scrubbing(get_wsgi_application(), protect, seen, names), handler_class=Quiet
@@ -365,18 +340,7 @@ def photograph(home: Path, protect: list[str], names: dict[str, str], args) -> i
                 page = context.new_page()
                 problems: list[str] = []
                 page.on("pageerror", lambda e, out=problems: out.append(str(e)))
-                page.goto(f"{base}/login")
-                page.fill("input[name=username]", "demo")
-                page.fill("input[name=password]", password)
-                page.click("main button")
-                page.wait_for_load_state()
-                # The next code still counts. On its own thread: Playwright's loop runs on
-                # this one, and Django won't touch the database from a thread with a loop.
-                with ThreadPoolExecutor(1) as one:
-                    one.submit(TOTPDevice.objects.filter(pk=device.pk).update, last_t=-1).result()
-                page.fill("input[name=code]", f"{totp(device.bin_key):06d}")
-                page.click("main button")
-                page.wait_for_load_state()
+                sign_in(page, base, password, device)
                 response = page.goto(base + path)
                 if response.status != 200:
                     sys.exit(f"{path}: {response.status}")
@@ -400,6 +364,59 @@ def photograph(home: Path, protect: list[str], names: dict[str, str], args) -> i
     out.rename(args.out)
     print(f"{len(seen)} pages scrubbed and checked")
     return 0
+
+
+def make_account(home: Path, key_saved: bool = True):
+    """An account with full access and two-factor sign-in, made in the copy's web.db for this
+    run (also axe_check.py): its password and its device. With `key_saved`, the evidence key is
+    said to be backed up, as a click on the first-day reminder would."""
+    from checker.web.app import configure
+
+    configure(home)
+
+    from django.contrib.auth import get_user_model
+    from django.utils import timezone
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    from checker.web import first_setup
+    from checker.web.models import Access, ActionRecord
+
+    password = secrets.token_urlsafe(24)
+    user = get_user_model().objects.create_user("demo", password=password)
+    Access.objects.create(user=user, full=True)
+    # The pictures show the pages in use, not the first-day reminder to back up the evidence key:
+    # in the copy, the account says it's backed up, the line a click on the reminder would add.
+    if key_saved:
+        ActionRecord.objects.create(
+            at=timezone.now(),
+            who="demo",
+            address="",
+            action=first_setup.KEY_SAVED,
+            target=first_setup.this_key(home),
+            outcome="done",
+            detail="",
+        )
+    device = TOTPDevice.objects.create(user=user, name="demo", confirmed=True)
+    return password, device
+
+
+def sign_in(page, base: str, password: str, device) -> None:
+    """Signs the browser page in as make_account's account, with its password and a code."""
+    from django_otp.oath import totp
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+
+    page.goto(f"{base}/login")
+    page.fill("input[name=username]", "demo")
+    page.fill("input[name=password]", password)
+    page.click("main button")
+    page.wait_for_load_state()
+    # The next code still counts. On its own thread: Playwright's loop runs on
+    # this one, and Django won't touch the database from a thread with a loop.
+    with ThreadPoolExecutor(1) as one:
+        one.submit(TOTPDevice.objects.filter(pk=device.pk).update, last_t=-1).result()
+    page.fill("input[name=code]", f"{totp(device.bin_key):06d}")
+    page.click("main button")
+    page.wait_for_load_state()
 
 
 if __name__ == "__main__":

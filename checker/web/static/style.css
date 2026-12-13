@@ -746,6 +746,9 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .threat h2 { font-size: 1.375rem; line-height: 1.25; margin: 0 0 0.25rem; }
 .threat h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
 .threat ul { margin: 0.25rem 0; padding-inline-start: 1.1rem; }
+/* One link to a line, so each is a target of its own: at least 24px tall (WCAG 2.2 target size;
+   the U.10 axe scan, 2026-12-13). */
+.threat-refs a { display: inline-block; padding-block: 0.25rem; }
 .threat .note { margin: 0; }
 .affected { padding: 0.625rem 0.875rem; margin-top: 0.75rem; border-radius: 10px; background: color-mix(in srgb, var(--tone) var(--wash), var(--sheet)); }
 .affected h3 { margin: 0; color: color-mix(in srgb, var(--tone) 80%, var(--ink)); }

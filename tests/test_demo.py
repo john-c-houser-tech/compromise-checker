@@ -2340,3 +2340,52 @@ def test_a_working_copy_that_still_names_the_dataset_anywhere_is_refused(tmp_pat
     (dataset / "hosts.yaml").write_text(f"hosts: []\n# was in {dataset}\n")
     with pytest.raises(demo.DemoError, match=r"still names .*\(hosts\.yaml\)"):
         demo.working_copy(dataset, tmp_path / "scratch")
+
+
+# --- The accessibility scan (U.10) ---------------------------------------------------------
+
+
+def _package(script=b"/*! axe */ window.axe = {};"):
+    import base64
+    import hashlib
+    import io
+    import tarfile
+
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as archive:
+        member = tarfile.TarInfo("package/axe.min.js")
+        member.size = len(script)
+        archive.addfile(member, io.BytesIO(script))
+    raw = data.getvalue()
+    return raw, "sha512-" + base64.b64encode(hashlib.sha512(raw).digest()).decode()
+
+
+def test_the_scan_uses_axe_only_as_published(tmp_path, monkeypatch):
+    """axe-core runs in the pages it scans: a copy that isn't the release's is refused, and taken
+    away, even one already in the cache."""
+    pytest.importorskip("playwright")
+    import axe_check
+
+    raw, integrity = _package()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    tarball = cache / f"axe-core-{axe_check.AXE_VERSION}.tgz"
+    tarball.write_bytes(raw)
+    monkeypatch.setattr(axe_check, "AXE_INTEGRITY", integrity)
+    assert axe_check.axe_source(cache) == "/*! axe */ window.axe = {};"
+    tarball.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))  # one bit changed
+    with pytest.raises(SystemExit, match="isn't the published release"):
+        axe_check.axe_source(cache)
+    assert not tarball.exists()
+
+
+def test_the_scan_s_pinned_digest_is_the_registry_s_form():
+    """`npm view axe-core@VERSION dist.integrity` is pasted as is: an algorithm, then base64."""
+    pytest.importorskip("playwright")
+    import base64
+
+    import axe_check
+
+    algorithm, digest = axe_check.AXE_INTEGRITY.split("-", 1)
+    assert algorithm == "sha512" and len(base64.b64decode(digest)) == 64
+    assert axe_check.AXE_VERSION in axe_check.AXE_URL

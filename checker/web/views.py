@@ -719,7 +719,7 @@ def _show_server(request, name: str, view: str) -> HttpResponse:
     except Exception:  # noqa: BLE001 - a broken inventory only loses the button here
         can_check = False
     sequence = details.get("sequence") or {}
-    leads = bool(sequence.get("first_step"))  # a step tied to a finding with a card
+    leads = bool(sequence.get("leads"))  # a step tied to a finding with a card
     shown = bool(sequence.get("days"))  # steps, or a threat's window, to see in order
     default = "sequence" if leads else "findings"
     if view == "lead":

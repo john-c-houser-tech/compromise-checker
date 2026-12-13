@@ -675,6 +675,7 @@ def _event(corrected, line="a line", source="auth_log:/var/log/secure", time=Non
     [
         (0, "At the same moment"),
         (0.0001, "At the same moment"),
+        (0.0005, "At the same moment"),
         (0.04, "40 ms later"),
         (0.4, "400 ms later"),
         (0.9996, "1.0 s later"),
@@ -747,6 +748,62 @@ def test_threat_windows_sit_among_the_steps_and_odd_ones_lose_only_themselves():
     for odd in ({"pack": "p"}, ["not a dict"]):
         found = sequence_of(listed, events, {"exposures": odd})
         assert found["count"] == 2, "the steps stay"
+    mixed = sequence_of(listed, events, {"exposures": ["not a dict", *exposures]})["days"]
+    assert [i["kind"] for d in mixed for i in d["items"]] == ["step", "mark", "step"], (
+        "an odd window loses only itself"
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "said"),
+    [
+        # A finer line at .7, then a whole-second one whose corrected .6 shows as :01.
+        (("10:00:00.700", "10:00:00.700"), ("10:00:00.600", "10:00:01"), "1 s later"),
+        (("10:00:00", "10:00:00"), ("10:00:00.600", "10:00:00.600"), "In the same second"),
+    ],
+)
+def test_a_gap_between_a_finer_and_a_whole_second_line_matches_the_clocks(first, second, said):
+    from checker.web.wording import sequence_of
+
+    day = "2026-11-19T"
+    events = [
+        _event(f"{day}{first[0]}+00:00", "a", time=f"{day}{first[1]}+00:00"),
+        _event(f"{day}{second[0]}+00:00", "b", time=f"{day}{second[1]}+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    items = sequence_of(listed, events, {})["days"][0]["items"]
+    assert [i["text"] for i in items] == ["a", "b"] and items[1]["gap"] == said
+
+
+def test_a_time_at_the_calendars_end_loses_only_its_own_step():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("9999-12-31T23:59:59.600+00:00", "far", time="9999-12-31T23:59:59+00:00"),
+        _event("2026-11-19T05:00:00+00:00", "near"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    found = sequence_of(listed, events, {})
+    assert found["count"] == 1 and found["first_step"] == {1: "E-1"}
+
+
+def test_which_view_leads_is_decided_before_the_cut(monkeypatch):
+    from checker import report
+    from checker.web.wording import sequence_of
+
+    monkeypatch.setattr(report, "MAX_TIMELINE", 3)
+    events = [_event(f"2026-11-19T05:00:{n:02d}+00:00", f"line {n}") for n in range(9)]
+    info = [
+        {
+            "number": 2,
+            "band": "info",
+            "title": "i",
+            "evidence": [{"event": n} for n in range(9) if n != 4],
+        }
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 4}]}]
+    found = sequence_of(listed, events, {}, also=info)
+    assert found["leads"] and found["first_step"] == {}, "its step is in the cut middle"
 
 
 def test_a_steps_time_is_to_the_second_and_finer_where_the_log_gives_it():

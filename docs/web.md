@@ -33,7 +33,8 @@ Each server has its own page. It opens on what happened, in order: the logged st
 findings, each to the second with the time since the step before, so the pace shows. A switch at
 the top goes to what was found, and under each finding the excerpts it rests on, each with its
 source and time, and for whoever looks into it, the collection's fingerprints and record of
-custody. A server with no such steps opens on what was found. Pages show what is stored, and if
+custody. A server with no step tied to a finding rated above For information opens on what was
+found, with its steps a switch away. Pages show what is stored, and if
 part of a check's details isn't stored they say so. Text from a server is boxed apart, since an
 intruder could have written it.
 

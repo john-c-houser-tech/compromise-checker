@@ -795,7 +795,7 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     but with no card to link to (John, 2026-12-12). A step's anchor is its event's place in
     this check's parse, so it stays put. Steps are grouped by day (UTC). Past MAX_TIMELINE
     steps both ends are kept: the first signs and the latest."""
-    from checker.report import MAX_TIMELINE, _brief, exposure_marks
+    from checker.report import MAX_MARKED, MAX_TIMELINE, _brief, exposure_marks
 
     steps: dict[int, dict] = {}
     carded = [(f, True) for f in listed] + [(f, False) for f in also]
@@ -815,7 +815,10 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
             logged = _moment(getattr(event, "time", None))
             precise = logged is not None and logged.microsecond != 0
             if not precise:
-                moment = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+                try:
+                    moment = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+                except (OverflowError, ValueError):
+                    continue  # a time at the calendar's end loses only its own step
             step = steps.setdefault(
                 index,
                 {
@@ -835,16 +838,21 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     # Lines logged in the same second keep the log's own order.
     ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
     count = len(ordered)
+    # Decided before any cut: a step tied to a finding with a card.
+    leads = any(f["linked"] for s in ordered for f in s["findings"])
     if count > MAX_TIMELINE:
         head, tail = ordered[: MAX_TIMELINE // 3], ordered[-(MAX_TIMELINE - MAX_TIMELINE // 3) :]
         left_out = count - len(head) - len(tail)
         said = f"{left_out} step{'' if left_out == 1 else 's'} not shown"
         ordered = [*head, {"kind": "cut", "moment": head[-1]["moment"], "text": said}, *tail]
     marks = []
-    try:
-        windows = exposure_marks(assessment)
-    except Exception:  # noqa: BLE001 - odd stored exposures lose their marks, not the steps
-        windows = []
+    windows = []
+    exposures = assessment.get("exposures") if isinstance(assessment, dict) else None
+    for exposure in (exposures if isinstance(exposures, list) else [])[:MAX_MARKED]:
+        try:
+            windows.extend(exposure_marks({"exposures": [exposure]}))
+        except Exception:  # noqa: BLE001, S112 - an odd stored window loses only itself
+            continue
     for mark in windows:
         moment = _moment(mark.get("when"))
         if moment is not None:
@@ -857,8 +865,13 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
         elif item["kind"] == "step":
             item["clock"] = _clock(item["moment"])
             if before is not None:
-                seconds = (item["moment"] - before["moment"]).total_seconds()
-                item["gap"] = _gap(seconds, item["precise"] and before["precise"])
+                if item["precise"] and before["precise"]:
+                    item["gap"] = _gap((item["moment"] - before["moment"]).total_seconds())
+                else:
+                    # From the seconds the two clocks show, so the gap never contradicts them.
+                    shown = item["moment"].replace(microsecond=0)
+                    seconds = (shown - before["moment"].replace(microsecond=0)).total_seconds()
+                    item["gap"] = _gap(seconds, precise=False)
             before = item
     days: list[dict] = []
     for item in items:
@@ -871,7 +884,7 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
         for led_to in item.get("findings", []):
             if led_to["linked"]:
                 first_step.setdefault(led_to["number"], item["anchor"])
-    return {"days": days, "count": count, "first_step": first_step}
+    return {"days": days, "count": count, "first_step": first_step, "leads": leads}
 
 
 def _moment(value: object) -> datetime | None:
@@ -898,7 +911,7 @@ def _gap(seconds: float, precise: bool = True) -> str:
     """The time since the step before, as a person says it, and no finer than the logs:
     `precise` when both lines were logged finer than the second."""
     if precise:
-        if seconds < 0.0005:
+        if round(seconds * 1000) == 0:
             return "At the same moment"
         if round(seconds * 1000) < 1000:
             return f"{round(seconds * 1000)} ms later"
@@ -926,7 +939,7 @@ def evidence_details(stored: dict) -> dict:
     from checker.report import current_versions, excerpts
     from checker.snapshot import Snapshot
 
-    nothing = {"days": [], "count": 0, "first_step": {}}
+    nothing = {"days": [], "count": 0, "first_step": {}, "leads": False}
     empty = {"notes": [], "findings": [], "sequence": nothing, "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):
@@ -986,7 +999,7 @@ def evidence_details(stored: dict) -> dict:
     return {
         "notes": notes,
         "findings": shown,
-        "sequence": sequence or {"days": [], "count": 0, "first_step": {}},
+        "sequence": sequence or nothing,
         "bundle": row or None,
         "custody": stored.get("custody") or [],
     }

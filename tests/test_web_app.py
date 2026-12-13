@@ -11829,6 +11829,7 @@ def test_the_one_server_strip_isnt_on_any_of_its_own_pages(web, monkeypatch):
         return templating.alert_strip(request)
 
     assert on("host", "x") is None and on("host_findings", "x") is None, "either view"
+    assert on("host_in_order", "x") is None
     assert on("decide", host="x") is None
     assert on("rule_approve", posted="x") is None, "a decide form shown again"
     assert on("rule_approve", posted="y") is not None
@@ -12269,7 +12270,9 @@ def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
         "each step names the finding it led to"
     )
     assert 'id="F-1"' not in page, "the findings are the other view"
+    assert "The AI advisor is off" in page, "with the view that leads"
     findings = said(client.get("/hosts/x/findings"))
+    assert "The AI advisor is off" not in findings, "and only there"
     assert '<a href="/hosts/x/findings" aria-current="page">Findings and evidence' in findings
 
 
@@ -12306,7 +12309,8 @@ def test_a_server_with_only_for_information_steps_leads_with_its_findings(web, m
     assert '<a href="/hosts/x/findings" aria-current="page">' in switch
     in_order = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x/in-order")
     assert "useradd x" in in_order.split('<section class="sequence"')[1]
-    assert "What the AI advisor" not in in_order, "the advisor stays with the view that leads"
+    assert "The AI advisor is off" in page, "with the view that leads"
+    assert "The AI advisor is off" not in in_order, "and only there"
 
 
 def test_the_findings_view_keeps_its_address_through_sign_in(web):
@@ -12316,12 +12320,31 @@ def test_the_findings_view_keeps_its_address_through_sign_in(web):
     assert client.get("/hosts/web01/in-order")["Location"] == "/login?next=/hosts/web01/in-order"
 
 
+def test_a_server_with_only_threat_windows_offers_them_in_order(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(corrected=None), log_event(corrected=None)]
+    window = {"pack": "p", "version": 1, "share": 1, "window_start": "2027-01-01T00:00:00+00:00"}
+
+    def exposed(assessment):
+        assessment["exposures"] = [window]  # in place: the page's own copy, too
+        return assessment
+
+    page = _evidence_page(monkeypatch, client, exposed, events, path="/hosts/x")
+    switch = page.split('<nav class="view-switch"')[1].split("</nav>")[0]
+    assert '<a href="/hosts/x/in-order">What happened, in order</a>' in switch, "no steps to count"
+    assert 'class="sequence"' not in page and 'id="F-1"' in page
+    in_order = _evidence_page(monkeypatch, client, exposed, events, path="/hosts/x/in-order")
+    assert "the threat&#39;s window opens" in in_order or "the threat's window opens" in in_order
+
+
 def test_a_server_with_no_steps_leads_with_its_findings(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
     page = said(client.get("/hosts/web01"))
     assert 'class="view-switch"' not in page and 'class="sequence"' not in page
     assert 'id="F-1"' in page, "nothing in order to show: its findings lead"
+    in_order = said(client.get("/hosts/web01/in-order"))
+    assert 'class="sequence"' not in in_order and 'id="F-1"' in in_order, "nothing to show there"
 
 
 def test_one_findings_odd_evidence_loses_only_its_own_excerpts(web, monkeypatch):

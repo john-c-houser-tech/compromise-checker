@@ -116,7 +116,7 @@
    the excerpts it rests on, each with its source and time. `title` is for a card with one
    finding, where the meaning is the heading. #}
 {# `here`: the F-numbers on the page; a link to one filtered out goes to the whole page. #}
-{% macro finding_detail(r, title=false, here=none, page="") %}
+{% macro finding_detail(r, title=false, here=none, page="", in_order="") %}
 {% if title %}<p>{{ r.title }}</p>{% endif %}
 <p class="from-server">{{ r.summary | visible(400) }}</p>
 {% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ r.uncertain }}</p>{% endif %}
@@ -133,6 +133,7 @@
 </ul>
 {% endif %}
 {# A finding that cites nothing (a state, a count) has nothing missing to say so about. #}
+{% if r.step and in_order %}<p class="in-order"><a href="{{ in_order }}#{{ r.step }}">See F-{{ r.number }} in order</a></p>{% endif %}
 {% if r.cited and (r.missing or not r.excerpts) %}<p class="note">Some or all of this finding's evidence couldn't be shown.</p>{% endif %}
 {% endif %}
 {% endmacro %}

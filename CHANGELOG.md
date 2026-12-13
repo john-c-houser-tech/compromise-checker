@@ -34,13 +34,18 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **What happened, in order.** A server's page opens on the steps behind its findings in the
+  order they happened, each to the second (finer where the log gives it), with the time since
+  the step before, its log, and the finding it led to. A switch at the top goes to the findings
+  and their evidence, each of which links back to its first step. A server with no such steps
+  opens on its findings.
 - **A list of the findings, and filters.** A server's page with four or more findings lists them
   at the top, each linking to it. One with more than 15 can be narrowed by rating, by section or
   to what's new since the last check.
 - **The evidence is on the server's page.** Each finding shows the excerpts it rests on, with
-  their source and time, and the page also has the order of events, the rule hiding each hidden
-  finding, and the collection's fingerprints and record of custody. The evidence page's address
-  goes to the server's page, so old links still work.
+  their source and time, the rule hiding each hidden finding, and the collection's fingerprints
+  and record of custody. The evidence page's address goes to the server's findings, so old links
+  still work.
 - **Findings from one check share a card.** On a server's page, findings from the same check,
   kind and rating are one card: the explanation and advice once, then a row per finding with its
   F-number and a link to its evidence. A finding that's part of a pattern with others says which

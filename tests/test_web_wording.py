@@ -656,3 +656,110 @@ def test_the_filters_narrow_by_rating_section_and_new(query, numbers):
         for card in section["cards"]:
             assert card["number"] == card["rows"][0]["number"], "the card is its first row's"
             assert card["numbers"] == [r["number"] for r in card["rows"]]
+
+
+# U.5b-1: what happened, in order.
+
+
+def _event(corrected, line="a line", source="auth_log:/var/log/secure"):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(corrected=corrected, source=source, line=line, fields={}, type="t")
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (0, "At the same moment"),
+        (0.4, "0.4 s later"),
+        (3.14, "3.1 s later"),
+        (42, "42 s later"),
+        (729, "12 min 9 s later"),
+        (120, "2 min later"),
+        (3 * 3600 + 240, "3 h 4 min later"),
+        (86400, "1 day later"),
+        (2 * 86400 + 3600, "2 days 1 h later"),
+    ],
+)
+def test_the_time_since_the_step_before_is_said_as_a_person_would(seconds, said):
+    from checker.web.wording import _gap
+
+    assert _gap(seconds) == said
+
+
+def test_a_steps_time_is_to_the_second_and_finer_where_the_log_gives_it():
+    from checker.web.wording import _clock, _moment
+
+    assert _clock(_moment("2026-11-19T05:01:50.412000+00:00")) == "05:01:50.412"
+    assert _clock(_moment("2026-11-19T05:01:50.700000+00:00")) == "05:01:50.7"
+    assert _clock(_moment("2026-11-19T07:01:50+02:00")) == "05:01:50", "in UTC"
+    assert _moment("2026-11-19T05:01:50") is None, "no zone: can't be placed"
+    assert _moment("odd") is None and _moment(None) is None
+
+
+def test_the_steps_are_in_order_with_their_findings_and_anchors():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T05:01:53.508+00:00", "sudo"),
+        _event("2026-11-19T05:01:50.412+00:00", "Accepted password"),
+        _event(None, "no time"),
+        _event("2026-11-20T00:00:01+00:00", "next day"),
+    ]
+    listed = [
+        {"number": 1, "band": "high", "title": "login", "evidence": [{"event": 1}]},
+        {
+            "number": 2,
+            "band": "critical",
+            "title": "root",
+            "evidence": [{"event": 0}, {"event": 1}],
+        },
+        {"number": 3, "band": "high", "title": "odd", "evidence": [{"event": 2}, {"event": 9}]},
+        {"number": 4, "band": "high", "title": "late", "evidence": [{"event": 3}, {"event": True}]},
+    ]
+    found = sequence_of(listed, events, {})
+    assert found["count"] == 3 and [d["date"] for d in found["days"]] == [
+        "19 Nov 2026",
+        "20 Nov 2026",
+    ]
+    first, second = found["days"][0]["items"]
+    assert (first["anchor"], first["clock"], first["text"]) == (
+        "E-1",
+        "05:01:50.412",
+        "Accepted password",
+    )
+    assert [f["number"] for f in first["findings"]] == [1, 2] and "gap" not in first
+    assert second["gap"] == "3.1 s later" and second["findings"][0]["band_words"] == "Very serious"
+    assert found["days"][1]["items"][0]["gap"] == "18 h 58 min later"
+    assert found["first_step"] == {1: "E-1", 2: "E-1", 4: "E-3"}, "no step for an untimed one"
+    assert all(f["linked"] for f in first["findings"])
+
+
+def test_for_information_findings_add_their_steps_without_a_link():
+    from checker.web.wording import sequence_of
+
+    events = [_event("2026-11-19T05:00:00+00:00", "useradd"), _event("2026-11-19T05:00:09+00:00")]
+    listed = [{"number": 1, "band": "high", "title": "root", "evidence": [{"event": 1}]}]
+    info = [{"number": 2, "band": "info", "title": "account changed", "evidence": [{"event": 0}]}]
+    found = sequence_of(listed, events, {}, also=info)
+    first, second = found["days"][0]["items"]
+    assert first["findings"] == [
+        {"number": 2, "band_words": "For information", "title": "account changed", "linked": False}
+    ]
+    assert second["gap"] == "9.0 s later" and second["findings"][0]["linked"]
+    assert found["count"] == 2 and found["first_step"] == {1: "E-1"}, "no link back from F-2"
+
+
+def test_a_long_sequence_keeps_both_ends_and_says_what_it_left_out(monkeypatch):
+    from checker import report
+    from checker.web.wording import sequence_of
+
+    monkeypatch.setattr(report, "MAX_TIMELINE", 6)
+    events = [_event(f"2026-11-19T05:00:{n:02d}+00:00", f"line {n}") for n in range(10)]
+    listed = [
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": n} for n in range(10)]}
+    ]
+    items = sequence_of(listed, events, {})["days"][0]["items"]
+    assert [i.get("text") for i in items if i["kind"] == "cut"] == ["4 steps not shown"]
+    after = items[[i["kind"] for i in items].index("cut") + 1]
+    assert "gap" not in after, "no time since a step that isn't shown"

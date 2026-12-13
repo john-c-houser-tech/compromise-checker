@@ -276,6 +276,23 @@ desktop width in both themes, so no Linode is needed.
   a person's or a program's; it keeps the warning that a broken-into server can have false
   logs. Builds on the evidence page's existing "What happened, in order" timeline, which today
   shows times only to the minute (`wording.when`).
+  **U.5b split** (2026-12-12), as U.5 was: U.5b-1 the two views, the steps with their times and
+  gaps, and the links both ways; U.5b-2 the chains labelled and the findings about a state placed
+  between their two checks. **U.5b-1 as built:** the steps view is the server's address
+  (`/hosts/<name>`), the findings and evidence `/hosts/<name>/findings`, and the old evidence
+  address now goes to the findings. The switch is a pair of links with `aria-current`, the counts in
+  brackets (steps; findings). A step is one logged event behind a finding, with a zone on its time
+  (corrected for the server's clock); its anchor `E-<n>` is the event's place in that check's parse.
+  Steps are grouped by day (UTC), the time to the second or to the millisecond where the log gives
+  one, the gap said as a person would ("3.1 s later", "12 min 9 s later", "2 days 1 h later"); the
+  threat packs' windows sit among them as marks. Past 300 steps both ends are kept and the gap after
+  the cut is left out. The events behind "For information" findings are steps too, named with their
+  rating but with no link, since those findings have no card (John, 2026-12-12: on the demo's
+  busiest server, 4 of 64 steps, all account changes from the logs). Each carded finding links "See
+  F-n in order" to its first step. The AI advisor's words go under whichever view leads. Cost,
+  measured on the demo's busiest server (74 findings, 6,917 events, 64 steps) on a scratch copy of
+  the five-day save: both views load in about 0.5 s, as both read the events; a server with nothing
+  in order, about 0.37 s.
 - **U.6 Evidence readability.** A compact header on each excerpt: source, event time, finding
   number. Evidence text at body size. Long lines scroll inside a focusable region by default,
   with a link that switches to wrapped lines (a query string, remembered for the page); wrapping

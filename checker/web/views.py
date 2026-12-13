@@ -660,6 +660,21 @@ def fleet_page(request) -> HttpResponse:
 @login_required
 @require_GET
 def host_page(request, name: str) -> HttpResponse:
+    """A server's page. Its default view is what happened, in order (U.5b, John, 2026-12-12);
+    its findings and their evidence are the other, at /findings. A server with no steps tied
+    to findings leads with its findings instead."""
+    return _show_server(request, name, "sequence")
+
+
+@for_viewers
+@login_required
+@require_GET
+def host_findings(request, name: str) -> HttpResponse:
+    """A server's findings and the evidence for each: the deep dive (U.5)."""
+    return _show_server(request, name, "findings")
+
+
+def _show_server(request, name: str, view: str) -> HttpResponse:
     try:
         found = read_host(home(), name)
     except EvidenceError as exc:
@@ -688,6 +703,7 @@ def host_page(request, name: str) -> HttpResponse:
         can_check = any(h.name == name for h in load_inventory().hosts)
     except Exception:  # noqa: BLE001 - a broken inventory only loses the button here
         can_check = False
+    steps = (details.get("sequence") or {}).get("count", 0)
     return render(
         request,
         "host.html.j2",
@@ -696,6 +712,10 @@ def host_page(request, name: str) -> HttpResponse:
             "can_check": can_check,
             **details,
             **wording.advice_details(advice, enabled),
+            "steps": steps,
+            "view": view if steps else "findings",
+            "in_order_url": reverse("host", kwargs={"name": name}),
+            "findings_url": reverse("host_findings", kwargs={"name": name}),
         },
     )
 
@@ -731,8 +751,8 @@ def _evidence_for(name: str, assessment: dict | None) -> tuple[dict | None, str 
 @login_required
 @require_GET
 def evidence_page(request, name: str) -> HttpResponse:
-    """The evidence is on the server's page since U.5-2: an old link goes there."""
-    return HttpResponseRedirect(reverse("host", kwargs={"name": name}))
+    """The evidence is in the server's findings view since U.5-2: an old link goes there."""
+    return HttpResponseRedirect(reverse("host_findings", kwargs={"name": name}))
 
 
 @for_viewers

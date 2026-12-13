@@ -34,6 +34,10 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **The evidence is on the server's page.** Each finding shows the excerpts it rests on, with
+  their source and time, and the page also has the order of events, the rule hiding each hidden
+  finding, and the collection's fingerprints and record of custody. The evidence page's address
+  goes to the server's page, so old links still work.
 - **Findings from one check share a card.** On a server's page, findings from the same check,
   kind and rating are one card: the explanation and advice once, then a row per finding with its
   F-number and a link to its evidence. A finding that's part of a pattern with others says which

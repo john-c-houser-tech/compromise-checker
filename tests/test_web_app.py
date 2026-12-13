@@ -1083,28 +1083,29 @@ def test_the_inventory_refuses_a_name_with_a_newline(tmp_path):
         Host(name="web1\n", address="192.0.2.1", user="scanner")
 
 
-# --- The evidence page ----------------------------------------------------------------------
+# --- The evidence, on the server's page (U.5-2) -------------------------------------------
 
 
-def test_the_evidence_page_needs_a_login_and_a_known_name(web):
+def test_the_old_evidence_address_goes_to_the_server_page(web):
     client, home = web
     analysed(home, "b1", 10, ROOTED)
-    assert client.get("/hosts/web01/evidence").status_code == 302
+    assert client.get("/hosts/web01/evidence")["Location"].startswith("/login"), "a login first"
     client, _ = signed_in(web)
-    assert client.get("/hosts/web01/evidence").status_code == 200
-    assert client.get("/hosts/nobody/evidence").status_code == 404
+    response = client.get("/hosts/web01/evidence")
+    assert response.status_code == 302 and response["Location"] == "/hosts/web01"
+    assert client.get(client.get("/hosts/nobody/evidence")["Location"]).status_code == 404
 
 
-def test_the_host_page_links_to_its_evidence(web):
+def test_the_server_page_has_no_separate_evidence_page_to_link_to(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
-    assert 'href="/hosts/web01/evidence"' in client.get("/hosts/web01").content.decode()
+    assert "/evidence" not in client.get("/hosts/web01").content.decode()
 
 
-def test_the_evidence_page_shows_excerpts_fingerprints_and_custody(web):
+def test_the_server_page_shows_excerpts_fingerprints_and_custody(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
-    text = client.get("/hosts/web01/evidence").content.decode()
+    text = client.get("/hosts/web01").content.decode()
     assert "An account other than root has UID 0" in text
     assert "toor" in text and 'class="from-server"' in text
     row = home[1].bundle("b1")
@@ -1112,11 +1113,11 @@ def test_the_evidence_page_shows_excerpts_fingerprints_and_custody(web):
     assert "For an investigator" in text
 
 
-def test_the_evidence_page_changes_nothing(web):
+def test_showing_the_evidence_changes_nothing(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
     before = _home_files(home[0])
-    assert client.get("/hosts/web01/evidence").status_code == 200
+    assert client.get("/hosts/web01").status_code == 200
     assert _home_files(home[0]) == before
 
 
@@ -1128,7 +1129,7 @@ def test_details_that_are_not_stored_are_said_and_not_parsed_again(web, monkeypa
     monkeypatch.setattr(analysis, "load_events", lambda *a: None)
     monkeypatch.setattr(analysis, "load_snapshot", lambda *a: None)
     before = _home_files(home[0])
-    text = client.get("/hosts/web01/evidence").content.decode()
+    text = client.get("/hosts/web01").content.decode()
     assert "aren&#39;t stored" in text and "An account other than root" in text
     assert _home_files(home[0]) == before
 
@@ -1140,7 +1141,7 @@ def test_a_missing_snapshot_does_not_lose_excerpts_from_the_logs():
     assert details["timeline"][0]["text"] == "a line"
 
 
-def test_a_host_with_no_result_says_so_on_the_evidence_page(web, tmp_path):
+def test_a_host_with_no_result_has_no_evidence_to_miss(web, tmp_path):
     from test_schedule import keyed_host
 
     from checker.inventory import inventory_transaction
@@ -1148,11 +1149,11 @@ def test_a_host_with_no_result_says_so_on_the_evidence_page(web, tmp_path):
     client, _ = signed_in(web)
     with inventory_transaction() as hosts:
         hosts.add(keyed_host(tmp_path, name="fresh"))
-    response = client.get("/hosts/fresh/evidence")
-    assert response.status_code == 200 and "no readable result" in response.content.decode()
+    response = client.get("/hosts/fresh")
+    assert response.status_code == 200 and "evidence can't be shown" not in said(response)
 
 
-def test_hostile_text_does_nothing_on_the_evidence_page(web):
+def test_hostile_text_does_nothing_in_the_evidence(web):
     client, home = signed_in(web)
     records = host_records(
         accounts=(("root", 0), ("toor", 0)),
@@ -1170,7 +1171,7 @@ def test_hostile_text_does_nothing_on_the_evidence_page(web):
         ],
     )
     analysed(home, "b1", 10, records)
-    text = client.get("/hosts/web01/evidence").content.decode()
+    text = client.get("/hosts/web01").content.decode()
     assert "<script>alert" not in text and "<img src=x" not in text and BIDI not in text
 
 
@@ -1191,7 +1192,7 @@ def test_hostile_text_does_nothing_on_the_evidence_page(web):
         {"exposures": [5]},
     ],
 )
-def test_odd_stored_data_never_takes_the_evidence_page_down(web, monkeypatch, fields):
+def test_odd_stored_data_never_takes_the_server_page_down(web, monkeypatch, fields):
     from checker import fleet as fleet_module
 
     client, home = signed_in(web)
@@ -1203,7 +1204,7 @@ def test_odd_stored_data_never_takes_the_evidence_page_down(web, monkeypatch, fi
         return {**found, **fields} if found else found
 
     monkeypatch.setattr(fleet_module, "load_assessment", load)
-    assert client.get("/hosts/web01/evidence").status_code == 200
+    assert client.get("/hosts/web01").status_code == 200
 
 
 def test_times_are_shown_as_people_read_them():
@@ -1268,12 +1269,20 @@ def test_an_empty_order_of_events_says_why():
     assert any("no usable time" in n for n in details["notes"])
 
 
-def test_information_findings_are_listed():
+def test_a_finding_that_cites_nothing_isnt_said_to_be_missing_evidence():
+    cites = details_for({"title": "t", "band": "high", "evidence": [{"event": 0}]}, [log_event()])
+    state = details_for({"title": "t", "band": "high", "evidence": []}, [log_event()])
+    assert cites["findings"][0]["cited"] is True and state["findings"][0]["cited"] is False
+
+
+def test_information_findings_have_no_excerpts_to_show():
     details = details_for({"title": "minor", "band": "info", "evidence": []})
-    assert [f["title"] for f in details["information"]] == ["minor"] and details["findings"] == []
+    assert details["findings"] == [], "they're listed by the server page's sections"
 
 
 def test_a_logs_name_is_boxed_as_the_servers(web, monkeypatch):
+    from checker.fleet import FleetHost
+
     client, _ = signed_in(web)
     finding = {"title": "t", "band": "high", "category": "exposure", "evidence": [{"event": 0}]}
 
@@ -1291,7 +1300,16 @@ def test_a_logs_name_is_boxed_as_the_servers(web, monkeypatch):
         }
 
     monkeypatch.setattr("checker.web.views.read_evidence", stored)
-    text = client.get("/hosts/x/evidence").content.decode()
+    monkeypatch.setattr(
+        "checker.web.views.read_host",
+        lambda base, name: (
+            FleetHost("x", "web", "analysed", "High", 0.6, first=False),
+            stored()["assessment"],
+            {},
+            False,
+        ),
+    )
+    text = client.get("/hosts/x").content.decode()
     assert '<span class="from-server">web_logs:Reviewed, safe</span>' in text
 
 
@@ -1312,7 +1330,8 @@ def test_odd_findings_do_not_blame_the_settings(web, monkeypatch):
         return {**real(store, bundle, identity, which), "findings": 5}
 
     monkeypatch.setattr(fleet_module, "load_assessment", load)
-    assert client.get("/hosts/web01/evidence").status_code == 200
+    response = client.get("/hosts/web01")
+    assert response.status_code == 200 and "A settings file" not in said(response)
 
 
 # --- Known threats and the advisor -----------------------------------------------------------
@@ -1690,8 +1709,8 @@ def test_advice_that_cannot_be_read_is_not_called_off(web, monkeypatch):
 def test_findings_carry_the_numbers_the_advisor_uses(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
-    assert ">F-1<" in client.get("/hosts/web01").content.decode()
-    assert ">F-1<" in client.get("/hosts/web01/evidence").content.decode()
+    text = client.get("/hosts/web01").content.decode()
+    assert ">F-1<" in text and 'id="F-1"' in text
 
 
 def test_the_screenshots_stop_on_a_real_name():
@@ -2196,8 +2215,8 @@ def test_results_can_still_be_read_when_the_record_cant_be_written(web, monkeypa
     analysed(home, "b1", 10, CLEAN)
     broken_record(monkeypatch)
     assert client.get("/hosts/web01").status_code == 200
-    assert client.get("/hosts/web01/evidence").status_code == 200
-    assert capfd.readouterr().err.count("not recorded") == 2
+    assert client.get("/hosts/web01/evidence", follow=True).status_code == 200
+    assert capfd.readouterr().err.count("not recorded") == 2, "once for each page shown"
 
 
 def test_the_first_account_cant_exist_without_its_line_in_the_record(web, monkeypatch):
@@ -2593,15 +2612,34 @@ def test_views_and_sign_ins_are_recorded(web):
     client.post("/login", {"username": "jo", "password": PASSWORD})
     analysed(home, "b1", 10, CLEAN)
     client.get("/hosts/web01")
-    client.get("/hosts/web01/evidence")
+    client.get("/hosts/web01/evidence", follow=True)  # the old address only goes to the page
     client.post("/logout", {"from": "a form"})
     names = [(row[0], row[1]) for row in the_record()]
     assert names == [
         ("signed in", ""),
-        ("viewed a server's results", "web01"),
+        ("viewed a server's evidence", "web01"),
         ("viewed a server's evidence", "web01"),
         ("signed out", ""),
     ]
+
+
+@pytest.mark.parametrize("where", ["read_evidence", "wording.with_evidence"])
+def test_evidence_that_cant_be_read_leaves_the_findings_and_says_so(web, monkeypatch, where):
+    client, home = web
+    account()
+    client.post("/login", {"username": "jo", "password": PASSWORD})
+    analysed(home, "b1", 10, ROOTED)
+
+    def broken(*a):
+        raise OSError("gone")
+
+    monkeypatch.setattr(f"checker.web.views.{where}", broken)
+    response = client.get("/hosts/web01")
+    text = said(response)
+    assert response.status_code == 200 and "evidence can't be shown" in text
+    assert "Reload" not in text, "a lasting failure isn't put down to timing"
+    assert "UID 0" in text and 'class="excerpts"' not in text
+    assert ("viewed a server's results", "web01") in [(r[0], r[1]) for r in the_record()]
 
 
 def test_a_failed_login_isnt_kept_in_the_permanent_record(web):
@@ -8531,10 +8569,10 @@ def test_view_only_can_read(web, view):
 
 def test_view_only_can_read_results_and_evidence(web):
     _, home = web
-    analysed(home, "b1", 10, CLEAN)
+    analysed(home, "b1", 10, ROOTED)
     client = person("viewer")
-    assert client.get("/hosts/web01").status_code == 200
-    assert client.get("/hosts/web01/evidence").status_code == 200
+    text = said(client.get("/hosts/web01"))
+    assert "For an investigator" in text and 'class="excerpts"' in text
 
 
 @pytest.fixture
@@ -10055,8 +10093,7 @@ def test_each_finding_heading_names_its_severity(web):
     assert '<h3><span class="visually-hidden">Very serious' in page
     assert '<p class="severity" aria-hidden="true">' in page
     # The F- number is hidden with the strip, so the heading says it: the advisor uses it.
-    for text in (page, client.get("/hosts/web01/evidence").content.decode()):
-        assert re.search(r'<h3><span class="visually-hidden">[^<]*, F-1: </span>', text)
+    assert re.search(r'<h3><span class="visually-hidden">[^<]*, F-1: </span>', page)
 
 
 def test_at_a_glance_counts_the_cards_and_what_is_only_for_information(web, monkeypatch):
@@ -10100,13 +10137,12 @@ def test_the_server_notes_are_never_below_the_findings():
     assert "flex-wrap" not in css.split(".host-layout")[1].split("}")[0]
 
 
-def test_the_evidence_link_once_for_each_kind_of_account(web):
+def test_the_evidence_shows_for_each_kind_of_account(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
-    full = _host_page(client)
-    assert full.count('href="/hosts/web01/evidence"') == 1
     viewer = _host_page(person("viewer"))
-    assert viewer.count('href="/hosts/web01/evidence"') == 1
+    for page in (_host_page(client), viewer):
+        assert 'class="excerpts"' in page and "/evidence" not in page
     assert 'class="actions"' not in viewer and "/checks/analyze" not in viewer
 
 
@@ -11790,7 +11826,7 @@ def test_the_one_server_strip_isnt_on_any_of_its_own_pages(web, monkeypatch):
         )
         return templating.alert_strip(request)
 
-    assert on("host", "x") is None and on("evidence", "x") is None
+    assert on("host", "x") is None, "its evidence is on its page"
     assert on("decide", host="x") is None
     assert on("rule_approve", posted="x") is None, "a decide form shown again"
     assert on("rule_approve", posted="y") is not None
@@ -12132,27 +12168,142 @@ def test_a_card_holds_a_row_per_finding_with_anchors_links_and_evidence(web, mon
     assert '<div class="finding-row-body" id="F-1">' in page, "the anchor opens a closed row"
     assert page.count("<strong>What to do:</strong>") == 2, "the advice once per card"
     assert '<article class="finding band-high" id="F-3">' in page
-    for n in (1, 2, 3):
-        assert f'href="/hosts/x/evidence#F-{n}">See the evidence for F-{n}</a>' in page
     assert 'Linked with <a href="#F-3">F-3</a>:</strong> a shell after recon.' in page
     assert 'Linked with <a href="#F-2">F-2</a>:</strong> a shell after recon.' in page
     for target in re.findall(r'<a href="#(F-[^"]+)">', page):
         assert f'id="{target}"' in page, target
     ids_are_unique(page)
 
-    def stored(*a):
-        from checker.report import current_versions
 
-        return {
-            "assessment": {**assessment, "versions": current_versions()},
-            "row": {},
-            "events": [],
+def _evidence_page(monkeypatch, client, stored_assessment, events):
+    """The server page of x, read as `assessment`, with its evidence stored as given."""
+    from checker.fleet import FleetHost
+    from checker.report import current_versions
+
+    assessment = {
+        "findings": [
+            {
+                "check": "process.web_child",
+                "variant": "recon",
+                "band": "high",
+                "category": "compromise indicator",
+                "title": title,
+                "summary": "s",
+                "evidence": [{"event": n}],
+            }
+            for n, title in enumerate(("one", "two"))
+        ],
+        "versions": current_versions(),
+    }
+    monkeypatch.setattr(
+        "checker.web.views.read_host",
+        lambda base, name: (
+            FleetHost("x", "web", "analysed", "High", 0.6, first=False),
+            assessment,
+            {},
+            False,
+        ),
+    )
+    monkeypatch.setattr(
+        "checker.web.views.read_evidence",
+        lambda base, name: {
+            "assessment": stored_assessment(assessment),
+            "row": {"id": "b1", "status": "analysed"},
+            "events": events,
             "snapshot": None,
             "baselines": {},
             "custody": [],
+        },
+    )
+    return said(client.get("/hosts/x"))
+
+
+def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events)
+    first = page.split('id="F-1">')[1].split("</details>")[0]
+    row = page.split('id="F-2">')[1].split("</details>")[0]
+    assert "wget x" in first and "sh -c id" not in first, "each row has its own excerpts"
+    assert '<ul class="excerpts" role="list" aria-label="What F-2 is based on">' in row
+    assert '<p class="from-server">sh -c id</p>' in row and "wget x" not in row
+    assert '<span class="from-server">web_logs:<b>x</span>' in row, "its source, boxed"
+    assert "2027" in row, "its time"
+    assert "For an investigator" in page and "Reload the page" not in page
+    assert "<summary>Show the list (2 entries)</summary>" in page, "the order of events, folded"
+
+
+def test_one_findings_odd_evidence_loses_only_its_own_excerpts(web, monkeypatch):
+    from checker import report
+
+    real = report.excerpts
+
+    def excerpts(finding, *a):
+        if finding.get("title") == "one":
+            raise ValueError("odd")
+        return real(finding, *a)
+
+    monkeypatch.setattr(report, "excerpts", excerpts)
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events)
+    first = page.split('id="F-1">')[1].split("</details>")[0]
+    second = page.split('id="F-2">')[1].split("</details>")[0]
+    assert "couldn't be shown" in first and "wget x" not in first
+    assert "sh -c id" in second and "For an investigator" in page
+    assert "evidence can't be shown" not in page
+
+
+def test_a_failure_partway_through_the_merge_leaves_the_findings_as_they_were():
+    from checker.web import wording
+
+    details = wording.host_details(
+        {
+            "findings": [
+                {"check": "c", "variant": v, "band": "high", "title": v, "summary": "s"}
+                for v in ("a", "b")
+            ]
+        }
+    )
+    rows = [r for s in details["sections"] for c in s["cards"] for r in c["rows"]]
+    evidence = {"findings": [{"number": 1, "excerpts": ["x"], "missing": False, "cited": True}]}
+    with pytest.raises(KeyError):
+        wording.with_evidence(details, evidence)  # no notes, order of events or custody
+    assert all("excerpts" not in r for r in rows), "nothing half-merged"
+
+
+def test_an_unreadable_stored_analysis_isnt_blamed_on_timing(web, monkeypatch):
+    client, _ = signed_in(web)
+    page = _evidence_page(monkeypatch, client, lambda same: None, [log_event()])
+    assert "evidence can't be shown" in page and "Reload" not in page
+
+
+def test_a_finding_that_cites_nothing_never_says_its_evidence_is_missing(web, monkeypatch):
+    from checker.web import wording
+
+    real = wording.evidence_details
+
+    def without(stored):
+        found = real(stored)
+        return {
+            **found,
+            "findings": [{**f, "cited": False, "missing": True} for f in found["findings"]],
         }
 
-    monkeypatch.setattr("checker.web.views.read_evidence", stored)
-    evidence = said(client.get("/hosts/x/evidence"))
-    for n in (1, 2, 3):
-        assert f'id="F-{n}"' in evidence, "each evidence link lands"
+    monkeypatch.setattr(wording, "evidence_details", without)
+    client, _ = signed_in(web)
+    page = _evidence_page(monkeypatch, client, lambda same: same, [log_event(), log_event()])
+    assert "couldn't be shown" not in page, "no snapshot, but nothing was cited from one"
+
+
+def test_excerpts_from_another_check_are_never_put_on_these_findings(web, monkeypatch):
+    client, _ = signed_in(web)
+    page = _evidence_page(
+        monkeypatch,
+        client,
+        lambda same: {**same, "findings": []},
+        [log_event(line="wget x"), log_event(line="sh -c id")],
+    )
+    assert "sh -c id" not in page and 'class="excerpts"' not in page
+    assert "Reload the page to see them" in page and "For an investigator" not in page
+    assert "F-1" in page, "the findings still show"

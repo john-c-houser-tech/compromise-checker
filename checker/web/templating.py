@@ -103,12 +103,12 @@ def alert_strip(request):
     except Exception:  # noqa: BLE001 - the strip mustn't take the page down
         return alerts.UNREADABLE
     if found and len(found.names) == 1:
-        # Not on that server's own pages: its page, its evidence, deciding about it.
+        # Not on that server's own pages: its page (its evidence is there) or deciding about it.
         deciding = page == "decide" or page in DECIDE_FORMS  # a form there shown again
         here = (getattr(match, "kwargs", None) or {}).get("name") or (
             (request.GET.get("host") or request.POST.get("host")) if deciding else None
         )
-        if (page in ("host", "evidence") or deciding) and here == found.names[0]:
+        if (page == "host" or deciding) and here == found.names[0]:
             return None
     return found
 
@@ -161,7 +161,6 @@ SECTIONS = (  # which part of the top bar each page belongs to, by its URL name'
     ("activity", "activity"),
     ("fleet", "servers"),
     ("host", "servers"),
-    ("evidence", "servers"),
     ("decide", "servers"),
     ("baseline", "servers"),
     ("rule", "servers"),

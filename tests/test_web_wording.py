@@ -200,6 +200,8 @@ def test_gaps_and_a_first_check_are_said_without_taking_green_away():
 def test_a_check_the_tool_says_saw_only_part_is_flagged_once(doubt):
     made = row(analysed("Low", doubts=(doubt,), gaps=1), NOW)
     assert made.partial and made.flags == ("Part of this server couldn't be checked.",)
+    assert made.tone == "unknown" and made.verdict == "No strong signs, but don't rely on this yet"
+    assert made.action, "the caution's own action still says what to do"
     assert made.coverage == "Partial check: 1 thing couldn't be checked"
     said = " ".join(made.notes)
     assert "only saw part" not in said and "couldn't be read" not in said

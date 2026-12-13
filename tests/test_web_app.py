@@ -12027,3 +12027,13 @@ def test_routine_gaps_are_a_quiet_line_and_an_unknown_time_is_flagged(web, monke
     page = host_page_of(client, monkeypatch, host)
     assert page.count("3 things couldn't be checked") == 1, "said in the panel, not the notes too"
     assert '<li class="flag">' in panel and "When it was checked isn't known" in panel
+
+
+def test_without_an_estimate_the_notes_keep_the_gap_count(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    host = FleetHost("x", "web", "analysed", "Low", None, first=False, gaps=2)
+    page = host_page_of(client, monkeypatch, host)
+    assert '<p class="none">No estimate</p>' in panel_of(page)
+    assert "2 things couldn't be checked on this server." in page

@@ -39,7 +39,8 @@
       <p class="none">No estimate</p>
       {% endif %}
     </section>
-    {{ notes(row, said=[row.coverage ~ " on this server."] if row.coverage else []) }}
+    {# What the panel says isn't said again: only when it shows, with an estimate. #}
+    {{ notes(row, said=[row.coverage ~ " on this server."] if estimated and row.coverage else []) }}
     {% if full_access(request) and (can_check or sections or suppressed) %}
     <div class="actions">
       {% if can_check %}<a class="button" href="{{ url('check_new') }}?host={{ row.host.host | urlencode }}">{{ draw.icon("checks") }}Check this server now</a>{% endif %}

@@ -25,8 +25,10 @@
     </div>
     <div class="band-side">
       {% if total %}{{ draw.lighthouse() }}{% else %}{{ draw.buoy() }}{% endif %}
+      {# The counts are the summary and the filter by result at once: the list below has no
+         second set (John, 2026-12-12). #}
       {% if counts %}
-      <ul class="counts" role="list" aria-label="Servers by result">
+      <ul class="counts" role="list" aria-label="Servers by result, each a filter">
         {% for value, name, n in counts %}
         <li class="tone-{{ value }}"><a href="?show={{ value }}"{% if tone == value %} aria-current="true"{% endif %}><strong>{{ n }}</strong> <span>{{ name }}</span></a></li>
         {% endfor %}
@@ -48,13 +50,10 @@
 <p>First setup goes through getting your first server checked, step by step.</p>
 {% else %}
 <div class="list-head">
-  <h2>Your servers</h2>
-  {% if groups or tones | length > 1 or group or tone or gone_total %}
+  <h2>Your servers{% if shown_name %}: {{ shown_name }}{% endif %}</h2>
+  {% if groups or group or tone or gone_total %}
   <nav class="filters" aria-label="Filter servers">
     <a href="{{ url('fleet') }}"{% if not group and not tone %} aria-current="true"{% endif %}>All {{ current_total }}</a>
-    {% for value, name in tones %}
-    <a href="?show={{ value }}" class="tone-{{ value }}"{% if tone == value %} aria-current="true"{% endif %}>{{ name }}</a>
-    {% endfor %}
     {% for value in groups %}
     <a href="?group={{ value | urlencode }}"{% if group == value %} aria-current="true"{% endif %}>Group: {{ value }}</a>
     {% endfor %}

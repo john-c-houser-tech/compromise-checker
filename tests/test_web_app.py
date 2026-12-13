@@ -11573,3 +11573,22 @@ def test_on_a_phone_the_caveat_is_a_tap_away_and_one_action_shows(web, monkeypat
     assert "main .wide-only { display: none; }" in phone and "main .button.wide-only" in phone
     assert "main .phone-only { display: none; }" in css
     assert ".band-side .drawing { display: none; }" in css
+
+
+def test_the_counts_are_the_only_filter_by_result(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    hosts = [
+        FleetHost("bad", "web", "analysed", "Critical", 0.98),
+        FleetHost("fine", "db", "analysed", "Low", 0.02),
+    ]
+    page = fleet_of(client, monkeypatch, hosts)
+    filters = page.split('<nav class="filters"')[1].split("</nav>")[0]
+    assert "?show=critical" not in filters and "?show=low" not in filters, "said once, in the band"
+    assert ">All 2</a>" in filters and "?group=web" in filters
+    assert "<h2>Your servers</h2>" in page
+    page = fleet_of(client, monkeypatch, hosts, show="critical")
+    assert listed(page) == ["bad"] and "<h2>Your servers: Strong signs</h2>" in page
+    assert '<a href="?show=critical" aria-current="true">' in page
+    assert "<h2>Your servers</h2>" in fleet_of(client, monkeypatch, hosts, show="<b>")

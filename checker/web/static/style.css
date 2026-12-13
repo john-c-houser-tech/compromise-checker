@@ -409,6 +409,22 @@ main .phone-only { display: none; }
   main .phone-only { display: block; }
   main .wide-only { display: none; }
   main .button.wide-only { display: none; }
+  /* The counts: one row of small links that wraps, not a grid of big numbers. */
+  .band-side { flex-basis: 100%; }
+  .counts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .counts a {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+    background: color-mix(in srgb, var(--tone) 8%, var(--sheet));
+  }
+  .counts strong { font-size: 1.125rem; }
+  .counts span { color: var(--ink); }
+  .counts a[aria-current] { border: 2px solid var(--tone); }
 }
 /* The lighthouse is decoration: on a small screen the room goes to the answer. */
 @media (max-width: 40rem) {

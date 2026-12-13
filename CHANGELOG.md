@@ -34,6 +34,10 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **A tidier Servers page.** Servers no longer checked have their own filter, so the answer at
+  the top and "All" count the same servers. The counts at the top are the filter by result,
+  without a second set of buttons. On a phone the answer, one button and the counts come first,
+  and large text no longer runs off the screen (U.3-2).
 - **A one-row top bar on phones.** Servers and Checks stay in the bar, and the other pages are
   under "More", so the page with your servers' results is always one tap away (U.3-1).
 - **The sign-in forms do the same.** Signing in, the two-factor code, setting up two-factor, the

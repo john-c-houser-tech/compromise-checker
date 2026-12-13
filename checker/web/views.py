@@ -633,7 +633,9 @@ def fleet_page(request) -> HttpResponse:
             "group": group,
             "groups": groups,
             "tone": tone,
-            "tones": [(t, wording.TONE_NAMES[t]) for t in tones],
+            # Which result the list is narrowed to, said in its heading: the count that does it
+            # is up in the band, out of sight on a phone.
+            "shown_name": wording.TONE_NAMES.get(tone, "") if tone else "",
         },
     )
 

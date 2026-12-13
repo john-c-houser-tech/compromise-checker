@@ -718,6 +718,8 @@ def _evidence_for(name: str, assessment: dict | None) -> tuple[dict | None, str 
     except Exception as exc:  # noqa: BLE001 - the page still shows its findings without it
         print(f"checker web: can't read the evidence: {type(exc).__name__}", file=sys.stderr)
         return None, UNREADABLE_EVIDENCE
+    if stored is None or stored.get("assessment") is None:
+        return None, UNREADABLE_EVIDENCE  # its newest analysis unreadable: no timing to blame
     return None, (
         "A newer check came in while this page was loading, so its excerpts, order of events"
         " and record of custody aren't shown. Reload the page to see them."

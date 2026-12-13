@@ -12272,6 +12272,30 @@ def test_a_failure_partway_through_the_merge_leaves_the_findings_as_they_were():
     assert all("excerpts" not in r for r in rows), "nothing half-merged"
 
 
+def test_an_unreadable_stored_analysis_isnt_blamed_on_timing(web, monkeypatch):
+    client, _ = signed_in(web)
+    page = _evidence_page(monkeypatch, client, lambda same: None, [log_event()])
+    assert "evidence can't be shown" in page and "Reload" not in page
+
+
+def test_a_finding_that_cites_nothing_never_says_its_evidence_is_missing(web, monkeypatch):
+    from checker.web import wording
+
+    real = wording.evidence_details
+
+    def without(stored):
+        found = real(stored)
+        return {
+            **found,
+            "findings": [{**f, "cited": False, "missing": True} for f in found["findings"]],
+        }
+
+    monkeypatch.setattr(wording, "evidence_details", without)
+    client, _ = signed_in(web)
+    page = _evidence_page(monkeypatch, client, lambda same: same, [log_event(), log_event()])
+    assert "couldn't be shown" not in page, "no snapshot, but nothing was cited from one"
+
+
 def test_excerpts_from_another_check_are_never_put_on_these_findings(web, monkeypatch):
     client, _ = signed_in(web)
     page = _evidence_page(

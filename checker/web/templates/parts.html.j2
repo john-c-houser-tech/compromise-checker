@@ -132,6 +132,6 @@
 </ul>
 {% endif %}
 {# A finding that cites nothing (a state, a count) has nothing missing to say so about. #}
-{% if r.missing or (r.cited and not r.excerpts) %}<p class="note">Some or all of this finding's evidence couldn't be shown.</p>{% endif %}
+{% if r.cited and (r.missing or not r.excerpts) %}<p class="note">Some or all of this finding's evidence couldn't be shown.</p>{% endif %}
 {% endif %}
 {% endmacro %}

@@ -622,6 +622,10 @@ main .phone-only { display: none; }
 .finding-filter button { min-height: 44px; }
 .narrowed { margin: 0 0 1rem; }
 .overview { max-width: 54rem; margin: 0 0 2rem; }
+.overview > details > summary { min-height: 44px; display: list-item; color: var(--ink); }
+.overview > details > summary h2 { display: inline; }
+.overview h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
+.overview > details > h3:first-of-type, .overview > h2 + h3 { margin-top: 0.75rem; }
 .overview ol { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); overflow: hidden; }
 .overview li { --tone: var(--quiet); display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; padding-inline-end: 1rem; border-top: 1px solid var(--rule); border-inline-start: 4px solid var(--tone); }
 .overview li:first-child { border-top: 0; }

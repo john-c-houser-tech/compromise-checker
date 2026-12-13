@@ -610,6 +610,9 @@ def narrowed(details: dict, query) -> dict:
         "all_sections": details["sections"],
         "overview": listed,
         "overview_shown": len(listed) >= OVERVIEW_FROM,
+        "overview_sections": [
+            (s["title"], [r for c in s["cards"] for r in c["rows"]]) for s in sections if s["cards"]
+        ],
         "shown_numbers": {r["number"] for r in listed if r.get("number")},
         "filters": {
             "offered": offered,

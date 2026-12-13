@@ -611,6 +611,17 @@ def test_the_overview_shows_from_four_findings(count, shown):
     assert found["overview_shown"] is shown and not found["filters"]["offered"]
 
 
+def test_the_overview_is_split_by_section_in_the_cards_order():
+    from checker.web.wording import host_details, narrowed
+
+    found = narrowed(host_details({"findings": _many(16)}), {})
+    titles = [title for title, _ in found["overview_sections"]]
+    assert titles == ["Possible signs of a break-in", "Known threats and exposed settings"]
+    split = [r["number"] for _, rows in found["overview_sections"] for r in rows]
+    assert split == [r["number"] for r in found["overview"]]
+    assert all(r["number"] % 2 == 1 for r in found["overview_sections"][0][1]), "signs: odd F-n"
+
+
 def test_a_finding_in_no_known_section_can_be_filtered_by_its_own():
     from checker.web.wording import host_details, narrowed
 

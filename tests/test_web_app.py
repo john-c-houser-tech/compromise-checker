@@ -12336,7 +12336,9 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     )
     page = said(client.get("/hosts/x"))
     assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
-    assert '<h2 id="overview-name">16 findings</h2>' in page
+    assert '<details><summary><h2 id="overview-name">All 16 findings</h2></summary>' in page, (
+        "folded on a busy server; one section, so not split"
+    )
     glance = page.split('<dl class="glance">')[1].split("</dl>")[0]
     for n in range(1, 17):
         assert f'<a href="#F-{n}"><span class="number">F-{n}</span>' in page
@@ -12344,6 +12346,7 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     ids_are_unique(page)
     page = said(client.get("/hosts/x?severity=critical"))
     assert page.split('<dl class="glance">')[1].split("</dl>")[0] == glance, "the whole server"
+    assert '<h2 id="overview-name">6 findings shown</h2>' in page, "open while filtered"
     assert "Showing 6 of 16 findings." in page and '<a href="/hosts/x">Show all 16</a>' in page
     assert '<option value="critical" selected>Very serious</option>' in page
     assert "Possible signs of a break-in <span>(6 of 16)</span>" in page

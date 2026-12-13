@@ -248,14 +248,17 @@ desktop width in both themes, so no Linode is needed.
   fragment lands at the top. **U.5-3 as built:** above the first section, an overview list names
   each finding on the page in the cards' order, with its F-number, rating, title and a New mark,
   each linking to its finding; it shows from four findings up (`OVERVIEW_FROM`), since below that
-  the cards are the overview. Past 15 findings (`FILTER_ABOVE`) a form above it narrows the page by
-  rating, by section and to the new ones: a GET form asking for the same page, with no script. A
-  choice the page doesn't offer is ignored; choices that together match nothing say so, with the
-  link to show all. While narrowed, the page says "Showing 6 of 53 findings" with a link to show
-  all, each section's heading says "(6 of 49)", sections with nothing left and the lists only for
-  information step aside, a card shows the rows that passed, and a "Linked with" link to a finding
-  filtered out goes to the whole page. At a glance and the line on ratings still count the whole
-  server; hidden findings and what couldn't be checked stay below.
+  the cards are the overview. It is split under each section's name when there's more than one, and
+  on a server with more than 15 findings and no filter on it is folded behind "All 53 findings, by
+  section", so the first card isn't pushed far down; filtered, or with 15 or fewer, it is open
+  (John, 2026-12-12). Past 15 findings (`FILTER_ABOVE`) a form above it narrows the page by rating,
+  by section and to the new ones: a GET form asking for the same page, with no script. A choice the
+  page doesn't offer is ignored; choices that together match nothing say so, with the link to show
+  all. While narrowed, the page says "Showing 6 of 53 findings" with a link to show all, each
+  section's heading says "(6 of 49)", sections with nothing left and the lists only for information
+  step aside, a card shows the rows that passed, and a "Linked with" link to a finding filtered out
+  goes to the whole page. At a glance and the line on ratings still count the whole server; hidden
+  findings and what couldn't be checked stay below.
 - **U.5b What happened, in order** (John, 2026-12-12; drawn on the canvas's "What happened, in
   order" board and approved by John the same day). It is the server page's DEFAULT view, under
   the headline band (John, 2026-12-12); the findings ("Signs of a break-in" and the rest) become

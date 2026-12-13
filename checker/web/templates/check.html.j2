@@ -11,7 +11,7 @@
 <section class="run-summary" aria-labelledby="so-far-name"{% if not lines %} id="latest"{% endif %}>
   <h2 id="so-far-name" class="visually-hidden">This check so far</h2>
   <dl>
-    <div><dt>State</dt><dd>{{ run.state[:1] | upper }}{{ run.state[1:] }}</dd></div>
+    <div><dt>State</dt><dd id="run-state">{{ run.state[:1] | upper }}{{ run.state[1:] }}</dd></div>
     {% if so_far.took %}<div><dt>{{ "Time so far" if run.running else "Took" }}</dt><dd>{{ so_far.took }}</dd></div>{% endif %}
     {# One server is done only when the check is: its row would say 0 of 1 throughout. #}
     {% if so_far.step and so_far.total > 1 %}<div><dt>Servers done</dt><dd>{{ so_far.done }} of {{ so_far.total }}</dd></div>{% endif %}

@@ -66,12 +66,14 @@ class _Output:
         # The newest progress lines, apart: on a big run the output kept can lose them all, and
         # the summary needs only the newest step and the newest "Done with" (U.7, review).
         self.progress: deque[str] = deque(maxlen=PROGRESS_KEPT)
+        self._at_start = True  # a long line comes in pieces: only a whole line's start counts
 
     def add(self, raw: bytes) -> None:
         line = raw.decode("utf-8", "replace").rstrip("\r\n")
         self._lines.append((len(raw), line))
-        if line.startswith(PROGRESS):
+        if self._at_start and raw.endswith(b"\n") and line.startswith(PROGRESS):
             self.progress.append(line)
+        self._at_start = raw.endswith(b"\n")
         self._size += len(raw)
         while self._size > OUTPUT_KEPT_BYTES and len(self._lines) > 1:
             self._size -= self._lines.popleft()[0]

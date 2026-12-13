@@ -3807,7 +3807,7 @@ def test_a_running_check_sums_up_how_far_it_has_got(web, inventory, child, agent
     location = client.post("/checks/start", [("host", "web01"), ("host", "web02")])["Location"]
     text = _page_once(client, location, "Done with web01 (1 of 2).</p>")
     summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
-    assert "<dt>State</dt><dd>Running</dd>" in summary
+    assert '<dt>State</dt><dd id="run-state">Running</dd>' in summary
     assert "<dt>Time so far</dt><dd>" in summary
     assert "<dt>Servers done</dt><dd>1 of 2</dd>" in summary, "another server's line doesn't count"
     assert "<dt>Last step</dt><dd>Writing the report.</dd>" in summary, "only its own sentences"
@@ -3852,7 +3852,7 @@ def test_a_finished_check_and_an_analysis_say_only_what_fits(web, inventory, chi
     finished()
     text = client.get(location).content.decode()
     summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
-    assert "<dd>Finished</dd>" in summary and "<dt>Took</dt>" in summary
+    assert '<dd id="run-state">Finished</dd>' in summary and "<dt>Took</dt>" in summary
     assert "Last step" not in summary, "finished: its last step would read as still going"
     assert "Servers done" not in summary, "one server is done when the check is"
     programs["code"] = "import time; time.sleep(60)"
@@ -3862,7 +3862,7 @@ def test_a_finished_check_and_an_analysis_say_only_what_fits(web, inventory, chi
     assert '<section class="run-summary" aria-labelledby="so-far-name" id="latest">' in text, (
         "no output yet: an update lands at the summary"
     )
-    assert "<dt>State</dt><dd>Running</dd>" in summary and "Last step" not in summary
+    assert '<dd id="run-state">Running</dd>' in summary and "Last step" not in summary
     assert "Stop this check" in text and "keeps what it has collected" not in text, (
         "collects nothing"
     )
@@ -12876,6 +12876,11 @@ def test_progress_outlasts_the_output_kept():
     for n in range(80):
         output.add(f"Progress: Working out the results for a{n}.\n".encode())
     assert len(output.progress) == runs.PROGRESS_KEPT
+    before = list(output.progress)
+    output.add(b"y" * 4096)  # a long line's first piece
+    output.add(b"Progress: Writing the report.\n")  # its rest, which only looks like progress
+    output.add(b"Progress: Working out the results for a")  # a piece with no end yet
+    assert list(output.progress) == before, "only a whole line, from its start"
 
 
 def test_a_check_ended_by_a_restart_says_no_time_it_cant_know(web):
@@ -12891,7 +12896,7 @@ def test_a_check_ended_by_a_restart_says_no_time_it_cant_know(web):
     )
     runs.close_interrupted()  # as at the next start, days later
     text = client.get(f"/checks/{run.id}").content.decode()
-    assert f"<dt>State</dt><dd>{runs.RESTARTED[:1].upper()}{runs.RESTARTED[1:]}</dd>" in text
+    assert f'<dd id="run-state">{runs.RESTARTED[:1].upper()}{runs.RESTARTED[1:]}</dd>' in text
     assert "<dt>Took</dt>" not in text, "its end was only written down later"
     assert runs.snapshot(run)["end"] is None
 

@@ -2140,9 +2140,10 @@ def check_page(request, run_id: int) -> HttpResponse:
     run = CheckRun.objects.filter(pk=run_id).first()
     if run is None:
         return not_found(request)
-    lines = runs.output_lines(run.id)
-    checking = run.kind == "check" and not runs.is_running(run.id)
+    # The state first, then the output: a run ending in between then shows its last lines.
     now_seen = runs.snapshot(run)
+    lines = runs.output_lines(run.id)
+    checking = run.kind == "check" and not now_seen["running"]
     row = {**_run_row(run), "state": now_seen["state"], "running": now_seen["running"]}
     now = timezone.now()
     end = now_seen["end"]

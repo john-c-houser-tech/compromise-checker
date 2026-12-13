@@ -13353,7 +13353,8 @@ def test_each_first_setup_step_to_do_is_in_three_parts(web, inventory):
     assert "What to set up on web01</a>: not confirmed yet" in _step(text, "Set it up, and confirm")
     # Confirming asks for the password too, and is what a check needs first, not all it needs.
     ready = _step(text, "Set it up, and confirm")
-    assert "Then your password, to confirm it." in ready and "a check can start" in ready
+    assert "To confirm it, someone who can run one command on the server itself" in ready
+    assert "and your password.</dd>" in ready and "a check can start" in ready
     ready = _step(text, "Set it up, and confirm")
     assert 'href="/help#scanner-account"' in ready and 'href="/help#host-key"' in ready
 

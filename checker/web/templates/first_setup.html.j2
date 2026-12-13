@@ -47,7 +47,7 @@
     <p><a href="{{ url('manage_settings') }}">Change these in Settings</a>.</p>
     {% else %}
     {% call three("A decision: collecting more finds more, and holds more of your organization's data. Then your password" ~ and_code ~ ", to save it.",
-                  "Every check collects what you chose. You can change it later in Settings.") %}
+                  "Each check collects what you chose here. The AI advisor's choices only come into it when someone asks the advisor to look at a server. You can change any of them later in Settings.") %}
       {# Above the fields: "What's hidden before sending" points up to it. #}
       <p class="note">{{ choices.what_leaves | visible(3000) }}</p>
       <form method="post" action="{{ url('first_setup_choices') }}">
@@ -70,7 +70,7 @@
     <p>This machine logs in to your servers with this key. The tool keeps it in a file only its own account can read, with no passphrase, so daily checks can use it.</p>
     <p class="warning">Anyone who gets this file can act as an administrator on every server that accepts it. Protect this machine accordingly.</p>
     <p class="command">{{ key_file | visible(2000) }}</p>
-    <p class="note">To use it for a server already in the list, name that file in the server's settings.</p>
+    <p class="note">To use it for a server already in the list, an administrator first adds its public half to that server's account; then name that file in the server's settings.</p>
     {% elif done.key %}
     <p>Your servers already have their own way of logging in, so this isn't needed.</p>
     {% else %}
@@ -110,7 +110,7 @@
     {% if hosts and done.ready %}
     <p>Each server's identity is confirmed. What to set up on each: {% for name in hosts %}<a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
     {% elif hosts %}
-    {% call three("Someone who can log in to the server and use sudo there. Then your password" ~ and_code ~ ", to confirm it.",
+    {% call three("For a server not set up yet, someone who can log in to it as root or use sudo there. To confirm it, someone who can run one command on the server itself (from its provider's console, say), and your password" ~ and_code ~ ".",
                   "Once it's confirmed, a check can start. If the check can't get in, it says why.") %}
       <p>They run a few commands on the server, then you confirm its identity on its page:</p>
       <ul>{% for name in hosts %}<li><a href="{{ url('manage_prepare') }}?host={{ name | urlencode }}">What to set up on {{ name }}</a>{% if name in unconfirmed %}: not confirmed yet{% endif %}</li>{% endfor %}</ul>
@@ -123,7 +123,7 @@
     {% if done.check %}
     <p><a href="{{ url('fleet') }}">See the results</a>.</p>
     {% elif done.ready %}
-    {% call three("A few minutes, usually. A server that logs in or uses sudo with a password asks for that server account's password when the check starts. The check reads logs and settings without changing anything.",
+    {% call three("A few minutes, usually. A server whose password is set to be " ~ '"Typed when a check starts"' ~ " asks for that server account's password then. The check reads logs and settings without changing anything.",
                   "This step is done once a check has collected something. If it can't get in, it says why and what to look at.") %}
       <p><a href="{{ url('check_new') }}">Check your servers</a>.</p>
     {% endcall %}

@@ -43,6 +43,7 @@ from checker.report import visible
 from checker.settings import remove_host
 from checker.web import (
     accounts,
+    alerts,
     decide,
     first_setup,
     manage,
@@ -600,6 +601,14 @@ def fleet_page(request) -> HttpResponse:
     shown = (
         gone
         if tone == "removed"
+        # Where the alert strip's link for several servers goes.
+        else [
+            r
+            for r in current
+            if r.tone in alerts.URGENT
+            and (group is None or r.host.group == group or r.host.removed)
+        ]
+        if tone == "attention"
         else [
             r
             for r in current
@@ -636,7 +645,13 @@ def fleet_page(request) -> HttpResponse:
             "tone": tone,
             # Which result the list is narrowed to, said in its heading: the count that does it
             # is up in the band, out of sight on a phone.
-            "shown_name": wording.TONE_NAMES.get(tone, "") if tone else "",
+            "shown_name": (
+                "Need attention now"
+                if tone == "attention"
+                else wording.TONE_NAMES.get(tone, "")
+                if tone
+                else ""
+            ),
         },
     )
 

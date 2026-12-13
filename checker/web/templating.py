@@ -82,6 +82,37 @@ def machine_notices(request) -> list[str]:
     return machine_status.notices()
 
 
+DECIDE_FORMS = ("baseline_accept", "rule_approve", "rule_refuse", "rule_discard", "rules_ask")
+
+
+def alert_strip(request):
+    """The servers that need attention now, for the strip under the top bar: not on the Servers
+    page, which says it already, nor on the one server's own pages. If the results can't be read,
+    a strip that says so: the Servers page says why."""
+    from checker.inventory import home
+    from checker.web import alerts
+
+    if not fully_signed_in(request):
+        return None
+    match = getattr(request, "resolver_match", None)
+    page = getattr(match, "url_name", "") or ""
+    if page == "fleet":
+        return None
+    try:
+        found = alerts.urgent(home())
+    except Exception:  # noqa: BLE001 - the strip mustn't take the page down
+        return alerts.UNREADABLE
+    if found and len(found.names) == 1:
+        # Not on that server's own pages: its page, its evidence, deciding about it.
+        deciding = page == "decide" or page in DECIDE_FORMS  # a form there shown again
+        here = (getattr(match, "kwargs", None) or {}).get("name") or (
+            (request.GET.get("host") or request.POST.get("host")) if deciding else None
+        )
+        if (page in ("host", "evidence") or deciding) and here == found.names[0]:
+            return None
+    return found
+
+
 def update_notice(request):
     """A newer version, for people with full access, from what the last daily check wrote down.
     Opening a page is also when a check that's due gets started, in the background."""
@@ -165,4 +196,5 @@ def environment(**options) -> Environment:
     env.globals["fully_signed_in"] = fully_signed_in
     env.globals["full_access"] = full_access
     env.globals["host_url"] = host_url
+    env.globals["alert_strip"] = alert_strip
     return env

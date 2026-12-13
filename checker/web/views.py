@@ -66,6 +66,8 @@ from checker.whitelist import WhitelistError
 VIEWABLE = {
     "fleet",
     "host",
+    "host_findings",
+    "host_in_order",
     "evidence",
     "threats",
     "activity",
@@ -660,6 +662,34 @@ def fleet_page(request) -> HttpResponse:
 @login_required
 @require_GET
 def host_page(request, name: str) -> HttpResponse:
+    """A server's page. Its default view is what happened, in order (U.5b, John, 2026-12-12);
+    its findings and their evidence are the other, at /findings. A server with no steps tied
+    to findings leads with its findings instead. A filtered link from before U.5b goes to the
+    findings, where the filters are."""
+    if any(key in request.GET for key in ("severity", "section", "new")):
+        target = reverse("host_findings", kwargs={"name": name})
+        return HttpResponseRedirect(f"{target}?{request.GET.urlencode()}")
+    return _show_server(request, name, "lead")
+
+
+@for_viewers
+@login_required
+@require_GET
+def host_in_order(request, name: str) -> HttpResponse:
+    """What happened, in order, for a server that leads with its findings: its threat windows,
+    or steps from "For information" findings only, are still there to see."""
+    return _show_server(request, name, "sequence")
+
+
+@for_viewers
+@login_required
+@require_GET
+def host_findings(request, name: str) -> HttpResponse:
+    """A server's findings and the evidence for each: the deep dive (U.5)."""
+    return _show_server(request, name, "findings")
+
+
+def _show_server(request, name: str, view: str) -> HttpResponse:
     try:
         found = read_host(home(), name)
     except EvidenceError as exc:
@@ -688,6 +718,14 @@ def host_page(request, name: str) -> HttpResponse:
         can_check = any(h.name == name for h in load_inventory().hosts)
     except Exception:  # noqa: BLE001 - a broken inventory only loses the button here
         can_check = False
+    sequence = details.get("sequence") or {}
+    leads = bool(sequence.get("leads"))  # a step tied to a finding with a card
+    shown = bool(sequence.get("days"))  # steps, or a threat's window, to see in order
+    default = "sequence" if leads else "findings"
+    if view == "lead":
+        view = default
+    elif view == "sequence" and not shown:
+        view = "findings"
     return render(
         request,
         "host.html.j2",
@@ -696,6 +734,12 @@ def host_page(request, name: str) -> HttpResponse:
             "can_check": can_check,
             **details,
             **wording.advice_details(advice, enabled),
+            "steps": sequence.get("count", 0),
+            "switch": shown,
+            "leading": view == default,  # the AI advisor's words go under the view that leads
+            "view": view,
+            "in_order_url": reverse("host" if leads else "host_in_order", kwargs={"name": name}),
+            "findings_url": reverse("host_findings", kwargs={"name": name}),
         },
     )
 
@@ -731,8 +775,8 @@ def _evidence_for(name: str, assessment: dict | None) -> tuple[dict | None, str 
 @login_required
 @require_GET
 def evidence_page(request, name: str) -> HttpResponse:
-    """The evidence is on the server's page since U.5-2: an old link goes there."""
-    return HttpResponseRedirect(reverse("host", kwargs={"name": name}))
+    """The evidence is in the server's findings view since U.5-2: an old link goes there."""
+    return HttpResponseRedirect(reverse("host_findings", kwargs={"name": name}))
 
 
 @for_viewers

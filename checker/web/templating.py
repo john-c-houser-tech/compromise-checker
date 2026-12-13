@@ -108,7 +108,8 @@ def alert_strip(request):
         here = (getattr(match, "kwargs", None) or {}).get("name") or (
             (request.GET.get("host") or request.POST.get("host")) if deciding else None
         )
-        if (page == "host" or deciding) and here == found.names[0]:
+        server_pages = ("host", "host_findings", "host_in_order")
+        if (page in server_pages or deciding) and here == found.names[0]:
             return None
     return found
 

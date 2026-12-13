@@ -1086,13 +1086,13 @@ def test_the_inventory_refuses_a_name_with_a_newline(tmp_path):
 # --- The evidence, on the server's page (U.5-2) -------------------------------------------
 
 
-def test_the_old_evidence_address_goes_to_the_server_page(web):
+def test_the_old_evidence_address_goes_to_the_findings_view(web):
     client, home = web
     analysed(home, "b1", 10, ROOTED)
     assert client.get("/hosts/web01/evidence")["Location"].startswith("/login"), "a login first"
     client, _ = signed_in(web)
     response = client.get("/hosts/web01/evidence")
-    assert response.status_code == 302 and response["Location"] == "/hosts/web01"
+    assert response.status_code == 302 and response["Location"] == "/hosts/web01/findings"
     assert client.get(client.get("/hosts/nobody/evidence")["Location"]).status_code == 404
 
 
@@ -1138,7 +1138,7 @@ def test_a_missing_snapshot_does_not_lose_excerpts_from_the_logs():
     finding = {"title": "t", "band": "high", "evidence": [{"event": 0}]}
     details = details_for(finding, [log_event()], snapshot=False)
     assert details["findings"][0]["excerpts"][0]["text"] == "a line"
-    assert details["timeline"][0]["text"] == "a line"
+    assert details["sequence"]["days"][0]["items"][0]["text"] == "a line"
 
 
 def test_a_host_with_no_result_has_no_evidence_to_miss(web, tmp_path):
@@ -1248,7 +1248,7 @@ def test_an_older_analysis_never_shows_another_parses_lines():
     finding = {"title": "t", "band": "high", "evidence": [{"event": 0}]}
     details = details_for(finding, [log_event(line="an unrelated line")], versions={"checks": 0})
     assert any("older version" in n for n in details["notes"])
-    assert details["findings"][0]["excerpts"] == [] and details["timeline"] == []
+    assert details["findings"][0]["excerpts"] == [] and details["sequence"]["count"] == 0
 
 
 def test_a_reference_past_the_end_is_said_and_not_counted_as_more():
@@ -8506,6 +8506,8 @@ VIEW_ONLY_MAY_USE = {
     "theme",
     "fleet",
     "host",
+    "host_findings",
+    "host_in_order",
     "evidence",
     "threats",
     "activity",
@@ -11826,7 +11828,8 @@ def test_the_one_server_strip_isnt_on_any_of_its_own_pages(web, monkeypatch):
         )
         return templating.alert_strip(request)
 
-    assert on("host", "x") is None, "its evidence is on its page"
+    assert on("host", "x") is None and on("host_findings", "x") is None, "either view"
+    assert on("host_in_order", "x") is None
     assert on("decide", host="x") is None
     assert on("rule_approve", posted="x") is None, "a decide form shown again"
     assert on("rule_approve", posted="y") is not None
@@ -12175,7 +12178,7 @@ def test_a_card_holds_a_row_per_finding_with_anchors_links_and_evidence(web, mon
     ids_are_unique(page)
 
 
-def _evidence_page(monkeypatch, client, stored_assessment, events):
+def _evidence_page(monkeypatch, client, stored_assessment, events, path="/hosts/x/findings"):
     """The server page of x, read as `assessment`, with its evidence stored as given."""
     from checker.fleet import FleetHost
     from checker.report import current_versions
@@ -12215,7 +12218,7 @@ def _evidence_page(monkeypatch, client, stored_assessment, events):
             "custody": [],
         },
     )
-    return said(client.get("/hosts/x"))
+    return said(client.get(path))
 
 
 def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
@@ -12230,7 +12233,118 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     assert '<span class="from-server">web_logs:<b>x</span>' in row, "its source, boxed"
     assert "2027" in row, "its time"
     assert "For an investigator" in page and "Reload the page" not in page
-    assert "<summary>Show the list (2 entries)</summary>" in page, "the order of events, folded"
+    assert "What happened, in order</h2>" not in page, "the steps are the other view"
+    assert '<a href="/hosts/x#E-1">See F-2 in order</a>' in row, "to its first step"
+
+
+def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [
+        log_event(
+            line="wget x",
+            corrected="2027-01-02T12:00:03.250+00:00",
+            time="2027-01-02T12:00:03.250+00:00",
+        ),
+        log_event(line="sh -c id", corrected="2027-01-02T12:00:00+00:00"),
+    ]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
+    switch = page.split('<nav class="view-switch"')[1].split("</nav>")[0]
+    assert (
+        '<a href="/hosts/x" aria-current="page">What happened, in order <span>(2 steps)</span></a>'
+        in switch
+    )
+    assert (
+        '<a href="/hosts/x/findings">Findings and evidence <span>(2 findings)</span></a>' in switch
+    )
+    steps = page.split('<section class="sequence"')[1].split("</section>")[0]
+    assert steps.index("sh -c id") < steps.index("wget x"), "in order of time"
+    assert "<h3>2 Jan 2027, UTC</h3>" in steps
+    assert (
+        '<li class="step" id="E-1">' in steps
+        and '<time datetime="2027-01-02T12:00:00+00:00">12:00:00</time>' in steps
+    )
+    assert "Times are in UTC" in steps
+    assert ">12:00:03.25</time>" in steps, "as fine as its log"
+    assert '<p class="gap">3 s later</p>' in steps, "no finer than the coarser of the two logs"
+    assert '<a href="/hosts/x/findings#F-2">F-2 · ' in steps, (
+        "each step names the finding it led to"
+    )
+    assert 'id="F-1"' not in page, "the findings are the other view"
+    assert "The AI advisor is off" in page, "with the view that leads"
+    findings = said(client.get("/hosts/x/findings"))
+    assert "The AI advisor is off" not in findings, "and only there"
+    assert '<a href="/hosts/x/findings" aria-current="page">Findings and evidence' in findings
+
+
+def test_a_for_information_findings_step_names_it_without_a_link(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="useradd x"), log_event(line="sh -c id")]
+
+    def informational(assessment):
+        assessment["findings"][0]["band"] = "info"  # in place: the page's own copy, too
+        return assessment
+
+    page = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x")
+    steps = page.split('<section class="sequence"')[1].split("</section>")[0]
+    assert '<p class="led-to">For information: ' in steps and "#F-1" not in steps
+    assert "F-1" not in steps, "no number that's shown nowhere else"
+    assert '<a href="/hosts/x/findings#F-2">F-2 · Serious: ' in steps
+
+
+def test_a_server_with_only_for_information_steps_leads_with_its_findings(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="useradd x"), log_event(line="usermod x")]
+
+    def informational(assessment):
+        for finding in assessment["findings"]:
+            finding["band"] = "info"
+        return assessment
+
+    page = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x")
+    assert 'class="sequence"' not in page, "nothing tied to a finding with a card"
+    switch = page.split('<nav class="view-switch"')[1].split("</nav>")[0]
+    assert (
+        '<a href="/hosts/x/in-order">What happened, in order <span>(2 steps)</span></a>' in switch
+    )
+    assert '<a href="/hosts/x/findings" aria-current="page">' in switch
+    in_order = _evidence_page(monkeypatch, client, informational, events, path="/hosts/x/in-order")
+    assert "useradd x" in in_order.split('<section class="sequence"')[1]
+    assert "The AI advisor is off" in page, "with the view that leads"
+    assert "The AI advisor is off" not in in_order, "and only there"
+
+
+def test_the_findings_view_keeps_its_address_through_sign_in(web):
+    client, _ = web
+    response = client.get("/hosts/web01/findings")
+    assert response["Location"] == "/login?next=/hosts/web01/findings"
+    assert client.get("/hosts/web01/in-order")["Location"] == "/login?next=/hosts/web01/in-order"
+
+
+def test_a_server_with_only_threat_windows_offers_them_in_order(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(corrected=None), log_event(corrected=None)]
+    window = {"pack": "p", "version": 1, "share": 1, "window_start": "2027-01-01T00:00:00+00:00"}
+
+    def exposed(assessment):
+        assessment["exposures"] = [window]  # in place: the page's own copy, too
+        return assessment
+
+    page = _evidence_page(monkeypatch, client, exposed, events, path="/hosts/x")
+    switch = page.split('<nav class="view-switch"')[1].split("</nav>")[0]
+    assert '<a href="/hosts/x/in-order">What happened, in order</a>' in switch, "no steps to count"
+    assert 'class="sequence"' not in page and 'id="F-1"' in page
+    in_order = _evidence_page(monkeypatch, client, exposed, events, path="/hosts/x/in-order")
+    assert "the threat&#39;s window opens" in in_order or "the threat's window opens" in in_order
+
+
+def test_a_server_with_no_steps_leads_with_its_findings(web):
+    client, home = signed_in(web)
+    analysed(home, "b1", 10, ROOTED)
+    page = said(client.get("/hosts/web01"))
+    assert 'class="view-switch"' not in page and 'class="sequence"' not in page
+    assert 'id="F-1"' in page, "nothing in order to show: its findings lead"
+    in_order = said(client.get("/hosts/web01/in-order"))
+    assert 'class="sequence"' not in in_order and 'id="F-1"' in in_order, "nothing to show there"
 
 
 def test_one_findings_odd_evidence_loses_only_its_own_excerpts(web, monkeypatch):
@@ -12344,19 +12458,25 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
         assert f'<a href="#F-{n}"><span class="number">F-{n}</span>' in page
         assert f'id="F-{n}"' in page, "each overview line lands"
     ids_are_unique(page)
-    page = said(client.get("/hosts/x?severity=critical"))
+    old = client.get("/hosts/x?severity=critical&new=1")
+    assert old.status_code == 302, "a filtered link from before U.5b"
+    assert old["Location"] == "/hosts/x/findings?severity=critical&new=1"
+    page = said(client.get("/hosts/x/findings?severity=critical"))
     assert page.split('<dl class="glance">')[1].split("</dl>")[0] == glance, "the whole server"
     assert '<h2 id="overview-name">6 findings shown</h2>' in page, "open while filtered"
-    assert "Showing 6 of 16 findings." in page and '<a href="/hosts/x">Show all 16</a>' in page
+    assert (
+        "Showing 6 of 16 findings." in page
+        and '<a href="/hosts/x/findings">Show all 16</a>' in page
+    )
     assert '<option value="critical" selected>Very serious</option>' in page
     assert "Possible signs of a break-in <span>(6 of 16)</span>" in page
-    assert 'id="F-2"' not in page and '<a href="/hosts/x#F-2">F-2</a>' in page, (
+    assert 'id="F-2"' not in page and '<a href="/hosts/x/findings#F-2">F-2</a>' in page, (
         "a link to a finding filtered out goes to the whole page"
     )
     assert "Each finding has its own rating" in page
-    nothing = said(client.get("/hosts/x?severity=critical&new=1"))
+    nothing = said(client.get("/hosts/x/findings?severity=critical&new=1"))
     assert "None of this server's 16 findings match these choices." not in nothing, "no new"
     assessment["findings"][0]["new"] = True
-    nothing = said(client.get("/hosts/x?severity=high&new=1"))
+    nothing = said(client.get("/hosts/x/findings?severity=high&new=1"))
     assert "None of this server's 16 findings match these choices." in nothing
     assert nothing.split('<dl class="glance">')[1].split("</dl>")[0] == glance

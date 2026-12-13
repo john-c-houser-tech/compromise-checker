@@ -276,6 +276,38 @@ desktop width in both themes, so no Linode is needed.
   a person's or a program's; it keeps the warning that a broken-into server can have false
   logs. Builds on the evidence page's existing "What happened, in order" timeline, which today
   shows times only to the minute (`wording.when`).
+  **U.5b split** (2026-12-12), as U.5 was: U.5b-1 the two views, the steps with their times and
+  gaps, and the links both ways; U.5b-2 the chains labelled and the findings about a state placed
+  between their two checks. **U.5b-1 as built:** the server's address (`/hosts/<name>`) leads with
+  the steps when at least one is tied to a finding with a card, and with the findings otherwise; the
+  findings and evidence are always at `/hosts/<name>/findings`, the steps at `/hosts/<name>/in-
+  order` for a server that leads with its findings (so its "For information" steps and its known
+  threats' dates are a switch away), and the old evidence address goes to the findings. A filtered
+  link from before (`?severity=` and the rest) goes to the findings with its query. The switch is a
+  pair of links with `aria-current`, shown when there is anything in order, with counts ("64 steps",
+  "70 findings"). A step is one logged event behind a finding, with a zone on its time (corrected
+  for the server's clock); its anchor `E-<n>` is the event's place in that check's parse, and lines
+  in the same second keep the log's order. Steps are grouped by the day (UTC) their shown time falls
+  on, never going back to a day already passed. A time is to the second, or to the millisecond when
+  the log line itself was finer: the clock correction is measured to the microsecond, so a whole-
+  second line's corrected time is shown rounded back, while the order follows the unrounded times so
+  rounding never reverses it (a stored time keeps no trailing zeros, so a finer line logged at .000
+  counts as whole). The gap is said as a person would ("400 ms later", "3.1 s later", "12 min 9 s
+  later", "2 days 1 h later"), in whole seconds ("In the same second", "3 s later") when either line
+  was logged to the second, counted from the seconds the two clocks show and never below nothing.
+  The threat packs' windows sit among the steps as marks with their own time, and odd stored windows
+  lose only themselves. A time a step can't hold loses only that step. Which view leads is decided
+  before any cut. Past 300 steps both ends are kept and the gap after the cut is left out. The
+  events behind "For information" findings are steps too, named by their rating and title with no
+  link or number, since those findings have no card (John, 2026-12-12: on the demo's busiest server,
+  4 of 64 steps, all account changes from the logs). Each carded finding drawn from the logs links
+  "See F-n in order" to its first step. The steps view also shows how far back the logs go, since
+  the first step may only be where they begin. The AI advisor's words go under whichever view leads.
+  Only on the findings view: the hidden findings, the rest of "What the check couldn't see", the "No
+  warnings" caveat, the known-threats link, and the fingerprints and record of custody. Cost,
+  measured on the demo's busiest server (74 findings, 6,917 events, 64 steps) on a scratch copy of
+  the five-day save: both views load in about 0.5 s, as both read the events; a server with nothing
+  in order, about 0.37 s.
 - **U.6 Evidence readability.** A compact header on each excerpt: source, event time, finding
   number. Evidence text at body size. Long lines scroll inside a focusable region by default,
   with a link that switches to wrapped lines (a query string, remembered for the page); wrapping

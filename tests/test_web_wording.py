@@ -656,3 +656,278 @@ def test_the_filters_narrow_by_rating_section_and_new(query, numbers):
         for card in section["cards"]:
             assert card["number"] == card["rows"][0]["number"], "the card is its first row's"
             assert card["numbers"] == [r["number"] for r in card["rows"]]
+
+
+# U.5b-1: what happened, in order.
+
+
+def _event(corrected, line="a line", source="auth_log:/var/log/secure", time=None):
+    from types import SimpleNamespace
+
+    logged = corrected if time is None else time
+    return SimpleNamespace(
+        corrected=corrected, time=logged, source=source, line=line, fields={}, type="t"
+    )
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (0, "At the same moment"),
+        (0.0001, "At the same moment"),
+        (0.0005, "At the same moment"),
+        (0.04, "40 ms later"),
+        (0.4, "400 ms later"),
+        (0.9996, "1.0 s later"),
+        (3.14, "3.1 s later"),
+        (9.96, "10 s later"),
+        (42, "42 s later"),
+        (729, "12 min 9 s later"),
+        (120, "2 min later"),
+        (3 * 3600 + 240, "3 h 4 min later"),
+        (86400, "1 day later"),
+        (2 * 86400 + 3600, "2 days 1 h later"),
+    ],
+)
+def test_the_time_since_the_step_before_is_said_as_a_person_would(seconds, said):
+    from checker.web.wording import _gap
+
+    assert _gap(seconds) == said
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"), [(0, "In the same second"), (0.4, "In the same second"), (3, "3 s later")]
+)
+def test_whole_second_logs_give_whole_second_gaps(seconds, said):
+    from checker.web.wording import _gap
+
+    assert _gap(seconds, precise=False) == said
+
+
+def test_the_clock_correction_adds_no_precision_the_log_lacked():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T05:01:49.612+00:00", "a", time="2026-11-19T05:01:50+00:00"),
+        _event("2026-11-19T05:01:52.613+00:00", "b", time="2026-11-19T05:01:53+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    first, second = sequence_of(listed, events, {})["days"][0]["items"]
+    assert (first["clock"], second["clock"], second["gap"]) == ("05:01:50", "05:01:53", "3 s later")
+    assert first["when"] == "2026-11-19T05:01:50+00:00"
+
+
+def test_lines_logged_in_the_same_second_keep_the_logs_order():
+    from checker.web.wording import sequence_of
+
+    events = [_event("2026-11-19T05:00:00+00:00", f"line {n}") for n in range(12)]
+    listed = [
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": n} for n in range(12)]}
+    ]
+    found = sequence_of(listed, events, {})
+    items = found["days"][0]["items"]
+    assert [i["text"] for i in items] == [f"line {n}" for n in range(12)]
+    assert items[1]["gap"] == "In the same second" and found["first_step"] == {1: "E-0"}
+
+
+def test_threat_windows_sit_among_the_steps_and_odd_ones_lose_only_themselves():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T05:00:00+00:00", "before"),
+        _event("2026-11-21T05:00:00+00:00", "after"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    exposures = [
+        {"pack": "p", "version": 1, "share": 1, "window_start": "2026-11-20T00:00:00+00:00"}
+    ]
+    days = sequence_of(listed, events, {"exposures": exposures})["days"]
+    assert [d["date"] for d in days] == ["19 Nov 2026", "20 Nov 2026", "21 Nov 2026"]
+    assert days[1]["items"][0]["kind"] == "mark" and "window opens" in days[1]["items"][0]["text"]
+    assert days[1]["items"][0]["clock"] == "00:00:00", "a mark shows its time"
+    assert days[2]["items"][0]["gap"] == "2 days later", "a mark doesn't break the steps' gaps"
+    for odd in ({"pack": "p"}, ["not a dict"]):
+        found = sequence_of(listed, events, {"exposures": odd})
+        assert found["count"] == 2, "the steps stay"
+    mixed = sequence_of(listed, events, {"exposures": ["not a dict", *exposures]})["days"]
+    assert [i["kind"] for d in mixed for i in d["items"]] == ["step", "mark", "step"], (
+        "an odd window loses only itself"
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "order", "said"),
+    [
+        # A finer line at .9, then a whole-second one whose corrected .2 shows as :01.
+        (("10:00:00.900", "10:00:00.900"), ("10:00:01.200", "10:00:02"), "ab", "1 s later"),
+        # A whole-second line whose corrected .6 shows as :01, then a finer one at .7: in time
+        # order, and the gap is never below nothing.
+        (
+            ("10:00:00.700", "10:00:00.700"),
+            ("10:00:00.600", "10:00:01"),
+            "ba",
+            "In the same second",
+        ),
+        (("10:00:00", "10:00:00"), ("10:00:00.600", "10:00:00.600"), "ab", "In the same second"),
+    ],
+)
+def test_a_gap_between_a_finer_and_a_whole_second_line_matches_the_clocks(
+    first, second, order, said
+):
+    from checker.web.wording import sequence_of
+
+    day = "2026-11-19T"
+    events = [
+        _event(f"{day}{first[0]}+00:00", "a", time=f"{day}{first[1]}+00:00"),
+        _event(f"{day}{second[0]}+00:00", "b", time=f"{day}{second[1]}+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    items = sequence_of(listed, events, {})["days"][0]["items"]
+    assert [i["text"] for i in items] == list(order) and items[1]["gap"] == said
+
+
+def test_rounding_a_whole_second_line_never_reverses_the_order():
+    from checker.web.wording import sequence_of
+
+    # A finer line logged at .000 looks whole: its corrected .600 shows as :01, yet the line
+    # logged .200 later (corrected .800) still comes after it.
+    events = [
+        _event("2026-11-19T10:00:00.800+00:00", "later", time="2026-11-19T10:00:00.200+00:00"),
+        _event("2026-11-19T10:00:00.600+00:00", "first", time="2026-11-19T10:00:00+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    first, second = sequence_of(listed, events, {})["days"][0]["items"]
+    assert (first["text"], first["clock"]) == ("first", "10:00:01")
+    assert (second["text"], second["clock"], second["gap"]) == (
+        "later",
+        "10:00:00.8",
+        "In the same second",
+    )
+
+
+def test_a_line_rounded_past_midnight_goes_under_the_next_day():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T23:59:59.600+00:00", "rounded", time="2026-11-20T00:00:00+00:00"),
+        _event("2026-11-19T23:59:59.800+00:00", "finer", time="2026-11-19T23:59:59.800+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    days = sequence_of(listed, events, {})["days"]
+    assert [d["date"] for d in days] == ["20 Nov 2026"], "never back to a day already passed"
+    assert [(i["text"], i["clock"]) for i in days[0]["items"]] == [
+        ("rounded", "00:00:00"),
+        ("finer", "23:59:59.8"),
+    ]
+
+
+def test_a_time_at_the_calendars_end_loses_only_its_own_step():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("9999-12-31T23:59:59.600+00:00", "far", time="9999-12-31T23:59:59+00:00"),
+        _event("2026-11-19T05:00:00+00:00", "near"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    found = sequence_of(listed, events, {})
+    assert found["count"] == 1 and found["first_step"] == {1: "E-1"}
+
+
+def test_which_view_leads_is_decided_before_the_cut(monkeypatch):
+    from checker import report
+    from checker.web.wording import sequence_of
+
+    monkeypatch.setattr(report, "MAX_TIMELINE", 3)
+    events = [_event(f"2026-11-19T05:00:{n:02d}+00:00", f"line {n}") for n in range(9)]
+    info = [
+        {
+            "number": 2,
+            "band": "info",
+            "title": "i",
+            "evidence": [{"event": n} for n in range(9) if n != 4],
+        }
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 4}]}]
+    found = sequence_of(listed, events, {}, also=info)
+    assert found["leads"] and found["first_step"] == {}, "its step is in the cut middle"
+
+
+def test_a_steps_time_is_to_the_second_and_finer_where_the_log_gives_it():
+    from checker.web.wording import _clock, _moment
+
+    assert _clock(_moment("2026-11-19T05:01:50.412000+00:00")) == "05:01:50.412"
+    assert _clock(_moment("2026-11-19T05:01:50.700000+00:00")) == "05:01:50.7"
+    assert _clock(_moment("2026-11-19T07:01:50+02:00")) == "05:01:50", "in UTC"
+    assert _moment("2026-11-19T05:01:50") is None, "no zone: can't be placed"
+    assert _moment("odd") is None and _moment(None) is None
+
+
+def test_the_steps_are_in_order_with_their_findings_and_anchors():
+    from checker.web.wording import sequence_of
+
+    events = [
+        _event("2026-11-19T05:01:53.508+00:00", "sudo"),
+        _event("2026-11-19T05:01:50.412+00:00", "Accepted password"),
+        _event(None, "no time"),
+        _event("2026-11-20T00:00:01+00:00", "next day"),
+    ]
+    listed = [
+        {"number": 1, "band": "high", "title": "login", "evidence": [{"event": 1}]},
+        {
+            "number": 2,
+            "band": "critical",
+            "title": "root",
+            "evidence": [{"event": 0}, {"event": 1}],
+        },
+        {"number": 3, "band": "high", "title": "odd", "evidence": [{"event": 2}, {"event": 9}]},
+        {"number": 4, "band": "high", "title": "late", "evidence": [{"event": 3}, {"event": True}]},
+    ]
+    found = sequence_of(listed, events, {})
+    assert found["count"] == 3 and [d["date"] for d in found["days"]] == [
+        "19 Nov 2026",
+        "20 Nov 2026",
+    ]
+    first, second = found["days"][0]["items"]
+    assert (first["anchor"], first["clock"], first["text"]) == (
+        "E-1",
+        "05:01:50.412",
+        "Accepted password",
+    )
+    assert [f["number"] for f in first["findings"]] == [1, 2] and "gap" not in first
+    assert second["gap"] == "3.1 s later" and second["findings"][0]["band_words"] == "Very serious"
+    assert found["days"][1]["items"][0]["gap"] == "18 h 58 min later"
+    assert found["first_step"] == {1: "E-1", 2: "E-1", 4: "E-3"}, "no step for an untimed one"
+    assert all(f["linked"] for f in first["findings"])
+
+
+def test_for_information_findings_add_their_steps_without_a_link():
+    from checker.web.wording import sequence_of
+
+    events = [_event("2026-11-19T05:00:00+00:00", "useradd"), _event("2026-11-19T05:00:09+00:00")]
+    listed = [{"number": 1, "band": "high", "title": "root", "evidence": [{"event": 1}]}]
+    info = [{"number": 2, "band": "info", "title": "account changed", "evidence": [{"event": 0}]}]
+    found = sequence_of(listed, events, {}, also=info)
+    first, second = found["days"][0]["items"]
+    assert first["findings"] == [
+        {"number": 2, "band_words": "For information", "title": "account changed", "linked": False}
+    ]
+    assert second["gap"] == "9 s later" and second["findings"][0]["linked"]
+    assert found["count"] == 2 and found["first_step"] == {1: "E-1"}, "no link back from F-2"
+
+
+def test_a_long_sequence_keeps_both_ends_and_says_what_it_left_out(monkeypatch):
+    from checker import report
+    from checker.web.wording import sequence_of
+
+    monkeypatch.setattr(report, "MAX_TIMELINE", 6)
+    events = [_event(f"2026-11-19T05:00:{n:02d}+00:00", f"line {n}") for n in range(10)]
+    listed = [
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": n} for n in range(10)]}
+    ]
+    items = sequence_of(listed, events, {})["days"][0]["items"]
+    assert [i.get("text") for i in items if i["kind"] == "cut"] == ["4 steps not shown"]
+    monkeypatch.setattr(report, "MAX_TIMELINE", 9)
+    items = sequence_of(listed, events, {})["days"][0]["items"]
+    assert [i.get("text") for i in items if i["kind"] == "cut"] == ["1 step not shown"]
+    after = items[[i["kind"] for i in items].index("cut") + 1]
+    assert "gap" not in after, "no time since a step that isn't shown"

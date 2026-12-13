@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from checker import attack
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
@@ -646,6 +646,7 @@ def with_evidence(details: dict, evidence: dict) -> dict:
             "excerpts": found.get("excerpts", []),
             "missing": found.get("missing", True),
             "cited": found.get("cited", True),
+            "step": evidence["sequence"]["first_step"].get(row.get("number")),
         }
 
     # New rows, never changed in place: a failure partway leaves `details` as it was.
@@ -662,7 +663,7 @@ def with_evidence(details: dict, evidence: dict) -> dict:
         **details,
         "sections": sections,
         "evidence_notes": evidence["notes"],
-        "timeline": evidence["timeline"],
+        "sequence": evidence["sequence"],
         "bundle": evidence["bundle"],
         "custody": evidence["custody"],
     }
@@ -786,13 +787,176 @@ def _log_reach(reach: object) -> str | None:
     return f"Its login logs go back {int(furthest)} days. Anything earlier can't be seen."
 
 
+def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[dict] = ()) -> dict:
+    """What happened, in order (U.5b): each logged event behind a finding as a step, to the
+    second or finer, with the time since the step before, its log, and the findings it led
+    to; the threat packs' windows as marks among them. `listed` are the findings with a card,
+    which a step links to; `also` are the "For information" ones, whose events are steps too
+    but with no card to link to (John, 2026-12-12). A step's anchor is its event's place in
+    this check's parse, so it stays put. Steps are grouped by day (UTC). Past MAX_TIMELINE
+    steps both ends are kept: the first signs and the latest."""
+    from checker.report import MAX_MARKED, MAX_TIMELINE, _brief, exposure_marks
+
+    steps: dict[int, dict] = {}
+    carded = [(f, True) for f in listed] + [(f, False) for f in also]
+    for finding, linked in carded:
+        about = _finding(finding)
+        led_to = {"number": about["number"], "band_words": about["band_words"]}
+        led_to.update(title=about["title"], linked=linked)
+        for index in _event_refs(finding):
+            if isinstance(index, bool) or not 0 <= index < len(events):
+                continue
+            event = events[index]
+            moment = _moment(event.corrected)
+            if moment is None:
+                continue
+            # Shown as fine as the log itself: the clock correction is measured to the
+            # microsecond, so a whole-second line's corrected time is shown rounded back to the
+            # second. The order still follows the unrounded times, so rounding never reverses
+            # it (a stored time keeps no trailing zeros, so a finer line at .000 looks whole).
+            logged = _moment(getattr(event, "time", None))
+            precise = logged is not None and logged.microsecond != 0
+            shown = moment
+            if not precise:
+                try:
+                    shown = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+                except (OverflowError, ValueError):
+                    continue  # a time at the calendar's end loses only its own step
+            step = steps.setdefault(
+                index,
+                {
+                    "kind": "step",
+                    "anchor": f"E-{index}",
+                    "index": index,
+                    "precise": precise,
+                    "moment": moment,
+                    "shown": shown,
+                    "when": shown.isoformat(),
+                    "source": visible(event.source, 80),
+                    "text": visible(event.line, 200) if event.line else _brief(event.fields, 200),
+                    "findings": [],
+                },
+            )
+            if led_to not in step["findings"]:
+                step["findings"].append(led_to)
+    # Lines logged in the same second keep the log's own order.
+    ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
+    count = len(ordered)
+    # Decided before any cut: a step tied to a finding with a card.
+    leads = any(f["linked"] for s in ordered for f in s["findings"])
+    if count > MAX_TIMELINE:
+        head, tail = ordered[: MAX_TIMELINE // 3], ordered[-(MAX_TIMELINE - MAX_TIMELINE // 3) :]
+        left_out = count - len(head) - len(tail)
+        said = f"{left_out} step{'' if left_out == 1 else 's'} not shown"
+        ordered = [*head, {"kind": "cut", "moment": head[-1]["moment"], "text": said}, *tail]
+    marks = []
+    windows = []
+    exposures = assessment.get("exposures") if isinstance(assessment, dict) else None
+    for exposure in (exposures if isinstance(exposures, list) else [])[:MAX_MARKED]:
+        try:
+            windows.extend(exposure_marks({"exposures": [exposure]}))
+        except Exception:  # noqa: BLE001, S112 - an odd stored window loses only itself
+            continue
+    for mark in windows:
+        moment = _moment(mark.get("when"))
+        if moment is not None:
+            marks.append(
+                {
+                    "kind": "mark",
+                    "moment": moment,
+                    "when": moment.isoformat(),
+                    "clock": _clock(moment),
+                    "text": mark["text"],
+                }
+            )
+    items = sorted([*ordered, *marks], key=lambda s: s["moment"])
+    before = None
+    for item in items:
+        if item["kind"] == "cut":
+            before = None  # the time since a step not shown would mislead
+        elif item["kind"] == "step":
+            item["clock"] = _clock(item["shown"])
+            if before is not None:
+                if item["precise"] and before["precise"]:
+                    item["gap"] = _gap((item["moment"] - before["moment"]).total_seconds())
+                else:
+                    # From the seconds the two clocks show, so the gap never contradicts them.
+                    # Never below nothing: a whole-second line rounded up can show a second
+                    # past a finer line that came just after it.
+                    shown = item["shown"].replace(microsecond=0)
+                    seconds = (shown - before["shown"].replace(microsecond=0)).total_seconds()
+                    item["gap"] = _gap(max(seconds, 0), precise=False)
+            before = item
+    # Under the day its shown time falls on (a rounded 23:59:59.6 is the next day's 00:00:00),
+    # and never back to a day already passed.
+    days: list[dict] = []
+    for item in items:
+        day = item.get("shown", item["moment"]).date()
+        if not days or day > days[-1]["day"]:
+            days.append({"day": day, "date": day.strftime("%-d %b %Y"), "items": []})
+        days[-1]["items"].append(item)
+    first_step: dict[int, str] = {}
+    for item in items:
+        for led_to in item.get("findings", []):
+            if led_to["linked"]:
+                first_step.setdefault(led_to["number"], item["anchor"])
+    return {"days": days, "count": count, "first_step": first_step, "leads": leads}
+
+
+def _moment(value: object) -> datetime | None:
+    """A stored time with its zone, in UTC; None for anything else."""
+    try:
+        moment = datetime.fromisoformat(str(value)) if value else None
+    except (ValueError, OverflowError):
+        return None
+    if moment is None or moment.tzinfo is None:
+        return None
+    try:
+        return moment.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _clock(moment: datetime) -> str:
+    """The time of day to the second, and finer where the log gave it (to the millisecond)."""
+    fraction = f"{moment.microsecond:06d}"[:3].rstrip("0")
+    return moment.strftime("%H:%M:%S") + (f".{fraction}" if fraction else "")
+
+
+def _gap(seconds: float, precise: bool = True) -> str:
+    """The time since the step before, as a person says it, and no finer than the logs:
+    `precise` when both lines were logged finer than the second."""
+    if precise:
+        if round(seconds * 1000) == 0:
+            return "At the same moment"
+        if round(seconds * 1000) < 1000:
+            return f"{round(seconds * 1000)} ms later"
+        if round(seconds, 1) < 10:
+            return f"{seconds:.1f} s later"
+    elif round(seconds) == 0:
+        return "In the same second"
+    whole = round(seconds)
+    if whole < 60:
+        return f"{whole} s later"
+    if whole < 3600:
+        minutes, rest = divmod(whole, 60)
+        return f"{minutes} min {rest} s later" if rest else f"{minutes} min later"
+    if whole < 86400:
+        hours, rest = divmod(whole // 60, 60)
+        return f"{hours} h {rest} min later" if rest else f"{hours} h later"
+    days, hours = divmod(whole // 3600, 24)
+    said = f"{days} day{'' if days == 1 else 's'}"
+    return f"{said} {hours} h later" if hours else f"{said} later"
+
+
 def evidence_details(stored: dict) -> dict:
     """What a server's findings rest on, for its page. Parts that can't be worked out or
     weren't stored are said to be missing: the rest of the page still shows."""
-    from checker.report import current_versions, excerpts, timeline_of
+    from checker.report import current_versions, excerpts
     from checker.snapshot import Snapshot
 
-    empty = {"notes": [], "findings": [], "timeline": [], "bundle": None, "custody": []}
+    nothing = {"days": [], "count": 0, "first_step": {}, "leads": False}
+    empty = {"notes": [], "findings": [], "sequence": nothing, "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):
         return {
@@ -841,19 +1005,17 @@ def evidence_details(stored: dict) -> dict:
             _with_excerpts(finding, events or [], snapshot, baselines, excerpts, Snapshot, sources)
         )
     try:
-        timeline = timeline_of(in_effect, events or [], assessment)
+        rest = [f for f in in_effect if f not in listed]
+        sequence = sequence_of(listed, events or [], assessment, also=rest)
     except Exception:  # noqa: BLE001 - as above
-        timeline, notes = [], [*notes, "The order of events couldn't be worked out."]
-    if (
-        events
-        and any(_event_refs(f) for f in in_effect)
-        and not any(e.get("type") != "threat pack" for e in timeline)
-    ):
-        notes.append("The order of events can't be shown: those log lines have no usable time.")
+        sequence, notes = None, [*notes, "The order of events couldn't be worked out."]
+    if sequence is not None and events and any(_event_refs(f) for f in in_effect):
+        if not sequence["count"]:
+            notes.append("The order of events can't be shown: those log lines have no usable time.")
     return {
         "notes": notes,
         "findings": shown,
-        "timeline": timeline,
+        "sequence": sequence or nothing,
         "bundle": row or None,
         "custody": stored.get("custody") or [],
     }

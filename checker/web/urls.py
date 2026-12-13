@@ -5,6 +5,8 @@ from checker.web import views
 urlpatterns = [
     path("", views.fleet_page, name="fleet"),
     path("hosts/<path:name>/evidence", views.evidence_page, name="evidence"),
+    path("hosts/<path:name>/findings", views.host_findings, name="host_findings"),
+    path("hosts/<path:name>/in-order", views.host_in_order, name="host_in_order"),
     path("hosts/<path:name>", views.host_page, name="host"),
     path("threats", views.threats_page, name="threats"),
     path("activity", views.activity_page, name="activity"),

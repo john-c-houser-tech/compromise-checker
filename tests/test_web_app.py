@@ -12451,6 +12451,7 @@ def test_a_server_with_no_steps_leads_with_its_findings(web):
     assert '<a href="/hosts/web01/in-order">What happened, in order</a>' in page
     in_order = said(client.get("/hosts/web01/in-order"))
     assert "Seen at this check, on " in in_order, "what it saw now is still in the order"
+    assert "What this check saw with no time of its own, such as a program running now" in in_order
     assert '<a href="/hosts/web01/in-order#seen-now-F-1">See F-1 in order</a>' in page
 
 

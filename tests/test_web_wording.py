@@ -1000,6 +1000,35 @@ def test_a_state_with_no_change_is_seen_at_this_check_at_the_end():
     assert found["seen"] and found["between"] and found["count"] == 1
 
 
+def test_seen_at_this_check_is_last_even_after_lines_logged_while_it_ran():
+    from checker.web.wording import sequence_of
+
+    state = {"number": 1, "band": "high", "title": "a process", "evidence": [{"item": "x"}]}
+    events = [_event("2026-11-20T00:00:05+00:00", "logged after midnight, as the check ran")]
+    timed = {"number": 2, "band": "high", "title": "t", "evidence": [{"event": 0}]}
+    window = {"pack": "p", "version": 1, "share": 1, "window_end": "2026-11-21T00:00:00+00:00"}
+    found = sequence_of([state, timed], events, {"span": SPAN, "exposures": [window]})
+    items = [i for d in found["days"] for i in d["items"]]
+    assert [i["kind"] for i in items] == ["step", "mark", "between"] and items[-1]["seen"]
+    assert items[-1]["end"] == "19 Nov 2026, 05:00 UTC", "its own words keep its date"
+
+
+def test_a_finding_on_log_lines_that_cant_be_placed_is_left_to_the_note():
+    from checker.web.wording import sequence_of
+
+    untimed = {"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}]}
+    beyond = {"number": 2, "band": "high", "title": "u", "evidence": [{"event": 7}]}
+    found = sequence_of([untimed, beyond], [_event(None)], {"span": SPAN})
+    assert found["days"] == [] and found["first_step"] == {}
+
+
+def test_a_last_check_after_this_one_falls_back_to_the_baseline():
+    from checker.web.wording import sequence_of
+
+    odd = {**SPAN, "previous": "2026-11-30T00:00:00+00:00"}
+    assert sequence_of([_changed(1)], [], {"span": odd})["first_step"] == {1: "#since-baseline-F-1"}
+
+
 def test_a_state_finding_needs_known_checks():
     from checker.web.wording import sequence_of
 

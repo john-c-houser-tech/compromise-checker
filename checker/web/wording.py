@@ -887,8 +887,9 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     "text": mark["text"],
                 }
             )
-    # A stable sort: an item seen at this check stays after a step logged at the same moment.
-    items = sorted([*ordered, *marks, *between], key=lambda s: (s["moment"], s.get("seen", False)))
+    # Seen at this check goes last outright: the check's time is when it started, and lines
+    # logged while it ran, or a threat's window closing later, still come before it.
+    items = sorted([*ordered, *marks, *between], key=lambda s: (s.get("seen", False), s["moment"]))
     before = None
     for item in items:
         if item["kind"] == "cut":
@@ -969,7 +970,8 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
             if (isinstance(evidence, list))
             else []
         )
-        if about["number"] in stepped:
+        # One resting on log lines that can't be placed is left to the page's note on them.
+        if about["number"] in stepped or _event_refs(finding):
             continue
         led_to = {"number": about["number"], "band_words": about["band_words"]}
         led_to.update(title=about["title"], linked=linked)
@@ -979,8 +981,13 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
         if changes and not finding.get("uncertain"):
             since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
             start, named = kinds[since]
-            if since == "since-previous" and (start is None or start == kinds["since-baseline"][0]):
-                since = "since-baseline"  # no last check, or the last was the baseline: one item
+            last = start
+            if since == "since-previous" and (
+                last is None or last == kinds["since-baseline"][0] or last >= collected
+            ):
+                # No last check, the last was the baseline (one item), or an odd one: a change
+                # since the last check is a change since the baseline too.
+                since = "since-baseline"
                 start, named = kinds[since]
             if start is None or start >= collected:
                 since, start, named = "seen-now", collected, "this check"
@@ -1002,8 +1009,7 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
             item["findings"].append(led_to)
     for item in found.values():
         item["folded"] = len(item["findings"]) > FOLD_BETWEEN_ABOVE
-    # Seen at this check goes last, after anything logged at the same moment.
-    return sorted(found.values(), key=lambda item: item["seen"])
+    return list(found.values())
 
 
 def _moment(value: object) -> datetime | None:

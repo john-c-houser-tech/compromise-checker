@@ -395,12 +395,48 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .meter-track { fill: var(--track); }
 .meter-fill { fill: var(--tone); }
 .chance .none { margin: 0; font-size: 0.9375rem; color: var(--quiet); }
+/* Something said one way on a wide screen and another on a phone: the one not shown is hidden
+   from screen readers too. */
+main .phone-only { display: none; }
+/* The browser's own marker, and 44px to tap: the line's height plus padding. */
+.caveat summary { display: list-item; min-height: 44px; padding-block: 0.625rem; margin: 0; line-height: 1.5; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.caveat p { margin-top: 0.5rem; }
 @media (max-width: 52rem) {
   .band-in { padding: 1.75rem 1rem; }
   .main-in { padding: 1.5rem 1rem 3rem; }
   .drawing { width: 5rem; height: 5rem; }
   .server { grid-template-columns: 2.75rem minmax(0, 1fr); padding: 1rem; }
   .server .what, .server .chance { grid-column: 2; }
+  main .phone-only { display: block; }
+  main .wide-only { display: none; }
+  main .button.wide-only { display: none; }
+  /* The counts: one row of small links that wraps, not a grid of big numbers. */
+  .band-side { flex-basis: 100%; }
+  .counts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .counts a {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+    background: color-mix(in srgb, var(--tone) 8%, var(--sheet));
+  }
+  .counts strong { font-size: 1.25rem; }  /* large text, so each tone's number reads at AA */
+  .counts span { color: var(--ink); }
+  .counts a[aria-current] { border: 2px solid var(--tone); }
+}
+/* The lighthouse is decoration: on a small screen the room goes to the answer. */
+@media (max-width: 40rem) {
+  .band-side .drawing { display: none; }
+}
+/* A narrow phone, or large text on one (em here follows the reader's own text size): the result
+   and the estimate take the row's whole width, under the badge and the name. */
+@media (max-width: 30em) {
+  .server { grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 0.75rem; }
+  .server .what, .server .chance { grid-column: 1 / -1; }
+  .server .chance p { flex-wrap: wrap; }
 }
 
 /* The scale on a server's own page: four zones and a mark. */

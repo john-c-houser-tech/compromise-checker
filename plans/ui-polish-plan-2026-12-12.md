@@ -132,6 +132,18 @@ desktop width in both themes, so no Linode is needed.
   it; Servers stays in the bar on every page. The links past Checks are drawn twice, once for each
   width, with the set not shown hidden from screen readers too. Below 24rem the product name is kept
   for screen readers only, so Sign out stays on the brand row.
+  **U.3-2 as built:** servers no longer checked leave the default list for a "No longer checked (N)"
+  filter, so the headline, "All" and the list count the same servers. Only one whose last result was
+  Low with nothing worrying goes there (its only doubts are ones it earns by no longer being
+  checked: collected long ago, threat packs or settings changed since), or one never checked or
+  whose results were deleted; any other removed server stays in the list with its result (reviews of
+  #379). The counts in the band are the only filter by result (John, 2026-12-12): the buttons under
+  "Your servers" keep All, the groups and "No longer checked", and the list's heading names the
+  result it's narrowed to. On a phone the counts are one wrapping row of small links, the caveat is
+  a `details` line ("This is an estimate, not proof"), the band has one action ("Add a server" is
+  under More, in Manage), and the lighthouse goes below 40rem. With large text on a narrow phone, a
+  row's result and estimate take its whole width, so nothing runs off a 320px screen with text
+  doubled.
 - **U.3b Notifications link to the server** (John, 2026-12-12). When the web interface's
   address is set, each line of the notify command's summary carries a link to that server's
   page, which opens on "What happened, in order", since an admin away from work reads the

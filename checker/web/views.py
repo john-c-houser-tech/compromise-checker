@@ -570,8 +570,9 @@ def two_factor_turn_off(request) -> HttpResponse:
 @login_required
 @require_GET
 def fleet_page(request) -> HttpResponse:
-    group = request.GET.get("group") or None
     tone = request.GET.get("show") or None
+    # Servers no longer checked have no group: that list is the same whatever the group.
+    group = None if tone == "removed" else request.GET.get("group") or None
     try:
         hosts, problems = read_fleet(home())
     except EvidenceError as exc:  # the tool's own words, and what to do
@@ -588,19 +589,28 @@ def fleet_page(request) -> HttpResponse:
     for problem in problems:
         print(f"checker web: threat pack not applied: {visible(problem, 300)}", file=sys.stderr)
     rows = wording.rows_for(hosts)
+    # Servers no longer checked, with nothing alarming in their last result, have a filter of
+    # their own, so the list, "All" and the answer at the top count the same servers (decision 1,
+    # John, 2026-12-12). One removed with an alarming result stays in the list with that result.
+    current = [r for r in rows if r.tone != "removed"]
+    gone = [r for r in rows if r.tone == "removed"]
     groups = sorted({h.group for h in hosts if h.group})
-    tones = [t for t in wording.TONE_NAMES if any(r.tone == t for r in rows)]
+    tones = [t for t in wording.TONE_NAMES if t != "removed" and any(r.tone == t for r in rows)]
     # The filters narrow the list, never the answer at the top: it's about every server.
-    shown = [
-        r
-        for r in rows
-        # A removed host has no group: its bad result shouldn't be filtered out of sight.
-        if (group is None or r.host.group == group or r.host.removed)
-        and (tone is None or r.tone == tone)
-    ]
+    shown = (
+        gone
+        if tone == "removed"
+        else [
+            r
+            for r in current
+            # A removed host has no group: its bad result shouldn't be filtered out of sight.
+            if (group is None or r.host.group == group or r.host.removed)
+            and (tone is None or r.tone == tone)
+        ]
+    )
     title, title_tone = wording.headline(rows)
-    # Every server, whatever the filter, as the answer is: how many of each result.
-    tally = {t: sum(1 for r in rows if r.tone == t) for t in wording.TONE_NAMES}
+    # Every server being checked, whatever the filter, as the answer is: how many of each result.
+    tally = {t: sum(1 for r in current if r.tone == t) for t in tones}
     counts = [(t, wording.count_name(t, n), n) for t, n in tally.items() if n]
     return render(
         request,
@@ -618,11 +628,15 @@ def fleet_page(request) -> HttpResponse:
             "headline_tone": title_tone,
             "rows": shown,
             "total": len(rows),
+            "current_total": len(current),
+            "gone_total": len(gone),
             "threat_problem": bool(problems),
             "group": group,
             "groups": groups,
             "tone": tone,
-            "tones": [(t, wording.TONE_NAMES[t]) for t in tones],
+            # Which result the list is narrowed to, said in its heading: the count that does it
+            # is up in the band, out of sight on a phone.
+            "shown_name": wording.TONE_NAMES.get(tone, "") if tone else "",
         },
     )
 

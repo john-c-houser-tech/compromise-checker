@@ -411,3 +411,36 @@ def _once(broken):
 def test_an_unreadable_result_makes_the_answer_urgent():
     rows = rows_for([FleetHost("x", state="unreadable"), analysed("Low")], NOW)
     assert "1 of your 2 servers needs attention" in headline(rows)[0]
+
+
+def test_only_a_removed_server_with_nothing_worrying_goes_out_of_sight():
+    """ "No longer checked" is a filter of its own on the Servers page, out of the list's sight,
+    so only a removed server with nothing worrying may go there (U.3-2 review)."""
+    stale = analysed(
+        "Low",
+        removed=True,
+        doubts=("collected more than 3 days ago", "the threat packs in force have changed"),
+    )
+    for host in (
+        analysed("Low", removed=True),
+        stale,
+        FleetHost("never", None, "no_evidence", removed=True),
+        FleetHost("deleted", None, "purged", removed=True),
+    ):
+        assert row(host, NOW).tone == "removed", host
+    for host in (
+        FleetHost("x", None, "analysis_stopped", last_readable_band="Critical", removed=True),
+        FleetHost("x", None, "collections_failed", removed=True),
+        analysed("Low", removed=True, doubts=("no authentication log events: x",)),
+        analysed("Low", removed=True, exposed={"p": "vulnerable"}),
+        analysed("Low", removed=True, band_before="High"),
+        analysed("Elevated", removed=True),
+        analysed("Low", removed=True, doubts=("a newer collection hasn't been analysed",)),
+        analysed("Low", removed=True, doubts=("its last collection was failed",)),
+        analysed("Low", removed=True, doubts=("this collection was partial (module auth)",)),
+        FleetHost("x", None, "analysed", None, 0.9, removed=True),
+        FleetHost("x", None, "analysed", "Severe", 0.02, removed=True),
+    ):
+        made = row(host, NOW)
+        assert made.tone != "removed", host
+        assert "No longer on your list of servers" in " ".join(made.notes)

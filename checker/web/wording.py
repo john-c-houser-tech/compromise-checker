@@ -281,6 +281,37 @@ def _exposure_words(host: FleetHost, pack: str, how: str) -> str:
     return f"{start} to a known threat while it was active, and {end}: {pack}."
 
 
+# Doubts a server earns just by no longer being checked: not a reason to keep it in sight once
+# it's removed. A failed, partial or unanalysed collection is not among them.
+_OUT_OF_DATE = (
+    "collected more than",
+    "the threat packs",
+    "the whitelist",
+    "a whitelist rule",
+    "the host's starting",
+)
+_OUT_OF_DATE_CAUTIONS = {
+    ("No strong signs, but don't rely on this yet", FRESH_CHECK),
+    ("Not checked against the current threat updates", FRESH_CHECK),
+}
+
+
+def _nothing_worrying(host: FleetHost, tone: str, cautions: list[_Caution]) -> bool:
+    """Whether a removed server can go under "No longer checked", out of the list's sight: only
+    when its last result showed no strong signs and nothing else worrying, or there was never
+    anything to judge. A stopped analysis, failed checks, unseen logs or any other doubt stays in
+    sight (U.3-2 review, 2026-12-12)."""
+    if host.state in ("no_evidence", "purged"):
+        return True
+    if host.state != "analysed" or host.band != "Low" or tone not in ("low", "unknown"):
+        return False
+    if host.probability is None or host.last_failed:
+        return False
+    return all(d.startswith(_OUT_OF_DATE) for d in host.doubts) and all(
+        (c.verdict, c.action) in _OUT_OF_DATE_CAUTIONS for c in cautions
+    )
+
+
 def _row(host: FleetHost, now: datetime) -> Row:
     cautions, notes = _cautions(host)
     if host.state == "unreadable":
@@ -319,7 +350,7 @@ def _row(host: FleetHost, now: datetime) -> Row:
             tone, verdict, action = "unknown", "No score", FRESH_CHECK
     if host.removed:
         notes.append("No longer on your list of servers, so it isn't being checked.")
-        if tone in ("low", "unknown"):
+        if _nothing_worrying(host, tone, cautions):
             tone, action = "removed", "Remove its stored results if you don't need them."
             verdict = "No longer being checked"
     if host.last_failed and host.state != "collections_failed":

@@ -11511,3 +11511,88 @@ def test_a_missing_page_still_has_the_bar_with_nothing_marked(web):
     wide, menu = bar_of(said(response))
     assert 'href="/"' in wide and "aria-current" not in wide + menu
     assert 'class="here"' not in menu
+
+
+# U.3-2, the Servers page (plans/ui-polish-plan-2026-12-12.md, decision 1, John, 2026-12-12).
+
+
+def fleet_of(client, monkeypatch, hosts, **query):
+    monkeypatch.setattr("checker.web.views.read_fleet", lambda *a, **k: (hosts, []))
+    return said(client.get("/", query))
+
+
+def listed(page):
+    return re.findall(r'<h3><a href="/hosts/[^"]+">([^<]+)</a></h3>', page)
+
+
+def test_servers_no_longer_checked_have_a_filter_of_their_own(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    hosts = [
+        FleetHost("bad", "web", "analysed", "Critical", 0.98),
+        FleetHost("fine", "db", "analysed", "Low", 0.02),
+        FleetHost("gone", None, "analysed", "Low", 0.02, removed=True),
+        FleetHost("gone-bad", None, "analysed", "High", 0.8, removed=True),
+    ]
+    page = fleet_of(client, monkeypatch, hosts)
+    assert set(listed(page)) == {"bad", "fine", "gone-bad"}, "an alarming result stays in sight"
+    assert "of your 3 servers" in page and ">All 3</a>" in page, "the answer and All agree"
+    assert '<a href="?show=removed" class="tone-removed">No longer checked (1)</a>' in page
+    band = page.split('<section class="band"')[1].split("</section>")[0]
+    assert "No longer checked" not in band, "the counts are of servers being checked"
+    assert "<strong>1</strong> <span>Sign of a break-in</span>" in band, "gone-bad, still counted"
+    page = fleet_of(client, monkeypatch, hosts, show="removed")
+    assert listed(page) == ["gone"]
+    assert 'href="?show=removed" class="tone-removed" aria-current="true"' in page
+    page = fleet_of(client, monkeypatch, hosts, group="db")
+    assert set(listed(page)) == {"fine", "gone-bad"}
+
+
+def test_only_servers_no_longer_checked_says_where_they_are(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    gone = [FleetHost("gone", None, "analysed", "Low", 0.02, removed=True)]
+    page = fleet_of(client, monkeypatch, gone)
+    assert listed(page) == [] and "None of your servers is being checked now" in page
+    assert ">All 0</a>" in page and "No longer checked (1)" in page
+    assert "Check your servers now" not in page, "nothing left to check"
+    assert '<a class="button" href="/manage/add">' in page
+    page = fleet_of(client, monkeypatch, gone, show="removed", group="web")
+    assert listed(page) == ["gone"] and page.count('aria-current="true"') == 1
+
+
+def test_on_a_phone_the_caveat_is_a_tap_away_and_one_action_shows(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    page = fleet_of(client, monkeypatch, [FleetHost("bad", "web", "analysed", "Critical", 0.98)])
+    band = page.split('<section class="band"')[1].split("</section>")[0]
+    assert '<p class="wide-only">This is an estimate' in band
+    assert '<details class="caveat phone-only"><summary>This is an estimate, not proof' in band
+    assert 'class="button quiet wide-only" href="/manage/add"' in band
+    css = said(client.get("/style.css"))
+    phone = css.split("@media (max-width: 52rem) {\n  .band-in")[1].split("\n}\n")[0]
+    assert "main .wide-only { display: none; }" in phone and "main .button.wide-only" in phone
+    assert "main .phone-only { display: none; }" in css
+    assert ".band-side .drawing { display: none; }" in css
+
+
+def test_the_counts_are_the_only_filter_by_result(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    hosts = [
+        FleetHost("bad", "web", "analysed", "Critical", 0.98),
+        FleetHost("fine", "db", "analysed", "Low", 0.02),
+    ]
+    page = fleet_of(client, monkeypatch, hosts)
+    filters = page.split('<nav class="filters"')[1].split("</nav>")[0]
+    assert "?show=critical" not in filters and "?show=low" not in filters, "said once, in the band"
+    assert ">All 2</a>" in filters and "?group=web" in filters
+    assert "<h2>Your servers</h2>" in page
+    page = fleet_of(client, monkeypatch, hosts, show="critical")
+    assert listed(page) == ["bad"] and "<h2>Your servers: Strong signs</h2>" in page
+    assert '<a href="?show=critical" aria-current="true">' in page
+    assert "<h2>Your servers</h2>" in fleet_of(client, monkeypatch, hosts, show="<b>")

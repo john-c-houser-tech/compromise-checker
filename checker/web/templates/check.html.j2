@@ -1,15 +1,37 @@
 {% extends "base.html.j2" %}
 {% block title %}{{ run.kind }}: {{ product_name() }}{% endblock %}
-{% block head %}{% if run.running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{# Each update is a new address (`at`), so it reloads the page and lands at the newest output,
+   where the same address with only its #latest would just scroll (U.7). #}
+{% block head %}{% if run.running and update_every %}<meta http-equiv="refresh" content="{{ update_every }}; url={{ request.path }}?at={{ stamp }}#latest">{% endif %}{% endblock %}
 {% block main %}
 <p class="back"><a href="{{ url('checks') }}">All checks</a></p>
 <h1 class="page-title">{{ run.kind }} of {{ run.hosts }}</h1>
 {% if busy and full_access(request) %}<p class="error" role="alert">Another check was already running, so yours didn't start. This is that one: when it's done, <a href="{{ url('check_new') }}">start yours again</a>.</p>{% endif %}
+<section class="run-summary" aria-labelledby="so-far-name"{% if not lines %} id="latest"{% endif %}>
+  <h2 id="so-far-name" class="visually-hidden">This check so far</h2>
+  <dl>
+    <div><dt>State</dt><dd>{{ run.state[:1] | upper }}{{ run.state[1:] }}</dd></div>
+    {% if so_far.took %}<div><dt>{{ "Time so far" if run.running else "Took" }}</dt><dd>{{ so_far.took }}</dd></div>{% endif %}
+    {% if so_far.step %}<div><dt>Servers done</dt><dd>{{ so_far.done }} of {{ so_far.total }}</dd></div>
+    <div class="last-step"><dt>Last step</dt><dd>{{ so_far.step }}</dd></div>{% endif %}
+  </dl>
+</section>
 {% if run.running %}
-<p role="status">Running. This page updates by itself, and you can leave it: it carries on.</p>
-{% if full_access(request) %}<form method="post" action="{{ url('check_stop', run_id=run.id) }}">{{ csrf_input }}<button>Stop this check</button></form>{% endif %}
+<p role="status">Running. This page updates {{ update_words }}, and you can leave it: the check carries on.</p>
+<div class="run-controls">
+  <form method="get" action="{{ request.path }}#latest"><input type="hidden" name="at" value="{{ stamp }}"><button>Refresh</button></form>
+  <p class="note">Updated at {{ updated }}</p>
+</div>
+<form class="update-every" method="post" action="{{ url('check_updates') }}">{{ csrf_input }}
+  <input type="hidden" name="back" value="{{ request.path }}">
+  <label for="every">Update this page</label>
+  <select id="every" name="every">{% for seconds, words in update_choices %}<option value="{{ seconds }}"{% if seconds == update_every %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+  <button class="quiet">Save</button>
+</form>
+{% if full_access(request) %}<form class="stop" method="post" action="{{ url('check_stop', run_id=run.id) }}">{{ csrf_input }}<button class="danger">Stop this check</button>
+  <p class="note">Stopping keeps what it has collected so far.</p></form>{% endif %}
 {% else %}
-<p role="status">{{ run.state[:1] | upper }}{{ run.state[1:] }}.{% if run.state in ("finished", "finished with problems") %} <a href="{{ url('fleet') }}">See your servers</a>.{% endif %}</p>
+{% if run.state in ("finished", "finished with problems") %}<p><a href="{{ url('fleet') }}">See your servers</a></p>{% endif %}
 {% if from_decide and full_access(request) %}<p><a href="{{ url('decide') }}?host={{ run.hosts | urlencode }}">See what it proposed</a></p>{% endif %}
 {% endif %}
 {% if try_these and full_access(request) %}
@@ -20,7 +42,7 @@
 {% if lines %}
 <h2>What it reported</h2>
 <div class="from-server">
-{% for line in lines %}<p>{{ line }}</p>{% endfor %}
+{% for line in lines %}<p{% if loop.last %} id="latest"{% endif %}>{{ line }}</p>{% endfor %}
 </div>
 {% endif %}
 {% endblock %}

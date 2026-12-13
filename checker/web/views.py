@@ -7,7 +7,7 @@ import getpass
 import hashlib
 import json
 import sys
-from datetime import timedelta
+from datetime import UTC, timedelta
 from urllib.parse import urlencode, urlsplit
 
 import yaml
@@ -58,7 +58,7 @@ from checker.web.actions import ActionFailed, action, record, record_if_possible
 from checker.web.app import HERE
 from checker.web.manage import _shown
 from checker.web.middleware import before_second_step, for_viewers, setting_it_up
-from checker.web.models import ActionRecord, CheckRun
+from checker.web.models import UPDATE_EVERY, ActionRecord, CheckRun, Preferences
 from checker.web.problems import Problem, as_problems, beside_fields, in_form, on_form
 from checker.whitelist import WhitelistError
 
@@ -2136,18 +2136,63 @@ def check_page(request, run_id: int) -> HttpResponse:
         return not_found(request)
     lines = runs.output_lines(run.id)
     checking = run.kind == "check" and not runs.is_running(run.id)
+    row = _run_row(run)
+    now = timezone.now()
+    end = now if row["running"] else run.finished_at
     return render(
         request,
         "check.html.j2",
         {
-            "run": _run_row(run),
+            "run": row,
             "lines": lines,
+            "so_far": {
+                **runs.progress_of(lines, json.loads(run.hosts)),
+                "took": wording.elapsed((end - run.started_at).total_seconds()) if end else "",
+            },
+            "update_every": (every := _update_every(request.user)),
+            "update_words": dict(UPDATE_CHOICES)[every].lower()
+            if every
+            else "when you press Refresh",
+            "update_choices": UPDATE_CHOICES,
+            "updated": now.astimezone(UTC).strftime("%H:%M:%S UTC"),
+            "stamp": int(now.timestamp()),
             "try_these": first_setup.what_to_try(lines) if checking else [],
             "check_hosts": json.loads(run.hosts),
             "busy": "busy" in request.GET,
             "from_decide": run.kind == "advice",
         },
     )
+
+
+UPDATE_CHOICES = (
+    (15, "Every 15 seconds"),
+    (30, "Every 30 seconds"),
+    (60, "Every minute"),
+    (120, "Every 2 minutes"),
+    (0, "Only when I press Refresh"),
+)
+
+
+def _update_every(user) -> int:
+    """How often this person's running-check pages update themselves (U.7): 30 seconds unless
+    they chose otherwise."""
+    chosen = Preferences.objects.filter(user=user).values_list("update_every", flat=True).first()
+    return chosen if chosen in UPDATE_EVERY else 30
+
+
+@for_viewers
+@login_required
+@require_POST
+def check_updates(request) -> HttpResponse:
+    """Someone's choice of how often a running check's page updates, kept with their account so
+    it follows them to any browser (decision 4). Anyone signed in may choose their own."""
+    try:
+        every = int(request.POST.get("every", ""))
+    except ValueError:
+        every = -1
+    if every in UPDATE_EVERY:
+        Preferences.objects.update_or_create(user=request.user, defaults={"update_every": every})
+    return HttpResponseRedirect(_safe_back(request))
 
 
 @action("stopped a check", target=lambda request, run_id, **kwargs: str(run_id))

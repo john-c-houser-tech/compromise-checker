@@ -1130,3 +1130,20 @@ def test_an_excerpts_time_is_said_to_the_second(value, said):
     from checker.web.wording import _logged_at
 
     assert _logged_at(value) == said
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (0, "0 s"),
+        (59.9, "59 s"),
+        (61, "1 min 1 s"),
+        (3600, "1 h 0 min"),
+        (7322, "2 h 2 min"),
+        (-3, "0 s"),
+    ],
+)
+def test_how_long_a_check_has_taken(seconds, said):
+    from checker.web.wording import elapsed
+
+    assert elapsed(seconds) == said

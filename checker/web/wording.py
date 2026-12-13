@@ -1427,3 +1427,15 @@ def _advice_meta(record: dict) -> dict:
         "declined_by": declined if isinstance(declined, list) else [],
         "redaction": record.get("redaction"),
     }
+
+
+def elapsed(seconds: float) -> str:
+    """How long a check has taken, to the second under an hour (U.7)."""
+    seconds = max(int(seconds), 0)
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes} min"
+    if minutes:
+        return f"{minutes} min {seconds} s"
+    return f"{seconds} s"

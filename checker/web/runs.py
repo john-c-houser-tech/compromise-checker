@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -353,3 +354,37 @@ def _forget_old() -> None:
             _output.pop(run_id, None)
     except DatabaseError as exc:  # the check has started: this can wait for the next one
         print(f"checker web: old checks not let go: {type(exc).__name__}", file=sys.stderr)
+
+
+_STEPS = (
+    re.compile(r"Collecting from (?P<count>\d+) servers?\."),
+    re.compile(r"(?:Collected from|Couldn't collect from) (?P<host>.+) \(\d+ of \d+\)\."),
+    re.compile(r"Working out the results for (?P<host>.+)\."),
+    re.compile(r"Done with (?P<host>.+) \((?P<done>\d+) of \d+\)\."),
+    re.compile(r"Writing the report\."),
+)
+
+
+def progress_of(lines: list[str], hosts: list[str]) -> dict:
+    """What a check's progress lines (checker.schedule.PROGRESS) say so far: its newest step, and
+    how many of its servers are done. Only the run's own sentences, about its own servers, count:
+    anything else is left as output (U.7)."""
+    from checker.schedule import PROGRESS
+
+    step, done = "", 0
+    for line in lines:
+        if not line.startswith(PROGRESS):
+            continue
+        words = line.removeprefix(PROGRESS)
+        for pattern in _STEPS:
+            matched = pattern.fullmatch(words)
+            if matched is None:
+                continue
+            named = matched.groupdict()
+            if named.get("host", hosts[0] if hosts else "") not in hosts:
+                break
+            step = words
+            if named.get("done"):
+                done = min(int(named["done"]), len(hosts))
+            break
+    return {"step": step, "done": done, "total": len(hosts)}

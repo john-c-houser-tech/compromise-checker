@@ -362,6 +362,19 @@ desktop width in both themes, so no Linode is needed.
   servers done, last meaningful step. Updates every 30 seconds by default, each person's
   own rate kept with their account, and a Refresh button. Stop gets the danger style and a line
   saying collected evidence is kept.
+  **U.7 as built:** a check run from a page prints a progress line at each stage, each starting
+  "Progress: " (`checker.schedule.PROGRESS`): "Collecting from N servers.", "Collected from X (k of
+  N)." or "Couldn't collect from X (k of N).", "Working out the results for X.", "Done with X (k of
+  N)." (however its turn ended) and "Writing the report." (John, 2026-12-13, over a separate
+  progress file). The page reads only those exact sentences about the run's own servers
+  (`runs.progress_of`), so other output can't pass for progress; the lines also show under "What it
+  reported". The summary above the output: state, time so far (or "Took"), servers done and the last
+  step, the last two once a progress line has come. Each person's rate is a `Preferences` row
+  (migration 0007), set by a form any signed-in person may use (`check_updates`, like the theme);
+  each update goes to a new address (`?at=`), since the same one with only `#latest` would just
+  scroll, and lands at the newest output line. Refresh is a GET form for the same reason, with the
+  update time beside it. Stop has the danger style and "Stopping keeps what it has collected so
+  far." An analysis or AI advice prints no progress, so its summary shows only state and time.
 - **U.8 Known threats.** The page says at the top that it shows exposure to known threats, which
   is separate from signs of a break-in. A summary of servers open to any threat, with a filter.
   Each threat leads with "Action needed" and "Can't judge yet"; clear, removed and past states go

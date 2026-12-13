@@ -22,6 +22,7 @@ urlpatterns = [
     path("checks/analyze", views.analyze_start, name="analyze_start"),
     path("checks/<int:run_id>", views.check_page, name="check"),
     path("checks/<int:run_id>/stop", views.check_stop, name="check_stop"),
+    path("checks/updates", views.check_updates, name="check_updates"),
     path("manage", views.manage_page, name="manage"),
     path("manage/add", views.manage_add, name="manage_add"),
     path("manage/adding", views.server_add, name="server_add"),

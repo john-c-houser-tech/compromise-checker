@@ -811,3 +811,63 @@ def test_stopped_hosts_take_turns_at_the_back(fleet, tmp_path, monkeypatch):
         order.clear()
         one_run(fleet, collector(fleet, CLEAN))
         assert order == expected
+
+
+# --- A run's progress, for the page that started it (U.7) ------------------------------------
+
+
+def told_collector(home, status="complete"):
+    """The stand-in collection, telling the run of each host as the real one does."""
+    inner = collector(home, ROOTED, status=status)
+
+    async def collect(base, config, hosts, **kwargs):
+        outcomes = await inner(base, config, hosts, **kwargs)
+        for outcome in outcomes:
+            kwargs["on_collected"](outcome.host, outcome.status)
+        return outcomes
+
+    collect.calls = inner.calls
+    return collect
+
+
+def progress_run(home, collect) -> list[str]:
+    base, _, identity, _ = home
+    inventory = load_inventory()
+    said = []
+    schedule.run(
+        base, load_config(base), list(inventory.hosts), identity, inventory,
+        unattended=True, collect=collect, say=lambda line: None, environ={},
+        progress=said.append,
+    )  # fmt: skip
+    return said
+
+
+def test_a_run_from_a_page_says_each_step_as_it_goes(fleet):
+    assert progress_run(fleet, told_collector(fleet)) == [
+        "Collecting from 1 server.",
+        "Collected from web01 (1 of 1).",
+        "Working out the results for web01.",
+        "Done with web01 (1 of 1).",
+        "Writing the report.",
+    ]
+
+
+def test_a_server_not_collected_is_still_done_with(fleet):
+    assert progress_run(fleet, told_collector(fleet, status="unreachable")) == [
+        "Collecting from 1 server.",
+        "Couldn't collect from web01 (1 of 1).",
+        "Done with web01 (1 of 1).",
+    ], "no results to work out, and no report"
+
+
+def test_a_run_from_a_timer_says_nothing_of_its_progress(fleet):
+    collect = collector(fleet, ROOTED)
+    one_run(fleet, collect)
+    assert "on_collected" not in collect.calls[0][1], "the collection isn't asked to tell"
+
+
+def test_a_progress_line_is_printed_at_once_with_its_mark(capsys):
+    from checker.cli import _progress_line
+
+    _progress_line("Writing the report.")
+    assert capsys.readouterr().out == "Progress: Writing the report.\n"

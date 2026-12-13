@@ -12336,15 +12336,24 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     )
     page = said(client.get("/hosts/x"))
     assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
-    assert '<h2 id="overview-name">All 16 findings</h2>' in page
+    assert '<h2 id="overview-name">16 findings</h2>' in page
+    glance = page.split('<dl class="glance">')[1].split("</dl>")[0]
     for n in range(1, 17):
         assert f'<a href="#F-{n}"><span class="number">F-{n}</span>' in page
         assert f'id="F-{n}"' in page, "each overview line lands"
     ids_are_unique(page)
     page = said(client.get("/hosts/x?severity=critical"))
+    assert page.split('<dl class="glance">')[1].split("</dl>")[0] == glance, "the whole server"
     assert "Showing 6 of 16 findings." in page and '<a href="/hosts/x">Show all 16</a>' in page
     assert '<option value="critical" selected>Very serious</option>' in page
     assert "Possible signs of a break-in <span>(6 of 16)</span>" in page
     assert 'id="F-2"' not in page and '<a href="/hosts/x#F-2">F-2</a>' in page, (
         "a link to a finding filtered out goes to the whole page"
     )
+    assert "Each finding has its own rating" in page
+    nothing = said(client.get("/hosts/x?severity=critical&new=1"))
+    assert "None of this server's 16 findings match these choices." not in nothing, "no new"
+    assessment["findings"][0]["new"] = True
+    nothing = said(client.get("/hosts/x?severity=high&new=1"))
+    assert "None of this server's 16 findings match these choices." in nothing
+    assert nothing.split('<dl class="glance">')[1].split("</dl>")[0] == glance

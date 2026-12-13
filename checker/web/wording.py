@@ -549,14 +549,17 @@ _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
 SECTION_KEYS = {"compromise indicator": "signs", "exposure": "threats", "hygiene": "weak-spots"}
 # Filters show once a server has more findings than this (U.5: "more than about 15").
 FILTER_ABOVE = 15
+# The overview list shows from this many findings: below it, the cards are the overview.
+OVERVIEW_FROM = 4
 
 
 def narrowed(details: dict, query) -> dict:
     """A server page's findings with the overview list at their top and, past FILTER_ABOVE,
     the filters (U.5-3): by rating, by section and to the new ones, from the query string.
-    Anything in it that isn't an offered choice is left out, so it can't narrow to nothing
-    by mistake. A card keeps its rows that pass; a section with none goes while it's filtered,
-    and so does its list of findings only for information."""
+    Anything in it that isn't an offered choice is left out; choices that together match
+    nothing are said to. A card keeps its rows that pass; a section with none goes while it's
+    filtered, and so does its list of findings only for information. `all_sections` keeps
+    them all, for the counts of the whole server."""
     rows = [r for s in details["sections"] for c in s["cards"] for r in c["rows"]]
     choices = {
         "severity": [
@@ -604,7 +607,9 @@ def narrowed(details: dict, query) -> dict:
     return {
         **details,
         "sections": sections,
+        "all_sections": details["sections"],
         "overview": listed,
+        "overview_shown": len(listed) >= OVERVIEW_FROM,
         "shown_numbers": {r["number"] for r in listed if r.get("number")},
         "filters": {
             "offered": offered,

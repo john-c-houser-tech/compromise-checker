@@ -598,7 +598,26 @@ def test_the_filters_show_only_past_fifteen_findings():
     assert [b for b, _ in many["filters"]["choices"]["severity"]] == ["critical", "high", "medium"]
     assert [k for k, _ in many["filters"]["choices"]["section"]] == ["signs", "threats"]
     assert many["filters"]["choices"]["new"] is True
-    assert [r["number"] for r in many["overview"]][:1] and len(many["overview"]) == 16
+    assert sorted(r["number"] for r in many["overview"]) == list(range(1, 17))
+    order = [r["number"] for s in many["sections"] for c in s["cards"] for r in c["rows"]]
+    assert [r["number"] for r in many["overview"]] == order, "in the cards' order"
+
+
+@pytest.mark.parametrize(("count", "shown"), [(3, False), (4, True)])
+def test_the_overview_shows_from_four_findings(count, shown):
+    from checker.web.wording import host_details, narrowed
+
+    found = narrowed(host_details({"findings": _many(count)}), {})
+    assert found["overview_shown"] is shown and not found["filters"]["offered"]
+
+
+def test_a_finding_in_no_known_section_can_be_filtered_by_its_own():
+    from checker.web.wording import host_details, narrowed
+
+    findings = _many(16)
+    findings[2] = {**findings[2], "category": "something new"}
+    found = narrowed(host_details({"findings": findings}), {"section": "other"})
+    assert [r["number"] for r in found["overview"]] == [3]
 
 
 @pytest.mark.parametrize(

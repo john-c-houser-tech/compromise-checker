@@ -632,8 +632,8 @@ main .phone-only { display: none; }
 .overview a:hover .rating, .overview a:focus-visible .rating { text-decoration: underline; }
 .overview .number { display: inline-block; min-width: 3.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .overview .rating { font-weight: 700; }
-.overview .rating::after { content: " \00b7"; font-weight: 400; }
-.overview .fresh { padding: 0 0.5rem; border: 1px solid currentcolor; border-radius: 6px; font-size: 0.8125rem; font-weight: 700; }
+.overview .rating::after { content: " \00b7" / ""; font-weight: 400; }
+.overview .fresh { margin-inline-start: 0.25rem; padding: 0 0.5rem; border: 1px solid currentcolor; border-radius: 6px; font-size: 0.8125rem; font-weight: 700; }
 
 /* A card with several findings from one check: a row each, the first open (decision 5). */
 .finding-rows { margin-top: 0.875rem; border-top: 1px solid var(--rule); }

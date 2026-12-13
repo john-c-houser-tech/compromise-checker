@@ -1574,6 +1574,8 @@ def test_the_threats_page_shows_the_summary_and_filters(web, monkeypatch):
     assert "Action needed" in text and "Can't judge yet" in text
     assert '<details class="threat-other">' in text and "separate question" in text
     assert "Fixed now: check for a break-in" in text
+    # Markers off: Safari drops a list's semantics unless it says it is one.
+    assert '<ul class="threat-rows" role="list">' in text
     narrowed = client.get("/threats?show=open").content.decode()
     assert "Threat 1" in narrowed and "Threat 2" not in narrowed
     assert "The check can't judge 1 server" in narrowed  # the summary is about every threat

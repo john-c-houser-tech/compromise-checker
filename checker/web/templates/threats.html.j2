@@ -4,7 +4,7 @@
 {% macro server(name) %}{% set link = host_url(name) %}{% if link %}<a href="{{ link }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% endmacro %}
 {% macro servers(names) %}{% for name in names %}{{ server(name) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
 {% macro rows(list) %}
-<ul class="threat-rows">{% for row in list %}<li><span class="threat-host">{{ server(row.host) }}</span> <span class="threat-state">{{ row.words }}</span>{% if row.installs %}<ul class="installs">{% for line in row.installs %}<li>{{ line | visible(400) }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
+<ul class="threat-rows" role="list">{% for row in list %}<li><span class="threat-host">{{ server(row.host) }}</span> <span class="threat-state">{{ row.words }}</span>{% if row.installs %}<ul class="installs">{% for line in row.installs %}<li>{{ line | visible(400) }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
 {% endmacro %}
 {% block band %}
 <section class="band" aria-labelledby="page-title">

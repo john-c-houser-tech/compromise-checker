@@ -41,7 +41,7 @@
     </section>
     {# What the panel says isn't said again: only when it shows, with an estimate. #}
     {{ notes(row, said=[row.coverage ~ " on this server."] if estimated and row.coverage else []) }}
-    {% if full_access(request) and (can_check or sections or suppressed) %}
+    {% if full_access(request) and can_check %}
     <div class="actions">
       {% if can_check %}<a class="button" href="{{ url('check_new') }}?host={{ row.host.host | urlencode }}">{{ draw.icon("checks") }}Check this server now</a>{% endif %}
       {% if can_check %}<a class="button quiet" href="{{ url('decide') }}?host={{ row.host.host | urlencode }}">Decide what's normal here</a>
@@ -170,7 +170,7 @@
   <h2>What happened, in order</h2>
   <p class="note">Times are the server's, corrected for its clock where that could be measured. A server that was broken into can have false logs.</p>
   <details class="timeline-all">
-  <summary>Show the {{ timeline | length }} event{{ "" if timeline | length == 1 else "s" }}</summary>
+  <summary>Show the list ({{ timeline | length }} {{ "entry" if timeline | length == 1 else "entries" }})</summary>
   <ol class="timeline" role="list">
     {% for e in timeline %}
     <li class="{{ 'mark' if e.type == 'threat pack' else '' }}">
@@ -191,7 +191,7 @@
 <section class="findings">
   <h2>Hidden by your list of accepted activity <span>({{ suppressed | length }})</span></h2>
   <p class="note">You or someone with access decided these are expected. If that's not right, they shouldn't be hidden.</p>
-  <ul>{% for f in suppressed %}<li>{{ f.band_words }}: {{ f.title }} <span class="from-server">{{ f.summary }}</span>{% if f.rule %} Rule {{ f.rule }}{% if f.layer %} in {{ f.layer }}{% endif %}{% if f.owner %}, by {{ f.owner }}{% endif %}{% if f.reason %}: {{ f.reason }}{% endif %}.{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for f in suppressed %}<li>{{ f.band_words }}: {{ f.title }} <span class="from-server">{{ f.summary }}</span>{% if f.rule %} Rule {{ f.rule }}{% if f.layer %} in {{ f.layer }}{% endif %}{% if f.owner %}, by {{ f.owner }}{% endif %}{% if f.reason %}: {{ f.reason | trim | trim(".") }}{% endif %}.{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if gaps or reach is not none %}
@@ -206,10 +206,11 @@
   <h2>For an investigator</h2>
   <details>
     <summary>This collection's fingerprints and record of custody</summary>
-    <p class="note">The record shows what the command line did. Views of this page are in the activity record instead.</p>
+    <p class="note">This record shows what the command line did with the collection. Views of this page go in the <a href="{{ url('activity') }}">activity record</a>.</p>
     {% if bundle %}
     <dl class="facts">
       <dt>Collection</dt><dd>{{ bundle.id }}</dd>
+      {% if bundle.started_at %}<dt>Collected</dt><dd>{{ bundle.started_at | when }}</dd>{% endif %}
       <dt>Status</dt><dd>{{ bundle.status }}</dd>
       <dt>SHA-256 of the contents</dt><dd>{{ bundle.plaintext_sha256 }}</dd>
       <dt>SHA-256 of the encrypted file</dt><dd>{{ bundle.ciphertext_sha256 }}</dd>

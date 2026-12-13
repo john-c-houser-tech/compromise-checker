@@ -563,6 +563,7 @@ def with_evidence(details: dict, evidence: dict) -> dict:
                 found = by_number.get(row.get("number"))
                 row["excerpts"] = found["excerpts"] if found else []
                 row["missing"] = found["missing"] if found else True
+                row["cited"] = found["cited"] if found else True
     return {
         **details,
         "evidence_notes": evidence["notes"],
@@ -691,8 +692,8 @@ def _log_reach(reach: object) -> str | None:
 
 
 def evidence_details(stored: dict) -> dict:
-    """The evidence page's contents. Parts that can't be worked out or weren't stored are
-    said to be missing: the rest of the page still shows."""
+    """What a server's findings rest on, for its page. Parts that can't be worked out or
+    weren't stored are said to be missing: the rest of the page still shows."""
     from checker.report import current_versions, excerpts, timeline_of
     from checker.snapshot import Snapshot
 
@@ -788,7 +789,12 @@ def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type
     beyond = len(refs) - lost - len(real)
     if beyond > 0:
         real.append({"where": "", "when": "", "text": f"… and {beyond} more"})
-    return {**_finding(finding), "excerpts": real, "missing": lost > 0 or snapshot is None}
+    return {
+        **_finding(finding),
+        "excerpts": real,
+        "missing": lost > 0 or snapshot is None,
+        "cited": bool(refs),
+    }
 
 
 def when(moment: object) -> str:

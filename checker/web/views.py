@@ -671,14 +671,15 @@ def host_page(request, name: str) -> HttpResponse:
         return not_found(request)
     host, assessment, advice, enabled = found
     details = wording.host_details(assessment)
-    evidence = _evidence_for(name, assessment)
+    evidence, why = _evidence_for(name, assessment)
     if evidence is not None:
-        details = wording.with_evidence(details, evidence)
-    elif assessment is not None:
-        details["evidence_notes"] = [
-            "What these findings are based on can't be read just now, so their excerpts and the"
-            " order of events are missing. Reloading the page may show them."
-        ]
+        try:
+            details = wording.with_evidence(details, evidence)
+        except Exception as exc:  # noqa: BLE001 - the findings show without what they rest on
+            print(f"checker web: can't show the evidence: {type(exc).__name__}", file=sys.stderr)
+            evidence, why = None, UNREADABLE_EVIDENCE
+    if why:
+        details["evidence_notes"] = [why]
     # Opening the page shows the evidence (U.5-2), and the activity record says so.
     shown = "evidence" if evidence is not None else "results"
     record_if_possible(request, f"viewed a server's {shown}", name)
@@ -698,28 +699,36 @@ def host_page(request, name: str) -> HttpResponse:
     )
 
 
-def _evidence_for(name: str, assessment: dict | None) -> dict | None:
-    """What a server's findings rest on, for its page: None when there are no findings to show
-    it for, it can't be read, or a newer check came in between the two reads (its numbers would
-    point at another check's findings)."""
+UNREADABLE_EVIDENCE = (
+    "This check's evidence can't be shown, so the excerpts, the order of events and the"
+    " collection's record of custody are missing."
+)
+
+
+def _evidence_for(name: str, assessment: dict | None) -> tuple[dict | None, str | None]:
+    """What a server's findings rest on, for its page, or None and why not. With no result
+    there's nothing to say. A newer check landing between the two reads would put its numbers
+    on the other check's findings, so then nothing is shown and a reload sorts it out."""
     if assessment is None:
-        return None
+        return None, None
     try:
         stored = read_evidence(home(), name)
+        if stored is not None and stored.get("assessment") == assessment:
+            return wording.evidence_details(stored), None
     except Exception as exc:  # noqa: BLE001 - the page still shows its findings without it
         print(f"checker web: can't read the evidence: {type(exc).__name__}", file=sys.stderr)
-        return None
-    if stored is None or stored.get("assessment") != assessment:
-        return None
-    return wording.evidence_details(stored)
+        return None, UNREADABLE_EVIDENCE
+    return None, (
+        "A newer check came in while this page was loading, so its excerpts, order of events"
+        " and record of custody aren't shown. Reload the page to see them."
+    )
 
 
 @for_viewers
 @login_required
 @require_GET
 def evidence_page(request, name: str) -> HttpResponse:
-    """The evidence is on the server's page since U.5-2; an old link goes there, and its
-    #F-n keeps working, since a browser carries it over."""
+    """The evidence is on the server's page since U.5-2: an old link goes there."""
     return HttpResponseRedirect(reverse("host", kwargs={"name": name}))
 
 

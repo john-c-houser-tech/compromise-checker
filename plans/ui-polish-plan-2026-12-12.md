@@ -216,31 +216,36 @@ desktop width in both themes, so no Linode is needed.
   without one. **U.5-1 as built:** findings share one card when they have the same check, variant,
   rating, words (the title can change them), known-threat line and ATT&CK techniques: its
   explanation, known-threat line and advice once, then a row per finding (`details`, the first open)
-  with its F-number, title, what the server said and a "See the evidence for F-n" link. Anything
-  else keeps a card of its own, so a card never states something one of its rows wouldn't; a card
-  with one finding looks as before, with its evidence link and any chain line added. Each finding
-  with a card has a stable `id="F-n"` on the server page and on the evidence page; in a grouped card
-  it sits inside the row, so following a link opens a closed row (Chrome 97+, Firefox 139+ and
-  recent Safari; an older Safari leaves the page where it is, since there's no script to open the
-  row, and each card's first row is open). A finding in a chain says "Linked with F-n: what the
-  chain found", linking only to findings that have a card; when none of its chain's other steps has
-  one (a login seen only in the logs, or a finding hidden as accepted), it says "Part of a pattern:
-  what the chain found". **U.5-2 as built:** until U.5b makes the steps in order the default view,
-  the merged view is the server page itself. Opening it reads the server's stored events as the
-  evidence page did, and the activity record says "viewed a server's evidence". Each row shows the
-  excerpts its finding rests on, each with its source and time, in place of a link. Below the
+  with its F-number, title, what the server said and a "See the evidence for F-n" link (U.5-2 put
+  the excerpts there in its place). Anything else keeps a card of its own, so a card never states
+  something one of its rows wouldn't; a card with one finding looks as before, with its evidence
+  link and any chain line added. Each finding with a card has a stable `id="F-n"` on the server page
+  and on the evidence page; in a grouped card it sits inside the row, so following a link opens a
+  closed row (Chrome 97+, Firefox 139+ and recent Safari; an older Safari leaves the page where it
+  is, since there's no script to open the row, and each card's first row is open). A finding in a
+  chain says "Linked with F-n: what the chain found", linking only to findings that have a card;
+  when none of its chain's other steps has one (a login seen only in the logs, or a finding hidden
+  as accepted), it says "Part of a pattern: what the chain found". **U.5-2 as built:** until U.5b
+  makes the steps in order the default view, the merged view is the server page itself. Opening it
+  reads the server's stored events as the evidence page did, and the activity record says "viewed a
+  server's evidence" ("viewed a server's results" when the evidence can't be shown). Each row shows
+  the excerpts its finding rests on, each with its source and time, in place of a link. Below the
   findings and the AI advisor's words come the evidence page's order of events (folded behind "Show
   the N events", since a busy server's runs to dozens, until U.5b replaces it), the hidden findings
   with the rule hiding each, what the check couldn't see, and the collection's fingerprints and
   record of custody. The evidence page's warning that the results describe weaknesses, and that
   secrets were masked, joins the server notes. `/hosts/NAME/evidence` redirects to `/hosts/NAME`,
   and the browser keeps an `#F-n`. Both reads come from the same stored analysis; when they don't
-  match (a check landed between them) or the evidence can't be read, the page shows its findings and
-  says the excerpts are missing. Cost on the five-day demo save, re-scored on a copy: the busiest
-  server (shop-web-1, 74 findings, 6,917 events) opens in about 240 ms, about 110 ms more than
-  without its evidence, once the logs' names are worked out once per page instead of once per
-  finding (858 ms before that); its page is 113 KiB. The docs' evidence screenshot is gone; U.13
-  retakes them all.
+  match (a check landed between them) or the evidence can't be read or shown, the page shows its
+  findings and says what is missing, suggesting a reload only for the first. A finding that cites no
+  evidence (a state, a count) isn't said to be missing any. Cost on the five-day demo save, re-
+  scored on a copy: the busiest server (shop-web-1, 74 findings, 6,917 events) opens in about 240
+  ms, about 110 ms more than without its evidence, once the logs' names are worked out once per page
+  instead of once per finding (858 ms before that); its page is 113 KiB. The docs' evidence
+  screenshot is gone; U.10 retakes them all. The evidence of a server whose newest analysis stopped,
+  reachable before only by typing the evidence page's address, isn't shown: the server page shows no
+  older analysis in that state. Its anchors were `#finding-N` by list position, so an old link's
+  fragment lands at the top.
 - **U.5b What happened, in order** (John, 2026-12-12; drawn on the canvas's "What happened, in
   order" board and approved by John the same day). It is the server page's DEFAULT view, under
   the headline band (John, 2026-12-12); the findings ("Signs of a break-in" and the rest) become

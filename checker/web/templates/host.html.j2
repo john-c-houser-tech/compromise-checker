@@ -12,19 +12,32 @@
         <h1 id="server-name">{{ row.host.host }}</h1>
         <p class="verdict">{{ row.verdict }}</p>
         {% if row.action %}<p class="action">{{ row.action }}</p>{% endif %}
-        {% set meta = [row.host.group, row.checked] | select | list %}
+        {% for flag in row.flags %}<p class="flag">{{ flag }}</p>{% endfor %}
+        {% set estimated = row.host.probability is not none and row.host.state == "analysed" %}
+        {# The checked time is in the estimate's panel when there is one. #}
+        {% set meta = [row.host.group, none if estimated else row.checked] | select | list %}
         {% if meta %}<p class="meta">{{ meta | join(" · ") }}</p>{% endif %}
       </div>
     </div>
-    <div class="chance host-chance">
-      {% if row.host.probability is not none and row.host.state == "analysed" %}
-      <p><strong>{{ row.host.probability | percent }}</strong> estimated chance of a break-in</p>
+    {# The band's words lead; the number is the model's estimate, with its age and coverage
+       beside it (U.4, decision 2). #}
+    <section class="chance host-chance estimate" aria-labelledby="estimate-name">
+      <h2 id="estimate-name" class="estimate-name">Model estimate</h2>
+      {% if estimated %}
+      <p class="estimate-figure"><strong>{{ row.host.probability | percent }}</strong> <span>chance of a break-in</span></p>
       {{ scale(row.host.probability) }}
-      <p class="scale-words" aria-hidden="true"><span>Unlikely</span><span>Possible</span><span>Likely</span><span>Very likely</span></p>
+      <ul class="estimate-facts" role="list">
+        <li{% if row.old %} class="flag"{% endif %}>{{ draw.icon("clock") }}<span>{{ row.checked or "When it was checked isn't known" }}{% if row.old %}: may be out of date{% endif %}</span></li>
+        {% if row.coverage %}<li class="flag">{{ draw.icon("partial") }}<span>{{ row.coverage }}</span></li>{% endif %}
+      </ul>
       {% else %}
       <p class="none">No estimate</p>
       {% endif %}
-    </div>
+      <details class="estimate-means">
+        <summary>What this estimate means</summary>
+        <p>A model's estimate of how likely it is that this server was broken into, from what its logs and settings showed at its last check. It isn't proof either way. A low number doesn't promise a clean server: the verdict says what to do.</p>
+      </details>
+    </section>
     {{ notes(row) }}
     {% if full_access(request) and (can_check or sections or suppressed) %}
     <div class="actions">

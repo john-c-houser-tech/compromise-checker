@@ -76,6 +76,7 @@
     <div class="what">
       <p class="verdict">{{ row.verdict }}</p>
       {% if row.action %}<p class="action">{{ row.action }}</p>{% endif %}
+      {% for flag in row.flags %}<p class="flag">{{ flag }}</p>{% endfor %}
       {% if row.changes %}
       <div class="new">
         <p>New since the last check</p>
@@ -86,7 +87,7 @@
     </div>
     <div class="chance">
       {% if row.host.probability is not none and row.host.state == "analysed" %}
-      <p><strong>{{ row.host.probability | percent }}</strong> <span>chance of a break-in</span></p>
+      <p><span>Model estimate</span> <strong>{{ row.host.probability | percent }}</strong></p>
       {{ meter(row.host.probability) }}
       {% else %}
       <p class="none">No estimate</p>

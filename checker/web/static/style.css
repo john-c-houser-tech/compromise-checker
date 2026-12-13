@@ -428,6 +428,8 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 .who p { margin: 0.125rem 0 0; color: var(--quiet); font-size: 0.875rem; }
 .verdict { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; color: var(--tone); }
 .action { margin: 0.125rem 0 0; font-weight: 700; font-size: 0.9375rem; }
+/* An old or partial check, under the verdict (U.4): ink, since amber is too faint on the band. */
+.flag { margin: 0.125rem 0 0; font-weight: 700; font-size: 0.9375rem; }
 .new { margin: 0.625rem 0 0; padding: 0.5rem 0.75rem; border-radius: 10px; background: var(--code); }
 .new p { margin: 0; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
 .what ul { margin: 0.25rem 0 0; padding-inline-start: 1.1rem; font-size: 0.875rem; overflow-wrap: anywhere; }
@@ -511,9 +513,37 @@ main .phone-only { display: none; }
 .host-title > div { min-width: 0; }
 .host-title .meta { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--quiet); overflow-wrap: anywhere; }
 .host-chance { grid-column: 2; grid-row: 2 / span 2; }
-.host-chance p { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
-.host-chance strong { font-size: 2.75rem; margin: 0; }
-.host-chance .scale-words { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--quiet); margin: 0.375rem 0 0; }
+/* The model's estimate, a panel beside the verdict: the number, its age and coverage, and what
+   it means (U.4, decision 2). */
+.estimate {
+  background: var(--sheet);
+  border: 1px solid var(--band-rule);
+  border-radius: var(--radius);
+  padding: 1.125rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.estimate-name { margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--quiet); }
+.estimate .estimate-figure { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; font-size: 0.9375rem; color: var(--ink); }
+.estimate .estimate-figure strong { display: inline; font-size: 2.25rem; margin: 0; }
+.estimate-facts {
+  list-style: none;
+  margin: 0;
+  padding: 0.625rem 0 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+.estimate-facts li { display: flex; gap: 0.5rem; align-items: flex-start; }
+.estimate-facts .icon { flex: none; width: 1.125em; height: 1.125em; margin-top: 0.1em; color: var(--quiet); }
+.estimate-facts .flag { font-size: inherit; margin: 0; color: var(--elevated); }
+.estimate-facts .flag .icon { color: inherit; }
+.estimate-means { font-size: 0.875rem; }
+.estimate-means summary { display: list-item; min-height: 44px; padding-block: 0.625rem; margin: 0 0 -0.625rem; line-height: 1.5; box-sizing: border-box; font-size: inherit; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.estimate-means p { margin: 0.375rem 0 0; color: var(--ink); max-width: 60ch; }
 .host-band .actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 0.75rem; }
 .host-band .actions form { margin: 0; }
 .host-band .actions button { margin: 0; }

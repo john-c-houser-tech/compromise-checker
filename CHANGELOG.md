@@ -34,6 +34,10 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **The estimate is labelled as the model's.** A server's page leads with its verdict; the
+  number sits in a "Model estimate" panel with when it was checked, whether the check was
+  partial, and what the estimate means. An old or partial check is said under the verdict, on the
+  page and in the list of servers (U.4-1).
 - **An alert strip under the top bar.** While any server shows strong signs or signs of a
   break-in, every other page says so in a red strip that links to it, or to the list of them
   (U.3-3).

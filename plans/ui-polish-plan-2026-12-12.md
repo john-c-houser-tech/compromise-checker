@@ -159,6 +159,18 @@ desktop width in both themes, so no Linode is needed.
   Servers page is always fresh. If the results can't be read at all, the strip says so and links to
   Servers (no answer is not "all clear"); that is kept too, so a store out of reach doesn't hold up
   every page. Dark theme: a tint with the colour drawn on it, as the badges are.
+  John, 2026-12-12: with text enlarged to 200% on a narrow phone, the verdict may wrap onto a third
+  line rather than be cut short; the name is still the part that gets cut. **U.4 split in two** (as
+  U.3 was): U.4-1 the estimate panel and the old and partial flags; U.4-2 the band words everywhere
+  (decision 3). **U.4-1 as built:** on a server's page the number moves into a "Model estimate"
+  panel (an `h2`): the percentage, the band scale without its words, the checked time (": may be out
+  of date" when old, in amber), the coverage ("Partial check: 2 things couldn't be checked", amber)
+  and a "What this estimate means" `details` until U.9's page. The checked time leaves the line
+  under the name when the panel shows it. Under the verdict, on the page and on each Servers row,
+  one bold line each for an old and a partial check; the same sentences leave the notes, so nothing
+  is said twice. A Servers row's number reads "Model estimate 30%"; its partial check is said under
+  the verdict only. Amber text sits only on the white panel: on the band's green it is 3.8:1, so the
+  lines under the verdict are ink.
 - **U.3b Notifications link to the server** (John, 2026-12-12). When the web interface's
   address is set, each line of the notify command's summary carries a link to that server's
   page, which opens on "What happened, in order", since an admin away from work reads the
@@ -243,7 +255,11 @@ Each has a recommendation; settled ones are marked.
    moves into a "Model estimate" panel beside the headline, with the checked time, the coverage
    state and a "What this estimate means" link. An old or partial check is flagged in the panel
    and in a line under the verdict. The canvas's wording for that line and the age that counts
-   as old were placeholders; U.4 proposes the real ones.
+   as old were placeholders; U.4 proposes the real ones. SETTLED (John, 2026-12-12), as
+   proposed: old means past the existing `stale_after_days` setting (3 days by default), the
+   same test that already says "This server hasn't been checked recently."; that sentence is
+   the line under the verdict, and a partial check gets "Part of this server couldn't be
+   checked."
 3. **Band words.** Today a server's band is "Strong signs of a break-in" in its headline
    (`wording.py` VERDICTS), "Strong signs / Warning signs / No strong signs" in filters and
    counts (TONE_NAMES), the scale under the estimate reads "Unlikely / Possible / Likely / Very

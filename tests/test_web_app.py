@@ -11899,3 +11899,104 @@ def test_a_page_an_action_draws_itself_shows_the_answer_after_the_change(web, mo
     response = invite(client)
     assert response.status_code == 200, "it draws its own page"
     assert strip_of(said(response)) is None, "not the answer from before the change"
+
+
+# U.4, the estimate (plans/ui-polish-plan-2026-12-12.md, decisions 2 and 3, John, 2026-12-12).
+
+
+def host_page_of(client, monkeypatch, host):
+    monkeypatch.setattr(
+        "checker.web.views.read_host", lambda base, name: (host, {"findings": []}, {}, False)
+    )
+    return said(client.get(f"/hosts/{host.host}"))
+
+
+def panel_of(page):
+    return page.split('<section class="chance host-chance estimate"')[1].split("</section>")[0]
+
+
+def test_the_band_words_lead_and_the_number_is_a_labelled_model_estimate(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    host = FleetHost(
+        "x",
+        "web",
+        "analysed",
+        "Critical",
+        0.99,
+        first=False,
+        collected_at="2026-12-01T00:00:00+00:00",
+    )
+    page = host_page_of(client, monkeypatch, host)
+    assert page.index('<p class="verdict">Strong signs of a break-in</p>') < page.index(
+        "Model estimate"
+    )
+    panel = panel_of(page)
+    assert '<h2 id="estimate-name" class="estimate-name">Model estimate</h2>' in panel
+    assert "<strong>99%</strong> <span>chance of a break-in</span>" in panel
+    assert "<span>Checked " in panel and "Checked Checked" not in panel
+    assert "may be out of date" not in panel
+    assert 'class="flag"' not in panel and "Partial check" not in panel
+    assert "<summary>What this estimate means</summary>" in panel
+    for gone in ("Unlikely", "Possible", "Very likely", "scale-words"):
+        assert gone not in page, "the scale's words go (decision 3)"
+    meta = page.split('<p class="meta">')[1].split("</p>")[0]
+    assert meta == "web", "the checked time is in the panel"
+
+
+def test_an_old_partial_check_is_flagged_under_the_verdict_and_in_the_panel(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    host = FleetHost(
+        "x",
+        "office",
+        "analysed",
+        "Low",
+        0.02,
+        first=False,
+        gaps=2,
+        doubts=("collected more than 3 days ago",),
+    )
+    page = host_page_of(client, monkeypatch, host)
+    title = page.split('<div class="host-title">')[1].split("</div>\n  </div>")[0]
+    assert '<p class="flag">This server hasn\'t been checked recently.</p>' in title
+    assert '<p class="flag">Part of this server couldn\'t be checked.</p>' in title
+    panel = panel_of(page)
+    assert '<li class="flag">' in panel and ": may be out of date</span>" in panel
+    assert "Partial check: 2 things couldn't be checked" in panel
+    notes = (
+        page.split('<ul class="notes">')[1].split("</ul>")[0]
+        if '<ul class="notes">' in page
+        else ""
+    )
+    assert "checked recently" not in notes and "couldn't be checked on" not in notes
+
+
+def test_no_estimate_keeps_the_checked_time_with_the_group(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    host = FleetHost("x", "web", "not_analysed", collected_at="2026-12-01T00:00:00+00:00")
+    page = host_page_of(client, monkeypatch, host)
+    assert '<p class="none">No estimate</p>' in panel_of(page)
+    assert '<p class="meta">web · ' in page
+
+
+def test_a_servers_row_says_model_estimate_and_flags_a_partial_check(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    monkeypatch.setattr(
+        "checker.web.views.read_fleet",
+        lambda *a, **k: (
+            [FleetHost("x", "web", "analysed", "Elevated", 0.3, first=False, gaps=1)],
+            [],
+        ),
+    )
+    page = said(client.get("/"))
+    item = page.split('<li class="server')[1].split("</li>")[0]
+    assert "<p><span>Model estimate</span> <strong>30%</strong></p>" in item
+    assert "Partial check" not in item, "said once, under the verdict; the count is on its page"
+    assert '<p class="flag">Part of this server couldn\'t be checked.</p>' in item

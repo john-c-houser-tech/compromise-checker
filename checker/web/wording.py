@@ -114,6 +114,11 @@ class Row:
     changes: tuple[str, ...]
     exposures: tuple[str, ...]
     checked: str
+    # U.4 (John, 2026-12-12): an old or partial check, said under the verdict and in the
+    # estimate's panel. Old is past the stale_after_days setting, as "collected more than" says.
+    flags: tuple[str, ...] = ()
+    old: bool = False
+    coverage: str = ""  # "Partial check: 2 things couldn't be checked", or nothing
 
 
 @dataclass(frozen=True)
@@ -312,6 +317,23 @@ def _nothing_worrying(host: FleetHost, tone: str, cautions: list[_Caution]) -> b
     )
 
 
+OLD_CHECK = "This server hasn't been checked recently."
+PARTIAL_CHECK = "Part of this server couldn't be checked."
+
+
+def _coverage(host: FleetHost) -> str:
+    """What the estimate's panel says about how much of the server the check saw."""
+    if host.state != "analysed":
+        return ""
+    if host.gaps:
+        return (
+            f"Partial check: {host.gaps} thing{'s' if host.gaps != 1 else ''} couldn't be checked"
+        )
+    if any(d.startswith("this collection was") for d in host.doubts):
+        return "Partial check"
+    return ""
+
+
 def _row(host: FleetHost, now: datetime) -> Row:
     cautions, notes = _cautions(host)
     if host.state == "unreadable":
@@ -355,9 +377,11 @@ def _row(host: FleetHost, now: datetime) -> Row:
             verdict = "No longer being checked"
     if host.last_failed and host.state != "collections_failed":
         notes.append("The last check didn't finish.")
-    if host.gaps and host.state == "analysed":
-        count = f"{host.gaps} thing{'s' if host.gaps != 1 else ''}"
-        notes.append(f"{count} couldn't be checked on this server.")
+    old = host.state == "analysed" and any(d.startswith("collected more than") for d in host.doubts)
+    coverage = _coverage(host)
+    # Said once, under the verdict: not again among the notes.
+    flags = tuple(f for f, on in ((OLD_CHECK, old), (PARTIAL_CHECK, bool(coverage))) if on)
+    notes = [n for n in notes if n not in flags]
     if host.first and host.state == "analysed":
         notes.append("This is its first check, so changes will show from the next one.")
     if OLDER_CHECKS in host.out_of_date:
@@ -382,6 +406,9 @@ def _row(host: FleetHost, now: datetime) -> Row:
         changes,
         exposures,
         ago(host.collected_at, now),
+        flags,
+        old,
+        coverage,
     )
 
 

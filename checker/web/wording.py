@@ -11,6 +11,7 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from checker import attack
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
@@ -1279,52 +1280,140 @@ def _stands(host: FleetHost, pack, applies: dict) -> str:
     return "doubtful" if host.doubts else "clear"
 
 
-def threat_details(stored: dict) -> dict:
-    """Each threat with the servers it touches, worst first. A server is only ever "no sign
-    of exposure": that's about this threat's versions, nothing more."""
+# Which part of a threat each standing goes in (U.8): what needs doing leads, then what the
+# check can't judge, which no filter hides, then servers open while the threat was active and
+# fixed since: the likeliest to have been broken into, so in view (John, 2026-12-13). Clear,
+# kept-off and removed servers are folded.
+ACTION_NEEDED = ("vulnerable", "old_code")
+FIXED_SINCE = ("fixed", "maybe_fixed")
+CANT_JUDGE = (
+    "cant_judge",
+    "partial",
+    "partial_web",
+    "partial_both",
+    "unreadable",
+    "not_covered",
+    "not_yet",
+    "doubtful",
+)
+THREAT_FILTERS = ("open", "unsure")
+
+
+def threat_details(stored: dict, show: str | None = None) -> dict:
+    """Each threat with the servers it touches, worst first: those that need action, those
+    the check can't judge, those fixed since the threat was active, then the rest folded
+    with a count for each standing. A
+    server is only ever "no sign of exposure": that's about this threat's versions, nothing
+    more. `show` narrows the threats listed ("open": a server needs action; "unsure": the
+    check can't judge one), never the summary, so doubt stays in sight above the list."""
     order = list(THREAT_GROUPS)
     threats = []
+    open_hosts: set[str] = set()
+    unsure_hosts: set[str] = set()
     for pack in stored["packs"]:
-        by_group: dict[str, list[str]] = {}
-        installs: dict[str, list[str]] = {}
+        rows: list[dict] = []
         for host in stored["hosts"]:
             standing = _stands(host, pack, stored["applies"])
-            by_group.setdefault(standing, []).append(host.host)
             # Only from this pack version's own record: a server not checked
             # with it, kept off it or removed has no installs to show for it.
-            if standing not in _NO_RECORD and (
-                lines := install_lines(host.pack_records.get(pack.id))
-            ):
-                installs[host.host] = lines
-        groups = [
-            {
-                "key": key,
-                "tone": THREAT_GROUPS[key][0],
-                "title": THREAT_GROUPS[key][1],
-                "hosts": sorted(by_group[key]),
-                "installs": {h: installs[h] for h in by_group[key] if h in installs},
-            }
-            for key in order
-            if key in by_group
-        ]
+            installs = (
+                install_lines(host.pack_records.get(pack.id)) if standing not in _NO_RECORD else []
+            )
+            rows.append(
+                {
+                    "host": host.host,
+                    "key": standing,
+                    "words": THREAT_GROUPS[standing][1],
+                    "installs": installs,
+                }
+            )
+        rows.sort(key=lambda r: (order.index(r["key"]), r["host"]))
+        action = [r for r in rows if r["key"] in ACTION_NEEDED]
+        unsure = [r for r in rows if r["key"] in CANT_JUDGE]
+        past = [r for r in rows if r["key"] in FIXED_SINCE]
+        other = [r for r in rows if r["key"] not in ACTION_NEEDED + CANT_JUDGE + FIXED_SINCE]
+        open_hosts.update(r["host"] for r in action)
+        unsure_hosts.update(r["host"] for r in unsure)
+        counts: dict[str, int] = {}
+        for r in other:
+            counts[r["words"]] = counts.get(r["words"], 0) + 1
         threats.append(
             {
                 "id": pack.id,
                 "title": pack.title,
                 "published": str(pack.published),
                 "cves": pack.cves,
-                "groups": groups,
+                "action": action,
+                "unsure": unsure,
+                "past": past,
+                "other": other,
+                "other_counts": list(counts.items()),
+                # By section first, so a threat with a server needing action always comes
+                # before one with only doubt, then by the standings' own order within it.
+                "worst": (
+                    0 if action else 1 if unsure else 2 if past else 3,
+                    min((order.index(r["key"]) for r in rows), default=99),
+                ),
+                # "Clear" is earned: with none (and none fixed since), no server was judged
+                # for this threat at all, so nothing may read as checked.
+                "judged": any(r["key"] in ("clear", *FIXED_SINCE) for r in rows),
                 "remediation": pack.remediation,
                 "mitigations": [m.text for m in pack.mitigations],
-                "references": pack.references,
+                "references": [(url, reference_label(url)) for url in pack.references],
             }
         )
-    threats.sort(key=lambda t: min((order.index(g["key"]) for g in t["groups"]), default=99))
+    threats.sort(key=lambda t: t["worst"])
+    show = show if show in THREAT_FILTERS else None
+    shown = [t for t in threats if show is None or (t["action"] if show == "open" else t["unsure"])]
     return {
-        "threats": threats,
+        "threats": shown,
+        "all_count": len(threats),
+        "open_count": sum(1 for t in threats if t["action"]),
+        "unsure_count": sum(1 for t in threats if t["unsure"]),
+        "show": show,
+        "open_hosts": sorted(open_hosts),
+        "any_judged": any(t["judged"] for t in threats),
+        "unsure_hosts": sorted(unsure_hosts),
         "threat_problem": bool(stored["problems"]),
         "retired": stored["retired"],
     }
+
+
+def reference_label(url: str) -> str:
+    """A reference link's words: the site and the last part of its address (John, 2026-12-13),
+    so five advisories on one site read apart: "github.com: GHSA-w8hw-w9fx-j79w". An `id=`
+    in the query names the page where the path doesn't (cve.org, Bugzilla); a bare number
+    keeps the part before it ("issues/494"). The site always shows whole at its end, with
+    any port, and a last part that could pass for another site's ("x: y", "a/b") isn't
+    shown, so the words can't mislead about where the link goes."""
+    try:
+        parts = urlsplit(url)
+        site = (parts.hostname or "").removeprefix("www.")
+        port = parts.port
+    except ValueError:
+        return url[:80]
+    if not site:
+        return url[:80]
+    if port is not None:
+        site = f"{site}:{port}"
+    if len(site) > 60:  # cut from the left: the end of a host name is what says whose it is
+        site = "…" + site[-59:]
+    ids = parse_qs(parts.query).get("id")
+    segments = [unquote(s) for s in parts.path.split("/") if s]
+    if ids and ids[0].strip():
+        last = ids[0].strip()
+    elif segments:
+        last = segments[-1]
+    else:
+        return site
+    if ":" in last or "/" in last:
+        return site
+    if not ids and last.isdigit() and len(segments) > 1 and not set(":/") & set(segments[-2]):
+        last = f"{segments[-2]}/{last}"
+    last = " ".join(last.split())
+    if len(last) > 80:
+        last = last[:79] + "…"
+    return f"{site}: {last}" if last else site
 
 
 _NO_RECORD = ("removed", "kept_off", "not_yet", "unreadable")

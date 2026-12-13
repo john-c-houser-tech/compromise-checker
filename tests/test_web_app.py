@@ -1500,10 +1500,209 @@ def test_each_threat_lists_every_server_once_and_never_says_safe():
     stored = threats_stored(hosts)
     stored["packs"] = [pack_named(version=1)]
     (threat,) = threat_details(stored)["threats"]
-    listed = [h for g in threat["groups"] for h in g["hosts"]]
-    assert sorted(listed) == ["a", "b", "c"]
-    assert threat["groups"][0]["title"] == "Open to this threat now"
-    assert "safe" not in " ".join(g["title"] for g in threat["groups"]).lower()
+    rows = threat["action"] + threat["unsure"] + threat["past"] + threat["other"]
+    assert sorted(r["host"] for r in rows) == ["a", "b", "c"]
+    assert [r["host"] for r in threat["action"]] == ["a"]
+    assert threat["action"][0]["words"] == "Open to this threat now"
+    assert "safe" not in " ".join(r["words"] for r in rows).lower()
+
+
+def _three_threats():
+    """One threat a server is open to, one the check can't judge, one all clear."""
+    from checker.fleet import FleetHost
+
+    hosts = [
+        FleetHost(
+            "a",
+            state="analysed",
+            packs_applied={"p1": 1, "p2": 1, "p3": 1},
+            pack_records={"p1": {"status": "vulnerable", "share": 1.0}},
+        ),
+        FleetHost(
+            "b",
+            state="analysed",
+            packs_applied={"p1": 1, "p2": 1, "p3": 1},
+            pack_records={
+                "p2": {"status": "can't judge", "share": 1.0},
+                "p3": {"status": "fixed", "share": 1.0, "exposed_until": "2026-10-23"},
+            },
+        ),
+        FleetHost("gone", state="analysed", removed=True),
+    ]
+    stored = threats_stored(hosts)
+    stored["packs"] = [pack_named(id=f"p{n}", version=1, title=f"Threat {n}") for n in (3, 1, 2)]
+    stored["applies"] = {h.host: {"p1", "p2", "p3"} for h in hosts}
+    return stored
+
+
+def test_each_threat_leads_with_action_then_doubt_and_folds_the_rest():
+    from checker.web.wording import threat_details
+
+    page = threat_details(_three_threats())
+    assert [t["id"] for t in page["threats"]] == ["p1", "p2", "p3"]  # worst first
+    one, two, three = page["threats"]
+    assert [r["host"] for r in one["action"]] == ["a"] and not one["unsure"]
+    assert [r["host"] for r in two["unsure"]] == ["b"] and not two["action"]
+    assert not three["action"] and not three["unsure"]
+    # Open while the threat was active: in view, not folded with the clear ones.
+    assert [r["host"] for r in three["past"]] == ["b"]
+    assert dict(three["other_counts"]) == {
+        "No sign of exposure": 1,
+        "No longer on your list of servers": 1,
+    }
+    assert page["open_hosts"] == ["a"] and page["unsure_hosts"] == ["b"]
+    assert (page["all_count"], page["open_count"], page["unsure_count"]) == (3, 1, 1)
+
+
+def test_the_threat_filter_narrows_the_list_and_never_the_summary():
+    from checker.web.wording import threat_details
+
+    for show, ids in (("open", ["p1"]), ("unsure", ["p2"]), ("odd", ["p1", "p2", "p3"])):
+        page = threat_details(_three_threats(), show)
+        assert [t["id"] for t in page["threats"]] == ids
+        # Doubt stays in sight above whatever the filter shows.
+        assert page["open_hosts"] == ["a"] and page["unsure_hosts"] == ["b"]
+    assert threat_details(_three_threats(), "odd")["show"] is None
+
+
+def test_the_threats_page_shows_the_summary_and_filters(web, monkeypatch):
+    client, _ = signed_in(web)
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: _three_threats())
+    text = client.get("/threats").content.decode()
+    assert "1 server is open to a known threat:" in text
+    assert "The check can't judge 1 server for at least one threat:" in text
+    assert "Action needed" in text and "Can't judge yet" in text
+    assert '<details class="threat-other">' in text and "separate question" in text
+    assert "Fixed now: check for a break-in" in text
+    # Markers off: Safari drops a list's semantics unless it says it is one.
+    assert '<ul class="threat-rows" role="list">' in text
+    narrowed = client.get("/threats?show=open").content.decode()
+    assert "Threat 1" in narrowed and "Threat 2" not in narrowed
+    assert "The check can't judge 1 server" in narrowed  # the summary is about every threat
+    assert 'href="?show=open" aria-current="true"' in narrowed
+
+
+def _one_threat_each(*standings):
+    """A threat per pack record, each on its own server; the rest kept off."""
+    from checker.fleet import FleetHost
+
+    ids = [f"p{n}" for n in range(1, len(standings) + 1)]
+    hosts = [
+        FleetHost(
+            f"h{n}",
+            state="analysed",
+            packs_applied=dict.fromkeys(ids, 1),
+            pack_records={pid: record},
+        )
+        for n, (pid, record) in enumerate(zip(ids, standings, strict=True), 1)
+    ]
+    stored = threats_stored(hosts)
+    stored["packs"] = [pack_named(id=pid, version=1, title=pid) for pid in ids]
+    stored["applies"] = {h.host: {ids[n]} for n, h in enumerate(hosts)}
+    return stored
+
+
+def test_a_threat_needing_action_always_comes_before_one_with_only_doubt():
+    from checker.web.wording import threat_details
+
+    doubt = {"status": "can't judge", "share": 1.0}
+    old_code = {"status": "fixed", "share": 1.0, "exposed_until": None}
+    page = threat_details(_one_threat_each(doubt, old_code))
+    assert [t["id"] for t in page["threats"]] == ["p2", "p1"]
+    assert page["threats"][0]["action"][0]["key"] == "old_code"
+
+
+def test_a_threat_no_server_was_judged_for_never_reads_as_checked(web, monkeypatch):
+    from checker.fleet import FleetHost
+    from checker.web.wording import threat_details
+
+    hosts = [FleetHost("a", state="analysed", packs_applied={"p1": 1})]
+    stored = threats_stored(hosts, applies={"a": set()})  # kept off by the settings
+    (threat,) = threat_details(stored)["threats"]
+    assert not threat["judged"] and not threat_details(stored)["any_judged"]
+    client, _ = signed_in(web)
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: stored)
+    text = client.get("/threats").content.decode()
+    assert "No server has been checked for this threat." in text
+    assert "No server has been checked for a known threat yet." in text
+    assert "could judge" not in text and "as far as the checks can tell" not in text
+
+
+def test_doubt_with_nothing_judged_isnt_called_unchecked(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    hosts = [
+        FleetHost(
+            "a",
+            state="analysed",
+            packs_applied={"p1": 1},
+            pack_records={"p1": {"status": "can't judge", "share": 1.0}},
+        )
+    ]
+    client, _ = signed_in(web)
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: threats_stored(hosts))
+    text = client.get("/threats").content.decode()
+    assert "The check can't judge 1 server for at least one threat:" in text
+    assert "has been checked" not in text and "as far as the checks can tell" not in text
+
+
+def test_threat_ids_on_the_page_cant_clash_with_the_page_own(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    stored = threats_stored([FleetHost("a", state="no_evidence")])
+    stored["packs"] = [pack_named(id=i) for i in ("page", "main", "foo", "foo-title")]
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: stored)
+    text = client.get("/threats").content.decode()
+    ids = re.findall(r'\bid="([^"]+)"', text)
+    assert len(ids) == len(set(ids)) and 'id="threat_page_title"' in text
+
+
+@pytest.mark.parametrize(
+    ("url", "label"),
+    [
+        ("https://www.cve.org/CVERecord?id=CVE-2026-90817", "cve.org: CVE-2026-90817"),
+        ("https://github.com:8443/x/GHSA-1", "github.com:8443: GHSA-1"),
+        # A last part that could pass for another site's: the site alone.
+        ("https://evil.example/x?id=%20github.com%3A%20GHSA-real", "evil.example"),
+        ("https://evil.example/github.com%2FGHSA-1", "evil.example"),
+        ("https://evil.example/a%3Ab/494", "evil.example: 494"),
+        (
+            "https://github.com/php/php-src/security/advisories/GHSA-w8hw-w9fx-j79w",
+            "github.com: GHSA-w8hw-w9fx-j79w",
+        ),
+        ("https://ubuntu.com/security/notices/USN-8956-1", "ubuntu.com: USN-8956-1"),
+        ("https://github.com/dotnet/announcements/issues/494", "github.com: issues/494"),
+        (
+            "https://bugzilla.redhat.com/show_bug.cgi?id=2556046",
+            "bugzilla.redhat.com: 2556046",
+        ),
+        ("https://nodejs.org/en/blog/x/oct-2026#cve-1", "nodejs.org: oct-2026"),
+        ("https://example.com/", "example.com"),
+        ("https://example.com/a%20b/", "example.com: a b"),
+    ],
+)
+def test_a_reference_link_reads_as_its_site_and_last_part(url, label):
+    from checker.web.wording import reference_label
+
+    assert reference_label(url) == label
+
+
+def test_a_long_reference_label_is_cut():
+    from checker.web.wording import reference_label
+
+    label = reference_label("https://example.com/" + "a" * 400)
+    assert label.startswith("example.com: aaa") and label.endswith("…") and len(label) < 100
+
+
+def test_a_long_host_keeps_its_end_so_the_real_site_shows():
+    from checker.web.wording import reference_label
+
+    long = ".".join(["a" * 63] * 3)
+    label = reference_label(f"https://github.com.{long}.evil.example/GHSA-x")
+    assert label.startswith("…") and label.endswith("evil.example: GHSA-x") and len(label) < 200
+    # Decoded bidi marks are left to the page's `visible` filter, which shows them escaped.
+    assert reference_label("https://a.example/x%E2%80%AEy") == "a.example: x\u202ey"
 
 
 def test_long_pack_text_and_a_date_show_whole(web, monkeypatch):
@@ -10503,16 +10702,15 @@ def test_the_threats_page_names_each_install_under_its_server():
         stored = {"packs": [pack_named(version=1)], "hosts": [host], "applies": {"h": {"p1"}},
                   "problems": [], "retired": []}  # fmt: skip
         (threat,) = threat_details(stored)["threats"]
-        (group,) = threat["groups"]
-        return group
+        (row,) = threat["action"] + threat["unsure"] + threat["past"] + threat["other"]
+        return row
 
-    group = threat_with()
-    assert group["installs"]["h"][0] == (
+    assert threat_with()["installs"][0] == (
         "Open to this threat: REDCap 17.3.9 in /var/www/html/redcap-uat"
     )
     # Not checked with this pack version yet, or removed: the old record's installs aren't shown.
-    assert threat_with(packs_applied={"p1": 0})["installs"] == {}
-    assert threat_with(removed=True)["installs"] == {}
+    assert threat_with(packs_applied={"p1": 0})["installs"] == []
+    assert threat_with(removed=True)["installs"] == []
 
 
 def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web, unconfirmed):

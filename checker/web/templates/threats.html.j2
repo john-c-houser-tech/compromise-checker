@@ -1,38 +1,89 @@
 {% extends "base.html.j2" %}
 {% import "icons.html.j2" as draw %}
 {% block title %}Known threats: {{ product_name() }}{% endblock %}
+{% macro server(name) %}{% set link = host_url(name) %}{% if link %}<a href="{{ link }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% endmacro %}
+{% macro servers(names) %}{% for name in names %}{{ server(name) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
+{% macro rows(list) %}
+<ul class="threat-rows" role="list">{% for row in list %}<li><span class="threat-host">{{ server(row.host) }}</span> <span class="threat-state">{{ row.words }}</span>{% if row.installs %}<ul class="installs">{% for line in row.installs %}<li>{{ line | visible(400) }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
+{% endmacro %}
 {% block band %}
 <section class="band" aria-labelledby="page-title">
   <div class="band-in page-band">
     <h1 id="page-title" class="page-title">Known threats</h1>
-    <p class="note">Known attacks this tool has been told to look for, from signed updates. A server with no sign of exposure may still have other problems: this page is only about these threats.</p>
-    <p class="note">Before updating or restarting a server you think was broken into, get advice: what's running on it may be evidence.</p>
+    <p class="note">This page shows exposure: whether your servers run software that known attacks can use. Signs of a break-in are a separate question, answered on each server's page.</p>
+    <p class="note">The threats come from the signed threat updates this tool uses.</p>
   </div>
 </section>
 {% endblock %}
 {% block main %}
 {% if threat_problem %}<p class="error" role="alert">A threat update couldn't be used, so a new threat may not be covered. Ask whoever runs this tool to look at its log.</p>{% endif %}
-{% if not threats %}<p>{% if retired %}No threat updates in use right now.{% else %}No threat updates in use yet.{% endif %}{% if full_access(request) %} <a href="{{ url('manage_threats') }}">{% if retired %}See them{% else %}Get them{% endif %}</a>.{% endif %}</p>{% endif %}
+{% if not all_count %}<p>{% if retired %}No threat updates in use right now.{% else %}No threat updates in use yet.{% endif %}{% if full_access(request) %} <a href="{{ url('manage_threats') }}">{% if retired %}See them{% else %}Get them{% endif %}</a>.{% endif %}</p>{% endif %}
+{% if all_count %}
+{# The summary is about every threat, whatever the filter: doubt stays in sight above the list. #}
+<section class="threat-summary" aria-labelledby="summary-title">
+  <h2 id="summary-title" class="visually-hidden">Across your servers</h2>
+  {% if open_hosts %}
+  <p class="tone-critical"><strong>{% if open_hosts | length == 1 %}1 server is{% else %}{{ open_hosts | length }} servers are{% endif %} open to a known threat:</strong> {{ servers(open_hosts) }}.</p>
+  {% elif any_judged %}
+  <p>No server is open to a known threat, as far as the checks can tell.</p>
+  {# With doubt and nothing judged, the doubt's own line below says it all. #}
+  {% elif not unsure_hosts %}
+  <p>No server has been checked for a known threat yet.</p>
+  {% endif %}
+  {% if unsure_hosts %}
+  <p class="tone-unknown"><strong>The check can't judge {% if unsure_hosts | length == 1 %}1 server{% else %}{{ unsure_hosts | length }} servers{% endif %} for at least one threat:</strong> {{ servers(unsure_hosts) }}.</p>
+  {% endif %}
+  <nav class="filters" aria-label="Filter threats">
+    <a href="{{ url('threats') }}"{% if not show %} aria-current="true"{% endif %}>All {{ all_count }}</a>
+    <a href="?show=open"{% if show == "open" %} aria-current="true"{% endif %}>A server needs action ({{ open_count }})</a>
+    <a href="?show=unsure"{% if show == "unsure" %} aria-current="true"{% endif %}>The check can't judge a server ({{ unsure_count }})</a>
+  </nav>
+</section>
+{% if not threats %}<p>No threat matches this filter. <a href="{{ url('threats') }}">See all threats</a>.</p>{% endif %}
+{% endif %}
 {% for t in threats %}
-<article class="threat" id="{{ t.id }}">
-  <h2>{{ t.title }}</h2>
+{# "_" can't be in a pack id, so these can't clash with each other ("foo" and "foo-title") or
+   with the page's own ids. #}
+<article class="threat" id="threat_{{ t.id }}" aria-labelledby="threat_{{ t.id }}_title">
+  <h2 id="threat_{{ t.id }}_title">{{ t.title }}</h2>
   <p class="note">Published {{ t.published }}{% if t.cves %}. {{ t.cves | join(", ") }}{% endif %}.</p>
-  {% for group in t.groups %}
-  <div class="affected tone-{{ group.tone }}">
-    <h3>{{ group.title }} <span>({{ group.hosts | length }})</span></h3>
-    <ul>{% for host in group.hosts %}<li>{% set link = host_url(host) %}{% if link %}<a href="{{ link }}">{{ host }}</a>{% else %}{{ host }}{% endif %}{% if group.installs.get(host) %}<ul class="installs">{% for line in group.installs[host] %}<li>{{ line | visible(400) }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
+  {% if t.action %}
+  <div class="affected tone-critical">
+    <h3>Action needed <span>({{ t.action | length }})</span></h3>
+    {{ rows(t.action) }}
   </div>
-  {% endfor %}
+  {% endif %}
+  {% if t.unsure %}
+  <div class="affected tone-unknown">
+    <h3>Can't judge yet <span>({{ t.unsure | length }})</span></h3>
+    {{ rows(t.unsure) }}
+  </div>
+  {% endif %}
+  {% if t.past %}
+  <div class="affected tone-elevated">
+    <h3>Fixed now: check for a break-in <span>({{ t.past | length }})</span></h3>
+    <p class="note">These were, or may have been, open while attackers were using this threat. Each server's page shows any signs of a break-in.</p>
+    {{ rows(t.past) }}
+  </div>
+  {% endif %}
+  {% if t.action or t.unsure or t.past %}{% elif t.judged %}<p>No server needs action for this threat, and the check could judge every server it checked.</p>{% else %}<p>No server has been checked for this threat.</p>{% endif %}
+  {% if t.other %}
+  <details class="threat-other">
+    <summary>{% if t.action or t.unsure or t.past %}Other servers{% else %}Servers{% endif %} ({{ t.other | length }}): {% for words, n in t.other_counts %}{{ words | lower }} ({{ n }}){% if not loop.last %}; {% endif %}{% endfor %}</summary>
+    {{ rows(t.other) }}
+  </details>
+  {% endif %}
   <h3>What this threat update advises</h3>
-  <ul>{% for step in t.remediation %}<li>{{ step | visible(2000) }}</li>{% endfor %}</ul>
+  <p class="warning">If you think a server was broken into, get advice before updating or restarting it: what's running on it may be evidence.</p>
+  <ol class="threat-steps">{% for step in t.remediation %}<li>{{ step | visible(2000) }}</li>{% endfor %}</ol>
   {% if t.mitigations %}
   <h3>Settings that reduce the risk</h3>
   <ul>{% for step in t.mitigations %}<li>{{ step | visible(2000) }}</li>{% endfor %}</ul>
   {% endif %}
   {% if t.references %}
   <details>
-    <summary>Where this comes from</summary>
-    <ul>{% for link in t.references %}<li><a href="{{ link | visible(600) }}" rel="noreferrer noopener">{{ link | visible(600) }}</a></li>{% endfor %}</ul>
+    <summary>Where this comes from ({{ t.references | length }})</summary>
+    <ul>{% for link, label in t.references %}<li><a href="{{ link | visible(600) }}" rel="noreferrer noopener">{{ label | visible(200) }}</a></li>{% endfor %}</ul>
   </details>
   {% endif %}
 </article>

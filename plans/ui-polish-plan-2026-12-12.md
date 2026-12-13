@@ -394,6 +394,11 @@ desktop width in both themes, so no Linode is needed.
   into `details` with counts. Remediation steps render as a numbered list, with evidence-keeping
   warnings first. Reference links show a title or the site's name instead of the raw URL. Packs
   don't change format; where a pack gives no title, the domain is shown.
+  DECIDED (John, 2026-12-13): a link shows the domain plus the last part of its address
+  ("github.com: GHSA-w8hw-w9fx-j79w", or a query's `id=`), so several links on one site read
+  apart. Servers open while a threat was active and fixed since get their own group in view,
+  "Fixed now: check for a break-in", after "Can't judge yet": they're the likeliest to have
+  been broken into. Only clear, kept-off and removed servers fold.
 - **U.9 Help and server setup** (decision 7). A Help page with short in-product text on scanner
   account setup, confirming a host key, what the estimate means, how long evidence is kept, and
   recovering access; contextual links to it from the pages where each comes up, replacing the

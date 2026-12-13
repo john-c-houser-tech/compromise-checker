@@ -814,7 +814,9 @@ def threats_page(request) -> HttpResponse:
     except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
         print(f"checker web: can't read the results: {type(exc).__name__}", file=sys.stderr)
         return _unavailable(request, "A settings file or the evidence key can't be read.")
-    return render(request, "threats.html.j2", wording.threat_details(stored))
+    return render(
+        request, "threats.html.j2", wording.threat_details(stored, request.GET.get("show"))
+    )
 
 
 def _inventory_hosts(request, names: list[str]) -> list:

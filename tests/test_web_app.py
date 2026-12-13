@@ -9943,21 +9943,34 @@ def test_the_band_answers_with_counts_and_no_full_stop(web, monkeypatch):
     assert '<a href="?show=low" aria-current="true"><strong>1</strong>' in counts
     assert '<a href="?show=critical"><strong>2</strong>' in counts  # not the filter in use
     # A count of one is in the singular, of more in the plural.
-    assert "<strong>2</strong> <span>Strong signs</span>" in counts
-    assert "<strong>1</strong> <span>No strong signs</span>" in counts
+    assert "<strong>2</strong> <span>Strong signs of a break-in</span>" in counts
+    assert "<strong>1</strong> <span>No strong signs of a break-in</span>" in counts
 
 
-def test_a_count_of_one_server_is_singular():
+def test_a_count_of_one_server_is_singular_only_where_it_is_a_verb():
     from checker.web import wording
 
-    assert wording.count_name("elevated", 1) == "Warning sign"
-    assert wording.count_name("elevated", 3) == "Warning signs"
     assert wording.count_name("unknown", 1) == "Needs a closer look"
-    assert wording.count_name("high", 1) == "Sign of a break-in"
-    assert wording.count_name("critical", 1) == "Strong sign"
-    # These read the same either way.
-    assert wording.count_name("low", 1) == "No strong signs"
-    assert wording.count_name("removed", 1) == "No longer checked"
+    assert wording.count_name("unknown", 2) == "Need a closer look"
+    # A band's one name, unshortened, whatever the count (decision 3, John, 2026-12-12).
+    for n in (1, 3):
+        assert wording.count_name("critical", n) == "Strong signs of a break-in"
+        assert wording.count_name("high", n) == "Signs of a break-in"
+        assert wording.count_name("elevated", n) == "Some warning signs"
+        assert wording.count_name("low", n) == "No strong signs of a break-in"
+        assert wording.count_name("removed", n) == "No longer checked"
+
+
+def test_a_band_has_one_name_on_the_pages_and_in_the_reports():
+    from checker.scoring import BAND_PHRASES, band_named
+    from checker.web import wording
+
+    for band, phrase in BAND_PHRASES.items():
+        tone = wording.VERDICTS[band][0]
+        assert wording.VERDICTS[band][1] == phrase == wording.TONE_NAMES[tone]
+    assert band_named("Elevated") == "Elevated: some warning signs"
+    assert band_named("Critical") == "Critical: strong signs of a break-in"
+    assert band_named("Odd") == "Odd" and band_named(None) == "None"
 
 
 def test_the_band_tag_follows_the_answer(web, monkeypatch):
@@ -11544,7 +11557,7 @@ def test_servers_no_longer_checked_have_a_filter_of_their_own(web, monkeypatch):
     assert '<a href="?show=removed" class="tone-removed">No longer checked (1)</a>' in page
     band = page.split('<section class="band"')[1].split("</section>")[0]
     assert "No longer checked" not in band, "the counts are of servers being checked"
-    assert "<strong>1</strong> <span>Sign of a break-in</span>" in band, "gone-bad, still counted"
+    assert "<strong>1</strong> <span>Signs of a break-in</span>" in band, "gone-bad, still counted"
     page = fleet_of(client, monkeypatch, hosts, show="removed")
     assert listed(page) == ["gone"]
     assert 'href="?show=removed" class="tone-removed" aria-current="true"' in page
@@ -11596,7 +11609,7 @@ def test_the_counts_are_the_only_filter_by_result(web, monkeypatch):
     assert ">All 2</a>" in filters and "?group=web" in filters
     assert "<h2>Your servers</h2>" in page
     page = fleet_of(client, monkeypatch, hosts, show="critical")
-    assert listed(page) == ["bad"] and "<h2>Your servers: Strong signs</h2>" in page
+    assert listed(page) == ["bad"] and "<h2>Your servers: Strong signs of a break-in</h2>" in page
     assert '<a href="?show=critical" aria-current="true">' in page
     assert "<h2>Your servers</h2>" in fleet_of(client, monkeypatch, hosts, show="<b>")
 
@@ -12037,3 +12050,34 @@ def test_without_an_estimate_the_notes_keep_the_gap_count(web, monkeypatch):
     page = host_page_of(client, monkeypatch, host)
     assert '<p class="none">No estimate</p>' in panel_of(page)
     assert "2 things couldn't be checked on this server." in page
+
+
+def test_a_findings_rating_is_labelled_as_its_own_scale(web, monkeypatch):
+    from checker.fleet import FleetHost
+
+    client, _ = signed_in(web)
+    finding = {"check": "accounts.uid0", "band": "high", "title": "x", "summary": "y"}
+    monkeypatch.setattr(
+        "checker.web.views.read_host",
+        lambda base, name: (
+            FleetHost("x", "web", "analysed", "Low", 0.02, first=False),
+            {"findings": [finding]},
+            {},
+            False,
+        ),
+    )
+    page = said(client.get("/hosts/x"))
+    line = "Each finding is rated on its own, from Very serious to Minor"
+    assert page.count(line) == 1
+    assert page.index(line) < page.index('<section class="findings">')
+    assert "The server's verdict above weighs them all together." in page
+    monkeypatch.setattr(
+        "checker.web.views.read_host",
+        lambda base, name: (
+            FleetHost("x", "web", "analysed", "Low", 0.02),
+            {"findings": []},
+            {},
+            False,
+        ),
+    )
+    assert line not in said(client.get("/hosts/x")), "no findings, no scale to explain"

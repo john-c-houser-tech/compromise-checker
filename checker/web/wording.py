@@ -16,14 +16,15 @@ from checker import attack
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
 from checker.report import OLDER_CHECKS, visible
 from checker.schedule import SERIOUS
+from checker.scoring import BAND_PHRASES
 from checker.web.finding_words import BAND_WORDS, SECTIONS, gap_words, words_for
 
 # How worrying each band is, for colour and for what the page leads with.
 VERDICTS = {
-    "Critical": ("critical", "Strong signs of a break-in", "Act on this now."),
-    "High": ("high", "Signs of a break-in", "Look into this today."),
-    "Elevated": ("elevated", "Some warning signs", "Look into this soon."),
-    "Low": ("low", "No strong signs of a break-in", ""),
+    "Critical": ("critical", BAND_PHRASES["Critical"], "Act on this now."),
+    "High": ("high", BAND_PHRASES["High"], "Look into this today."),
+    "Elevated": ("elevated", BAND_PHRASES["Elevated"], "Look into this soon."),
+    "Low": ("low", BAND_PHRASES["Low"], ""),
 }
 NOT_ANALYSED = {
     "not_analysed": ("Nothing to go on yet", "Its results haven't been worked out: run a check."),
@@ -34,21 +35,17 @@ NOT_ANALYSED = {
     ),
     "purged": ("Nothing known now", "Its old results were deleted: run a fresh check."),
 }
+# A band's filter and count use its one name unshortened (decision 3, John, 2026-12-12).
 TONE_NAMES = {
-    "critical": "Strong signs",
-    "high": "Signs of a break-in",
+    "critical": BAND_PHRASES["Critical"],
+    "high": BAND_PHRASES["High"],
     "unknown": "Need a closer look",
-    "elevated": "Warning signs",
-    "low": "No strong signs",
+    "elevated": BAND_PHRASES["Elevated"],
+    "low": BAND_PHRASES["Low"],
     "removed": "No longer checked",
 }
-# A count of one server says it in the singular: "1 Warning sign", "1 Needs a closer look".
-ONE_NAMES = {
-    "critical": "Strong sign",
-    "high": "Sign of a break-in",
-    "unknown": "Needs a closer look",
-    "elevated": "Warning sign",
-}
+# A band's name is a name, the same for one server or ten; only "Need a closer look" is a verb.
+ONE_NAMES = {"unknown": "Needs a closer look"}
 
 
 def count_name(tone: str, n: int) -> str:

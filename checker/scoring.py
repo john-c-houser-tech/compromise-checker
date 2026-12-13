@@ -53,7 +53,23 @@ GROUPING_ENTITIES = ("path:", "pid:")
 # Probability bands (DESIGN.md §11.4), highest first.
 PROBABILITY_BANDS = ((0.90, "Critical"), (0.50, "High"), (0.10, "Elevated"), (0.0, "Low"))
 
+# Each band's one name in words, used everywhere a server's band is shown (decision 3 of
+# plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12). A finding's own rating is another scale.
+BAND_PHRASES = {
+    "Critical": "Strong signs of a break-in",
+    "High": "Signs of a break-in",
+    "Elevated": "Some warning signs",
+    "Low": "No strong signs of a break-in",
+}
+
 COMPROMISE = "compromise indicator"
+
+
+def band_named(band: object) -> str:
+    """A band with its words beside it, as the reports print it: "Elevated: some warning signs".
+    Anything else is returned as it is."""
+    phrase = BAND_PHRASES.get(band) if isinstance(band, str) else None
+    return f"{band}: {phrase[0].lower()}{phrase[1:]}" if phrase else str(band)
 
 
 def prior_raise_of(raised_by: list[dict[str, Any]]) -> float:

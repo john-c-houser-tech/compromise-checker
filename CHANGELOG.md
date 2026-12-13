@@ -34,6 +34,11 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **One name for each result.** "Strong signs of a break-in", "Signs of a break-in", "Some
+  warning signs" and "No strong signs of a break-in" are used whole in the Servers counts and
+  filter, and the report and the command line print them beside the band ("Elevated: some
+  warning signs"). A finding's own rating, Very serious to Minor, is labelled as rating the
+  finding (U.4-2).
 - **The estimate is labelled as the model's.** A server's page leads with its verdict; the
   number sits in a "Model estimate" panel with when it was checked, how much of the server the
   check saw, and what the estimate means. An old check, or one the tool judges partial, is said

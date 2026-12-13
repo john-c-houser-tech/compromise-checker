@@ -427,7 +427,7 @@ def test_the_command_prints_and_exits_with_the_band(fleet, monkeypatch, capsys):
     monkeypatch.setattr("checker.collect.collect_hosts", collector(fleet, ROOTED))
     assert cli.main(["run", "--all", "--unattended"]) == 11
     out = capsys.readouterr().out
-    assert "web01" in out and "High (67%)" in out and "Needs a look:" in out
+    assert "web01" in out and "High: signs of a break-in (67%)" in out and "Needs a look:" in out
     assert "No notify_command is set" in out
 
 

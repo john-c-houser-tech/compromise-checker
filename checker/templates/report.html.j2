@@ -87,7 +87,7 @@ policy §9).</p>
 <td><a href="#host-{{ loop.index }}">{{ r.host|visible(60) }}</a></td>
 <td class="mono">{{ r.row["started_at"][:16] }}</td>
 <td class="mono">{{ r.row["status"] }}</td>
-<td><span class="score {{ r.assessment.score.band|lower }}">{{ r.assessment.score.probability|percent }} {{ r.assessment.score.band }}</span></td>
+<td><span class="score {{ r.assessment.score.band|lower }}">{{ r.assessment.score.probability|percent }} {{ r.assessment.score.band|band_named }}</span></td>
 <td class="num">{{ c.get("critical", 0) }}</td><td class="num">{{ c.get("high", 0) }}</td><td class="num">{{ c.get("medium", 0) }}</td><td class="num">{{ c.get("low", 0) }}</td>
 <td class="num">{{ r.counts.get("hygiene", {}).values()|sum }}</td>
 <td class="num">{{ r.counts.get("exposure", {}).values()|sum }}</td>
@@ -132,7 +132,7 @@ baseline <span class="mono">{{ r.assessment.baseline_id|visible(120) }}</span>{%
 
 {% set s = r.assessment.score %}
 <h3>Probability of compromise</h3>
-<p class="scoreline"><span class="score {{ s.band|lower }}">{{ s.probability|percent }} · {{ s.band }}</span>
+<p class="scoreline"><span class="score {{ s.band|lower }}">{{ s.probability|percent }} · {{ s.band|band_named }}</span>
 <span class="muted">from a prior of {{ s.prior|percent }} ({{ s.prior_source|visible(60) }}){% if s.raised_prior %}, raised to {{ s.raised_prior|percent }} by exposure to {% for b in s.raised_by %}{{ b.pack|visible(80) }} v{{ b.version }} ({{ (b.share * 100)|round|int }}% of its window, at most){% if not loop.last %}, {% endif %}{% endfor %}{% endif %};
 {{ r.assessment.coverage.gaps|length }} coverage gap(s) below. Hygiene and exposure, rated separately: {{ s.hygiene_and_exposure.band }}.</span></p>
 {% if s.contributors %}

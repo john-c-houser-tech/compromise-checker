@@ -1500,10 +1500,116 @@ def test_each_threat_lists_every_server_once_and_never_says_safe():
     stored = threats_stored(hosts)
     stored["packs"] = [pack_named(version=1)]
     (threat,) = threat_details(stored)["threats"]
-    listed = [h for g in threat["groups"] for h in g["hosts"]]
-    assert sorted(listed) == ["a", "b", "c"]
-    assert threat["groups"][0]["title"] == "Open to this threat now"
-    assert "safe" not in " ".join(g["title"] for g in threat["groups"]).lower()
+    rows = threat["action"] + threat["unsure"] + threat["past"] + threat["other"]
+    assert sorted(r["host"] for r in rows) == ["a", "b", "c"]
+    assert [r["host"] for r in threat["action"]] == ["a"]
+    assert threat["action"][0]["words"] == "Open to this threat now"
+    assert "safe" not in " ".join(r["words"] for r in rows).lower()
+
+
+def _three_threats():
+    """One threat a server is open to, one the check can't judge, one all clear."""
+    from checker.fleet import FleetHost
+
+    hosts = [
+        FleetHost(
+            "a",
+            state="analysed",
+            packs_applied={"p1": 1, "p2": 1, "p3": 1},
+            pack_records={"p1": {"status": "vulnerable", "share": 1.0}},
+        ),
+        FleetHost(
+            "b",
+            state="analysed",
+            packs_applied={"p1": 1, "p2": 1, "p3": 1},
+            pack_records={
+                "p2": {"status": "can't judge", "share": 1.0},
+                "p3": {"status": "fixed", "share": 1.0, "exposed_until": "2026-10-23"},
+            },
+        ),
+        FleetHost("gone", state="analysed", removed=True),
+    ]
+    stored = threats_stored(hosts)
+    stored["packs"] = [pack_named(id=f"p{n}", version=1, title=f"Threat {n}") for n in (3, 1, 2)]
+    stored["applies"] = {h.host: {"p1", "p2", "p3"} for h in hosts}
+    return stored
+
+
+def test_each_threat_leads_with_action_then_doubt_and_folds_the_rest():
+    from checker.web.wording import threat_details
+
+    page = threat_details(_three_threats())
+    assert [t["id"] for t in page["threats"]] == ["p1", "p2", "p3"]  # worst first
+    one, two, three = page["threats"]
+    assert [r["host"] for r in one["action"]] == ["a"] and not one["unsure"]
+    assert [r["host"] for r in two["unsure"]] == ["b"] and not two["action"]
+    assert not three["action"] and not three["unsure"]
+    # Open while the threat was active: in view, not folded with the clear ones.
+    assert [r["host"] for r in three["past"]] == ["b"]
+    assert dict(three["other_counts"]) == {
+        "No sign of exposure": 1,
+        "No longer on your list of servers": 1,
+    }
+    assert page["open_hosts"] == ["a"] and page["unsure_hosts"] == ["b"]
+    assert (page["all_count"], page["open_count"], page["unsure_count"]) == (3, 1, 1)
+
+
+def test_the_threat_filter_narrows_the_list_and_never_the_summary():
+    from checker.web.wording import threat_details
+
+    for show, ids in (("open", ["p1"]), ("unsure", ["p2"]), ("odd", ["p1", "p2", "p3"])):
+        page = threat_details(_three_threats(), show)
+        assert [t["id"] for t in page["threats"]] == ids
+        # Doubt stays in sight above whatever the filter shows.
+        assert page["open_hosts"] == ["a"] and page["unsure_hosts"] == ["b"]
+    assert threat_details(_three_threats(), "odd")["show"] is None
+
+
+def test_the_threats_page_shows_the_summary_and_filters(web, monkeypatch):
+    client, _ = signed_in(web)
+    monkeypatch.setattr("checker.web.views.read_threats", lambda base: _three_threats())
+    text = client.get("/threats").content.decode()
+    assert "1 server is open to a known threat:" in text
+    assert "The check can't judge 1 server for at least one threat:" in text
+    assert "Action needed" in text and "Can't judge yet" in text
+    assert '<details class="threat-other">' in text and "separate question" in text
+    assert "Fixed now: check for a break-in" in text
+    narrowed = client.get("/threats?show=open").content.decode()
+    assert "Threat 1" in narrowed and "Threat 2" not in narrowed
+    assert "The check can't judge 1 server" in narrowed  # the summary is about every threat
+    assert 'href="?show=open" aria-current="true"' in narrowed
+
+
+@pytest.mark.parametrize(
+    ("url", "label"),
+    [
+        ("https://www.cve.org/CVERecord?id=CVE-2026-90817", "cve.org: CVE-2026-90817"),
+        (
+            "https://github.com/php/php-src/security/advisories/GHSA-w8hw-w9fx-j79w",
+            "github.com: GHSA-w8hw-w9fx-j79w",
+        ),
+        ("https://ubuntu.com/security/notices/USN-8956-1", "ubuntu.com: USN-8956-1"),
+        ("https://github.com/dotnet/announcements/issues/494", "github.com: issues/494"),
+        (
+            "https://bugzilla.redhat.com/show_bug.cgi?id=2556046",
+            "bugzilla.redhat.com: 2556046",
+        ),
+        ("https://nodejs.org/en/blog/x/oct-2026#cve-1", "nodejs.org: oct-2026"),
+        ("https://example.com/", "example.com"),
+        ("https://example.com/a%20b/", "example.com: a b"),
+    ],
+)
+def test_a_reference_link_reads_as_its_site_and_last_part(url, label):
+    from checker.web.wording import reference_label
+
+    assert reference_label(url) == label
+
+
+def test_a_long_reference_label_is_cut():
+    from checker.web.wording import reference_label
+
+    label = reference_label("https://example.com/" + "a" * 400)
+    assert label.startswith("example.com: aaa") and label.endswith("…") and len(label) < 100
 
 
 def test_long_pack_text_and_a_date_show_whole(web, monkeypatch):
@@ -10503,16 +10609,15 @@ def test_the_threats_page_names_each_install_under_its_server():
         stored = {"packs": [pack_named(version=1)], "hosts": [host], "applies": {"h": {"p1"}},
                   "problems": [], "retired": []}  # fmt: skip
         (threat,) = threat_details(stored)["threats"]
-        (group,) = threat["groups"]
-        return group
+        (row,) = threat["action"] + threat["unsure"] + threat["past"] + threat["other"]
+        return row
 
-    group = threat_with()
-    assert group["installs"]["h"][0] == (
+    assert threat_with()["installs"][0] == (
         "Open to this threat: REDCap 17.3.9 in /var/www/html/redcap-uat"
     )
     # Not checked with this pack version yet, or removed: the old record's installs aren't shown.
-    assert threat_with(packs_applied={"p1": 0})["installs"] == {}
-    assert threat_with(removed=True)["installs"] == {}
+    assert threat_with(packs_applied={"p1": 0})["installs"] == []
+    assert threat_with(removed=True)["installs"] == []
 
 
 def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web, unconfirmed):

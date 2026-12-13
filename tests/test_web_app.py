@@ -3793,28 +3793,29 @@ def test_a_running_check_sums_up_how_far_it_has_got(web, inventory, child, agent
     programs, _ = child
     programs["code"] = (
         "import time\n"
-        "for line in ['Collecting from 1 server.', 'Collected from web01 (1 of 1).',"
-        " 'Working out the results for web01.', 'Done with web01 (1 of 1).',"
+        "for line in ['Collecting from 2 servers.', 'Collected from web01 (1 of 2).',"
+        " 'Working out the results for web01.', 'Done with web01 (1 of 2).',"
         " 'Done with elsewhere (2 of 2).', 'Writing the report? no']:\n"
         "    print('Progress: ' + line, flush=True)\n"
         "print('Progress: Writing the report.', flush=True)\n"
-        "print('Done with web01 (1 of 1).', flush=True)\n"
+        "print('Done with web01 (1 of 2).', flush=True)\n"
         "time.sleep(60)"
     )
     client, _ = signed_in(web)
-    inventory(key_host())
-    location = client.post("/checks/start", {"host": "web01"})["Location"]
-    text = _page_once(client, location, "Done with web01 (1 of 1).</p>")
+    second = key_host("web02").model_copy(update={"address": "192.0.2.3"})
+    inventory(key_host(), second)
+    location = client.post("/checks/start", [("host", "web01"), ("host", "web02")])["Location"]
+    text = _page_once(client, location, "Done with web01 (1 of 2).</p>")
     summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
     assert "<dt>State</dt><dd>Running</dd>" in summary
     assert "<dt>Time so far</dt><dd>" in summary
-    assert "<dt>Servers done</dt><dd>1 of 1</dd>" in summary, "another server's line doesn't count"
+    assert "<dt>Servers done</dt><dd>1 of 2</dd>" in summary, "another server's line doesn't count"
     assert "<dt>Last step</dt><dd>Writing the report.</dd>" in summary, "only its own sentences"
     run_id = location.rsplit("/", 1)[1]
     assert re.search(
         rf'<meta http-equiv="refresh" content="30; url=/checks/{run_id}\?at=\d+#latest">', text
     ), "every 30 seconds by default, landing at the newest output"
-    assert "This page updates every 30 seconds, and you can leave it" in text
+    assert "This page updates every 30 seconds, and you can leave it: it carries on." in text
     assert re.search(
         rf'<form method="get" action="/checks/{run_id}#latest"><input type="hidden" name="at"'
         r' value="\d+"><button>Refresh</button></form>',
@@ -3824,7 +3825,7 @@ def test_a_running_check_sums_up_how_far_it_has_got(web, inventory, child, agent
     assert '<option value="30" selected>Every 30 seconds</option>' in text
     assert '<button class="danger">Stop this check</button>' in text
     assert "Stopping keeps what it has collected so far." in text
-    assert '<p id="latest">Done with web01 (1 of 1).</p>' in text, "the newest output"
+    assert '<p id="latest">Done with web01 (1 of 2).</p>' in text, "the newest output"
     assert client.post("/checks/updates", {"every": "0", "back": location})["Location"] == location
     text = client.get(location).content.decode()
     assert 'http-equiv="refresh"' not in text, "only when Refresh is pressed"
@@ -3835,8 +3836,54 @@ def test_a_running_check_sums_up_how_far_it_has_got(web, inventory, child, agent
     client.post(f"{location}/stop", {"x": "1"})
     run = finished()
     text = client.get(location).content.decode()
-    assert "<dt>Took</dt>" in text and "Refresh" not in text and "Update this page" not in text
+    assert "<dt>Took</dt>" in text and "Refresh" not in text and "Update running" not in text
+    assert "<dt>Last step</dt>" in text, "stopped: how far it got"
     assert run.ended == "stopped"
+
+
+def test_a_finished_check_and_an_analysis_say_only_what_fits(web, inventory, child, agent):
+    programs, _ = child
+    programs["code"] = (
+        "print('Progress: Collecting from 1 server.'); print('Progress: Writing the report.')"
+    )
+    client, _ = signed_in(web)
+    inventory(key_host())
+    location = client.post("/checks/start", {"host": "web01"})["Location"]
+    finished()
+    text = client.get(location).content.decode()
+    summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
+    assert "<dd>Finished</dd>" in summary and "<dt>Took</dt>" in summary
+    assert "Last step" not in summary, "finished: its last step would read as still going"
+    assert "Servers done" not in summary, "one server is done when the check is"
+    programs["code"] = "import time; time.sleep(60)"
+    location = client.post("/checks/analyze", {"host": "web01"})["Location"]
+    text = client.get(location).content.decode()
+    summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
+    assert '<section class="run-summary" aria-labelledby="so-far-name" id="latest">' in text, (
+        "no output yet: an update lands at the summary"
+    )
+    assert "<dt>State</dt><dd>Running</dd>" in summary and "Last step" not in summary
+    assert "Stop this check" in text and "keeps what it has collected" not in text, (
+        "collects nothing"
+    )
+    client.post(f"{location}/stop", {"x": "1"})
+    finished()
+
+
+def test_someone_whose_check_didnt_start_keeps_reading_why(web, inventory, child, agent):
+    programs, _ = child
+    programs["code"] = "import time; time.sleep(60)"
+    client, _ = signed_in(web)
+    inventory(key_host())
+    location = client.post("/checks/start", {"host": "web01"})["Location"]
+    text = client.get(f"{location}?busy=1").content.decode()
+    assert "so yours didn't start" in text
+    assert re.search(rf'url={location}\?at=\d+&amp;busy=1#latest">', text), "each update"
+    assert '<input type="hidden" name="busy" value="1"><button>Refresh</button>' in text
+    assert f'<input type="hidden" name="back" value="{location}?busy=1">' in text, "and Save"
+    assert "&amp;busy" not in client.get(location).content.decode(), "only when it's so"
+    client.post(f"{location}/stop", {"x": "1"})
+    finished()
 
 
 def test_each_person_chooses_their_own_update_rate(web):

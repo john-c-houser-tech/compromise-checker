@@ -58,7 +58,7 @@ from checker.web.actions import ActionFailed, action, record, record_if_possible
 from checker.web.app import HERE
 from checker.web.manage import _shown
 from checker.web.middleware import before_second_step, for_viewers, setting_it_up
-from checker.web.models import UPDATE_EVERY, ActionRecord, CheckRun, Preferences
+from checker.web.models import UPDATE_CHOICES, UPDATE_EVERY, ActionRecord, CheckRun, Preferences
 from checker.web.problems import Problem, as_problems, beside_fields, in_form, on_form
 from checker.whitelist import WhitelistError
 
@@ -2156,21 +2156,14 @@ def check_page(request, run_id: int) -> HttpResponse:
             "update_choices": UPDATE_CHOICES,
             "updated": now.astimezone(UTC).strftime("%H:%M:%S UTC"),
             "stamp": int(now.timestamp()),
+            # Kept by each update, so someone whose check didn't start still reads why.
+            "keep": "&busy=1" if "busy" in request.GET else "",
             "try_these": first_setup.what_to_try(lines) if checking else [],
             "check_hosts": json.loads(run.hosts),
             "busy": "busy" in request.GET,
             "from_decide": run.kind == "advice",
         },
     )
-
-
-UPDATE_CHOICES = (
-    (15, "Every 15 seconds"),
-    (30, "Every 30 seconds"),
-    (60, "Every minute"),
-    (120, "Every 2 minutes"),
-    (0, "Only when I press Refresh"),
-)
 
 
 def _update_every(user) -> int:

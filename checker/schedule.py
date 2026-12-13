@@ -546,8 +546,9 @@ OWN_ADDRESS_BUNDLES = 5  # the newest bundles looked at for a stored snapshot
 
 
 # What a running check says it's doing, a line each, for the page that started it to sum up
-# (U.7; John, 2026-12-13). Only the tool writes a line that starts so: a server's own text never
-# starts a line of a run's output, and the page reads only the exact sentences below.
+# (U.7; John, 2026-12-13). A server's own text the run prints is made visible first, so it can't
+# start a line, and the page reads only the exact sentences below, about the run's own servers:
+# at worst a false line would show a wrong step, never hide anything.
 PROGRESS = "Progress: "
 
 
@@ -656,9 +657,17 @@ def run(
             }
             outcomes = []
 
+            told_ok = progress is not None
+
             def step(words: str) -> None:
-                if progress is not None:
-                    progress(words)
+                # Only for the page: if it can't be said (the page's pipe gone, say), the run
+                # carries on without it, its state, report and notice all still to come.
+                nonlocal told_ok
+                if told_ok:
+                    try:
+                        progress(words)
+                    except Exception:  # noqa: BLE001 - progress is never worth the run
+                        told_ok = False
 
             collected_so_far = 0
 
@@ -669,7 +678,8 @@ def run(
                 step(f"{done} {name} ({collected_so_far} of {len(todo)}).")
 
             if todo:
-                step(f"Collecting from {_servers(len(todo))}.")
+                some = f"{len(todo)} of " if len(todo) != len(hosts) else ""
+                step(f"Collecting from {some}{_servers(len(hosts))}.")
                 told = {"on_collected": collected} if progress is not None else {}
                 own = {h.name: own_addresses(store, h.name, identity) for h in todo if h.port_scan}
                 before_sigterm = signal.getsignal(signal.SIGTERM)

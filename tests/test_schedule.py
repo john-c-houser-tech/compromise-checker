@@ -871,3 +871,30 @@ def test_a_progress_line_is_printed_at_once_with_its_mark(capsys):
 
     _progress_line("Writing the report.")
     assert capsys.readouterr().out == "Progress: Writing the report.\n"
+
+
+def test_progress_that_cant_be_said_never_costs_the_run(fleet):
+    base, _, identity, _ = fleet
+    inventory = load_inventory()
+    tried = []
+
+    def broken(words):
+        tried.append(words)
+        raise BrokenPipeError
+
+    result = schedule.run(
+        base, load_config(base), list(inventory.hosts), identity, inventory,
+        unattended=True, collect=told_collector(fleet), say=lambda line: None, environ={},
+        progress=broken,
+    )  # fmt: skip
+    assert tried == ["Collecting from 1 server."], "tried once, then left alone"
+    assert result.report is not None and result.report.exists(), "the rest of the run went on"
+    assert result.hosts[0].band == "High"
+
+
+def test_servers_left_out_are_counted_in_the_total(fleet, tmp_path):
+    with inventory_transaction() as hosts:
+        hosts.add(Host(name="asks", address="192.0.2.9", user="scanner", auth="password"))
+    said = progress_run(fleet, told_collector(fleet))
+    assert said[0] == "Collecting from 1 of 2 servers."
+    assert "Done with asks (1 of 2)." in said or "Done with asks (2 of 2)." in said

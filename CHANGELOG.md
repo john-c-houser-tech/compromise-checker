@@ -36,9 +36,10 @@ reviewed.
   and looking, to decide it.
 - **A running check says how far it has got.** Its page sums it up above the output: its state, how
   long it has taken, how many servers are done and its last step, from progress lines the check now
-  prints as it goes. The page updates every 30 seconds where it used to reload every 3, and each
-  person can choose their own rate, kept with their account, or update only when they press
-  Refresh. Stop is shown as the serious button it is, with a line saying what's collected is kept.
+  prints as it goes. The page updates every 30 seconds where it used to reload every 3, landing at
+  the newest output, and each person can choose their own rate, kept with their account, or update
+  only when they press Refresh; the time of the last update shows beside Refresh. Stop is in the
+  danger style, with a line saying what's collected is kept.
 - **Evidence that's easier to read.** Each excerpt has a short header with its source, its time
   to the second and its finding's number, and its text is at body size. A long line scrolls
   sideways in its own box, which can be reached by keyboard and is shaded at an edge with more

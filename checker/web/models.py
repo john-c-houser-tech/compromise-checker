@@ -47,9 +47,16 @@ class WrongConfirmation(models.Model):
     at = models.DateTimeField(db_index=True)
 
 
-# How often a running check's page updates itself, in seconds; 0: only when Refresh is pressed
-# (U.7, decision 4; John, 2026-12-12).
-UPDATE_EVERY = (15, 30, 60, 120, 0)
+# How often a running check's page updates itself, in seconds, and what to call it; 0: only when
+# Refresh is pressed (U.7, decision 4; John, 2026-12-12).
+UPDATE_CHOICES = (
+    (15, "Every 15 seconds"),
+    (30, "Every 30 seconds"),
+    (60, "Every minute"),
+    (120, "Every 2 minutes"),
+    (0, "Only when I press Refresh"),
+)
+UPDATE_EVERY = tuple(seconds for seconds, _ in UPDATE_CHOICES)
 
 
 class Preferences(models.Model):

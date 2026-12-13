@@ -357,7 +357,7 @@ def _forget_old() -> None:
 
 
 _STEPS = (
-    re.compile(r"Collecting from (?P<count>\d+) servers?\."),
+    re.compile(r"Collecting from (?:\d+ of )?\d+ servers?\."),
     re.compile(r"(?:Collected from|Couldn't collect from) (?P<host>.+) \(\d+ of \d+\)\."),
     re.compile(r"Working out the results for (?P<host>.+)\."),
     re.compile(r"Done with (?P<host>.+) \((?P<done>\d+) of \d+\)\."),

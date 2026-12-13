@@ -281,6 +281,28 @@ def _exposure_words(host: FleetHost, pack: str, how: str) -> str:
     return f"{start} to a known threat while it was active, and {end}: {pack}."
 
 
+# Cautions a server stops being checked earns just by time passing: not a reason to keep it in
+# sight once it's removed.
+_OUT_OF_DATE = {
+    ("No strong signs, but don't rely on this yet", FRESH_CHECK),
+    ("Not checked against the current threat updates", FRESH_CHECK),
+}
+
+
+def _nothing_worrying(host: FleetHost, tone: str, cautions: list[_Caution]) -> bool:
+    """Whether a removed server can go under "No longer checked", out of the list's sight: only
+    when its last result showed no strong signs and nothing else worrying, or there was never
+    anything to judge. A stopped analysis, failed checks, unseen logs or any other doubt stays in
+    sight (U.3-2 review, 2026-12-12)."""
+    if host.state in ("no_evidence", "purged"):
+        return True
+    if host.state != "analysed" or tone not in ("low", "unknown"):
+        return False
+    if host.probability is None:
+        return False
+    return all((c.verdict, c.action) in _OUT_OF_DATE for c in cautions)
+
+
 def _row(host: FleetHost, now: datetime) -> Row:
     cautions, notes = _cautions(host)
     if host.state == "unreadable":
@@ -319,7 +341,7 @@ def _row(host: FleetHost, now: datetime) -> Row:
             tone, verdict, action = "unknown", "No score", FRESH_CHECK
     if host.removed:
         notes.append("No longer on your list of servers, so it isn't being checked.")
-        if tone in ("low", "unknown"):
+        if _nothing_worrying(host, tone, cautions):
             tone, action = "removed", "Remove its stored results if you don't need them."
             verdict = "No longer being checked"
     if host.last_failed and host.state != "collections_failed":

@@ -16,9 +16,10 @@
       have been broken into.</p></details>
       {% if full_access(request) %}
       <p class="actions">
-        {% if total %}<a class="button" href="{{ url('check_new') }}">{{ draw.icon("checks") }}Check your servers now</a>
+        {% if current_total %}<a class="button" href="{{ url('check_new') }}">{{ draw.icon("checks") }}Check your servers now</a>
         {# On a phone, the one action: adding a server is under More, in Manage. #}
         <a class="button quiet wide-only" href="{{ url('manage_add') }}">{{ draw.icon("add") }}Add a server</a>
+        {% elif total %}<a class="button" href="{{ url('manage_add') }}">{{ draw.icon("add") }}Add a server</a>
         {% else %}<a class="button" href="{{ url('first_setup') }}">{{ draw.icon("forward") }}Start with first setup</a>{% endif %}
       </p>
       {% endif %}

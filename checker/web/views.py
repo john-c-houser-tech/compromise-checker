@@ -570,8 +570,9 @@ def two_factor_turn_off(request) -> HttpResponse:
 @login_required
 @require_GET
 def fleet_page(request) -> HttpResponse:
-    group = request.GET.get("group") or None
     tone = request.GET.get("show") or None
+    # Servers no longer checked have no group: that list is the same whatever the group.
+    group = None if tone == "removed" else request.GET.get("group") or None
     try:
         hosts, problems = read_fleet(home())
     except EvidenceError as exc:  # the tool's own words, and what to do

@@ -11541,6 +11541,7 @@ def test_servers_no_longer_checked_have_a_filter_of_their_own(web, monkeypatch):
     assert '<a href="?show=removed" class="tone-removed">No longer checked (1)</a>' in page
     band = page.split('<section class="band"')[1].split("</section>")[0]
     assert "No longer checked" not in band, "the counts are of servers being checked"
+    assert "<strong>1</strong> <span>Sign of a break-in</span>" in band, "gone-bad, still counted"
     page = fleet_of(client, monkeypatch, hosts, show="removed")
     assert listed(page) == ["gone"]
     assert 'href="?show=removed" class="tone-removed" aria-current="true"' in page
@@ -11556,7 +11557,10 @@ def test_only_servers_no_longer_checked_says_where_they_are(web, monkeypatch):
     page = fleet_of(client, monkeypatch, gone)
     assert listed(page) == [] and "None of your servers is being checked now" in page
     assert ">All 0</a>" in page and "No longer checked (1)" in page
-    assert listed(fleet_of(client, monkeypatch, gone, show="removed")) == ["gone"]
+    assert "Check your servers now" not in page, "nothing left to check"
+    assert '<a class="button" href="/manage/add">' in page
+    page = fleet_of(client, monkeypatch, gone, show="removed", group="web")
+    assert listed(page) == ["gone"] and page.count('aria-current="true"') == 1
 
 
 def test_on_a_phone_the_caveat_is_a_tap_away_and_one_action_shows(web, monkeypatch):

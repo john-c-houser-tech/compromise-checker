@@ -398,7 +398,8 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 /* Something said one way on a wide screen and another on a phone: the one not shown is hidden
    from screen readers too. */
 main .phone-only { display: none; }
-.caveat summary { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* The browser's own marker, and 44px to tap: the line's height plus padding. */
+.caveat summary { display: list-item; min-height: 44px; padding-block: 0.625rem; margin: 0; line-height: 1.5; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .caveat p { margin-top: 0.5rem; }
 @media (max-width: 52rem) {
   .band-in { padding: 1.75rem 1rem; }
@@ -422,7 +423,7 @@ main .phone-only { display: none; }
     border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
     background: color-mix(in srgb, var(--tone) 8%, var(--sheet));
   }
-  .counts strong { font-size: 1.125rem; }
+  .counts strong { font-size: 1.25rem; }  /* large text, so each tone's number reads at AA */
   .counts span { color: var(--ink); }
   .counts a[aria-current] { border: 2px solid var(--tone); }
 }

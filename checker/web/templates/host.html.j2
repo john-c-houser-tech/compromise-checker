@@ -115,9 +115,13 @@
     </li>
     {% elif s.kind == "between" %}
     <li class="step between" id="{{ s.anchor }}">
-      <p>Some time between {{ s["from"] }}, on {{ s.start }}, and this one, on {{ s.end }}:</p>
+      {% set said %}Some time between {{ s["from"] }}, on {{ s.start }}, and this one, on {{ s.end }}:{% endset %}
+      {# Folded past FOLD_BETWEEN_ABOVE, so the steps after it aren't pushed far down; each
+         finding's line has its own anchor, which opens the fold (John, 2026-12-12). #}
+      {% if s.folded %}<details><summary>{{ said }} {{ s.findings | length }} findings</summary>{% else %}<p>{{ said }}</p>{% endif %}
       {{ patterns(s) }}
-      {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
+      {% for f in s.findings %}<p class="led-to" id="{{ s.anchor }}-F-{{ f.number }}">{% if f.linked %}<a href="{{ findings_url }}#F-{{ f.number }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
+      {% if s.folded %}</details>{% endif %}
     </li>
     {% elif s.kind == "mark" %}
     <li class="step mark"><p class="step-time"><time datetime="{{ s.when }}">{{ s.clock }}</time></p><p>{{ s.text }}</p></li>

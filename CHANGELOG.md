@@ -39,7 +39,8 @@ reviewed.
   the step before, its log, and the finding it led to. A switch at the top goes to the findings
   and their evidence; a finding drawn from the logs links back to its first step. A server with
   no step tied to a finding rated above For information opens on its findings, and its steps and
-  known threats' dates stay a switch away.
+  known threats' dates stay a switch away. A finding about a change, with no logged time of its
+  own, sits between the two checks it fell between, and a step that's part of a pattern says so.
 - **A list of the findings, and filters.** A server's page with four or more findings lists them
   at the top, each linking to it. One with more than 15 can be narrowed by rating, by section or
   to what's new since the last check.

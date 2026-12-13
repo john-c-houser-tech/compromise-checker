@@ -707,7 +707,9 @@ details p, details li { font-size: 0.9375rem; color: var(--quiet); }
 .step.mark { font-weight: 700; color: var(--unknown); }
 .step.cut { display: block; }
 .step.between { display: block; }
-.step.between > * + * { margin-top: 0.25rem; }
+.step.between > * + *, .step.between details > * + * { margin-top: 0.25rem; }
+.step.between summary { min-height: 44px; display: list-item; padding: 0.5rem 0; }
+.step.between .led-to { scroll-margin-top: 4.5rem; }
 .step.cut { color: var(--quiet); font-weight: 400; font-style: italic; }
 @media (max-width: 40rem) {
   .step { grid-template-columns: 1fr; }

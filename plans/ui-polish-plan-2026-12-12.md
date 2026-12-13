@@ -308,6 +308,19 @@ desktop width in both themes, so no Linode is needed.
   measured on the demo's busiest server (74 findings, 6,917 events, 64 steps) on a scratch copy of
   the five-day save: both views load in about 0.5 s, as both read the events; a server with nothing
   in order, about 0.37 s.
+  **U.5b-2 as built:** a finding with no step of its own that rests on a change (`evidence` with
+  `change`) goes in as one "Some time between …" item per pair of checks, taken from the stored
+  `span` (the controller's own times): the last check and this one when the finding is marked
+  `since_previous`, the baseline's and this one otherwise (or when there was no last check). It sits
+  at the earlier check, so the order stays true, and doesn't count as a step or break the gaps;
+  findings about a state that rest on no change (a weak setting) stay out, as they fell between
+  nothing. Its anchors are `since-previous` and `since-baseline`, and each finding's line has its
+  own (`since-baseline-F-n`), which is where "See F-n in order" lands. Past 5 findings the list
+  folds behind its sentence and a count (John, 2026-12-12: on the demo's busiest server the baseline
+  item held 28, all before the attack's steps); a link to a line inside opens the fold where the
+  browser supports it. A step or item whose finding is in a chain carries the findings view's "Part
+  of a pattern: …" line, once per chain. Which view leads still turns on timed steps only. The demo
+  saves have no chains, so patterns rest on the tests.
 - **U.6 Evidence readability.** A compact header on each excerpt: source, event time, finding
   number. Evidence text at body size. Long lines scroll inside a focusable region by default,
   with a link that switches to wrapped lines (a query string, remembered for the page); wrapping

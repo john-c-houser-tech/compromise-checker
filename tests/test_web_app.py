@@ -12371,7 +12371,41 @@ def test_the_steps_view_shows_patterns_and_state_findings_between_checks(web, mo
     assert "<strong>Part of a pattern:</strong> a web shell at work.</span>" in steps
     assert steps.index('id="since-previous"') < steps.index("sh -c id"), "at the earlier check"
     findings = said(client.get("/hosts/x/findings"))
-    assert '<a href="/hosts/x#since-previous">See F-3 in order</a>' in findings
+    assert '<a href="/hosts/x#since-previous-F-3">See F-3 in order</a>' in findings
+    assert '<p class="led-to" id="since-previous-F-3">' in steps and "<details>" not in steps
+
+
+def test_a_long_list_between_two_checks_is_folded(web, monkeypatch):
+    client, _ = signed_in(web)
+    events = [log_event(line="sh -c id"), log_event(line="wget x")]
+
+    def stated(assessment):
+        for n in range(6):
+            assessment["findings"].append(
+                {
+                    "check": "files.suid",
+                    "band": "high",
+                    "category": "compromise indicator",
+                    "title": f"a new setuid file {n}",
+                    "summary": "s",
+                    "evidence": [{"change": ["b", "files", f"/tmp/{n}", "added"]}],
+                }
+            )
+        assessment["span"] = {
+            "baseline": "2027-01-01T00:00:00+00:00",
+            "previous": None,
+            "collected": "2027-01-02T13:00:00+00:00",
+        }
+        return assessment  # in place: the page's own copy, too
+
+    page = _evidence_page(monkeypatch, client, stated, events, path="/hosts/x")
+    steps = page.split('<section class="sequence"')[1].split("</section>")[0]
+    assert (
+        "<details><summary>Some time between the baseline check, on 1 Jan 2027, 00:00 UTC, and"
+        " this one, on 2 Jan 2027, 13:00 UTC: 6 findings</summary>" in steps
+    )
+    folded = steps.split("<details>")[1].split("</details>")[0]
+    assert '<p class="led-to" id="since-baseline-F-3">' in folded, "a line to land on, inside"
 
 
 def test_a_server_with_no_steps_leads_with_its_findings(web):

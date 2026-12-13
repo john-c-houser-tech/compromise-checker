@@ -977,7 +977,12 @@ def test_a_state_finding_sits_between_the_two_checks_it_fell_between():
     assert [(f["number"], f["linked"]) for f in last["findings"]] == [(2, True), (4, False)]
     assert items[3]["gap"] == "5 s later", "a between doesn't break the steps' gaps"
     assert found["count"] == 2, "only steps are counted"
-    assert found["first_step"] == {1: "E-0", 2: "since-previous", 3: "since-baseline"}
+    assert found["first_step"] == {
+        1: "E-0",
+        2: "since-previous-F-2",
+        3: "since-baseline-F-3",
+    }, "a state finding's own line"
+    assert not last["folded"]
 
 
 def test_a_state_finding_needs_a_change_and_known_checks():
@@ -985,14 +990,22 @@ def test_a_state_finding_needs_a_change_and_known_checks():
 
     state = {"number": 1, "band": "high", "title": "a weak setting", "evidence": [{"setting": "x"}]}
     assert sequence_of([state, _changed(2)], [], {"span": SPAN})["first_step"] == {
-        2: "since-previous"
+        2: "since-previous-F-2"
     }
     assert sequence_of([_changed(2)], [], {})["days"] == [], "no span stored"
     no_last = {**SPAN, "previous": None}
     found = sequence_of([_changed(2)], [], {"span": no_last})
-    assert found["first_step"] == {2: "since-baseline"}, "with no last check, since the baseline"
+    assert found["first_step"] == {2: "since-baseline-F-2"}, "with no last check, the baseline"
     odd = {**SPAN, "baseline": SPAN["collected"], "previous": "odd"}
     assert sequence_of([_changed(2)], [], {"span": odd})["days"] == []
+
+
+@pytest.mark.parametrize(("count", "folded"), [(5, False), (6, True)])
+def test_a_long_between_list_folds_past_five(count, folded):
+    from checker.web.wording import sequence_of
+
+    found = sequence_of([_changed(n) for n in range(1, count + 1)], [], {"span": SPAN})
+    assert found["days"][0]["items"][0]["folded"] is folded
 
 
 def test_a_step_from_a_pattern_says_so():

@@ -549,6 +549,8 @@ _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
 SECTION_KEYS = {"compromise indicator": "signs", "exposure": "threats", "hygiene": "weak-spots"}
 # Filters show once a server has more findings than this (U.5: "more than about 15").
 FILTER_ABOVE = 15
+# A "some time between" list in the order of events folds past this many (John, 2026-12-12).
+FOLD_BETWEEN_ABOVE = 5
 # The overview list shows from this many findings: below it, the cards are the overview.
 OVERVIEW_FROM = 4
 
@@ -910,7 +912,11 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     for item in items:
         for led_to in item.get("findings", []):
             if led_to["linked"]:
-                first_step.setdefault(led_to["number"], item["anchor"])
+                # A finding between two checks has its own line, which opens a folded list.
+                own = (
+                    f"{item['anchor']}-F-{led_to['number']}" if item["kind"] == "between" else None
+                )
+                first_step.setdefault(led_to["number"], own or item["anchor"])
     return {"days": days, "count": count, "first_step": first_step, "leads": leads}
 
 
@@ -961,6 +967,8 @@ def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) ->
         )
         if led_to not in item["findings"]:
             item["findings"].append(led_to)
+    for item in found.values():
+        item["folded"] = len(item["findings"]) > FOLD_BETWEEN_ABOVE
     return list(found.values())
 
 

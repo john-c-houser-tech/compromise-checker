@@ -13316,3 +13316,60 @@ def test_the_update_rate_form_lines_up(web):
     rule = css.split(".update-every .note {")[1].split("}")[0]
     assert "flex-basis: 100%" in rule and "max-width: none" in rule
     assert "margin: 1.25rem 0;" in css.split(".update-every {")[1].split("}")[0]
+
+
+# U.9-3, first setup (plans/ui-polish-plan-2026-12-12.md; review: first setup's steps).
+
+
+def _steps(text):
+    return text.split('<ol class="steps" role="list">')[1].split("</ol>\n<h2>After that")[0]
+
+
+def _step(text, title):
+    return _steps(text).split(f"<h2>{title}")[1].split("\n  </li>")[0]
+
+
+def _folded(part):
+    return "".join(re.findall(r"<details>.*?</details>", part, re.S))
+
+
+def test_each_first_setup_step_to_do_is_in_three_parts(web, inventory):
+    from checker.inventory import Host
+
+    client, _ = signed_in(web)
+    parts = ["What you need", "What to do", "What happens next"]
+    inventory()  # no servers yet
+    text = setup_page(client)
+    assert re.findall(r"<dt>([^<]+)</dt>", _step(text, "Add your first server")) == parts
+    for title in ("Back up the evidence key", "Choose what's collected", "Make this machine's key"):
+        assert re.findall(r"<dt>([^<]+)</dt>", _step(text, title)) == parts, title
+    # The button sits in What to do.
+    backup = _step(text, "Back up the evidence key")
+    assert "I've backed it up" in backup.split("<dt>What to do</dt>")[1].split("<dt>")[0]
+    inventory(Host(name="web01", address="192.0.2.1", user="scan", auth="agent"), confirmed=False)
+    text = setup_page(client)
+    assert re.findall(r"<dt>([^<]+)</dt>", _step(text, "Set it up, and confirm")) == parts
+    assert "<dt>" not in _step(text, "Make this machine's key"), "done: no steps left"
+    assert "What to set up on web01</a>: not confirmed yet" in _step(text, "Set it up, and confirm")
+    ready = _step(text, "Set it up, and confirm")
+    assert 'href="/help#scanner-account"' in ready and 'href="/help#host-key"' in ready
+
+
+def test_first_setup_folds_the_reading_and_never_a_warning(web):
+    client, _ = signed_in(web)
+    text = setup_page(client)
+    backup = _step(text, "Back up the evidence key")
+    # Deeper reading in a disclosure: where the file is, what a lost machine means.
+    assert "evidence-identity.txt" in _folded(backup)
+    assert "doesn't back up the evidence itself" in _folded(backup)
+    choices = _step(text, "Choose what's collected")
+    assert "checker config check-key" in _folded(choices)
+    assert 'name="confirm_password"' not in _folded(choices), "the form is never folded"
+    # "What's hidden before sending" says the note above it describes the choice.
+    leaves = choices.index("What's hidden before sending")
+    assert choices.index('<p class="note">') < leaves and "<details>" not in choices[:leaves]
+    key = _step(text, "Make this machine's key")
+    assert "skip this step" in _folded(key)
+    # What could cost someone a server stays in sight.
+    assert 'class="warning"' in key and 'class="warning"' not in _folded(key)
+    assert "Make this machine's key</button>" not in _folded(key)

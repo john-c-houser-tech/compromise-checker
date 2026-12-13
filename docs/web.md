@@ -251,7 +251,9 @@ for anyone who wants to answer its questions first, or keep the private key else
 
 The First setup page then goes through what's next, working out where you are from what's really there:
 back up the evidence key, choose what's collected, make this machine's key, add a server, run the
-commands it gives you on that server, confirm its identity, and run a first check.
+commands it gives you on that server, confirm its identity, and run a first check. Each step still to do
+says what you need, what to do and what happens next, with the longer explanation folded under it; a
+warning stays in sight.
 
 - **The evidence key** has a page of its own, under Manage. A person with full access confirms with their
   password, and a code if two-factor sign-in is on, and the key appears as one line to paste into a password

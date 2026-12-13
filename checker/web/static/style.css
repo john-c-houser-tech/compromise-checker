@@ -815,6 +815,15 @@ p.warning::before, .nudge.warning::before { content: "!"; content: "!" / ""; pad
 .steps > li + li { margin-top: 0.875rem; }
 .steps > li > h2 { font-size: 1.125rem; margin: 0 0 0.25rem; }
 .steps .done { color: var(--quiet); font-weight: 400; }
+/* A step's three parts (U.9-3): a small label over each, the action in the middle. */
+.step-parts { margin: 0.5rem 0 0; }
+.step-parts dt { margin-top: 0.75rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--quiet); }
+.step-parts dt:first-child { margin-top: 0; }
+.step-parts dd { margin: 0.125rem 0 0; }
+.step-parts dd > p { margin: 0; }
+.step-parts dd > p + *, .step-parts dd > ul { margin-top: 0.5rem; }
+.steps > li > details { margin-top: 0.75rem; }
+.steps > li > .warning { margin: 0.25rem 0 0.5rem; }
 code { font-size: 0.9em; overflow-wrap: anywhere; }
 
 @media (max-width: 44rem) {

@@ -210,6 +210,17 @@ desktop width in both themes, so no Linode is needed.
   since U.5b replaces it, and its address redirects to the new view so old links keep working.
   Opening it stays an evidence view in the activity record. The AI advisor's explanation stays
   on the default view, under the sequence.
+  **U.5 split** (like U.3 and U.4): U.5-1 groups the server page's finding cards; U.5-2 merges the
+  evidence page into that view (excerpts in each row, the overview list, the filters, the redirect).
+  The evidence page's timeline stays until U.5b replaces it, so no build is without one. **U.5-1 as
+  built:** findings from the same check and variant share one card, with its explanation, known-
+  threat line and advice once, then a row per finding (`details`, the first open) with its F-number,
+  title, what the server said and an "Evidence for F-n" link. Findings rated differently, or raised
+  by a different known threat, keep cards of their own, so a card never states one rating or threat
+  for a finding that has another; a card with one finding looks as before. Each finding has a stable
+  `id="F-n"` on the server page and on the evidence page. A finding in a chain carries "Linked with
+  F-n: what the chain found", linking only to findings that have a card (not ones hidden as accepted
+  or folded into For information).
 - **U.5b What happened, in order** (John, 2026-12-12; drawn on the canvas's "What happened, in
   order" board and approved by John the same day). It is the server page's DEFAULT view, under
   the headline band (John, 2026-12-12); the findings ("Signs of a break-in" and the rest) become

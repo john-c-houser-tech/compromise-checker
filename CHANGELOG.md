@@ -34,6 +34,10 @@ reviewed.
   each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
   since the page opened isn't offered again from that page: it takes opening the page again,
   and looking, to decide it.
+- **Findings from one check share a card.** On a server's page, findings from the same check
+  and kind are one card: the explanation and advice once, then a row per finding with its
+  F-number and a link to its evidence. A finding that's part of a chain says which findings it's
+  linked with.
 - **One name for each result.** "Strong signs of a break-in", "Signs of a break-in", "Some
   warning signs" and "No strong signs of a break-in" are used whole on the pages, and the report
   prints them beside the band ("Elevated: some warning signs"). A finding's own rating, Very

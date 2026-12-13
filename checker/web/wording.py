@@ -477,6 +477,7 @@ def host_details(assessment: dict | None) -> dict:
 
 
 def _host_details(assessment: dict) -> dict:
+    links = _links(assessment)
     findings = assessment.get("findings")
     findings = (
         _numbered([f if isinstance(f, dict) else {} for f in findings])
@@ -502,7 +503,21 @@ def _host_details(assessment: dict) -> dict:
         shown = [_finding(f) for f in here if f.get("band") != "info" or f.get("raised_by_pack")]
         shown.sort(key=lambda f: (not f["raised_by"], _BAND_ORDER.get(f["band_class"], 9)))
         if shown or folded:
-            sections.append({"title": title, "findings": shown, "minor": folded})
+            sections.append(
+                {
+                    "title": title,
+                    "findings": shown,
+                    "cards": _cards(shown, links),
+                    "minor": folded,
+                }
+            )
+    # A link goes only to a finding with a card of its own: not one hidden or folded away.
+    carded = {r["number"] for s in sections for c in s["cards"] for r in c["rows"]}
+    for section in sections:
+        for card in section["cards"]:
+            for row in card["rows"]:
+                kept = [{**x, "with": [n for n in x["with"] if n in carded]} for x in row["links"]]
+                row["links"] = [x for x in kept if x["with"]]
     coverage = assessment.get("coverage")
     coverage = coverage if isinstance(coverage, dict) else {}
     gaps = coverage.get("gaps")
@@ -524,6 +539,61 @@ def _host_details(assessment: dict) -> dict:
 _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
 
 
+def _links(assessment: dict) -> dict[int, list[dict]]:
+    """Each finding's chains, by its F-number: the other findings it's linked with, and what
+    the chain says happened. Anything odd in what's stored, or a finding that isn't there, is
+    left out: a link never leads nowhere."""
+    findings = assessment.get("findings")
+    count = len(findings) if isinstance(findings, list) else 0
+    score = assessment.get("score")
+    chains = score.get("chains") if isinstance(score, dict) else None
+    links: dict[int, list[dict]] = {}
+    for chain in chains if isinstance(chains, list) else []:
+        if not isinstance(chain, dict) or not isinstance(chain.get("findings"), list):
+            continue
+        numbers = [
+            n + 1
+            for n in chain["findings"]
+            if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < count
+        ]
+        title = chain.get("title")
+        said = f"{title[0].lower()}{title[1:]}" if isinstance(title, str) and title else ""
+        for number in numbers:
+            others = [n for n in numbers if n != number]
+            if others:
+                links.setdefault(number, []).append({"with": others, "title": said})
+    return links
+
+
+def _cards(findings: list[dict], links: dict[int, list[dict]]) -> list[dict]:
+    """Findings from the same check and variant share one card, as decision 5 has it (John,
+    2026-12-12): its explanation, advice and known-threat line once, then a row per finding.
+    Ones rated differently or raised by a different threat keep cards of their own, so a card
+    never says one rating or threat for a finding that has another."""
+    cards: list[dict] = []
+    by_key: dict[tuple, dict] = {}
+    for finding in findings:
+        number = finding.get("number")
+        row = {**finding, "links": links.get(number, []) if isinstance(number, int) else []}
+        key = (
+            finding["check"],
+            finding["variant"],
+            finding["band_class"],
+            str(finding["raised_by"]),  # stored data: anything, so never a key of its own
+        )
+        if finding["check"] is None or key not in by_key:
+            card = {**finding, "rows": [row]}
+            cards.append(card)
+            if finding["check"] is not None:
+                by_key[key] = card
+        else:
+            by_key[key]["rows"].append(row)
+    for card in cards:
+        card["new"] = any(r["new"] for r in card["rows"])
+        card["numbers"] = [r["number"] for r in card["rows"] if r.get("number")]
+    return cards
+
+
 def _numbered(findings: list[dict]) -> list[dict]:
     """Each finding with its number in the analysis: how the report and the AI advisor name
     them ("F-3"), so a reader can follow one to the other."""
@@ -535,7 +605,10 @@ def _finding(finding: dict) -> dict:
     band = finding.get("band")
     known = isinstance(band, str) and band in BAND_WORDS
     raised = finding.get("raised_by_pack")
+    check, variant = finding.get("check"), finding.get("variant")
     return {
+        "check": check if isinstance(check, str) else None,
+        "variant": variant if isinstance(variant, str) else None,
         "meaning": meaning,
         "todo": todo,
         "band_class": band if known else "medium",

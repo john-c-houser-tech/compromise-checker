@@ -477,3 +477,54 @@ def test_only_a_removed_server_with_nothing_worrying_goes_out_of_sight():
         made = row(host, NOW)
         assert made.tone != "removed", host
         assert "No longer on your list of servers" in " ".join(made.notes)
+
+
+# U.5-1: findings from one check and variant share a card (decision 5, John, 2026-12-12).
+
+
+def _found(check, variant, band="high", **extra):
+    return {
+        "check": check,
+        "variant": variant,
+        "band": band,
+        "category": "compromise indicator",
+        "title": f"{check} {variant}",
+        "summary": "s",
+        **extra,
+    }
+
+
+def test_findings_from_one_check_and_variant_share_a_card():
+    from checker.web.wording import host_details
+
+    findings = [
+        _found("process.web_child", "shell"),
+        _found("process.web_child", "recon"),
+        _found("process.web_child", "recon"),
+        _found("process.web_child", "recon", band="critical"),
+        _found("process.web_child", "recon", raised_by_pack="p1 v1 (x)"),
+        {**_found("process.web_child", "recon"), "check": None},
+        {**_found("process.web_child", "recon"), "check": None},
+    ]
+    cards = host_details({"findings": findings})["sections"][0]["cards"]
+    shapes = sorted([r["number"] for r in c["rows"]] for c in cards)
+    # Same check and variant together; another rating, another threat or no check: their own.
+    assert shapes == [[1], [2, 3], [4], [5], [6], [7]], shapes
+    pair = next(c for c in cards if len(c["rows"]) == 2)
+    assert pair["numbers"] == [2, 3] and pair["band_class"] == "high"
+
+
+def test_a_finding_in_a_chain_says_what_its_linked_with():
+    from checker.web.wording import host_details
+
+    findings = [_found("ssh.login", "guessed"), _found("account.changes", "new"), _found("x", "y")]
+    chain = {"title": "A guessed login, then a new key", "findings": [0, 1, "odd", True, 9]}
+    sections = host_details({"findings": findings, "score": {"chains": [chain, "odd"]}})["sections"]
+    rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
+    assert rows[1]["links"][0]["with"] == [2] and rows[2]["links"][0]["with"] == [1], "no F-10"
+    assert rows[1]["links"][0]["title"] == "a guessed login, then a new key"
+    assert rows[3]["links"] == []
+    findings[1] = {**findings[1], "suppressed_by": {"rule": "r"}}
+    sections = host_details({"findings": findings, "score": {"chains": [chain]}})["sections"]
+    rows = {r["number"]: r for c in sections[0]["cards"] for r in c["rows"]}
+    assert rows[1]["links"] == [], "F-2 is hidden as accepted: no card to link to"

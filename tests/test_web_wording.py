@@ -43,7 +43,8 @@ def test_no_verdict_claims_a_server_is_clean_or_safe():
 @pytest.mark.parametrize("band", ["Low", "Elevated"])
 def test_doubt_takes_the_reassurance_away(band):
     made = row(analysed(band, doubts=("collected more than 3 days ago",)), NOW)
-    assert "hasn't been checked recently" in made.notes[0]
+    assert made.flags == ("This server hasn't been checked recently.",) and made.old
+    assert not any("checked recently" in n for n in made.notes), "said once, under the verdict"
     assert made.tone == ("unknown" if band == "Low" else "elevated")
     if band == "Low":
         assert "fresh check" in made.action
@@ -185,9 +186,41 @@ def test_a_removed_server_with_a_bad_result_stays_loud():
 
 def test_gaps_and_a_first_check_are_said_without_taking_green_away():
     made = row(analysed("Low", gaps=2, first=True), NOW)
-    assert made.tone == "low"
-    assert any("2 things couldn't be checked" in n for n in made.notes)
+    assert made.tone == "low", "routine gaps don't take green away"
+    assert any("2 things couldn't be checked on this server." == n for n in made.notes)
+    assert made.flags == () and not made.partial, "nor make a partial check: a quiet note"
+    assert made.coverage == "2 things couldn't be checked"
     assert any("first check" in n for n in made.notes)
+
+
+@pytest.mark.parametrize(
+    "doubt",
+    ["this collection was partial", "part of this server couldn't be read: not collected: x"],
+)
+def test_a_check_the_tool_says_saw_only_part_is_flagged_once(doubt):
+    made = row(analysed("Low", doubts=(doubt,), gaps=1), NOW)
+    assert made.partial and made.flags == ("Part of this server couldn't be checked.",)
+    assert made.tone == "unknown" and made.verdict == "No strong signs, but don't rely on this yet"
+    assert made.action, "the caution's own action still says what to do"
+    assert made.coverage == "Partial check: 1 thing couldn't be checked"
+    said = " ".join(made.notes)
+    assert "only saw part" not in said and "couldn't be read" not in said
+    assert "couldn't be checked" not in said, "the flag says it"
+    bare = row(analysed("Elevated", doubts=("this collection was partial",)), NOW)
+    assert bare.coverage == "Partial check"
+
+
+def test_a_full_check_says_nothing_about_coverage():
+    whole = row(analysed("Low"), NOW)
+    assert whole.flags == () and whole.coverage == "" and not whole.old and not whole.partial
+
+
+def test_no_estimate_has_no_old_or_partial_flags():
+    made = row(
+        FleetHost("h", state="not_analysed", gaps=2, doubts=("collected more than 3 days ago",)),
+        NOW,
+    )
+    assert made.flags == () and made.coverage == ""
 
 
 def test_older_checks_are_said():

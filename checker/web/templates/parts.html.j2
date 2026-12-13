@@ -14,10 +14,12 @@
   <rect class="meter-fill" x="0" y="0" width="{{ '%.1f' | format([probability * 100, 3] | max) }}" height="8"/>
 </svg>
 {% endmacro %}
-{% macro notes(row) %}
-{% if row.notes or row.exposures %}
+{# `said` is what the page says elsewhere already, such as the estimate panel's coverage. #}
+{% macro notes(row, said=()) %}
+{% set shown = row.notes | reject("in", said) | list %}
+{% if shown or row.exposures %}
 <ul class="notes">
-  {% for note in row.notes %}<li>{{ note }}</li>{% endfor %}
+  {% for note in shown %}<li>{{ note }}</li>{% endfor %}
   {% for exposure in row.exposures %}<li>{{ exposure }}</li>{% endfor %}
 </ul>
 {% endif %}

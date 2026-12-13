@@ -13184,7 +13184,47 @@ def test_pages_link_to_the_help_topic_they_raise(web, inventory, home):
     assert 'href="/help#recovering-access"' in said(client.get("/two-factor/manage"))
 
 
-def test_the_prepare_page_names_no_repository_file(web, inventory):
-    client, _ = signed_in(web)
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},  # the usual case: the commands themselves
+        {"user": "root"},
+        {"sudo": "root"},
+        {"sudo": "password"},
+        {"auth": "agent", "key_path": None},
+        {"auth": "password", "key_path": None},
+    ],
+)
+def test_the_prepare_page_names_no_repository_file(keyed, unconfirmed, changes):
+    from checker.inventory import Host
+
+    client, home = keyed
+    fields = {"name": "web01", "address": "192.0.2.1", "user": "scanner", "auth": "key",
+              "key_path": str(key_file_of(home))}  # fmt: skip
+    unconfirmed(Host(**{**fields, **changes}))
     text = said(client.get("/manage/server/prepare?host=web01"))
     assert "docs/" not in text
+    if changes:  # each other set-up points to Help instead
+        assert 'href="/help#scanner-account"' in text
+    else:  # the commands render, so what they say is covered too
+        assert "Set up." in text
+
+
+def test_help_tells_nobody_signed_out_anything_about_this_machine(web, monkeypatch):
+    from types import SimpleNamespace
+
+    client, home = web
+    with_app(account())
+    analysed(home, "b1", 10, ROOTED)  # an alarming server: its name mustn't show
+    monkeypatch.setattr(
+        "checker.web.views.load_config",
+        lambda base: SimpleNamespace(retention_days=30, stale_after_days=1),
+    )
+    for step in ("signed out", "at the code step"):
+        if step == "at the code step":
+            past_the_password(client)
+        text = said(client.get("/help"))
+        assert "web01" not in text and "alert-strip" not in text, step
+        assert "90 days unless Settings says otherwise" in text and "30 days" not in text, step
+        assert '<footer class="foot">' in text, f"{step}: no More menu, so at any width"
+        assert 'href="/help" aria-current="page"' in text, step

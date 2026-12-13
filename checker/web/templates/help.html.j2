@@ -43,6 +43,28 @@
     <li><strong>A key in an SSH agent</strong> isn't on this machine, so the commands can't include it: make the same account by hand with that key's public half.</li>
     <li><strong>Logging in with a password</strong> works, but isn't recommended.</li>
   </ul>
+  <details>
+    <summary>Making the account by hand</summary>
+    <p>An administrator on the server runs these, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>.</p>
+    <pre class="command"># The account: no password, so it can only log in with the key.
+sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
+sudo passwd -l scanner
+
+# Its key, limited to this machine's address and to one command.
+sudo install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+echo 'restrict,from="ADDRESS",command="sudo -n -- python3 -I -B -" PUBLIC-KEY' \
+  | sudo tee /home/scanner/.ssh/authorized_keys &gt; /dev/null
+sudo chown scanner:scanner /home/scanner/.ssh/authorized_keys
+sudo chmod 600 /home/scanner/.ssh/authorized_keys
+
+# The one thing it may run as an administrator.
+echo 'scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' \
+  | sudo tee /etc/sudoers.d/compromise-checker &gt; /dev/null
+sudo chmod 440 /etc/sudoers.d/compromise-checker
+sudo visudo -cf /etc/sudoers.d/compromise-checker</pre>
+    <p>If <code>visudo</code> reports a problem, fix it before logging out: a broken sudo rule can lock administrators out of sudo. Then add the server under Manage with that account, set to log in with your key and use sudo with no password, and confirm it's really your server, below.</p>
+    <p>To take it away again: <code>sudo rm /etc/sudoers.d/compromise-checker</code>, then <code>sudo userdel --remove scanner</code>.</p>
+  </details>
 </section>
 
 <section class="help-topic" id="host-key" aria-labelledby="host-key-title">
@@ -67,8 +89,8 @@
 
 <section class="help-topic" id="evidence-kept" aria-labelledby="evidence-kept-title">
   <h2 id="evidence-kept-title">How long evidence is kept</h2>
-  <p>What each check collects is stored on this machine, encrypted, for {% if retention_days %}{{ retention_days }} day{{ "" if retention_days == 1 else "s" }}{% else %}90 days unless Settings says otherwise{% endif %}. After that, the next check deletes it, whether that's the daily check or one started from a page, and so does Delete stored evidence under Manage.</p>
-  <p>Each server's baseline, the check later ones are compared with, is kept past that until a newer one is accepted. Deleting a check's evidence deletes the reports made from it too.</p>
+  <p>What each check collects is stored on this machine, encrypted, for {% if retention_days %}{{ retention_days }} day{{ "" if retention_days == 1 else "s" }}{% else %}90 days unless Settings says otherwise{% endif %}. After that, the next check deletes it for every server still on your list, whether that's the daily check or one started from a page, and so does Delete stored evidence under Manage. A removed server's evidence stays until it's deleted from there.</p>
+  <p>Each server's baseline, the check later ones are compared with, is kept past that until a newer one is accepted, while the server is on your list. Deleting a check's evidence deletes the reports made from it too.</p>
   <p class="warning">If you think a server was broken into, keep its evidence until you've had advice: raise the number of days in Settings and stop the daily check before it runs out, since every check deletes what's past it.</p>
   <p>The evidence can only be read with its key. Back the key up from Manage, then Evidence key: if it's lost, all the evidence is lost with it.</p>
 </section>
@@ -80,11 +102,15 @@
   <h3>Forgot your password, or lost your phone and your codes</h3>
   <p>Someone with full access can make you a new link from your page under Manage, then People. It signs you out and clears your password and two-factor sign-in until you use it to choose a new password.</p>
   <h3>Nobody with full access can sign in</h3>
-  <p>Whoever owns the tool's files on this machine runs these there, in this order, for the account:</p>
-  <pre class="command">checker web-password USERNAME
-checker web-two-factor-off USERNAME</pre>
+  <p>Someone who can be an administrator on this machine sets a new password for the account:</p>
+  <pre class="command">sudo runuser -u compromise-checker -- env CHECKER_HOME=/var/lib/compromise-checker/data \
+    /opt/compromise-checker/current/bin/checker web-password USERNAME</pre>
+  <p>If the code is lost too, they then turn two-factor sign-in off, so it can be set up again:</p>
+  <pre class="command">sudo runuser -u compromise-checker -- env CHECKER_HOME=/var/lib/compromise-checker/data \
+    /opt/compromise-checker/current/bin/checker web-two-factor-off USERNAME</pre>
   <p>The password comes first, since anyone who knew the old one could otherwise set up two-factor sign-in as theirs. Both end the account's sessions, and the activity record notes them.</p>
+  <p class="note">These are for a machine the installer set up. Where the tool was installed another way, run <code>checker web-password USERNAME</code> and <code>checker web-two-factor-off USERNAME</code> as the account that runs it.</p>
   <h3>Someone may have your password</h3>
-  <p>That's likely if a sign-in asks for a code when you never set one up, if it tells you to wait after wrong codes you didn't type, or if the Activity page shows them. Change the password with <code>checker web-password USERNAME</code> on this machine, which also ends every session of that account.</p>
+  <p>That's likely if a sign-in asks for a code when you never set one up, if it tells you to wait after wrong codes you didn't type, or if the Activity page shows them. Set a new password as above, which also ends every session of that account. If you still can't get past the code, because they set it up with their own phone, turn two-factor sign-in off as above too.</p>
 </section>
 {% endblock %}

@@ -64,8 +64,8 @@
 {% for rule in rules %}
 <section class="finding">
   <h3>{{ rule.id or rule.file }}</h3>
-  {% if rule.rule.reason %}<p>The advisor's reason: <span class="from-server">{{ parts.said_from_server() }}{{ rule.rule.reason }}</span></p>{% endif %}
-  {% if rule.rule.match is mapping %}<p>Matches:</p><ul>{% for key, value in rule.rule.match.items() %}<li>{{ key }}: <span class="from-server">{{ parts.said_from_server() }}{{ value | string }}</span></li>{% endfor %}</ul>{% endif %}
+  {% if rule.rule.reason %}<p>The advisor's reason: <span class="from-server">{{ rule.rule.reason }}</span></p>{% endif %}
+  {% if rule.rule.match is mapping %}<p>Matches:</p><ul>{% for key, value in rule.rule.match.items() %}<li>{{ key }}: <span class="from-server">{{ value | string }}</span></li>{% endfor %}</ul>{% endif %}
   {% if rule.rule.expires %}<p>Expires: {{ rule.rule.expires | string }}. Applies to: {{ rule.hosts | join(", ") if rule.hosts else name }}.</p>{% endif %}
   {% if rule.of %}<p class="note">Compared with {{ rule.compared }} of {{ rule.of }} checks from the last 30 days.{% if rule.compared < rule.of %} The others weren't worked out with these checks, so it may hide more than this.{% endif %}</p>{% endif %}
   {% if rule.hides %}

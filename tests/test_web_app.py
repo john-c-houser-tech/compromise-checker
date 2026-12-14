@@ -13446,33 +13446,63 @@ SAID_FROM_SERVER = '<span class="visually-hidden said-only">From the server: </s
 
 def test_text_from_a_server_is_said_to_be_so(web, monkeypatch):
     """On screen a shaded box marks what came from the server, which an intruder could have
-    written; a screen reader hears "From the server:" first (John, 2026-12-13)."""
+    written; a screen reader hears "From the server:" first, once (John, 2026-12-13)."""
     import re
 
     client, _ = signed_in(web)
     events = [log_event(line="wget x"), log_event(line="sh -c id")]
     page = _evidence_page(monkeypatch, client, lambda same: same, events)
-    boxes = re.findall(r'class="from-server[^"]*"[^>]*>(.{0,80})', page)
-    assert len(boxes) >= 4, "summaries, where each excerpt was found and its lines"
-    sample = "this</span> comes from the server"  # the note that explains the boxes
-    for after in boxes:
-        assert after.startswith(SAID_FROM_SERVER) or after.startswith(sample[:4]), after
-    assert "wget x" in page and SAID_FROM_SERVER + "wget x" in page
+    # A lookahead, so a box close after another isn't swallowed by the one before.
+    boxes = re.findall(r'class="[^"]*\bfrom-server\b[^"]*"[^>]*>(?=(.{0,300}))', page, re.S)
+    sample = [box for box in boxes if box.startswith("this</span>")]  # the note about the boxes
+    assert len(sample) == 1
+    labelled = [box for box in boxes if not box.startswith("this</span>")]
+    assert len(labelled) >= 4, "summaries, where each excerpt was found and its lines"
+    for box in labelled:
+        assert box.startswith(SAID_FROM_SERVER), box
+        text = box[len(SAID_FROM_SERVER) :].split("</", 1)[0]
+        assert "From the server" not in text and "said-only" not in text, "said once"
+    assert SAID_FROM_SERVER + "sh -c id" in page
+    # A source that's this tool's own (not a server's file or log) has no box and no words.
+    assert page.count("From the server") == len(labelled)
+
+
+# Boxes that are shaded, since an intruder could have steered what's in them, but whose words
+# didn't come from a server, so "From the server:" would be untrue (the agent review, 2026-12-13).
+NOT_FROM_A_SERVER = {
+    "host.html.j2": ["this</span> comes from the server"],  # the note that explains the boxes
+    "decide.html.j2": ["{{ rule.rule.reason }}", "{{ value | string }}"],  # the AI advisor's
+    "check.html.j2": ["\n{% for line in lines %}"],  # mostly the run's own progress lines
+}
 
 
 def test_every_box_of_server_text_in_the_templates_says_so():
-    """A new shaded box can't be added without the words (the note's own example aside)."""
+    """A new shaded box can't be added without the words, or a reason in NOT_FROM_A_SERVER."""
     import re
 
     templates = Path(__file__).parent.parent / "checker/web/templates"
+    exempt_seen = []
     for template in templates.glob("*.j2"):
         text = template.read_text()
-        for match in re.finditer(r'class="(?:from-server[^"]*|\{\{ .from-server.[^}]*\}\})"', text):
-            rest = text[match.end() : match.end() + 220]
-            after = rest.split(">", 1)[1]
-            if after.startswith("this</span> comes from the server"):
+        boxes = re.finditer(
+            r'class="(?:[^"{]*\bfrom-server\b[^"]*|\{\{ .from-server.[^}]*\}\})"[^>]*>', text
+        )
+        for match in boxes:
+            after = text[match.end() : match.end() + 120]
+            exempt = [
+                start
+                for start in NOT_FROM_A_SERVER.get(template.name, [])
+                if after.startswith(start)
+            ]
+            if exempt:
+                exempt_seen += exempt
                 continue
-            assert "said_from_server()" in after.split("\n")[0][:120], (template.name, rest)
+            assert re.match(r"(\{% if [^%]+%\})?\{\{ (parts\.)?said_from_server\(\) \}\}", after), (
+                template.name,
+                after,
+            )
+            assert after.count("said_from_server") == 1, (template.name, after)
+    assert sorted(exempt_seen) == sorted(sum(NOT_FROM_A_SERVER.values(), [])), "each still there"
 
 
 def test_the_words_aren_t_copied_with_the_text(web):

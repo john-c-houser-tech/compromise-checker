@@ -7,10 +7,11 @@ throwaway copy of a demo dataset (--dataset), with the same accounts made for th
 has to answer 200 where it was asked.
 
 - Tabbing: every page signed in, light and dark, every fold open, tabbed through from the top
-  until focus comes back round. Each stop has to show a focus indicator: an outline of 2 px or
-  more that stands out 3:1 from what's behind it, or a shadow the element doesn't have without
-  focus. It has to be seen (a size, in the window, not see-through, its middle not cut off by a
-  box around it) and not covered on every line it takes. Focus can't stick, and anything that
+  to a marker put at its end (a stop met again before that is a trap).
+  Each stop has to show a focus indicator: an outline of 2 px or more that stands out 3:1 from
+  what's behind it, or a shadow the element doesn't have without focus. It has to be seen (a
+  size, in the window, not see-through, its middle not cut off by a box around it) and not
+  covered on every line it takes. Focus can't stick, and anything that
   takes focus but wasn't reached fails.
 - Tasks, with the keyboard alone once a page is open (a page is opened by its address, as a
   person typing it would): signing in with a code; setting up two-factor sign-in; following a
@@ -51,6 +52,7 @@ FOCUS = """() => {
   const el = document.activeElement;
   if (!el || el === document.body || el === document.documentElement) return null;
   if (el.dataset.kbStart !== undefined) return {start: true};
+  if (el.dataset.kbEnd !== undefined) return {end: true};
   const style = getComputedStyle(el);
   const box = el.getBoundingClientRect();
   // An outline that can be seen against what's behind it, or a shadow the element doesn't have
@@ -77,12 +79,18 @@ FOCUS = """() => {
   const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) / 2;
   const px = Math.min(Math.max(box.left - ring, 0), innerWidth - 1);
   const py = Math.min(Math.max(box.top + box.height / 2, 0), innerHeight - 1);
-  let behind = [255, 255, 255];
+  // Each background from there out to the first solid one (or the white canvas), laid over
+  // one another as painted: a see-through tint changes what the outline is seen against.
+  const layers = [];
   const under = document.elementsFromPoint(px, py).find(n => !el.contains(n));
   for (let n = under; n; n = n.parentElement) {
     const back = rgb(getComputedStyle(n).backgroundColor);
-    if (back && back[3] > 0.5) { behind = back; break; }
+    if (back && back[3] > 0) layers.push(back);
+    if (back && back[3] >= 0.999) break;
   }
+  let behind = [255, 255, 255];
+  for (const [r, g, b, alpha] of layers.reverse())
+    behind = [r, g, b].map((v, i) => alpha * v + (1 - alpha) * behind[i]);
   // The outline as painted: its colour laid over what's behind by its own opacity.
   const ink = rgb(style.outlineColor) || [0, 0, 0, 0];
   const painted = [0, 1, 2].map(i => ink[3] * ink[i] + (1 - ink[3]) * behind[i]);
@@ -145,6 +153,15 @@ FROM_THE_TOP = """() => {
   start.tabIndex = -1;
   start.dataset.kbStart = "";
   document.body.prepend(start);
+  // The end of the page, the last thing Tab reaches: what happens after it differs from run to
+  // run (the browser's own controls, or straight back to the top), so reaching it is the proof
+  // that focus can get through the page.
+  const end = document.createElement("span");
+  end.tabIndex = 0;
+  end.dataset.kbEnd = "";
+  end.textContent = "end";
+  end.style.cssText = "position:fixed;bottom:0;right:0;font-size:1px";
+  document.body.append(end);
   start.focus();
   window.scrollTo(0, 0);
 }"""
@@ -160,6 +177,7 @@ MISSED = """() => {
   const out = [];
   for (const el of document.querySelectorAll(takes)) {
     if (el.matches(":disabled") || el.closest("[inert]") || el.tabIndex < 0) continue;
+    if (el.dataset.kbEnd !== undefined) continue;
     if (el.tagName === "SUMMARY" && el.parentElement.firstElementChild !== el) continue;
     if (!el.getClientRects().length || getComputedStyle(el).visibility === "hidden") continue;
     if (el.dataset.kbStop) continue;
@@ -499,8 +517,8 @@ def opened(page, address: str, label: str, failures: Failures) -> bool:
 
 
 def tab_through(page, address: str, label: str, failures: Failures, limit: int = 1500) -> int:
-    """Every fold opened, Tab from the top of the page until focus comes back round, then a look
-    for anything that takes focus and wasn't reached. Returns the stops."""
+    """Every fold opened, Tab from the top of the page to a marker put at its end, then a look for
+    anything that takes focus and wasn't reached. Returns the stops."""
     if not opened(page, address, label, failures):
         return 0
     page.evaluate(FROM_THE_TOP)
@@ -509,11 +527,10 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
     for _ in range(limit):
         page.keyboard.press("Tab")
         state = page.evaluate(FOCUS)
-        if state is None or state.get("start"):  # round, past the browser's own controls
+        if state is not None and state.get("end"):  # through the page
             break
-        # Back at the first stop after leaving it: round. Met again straight away, it may be
-        # holding the keyboard, which the next test sees.
-        if len(seen) > 1 and state["key"] == seen[0]:
+        if state is None or state.get("start"):
+            failures.add(label, "focus left the page before its end")
             break
         # A date or time field takes Tab into its own parts (hour, minute), so it is met a few
         # times running; anything met more often than that holds the keyboard.
@@ -524,6 +541,10 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
                 break
             continue
         repeats = 0
+        # A stop met again before the end: focus goes round inside the page and can't get out.
+        if state["key"] in seen:
+            failures.add(label, f"focus goes round without leaving the page, at {state['where']}")
+            break
         if not state["shown"]:
             failures.add(label, f"no focus indicator on {state['where']} ({state['words']!r})")
         if state["unseen"]:
@@ -532,7 +553,7 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
             failures.add(label, f"focus covered at {state['where']} ({state['words']!r})")
         seen.append(state["key"])
     else:
-        failures.add(label, f"focus never came back round in {limit} stops")
+        failures.add(label, f"focus never reached the end of the page in {limit} stops")
     if not seen:
         failures.add(label, "nothing to tab to")
     for missed in page.evaluate(MISSED):
@@ -788,7 +809,10 @@ def accept_a_baseline(c) -> str | None:
     form = "form[action='/decide/baseline']"
     hosts = [p.split("/")[2] for p in pages if p.startswith("/hosts/") and p.count("/") == 2]
     for part in hosts:
-        page.goto(f"{base}/decide?host={part}")
+        # Each server's own decide page, which has to open: a refusal or the sign-in page has no
+        # form either, and would read as nothing to accept.
+        if not opened(page, f"{base}/decide?host={part}", label, failures):
+            return None
         if page.locator(form).count():
             break
     else:

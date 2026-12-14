@@ -2544,6 +2544,11 @@ def _focus_of(page, css):
             " a:focus-visible{outline:3px solid color(srgb 1 1 1)}",
             False,
         ),
+        # Copilot's second round: a see-through tint is seen over what's under it.
+        (
+            "p{background:rgba(0,0,0,0.6); padding:1rem} a:focus-visible{outline:3px solid #666}",
+            False,
+        ),
         # The second agent review: a card's own shadow, there with focus or without, isn't one.
         ("a{box-shadow:0 1px 3px #000} a:focus-visible{outline:none}", False),
     ],
@@ -2565,20 +2570,54 @@ def test_the_keyboard_check_sees_text_cut_off_inside_a_scrolling_region(browser_
     assert any("cuts off" in found for found in browser_page.evaluate(keyboard_check.WIDER))
 
 
-def test_the_keyboard_check_sees_a_lone_stop_that_holds_the_keyboard(
-    browser_page, tmp_path, monkeypatch
+TRAP = (
+    "<script>addEventListener('keydown', e => {{ if (e.key !== 'Tab') return;"
+    " const all = [...document.querySelectorAll('input')];"
+    " const next = all[(all.indexOf(document.activeElement) + 1) % all.length] || all[0];"
+    " e.preventDefault(); next.focus(); }});</script>{fields}"
+)
+
+
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        # Copilot's review of #397: one control that keeps Tab for itself is stuck, not round.
+        ("<input>", "focus stuck"),
+        # Its second round: two that pass Tab between them go round without leaving the page.
+        ("<input><input>", "focus goes round without leaving the page"),
+        ("<a href='#'>out</a><input>", None),  # a stop past the trap: the second is never reached
+    ],
+)
+def test_the_keyboard_check_sees_focus_that_can_t_leave(
+    browser_page, tmp_path, monkeypatch, fields, said
 ):
-    """Copilot's review of #397: one control that keeps Tab for itself is stuck, not round."""
     import keyboard_check
 
     page_file = tmp_path / "trap.html"
-    page_file.write_text(
-        "<input id=f><script>document.getElementById('f').addEventListener('keydown',"
-        " e => { if (e.key === 'Tab') e.preventDefault(); })</script>"
-    )
+    page_file.write_text(TRAP.format(fields=fields))
     failures = keyboard_check.Failures()
     monkeypatch.setattr(  # a file answers no status
         keyboard_check, "opened", lambda page, address, label, failures: page.goto(address) or True
     )
     keyboard_check.tab_through(browser_page, page_file.as_uri(), "trap", failures)
-    assert any("focus stuck" in failure for failure in failures)
+    assert failures
+    if said:
+        assert any(said in failure for failure in failures)
+
+
+def test_the_keyboard_check_leaves_a_plain_page_without_a_failure(
+    browser_page, tmp_path, monkeypatch
+):
+    import keyboard_check
+
+    page_file = tmp_path / "plain.html"
+    page_file.write_text(
+        "<style>:focus-visible{outline:3px solid #2f6b4f}</style>"
+        "<a href='#'>a</a> <a href='#'>b</a> <input>"
+    )
+    failures = keyboard_check.Failures()
+    monkeypatch.setattr(
+        keyboard_check, "opened", lambda page, address, label, failures: page.goto(address) or True
+    )
+    assert keyboard_check.tab_through(browser_page, page_file.as_uri(), "plain", failures) == 3
+    assert failures == []

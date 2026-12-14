@@ -445,8 +445,8 @@ desktop width in both themes, so no Linode is needed.
   **U.10-2's keyboard and reflow part, as built** (no fleet needed):
   `tests/integration/keyboard_check.py`, on the same copies as `axe_check.py` (whose home,
   accounts and server it shares). Every page, signed in, light and dark, every fold opened, tabbed
-  through from the top until focus comes back round. Each stop has to show a focus outline of
-  2 px or more that stands out 3:1 from what's drawn behind it, or a shadow it doesn't have without
+  through from the top to a marker put at its end (a stop met again before that is a trap). Each
+  stop has to show a focus outline of 2 px or more that stands out 3:1 from what's drawn behind it, or a shadow it doesn't have without
   focus (a card's own shadow isn't an indicator). It also has to be seen: a size, in the window, not see-through, not
   cut off by a box around it, and not covered on every line it takes. Focus can't stick (a time
   field's own parts aside), and anything that takes focus but wasn't reached fails. Each page has

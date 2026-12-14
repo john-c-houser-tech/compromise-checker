@@ -1310,7 +1310,7 @@ def test_a_logs_name_is_boxed_as_the_servers(web, monkeypatch):
         ),
     )
     text = client.get("/hosts/x").content.decode()
-    assert '<span class="from-server">web_logs:Reviewed, safe</span>' in text
+    assert f'<span class="from-server">{SAID_FROM_SERVER}web_logs:Reviewed, safe</span>' in text
 
 
 def test_a_time_out_of_range_is_shown_as_it_is():
@@ -12588,11 +12588,13 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     assert '<ul class="excerpts" role="list" aria-label="What F-2 is based on">' in row
     assert (
         '<pre class="from-server line" tabindex="0" role="group"'
-        ' aria-label="Line 1 of F-2\'s evidence">sh -c id</pre>' in row
+        f' aria-label="Line 1 of F-2\'s evidence">{SAID_FROM_SERVER}sh -c id</pre>' in row
     ), "a line of its own, reachable by keyboard to scroll"
     assert "wget x" not in row
     head = row.split('<p class="excerpt-head">')[1].split("</p>")[0]
-    assert '<span class="from-server">web_logs:<b>x</span>' in head, "its source, boxed"
+    assert f'<span class="from-server">{SAID_FROM_SERVER}web_logs:<b>x</span>' in head, (
+        "its source, boxed"
+    )
     assert "2027" in head and '<span class="where">F-2</span>' in head, "its time and number"
     assert "For an investigator" in page and "Reload the page" not in page
     assert "What happened, in order</h2>" not in page, "the steps are the other view"

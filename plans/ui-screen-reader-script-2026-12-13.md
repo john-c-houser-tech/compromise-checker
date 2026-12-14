@@ -73,8 +73,11 @@ note it.
    - Listen for: each line is named ("Line 1 of F-3's evidence"); where it was found (a log or
      file) comes before it.
    - Judge: can you tell which text came from the server (and so could have been written by an
-     intruder) from the tool's own words? On screen that's a shaded box. Expected to fail: no
-     words say so yet, and the fix waits on a choice of wording.
+     intruder) from the tool's own words? On screen that's a shaded box; a screen reader should
+     say "From the server" before it (not before the AI advisor's reason, or a check's own
+     progress lines, which are shaded but didn't come from a server).
+   - Do: copy one line of evidence and paste it anywhere. "From the server" shouldn't come
+     with it (worth checking in Safari especially).
    - Do: follow "See F-n in order" if there is one, and say where you land.
 5. **Tables.** Open Checks, then Manage > Threat updates.
    - Listen for: each table is named; moving across a row says each column's heading with the

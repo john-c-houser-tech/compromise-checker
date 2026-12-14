@@ -25,7 +25,7 @@
 {% for change in choice.changes %}
 <details>
   <summary>{{ change.name }}: {{ change.counts.added }} added, {{ change.counts.removed }} removed, {{ change.counts.changed }} changed{% if change.notes %}, and part of it can't be compared{% endif %}</summary>
-  <div class="from-server">
+  <div class="from-server">{{ parts.said_from_server() }}
   {% for item in change.added %}<p>+ {{ item }}</p>{% endfor %}
   {% for item in change.removed %}<p>- {{ item }}</p>{% endfor %}
   {% for item in change.changed %}<p>~ {{ item }}</p>{% endfor %}
@@ -70,9 +70,9 @@
   {% if rule.of %}<p class="note">Compared with {{ rule.compared }} of {{ rule.of }} checks from the last 30 days.{% if rule.compared < rule.of %} The others weren't worked out with these checks, so it may hide more than this.{% endif %}</p>{% endif %}
   {% if rule.hides %}
   <p><strong>It would hide:</strong></p>
-  <div class="from-server">{% for line in rule.hides %}<p>{{ line }}</p>{% endfor %}</div>
+  <div class="from-server">{{ parts.said_from_server() }}{% for line in rule.hides %}<p>{{ line }}</p>{% endfor %}</div>
   {% elif not rule.problem %}<p>It wouldn't hide anything in the results it could compare from the last 30 days, but it would hide anything like this from now on.</p>{% endif %}
-  {% if rule.reveals %}<p><strong>It would bring back:</strong></p><div class="from-server">{% for line in rule.reveals %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+  {% if rule.reveals %}<p><strong>It would bring back:</strong></p><div class="from-server">{{ parts.said_from_server() }}{% for line in rule.reveals %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
   {% if rule.before and rule.after and rule.before != rule.after %}<p>{{ name }}'s estimate would go from {{ "%.0f" | format(rule.before[0] * 100) }}% ({{ rule.before[1] | band_phrase }}) to {{ "%.0f" | format(rule.after[0] * 100) }}% ({{ rule.after[1] | band_phrase }}).</p>{% endif %}
   {% if rule.problem %}<p class="error">It can't be approved: {{ rule.problem }}.</p>{% else %}
   {% set form = rule_forms[loop.index0] %}

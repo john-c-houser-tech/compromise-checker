@@ -670,6 +670,10 @@ main .phone-only { display: none; }
   overflow-wrap: anywhere;
 }
 p.from-server { padding: 0.5rem 0.75rem; border-radius: 10px; }
+/* "From the server:" for screen readers only (John, 2026-12-13): kept inside the box it names,
+   and left out when the text is copied. */
+.from-server { position: relative; }
+.said-only { -webkit-user-select: none; user-select: none; }
 .number { font-weight: 400; color: var(--quiet); }
 .raised { font-weight: 700; color: var(--critical); }
 .minor { padding: 0 0.25rem; }

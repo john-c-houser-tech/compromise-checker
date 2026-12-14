@@ -1310,7 +1310,7 @@ def test_a_logs_name_is_boxed_as_the_servers(web, monkeypatch):
         ),
     )
     text = client.get("/hosts/x").content.decode()
-    assert '<span class="from-server">web_logs:Reviewed, safe</span>' in text
+    assert f'<span class="from-server">{SAID_FROM_SERVER}web_logs:Reviewed, safe</span>' in text
 
 
 def test_a_time_out_of_range_is_shown_as_it_is():
@@ -12588,11 +12588,13 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     assert '<ul class="excerpts" role="list" aria-label="What F-2 is based on">' in row
     assert (
         '<pre class="from-server line" tabindex="0" role="group"'
-        ' aria-label="Line 1 of F-2\'s evidence">sh -c id</pre>' in row
+        f' aria-label="Line 1 of F-2\'s evidence">{SAID_FROM_SERVER}sh -c id</pre>' in row
     ), "a line of its own, reachable by keyboard to scroll"
     assert "wget x" not in row
     head = row.split('<p class="excerpt-head">')[1].split("</p>")[0]
-    assert '<span class="from-server">web_logs:<b>x</span>' in head, "its source, boxed"
+    assert f'<span class="from-server">{SAID_FROM_SERVER}web_logs:<b>x</span>' in head, (
+        "its source, boxed"
+    )
     assert "2027" in head and '<span class="where">F-2</span>' in head, "its time and number"
     assert "For an investigator" in page and "Reload the page" not in page
     assert "What happened, in order</h2>" not in page, "the steps are the other view"
@@ -13437,6 +13439,77 @@ def test_a_name_with_nowhere_to_break_keeps_to_the_page(web):
         assert "max-width: 100%" in rule(selector) and "overflow-wrap: anywhere" in rule(selector)
     # A hidden label in the scrolling table stays inside what scrolls.
     assert "position: relative" in rule(".record-wrap")
+
+
+SAID_FROM_SERVER = '<span class="visually-hidden said-only">From the server: </span>'
+
+
+def test_text_from_a_server_is_said_to_be_so(web, monkeypatch):
+    """On screen a shaded box marks what came from the server, which an intruder could have
+    written; a screen reader hears "From the server:" first, once (John, 2026-12-13)."""
+    import re
+
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events)
+    # A lookahead, so a box close after another isn't swallowed by the one before.
+    boxes = re.findall(r'class="[^"]*\bfrom-server\b[^"]*"[^>]*>(?=(.{0,300}))', page, re.S)
+    sample = [box for box in boxes if box.startswith("this</span>")]  # the note about the boxes
+    assert len(sample) == 1
+    labelled = [box for box in boxes if not box.startswith("this</span>")]
+    assert len(labelled) >= 4, "summaries, where each excerpt was found and its lines"
+    for box in labelled:
+        assert box.startswith(SAID_FROM_SERVER), box
+        text = box[len(SAID_FROM_SERVER) :].split("</", 1)[0]
+        assert "From the server" not in text and "said-only" not in text, "said once"
+    assert SAID_FROM_SERVER + "sh -c id" in page
+    # A source that's this tool's own (not a server's file or log) has no box and no words.
+    assert page.count("From the server") == len(labelled)
+
+
+# Boxes that are shaded, since an intruder could have steered what's in them, but whose words
+# didn't come from a server, so "From the server:" would be untrue (the agent review, 2026-12-13).
+NOT_FROM_A_SERVER = {
+    "host.html.j2": ["this</span> comes from the server"],  # the note that explains the boxes
+    "decide.html.j2": ["{{ rule.rule.reason }}", "{{ value | string }}"],  # the AI advisor's
+    "check.html.j2": ["\n{% for line in lines %}"],  # mostly the run's own progress lines
+}
+
+
+def test_every_box_of_server_text_in_the_templates_says_so():
+    """A new shaded box can't be added without the words, or a reason in NOT_FROM_A_SERVER."""
+    import re
+
+    templates = Path(__file__).parent.parent / "checker/web/templates"
+    exempt_seen = []
+    for template in templates.glob("*.j2"):
+        text = template.read_text()
+        boxes = re.finditer(
+            r'class="(?:[^"{]*\bfrom-server\b[^"]*|\{\{ .from-server.[^}]*\}\})"[^>]*>', text
+        )
+        for match in boxes:
+            after = text[match.end() : match.end() + 120]
+            exempt = [
+                start
+                for start in NOT_FROM_A_SERVER.get(template.name, [])
+                if after.startswith(start)
+            ]
+            if exempt:
+                exempt_seen += exempt
+                continue
+            assert re.match(r"(\{% if [^%]+%\})?\{\{ (parts\.)?said_from_server\(\) \}\}", after), (
+                template.name,
+                after,
+            )
+            assert after.count("said_from_server") == 1, (template.name, after)
+    assert sorted(exempt_seen) == sorted(sum(NOT_FROM_A_SERVER.values(), [])), "each still there"
+
+
+def test_the_words_aren_t_copied_with_the_text(web):
+    css = said(web[0].get("/style.css"))
+    rule = css.split(".said-only {")[1].split("}")[0]
+    assert "user-select: none" in rule
+    assert "position: relative" in css.split("\n.from-server {")[-1].split("}")[0]
 
 
 def test_each_view_of_a_server_has_a_title_of_its_own(web, monkeypatch):

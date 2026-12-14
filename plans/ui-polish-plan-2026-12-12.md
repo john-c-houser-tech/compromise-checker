@@ -520,8 +520,10 @@ desktop width in both themes, so no Linode is needed.
   claims the pages can't meet (a landmark left off the Servers page, a status message expected
   to speak on its own with no script, a form the browser itself stops, the state right after
   Stop) and gaps (headings, a second form's errors, a status outcome); the script now asks for
-  what the pages do, and says which result is expected to fail: nothing yet tells a screen-reader
-  user which text came from the server.
+  what the pages do. It first marked one result as expected to fail: nothing told a
+  screen-reader user which text came from the server. Now a visually hidden "From the server:"
+  starts each such box (John, 2026-12-13), left off boxes whose words came from the AI advisor
+  or the check itself, and out of copied text.
 
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.

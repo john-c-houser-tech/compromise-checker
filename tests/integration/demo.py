@@ -68,8 +68,8 @@ UNTIL = proof.DEMO_UNTIL  # a tag: the last day a server may be up, as YYYYMMDD
 STATE = Path.home() / ".local" / "share" / "compromise-checker-demo"
 # The published release, and its installer's SHA-256 as the install page gives it
 # (https://nouriloop.com/work/compromise-checker/install/). Both change with a release.
-RELEASE = "0.1.2"
-INSTALLER_SHA256 = "8bc8989552356ef0aff29e0bcc291e5e53b53b7fbe919ff422857bccef022a5e"
+RELEASE = "0.2.0"
+INSTALLER_SHA256 = "55b4603a52ac69f1e46ef4c7119b5bb552e393ce517c4d9746264c26f78252de"
 NANODE_AN_HOUR = 0.0075
 CHECKER = f"{install.PROGRAM}/current/bin/checker"
 MACHINE_KEY = f"{install.DATA}/keys/scanner_ed25519"  # where first setup makes it

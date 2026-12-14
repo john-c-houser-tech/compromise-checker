@@ -62,7 +62,7 @@ try:
 except ImportError:
     resource = None
 
-COLLECTOR_VERSION = "0.1.18"
+COLLECTOR_VERSION = "0.2.0"
 PROTOCOL = 1
 MASKING_VERSION = 8
 

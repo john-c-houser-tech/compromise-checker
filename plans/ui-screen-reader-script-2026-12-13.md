@@ -87,7 +87,8 @@ note it.
    - Do: follow the address problem's link. Listen for: focus lands in the address field, which
      says its label, that it's invalid and what's wrong. What you typed is still there.
    - Then sign out, sign in, and type a wrong code at the code step. Listen for: the problem is
-     said first, and its link takes you to the code field.
+     said first, and its link takes you to the code field. Then type the right code to finish
+     signing in.
 7. **A running check.** Check your servers > Start checking.
    - Listen for: the page's name says what it checks and when it started; reading from the top,
      the state, then "This page updates when you press Refresh" before the controls.

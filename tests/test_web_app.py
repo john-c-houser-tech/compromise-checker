@@ -13481,5 +13481,13 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
 
     assert title(run).startswith("Check of web01, ") and " UTC: " in title(run)
     assert title(run) != title(again), "the same server checked again is another page"
+    soon = CheckRun.objects.create(
+        kind="analysis",
+        hosts='["web01"]',
+        who="jo",
+        address="",
+        started_at=run.started_at.replace(second=(run.started_at.second + 1) % 60),
+    )
+    assert title(soon).split(", ", 1)[1] != title(run).split(", ", 1)[1], "to the second"
     # Said at each reload of a running check: twenty names would be read out every time.
     assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)

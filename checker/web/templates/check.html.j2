@@ -1,8 +1,9 @@
 {% extends "base.html.j2" %}
 {% from "parts.html.j2" import update_every_form with context %}
 {# Its own title in tabs and the history, said at each reload: what it checked, short past three
-   servers, and when it started, since the same servers are checked again and again (U.10-2). #}
-{% block title %}{% set names = run.hosts.split(", ") %}{{ run.kind }} of {{ run.hosts if names | length <= 3 else (names | length) ~ " servers" }}, {{ run.started.isoformat() | when }}: {{ product_name() }}{% endblock %}
+   servers, and when it started to the second, since the same servers are checked again and
+   again, an analysis or advice can start the same minute as a check (U.10-2). #}
+{% block title %}{% set names = run.hosts.split(", ") %}{{ run.kind }} of {{ run.hosts if names | length <= 3 else (names | length) ~ " servers" }}, {{ run.started.strftime("%-d %b %Y, %H:%M:%S UTC") }}: {{ product_name() }}{% endblock %}
 {# Each update is a new address (`at`), so it reloads the page and lands at the newest output,
    where the same address with only its #latest would just scroll (U.7). #}
 {% block head %}{% if run.running and update_every %}<meta http-equiv="refresh" content="{{ update_every }}; url={{ request.path }}?at={{ stamp }}{{ keep }}#latest">{% endif %}{% endblock %}

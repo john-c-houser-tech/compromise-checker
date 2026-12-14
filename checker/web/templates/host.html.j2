@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "parts.html.j2" import scale, notes, finding_scale, finding_detail, evidence_line %}
+{% from "parts.html.j2" import scale, notes, finding_scale, finding_detail, evidence_line, said_from_server %}
 {% import "icons.html.j2" as draw %}
 {# Long lines of evidence scroll sideways, or wrap: remembered in the address (U.6). #}
 {% macro wrap_switch() %}<p class="wrap-switch">{% if wrap %}Long lines of evidence are wrapped. <a href="{{ wrap_url }}">Show each on one line</a>{% else %}A long line of evidence scrolls sideways. <a href="{{ wrap_url }}">Wrap long lines</a>{% endif %}</p>{% endmacro %}
@@ -112,7 +112,7 @@
       {% if s.gap %}<p class="gap">{{ s.gap }}</p>{% endif %}
       <p class="step-time"><time datetime="{{ s.when }}">{{ s.clock }}</time></p>
       <div class="step-body">
-        <p class="step-source"><span class="from-server">{{ s.source }}</span></p>
+        <p class="step-source"><span class="from-server">{{ said_from_server() }}{{ s.source }}</span></p>
         {{ evidence_line(s.text, "The line logged at " ~ s.clock, wrap) }}
         {{ patterns(s) }}
         {% for f in s.findings %}<p class="led-to">{% if f.linked %}<a href="{{ (findings_url ~ '#F-' ~ f.number) | wrapping(wrap) }}">F-{{ f.number }} · {{ f.band_words }}: {{ f.title }}</a>{% else %}{{ f.band_words }}: {{ f.title }}{% endif %}</p>{% endfor %}
@@ -214,7 +214,7 @@
   {% if section.minor %}
   <details class="minor">
     <summary>{{ section.minor | length }} for information</summary>
-    <ul>{% for f in section.minor %}<li>{{ f.title }} <span class="from-server">{{ f.summary }}</span>{% if f.lowered %} Lowered by your maintenance window.{% endif %}</li>{% endfor %}</ul>
+    <ul>{% for f in section.minor %}<li>{{ f.title }} <span class="from-server">{{ said_from_server() }}{{ f.summary }}</span>{% if f.lowered %} Lowered by your maintenance window.{% endif %}</li>{% endfor %}</ul>
   </details>
   {% endif %}
 </section>
@@ -268,7 +268,7 @@
 <section class="findings">
   <h2>Hidden by your list of accepted activity <span>({{ suppressed | length }})</span></h2>
   <p class="note">You or someone with access decided these are expected. If that's not right, they shouldn't be hidden.</p>
-  <ul>{% for f in suppressed %}<li>{{ f.band_words }}: {{ f.title }} <span class="from-server">{{ f.summary }}</span>{% if f.rule %} Rule {{ f.rule }}{% if f.layer %} in {{ f.layer }}{% endif %}{% if f.owner %}, by {{ f.owner }}{% endif %}{% if f.reason %}: {{ f.reason | trim | trim(".") }}{% endif %}.{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for f in suppressed %}<li>{{ f.band_words }}: {{ f.title }} <span class="from-server">{{ said_from_server() }}{{ f.summary }}</span>{% if f.rule %} Rule {{ f.rule }}{% if f.layer %} in {{ f.layer }}{% endif %}{% if f.owner %}, by {{ f.owner }}{% endif %}{% if f.reason %}: {{ f.reason | trim | trim(".") }}{% endif %}.{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if gaps or reach is not none %}

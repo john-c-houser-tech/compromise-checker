@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{% from "parts.html.j2" import update_every_form with context %}
+{% from "parts.html.j2" import update_every_form, said_from_server with context %}
 {% block title %}{{ run.kind }}: {{ product_name() }}{% endblock %}
 {# Each update is a new address (`at`), so it reloads the page and lands at the newest output,
    where the same address with only its #latest would just scroll (U.7). #}
@@ -39,7 +39,7 @@
 {% endif %}
 {% if lines %}
 <h2>What it reported</h2>
-<div class="from-server">
+<div class="from-server">{{ said_from_server() }}
 {% for line in lines %}<p{% if loop.last %} id="latest"{% endif %}>{{ line }}</p>{% endfor %}
 </div>
 {% endif %}

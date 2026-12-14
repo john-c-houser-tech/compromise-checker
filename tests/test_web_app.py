@@ -13437,3 +13437,44 @@ def test_a_name_with_nowhere_to_break_keeps_to_the_page(web):
         assert "max-width: 100%" in rule(selector) and "overflow-wrap: anywhere" in rule(selector)
     # A hidden label in the scrolling table stays inside what scrolls.
     assert "position: relative" in rule(".record-wrap")
+
+
+SAID_FROM_SERVER = '<span class="visually-hidden said-only">From the server: </span>'
+
+
+def test_text_from_a_server_is_said_to_be_so(web, monkeypatch):
+    """On screen a shaded box marks what came from the server, which an intruder could have
+    written; a screen reader hears "From the server:" first (John, 2026-12-13)."""
+    import re
+
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    page = _evidence_page(monkeypatch, client, lambda same: same, events)
+    boxes = re.findall(r'class="from-server[^"]*"[^>]*>(.{0,80})', page)
+    assert len(boxes) >= 4, "summaries, where each excerpt was found and its lines"
+    sample = "this</span> comes from the server"  # the note that explains the boxes
+    for after in boxes:
+        assert after.startswith(SAID_FROM_SERVER) or after.startswith(sample[:4]), after
+    assert "wget x" in page and SAID_FROM_SERVER + "wget x" in page
+
+
+def test_every_box_of_server_text_in_the_templates_says_so():
+    """A new shaded box can't be added without the words (the note's own example aside)."""
+    import re
+
+    templates = Path(__file__).parent.parent / "checker/web/templates"
+    for template in templates.glob("*.j2"):
+        text = template.read_text()
+        for match in re.finditer(r'class="(?:from-server[^"]*|\{\{ .from-server.[^}]*\}\})"', text):
+            rest = text[match.end() : match.end() + 220]
+            after = rest.split(">", 1)[1]
+            if after.startswith("this</span> comes from the server"):
+                continue
+            assert "said_from_server()" in after.split("\n")[0][:120], (template.name, rest)
+
+
+def test_the_words_aren_t_copied_with_the_text(web):
+    css = said(web[0].get("/style.css"))
+    rule = css.split(".said-only {")[1].split("}")[0]
+    assert "user-select: none" in rule
+    assert "position: relative" in css.split("\n.from-server {")[-1].split("}")[0]

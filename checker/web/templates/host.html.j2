@@ -4,7 +4,9 @@
 {# Long lines of evidence scroll sideways, or wrap: remembered in the address (U.6). #}
 {% macro wrap_switch() %}<p class="wrap-switch">{% if wrap %}Long lines of evidence are wrapped. <a href="{{ wrap_url }}">Show each on one line</a>{% else %}A long line of evidence scrolls sideways. <a href="{{ wrap_url }}">Wrap long lines</a>{% endif %}</p>{% endmacro %}
 {% macro patterns(s) %}{% for title in s.patterns %}<p class="linked">{{ draw.icon("link") }}<span><strong>Part of a pattern{% if title %}:{% else %}.{% endif %}</strong>{% if title %} {{ title }}.{% endif %}</span></p>{% endfor %}{% endmacro %}
-{% block title %}{{ row.host.host }}: {{ product_name() }}{% endblock %}
+{# The view in the title too, so a tab, the history and a screen reader's page announcement tell
+   the two apart (U.10-2, the review's acceptance check). #}
+{% block title %}{{ row.host.host }}{% if switch %}: {{ "what happened, in order" if view == "sequence" else "findings and evidence" }}{% endif %}: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="server-name">
   <div class="band-in host-band tone-{{ row.tone }}">

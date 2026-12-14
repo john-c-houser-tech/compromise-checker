@@ -15,6 +15,15 @@ discussions shape the order.
   0.1.0) and a public summary of the read-only proof for non-technical buyers.
 - Seeded good-first issues for documentation, a new collector on a new
   distribution track, and pack ideas.
+- Replace what depends on DSA in the SSH library. `cryptography` (51.0.1 in
+  0.2.0) warns that DSA is deprecated and will be removed. The warning comes
+  from `asyncssh` loading its DSA support, and shows on commands such as
+  `schedule install`. The tool itself never uses DSA: it accepts no DSA host
+  keys and logs in with none. The plan: keep the warning out of what people
+  see, and take a `cryptography` without DSA only together with an `asyncssh`
+  release that works without it (the lock and the full test suite show
+  whether one does). DSA keys listed in a server's own key files are read as
+  text, so they're still recognised.
 
 ## Medium term
 

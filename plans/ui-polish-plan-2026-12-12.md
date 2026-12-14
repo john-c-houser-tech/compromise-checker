@@ -486,6 +486,35 @@ desktop width in both themes, so no Linode is needed.
   accept as a baseline and no finding with a step in order (analysed by an older version), so
   those two steps wait for the fresh fleet.
 
+  **The review's acceptance checks** (docs/ui-design-review-2026-12-10.md), each ticked or noted;
+  the fleet run settles the open ones.
+  - *Phone view (390 × 844 and 400 % zoom: open the most urgent server at once; every navigation
+    destination found without guessing that something scrolls).* Reflow passes at 320 and 640 px
+    on every page. Open: looking at the fleet's pages at 390 × 844 and 320 px, with real results.
+  - *51-finding server (explain the main incident, reach the first new critical finding, jump to
+    its evidence in a few interactions).* The overview's link opens the finding's row and the
+    keyboard goes on to its evidence (the keyboard check). Open: the 51-finding server on the
+    fleet, counting the steps; the explaining is John's.
+  - *Estimate (good coverage told apart from old or partial; one severity term on every page).*
+    Open: the fleet's pages, and task 2 of the screen-reader script.
+  - *Running check (read the output, move away and back, stop it, nothing moving on its own).*
+    Started and stopped by keyboard on a new machine, its record saying stopped; "Only when I
+    press Refresh" stops the reloads. Open: task 7 of the screen-reader script.
+  - *Keyboard and errors (skip the navigation, complete each form, reach every problem, back to
+    the field with what was typed kept; tabs, history, headings and page announcements tell
+    destinations apart).* Done by the keyboard check: the skip link is the first stop on every
+    page; the tasks' forms are completed by keyboard; a refused form puts focus on its problems,
+    a problem's link puts focus in its field, and what was typed is kept. It found a server's two
+    views, and every check's page, sharing one title: each now has its own (the view's name; the
+    check's heading), and the keyboard check fails pages that are different destinations with
+    one title. Open: task 9 of the screen-reader script.
+  - *Regression checks.* Contrast: the axe scan's colour-contrast rules pass in both themes.
+    No-script use: the pages run no scripts (the content security policy forbids them), so every
+    task above was done without one. Hostile text and "incomplete coverage never reads as clean"
+    keep their tests (`test_web_app.py`).
+  The screen-reader task script is plans/ui-screen-reader-script-2026-12-13.md: nine tasks with
+  what to listen for, for Orca with Firefox and VoiceOver with Safari.
+
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.
 

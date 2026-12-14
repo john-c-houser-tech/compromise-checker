@@ -1,6 +1,6 @@
 {% extends "base.html.j2" %}
 {% from "parts.html.j2" import update_every_form with context %}
-{% block title %}{{ run.kind }}: {{ product_name() }}{% endblock %}
+{% block title %}{{ run.kind }} of {{ run.hosts }}: {{ product_name() }}{% endblock %}
 {# Each update is a new address (`at`), so it reloads the page and lands at the newest output,
    where the same address with only its #latest would just scroll (U.7). #}
 {% block head %}{% if run.running and update_every %}<meta http-equiv="refresh" content="{{ update_every }}; url={{ request.path }}?at={{ stamp }}{{ keep }}#latest">{% endif %}{% endblock %}

@@ -2613,11 +2613,35 @@ def test_the_keyboard_check_leaves_a_plain_page_without_a_failure(
     page_file = tmp_path / "plain.html"
     page_file.write_text(
         "<style>:focus-visible{outline:3px solid #2f6b4f}</style>"
-        "<a href='#'>a</a> <a href='#'>b</a> <input>"
+        "<a class='skip-link' href='#m'>Skip</a> <a href='#'>a</a> <a href='#'>b</a> <input id=m>"
     )
     failures = keyboard_check.Failures()
     monkeypatch.setattr(
         keyboard_check, "opened", lambda page, address, label, failures: page.goto(address) or True
     )
-    assert keyboard_check.tab_through(browser_page, page_file.as_uri(), "plain", failures) == 3
+    assert keyboard_check.tab_through(browser_page, page_file.as_uri(), "plain", failures) == 4
     assert failures == []
+    page_file.write_text("<a href='#'>a</a> <a class='skip-link' href='#m'>Skip</a>")
+    keyboard_check.tab_through(browser_page, page_file.as_uri(), "skip", failures)
+    assert any("not the skip link" in failure for failure in failures)
+
+
+def test_the_keyboard_check_tells_pages_apart_by_their_titles():
+    import keyboard_check
+
+    failures = keyboard_check.Failures()
+    keyboard_check.titles_apart(
+        {
+            "x: Tool": {"/hosts/x": "x | In order", "/hosts/x/in-order": "x | In order"},
+            "Known threats: Tool": {
+                "/threats": "Known threats | ",
+                "/threats?show=open": "Known threats | ",
+            },
+        },
+        failures,
+    )
+    assert failures == [], "one destination at two addresses, or filtered, is still one"
+    keyboard_check.titles_apart(
+        {"x: Tool": {"/hosts/x": "x | In order", "/hosts/x/findings": "x | Findings"}}, failures
+    )
+    assert len(failures) == 1 and "/hosts/x/findings" in failures[0]

@@ -13437,3 +13437,31 @@ def test_a_name_with_nowhere_to_break_keeps_to_the_page(web):
         assert "max-width: 100%" in rule(selector) and "overflow-wrap: anywhere" in rule(selector)
     # A hidden label in the scrolling table stays inside what scrolls.
     assert "position: relative" in rule(".record-wrap")
+
+
+def test_each_view_of_a_server_has_a_title_of_its_own(web, monkeypatch):
+    """A tab, the history and a screen reader's page announcement tell the two views apart: the
+    review's acceptance check, which the U.10-2 keyboard check found missed (2026-12-13)."""
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    in_order = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
+    findings = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings"
+    )
+    assert "<title>x: what happened, in order: " in in_order
+    assert "<title>x: findings and evidence: " in findings
+
+
+def test_a_check_s_title_says_what_it_checked(web, inventory):
+    from django.utils import timezone
+
+    from checker.web.models import CheckRun
+
+    client, _ = signed_in(web)
+    run = CheckRun.objects.create(
+        kind="check", hosts='["web01"]', who="jo", address="", started_at=timezone.now()
+    )
+    text = said(client.get(f"/checks/{run.id}"))
+    title = text.split("<title>")[1].split("</title>")[0]
+    heading = text.split('<h1 class="page-title">')[1].split("</h1>")[0]
+    assert title.startswith(heading + ": ") and "web01" in title

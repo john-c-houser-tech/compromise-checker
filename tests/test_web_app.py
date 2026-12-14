@@ -8399,14 +8399,16 @@ def test_starting_an_update_needs_the_password_and_the_newest_known_version(
 def test_a_machine_not_set_up_by_the_installer_is_not_offered_the_button(
     web, monkeypatch, tmp_path
 ):
-    from checker import updates
+    from checker import __version__, updates
 
     client, home = signed_in(web)
     monkeypatch.setattr(updates, "PROGRAM", tmp_path / "nowhere")
-    _found(home)
+    # Newer than this version, whatever it is: refused for how the machine was set up.
+    newer = f"{int(__version__.split('.')[0]) + 1}.0.0"
+    _found(home, version=newer)
     text = said(client.get("/manage/updates"))
     assert "not installed by the installer" in text and "Update to" not in text
-    done = client.post("/manage/updates/start", {"version": "0.2.0", "confirm_password": PASSWORD})
+    done = client.post("/manage/updates/start", {"version": newer, "confirm_password": PASSWORD})
     assert done.status_code == 400 and "by hand" in said(done)
 
 

@@ -9,8 +9,26 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.2.0 (2026-12-13)
 
+- **A Help page.** Short answers on setting up a server for checks, confirming it's really your
+  server, what the estimate means, how long evidence is kept, and getting back in. It's linked
+  from the footer (under More on a phone) and from each page where its topic comes up, and it
+  opens before signing in, since getting back in is one of its topics (U.9-1).
+- **The server form in three groups.** Adding a server and its settings group the fields as
+  Connection, Authentication and Administrator access; the key file and where the password
+  comes from sit in folds that open when they're in use, hold a value or have something to fix
+  (U.9-2).
+- **First setup's steps in three parts.** Each step still to do says what you need, what to do
+  and what happens next; the longer explanations are in folds under it (U.9-3).
+- **Long names keep to the page.** A server or group name with nowhere to break no longer
+  pushes pages sideways on a phone, and Known threats no longer scrolls sideways at 640 pixels.
+  Every page fits at 320 pixels wide, or at 400% zoom (U.10-2).
+- **Pages are easier to tell apart.** A server's page title says which view it is, and a check's
+  says what it checked and when it started, to the second (U.10-2).
+- **Screen readers say what came from the server.** Text in a shaded box came from a server,
+  and an intruder could have written it; a screen reader now hears "From the server:" before it.
+  The words don't show on screen and aren't copied with the text.
 - **The web pages are easier to use with a keyboard and a screen reader.** A "Skip to main
   content" link comes first on every page; every page has its own title; the tables name
   themselves, their columns and their rows, and can be scrolled from the keyboard; Sign-in

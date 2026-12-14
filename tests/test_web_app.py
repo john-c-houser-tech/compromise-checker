@@ -13437,3 +13437,57 @@ def test_a_name_with_nowhere_to_break_keeps_to_the_page(web):
         assert "max-width: 100%" in rule(selector) and "overflow-wrap: anywhere" in rule(selector)
     # A hidden label in the scrolling table stays inside what scrolls.
     assert "position: relative" in rule(".record-wrap")
+
+
+def test_each_view_of_a_server_has_a_title_of_its_own(web, monkeypatch):
+    """A tab, the history and a screen reader's page announcement tell the two views apart: the
+    review's acceptance check, which the U.10-2 keyboard check found missed (2026-12-13)."""
+    client, _ = signed_in(web)
+    events = [log_event(line="wget x"), log_event(line="sh -c id")]
+    in_order = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
+    findings = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings"
+    )
+    assert "<title>x: what happened, in order: " in in_order
+    assert "<title>x: findings and evidence: " in findings
+
+
+def test_a_check_s_title_says_what_it_checked(web, inventory):
+    from django.utils import timezone
+
+    from checker.web.models import CheckRun
+
+    client, _ = signed_in(web)
+    run = CheckRun.objects.create(
+        kind="check", hosts='["web01"]', who="jo", address="", started_at=timezone.now()
+    )
+    again = CheckRun.objects.create(
+        kind="check",
+        hosts='["web01"]',
+        who="jo",
+        address="",
+        started_at=run.started_at + timedelta(hours=1),
+    )
+    many = CheckRun.objects.create(
+        kind="check",
+        hosts=json.dumps([f"web{n:02}" for n in range(20)]),
+        who="jo",
+        address="",
+        started_at=timezone.now(),
+    )
+
+    def title(of):
+        return said(client.get(f"/checks/{of.id}")).split("<title>")[1].split("</title>")[0]
+
+    assert title(run).startswith("Check of web01, ") and " UTC: " in title(run)
+    assert title(run) != title(again), "the same server checked again is another page"
+    soon = CheckRun.objects.create(
+        kind="analysis",
+        hosts='["web01"]',
+        who="jo",
+        address="",
+        started_at=run.started_at.replace(second=(run.started_at.second + 1) % 60),
+    )
+    assert title(soon).split(", ", 1)[1] != title(run).split(", ", 1)[1], "to the second"
+    # Said at each reload of a running check: twenty names would be read out every time.
+    assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)

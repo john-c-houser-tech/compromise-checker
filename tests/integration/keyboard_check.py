@@ -11,12 +11,14 @@ has to answer 200 where it was asked.
   Each stop has to show a focus indicator: an outline of 2 px or more that stands out 3:1 from
   what's behind it, or a shadow the element doesn't have without focus. It has to be seen (a
   size, in the window, not see-through, its middle not cut off by a box around it) and not
-  covered on every line it takes. Focus can't stick, and anything that
-  takes focus but wasn't reached fails.
+  covered on every line it takes. Focus can't stick, the skip link comes first, and anything
+  that takes focus but wasn't reached fails. Pages that are different destinations (a heading,
+  a view) can't share a title.
 - Tasks, with the keyboard alone once a page is open (a page is opened by its address, as a
   person typing it would): signing in with a code; setting up two-factor sign-in; following a
   finding from the overview to its row and its evidence, or "See it in order"; accepting a
-  baseline; previewing a deletion. On a new machine only, adding a server and asking it for its
+  baseline; fixing a refused form (a problem's link to its field, what was typed kept);
+  previewing a deletion. On a new machine only, adding a server and asking it for its
   key, and starting a check and stopping it, all at 127.0.0.1: no check or key request is ever
   sent to a dataset's servers, whose addresses aren't this run's to use (`task_plan`). Each task
   says ok, partly, skipped or FAILED.
@@ -388,7 +390,10 @@ def task_plan(fresh: bool) -> list[tuple[str, object]]:
             ("a finding to its evidence", follow_a_finding),
             ("accepting a baseline", accept_a_baseline),
         ]
-    return plan + [("previewing a deletion", preview_a_deletion)]
+    return plan + [
+        ("fixing a refused form", fix_a_refused_form),
+        ("previewing a deletion", preview_a_deletion),
+    ]
 
 
 def run(home: Path, args, key_saved: bool) -> int:
@@ -424,13 +429,17 @@ def run(home: Path, args, key_saved: bool) -> int:
                 )
 
             # Tabbing through every page, in both colour schemes.
+            titles: dict[str, dict[str, str]] = {}
             for scheme in ("light", "dark"):
                 signed = context(scheme)
                 page = signed.new_page()
                 sign_in(page, base, password, device)
                 for path in pages:
                     stops += tab_through(page, base + path, f"{path} ({scheme})", failures)
+                    if scheme == "light":
+                        titles.setdefault(page.title(), {})[path] = page.evaluate(DESTINATION)
                 signed.close()
+            titles_apart(titles, failures)
 
             # The tasks, each said done, partly done or not.
             tasks = context()
@@ -505,6 +514,23 @@ def _pictured(pages: list[str], fresh: bool) -> list[tuple[str, str]]:
     return chosen + ([("host", hosts[0])] if hosts else [])
 
 
+# What a page is, as a person would tell it from another: its heading, and the view it shows.
+DESTINATION = """() => [
+  (document.querySelector("h1") || {}).textContent || "",
+  (document.querySelector(".view-switch [aria-current]") || {}).textContent || "",
+].map(text => text.trim().replace(/\\s+/g, " ")).join(" | ")"""
+
+
+def titles_apart(seen: dict[str, dict[str, str]], failures: Failures) -> None:
+    """Pages that are different destinations have different titles, so tabs, the history and a
+    screen reader's page announcement tell them apart (the review's acceptance check). `seen`:
+    each title's pages, each with what it is; the same page with another query (a filter) or two
+    addresses of one view are the same destination."""
+    for title, pages in seen.items():
+        if len(set(pages.values())) > 1:
+            failures.add("page titles", f"{title!r} names different pages: {', '.join(pages)}")
+
+
 def opened(page, address: str, label: str, failures: Failures) -> bool:
     """The page itself, answered with 200 where it was asked: a clean run of a "not found" page,
     or of the sign-in page a lost session bounces to, would mean nothing."""
@@ -541,6 +567,8 @@ def tab_through(page, address: str, label: str, failures: Failures, limit: int =
                 break
             continue
         repeats = 0
+        if not seen and not state["where"].endswith("a.skip-link"):
+            failures.add(label, f"the first stop is {state['where']}, not the skip link")
         # A stop met again before the end: focus goes round inside the page and can't get out.
         if state["key"] in seen:
             failures.add(label, f"focus goes round without leaving the page, at {state['where']}")
@@ -830,6 +858,42 @@ def accept_a_baseline(c) -> str | None:
         failures.add(label, f"not back on the decide page, at {page.url} ({status})")
     elif page.locator(form).count() and not page.get_by_text("already is the baseline").count():
         failures.add(label, "the form is still there: nothing was accepted")
+
+
+def fix_a_refused_form(c) -> None:
+    """Add a server with an address that can't be one: refused before anything is saved or sent
+    anywhere, so on a dataset too. Focus goes to the problems, a problem's link takes focus to its
+    field, and what was typed is still there (the review's acceptance check)."""
+    page, base, password, device, failures = c.page, c.base, c.password, c.device, c.failures
+    label = "task: fixing a refused form"
+    page.goto(f"{base}/manage/add")
+    typed = {"name": "kb-refused", "address": "not an address!", "user": "scanner"}
+    for name, value in typed.items():
+        if tab_to(page, f"main form [name={name}]", failures, label):
+            page.keyboard.press("Control+A")
+            page.keyboard.type(value)
+    _confirm_by_keyboard(
+        page, "main form[action='/manage/adding']", password, device, failures, label
+    )
+    status = _enter(page)
+    focused = page.evaluate("() => document.activeElement && document.activeElement.className")
+    if status == 200 and "/manage/server" in page.url:
+        failures.add(label, "the address was taken")
+        return
+    if "problems" not in (focused or ""):
+        failures.add(label, f"focus not on the problems, but on {focused!r}")
+    if not tab_to(page, ".problems a[href='#f-address']", failures, label, limit=10):
+        return
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    on = page.evaluate("() => document.activeElement && document.activeElement.id")
+    if on != "f-address":
+        failures.add(label, f"the problem's link took focus to {on!r}, not the address")
+    for name, value in typed.items():
+        field = page.locator(f"main form [name={name}]")
+        kept = field.input_value() if field.count() else None
+        if kept != value:
+            failures.add(label, f"{name} came back as {kept!r}, not what was typed")
 
 
 def preview_a_deletion(c) -> None:

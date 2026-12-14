@@ -13461,7 +13461,25 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
     run = CheckRun.objects.create(
         kind="check", hosts='["web01"]', who="jo", address="", started_at=timezone.now()
     )
-    text = said(client.get(f"/checks/{run.id}"))
-    title = text.split("<title>")[1].split("</title>")[0]
-    heading = text.split('<h1 class="page-title">')[1].split("</h1>")[0]
-    assert title.startswith(heading + ": ") and "web01" in title
+    again = CheckRun.objects.create(
+        kind="check",
+        hosts='["web01"]',
+        who="jo",
+        address="",
+        started_at=run.started_at + timedelta(hours=1),
+    )
+    many = CheckRun.objects.create(
+        kind="check",
+        hosts=json.dumps([f"web{n:02}" for n in range(20)]),
+        who="jo",
+        address="",
+        started_at=timezone.now(),
+    )
+
+    def title(of):
+        return said(client.get(f"/checks/{of.id}")).split("<title>")[1].split("</title>")[0]
+
+    assert title(run).startswith("Check of web01, ") and " UTC: " in title(run)
+    assert title(run) != title(again), "the same server checked again is another page"
+    # Said at each reload of a running check: twenty names would be read out every time.
+    assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)

@@ -890,7 +890,8 @@ def fix_a_refused_form(c) -> None:
     if on != "f-address":
         failures.add(label, f"the problem's link took focus to {on!r}, not the address")
     for name, value in typed.items():
-        kept = page.input_value(f"main form [name={name}]")
+        field = page.locator(f"main form [name={name}]")
+        kept = field.input_value() if field.count() else None
         if kept != value:
             failures.add(label, f"{name} came back as {kept!r}, not what was typed")
 

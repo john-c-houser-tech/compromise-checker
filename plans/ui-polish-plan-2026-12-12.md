@@ -496,7 +496,7 @@ desktop width in both themes, so no Linode is needed.
     keyboard goes on to its evidence (the keyboard check). Open: the 51-finding server on the
     fleet, counting the steps; the explaining is John's.
   - *Estimate (good coverage told apart from old or partial; one severity term on every page).*
-    Open: the fleet's pages, and task 2 of the screen-reader script.
+    Open: the fleet's pages, and tasks 2 and 3 of the screen-reader script.
   - *Running check (read the output, move away and back, stop it, nothing moving on its own).*
     Started and stopped by keyboard on a new machine, its record saying stopped; "Only when I
     press Refresh" stops the reloads. Open: task 7 of the screen-reader script.
@@ -504,16 +504,24 @@ desktop width in both themes, so no Linode is needed.
     the field with what was typed kept; tabs, history, headings and page announcements tell
     destinations apart).* Done by the keyboard check: the skip link is the first stop on every
     page; the tasks' forms are completed by keyboard; a refused form puts focus on its problems,
-    a problem's link puts focus in its field, and what was typed is kept. It found a server's two
-    views, and every check's page, sharing one title: each now has its own (the view's name; the
-    check's heading), and the keyboard check fails pages that are different destinations with
-    one title. Open: task 9 of the screen-reader script.
+    a problem's link puts focus in its field, and what was typed is kept. A look at every page's
+    title found a server's two views sharing one, and every check of the same servers too: a
+    server's title now names its view, and a check's says what it checked (or how many servers,
+    past three, since it's said at each reload) and when it started. The keyboard check fails
+    pages with one title and a different heading or view; two checks of the same servers have
+    the same heading, so their titles rest on `test_web_app.py`. Open: task 9 of the
+    screen-reader script.
   - *Regression checks.* Contrast: the axe scan's colour-contrast rules pass in both themes.
     No-script use: the pages run no scripts (the content security policy forbids them), so every
     task above was done without one. Hostile text and "incomplete coverage never reads as clean"
     keep their tests (`test_web_app.py`).
   The screen-reader task script is plans/ui-screen-reader-script-2026-12-13.md: nine tasks with
-  what to listen for, for Orca with Firefox and VoiceOver with Safari.
+  what to listen for, for Orca with Firefox and VoiceOver with Safari. Its agent review found
+  claims the pages can't meet (a landmark left off the Servers page, a status message expected
+  to speak on its own with no script, a form the browser itself stops, the state right after
+  Stop) and gaps (headings, a second form's errors, a status outcome); the script now asks for
+  what the pages do, and says which result is expected to fail: nothing yet tells a screen-reader
+  user which text came from the server.
 
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.

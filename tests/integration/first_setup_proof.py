@@ -174,7 +174,8 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     page.click("text=Start checking")
     page.wait_for_load_state()
     text = wait_for_check(page)
-    checks("the real check finishes cleanly", "Finished." in text, text)
+    state = page.inner_text("#run-state")
+    checks("the real check finishes cleanly", state == "Finished", f"{state}: {text}")
     listing = run(sys.executable, "-m", "checker", "bundle", "list", env=env, cwd=REPO).stdout
     checks(
         "what it stored is a complete collection",

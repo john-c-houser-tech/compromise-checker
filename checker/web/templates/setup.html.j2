@@ -1,17 +1,19 @@
 {% extends "base.html.j2" %}
+{% block title %}Create your account: {{ product_name() }}{% endblock %}
 {% import "icons.html.j2" as draw %}
+{% import "parts.html.j2" as parts %}
 {% block body_class %}auth{% endblock %}
 {% block main %}
 {{ draw.coil("coil coil-large") }}
 <h1>Create your account</h1>
 <p>This is the account you'll use to see your servers' results. Use a long password, at least
 12 characters, that you don't use anywhere else: these results describe weaknesses an attacker could use.</p>
-{% for error in errors %}<p class="error" role="alert">{{ error }}</p>{% endfor %}
+{{ parts.problem_list(problems) }}
 <form method="post">
   {{ csrf_input }}
-  <label>Username <input name="username" value="{{ username }}" autocomplete="username" required autofocus></label>
-  <label>Password <input name="password" type="password" autocomplete="new-password" required></label>
-  <label>Password again <input name="password2" type="password" autocomplete="new-password" required></label>
+  <div class="field"><label for="f-username">Username</label>{{ parts.said(errors, "username") }} <input id="f-username" name="username" value="{{ username }}" autocomplete="username" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "username") }}></div>
+  <div class="field"><label for="f-password">Password</label>{{ parts.said(errors, "password") }} <input id="f-password" name="password" type="password" autocomplete="new-password" required{{ parts.about(errors, "password") }}></div>
+  <div class="field"><label for="f-password2">Password again</label>{{ parts.said(errors, "password2") }} <input id="f-password2" name="password2" type="password" autocomplete="new-password" required{{ parts.about(errors, "password2") }}></div>
   <button>Create account</button>
 </form>
 {% endblock %}

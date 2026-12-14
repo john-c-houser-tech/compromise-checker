@@ -4,13 +4,14 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Add a server</h1>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+<p>An account on the server made just for this tool is safest: <a href="{{ url('help') }}#scanner-account">setting up a server for checks</a>.</p>
+{{ parts.problem_list(problems) }}
 <form method="post" action="{{ url('server_add') }}">
   {{ csrf_input }}
-  <label>Name <small>Your own short name for it. It can't be changed later, since its results are kept under it.</small> <input name="name" value="{{ values.name }}" required></label>
-  {{ parts.server_fields(values, groups) }}
-  {% if ask_same %}<label class="tick"><input type="checkbox" name="same_server"> This is the same server as the earlier results under this name</label>{% endif %}
-  {{ parts.confirm(with_code=code_needed) }}
+  <div class="field"><label for="f-name">Name</label> <small id="hint-name">Your own short name for it. It can't be changed later, since its results are kept under it.</small>{{ parts.said(errors, "name") }} <input id="f-name" aria-describedby="hint-name{{ parts.also(errors, "name") }}"{{ parts.invalid(errors, "name") }} name="name" value="{{ values.name }}" required></div>
+  {{ parts.server_fields(values, groups, errors) }}
+  {% if ask_same %}<label class="tick"><input type="checkbox" name="same_server"{% if same_ticked %} checked{% endif %}> This is the same server as the earlier results under this name</label>{% endif %}
+  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>Add this server</button>
 </form>
 {% endblock %}

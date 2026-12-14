@@ -8,29 +8,32 @@
 
 <h2>{{ "Make view only" if row.full else "Give full access" }}</h2>
 <p>This applies straight away, even if they're signed in.</p>
+{{ parts.problem_list(access_problems, name="access-problems") }}
 <form method="post" action="{{ url('person_access') }}">
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
   <input type="hidden" name="access" value="{{ 'view' if row.full else 'full' }}">
-  {{ parts.confirm(with_code=code_needed) }}
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="access_") }}
   <button>{{ "Make view only" if row.full else "Give full access" }}</button>
 </form>
 
 <h2>Make a new link</h2>
 <p>For a lost password or phone, or a link that ran out. It signs them out and clears their password and two-factor sign-in until they use the new link.</p>
+{{ parts.problem_list(link_problems, name="link-problems") }}
 <form method="post" action="{{ url('person_new_link') }}">
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
-  {{ parts.confirm(with_code=code_needed) }}
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="link_") }}
   <button>Make a new link</button>
 </form>
 
 <h2>Remove them</h2>
 <p>They're signed out and can't sign in again. The activity record keeps their name, so it can't be used for anyone else.</p>
+{{ parts.problem_list(remove_problems, name="remove-problems") }}
 <form method="post" action="{{ url('person_remove') }}">
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
-  {{ parts.confirm(with_code=code_needed) }}
-  <button>Remove {{ row.name }}</button>
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="remove_") }}
+  <button class="danger">Remove {{ row.name }}</button>
 </form>
 {% endblock %}

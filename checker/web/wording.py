@@ -10,20 +10,22 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from checker import attack
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
 from checker.report import OLDER_CHECKS, visible
 from checker.schedule import SERIOUS
+from checker.scoring import BAND_PHRASES
 from checker.web.finding_words import BAND_WORDS, SECTIONS, gap_words, words_for
 
 # How worrying each band is, for colour and for what the page leads with.
 VERDICTS = {
-    "Critical": ("critical", "Strong signs of a break-in", "Act on this now."),
-    "High": ("high", "Signs of a break-in", "Look into this today."),
-    "Elevated": ("elevated", "Some warning signs", "Look into this soon."),
-    "Low": ("low", "No strong signs of a break-in", ""),
+    "Critical": ("critical", BAND_PHRASES["Critical"], "Act on this now."),
+    "High": ("high", BAND_PHRASES["High"], "Look into this today."),
+    "Elevated": ("elevated", BAND_PHRASES["Elevated"], "Look into this soon."),
+    "Low": ("low", BAND_PHRASES["Low"], ""),
 }
 NOT_ANALYSED = {
     "not_analysed": ("Nothing to go on yet", "Its results haven't been worked out: run a check."),
@@ -34,21 +36,17 @@ NOT_ANALYSED = {
     ),
     "purged": ("Nothing known now", "Its old results were deleted: run a fresh check."),
 }
+# A band's filter and count use its one name unshortened (decision 3, John, 2026-12-12).
 TONE_NAMES = {
-    "critical": "Strong signs",
-    "high": "Signs of a break-in",
+    "critical": BAND_PHRASES["Critical"],
+    "high": BAND_PHRASES["High"],
     "unknown": "Need a closer look",
-    "elevated": "Warning signs",
-    "low": "No strong signs",
+    "elevated": BAND_PHRASES["Elevated"],
+    "low": BAND_PHRASES["Low"],
     "removed": "No longer checked",
 }
-# A count of one server says it in the singular: "1 Warning sign", "1 Needs a closer look".
-ONE_NAMES = {
-    "critical": "Strong sign",
-    "high": "Sign of a break-in",
-    "unknown": "Needs a closer look",
-    "elevated": "Warning sign",
-}
+# A band's name is a name, the same for one server or ten; only "Need a closer look" is a verb.
+ONE_NAMES = {"unknown": "Needs a closer look"}
 
 
 def count_name(tone: str, n: int) -> str:
@@ -114,6 +112,12 @@ class Row:
     changes: tuple[str, ...]
     exposures: tuple[str, ...]
     checked: str
+    # U.4 (John, 2026-12-12): an old or partial check, said under the verdict and in the
+    # estimate's panel. Old is past the stale_after_days setting, as "collected more than" says.
+    flags: tuple[str, ...] = ()
+    old: bool = False
+    coverage: str = ""  # "Partial check: 2 things couldn't be checked", "1 thing couldn't be ..."
+    partial: bool = False  # the tool's own judgment: the check saw only part of this server
 
 
 @dataclass(frozen=True)
@@ -281,6 +285,56 @@ def _exposure_words(host: FleetHost, pack: str, how: str) -> str:
     return f"{start} to a known threat while it was active, and {end}: {pack}."
 
 
+# Doubts a server earns just by no longer being checked: not a reason to keep it in sight once
+# it's removed. A failed, partial or unanalysed collection is not among them.
+_OUT_OF_DATE = (
+    "collected more than",
+    "the threat packs",
+    "the whitelist",
+    "a whitelist rule",
+    "the host's starting",
+)
+_OUT_OF_DATE_CAUTIONS = {
+    ("No strong signs, but don't rely on this yet", FRESH_CHECK),
+    ("Not checked against the current threat updates", FRESH_CHECK),
+}
+
+
+def _nothing_worrying(host: FleetHost, tone: str, cautions: list[_Caution]) -> bool:
+    """Whether a removed server can go under "No longer checked", out of the list's sight: only
+    when its last result showed no strong signs and nothing else worrying, or there was never
+    anything to judge. A stopped analysis, failed checks, unseen logs or any other doubt stays in
+    sight (U.3-2 review, 2026-12-12)."""
+    if host.state in ("no_evidence", "purged"):
+        return True
+    if host.state != "analysed" or host.band != "Low" or tone not in ("low", "unknown"):
+        return False
+    if host.probability is None or host.last_failed:
+        return False
+    return all(d.startswith(_OUT_OF_DATE) for d in host.doubts) and all(
+        (c.verdict, c.action) in _OUT_OF_DATE_CAUTIONS for c in cautions
+    )
+
+
+OLD_CHECK = "This server hasn't been checked recently."
+PARTIAL_CHECK = "Part of this server couldn't be checked."
+
+
+# The tool's own doubts that say a check saw only part of the server: a collection that didn't
+# complete, or part of what it reads that couldn't be read. Routine gaps, such as a log cut short
+# or no list of boots, aren't a partial check: they stay a quiet note.
+PARTIAL_DOUBTS = ("this collection was", "part of this server")
+PARTIAL_NOTES = {words for start, words, _ in DOUBTS if start in PARTIAL_DOUBTS}
+
+
+def _coverage(host: FleetHost, partial: bool) -> str:
+    """What the estimate's panel says about how much of the server the check saw."""
+    things = f"{host.gaps} thing{'s' if host.gaps != 1 else ''} couldn't be checked"
+    if partial:
+        return f"Partial check: {things}" if host.gaps else "Partial check"
+    return things if host.gaps else ""
+
+
 def _row(host: FleetHost, now: datetime) -> Row:
     cautions, notes = _cautions(host)
     if host.state == "unreadable":
@@ -319,14 +373,20 @@ def _row(host: FleetHost, now: datetime) -> Row:
             tone, verdict, action = "unknown", "No score", FRESH_CHECK
     if host.removed:
         notes.append("No longer on your list of servers, so it isn't being checked.")
-        if tone in ("low", "unknown"):
+        if _nothing_worrying(host, tone, cautions):
             tone, action = "removed", "Remove its stored results if you don't need them."
             verdict = "No longer being checked"
     if host.last_failed and host.state != "collections_failed":
         notes.append("The last check didn't finish.")
-    if host.gaps and host.state == "analysed":
-        count = f"{host.gaps} thing{'s' if host.gaps != 1 else ''}"
-        notes.append(f"{count} couldn't be checked on this server.")
+    analysed = host.state == "analysed"
+    old = analysed and any(d.startswith("collected more than") for d in host.doubts)
+    partial = analysed and any(d.startswith(PARTIAL_DOUBTS) for d in host.doubts)
+    coverage = _coverage(host, partial) if analysed else ""
+    # Said once, under the verdict: not again among the notes.
+    flags = tuple(f for f, on in ((OLD_CHECK, old), (PARTIAL_CHECK, partial)) if on)
+    notes = [n for n in notes if n not in flags and not (partial and n in PARTIAL_NOTES)]
+    if host.gaps and analysed and not partial:
+        notes.append(f"{coverage} on this server.")
     if host.first and host.state == "analysed":
         notes.append("This is its first check, so changes will show from the next one.")
     if OLDER_CHECKS in host.out_of_date:
@@ -351,6 +411,10 @@ def _row(host: FleetHost, now: datetime) -> Row:
         changes,
         exposures,
         ago(host.collected_at, now),
+        flags,
+        old,
+        coverage,
+        partial,
     )
 
 
@@ -414,6 +478,7 @@ def host_details(assessment: dict | None) -> dict:
 
 
 def _host_details(assessment: dict) -> dict:
+    links = _links(assessment)
     findings = assessment.get("findings")
     findings = (
         _numbered([f if isinstance(f, dict) else {} for f in findings])
@@ -422,7 +487,7 @@ def _host_details(assessment: dict) -> dict:
     )
     findings = [f for f in findings if len(f) > 1]
     in_effect = [f for f in findings if not f.get("suppressed_by")]
-    hidden = [_finding(f) for f in findings if f.get("suppressed_by")]
+    hidden = [{**_finding(f), **_hidden_by(f)} for f in findings if f.get("suppressed_by")]
     # Anything in a category not known here still shows, under its own heading.
     titles = [*SECTIONS.items(), (None, "Other findings")]
     sections = []
@@ -439,7 +504,28 @@ def _host_details(assessment: dict) -> dict:
         shown = [_finding(f) for f in here if f.get("band") != "info" or f.get("raised_by_pack")]
         shown.sort(key=lambda f: (not f["raised_by"], _BAND_ORDER.get(f["band_class"], 9)))
         if shown or folded:
-            sections.append({"title": title, "findings": shown, "minor": folded})
+            sections.append(
+                {
+                    "key": SECTION_KEYS.get(category, "other"),
+                    "title": title,
+                    "findings": shown,
+                    "cards": _cards(shown, links),
+                    "minor": folded,
+                }
+            )
+    # A link goes only to a finding with a card of its own; hidden and folded ones have none.
+    # A chain whose other steps aren't on a card (a login in the logs, or a hidden finding)
+    # still says the finding is part of it, with nothing to link to.
+    carded = {r["number"] for s in sections for c in s["cards"] for r in c["rows"]}
+    for section in sections:
+        for card in section["cards"]:
+            for row in card["rows"]:
+                kept = [{**x, "with": [n for n in x["with"] if n in carded]} for x in row["links"]]
+                shown = []
+                for x in kept:  # once each, also when filtering left two the same
+                    if (x["with"] or x["title"]) and x not in shown:
+                        shown.append(x)
+                row["links"] = shown
     coverage = assessment.get("coverage")
     coverage = coverage if isinstance(coverage, dict) else {}
     gaps = coverage.get("gaps")
@@ -460,6 +546,196 @@ def _host_details(assessment: dict) -> dict:
 
 _BAND_ORDER = {band: n for n, band in enumerate(BAND_WORDS)}
 
+# A section's name in a filter's query string.
+SECTION_KEYS = {"compromise indicator": "signs", "exposure": "threats", "hygiene": "weak-spots"}
+# Filters show once a server has more findings than this (U.5: "more than about 15").
+FILTER_ABOVE = 15
+# A "some time between" list in the order of events folds past this many (John, 2026-12-12).
+FOLD_BETWEEN_ABOVE = 5
+# The overview list shows from this many findings: below it, the cards are the overview.
+OVERVIEW_FROM = 4
+
+
+def narrowed(details: dict, query) -> dict:
+    """A server page's findings with the overview list at their top and, past FILTER_ABOVE,
+    the filters (U.5-3): by rating, by section and to the new ones, from the query string.
+    Anything in it that isn't an offered choice is left out; choices that together match
+    nothing are said to. A card keeps its rows that pass; a section with none goes while it's
+    filtered, and so does its list of findings only for information. `all_sections` keeps
+    them all, for the counts of the whole server."""
+    rows = [r for s in details["sections"] for c in s["cards"] for r in c["rows"]]
+    choices = {
+        "severity": [
+            (b, words) for b, words in BAND_WORDS.items() if any(r["band_class"] == b for r in rows)
+        ],
+        "section": [(s["key"], s["title"]) for s in details["sections"] if s["cards"]],
+        "new": any(r["new"] for r in rows),
+    }
+    offered = len(rows) > FILTER_ABOVE
+    severity = query.get("severity") if offered else None
+    severity = severity if severity in dict(choices["severity"]) else None
+    section = query.get("section") if offered else None
+    section = section if section in dict(choices["section"]) else None
+    new = offered and choices["new"] and query.get("new") == "1"
+    narrowing = bool(severity or section or new)
+
+    def passes(key: str, row: dict) -> bool:
+        return (
+            (not severity or row["band_class"] == severity)
+            and (not section or key == section)
+            and (not new or row["new"])
+        )
+
+    sections = []
+    for s in details["sections"]:
+        cards = []
+        for card in s["cards"]:
+            kept = [r for r in card["rows"] if passes(s["key"], r)]
+            if kept:
+                # The card's own fields are its first row's: those of the first that passed.
+                cards.append(
+                    {
+                        **card,
+                        "rows": kept,
+                        "number": kept[0]["number"],
+                        "numbers": [r["number"] for r in kept if r.get("number")],
+                        "new": any(r["new"] for r in kept),
+                    }
+                )
+        if cards or not narrowing:
+            shown = sum(len(c["rows"]) for c in cards)
+            minor = [] if narrowing else s["minor"]
+            sections.append({**s, "cards": cards, "shown": shown, "minor": minor})
+    listed = [r for s in sections for c in s["cards"] for r in c["rows"]]
+    return {
+        **details,
+        "sections": sections,
+        "all_sections": details["sections"],
+        "overview": listed,
+        "overview_shown": len(listed) >= OVERVIEW_FROM,
+        "overview_sections": [
+            (s["title"], [r for c in s["cards"] for r in c["rows"]]) for s in sections if s["cards"]
+        ],
+        "shown_numbers": {r["number"] for r in listed if r.get("number")},
+        "filters": {
+            "offered": offered,
+            "choices": choices,
+            "severity": severity,
+            "section": section,
+            "new": new,
+            "narrowing": narrowing,
+            "total": len(rows),
+        },
+    }
+
+
+def _hidden_by(finding: dict) -> dict:
+    """The accepted-activity rule hiding a finding, from the organization's own list."""
+    by = finding.get("suppressed_by")
+    by = by if isinstance(by, dict) else {}
+    return {key: by.get(key) for key in ("rule", "layer", "owner", "reason")}
+
+
+def with_evidence(details: dict, evidence: dict) -> dict:
+    """A server page's findings with what each rests on (U.5-2: the evidence page merged in):
+    each row's excerpts, found by its F-number, and the page's notes, order of events and
+    record of custody. Both come from the same stored analysis, so the numbers match."""
+    by_number = {f["number"]: f for f in evidence["findings"] if f.get("number")}
+
+    def rested(row: dict) -> dict:
+        found = by_number.get(row.get("number")) or {}
+        return {
+            **row,
+            "excerpts": found.get("excerpts", []),
+            "missing": found.get("missing", True),
+            "cited": found.get("cited", True),
+            "step": evidence["sequence"]["first_step"].get(row.get("number")),
+        }
+
+    # New rows, never changed in place: a failure partway leaves `details` as it was.
+    sections = [
+        {
+            **section,
+            "cards": [
+                {**card, "rows": [rested(row) for row in card["rows"]]} for card in section["cards"]
+            ],
+        }
+        for section in details["sections"]
+    ]
+    return {
+        **details,
+        "sections": sections,
+        "evidence_notes": evidence["notes"],
+        "sequence": evidence["sequence"],
+        "bundle": evidence["bundle"],
+        "custody": evidence["custody"],
+    }
+
+
+def _links(assessment: dict) -> dict[int, list[dict]]:
+    """Each finding's chains, by its F-number: the other findings it's linked with, and what
+    the chain says happened. Anything odd in what's stored, or a finding that isn't there, is
+    left out: a link never leads nowhere."""
+    findings = assessment.get("findings")
+    count = len(findings) if isinstance(findings, list) else 0
+    score = assessment.get("score")
+    chains = score.get("chains") if isinstance(score, dict) else None
+    links: dict[int, list[dict]] = {}
+    for chain in chains if isinstance(chains, list) else []:
+        if not isinstance(chain, dict) or not isinstance(chain.get("findings"), list):
+            continue
+        numbers = list(
+            dict.fromkeys(
+                n + 1
+                for n in chain["findings"]
+                if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < count
+            )
+        )
+        title = chain.get("title")
+        said = title.strip() if isinstance(title, str) else ""
+        first = said.split()[0] if said else ""
+        if said and not any(c.isupper() for c in first[1:]):  # "SSH…", "IPv6…" keep theirs
+            said = f"{said[0].lower()}{said[1:]}"
+        for number in numbers:
+            link = {"with": [n for n in numbers if n != number], "title": said}
+            if link not in links.get(number, []):
+                links.setdefault(number, []).append(link)
+    return links
+
+
+def _cards(findings: list[dict], links: dict[int, list[dict]]) -> list[dict]:
+    """Findings from the same check and variant share one card, as decision 5 has it (John,
+    2026-12-12): its explanation, advice and known-threat line once, then a row per finding.
+    Ones rated differently or raised by a different threat keep cards of their own, so a card
+    never says one rating or threat for a finding that has another."""
+    cards: list[dict] = []
+    by_key: dict[tuple, dict] = {}
+    for finding in findings:
+        number = finding.get("number")
+        row = {**finding, "links": links.get(number, []) if isinstance(number, int) else []}
+        # The words come from the title too (TITLE_FIRST, BY_TITLE), and a threat pack's
+        # findings carry its own techniques: a card shares them only when every row would.
+        key = (
+            finding["check"],
+            finding["variant"],
+            finding["band_class"],
+            finding["meaning"],
+            finding["todo"],
+            str(finding["raised_by"]),  # stored data: anything, so never a key of its own
+            tuple(str(t.get("id")) for t in finding["attack"] or ()),
+        )
+        if finding["check"] is None or key not in by_key:
+            card = {**finding, "rows": [row]}
+            cards.append(card)
+            if finding["check"] is not None:
+                by_key[key] = card
+        else:
+            by_key[key]["rows"].append(row)
+    for card in cards:
+        card["new"] = any(r["new"] for r in card["rows"])
+        card["numbers"] = [r["number"] for r in card["rows"] if r.get("number")]
+    return cards
+
 
 def _numbered(findings: list[dict]) -> list[dict]:
     """Each finding with its number in the analysis: how the report and the AI advisor name
@@ -472,7 +748,10 @@ def _finding(finding: dict) -> dict:
     band = finding.get("band")
     known = isinstance(band, str) and band in BAND_WORDS
     raised = finding.get("raised_by_pack")
+    check, variant = finding.get("check"), finding.get("variant")
     return {
+        "check": check if isinstance(check, str) else None,
+        "variant": variant if isinstance(variant, str) else None,
         "meaning": meaning,
         "todo": todo,
         "band_class": band if known else "medium",
@@ -511,22 +790,313 @@ def _log_reach(reach: object) -> str | None:
     return f"Its login logs go back {int(furthest)} days. Anything earlier can't be seen."
 
 
+def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[dict] = ()) -> dict:
+    """What happened, in order (U.5b): each logged event behind a finding as a step, to the
+    second or finer, with the time since the step before, its log, and the findings it led
+    to; the threat packs' windows as marks among them. `listed` are the findings with a card,
+    which a step links to; `also` are the "For information" ones, whose events are steps too
+    but with no card to link to (John, 2026-12-12). A step's anchor is its event's place in
+    this check's parse, so it stays put. Steps are grouped by day (UTC). Past MAX_TIMELINE
+    steps both ends are kept: the first signs and the latest.
+
+    A finding about a state has no time of its own: one resting on a change goes in as "some
+    time between" the two checks it fell between (U.5b-2): the last check and this one when it
+    was certainly made since the last (`since_previous`), the baseline's and this one
+    otherwise, placed at the earlier. A step whose finding is part of a pattern says so."""
+    from checker.report import MAX_MARKED, MAX_TIMELINE, _brief, exposure_marks
+
+    steps: dict[int, dict] = {}
+    carded = [(f, True) for f in listed] + [(f, False) for f in also]
+    for finding, linked in carded:
+        about = _finding(finding)
+        led_to = {"number": about["number"], "band_words": about["band_words"]}
+        led_to.update(title=about["title"], linked=linked)
+        for index in _event_refs(finding):
+            if isinstance(index, bool) or not 0 <= index < len(events):
+                continue
+            event = events[index]
+            moment = _moment(event.corrected)
+            if moment is None:
+                continue
+            # Shown as fine as the log itself: the clock correction is measured to the
+            # microsecond, so a whole-second line's corrected time is shown rounded back to the
+            # second. The order still follows the unrounded times, so rounding never reverses
+            # it (a stored time keeps no trailing zeros, so a finer line at .000 looks whole).
+            logged = _moment(getattr(event, "time", None))
+            precise = logged is not None and logged.microsecond != 0
+            shown = moment
+            if not precise:
+                try:
+                    shown = (moment + timedelta(microseconds=500_000)).replace(microsecond=0)
+                except (OverflowError, ValueError):
+                    continue  # a time at the calendar's end loses only its own step
+            step = steps.setdefault(
+                index,
+                {
+                    "kind": "step",
+                    "anchor": f"E-{index}",
+                    "index": index,
+                    "precise": precise,
+                    "moment": moment,
+                    "shown": shown,
+                    "when": shown.isoformat(),
+                    "source": visible(event.source, 80),
+                    "text": visible(event.line, 200) if event.line else _brief(event.fields, 200),
+                    "findings": [],
+                },
+            )
+            if led_to not in step["findings"]:
+                step["findings"].append(led_to)
+    stepped = {f["number"] for s in steps.values() for f in s["findings"]}
+    between = _between(carded, stepped, assessment)
+    # A step's findings share one log line, so its patterns are the step's; a between item's
+    # findings are unrelated, so each carries its own.
+    links = _links(assessment)
+    for item in steps.values():
+        item["patterns"] = _patterns(item["findings"], links)
+    for item in between:
+        item["patterns"] = []
+        for led_to in item["findings"]:
+            led_to["patterns"] = _patterns([led_to], links)
+    # Lines logged in the same second keep the log's own order.
+    ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
+    count = len(ordered)
+    # Decided before any cut: a step tied to a finding with a card.
+    leads = any(f["linked"] for s in ordered for f in s["findings"])
+    if count > MAX_TIMELINE:
+        head, tail = ordered[: MAX_TIMELINE // 3], ordered[-(MAX_TIMELINE - MAX_TIMELINE // 3) :]
+        left_out = count - len(head) - len(tail)
+        said = f"{left_out} step{'' if left_out == 1 else 's'} not shown"
+        ordered = [*head, {"kind": "cut", "moment": head[-1]["moment"], "text": said}, *tail]
+    marks = []
+    windows = []
+    exposures = assessment.get("exposures") if isinstance(assessment, dict) else None
+    for exposure in (exposures if isinstance(exposures, list) else [])[:MAX_MARKED]:
+        try:
+            windows.extend(exposure_marks({"exposures": [exposure]}))
+        except Exception:  # noqa: BLE001, S112 - an odd stored window loses only itself
+            continue
+    for mark in windows:
+        moment = _moment(mark.get("when"))
+        if moment is not None:
+            marks.append(
+                {
+                    "kind": "mark",
+                    "moment": moment,
+                    "when": moment.isoformat(),
+                    "clock": _clock(moment),
+                    "text": mark["text"],
+                }
+            )
+    # Seen at this check goes last outright: the check's time is when it started, and lines
+    # logged while it ran, or a threat's window closing later, still come before it.
+    items = sorted([*ordered, *marks, *between], key=lambda s: (s.get("seen", False), s["moment"]))
+    before = None
+    for item in items:
+        if item["kind"] == "cut":
+            before = None  # the time since a step not shown would mislead
+        elif item["kind"] == "step":
+            item["clock"] = _clock(item["shown"])
+            if before is not None:
+                if item["precise"] and before["precise"]:
+                    item["gap"] = _gap((item["moment"] - before["moment"]).total_seconds())
+                else:
+                    # From the seconds the two clocks show, so the gap never contradicts them.
+                    # Never below nothing: a whole-second line rounded up can show a second
+                    # past a finer line that came just after it.
+                    shown = item["shown"].replace(microsecond=0)
+                    seconds = (shown - before["shown"].replace(microsecond=0)).total_seconds()
+                    item["gap"] = _gap(max(seconds, 0), precise=False)
+            before = item
+    # Under the day its shown time falls on (a rounded 23:59:59.6 is the next day's 00:00:00),
+    # and never back to a day already passed.
+    # Seen at this check has a heading of its own, after the days: the check can run past
+    # midnight, so the last day's heading may not be its date.
+    days: list[dict] = []
+    for item in items:
+        day = item.get("shown", item["moment"]).date()
+        if item.get("seen"):
+            days.append({"day": day, "date": "", "heading": "At this check", "items": [item]})
+            continue
+        if not days or day > days[-1]["day"]:
+            date = day.strftime("%-d %b %Y")
+            days.append({"day": day, "date": date, "heading": f"{date}, UTC", "items": []})
+        days[-1]["items"].append(item)
+    first_step: dict[int, str] = {}
+    for item in items:
+        for led_to in item.get("findings", []):
+            if led_to["linked"]:
+                # The address after the page's, for "See F-n in order": a finding between two
+                # checks lands on its own line, and a folded list is asked to open, so no
+                # browser needs to open it by itself.
+                where = f"#{item['anchor']}"
+                if item["kind"] == "between":
+                    opened = f"?open={item['anchor']}" if item["folded"] else ""
+                    where = f"{opened}#{item['anchor']}-F-{led_to['number']}"
+                first_step.setdefault(led_to["number"], where)
+    return {
+        "days": days,
+        "count": count,
+        "first_step": first_step,
+        "leads": leads,
+        "between": any(not item["seen"] for item in between),
+        "seen": any(item["seen"] for item in between),
+    }
+
+
+def _patterns(findings: list[dict], links: dict[int, list[dict]]) -> list[str]:
+    """The patterns these findings are part of, by title, each once; an untitled one only
+    when there is no titled one to say it."""
+    titles = list(
+        dict.fromkeys(link["title"] for f in findings for link in links.get(f["number"], []))
+    )
+    return [t for t in titles if t] or titles
+
+
+def _between(carded: list[tuple[dict, bool]], stepped: set, assessment: dict) -> list[dict]:
+    """The findings with no step of their own (sequence_of): one resting on a change, by the
+    two checks it fell between; any other, such as a state seen only now, as seen at this
+    check, with no earlier time known (John, 2026-12-12), so every finding is somewhere in
+    the order. The checks' times are the controller's own (`span`), so they need no
+    correction."""
+    span = assessment.get("span") if isinstance(assessment, dict) else None
+    span = span if isinstance(span, dict) else {}
+    collected = _moment(span.get("collected"))
+    if collected is None:
+        return []
+    kinds = {
+        "since-previous": (_moment(span.get("previous")), "the last check"),
+        "since-baseline": (_moment(span.get("baseline")), "the baseline check"),
+    }
+    found: dict[str, dict] = {}
+    for finding, linked in carded:
+        about = _finding(finding)
+        evidence = finding.get("evidence")
+        changes = (
+            [e for e in evidence if isinstance(e, dict) and "change" in e]
+            if (isinstance(evidence, list))
+            else []
+        )
+        # One resting on log lines that can't be placed is left to the page's note on them.
+        if about["number"] in stepped or _event_refs(finding):
+            continue
+        led_to = {"number": about["number"], "band_words": about["band_words"]}
+        led_to.update(title=about["title"], linked=linked)
+        # One that may rest on a wrong comparison (`uncertain`) may predate the baseline, so
+        # it gets no window, as the whitelist's span leaves it out (whitelist.py).
+        since, start, named = "seen-now", collected, "this check"
+        if changes and not finding.get("uncertain"):
+            since = "since-previous" if finding.get("since_previous") is True else "since-baseline"
+            start, named = kinds[since]
+            last = start
+            if since == "since-previous" and (
+                last is None or last == kinds["since-baseline"][0] or last >= collected
+            ):
+                # No last check, the last was the baseline (one item), or an odd one: a change
+                # since the last check is a change since the baseline too.
+                since = "since-baseline"
+                start, named = kinds[since]
+            if start is None or start >= collected:
+                since, start, named = "seen-now", collected, "this check"
+        item = found.setdefault(
+            since,
+            {
+                "kind": "between",
+                "seen": since == "seen-now",
+                "anchor": since,
+                "moment": start,
+                "shown": start,
+                "from": named,
+                "start": when(start.isoformat()),
+                "end": when(collected.isoformat()),
+                "findings": [],
+            },
+        )
+        if led_to not in item["findings"]:
+            item["findings"].append(led_to)
+    for item in found.values():
+        item["folded"] = len(item["findings"]) > FOLD_BETWEEN_ABOVE
+    return list(found.values())
+
+
+def _logged_at(value: object) -> str:
+    """An excerpt's time for its header (U.6), as the page says times, to the second: the
+    report gives the corrected time, in UTC, cut to the second. Anything else as it is."""
+    said = str(value) if value else ""
+    # A time on the server's own clock, when its offset couldn't be measured (report.py).
+    own = said.endswith(" (host clock)")
+    try:
+        moment = datetime.fromisoformat(said.removesuffix(" (host clock)")) if said else None
+    except (ValueError, OverflowError):
+        return said
+    if moment is None:
+        return ""
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC)
+    return moment.strftime("%-d %b %Y, %H:%M:%S") + (" (server's clock)" if own else " UTC")
+
+
+def _moment(value: object) -> datetime | None:
+    """A stored time with its zone, in UTC; None for anything else."""
+    try:
+        moment = datetime.fromisoformat(str(value)) if value else None
+    except (ValueError, OverflowError):
+        return None
+    if moment is None or moment.tzinfo is None:
+        return None
+    try:
+        return moment.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _clock(moment: datetime) -> str:
+    """The time of day to the second, and finer where the log gave it (to the millisecond)."""
+    fraction = f"{moment.microsecond:06d}"[:3].rstrip("0")
+    return moment.strftime("%H:%M:%S") + (f".{fraction}" if fraction else "")
+
+
+def _gap(seconds: float, precise: bool = True) -> str:
+    """The time since the step before, as a person says it, and no finer than the logs:
+    `precise` when both lines were logged finer than the second."""
+    if precise:
+        if round(seconds * 1000) == 0:
+            return "At the same moment"
+        if round(seconds * 1000) < 1000:
+            return f"{round(seconds * 1000)} ms later"
+        if round(seconds, 1) < 10:
+            return f"{seconds:.1f} s later"
+    elif round(seconds) == 0:
+        return "In the same second"
+    whole = round(seconds)
+    if whole < 60:
+        return f"{whole} s later"
+    if whole < 3600:
+        minutes, rest = divmod(whole, 60)
+        return f"{minutes} min {rest} s later" if rest else f"{minutes} min later"
+    if whole < 86400:
+        hours, rest = divmod(whole // 60, 60)
+        return f"{hours} h {rest} min later" if rest else f"{hours} h later"
+    days, hours = divmod(whole // 3600, 24)
+    said = f"{days} day{'' if days == 1 else 's'}"
+    return f"{said} {hours} h later" if hours else f"{said} later"
+
+
 def evidence_details(stored: dict) -> dict:
-    """The evidence page's contents. Parts that can't be worked out or weren't stored are
-    said to be missing: the rest of the page still shows."""
-    from checker.report import current_versions, excerpts, timeline_of
+    """What a server's findings rest on, for its page. Parts that can't be worked out or
+    weren't stored are said to be missing: the rest of the page still shows."""
+    from checker.report import current_versions, excerpts
     from checker.snapshot import Snapshot
 
-    empty = {
-        "notes": [],
-        "findings": [],
-        "information": [],
-        "timeline": [],
-        "suppressed": [],
-        "bundle": None,
-        "custody": [],
-        "collected_at": None,
+    nothing = {
+        "days": [],
+        "count": 0,
+        "first_step": {},
+        "leads": False,
+        "between": False,
+        "seen": False,
     }
+    empty = {"notes": [], "findings": [], "sequence": nothing, "bundle": None, "custody": []}
     assessment = stored.get("assessment")
     if not isinstance(assessment, dict):
         return {
@@ -567,43 +1137,30 @@ def evidence_details(stored: dict) -> dict:
     listed.sort(
         key=lambda f: _BAND_ORDER.get(f.get("band"), 9) if isinstance(f.get("band"), str) else 9
     )
+    # The logs' names, once: worked out for each finding, a busy server's page took seconds.
+    sources = {str(visible(source, 80)) for source in {e.source for e in events or []}}
     shown = []
     for finding in listed:
-        shown.append(_with_excerpts(finding, events or [], snapshot, baselines, excerpts, Snapshot))
+        shown.append(
+            _with_excerpts(finding, events or [], snapshot, baselines, excerpts, Snapshot, sources)
+        )
     try:
-        timeline = timeline_of(in_effect, events or [], assessment)
+        rest = [f for f in in_effect if f not in listed]
+        sequence = sequence_of(listed, events or [], assessment, also=rest)
     except Exception:  # noqa: BLE001 - as above
-        timeline, notes = [], [*notes, "The order of events couldn't be worked out."]
-    if (
-        events
-        and any(_event_refs(f) for f in in_effect)
-        and not any(e.get("type") != "threat pack" for e in timeline)
-    ):
-        notes.append("The order of events can't be shown: those log lines have no usable time.")
-    suppressed = []
-    for finding in findings:
-        by = finding.get("suppressed_by")
-        if by:
-            by = by if isinstance(by, dict) else {}
-            suppressed.append(
-                {
-                    "title": finding.get("title"),
-                    "summary": finding.get("summary"),
-                    "rule": by.get("rule"),
-                    "layer": by.get("layer"),
-                    "owner": by.get("owner"),
-                    "reason": by.get("reason"),
-                }
+        sequence, notes = None, [*notes, "The order of events couldn't be worked out."]
+    if sequence is not None and events and any(_event_refs(f) for f in in_effect):
+        if not sequence["count"]:
+            notes.append(
+                "The log lines behind these findings have no usable time, so they can't be put"
+                " in order."
             )
     return {
         "notes": notes,
         "findings": shown,
-        "information": [f for f in in_effect if f not in listed],
-        "timeline": timeline,
-        "suppressed": suppressed,
+        "sequence": sequence or nothing,
         "bundle": row or None,
         "custody": stored.get("custody") or [],
-        "collected_at": row.get("started_at"),
     }
 
 
@@ -613,16 +1170,18 @@ def _event_refs(finding: dict) -> list[int]:
     return [r["event"] for r in refs if isinstance(r, dict) and isinstance(r.get("event"), int)]
 
 
-def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type) -> dict:
+def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type, sources) -> dict:
     """A finding's excerpts. "and N more" counts only what could really be shown, and a
     reference that leads nowhere is said, so nothing reads as more evidence than there is."""
     try:
         found = excerpts(finding, events, snapshot or snapshot_type({}, {}), baselines)
     except Exception:  # noqa: BLE001 - one finding's odd data loses its own excerpts only
-        return {**_finding(finding), "excerpts": [], "missing": True}
+        return {**_finding(finding), "excerpts": [], "missing": True, "cited": True}
     real = [e for e in found if e.get("where") or e.get("when")]
-    sources = {str(visible(e.source, 80)) for e in events}
-    real = [{**e, "from_server": str(e.get("where")) in sources} for e in real]
+    real = [
+        {**e, "from_server": str(e.get("where")) in sources, "when": _logged_at(e.get("when"))}
+        for e in real
+    ]
     refs = finding.get("evidence")
     refs = [r for r in refs if isinstance(r, dict)] if isinstance(refs, list) else []
     lost = sum(
@@ -633,7 +1192,12 @@ def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type
     beyond = len(refs) - lost - len(real)
     if beyond > 0:
         real.append({"where": "", "when": "", "text": f"… and {beyond} more"})
-    return {**_finding(finding), "excerpts": real, "missing": lost > 0 or snapshot is None}
+    return {
+        **_finding(finding),
+        "excerpts": real,
+        "missing": lost > 0 or snapshot is None,
+        "cited": bool(refs),
+    }
 
 
 def when(moment: object) -> str:
@@ -716,52 +1280,140 @@ def _stands(host: FleetHost, pack, applies: dict) -> str:
     return "doubtful" if host.doubts else "clear"
 
 
-def threat_details(stored: dict) -> dict:
-    """Each threat with the servers it touches, worst first. A server is only ever "no sign
-    of exposure": that's about this threat's versions, nothing more."""
+# Which part of a threat each standing goes in (U.8): what needs doing leads, then what the
+# check can't judge, which no filter hides, then servers open while the threat was active and
+# fixed since: the likeliest to have been broken into, so in view (John, 2026-12-13). Clear,
+# kept-off and removed servers are folded.
+ACTION_NEEDED = ("vulnerable", "old_code")
+FIXED_SINCE = ("fixed", "maybe_fixed")
+CANT_JUDGE = (
+    "cant_judge",
+    "partial",
+    "partial_web",
+    "partial_both",
+    "unreadable",
+    "not_covered",
+    "not_yet",
+    "doubtful",
+)
+THREAT_FILTERS = ("open", "unsure")
+
+
+def threat_details(stored: dict, show: str | None = None) -> dict:
+    """Each threat with the servers it touches, worst first: those that need action, those
+    the check can't judge, those fixed since the threat was active, then the rest folded
+    with a count for each standing. A
+    server is only ever "no sign of exposure": that's about this threat's versions, nothing
+    more. `show` narrows the threats listed ("open": a server needs action; "unsure": the
+    check can't judge one), never the summary, so doubt stays in sight above the list."""
     order = list(THREAT_GROUPS)
     threats = []
+    open_hosts: set[str] = set()
+    unsure_hosts: set[str] = set()
     for pack in stored["packs"]:
-        by_group: dict[str, list[str]] = {}
-        installs: dict[str, list[str]] = {}
+        rows: list[dict] = []
         for host in stored["hosts"]:
             standing = _stands(host, pack, stored["applies"])
-            by_group.setdefault(standing, []).append(host.host)
             # Only from this pack version's own record: a server not checked
             # with it, kept off it or removed has no installs to show for it.
-            if standing not in _NO_RECORD and (
-                lines := install_lines(host.pack_records.get(pack.id))
-            ):
-                installs[host.host] = lines
-        groups = [
-            {
-                "key": key,
-                "tone": THREAT_GROUPS[key][0],
-                "title": THREAT_GROUPS[key][1],
-                "hosts": sorted(by_group[key]),
-                "installs": {h: installs[h] for h in by_group[key] if h in installs},
-            }
-            for key in order
-            if key in by_group
-        ]
+            installs = (
+                install_lines(host.pack_records.get(pack.id)) if standing not in _NO_RECORD else []
+            )
+            rows.append(
+                {
+                    "host": host.host,
+                    "key": standing,
+                    "words": THREAT_GROUPS[standing][1],
+                    "installs": installs,
+                }
+            )
+        rows.sort(key=lambda r: (order.index(r["key"]), r["host"]))
+        action = [r for r in rows if r["key"] in ACTION_NEEDED]
+        unsure = [r for r in rows if r["key"] in CANT_JUDGE]
+        past = [r for r in rows if r["key"] in FIXED_SINCE]
+        other = [r for r in rows if r["key"] not in ACTION_NEEDED + CANT_JUDGE + FIXED_SINCE]
+        open_hosts.update(r["host"] for r in action)
+        unsure_hosts.update(r["host"] for r in unsure)
+        counts: dict[str, int] = {}
+        for r in other:
+            counts[r["words"]] = counts.get(r["words"], 0) + 1
         threats.append(
             {
                 "id": pack.id,
                 "title": pack.title,
                 "published": str(pack.published),
                 "cves": pack.cves,
-                "groups": groups,
+                "action": action,
+                "unsure": unsure,
+                "past": past,
+                "other": other,
+                "other_counts": list(counts.items()),
+                # By section first, so a threat with a server needing action always comes
+                # before one with only doubt, then by the standings' own order within it.
+                "worst": (
+                    0 if action else 1 if unsure else 2 if past else 3,
+                    min((order.index(r["key"]) for r in rows), default=99),
+                ),
+                # "Clear" is earned: with none (and none fixed since), no server was judged
+                # for this threat at all, so nothing may read as checked.
+                "judged": any(r["key"] in ("clear", *FIXED_SINCE) for r in rows),
                 "remediation": pack.remediation,
                 "mitigations": [m.text for m in pack.mitigations],
-                "references": pack.references,
+                "references": [(url, reference_label(url)) for url in pack.references],
             }
         )
-    threats.sort(key=lambda t: min((order.index(g["key"]) for g in t["groups"]), default=99))
+    threats.sort(key=lambda t: t["worst"])
+    show = show if show in THREAT_FILTERS else None
+    shown = [t for t in threats if show is None or (t["action"] if show == "open" else t["unsure"])]
     return {
-        "threats": threats,
+        "threats": shown,
+        "all_count": len(threats),
+        "open_count": sum(1 for t in threats if t["action"]),
+        "unsure_count": sum(1 for t in threats if t["unsure"]),
+        "show": show,
+        "open_hosts": sorted(open_hosts),
+        "any_judged": any(t["judged"] for t in threats),
+        "unsure_hosts": sorted(unsure_hosts),
         "threat_problem": bool(stored["problems"]),
         "retired": stored["retired"],
     }
+
+
+def reference_label(url: str) -> str:
+    """A reference link's words: the site and the last part of its address (John, 2026-12-13),
+    so five advisories on one site read apart: "github.com: GHSA-w8hw-w9fx-j79w". An `id=`
+    in the query names the page where the path doesn't (cve.org, Bugzilla); a bare number
+    keeps the part before it ("issues/494"). The site always shows whole at its end, with
+    any port, and a last part that could pass for another site's ("x: y", "a/b") isn't
+    shown, so the words can't mislead about where the link goes."""
+    try:
+        parts = urlsplit(url)
+        site = (parts.hostname or "").removeprefix("www.")
+        port = parts.port
+    except ValueError:
+        return url[:80]
+    if not site:
+        return url[:80]
+    if port is not None:
+        site = f"{site}:{port}"
+    if len(site) > 60:  # cut from the left: the end of a host name is what says whose it is
+        site = "…" + site[-59:]
+    ids = parse_qs(parts.query).get("id")
+    segments = [unquote(s) for s in parts.path.split("/") if s]
+    if ids and ids[0].strip():
+        last = ids[0].strip()
+    elif segments:
+        last = segments[-1]
+    else:
+        return site
+    if ":" in last or "/" in last:
+        return site
+    if not ids and last.isdigit() and len(segments) > 1 and not set(":/") & set(segments[-2]):
+        last = f"{segments[-2]}/{last}"
+    last = " ".join(last.split())
+    if len(last) > 80:
+        last = last[:79] + "…"
+    return f"{site}: {last}" if last else site
 
 
 _NO_RECORD = ("removed", "kept_off", "not_yet", "unreadable")
@@ -864,3 +1516,15 @@ def _advice_meta(record: dict) -> dict:
         "declined_by": declined if isinstance(declined, list) else [],
         "redaction": record.get("redaction"),
     }
+
+
+def elapsed(seconds: float) -> str:
+    """How long a check has taken, to the second under an hour (U.7)."""
+    seconds = max(int(seconds), 0)
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes} min"
+    if minutes:
+        return f"{minutes} min {seconds} s"
+    return f"{seconds} s"

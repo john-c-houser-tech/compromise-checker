@@ -150,7 +150,7 @@ def test_findings_are_split_by_kind_and_most_serious_first():
             ]
         }
     )
-    assert [s["title"] for s in details["sections"]][0] == "Signs of a break-in"
+    assert [s["title"] for s in details["sections"]][0] == "Possible signs of a break-in"
     assert [f["band_words"] for f in details["sections"][0]["findings"]] == [
         "Very serious",
         "Minor",

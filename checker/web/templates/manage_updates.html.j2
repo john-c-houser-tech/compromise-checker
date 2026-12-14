@@ -4,7 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Updates</h1>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+{{ parts.problem_list(problems) }}
 {% if said %}<p role="status">{{ said }}</p>{% endif %}
 <p>This machine runs version <strong>{{ version }}</strong>{% if prerelease %}, a pre-release{% elif prerelease is none %}, not installed by the installer, so updates are done by hand{% endif %}.</p>
 {% if outcome and outcome.outcome %}
@@ -27,13 +27,13 @@
 {% endif %}
 <h2>The newest version</h2>
 {% if newest %}
-<p{% if newest.security_fix %} class="error"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>It fixes a security problem</strong>, so install it soon.{% endif %}</p>
+<p{% if newest.security_fix %} class="warning"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>It fixes a security problem</strong>, so install it soon.{% endif %}</p>
 {% if by_installer and not requested and (not progress.state or progress.state in ("failed", "handed over")) %}
 <form method="post" action="{{ url('update_start') }}">
   {{ csrf_input }}
   <input type="hidden" name="version" value="{{ newest.version }}">
   <p class="note">This machine fetches version {{ newest.version }} and its dependencies, checks them against what the release key signed, and hands them to a small service that checks everything again and installs it beside the current version. The web interface restarts, so everyone is signed out for a moment. If the new version doesn't answer within a minute, the machine goes back to this one by itself. The daily check isn't interrupted. Nothing on this machine is sent anywhere.</p>
-  {{ parts.confirm(with_code=code_needed) }}
+  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>Update to {{ newest.version }}</button>
 </form>
 {% endif %}

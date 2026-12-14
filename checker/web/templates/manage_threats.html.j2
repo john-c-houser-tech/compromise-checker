@@ -5,7 +5,7 @@
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Threat updates</h1>
 <p class="note">Each update teaches this tool about one known attack. They're signed, and only ever read here: they run nothing on your servers. <a href="{{ url('threats') }}">See what they found</a>.</p>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+{% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if outcome %}
 <section role="status">
   {% if outcome.up_to_date %}<p><strong>You already have the latest.</strong></p>
@@ -31,20 +31,22 @@
 
 <h2>In use</h2>
 {% if state_problem %}<p class="error">The record of threat updates can't be read, so what was stopped by hand may not show here.</p>{% endif %}
-{% for words in problems %}<p class="error">Not usable: {{ words }}</p>{% endfor %}
+{% for words in unusable %}<p class="error">Not usable: {{ words }}</p>{% endfor %}
 {% if not packs %}<p>{% if retired or held %}None in use right now.{% else %}None yet. Get the latest to start.{% endif %}</p>{% endif %}
 {% for pack in packs %}
 <section class="finding">
   <h3>{{ pack.title }}</h3>
   <p class="note">{{ pack.id }}, version {{ pack.version }}, published {{ pack.published | string }}.</p>
-  <details>
+  {% set form = "retire_" ~ pack.id ~ "_" %}
+  <details{% if problems_for == form %} open{% endif %}>
     <summary>Stop using this one</summary>
     <p>It won't be looked for on any server, and later updates won't bring it back until you put it back.</p>
+    {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
     <form method="post" action="{{ url('threat_retire') }}">
       {{ csrf_input }}
       <input type="hidden" name="pack" value="{{ pack.id }}">
-      <label>Why <input name="reason" required maxlength="500"></label>
-      {{ parts.confirm(with_code=code_needed) }}
+      <div class="field"><label for="f-{{ form }}reason">Why</label>{{ parts.said(errors, form ~ "reason") }} <input id="f-{{ form }}reason" name="reason" value="{{ typed_reason if problems_for == form else "" }}" required maxlength="500"{{ parts.about(errors, form ~ "reason") }}></div>
+      {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
       <button>Stop using it</button>
     </form>
   </details>
@@ -56,10 +58,12 @@
 {% for id, version in held %}
 <section class="finding">
   <h3>{{ id }}, version {{ version }}</h3>
+  {% set form = "back_" ~ id ~ "_" %}
+  {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
   <form method="post" action="{{ url('threat_put_back') }}">
     {{ csrf_input }}
     <input type="hidden" name="pack" value="{{ id }}">
-    {{ parts.confirm(with_code=code_needed) }}
+    {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
     <button>Put it back</button>
   </form>
 </section>
@@ -75,16 +79,17 @@
 </ul>
 {% endif %}
 {% if servers %}
-<div class="record-wrap">
+<div class="record-wrap" role="region" aria-labelledby="threat-servers-caption" tabindex="0">
 <table class="record">
-  <thead><tr><th scope="col">Server</th><th scope="col">Follows</th><th scope="col">Applies to it</th><th scope="col"></th></tr></thead>
+  <caption id="threat-servers-caption" class="visually-hidden">Threat updates for each server</caption>
+  <thead><tr><th scope="col">Server</th><th scope="col">Follows</th><th scope="col">Applies to it</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
   <tbody>
   {% for server in servers %}
   <tr>
-    <td>{{ server.name }}</td>
+    <th scope="row">{{ server.name }}</th>
     <td>{{ server.from }}</td>
     <td>{{ (server.applied | join(", ") or "Nothing") | visible(20000) }}</td>
-    <td><a href="{{ url('threat_rule') }}?for=host:{{ server.name | urlencode }}">Change</a></td>
+    <td><a href="{{ url('threat_rule') }}?for=host:{{ server.name | urlencode }}">Change<span class="visually-hidden"> threat updates for {{ server.name }}</span></a></td>
   </tr>
   {% endfor %}
   </tbody>

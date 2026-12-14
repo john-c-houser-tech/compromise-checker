@@ -69,9 +69,10 @@ SCOPE_WORDS = {"the host's": "its own", "the configuration's": "the rule for all
 class UpdateProblem(Exception):
     """What went wrong, in words for the page, and what a pull had done by then."""
 
-    def __init__(self, words: str, done: dict[str, Any] | None = None):
+    def __init__(self, words: str, done: dict[str, Any] | None = None, field: str = ""):
         super().__init__(words)
         self.done = done
+        self.field = field  # the form field it's about, if there is one
 
 
 def _in_words(rule: str, packs: list[Any]) -> str:
@@ -200,9 +201,11 @@ def pull_now(base: Path) -> dict[str, Any]:
 def retire_by_hand(base: Path, pack_id: str, reason: str, who: str) -> None:
     said = " ".join(reason.split())
     if not said:
-        raise UpdateProblem("Say why it's being retired, so the record explains it.")
+        raise UpdateProblem(
+            "Say why it's being retired, so the record explains it.", field="reason"
+        )
     if len(said) > LONGEST_REASON:
-        raise UpdateProblem(f"Keep the reason under {LONGEST_REASON} characters.")
+        raise UpdateProblem(f"Keep the reason under {LONGEST_REASON} characters.", field="reason")
     try:
         with packs_lock(base, _WAIT_SECONDS):
             config = load_config(base)
@@ -307,22 +310,24 @@ def save_rule(base: Path, scope: str, post) -> str:
     ids = list(dict.fromkeys(post.getlist("ids")))
     if wanted == "default":
         if kind == "all":
-            raise UpdateProblem("The rule for all servers has nothing to fall back on.")
+            raise UpdateProblem(
+                "The rule for all servers has nothing to fall back on.", field="rule_kind"
+            )
         rule = None
     elif wanted in ("all", "none"):
         rule = wanted
     elif wanted in ("only", "except"):
         if not ids:
-            raise UpdateProblem("Tick at least one threat update for that choice.")
+            raise UpdateProblem("Tick at least one threat update for that choice.", field="ids")
         if len(ids) > MAX_IDS:
-            raise UpdateProblem(f"Tick at most {MAX_IDS}.")
+            raise UpdateProblem(f"Tick at most {MAX_IDS}.", field="ids")
         rule = f"{wanted}: {', '.join(ids)}"
     else:
-        raise UpdateProblem("Choose one of the options.")
+        raise UpdateProblem("Choose one of the options.", field="rule_kind")
     try:
         rule = None if rule is None else normal(rule)
     except ValueError:
-        raise UpdateProblem("Those aren't threat updates this tool knows.") from None
+        raise UpdateProblem("Those aren't threat updates this tool knows.", field="ids") from None
     try:
         if kind == "all":
             old, new, _ = change(base, "packs.apply", rule, seen)

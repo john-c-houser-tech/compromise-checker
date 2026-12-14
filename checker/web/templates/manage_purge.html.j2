@@ -4,7 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Delete stored evidence</h1>
-{% if problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+{{ parts.problem_list(problems) }}
 {% if done %}
 <section role="status">
   <p><strong>Deleted {{ done.checks }} check{{ "" if done.checks == 1 else "s" }} and {{ done.files }} file{{ "" if done.files == 1 else "s" }}.</strong></p>
@@ -13,7 +13,7 @@
   {% for host in done.moved %}<p>{{ host }}'s baseline went too. Its oldest remaining check becomes the baseline when results are next worked out.</p>{% endfor %}
 </section>
 {% else %}
-<p class="note">This can't be undone. A record that it happened stays. A check that's stored here is evidence: if you think a server was broken into, get advice before deleting anything. The daily check, and any check started from a page, also delete what's past the days kept, so stop the daily check and raise the days kept in Settings until you've had that advice.</p>
+<p class="note">This can't be undone. A record that it happened stays. A check that's stored here is evidence: if you think a server was broken into, get advice before deleting anything. The daily check, and any check started from a page, also delete what's past the days kept, so stop the daily check and raise the days kept in Settings until you've had that advice. <a href="{{ url('help') }}#evidence-kept">How long evidence is kept</a></p>
 <form method="get" action="{{ url('manage_purge') }}">
   <fieldset>
     <legend>What to delete</legend>
@@ -21,16 +21,15 @@
     <label class="tick"><input type="radio" name="what" value="host"{% if what == "host" %} checked{% endif %}> One server's</label>
     <label class="tick"><input type="radio" name="what" value="before"{% if what == "before" %} checked{% endif %}> Every server's, before a date</label>
   </fieldset>
-  <label>Server <small>For one server's.</small>
-    <select name="host">
+  <div class="field"><label for="f-host">Server</label> <small id="hint-host">For one server's.</small> {{ parts.said(errors, "host") }} <select id="f-host" aria-describedby="hint-host{{ parts.also(errors, "host") }}" name="host"{{ parts.invalid(errors, "host") }}>
       <option value=""></option>
       {% for option in hosts %}<option value="{{ option.value }}"{% if option.value == host %} selected{% endif %}>{{ option.label }}{% if not option.listed %} (not in the list of servers now){% endif %}</option>{% endfor %}
     </select>
-  </label>
-  <label>Before this date <small>Needed for every server's. Optional for one server's: empty means all of it. It means the start of that day in UTC.</small> <input type="date" name="before" value="{{ before }}"></label>
+  </div>
+  <div class="field"><label for="f-before">Before this date</label> <small id="hint-before">Needed for every server's. Optional for one server's: empty means all of it. It means the start of that day in UTC.</small>{{ parts.said(errors, "before") }} <input id="f-before" aria-describedby="hint-before{{ parts.also(errors, "before") }}" type="date" name="before" value="{{ before }}"{{ parts.invalid(errors, "before") }}></div>
   <button>Show what this would delete</button>
 </form>
-{% if cant %}<p class="error" role="alert">{{ cant }}</p>{% endif %}
+{{ parts.problem_list(cant_problems, name="cant-problems", focus=cant_focus) }}
 {% if preview %}
 <h2>What this would delete</h2>
 {% for host in preview.kept %}<p>{{ host }}'s current baseline stays, though it's older: it goes when a newer one is accepted.</p>{% endfor %}
@@ -41,8 +40,8 @@
 {% else %}
 <p><strong>{{ preview.checks }} check{{ "" if preview.checks == 1 else "s" }}</strong>, each with its events, results and record of who handled it, and {{ preview.reports }} report{{ "" if preview.reports == 1 else "s" }} and {{ preview.proposals }} whitelist proposal file{{ "" if preview.proposals == 1 else "s" }}.{% if preview.leftovers %} Also {{ preview.leftovers }} file{{ "" if preview.leftovers == 1 else "s" }} an earlier deletion couldn't remove.{% endif %}</p>
 {% if preview.reports %}<p class="note">A report that also covers other servers goes whole.</p>{% endif %}
-{% for host in preview.moved %}<p class="error">{{ host }}'s baseline goes too. Its oldest remaining check becomes the baseline, and changes made before that check, accepted or not, will no longer show.</p>{% endfor %}
-{% for host in preview.emptied %}<p class="error">All of {{ host }}'s evidence goes, including its baseline. Its next check becomes the new baseline, so whatever is on the server then counts as normal.</p>{% endfor %}
+{% for host in preview.moved %}<p class="warning">{{ host }}'s baseline goes too. Its oldest remaining check becomes the baseline, and changes made before that check, accepted or not, will no longer show.</p>{% endfor %}
+{% for host in preview.emptied %}<p class="warning">All of {{ host }}'s evidence goes, including its baseline. Its next check becomes the new baseline, so whatever is on the server then counts as normal.</p>{% endfor %}
 {% if preview.shown %}
 <details>
   <summary>The checks</summary>
@@ -56,9 +55,9 @@
   <input type="hidden" name="host" value="{{ host }}">
   <input type="hidden" name="before" value="{{ before }}">
   <input type="hidden" name="sight" value="{{ preview.sight }}">
-  <label>Type purge to say you mean it <input name="word" autocomplete="off" required></label>
-  {{ parts.confirm(with_code=code_needed) }}
-  <button>Delete this permanently</button>
+  <div class="field"><label for="f-word">Type purge to say you mean it</label>{{ parts.said(errors, "word") }} <input id="f-word" name="word" value="{{ typed_word }}" autocomplete="off" required{{ parts.about(errors, "word") }}></div>
+  {{ parts.confirm(with_code=code_needed, errors=errors) }}
+  <button class="danger">{% if preview.checks %}Delete {{ preview.checks }} check{{ "" if preview.checks == 1 else "s" }} permanently{% else %}Delete the leftover files permanently{% endif %}</button>
 </form>
 {% endif %}
 {% endif %}

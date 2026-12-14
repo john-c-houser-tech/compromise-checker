@@ -113,11 +113,14 @@ async def collect_hosts(
     limits: Limits = DEFAULT_LIMITS,
     modules: list[str] | None = None,
     server_addresses: dict[str, list[str]] | None = None,
+    on_collected: Callable[[str, str], None] | None = None,
 ) -> list[Outcome]:
     """Collect from every host and store each result, failures included: a
     failed run still left traces on its host, so its session is kept too.
     `server_addresses`: each host's own addresses from its last collection, for the
-    outside port scan to try besides the one it logs in to (checker.outside)."""
+    outside port scan to try besides the one it logs in to (checker.outside).
+    `on_collected`: told each host's name and status as its collection ends, for a
+    running check's progress (checker.schedule)."""
     started = datetime.now(UTC)
     settings = Settings(
         run_id=str(uuid.uuid4()),
@@ -282,6 +285,8 @@ async def collect_hosts(
             except OSError as exc:
                 problem = f"{problem + '; ' if problem else ''}mail gate not recorded: {exc}"
         outcomes.append(Outcome(host.name, identifier, status, problem, sealed.plaintext_bytes))
+        if on_collected is not None:
+            on_collected(host.name, status)
         if stopped or stopped_in_scan:
             raise asyncio.CancelledError
         if error is not None:
@@ -298,4 +303,6 @@ async def collect_hosts(
     for name, result in results.items():
         if name not in recorded:
             outcomes.append(Outcome(name, "", "not_recorded", str(result), 0))
+            if on_collected is not None:
+                on_collected(name, "not_recorded")
     return sorted(outcomes, key=lambda outcome: outcome.host)

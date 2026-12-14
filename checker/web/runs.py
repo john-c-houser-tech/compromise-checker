@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -52,15 +53,27 @@ class AlreadyRunning(Exception):
         self.run_id = run_id
 
 
+PROGRESS = "Progress: "  # checker.schedule.PROGRESS, which a test keeps in step
+PROGRESS_KEPT = 50
+
+
 class _Output:
     """The end of what a run reported."""
 
     def __init__(self):
         self._lines: deque[tuple[int, str]] = deque()
         self._size = 0
+        # The newest progress lines, apart: on a big run the output kept can lose them all, and
+        # the summary needs only the newest step and the newest "Done with" (U.7, review).
+        self.progress: deque[str] = deque(maxlen=PROGRESS_KEPT)
+        self._at_start = True  # a long line comes in pieces: only a whole line's start counts
 
     def add(self, raw: bytes) -> None:
-        self._lines.append((len(raw), raw.decode("utf-8", "replace").rstrip("\r\n")))
+        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        self._lines.append((len(raw), line))
+        if self._at_start and raw.endswith(b"\n") and line.startswith(PROGRESS):
+            self.progress.append(line)
+        self._at_start = raw.endswith(b"\n")
         self._size += len(raw)
         while self._size > OUTPUT_KEPT_BYTES and len(self._lines) > 1:
             self._size -= self._lines.popleft()[0]
@@ -222,6 +235,9 @@ def _finish(run_id: int, child: _Child) -> None:
             _running.pop(run_id, None)
             _write_down_endings()
         _close_quietly(child.process.stdin)
+        from checker.web import alerts
+
+        alerts.forget()  # its results may change which servers need attention
     finally:
         connection.close()
 
@@ -336,6 +352,30 @@ def close_interrupted() -> None:
             run.save()
 
 
+def progress_lines(run_id: int) -> list[str]:
+    output = _output.get(run_id)
+    return list(output.progress) if output else []
+
+
+def snapshot(run: CheckRun) -> dict:
+    """Its state, whether it's running, and when it ended, read together so a run ending this
+    moment can't show as neither (U.7, review). No end for one stopped by a restart: its end was
+    only written down at the next start, which could be days later."""
+    state = state_of(run)
+    with _lock:
+        running = is_running(run.id)
+        if running:
+            end = timezone.now()
+        elif run.id in _unrecorded:
+            end, state = _unrecorded[run.id]
+        else:
+            row = CheckRun.objects.filter(pk=run.id).values_list("finished_at", "ended").first()
+            end, state = (row[0], row[1] or state) if row else (None, state)
+    if state in (RESTARTED, RESTARTED_ANALYSIS):
+        end = None
+    return {"state": state, "running": running, "end": end}
+
+
 def output_lines(run_id: int) -> list[str]:
     """It can quote what a server sent, so pages treat it as hostile."""
     output = _output.get(run_id)
@@ -350,3 +390,35 @@ def _forget_old() -> None:
             _output.pop(run_id, None)
     except DatabaseError as exc:  # the check has started: this can wait for the next one
         print(f"checker web: old checks not let go: {type(exc).__name__}", file=sys.stderr)
+
+
+_STEPS = (
+    re.compile(r"Collecting from (?:\d+ of )?\d+ servers?\."),
+    re.compile(r"(?:Collected from|Couldn't collect from) (?P<host>.+) \(\d+ of \d+\)\."),
+    re.compile(r"Working out the results for (?P<host>.+)\."),
+    re.compile(r"Done with (?P<host>.+) \((?P<done>\d+) of \d+\)\."),
+    re.compile(r"Writing the report\."),
+)
+
+
+def progress_of(lines: list[str], hosts: list[str]) -> dict:
+    """What a check's progress lines (checker.schedule.PROGRESS) say so far: its newest step, and
+    how many of its servers are done. Only the run's own sentences, about its own servers, count:
+    anything else is left as output (U.7)."""
+    step, done = "", 0
+    for line in lines:
+        if not line.startswith(PROGRESS):
+            continue
+        words = line.removeprefix(PROGRESS)
+        for pattern in _STEPS:
+            matched = pattern.fullmatch(words)
+            if matched is None:
+                continue
+            named = matched.groupdict()
+            if named.get("host", hosts[0] if hosts else "") not in hosts:
+                break
+            step = words
+            if named.get("done"):
+                done = min(int(named["done"]), len(hosts))
+            break
+    return {"step": step, "done": done, "total": len(hosts)}

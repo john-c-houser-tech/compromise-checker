@@ -1,6 +1,7 @@
 """The demo fleet's planning: its tags and end date, the commands it sends, and what `down`
 deletes (the servers are only in the real run)."""
 
+import argparse
 import importlib.util
 import json
 import os
@@ -2340,3 +2341,307 @@ def test_a_working_copy_that_still_names_the_dataset_anywhere_is_refused(tmp_pat
     (dataset / "hosts.yaml").write_text(f"hosts: []\n# was in {dataset}\n")
     with pytest.raises(demo.DemoError, match=r"still names .*\(hosts\.yaml\)"):
         demo.working_copy(dataset, tmp_path / "scratch")
+
+
+# --- The accessibility scan (U.10) ---------------------------------------------------------
+
+
+def _package(script=b"/*! axe */ window.axe = {};"):
+    import base64
+    import hashlib
+    import io
+    import tarfile
+
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as archive:
+        member = tarfile.TarInfo("package/axe.min.js")
+        member.size = len(script)
+        archive.addfile(member, io.BytesIO(script))
+    raw = data.getvalue()
+    return raw, "sha512-" + base64.b64encode(hashlib.sha512(raw).digest()).decode()
+
+
+def test_the_scan_uses_axe_only_as_published(tmp_path, monkeypatch):
+    """axe-core runs in the pages it scans: a copy that isn't the release's is refused, and taken
+    away, even one already in the cache. It needs no browser to import, so this runs in CI."""
+    import axe_check
+
+    raw, integrity = _package()
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    tarball = cache / f"axe-core-{axe_check.AXE_VERSION}.tgz"
+    tarball.write_bytes(raw)
+    monkeypatch.setattr(axe_check, "AXE_INTEGRITY", integrity)
+    assert axe_check.axe_source(cache) == "/*! axe */ window.axe = {};"
+    tarball.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))  # one bit changed
+    with pytest.raises(SystemExit, match="isn't the published release"):
+        axe_check.axe_source(cache)
+    assert not tarball.exists()
+
+
+def test_the_scan_s_pinned_digest_is_the_registry_s_form():
+    """`npm view axe-core@VERSION dist.integrity` is pasted as is: an algorithm, then base64, and
+    the comment above it names the same version as the one fetched."""
+    import base64
+
+    import axe_check
+
+    algorithm, digest = axe_check.AXE_INTEGRITY.split("-", 1)
+    assert algorithm == "sha512" and len(base64.b64decode(digest)) == 64
+    text = (HERE / "axe_check.py").read_text()
+    assert f"npm view axe-core@{axe_check.AXE_VERSION} dist.integrity" in text
+
+
+def test_the_scan_never_writes_into_the_dataset(tmp_path, monkeypatch):
+    """Copilot's review: `--json RUN/hosts.yaml` would have replaced the saved inventory. Refused
+    before anything is fetched or copied."""
+    import axe_check
+
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    for flag, where in (
+        ("--json", dataset / "hosts.yaml"),
+        ("--cache", dataset),
+        ("--cache", dataset / "axe"),
+    ):
+        monkeypatch.setattr(sys, "argv", ["axe_check", "--dataset", str(dataset), flag, str(where)])
+        with pytest.raises(SystemExit, match="is in the dataset, which is only read"):
+            axe_check.main()
+    assert list(dataset.iterdir()) == []
+
+
+def test_two_first_scans_at_once_each_keep_a_whole_package(tmp_path, monkeypatch):
+    """Copilot's review: two first runs shared one partial file, and one could lose it."""
+    import threading
+
+    import axe_check
+
+    raw, integrity = _package()
+    monkeypatch.setattr(axe_check, "AXE_INTEGRITY", integrity)
+    together = threading.Barrier(8)  # every download ends at once, so they race every time
+
+    class Answer:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            together.wait(timeout=10)
+            return raw
+
+    monkeypatch.setattr(axe_check.urllib.request, "urlopen", Answer)
+    got, cache = [], tmp_path / "cache"
+    runs = [
+        threading.Thread(target=lambda: got.append(axe_check.axe_source(cache))) for _ in range(8)
+    ]
+    for run in runs:
+        run.start()
+    for run in runs:
+        run.join()
+    assert got == ["/*! axe */ window.axe = {};"] * 8
+    assert [p.name for p in cache.iterdir()] == [f"axe-core-{axe_check.AXE_VERSION}.tgz"]
+
+
+def test_the_keyboard_check_never_writes_into_the_dataset(tmp_path, monkeypatch):
+    """Its pictures go anywhere but the saved run, which is only read."""
+    import keyboard_check
+
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    for where in (dataset, dataset / "shots"):
+        monkeypatch.setattr(
+            sys, "argv", ["keyboard_check", "--dataset", str(dataset), "--shots", str(where)]
+        )
+        with pytest.raises(SystemExit, match="is in the dataset, which is only read"):
+            keyboard_check.main()
+    assert list(dataset.iterdir()) == []
+
+
+@pytest.mark.parametrize("left_by", ["keyboard", "axe"])
+@pytest.mark.parametrize("prefix", ["keyboard", "axe"])
+def test_a_left_copy_of_the_dataset_stops_the_next_run(tmp_path, monkeypatch, left_by, prefix):
+    """A copy an earlier run couldn't delete holds the evidence key: the next run of either
+    script says where it is and copies nothing more."""
+    import axe_check
+
+    monkeypatch.setattr(axe_check.signal, "signal", lambda *how: None)  # not this test run's
+    dataset = tmp_path / "saves" / "run"
+    dataset.mkdir(parents=True)
+    left = tmp_path / "saves" / f".{left_by}-data-abc"
+    left.mkdir()
+    args = argparse.Namespace(fresh=False, dataset=dataset)
+    with pytest.raises(SystemExit, match=rf"\.{left_by}-data-abc"):
+        axe_check.on_a_copy(args, prefix, lambda home, saved: 0)
+    assert sorted(p.name for p in (tmp_path / "saves").iterdir()) == [left.name, "run"]
+
+
+def test_a_dataset_s_servers_are_never_sent_anything():
+    """A saved run's servers had real addresses that may be someone else's now: with --dataset,
+    no task adds a server, asks one for its key or starts a check."""
+    import keyboard_check
+
+    sending = {keyboard_check.add_a_server, keyboard_check.start_and_stop_a_check}
+    dataset_tasks = {work for _, work in keyboard_check.task_plan(fresh=False)}
+    assert not dataset_tasks & sending
+    assert sending <= {work for _, work in keyboard_check.task_plan(fresh=True)}
+
+
+def test_the_keyboard_check_s_servers_are_this_machine_s_own(tmp_path, monkeypatch):
+    """A new machine's run sends a check and a key request, so only to 127.0.0.1; the long name
+    and group are the longest the inventory allows."""
+    import keyboard_check
+
+    from checker.inventory import _NAME, hosts_file, load_inventory
+
+    home = tmp_path / "home"
+    (home / "keys").mkdir(parents=True)
+    monkeypatch.setenv("CHECKER_HOME", str(home))
+    keyboard_check._local_servers(home, 2222)
+    hosts = load_inventory(hosts_file()).hosts
+    assert {h.address for h in hosts} == {"127.0.0.1"}
+    assert len(keyboard_check.LONG) == len(keyboard_check.GROUP) == 63
+    assert _NAME.fullmatch(keyboard_check.LONG) and _NAME.fullmatch(keyboard_check.GROUP)
+
+
+@pytest.fixture(scope="module")
+def browser_page():
+    """A Chromium page for the keyboard check's probes, where there is one (the `shots` extra and
+    a Chromium); skipped elsewhere, as in CI."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    chromium = os.environ.get("CHROMIUM", "/usr/bin/chromium")
+    if not Path(chromium).exists():
+        pytest.skip("no Chromium")
+    with sync_api.sync_playwright() as play:
+        browser = play.chromium.launch(executable_path=chromium, args=["--no-sandbox"])
+        yield browser.new_page(viewport={"width": 320, "height": 600})
+        browser.close()
+
+
+def _focus_of(page, css):
+    import keyboard_check
+
+    page.set_content(f"<style>body{{background:#fff}} {css}</style><p><a href='#'>Go</a></p>")
+    page.evaluate(keyboard_check.FROM_THE_TOP)
+    page.keyboard.press("Tab")
+    return page.evaluate(keyboard_check.FOCUS)
+
+
+@pytest.mark.parametrize(
+    ("css", "shown"),
+    [
+        ("a:focus-visible{outline:3px solid #2f6b4f}", True),
+        ("a:focus-visible{outline:none; box-shadow:0 0 0 3px #2f6b4f}", True),
+        # Copilot's review of #397: nothing drawn, or nothing that stands out, isn't an indicator.
+        ("a:focus-visible{outline:none; box-shadow:0 0 0 3px transparent}", False),
+        ("a:focus-visible{outline:3px solid rgba(119,119,119,0.6)}", False),
+        (
+            "p{background:color-mix(in srgb, white 100%, black)}"
+            " a:focus-visible{outline:3px solid color(srgb 1 1 1)}",
+            False,
+        ),
+        # Copilot's second round: a see-through tint is seen over what's under it.
+        (
+            "p{background:rgba(0,0,0,0.6); padding:1rem} a:focus-visible{outline:3px solid #666}",
+            False,
+        ),
+        # The second agent review: a card's own shadow, there with focus or without, isn't one.
+        ("a{box-shadow:0 1px 3px #000} a:focus-visible{outline:none}", False),
+    ],
+)
+def test_the_keyboard_check_sees_only_a_focus_indicator_that_shows(browser_page, css, shown):
+    assert _focus_of(browser_page, css)["shown"] is shown
+
+
+def test_the_keyboard_check_sees_text_cut_off_inside_a_scrolling_region(browser_page):
+    """Copilot's review of #397: a region that scrolls sideways may be wide inside, but a box in it
+    that cuts its own text off still loses it."""
+    import keyboard_check
+
+    browser_page.set_content(
+        "<div style='overflow-x:auto'><p style='height:1.2em;overflow:hidden;width:200px'>"
+        + "word " * 60
+        + "</p></div>"
+    )
+    assert any("cuts off" in found for found in browser_page.evaluate(keyboard_check.WIDER))
+
+
+TRAP = (
+    "<script>addEventListener('keydown', e => {{ if (e.key !== 'Tab') return;"
+    " const all = [...document.querySelectorAll('input')];"
+    " const next = all[(all.indexOf(document.activeElement) + 1) % all.length] || all[0];"
+    " e.preventDefault(); next.focus(); }});</script>{fields}"
+)
+
+
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        # Copilot's review of #397: one control that keeps Tab for itself is stuck, not round.
+        ("<input>", "focus stuck"),
+        # Its second round: two that pass Tab between them go round without leaving the page.
+        ("<input><input>", "focus goes round without leaving the page"),
+        ("<a href='#'>out</a><input>", None),  # a stop past the trap: the second is never reached
+    ],
+)
+def test_the_keyboard_check_sees_focus_that_can_t_leave(
+    browser_page, tmp_path, monkeypatch, fields, said
+):
+    import keyboard_check
+
+    page_file = tmp_path / "trap.html"
+    page_file.write_text(TRAP.format(fields=fields))
+    failures = keyboard_check.Failures()
+    monkeypatch.setattr(  # a file answers no status
+        keyboard_check, "opened", lambda page, address, label, failures: page.goto(address) or True
+    )
+    keyboard_check.tab_through(browser_page, page_file.as_uri(), "trap", failures)
+    assert failures
+    if said:
+        assert any(said in failure for failure in failures)
+
+
+def test_the_keyboard_check_leaves_a_plain_page_without_a_failure(
+    browser_page, tmp_path, monkeypatch
+):
+    import keyboard_check
+
+    page_file = tmp_path / "plain.html"
+    page_file.write_text(
+        "<style>:focus-visible{outline:3px solid #2f6b4f}</style>"
+        "<a class='skip-link' href='#m'>Skip</a> <a href='#'>a</a> <a href='#'>b</a> <input id=m>"
+    )
+    failures = keyboard_check.Failures()
+    monkeypatch.setattr(
+        keyboard_check, "opened", lambda page, address, label, failures: page.goto(address) or True
+    )
+    assert keyboard_check.tab_through(browser_page, page_file.as_uri(), "plain", failures) == 4
+    assert failures == []
+    page_file.write_text("<a href='#'>a</a> <a class='skip-link' href='#m'>Skip</a>")
+    keyboard_check.tab_through(browser_page, page_file.as_uri(), "skip", failures)
+    assert any("not the skip link" in failure for failure in failures)
+
+
+def test_the_keyboard_check_tells_pages_apart_by_their_titles():
+    import keyboard_check
+
+    failures = keyboard_check.Failures()
+    keyboard_check.titles_apart(
+        {
+            "x: Tool": {"/hosts/x": "x | In order", "/hosts/x/in-order": "x | In order"},
+            "Known threats: Tool": {
+                "/threats": "Known threats | ",
+                "/threats?show=open": "Known threats | ",
+            },
+        },
+        failures,
+    )
+    assert failures == [], "one destination at two addresses, or filtered, is still one"
+    keyboard_check.titles_apart(
+        {"x: Tool": {"/hosts/x": "x | In order", "/hosts/x/findings": "x | Findings"}}, failures
+    )
+    assert len(failures) == 1 and "/hosts/x/findings" in failures[0]

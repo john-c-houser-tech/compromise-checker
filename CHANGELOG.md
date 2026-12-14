@@ -9,6 +9,102 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.2.0 (2026-12-13)
+
+- **A Help page.** Short answers on setting up a server for checks, confirming it's really your
+  server, what the estimate means, how long evidence is kept, and getting back in. It's linked
+  from the footer (under More on a phone) and from each page where its topic comes up, and it
+  opens before signing in, since getting back in is one of its topics (U.9-1).
+- **The server form in three groups.** Adding a server and its settings group the fields as
+  Connection, Authentication and Administrator access; the key file and where the password
+  comes from sit in folds that open when they're in use, hold a value or have something to fix
+  (U.9-2).
+- **First setup's steps in three parts.** Each step still to do says what you need, what to do
+  and what happens next; the longer explanations are in folds under it (U.9-3).
+- **Long names keep to the page.** A server or group name with nowhere to break no longer
+  pushes pages sideways on a phone, and Known threats no longer scrolls sideways at 640 pixels.
+  Every page fits at 320 pixels wide, or at 400% zoom (U.10-2).
+- **Pages are easier to tell apart.** A server's page title says which view it is, and a check's
+  says what it checked and when it started, to the second (U.10-2).
+- **Screen readers say what came from the server.** Text in a shaded box came from a server,
+  and an intruder could have written it; a screen reader now hears "From the server:" before it.
+  The words don't show on screen and aren't copied with the text.
+- **The web pages are easier to use with a keyboard and a screen reader.** A "Skip to main
+  content" link comes first on every page; every page has its own title; the tables name
+  themselves, their columns and their rows, and can be scrolled from the keyboard; Sign-in
+  security's headings nest properly; small labels are a little larger; and recovery codes are
+  never split across lines (U.1 of `plans/ui-polish-plan-2026-12-12.md`).
+- **The web pages' forms and notices are clearer.** Remove and delete buttons are red; a field's
+  hint is read as its description, so its name stays short; errors, warnings and information
+  look different, each with its own mark, and only errors interrupt a screen reader; optional
+  fields say so; and with two-factor sign-in on, a password manager may fill in the password an
+  action asks for again, since the code from your phone is also needed (U.2a of
+  `plans/ui-polish-plan-2026-12-12.md`).
+- **The server forms say what's wrong field by field.** Adding a server and changing its settings
+  list their problems at the top, each linking to its field, which shows its own error and is
+  marked invalid for screen readers; what you typed stays. A wrong password to confirm brings
+  the form back with what you typed, instead of a page of its own (U.2b of
+  `plans/ui-polish-plan-2026-12-12.md`).
+- **The other Manage forms do the same.** Settings, first setup, the daily check, deleting
+  evidence, people, threat updates, updates, whitelist rules and baselines, the evidence key,
+  preparing a server and confirming its key list what's wrong above the form that was sent and
+  say it beside each field. Settings list every problem at once, and a wrong password brings
+  each form back with what you typed (U.2b-2). A baseline or whitelist rule whose effect changed
+  since the page opened isn't offered again from that page: it takes opening the page again,
+  and looking, to decide it.
+- **A running check says how far it has got.** Its page sums it up above the output: its state, how
+  long it has taken, how many servers are done and its last step, from progress lines the check now
+  prints as it goes. The page updates every 30 seconds where it used to reload every 3, landing at
+  the newest output, and each person can choose their own rate, kept with their account, or update
+  only when they press Refresh; the time of the last update shows beside Refresh. Stop is in the
+  danger style, with a line saying what's collected is kept.
+- **Evidence that's easier to read.** Each excerpt has a short header with its source, its time
+  to the second and its finding's number, and its text is at body size. A long line scrolls
+  sideways in its own box, which can be reached by keyboard and is shaded at an edge with more
+  to see; "Wrap long lines" wraps them instead, breaking at spaces and slashes first, and the
+  page's links keep the choice. The text itself is unchanged.
+- **What happened, in order.** A server's page opens on the steps behind its findings in the
+  order they happened, each to the second (finer where the log gives it), with the time since
+  the step before, its log, and the finding it led to. A switch at the top goes to the findings
+  and their evidence; a finding drawn from the logs links back to its first step. A server with
+  no step tied to a finding rated above For information opens on its findings, and its steps and
+  known threats' dates stay a switch away. A finding about a change, with no logged time of its
+  own, sits between the two checks it fell between; anything else this check saw with no time of
+  its own is at the end, as seen at this check; and a step that's part of a pattern says so.
+- **A list of the findings, and filters.** A server's page with four or more findings lists them
+  at the top, each linking to it. One with more than 15 can be narrowed by rating, by section or
+  to what's new since the last check.
+- **The evidence is on the server's page.** Each finding shows the excerpts it rests on, with
+  their source and time, the rule hiding each hidden finding, and the collection's fingerprints
+  and record of custody. The evidence page's address goes to the server's findings, so old links
+  still work.
+- **Findings from one check share a card.** On a server's page, findings from the same check,
+  kind and rating are one card: the explanation and advice once, then a row per finding with its
+  F-number and a link to its evidence. A finding that's part of a pattern with others says which
+  findings it's linked with.
+- **One name for each result.** "Strong signs of a break-in", "Signs of a break-in", "Some
+  warning signs" and "No strong signs of a break-in" are used whole on the pages, and the report
+  prints them beside the band ("Elevated: some warning signs"). A finding's own rating, Very
+  serious down to For information, is labelled as rating the finding, and the findings section
+  that shared a band's name is now "Possible signs of a break-in" (U.4-2).
+- **The estimate is labelled as the model's.** A server's page leads with its verdict; the
+  number sits in a "Model estimate" panel with when it was checked, how much of the server the
+  check saw, and what the estimate means. An old check, or one the tool judges partial, is said
+  under the verdict, on the page and in the list of servers (U.4-1).
+- **An alert strip under the top bar.** While any server shows strong signs or signs of a
+  break-in, every other page says so in a red strip that links to it, or to the list of them
+  (U.3-3).
+- **A tidier Servers page.** Servers no longer checked have their own filter, so the answer at
+  the top and "All" count the same servers. The counts at the top are the filter by result,
+  without a second set of buttons. On a phone the answer, one button and the counts come first,
+  and large text no longer runs off the screen (U.3-2).
+- **A one-row top bar on phones.** Servers and Checks stay in the bar, and the other pages are
+  under "More", so the page with your servers' results is always one tap away (U.3-1).
+- **The sign-in forms do the same.** Signing in, the two-factor code, setting up two-factor, the
+  first account, accepting an invitation and changing your password say what's wrong beside each
+  box. A refused sign-in still doesn't say whether the username or the password was wrong, and a
+  typed password is never sent back (U.2b-3).
+
 ## 0.1.18 (2026-12-12)
 
 - **The outside port scan says when it couldn't reach an address, and finds a server's own

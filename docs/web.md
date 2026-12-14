@@ -16,8 +16,13 @@ take that away. Pages that show results only read: the evidence store is opened 
 
 **Checks** starts a check from a page and shows how it's going. It's the same run as `checker run
 --unattended`, in a process of its own: it collects, analyzes, writes a report, purges what has expired
-and sends any notification. You can leave the page while it runs, and anyone signed in can stop it: what
-it has collected so far is kept and recorded, so a purge can find it. One check runs at a time, including
+and sends any notification. Above its output, the page sums it up: its state, how long it has taken,
+how many servers are done and its last step (an analysis or AI advice shows its state and time). It
+updates every 30 seconds, landing at the newest output, or at the rate each person chooses on the page
+(every 15 seconds to every 2 minutes, or only when they press Refresh), kept with their account and
+also chosen on the Checks page.
+You can leave the page while it runs, and anyone with full access can stop it: what it has collected so
+far is kept and recorded, so a purge can find it. One check runs at a time, including
 any on a timer, and one still going after 4 hours is ended, since it may be waiting for a prompt nobody
 can answer. A restart of the web server stops a check that's running, keeping what it collected. A server's page can also work its
 results out again from what was last collected, connecting to nothing, which is useful after a threat
@@ -29,18 +34,22 @@ just runs. One that needs the SSH agent works only if the server was started whe
 the page says why not if it can't. If an agent asks for a passphrase, nobody sees the request: use a key
 already unlocked, or Stop the check.
 
-Each server has its own page, with what was found in plain words, and an evidence page for
-whoever looks into it: the excerpts behind each finding, what happened in order, and the
-collection's fingerprints and chain of custody. Pages show what is stored, and if part of a
-check's details isn't stored they say so. Text from a server is boxed apart, since an intruder
-could have written it.
+Each server has its own page. It opens on what happened, in order: the logged steps behind its
+findings, each to the second with the time since the step before, so the pace shows. A finding about
+a change, with no logged time of its own, sits between the two checks it fell between; anything else
+the check saw with no time of its own, such as a program running then, is at the end, as seen at
+that check; and a step that's part of a pattern says so. A switch at the top goes to what was found,
+and under each finding the excerpts it rests on, each with its source, time and finding number (a
+long line scrolls sideways, or wraps with "Wrap long lines"), and for whoever looks into it, the
+collection's fingerprints and record of custody. A server with no step tied to a finding rated above
+For information opens on what was found, with its steps a switch away. Pages show what is stored,
+and if part of a check's details isn't stored they say so. Text from a server is boxed apart, since
+an intruder could have written it.
 
-Each server's page, and the evidence behind it, from a demo fleet of throwaway servers attacked on
-purpose. These are real results from this tool, with addresses replaced:
+Each server's page, from a demo fleet of throwaway servers attacked on purpose. These are real
+results from this tool, with addresses replaced:
 
 ![A server's page](screenshots/host.png)
-
-![The evidence behind its findings](screenshots/evidence.png)
 
 ![Known threats](screenshots/threats.png)
 
@@ -156,8 +165,11 @@ out goes ahead too, but on a full disk it only clears this browser: the session 
 until it expires, up to 8 hours, and the page says so. `checker web-password` ends it once there's space.
 
 Anything that changes what later findings mean, or removes data, asks for your password again, even
-when you're signed in. Five wrong passwords sign that session out. A browser's password manager may
-fill the box in for whoever is at the keyboard, so don't leave a signed-in browser open.
+when you're signed in. Five wrong passwords sign that session out. With two-factor sign-in on, it asks
+for a code from your phone too, and your browser's password manager may fill the password in for
+you. Without two-factor, the password is all that stands between a signed-in browser left open and
+these actions, so password managers are asked not to fill it in; but some still do, so don't leave a
+signed-in browser open.
 
 ## Two-factor sign-in
 
@@ -239,7 +251,9 @@ for anyone who wants to answer its questions first, or keep the private key else
 
 The First setup page then goes through what's next, working out where you are from what's really there:
 back up the evidence key, choose what's collected, make this machine's key, add a server, run the
-commands it gives you on that server, confirm its identity, and run a first check.
+commands it gives you on that server, confirm its identity, and run a first check. Each step still to do
+says what you need, what to do and what happens next, with the longer explanation folded under it; a
+warning stays in sight.
 
 - **The evidence key** has a page of its own, under Manage. A person with full access confirms with their
   password, and a code if two-factor sign-in is on, and the key appears as one line to paste into a password
@@ -255,7 +269,8 @@ commands it gives you on that server, confirm its identity, and run a first chec
   acting as an administrator on every server that accepts it. It's never replaced by the page.
 - **The commands** are for a new, plainly named account logging in with a key file, using one sudo rule, and
   stop without changing anything if that account already exists. For anything else, the page says so and
-  points to [setting up a scanner account](scanner-account.md).
+  points to its Help page, which has the steps for setting the account up by hand (and
+  [setting up a scanner account](scanner-account.md) has them in full).
   They can limit the key to this machine's address. On a machine the installer set up for use from itself
   alone, usually a PC, the page warns that such an address can change, and that every server limited to it
   then refuses the key until an administrator there changes the address in the key's line in the account's

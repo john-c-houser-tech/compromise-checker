@@ -4,7 +4,8 @@
 {% block main %}
 <p class="back"><a href="{{ url('host', name=name) }}">Back to {{ name }}</a></p>
 <h1 class="page-title">Decide what's normal on {{ name }}</h1>
-{% if worried %}<p class="error" role="alert">This server is assessed as worrying. Don't accept anything here until you know why: both of these can hide what an intruder did.</p>{% endif %}
+{% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
+{% if worried %}<p class="warning">This server is assessed as worrying. Don't accept anything here until you know why: both of these can hide what an intruder did.</p>{% endif %}
 
 <h2>Accept how it is now</h2>
 {% if not choice %}
@@ -18,41 +19,44 @@
 {% elif choice.problem %}
 <p class="error">{{ choice.problem }}</p>
 {% else %}
-{% for note in choice.notes %}<p class="error">{{ note }}</p>{% endfor %}
+{% for note in choice.notes %}<p class="warning">{{ note }}</p>{% endfor %}
 {% if not choice.changes %}<p>Nothing has changed since the current baseline.</p>{% else %}
 <h3>What would stop being reported</h3>
 {% for change in choice.changes %}
 <details>
   <summary>{{ change.name }}: {{ change.counts.added }} added, {{ change.counts.removed }} removed, {{ change.counts.changed }} changed{% if change.notes %}, and part of it can't be compared{% endif %}</summary>
-  <div class="from-server">
+  <div class="from-server">{{ parts.said_from_server() }}
   {% for item in change.added %}<p>+ {{ item }}</p>{% endfor %}
   {% for item in change.removed %}<p>- {{ item }}</p>{% endfor %}
   {% for item in change.changed %}<p>~ {{ item }}</p>{% endfor %}
   </div>
-  {% if change.more %}<p class="error">And {{ change.more }} more not listed here. Look at them in the server's evidence before accepting.</p>{% endif %}
-  {% for note in change.notes %}<p class="error">Not comparable: {{ note }}</p>{% endfor %}
+  {% if change.more %}<p class="warning">And {{ change.more }} more not listed here. Look at them in the server's evidence before accepting.</p>{% endif %}
+  {% for note in change.notes %}<p class="warning">Not comparable: {{ note }}</p>{% endfor %}
 </details>
 {% endfor %}
 {% endif %}
+{% if problems_for == "accept_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
+{% if "accept_" in withheld %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
 <form method="post" action="{{ url('baseline_accept') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ name }}">
   <input type="hidden" name="bundle" value="{{ choice.bundle }}">
   <input type="hidden" name="sight" value="{{ choice.sight }}">
-  <label>Why these changes are expected <input name="reason" required></label>
-  {{ parts.confirm(with_code=code_needed) }}
+  <div class="field"><label for="f-accept_reason">Why these changes are expected</label>{{ parts.said(errors, "accept_reason") }} <input id="f-accept_reason" name="reason" value="{{ typed_reason if problems_for == "accept_" else "" }}" required{{ parts.about(errors, "accept_reason") }}></div>
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="accept_") }}
   <button>Accept this as the baseline</button>
-</form>
+</form>{% endif %}
 {% endif %}
 {% endif %}
 
 <h2>Rules the AI advisor proposed</h2>
 <p class="note">These come from an AI model that read this server's logs, and text an intruder wrote could have steered it. A rule hides findings from then on, so each shows what it would hide.</p>
 {% if advisor_on %}
+{% if problems_for == "ask_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
 <form method="post" action="{{ url('rules_ask') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ name }}">
-  {{ parts.confirm(with_code=code_needed) }}
+  {{ parts.confirm(with_code=code_needed, errors=errors, form="ask_") }}
   <button>Ask the AI advisor for rules</button>
 </form>
 {% endif %}
@@ -66,17 +70,20 @@
   {% if rule.of %}<p class="note">Compared with {{ rule.compared }} of {{ rule.of }} checks from the last 30 days.{% if rule.compared < rule.of %} The others weren't worked out with these checks, so it may hide more than this.{% endif %}</p>{% endif %}
   {% if rule.hides %}
   <p><strong>It would hide:</strong></p>
-  <div class="from-server">{% for line in rule.hides %}<p>{{ line }}</p>{% endfor %}</div>
+  <div class="from-server">{{ parts.said_from_server() }}{% for line in rule.hides %}<p>{{ line }}</p>{% endfor %}</div>
   {% elif not rule.problem %}<p>It wouldn't hide anything in the results it could compare from the last 30 days, but it would hide anything like this from now on.</p>{% endif %}
-  {% if rule.reveals %}<p><strong>It would bring back:</strong></p><div class="from-server">{% for line in rule.reveals %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
-  {% if rule.before and rule.after and rule.before != rule.after %}<p>{{ name }}'s estimate would go from {{ "%.0f" | format(rule.before[0] * 100) }}% {{ rule.before[1] }} to {{ "%.0f" | format(rule.after[0] * 100) }}% {{ rule.after[1] }}.</p>{% endif %}
+  {% if rule.reveals %}<p><strong>It would bring back:</strong></p><div class="from-server">{{ parts.said_from_server() }}{% for line in rule.reveals %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+  {% if rule.before and rule.after and rule.before != rule.after %}<p>{{ name }}'s estimate would go from {{ "%.0f" | format(rule.before[0] * 100) }}% ({{ rule.before[1] | band_phrase }}) to {{ "%.0f" | format(rule.after[0] * 100) }}% ({{ rule.after[1] | band_phrase }}).</p>{% endif %}
   {% if rule.problem %}<p class="error">It can't be approved: {{ rule.problem }}.</p>{% else %}
+  {% set form = rule_forms[loop.index0] %}
+  {% if problems_for == form %}{{ parts.problem_list(problems, level=4) }}{% endif %}
+  {% if form in withheld %}<p><a href="{{ url('decide') }}?host={{ name | urlencode }}">Open this page again to decide</a></p>{% else %}
   <form method="post" action="{{ url('rule_approve') }}">
     {{ csrf_input }}
     <input type="hidden" name="host" value="{{ name }}"><input type="hidden" name="file" value="{{ rule.file }}"><input type="hidden" name="rule" value="{{ rule.id }}"><input type="hidden" name="digest" value="{{ rule.digest }}"><input type="hidden" name="sight" value="{{ rule.sight }}">
-    {{ parts.confirm(with_code=code_needed) }}
+    {{ parts.confirm(with_code=code_needed, errors=errors, form=form) }}
     <button>Approve this rule, in my name</button>
-  </form>
+  </form>{% endif %}
   {% endif %}
   {% if rule.digest %}
   <form method="post" action="{{ url('rule_refuse') }}">

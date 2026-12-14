@@ -172,7 +172,8 @@ def _needs_a_key(hosts: list[Host]) -> bool:
     return any(host.auth == "key" and _public_key(host) is None for host in hosts)
 
 
-def progress(base: Path) -> dict[str, Any]:
+def progress(base: Path, typed=None, version: str | None = None) -> dict[str, Any]:
+    """`typed` and `version`: what a refused form of choices held, and what it started from."""
     hosts = load_inventory(hosts_file(base)).hosts
     evidence_key = _evidence_key(base)
     lost = evidence_key is not None and not evidence_key.is_file()
@@ -196,7 +197,7 @@ def progress(base: Path) -> dict[str, Any]:
         "made": made,
         "hosts": [host.name for host in hosts],
         "unconfirmed": unconfirmed,
-        "choices": setting_forms.first_choices(base),
+        "choices": setting_forms.first_choices(base, typed, version),
         "retention_days": load_config(base).retention_days,
     }
 
@@ -308,7 +309,7 @@ ssh-keygen -lf "$home/.ssh/authorized_keys" > /dev/null 2>&1 \\
 # The one thing it may run as an administrator, and proof that it can.
 install -m 440 -o root -g root "$rule" {rule_file}
 su -s /bin/sh {user} -c 'sudo -n -- {host.python} -I -B -' < /dev/null \\
-  || stop "sudo refused it. Take this away again, and see docs/scanner-account.md."
+  || stop "sudo refused it. Take this away again, and see Other set-ups in this tool's Help."
 echo "Set up. Now confirm its identity on the server's page."
 END_OF_SETUP
 """

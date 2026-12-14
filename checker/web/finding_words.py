@@ -642,7 +642,8 @@ BAND_WORDS = {
     "info": "For information",
 }
 SECTIONS = {
-    "compromise indicator": "Signs of a break-in",
+    # Not a band's name: a section of findings that may point to one (John, 2026-12-12).
+    "compromise indicator": "Possible signs of a break-in",
     "exposure": "Known threats and exposed settings",
     "hygiene": "Weak spots and system problems",
 }

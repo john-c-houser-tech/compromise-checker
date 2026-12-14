@@ -14,19 +14,37 @@
 {% if false %}{% block body_class %}{% endblock %}{% endif %}
 {% set body_class = self.body_class() | trim %}
 <body{% if body_class %} class="{{ body_class }}"{% endif %}>
+<a class="skip-link" href="#main">Skip to main content</a>
 {% set signed_in = request is defined and fully_signed_in(request) %}
 {% set here = section(request) if request is defined else "" %}
 <header class="bar">
   <div class="bar-in">
     <a class="brand" href="{{ url('fleet') }}">{{ draw.coil() }}<span class="brand-words"><strong>{{ product_name() }}</strong><span>NouriLoop</span></span></a>
     {% if signed_in %}
+    {# Servers and Checks always show. On a phone the rest are behind "More", so the bar stays one
+       row and Servers, where a phone's reader has usually been sent, is never out of sight
+       (decision 6, John, 2026-12-12). The rest are drawn twice, once for each width: the set
+       not shown is hidden from screen readers too. Names here start with bar_: a name set at the
+       top of this template would hide a page's own value of that name. #}
+    {% set bar_rest = [("threats", "threats", "Known threats")] + ([("manage", "manage", "Manage")] if full_access(request) else []) + [("activity", "activity", "Activity"), ("security", "two_factor_manage", "Sign-in security")] %}
+    {% set bar_in_rest = here in (bar_rest | map(attribute=0) | list) + ["help"] %}
+    {% macro bar_link(part, view, words, class="") %}<a{% if class %} class="{{ class }}"{% endif %} href="{{ url(view) }}"{% if here == part %} aria-current="{{ 'page' if request.resolver_match.url_name == view else 'true' }}"{% endif %}>{{ draw.icon(part) }}{{ words }}</a>{% endmacro %}
     <nav class="bar-nav" aria-label="Main">
-      {% for part, view, words in [("servers", "fleet", "Servers"), ("checks", "checks", "Checks"), ("threats", "threats", "Known threats"), ("manage", "manage", "Manage"), ("activity", "activity", "Activity")] %}
-      {% if part != "manage" or full_access(request) %}
-      <a href="{{ url(view) }}"{% if here == part %} aria-current="{{ 'page' if request.resolver_match.url_name == view else 'true' }}"{% endif %}>{{ draw.icon(part) }}{{ words }}</a>
-      {% endif %}
+      {{ bar_link("servers", "fleet", "Servers") }}
+      {{ bar_link("checks", "checks", "Checks") }}
+      {% for part, view, words in bar_rest if part != "security" %}{# the avatar, on a wide screen #}
+      {{ bar_link(part, view, words, "wide-only") }}
       {% endfor %}
-      <a class="phone-only" href="{{ url('two_factor_manage') }}"{% if here == "security" %} aria-current="{{ 'page' if request.resolver_match.url_name == 'two_factor_manage' else 'true' }}"{% endif %}>{{ draw.icon("security") }}Sign-in security</a>
+      <details class="more">
+        <summary{% if bar_in_rest %} class="here"{% endif %}>More{% if bar_in_rest %}<span class="visually-hidden">, where this page is</span>{% endif %}{{ draw.icon("more") }}</summary>
+        <div class="more-menu">
+          {% for part, view, words in bar_rest %}
+          {{ bar_link(part, view, words) }}
+          {% endfor %}
+          {# Help is here on a phone and in the footer on a computer, never the bar (decision 7). #}
+          {{ bar_link("help", "help", "Help") }}
+        </div>
+      </details>
     </nav>
     {% endif %}
     <div class="bar-end">
@@ -44,28 +62,47 @@
     </div>
   </div>
 </header>
-<main>
+{# Under the bar on every page but Servers, while any server needs attention now, as the Servers
+   headline counts them: "Strong signs of a break-in", "Signs of a break-in", or a result that
+   can't be read (U.3-3). A long name is cut for the eye only: the page holds it whole. #}
+{% set strip = alert_strip(request) if request is defined else none %}
+{% if strip %}
+<aside class="alert-strip tone-{{ strip.tone }}" aria-label="{{ "Results can't be read" if strip.unreadable else "Needs attention now" }}">
+  {% if strip.unreadable %}
+  <a href="{{ url('fleet') }}">{{ draw.icon("unknown") }}<span class="alert-words"><strong>Results can't be read</strong> <span class="alert-said">right now<span class="visually-hidden">. See why.</span></span></span>{{ draw.icon("forward") }}</a>
+  {% elif strip.names | length == 1 %}
+  <a href="{{ host_url(strip.names[0]) or url('fleet') }}">{{ draw.icon(strip.tone) }}<span class="alert-words"><span class="alert-who"><strong class="alert-name">{{ strip.names[0] }}</strong>:</span> <span class="alert-said">{{ strip.verdict }}<span class="visually-hidden">. See what happened.</span></span></span>{{ draw.icon("forward") }}</a>
+  {% else %}
+  <a href="{{ url('fleet') }}?show=attention">{{ draw.icon(strip.tone) }}<span class="alert-words"><strong>{{ strip.names | length }} servers</strong> <span class="alert-said">need attention now<span class="visually-hidden">. See them.</span></span></span>{{ draw.icon("forward") }}</a>
+  {% endif %}
+</aside>
+{% endif %}
+<main id="main" tabindex="-1">
 {% block band %}{% endblock %}
 <div class="main-in">
 {% block nudge %}{% set nudge = two_factor_nudge(request) if request is defined else none %}{% if nudge == "off" %}
-<p class="nudge">Your results describe weaknesses an attacker could use, and a password alone can be stolen. <a href="{{ url('two_factor_setup') }}">Turn on two-factor sign-in</a>: it takes about two minutes and an authenticator app on your phone.</p>
+<p class="nudge warning">Your results describe weaknesses an attacker could use, and a password alone can be stolen. <a href="{{ url('two_factor_setup') }}">Turn on two-factor sign-in</a>: it takes about two minutes and an authenticator app on your phone.</p>
 {% elif nudge == "unsaved" %}
-<p class="nudge">Your recovery codes may not have been saved, and without them a lost phone locks you out. <a href="{{ url('two_factor_manage') }}">Make new ones in Sign-in security</a>.</p>
+<p class="nudge warning">Your recovery codes may not have been saved, and without them a lost phone locks you out. <a href="{{ url('two_factor_manage') }}">Make new ones in Sign-in security</a>.</p>
 {% endif %}
 {% set newer = update_notice(request) if request is defined else none %}{% if newer %}
-<p class="nudge{% if newer.security_fix %} error{% endif %}">{% if newer.security_fix %}<strong>Version {{ newer.version }} of this tool fixes a security problem.</strong> Install it soon:{% else %}Version {{ newer.version }} of this tool is available, published {{ newer.published }}.{% endif %} <a href="{{ url('manage_updates') }}">Updates</a>.</p>
+<p class="nudge{% if newer.security_fix %} warning{% endif %}">{% if newer.security_fix %}<strong>Version {{ newer.version }} of this tool fixes a security problem.</strong> Install it soon:{% else %}Version {{ newer.version }} of this tool is available, published {{ newer.published }}.{% endif %} <a href="{{ url('manage_updates') }}">Updates</a>.</p>
 {% endif %}
 {% for notice in (machine_notices(request) if request is defined else []) %}
 {% if notice == "ssh_passwords" %}
-<p class="nudge">This machine still lets people log in over SSH with a password, which can be guessed. Once an administrator can log in with a key, turn passwords off: the install guide says how.</p>
+<p class="nudge warning">This machine still lets people log in over SSH with a password, which can be guessed. Once an administrator can log in with a key, turn passwords off: the install guide says how.</p>
 {% elif notice == "restart_needed" %}
 <p class="nudge">An update to this machine is waiting for a restart before it takes effect. Restart it when no check is running. It never restarts by itself.</p>
 {% elif notice == "stale" %}
-<p class="nudge">What this page knows about the machine itself hasn't been brought up to date for over three hours, so notices about its SSH and restarts may be wrong. The compromise-checker-status timer may have stopped.</p>
+<p class="nudge warning">What this page knows about the machine itself hasn't been brought up to date for over three hours, so notices about its SSH and restarts may be wrong. The compromise-checker-status timer may have stopped.</p>
 {% endif %}
 {% endfor %}{% endblock %}
 {% block main %}{% endblock %}
 </div>
 </main>
+{# Signed in, a phone has Help under More; signed out there's no More, so it shows here at any width. #}
+<footer class="foot{% if signed_in %} wide-only{% endif %}">
+  <div class="foot-in"><a href="{{ url('help') }}"{% if here == "help" %} aria-current="page"{% endif %}>{{ draw.icon("help") }}Help</a></div>
+</footer>
 </body>
 </html>

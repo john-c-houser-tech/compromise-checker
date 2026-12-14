@@ -199,10 +199,13 @@ def target_host(server, **overrides):
 
 async def test_a_server_with_the_port_scan_off_is_not_scanned(server, checker_home):
     config, _ = initialise(checker_home)
+    told = []
     [outcome] = await collect_hosts(
         checker_home, config, [target_host(server, port_scan=False)],
         known_hosts=server.known, limits=LIMITS, modules=MODULES,
+        on_collected=lambda name, status: told.append((name, status)),
     )  # fmt: skip
+    assert told == [(outcome.host, outcome.status)], "told as it ended, for a run's progress"
     identity = load_identity(checker_home / "keys/evidence-identity.txt")
     store = Store(database_file(checker_home))
     session = json.loads(open_text(store.bundle(outcome.bundle_id)["session"], identity))
@@ -454,6 +457,7 @@ async def test_hosts_whose_bundle_cannot_be_recorded_are_reported(
         raise OSError("disk full")
 
     monkeypatch.setattr(collect_module, "BundleWriter", broken_writer)
+    told = []
     [outcome] = await collect_hosts(
         checker_home,
         config,
@@ -461,9 +465,11 @@ async def test_hosts_whose_bundle_cannot_be_recorded_are_reported(
         known_hosts=server.known,
         limits=LIMITS,
         modules=MODULES,
+        on_collected=lambda name, status: told.append((name, status)),
     )
     assert outcome.status == "not_recorded"
     assert "disk full" in outcome.error
+    assert told == [(outcome.host, "not_recorded")], "a running check's page hears of it too"
 
 
 # --- Copilot's second review of PR #8 -------------------------------------------------

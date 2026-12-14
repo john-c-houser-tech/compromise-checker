@@ -1,3 +1,15 @@
+{% import "icons.html.j2" as draw %}
+{# How often a running check's page updates for this person (U.7): on that page, and on All
+   checks, which doesn't update itself, so the choice is never cut short by a reload. #}
+{% macro update_every_form(choices, chosen, back) %}
+<form class="update-every" method="post" action="{{ url('check_updates') }}">{{ csrf_input }}
+  <input type="hidden" name="back" value="{{ back }}">
+  <label for="every">Update running checks' pages</label>
+  <select id="every" name="every">{% for seconds, words in choices %}<option value="{{ seconds }}"{% if seconds == chosen %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+  <button class="quiet">Save</button>
+  <p class="note">For your account, in any browser.</p>
+</form>
+{% endmacro %}
 {% macro scale(probability) %}
 <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
   <rect class="zone-low" x="0" y="3" width="10" height="4"/>
@@ -14,70 +26,155 @@
   <rect class="meter-fill" x="0" y="0" width="{{ '%.1f' | format([probability * 100, 3] | max) }}" height="8"/>
 </svg>
 {% endmacro %}
-{% macro notes(row) %}
-{% if row.notes or row.exposures %}
+{# `said` is what the page says elsewhere already, such as the estimate panel's coverage. #}
+{% macro notes(row, said=()) %}
+{% set shown = row.notes | reject("in", said) | list %}
+{% if shown or row.exposures %}
 <ul class="notes">
-  {% for note in row.notes %}<li>{{ note }}</li>{% endfor %}
+  {% for note in shown %}<li>{{ note }}</li>{% endfor %}
   {% for exposure in row.exposures %}<li>{{ exposure }}</li>{% endfor %}
 </ul>
 {% endif %}
 {% endmacro %}
-{% macro confirm(with_code=False) %}
-<label>Your password, to confirm <input name="confirm_password" type="password" autocomplete="new-password" required></label>
-{% if with_code %}<label>A code from your authenticator app, or a recovery code <input name="confirm_code" autocomplete="one-time-code" required></label>{% endif %}
+{# Focus goes to the list as the page opens, with no script: autofocus works on anything focusable.
+   A screen reader then reads its heading and the problems. `level` fits it into the page's
+   headings. #}
+{# `name` starts its ids, for a page where more than one form can list problems. `focus`: off for
+   all but one list on a page. #}
+{% macro problem_list(problems, level=2, name="problems", focus=True) %}
+{% if problems %}
+<div class="problems" role="group" tabindex="-1"{% if focus %} autofocus{% endif %} aria-labelledby="{{ name }}-title" aria-describedby="{{ name }}-list">
+  <h{{ level }} id="{{ name }}-title">There's a problem</h{{ level }}>
+  <ul id="{{ name }}-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence | visible(800) }}</a>{% else %}{{ problem.sentence | visible(800) }}{% endif %}</li>{% endfor %}</ul>
+</div>
+{% endif %}
 {% endmacro %}
-{% macro server_fields(values, groups) %}
-<label>Address <small>Its host name or IP address.</small> <input name="address" value="{{ values.address }}" required></label>
-<label>SSH port <input name="port" value="{{ values.port }}" inputmode="numeric" required></label>
-<label>Account <small>The account that logs in, usually one made just for this.</small> <input name="user" value="{{ values.user }}" required></label>
-<label>How it logs in
-  <select name="auth">
-    <option value="key"{% if values.auth == "key" %} selected{% endif %}>A key file on this machine</option>
-    <option value="agent"{% if values.auth == "agent" %} selected{% endif %}>An SSH agent</option>
-    <option value="password"{% if values.auth == "password" %} selected{% endif %}>A password</option>
-  </select>
-</label>
-<label>Key file <small>The full path on this machine, if it logs in with a key file.</small> <input name="key_path" value="{{ values.key_path }}"></label>
-<label>How it gets administrator rights
-  <select name="sudo">
-    <option value="nopasswd"{% if values.sudo == "nopasswd" %} selected{% endif %}>sudo, with no password</option>
-    <option value="password"{% if values.sudo == "password" %} selected{% endif %}>sudo, with a password</option>
-    <option value="root"{% if values.sudo == "root" %} selected{% endif %}>It logs in as root</option>
-  </select>
-</label>
-<label>Where the password comes from <small>Only if it uses one. A scheduled check can't type a password, so it needs the keyring.</small>
-  <select name="password_source">
-    <option value="prompt"{% if values.password_source == "prompt" %} selected{% endif %}>Typed when a check starts</option>
-    <option value="keyring"{% if values.password_source == "keyring" %} selected{% endif %}>This machine's keyring</option>
-  </select>
-</label>
-<label>Group <small>Optional. Type a new name, or one you already use.</small> <input name="group" value="{{ values.group }}" list="known-groups"></label>
+{% macro said(errors, key) %}{% if errors and errors.get(key) %} <p class="field-error" id="error-{{ key }}"><span class="visually-hidden">Error: </span>{{ errors[key] | visible(800) }}</p>{% endif %}{% endmacro %}
+{% macro also(errors, key) %}{% if errors and errors.get(key) %} error-{{ key }}{% endif %}{% endmacro %}
+{% macro invalid(errors, key) %}{% if errors and errors.get(key) %} aria-invalid="true"{% endif %}{% endmacro %}
+{% macro about(errors, key) %}{% if errors and errors.get(key) %} aria-describedby="error-{{ key }}" aria-invalid="true"{% endif %}{% endmacro %}
+{# A form that lists its problems passes `errors`, and its boxes get ids for the list to link to.
+   On a page with several forms, each passes its own `form`, which starts its boxes' names. #}
+{% macro confirm(with_code=False, errors=None, form="") %}
+{% if errors is none %}
+<label>Your password, to confirm <input name="confirm_password" type="password" autocomplete="{{ "current-password" if with_code else "new-password" }}" required></label>
+{% if with_code %}<label>A code from your authenticator app, or a recovery code <input name="confirm_code" autocomplete="one-time-code" required></label>{% endif %}
+{% else %}
+{% set password, code = form ~ "confirm_password", form ~ "confirm_code" %}
+<div class="field"><label for="f-{{ password }}">Your password, to confirm</label>{{ said(errors, password) }} <input id="f-{{ password }}" name="confirm_password" type="password" autocomplete="{{ "current-password" if with_code else "new-password" }}" required{{ about(errors, password) }}></div>
+{% if with_code %}<div class="field"><label for="f-{{ code }}">A code from your authenticator app, or a recovery code</label>{{ said(errors, code) }} <input id="f-{{ code }}" name="confirm_code" autocomplete="one-time-code" required{{ about(errors, code) }}></div>{% endif %}
+{% endif %}
+{% endmacro %}
+{% macro server_fields(values, groups, errors={}) %}
+{# Three groups (U.9-2, as the review recommends), and a field for one way of signing in inside
+   that way's `details`: open when it's the one chosen, holds a value, or has something to fix,
+   so a link from the problem list never lands on a closed one. No script: a closed one's field
+   is still sent. #}
+{% set uses_password = values.auth == "password" or values.sudo == "password" %}
+<fieldset class="form-group">
+  <legend>Connection</legend>
+  <div class="field"><label for="f-address">Address</label> <small id="hint-address">Its host name or IP address.</small>{{ said(errors, "address") }} <input id="f-address" aria-describedby="hint-address{{ also(errors, "address") }}"{{ invalid(errors, "address") }} name="address" value="{{ values.address }}" required></div>
+  <div class="field"><label for="f-port">SSH port</label>{{ said(errors, "port") }} <input id="f-port"{{ about(errors, "port") }} name="port" value="{{ values.port }}" inputmode="numeric" required></div>
+  <div class="field"><label class="tick"><input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check</label> <small id="hint-port_scan">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></div>
+</fieldset>
+<fieldset class="form-group">
+  <legend>Authentication</legend>
+  <div class="field"><label for="f-user">Account</label> <small id="hint-user">The account that logs in, usually one made just for this.</small>{{ said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ also(errors, "user") }}"{{ invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
+  <div class="field"><label for="f-auth">How it logs in</label>{{ said(errors, "auth") }}
+    <select id="f-auth"{{ about(errors, "auth") }} name="auth">
+      <option value="key"{% if values.auth == "key" %} selected{% endif %}>A key file on this machine</option>
+      <option value="agent"{% if values.auth == "agent" %} selected{% endif %}>An SSH agent</option>
+      <option value="password"{% if values.auth == "password" %} selected{% endif %}>A password</option>
+    </select>
+  </div>
+  <details class="method"{% if values.auth == "key" or values.key_path or errors.get("key_path") %} open{% endif %}>
+    <summary>With a key file: which one</summary>
+    <div class="field"><label for="f-key_path">Key file</label> <small id="hint-key_path">The full path on this machine.</small>{{ said(errors, "key_path") }} <input id="f-key_path" aria-describedby="hint-key_path{{ also(errors, "key_path") }}"{{ invalid(errors, "key_path") }} name="key_path" value="{{ values.key_path }}"></div>
+  </details>
+  {# One password serves both: for logging in with one, for sudo with one, or for both. #}
+  <details class="method"{% if uses_password or values.password_source == "keyring" or errors.get("password_source") %} open{% endif %}>
+    <summary>With a password, to log in or for sudo: where it comes from</summary>
+    <div class="field"><label for="f-password_source">Where the password comes from</label> <small id="hint-password_source">A scheduled check can't type a password, so it needs the keyring.</small>{{ said(errors, "password_source") }} <select id="f-password_source" aria-describedby="hint-password_source{{ also(errors, "password_source") }}"{{ invalid(errors, "password_source") }} name="password_source">
+        <option value="prompt"{% if values.password_source == "prompt" %} selected{% endif %}>Typed when a check starts</option>
+        <option value="keyring"{% if values.password_source == "keyring" %} selected{% endif %}>This machine's keyring</option>
+      </select>
+    </div>
+  </details>
+</fieldset>
+<fieldset class="form-group">
+  <legend>Administrator access</legend>
+  <div class="field"><label for="f-sudo">How it gets administrator rights</label> <small id="hint-sudo">With a password, sudo uses the one set under Authentication.</small>{{ said(errors, "sudo") }}
+    <select id="f-sudo" aria-describedby="hint-sudo{{ also(errors, "sudo") }}"{{ invalid(errors, "sudo") }} name="sudo">
+      <option value="nopasswd"{% if values.sudo == "nopasswd" %} selected{% endif %}>sudo, with no password</option>
+      <option value="password"{% if values.sudo == "password" %} selected{% endif %}>sudo, with a password</option>
+      <option value="root"{% if values.sudo == "root" %} selected{% endif %}>It logs in as root</option>
+    </select>
+  </div>
+</fieldset>
+<div class="field"><label for="f-group">Group (optional)</label> <small id="hint-group">Type a new name, or one you already use.</small>{{ said(errors, "group") }} <input id="f-group" aria-describedby="hint-group{{ also(errors, "group") }}"{{ invalid(errors, "group") }} name="group" value="{{ values.group }}" list="known-groups"></div>
 <datalist id="known-groups">{% for group in groups %}<option value="{{ group }}"></option>{% endfor %}</datalist>
-<label class="tick"><input type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check <small>Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></label>
-<details>
+{# Open when something in it needs changing, or the link to it would go nowhere. #}
+<details{% if errors and (errors.get("web_roots") or errors.get("python") or errors.get("prior")) %} open{% endif %}>
   <summary>Rarely needed</summary>
-  <label>Website folders <small>One per line, if its websites aren't in the usual places.</small> <textarea name="web_roots" rows="3">{{ values.web_roots }}</textarea></label>
-  <label>Python on the server <input name="python" value="{{ values.python }}"></label>
-  <label>Starting estimate, in percent <small>How likely it is to be hacked before any evidence. Leave it empty for the usual figure. A lower one makes the same findings look less worrying.</small> <input name="prior" value="{{ values.prior }}" inputmode="decimal"></label>
+  <div class="field"><label for="f-web_roots">Website folders (optional)</label> <small id="hint-web_roots">One per line, if its websites aren't in the usual places.</small>{{ said(errors, "web_roots") }} <textarea id="f-web_roots" aria-describedby="hint-web_roots{{ also(errors, "web_roots") }}"{{ invalid(errors, "web_roots") }} name="web_roots" rows="3">{{ values.web_roots }}</textarea></div>
+  <div class="field"><label for="f-python">Python on the server (optional)</label>{{ said(errors, "python") }} <input id="f-python"{{ about(errors, "python") }} name="python" value="{{ values.python }}"></div>
+  <div class="field"><label for="f-prior">Starting estimate, in percent (optional)</label> <small id="hint-prior">How likely it is to be hacked before any evidence. Leave it empty for the usual figure. A lower one makes the same findings look less worrying.</small>{{ said(errors, "prior") }} <input id="f-prior" aria-describedby="hint-prior{{ also(errors, "prior") }}"{{ invalid(errors, "prior") }} name="prior" value="{{ values.prior }}" inputmode="decimal"></div>
 </details>
 {% endmacro %}
-{% macro setting_field(field) %}
+{% macro setting_field(field, errors={}) %}
   {% if not field.editable %}
   <p><strong>{{ field.label }}:</strong> set on the command line, so it can't be changed here.</p>
   {% elif field.kind == "choice" %}
-  <label>{{ field.label }}{% if field.help %} <small>{{ field.help }}</small>{% endif %}
-    <select name="{{ field.key }}">
+  <div class="field"><label for="f-{{ field.key }}">{{ field.label }}</label>{% if field.help %} <small id="hint-{{ field.key }}">{{ field.help }}</small>{% endif %}{{ said(errors, field.key) }} <select id="f-{{ field.key }}"{% if field.help %} aria-describedby="hint-{{ field.key }}{{ also(errors, field.key) }}"{{ invalid(errors, field.key) }}{% else %}{{ about(errors, field.key) }}{% endif %} name="{{ field.key }}">
       {% for value, words in field.options %}<option value="{{ value }}"{% if field.value == value %} selected{% endif %}>{{ words }}</option>{% endfor %}
     </select>
-  </label>
+  </div>
   {% elif field.kind == "onoff" %}
-  <label>{{ field.label }}{% if field.help %} <small>{{ field.help }}</small>{% endif %}
-    <select name="{{ field.key }}">
+  <div class="field"><label for="f-{{ field.key }}">{{ field.label }}</label>{% if field.help %} <small id="hint-{{ field.key }}">{{ field.help }}</small>{% endif %}{{ said(errors, field.key) }} <select id="f-{{ field.key }}"{% if field.help %} aria-describedby="hint-{{ field.key }}{{ also(errors, field.key) }}"{{ invalid(errors, field.key) }}{% else %}{{ about(errors, field.key) }}{% endif %} name="{{ field.key }}">
       <option value="on"{% if field.value == "on" %} selected{% endif %}>On</option>
       <option value="off"{% if field.value == "off" %} selected{% endif %}>Off</option>
     </select>
-  </label>
+  </div>
   {% else %}
-  <label>{{ field.label }}{% if field.help %} <small>{{ field.help }}</small>{% endif %} <input name="{{ field.key }}" value="{{ field.value }}"></label>
+  <div class="field"><label for="f-{{ field.key }}">{{ field.label }}</label>{% if field.help %} <small id="hint-{{ field.key }}">{{ field.help }}</small>{% endif %}{{ said(errors, field.key) }} <input id="f-{{ field.key }}"{% if field.help %} aria-describedby="hint-{{ field.key }}{{ also(errors, field.key) }}"{{ invalid(errors, field.key) }}{% else %}{{ about(errors, field.key) }}{% endif %} name="{{ field.key }}" value="{{ field.value }}"></div>
   {% endif %}
+{% endmacro %}
+{# A finding's rating is its own scale, apart from the server's band (decision 3, John,
+   2026-12-12): said once, above the findings. #}
+{% macro finding_scale(verdict_where="above") %}
+<p class="finding-scale">Each finding has its own rating, from Very serious down to For information. The server's verdict {{ verdict_where }} is worked out separately, mostly from the possible signs of a break-in, so a long list of weak spots doesn't make it worse on its own.</p>
+{% endmacro %}
+{# One finding's own lines on a card: what it is, what the server said, the chains it's in, and
+   the excerpts it rests on, each with its source and time. `title` is for a card with one
+   finding, where the meaning is the heading. #}
+{# `here`: the F-numbers on the page; a link to one filtered out goes to the whole page. #}
+{# A line of evidence from a server (U.6): at body size, in a box that scrolls sideways and
+   can be reached by keyboard, or wrapped when the page asks (at spaces and slashes first).
+   Browsers break at a <wbr> even in a line that doesn't wrap, so it's there only to wrap;
+   a wrapped line doesn't scroll, so it isn't a stop for the keyboard either. #}
+{# Said before text from a server, which an intruder could have written: on screen its shaded box
+   says so, and a screen reader hears these words (John, 2026-12-13). Not copied with the text. #}
+{% macro said_from_server() %}<span class="visually-hidden said-only">From the server: </span>{% endmacro %}
+{% macro evidence_line(text, label, wrap=false) %}<pre class="from-server line{% if wrap %} wrapped{% endif %}"{% if not wrap %} tabindex="0" role="group" aria-label="{{ label }}"{% endif %}>{{ said_from_server() }}{% if wrap %}{{ text | breakable }}{% else %}{{ text }}{% endif %}</pre>{% endmacro %}
+
+{% macro finding_detail(r, title=false, here=none, page="", in_order="", wrap=false) %}
+{% if title %}<p>{{ r.title }}</p>{% endif %}
+<p class="from-server">{{ said_from_server() }}{{ r.summary | visible(400) }}</p>
+{% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ said_from_server() }}{{ r.uncertain }}</p>{% endif %}
+{% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="{{ '' if here is none or n in here else page | wrapping(wrap) }}#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
+{% if r.excerpts is defined %}
+{% if r.excerpts %}
+<ul class="excerpts" role="list" aria-label="What F-{{ r.number }} is based on">
+  {% for e in r.excerpts %}
+  <li>
+    {% if e.where or e.when %}<p class="excerpt-head">{% if e.where %}<span class="{{ 'from-server' if e.from_server else 'where' }}">{% if e.from_server %}{{ said_from_server() }}{% endif %}{{ e.where }}</span>{% endif %}{% if e.when %} <span class="where">{{ e.when }}</span>{% endif %}{% if r.number %} <span class="where">F-{{ r.number }}</span>{% endif %}</p>
+    {{ evidence_line(e.text, "Line " ~ loop.index ~ " of F-" ~ r.number ~ "'s evidence", wrap) }}{% else %}<p class="note">{{ e.text }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if r.step and in_order %}<p class="in-order"><a href="{{ (in_order ~ r.step) | wrapping(wrap) }}">See F-{{ r.number }} in order</a></p>{% endif %}
+{# A finding that cites nothing (a state, a count) has nothing missing to say so about. #}
+{% if r.cited and (r.missing or not r.excerpts) %}<p class="note">Some or all of this finding's evidence couldn't be shown.</p>{% endif %}
+{% endif %}
 {% endmacro %}

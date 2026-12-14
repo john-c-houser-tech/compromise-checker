@@ -53,7 +53,7 @@ def wait_until_finished(page, seconds: int = 900) -> str:
         page.wait_for_timeout(3500)
         try:
             if not page.query_selector('meta[http-equiv="refresh"]'):
-                return page.inner_text("[role=status]")
+                return page.inner_text("#run-state")
         except PlaywrightError:  # the page refreshed itself just then
             continue
     raise TimeoutError("still running")
@@ -130,7 +130,7 @@ def drive(home: Path, password: str, env: dict, done: list) -> None:
             checks(done, "the check runs in its own process", held is not None)
             checks(done, "the password isn't in its arguments or environment", held is False)
             state = wait_until_finished(page)
-            checks(done, "the right password finishes", state.startswith("Finished."), state)
+            checks(done, "the right password finishes", state == "Finished", state)
             shown = page.inner_text("main")
             checks(done, "the password isn't on the page", password not in shown)
             checks(done, "and neither are results", "High" not in shown and "%" not in shown)
@@ -155,7 +155,7 @@ def drive(home: Path, password: str, env: dict, done: list) -> None:
 
             start(password)
             state = wait_until_finished(page)
-            checks(done, "and the next one runs", state.startswith("Finished."), state)
+            checks(done, "and the next one runs", state == "Finished", state)
 
             page.goto(f"{base}/activity")
             rows = page.inner_text("tbody")

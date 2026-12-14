@@ -21,11 +21,16 @@
   "low": ["M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M8 12l3 3 5-6"],
   "unknown": ["M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3", "M12 17h.01"],
   "back": ["M15 18l-6-6 6-6"],
+  "more": ["M6 9l6 6 6-6"],
   "forward": ["M9 18l6-6-6-6"],
   "add": ["M12 5v14M5 12h14"],
   "evidence": ["M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z", "M14 3v6h6M8 13h8M8 17h5"],
   "advisor": ["M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"],
   "todo": ["M5 12h14M13 6l6 6-6 6"],
+  "clock": ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7v5l3 2"],
+  "link": ["M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"],
+  "help": ["M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3", "M12 17h.01"],
+  "partial": ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 3v18"],
 } %}
 {% macro icon(name, class="icon") %}{{ line(ICONS[name], class) }}{% endmacro %}
 {# NouriLoop's lighthouse and buoy, from its own icon set, for a page's headline band and its notes. #}

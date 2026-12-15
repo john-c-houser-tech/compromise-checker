@@ -7,6 +7,9 @@ met comes back to him as a question.
 This is the passing level: 67 criteria. To pass, every MUST has to be Met (or N/A where the
 form allows it), and every SHOULD Met or answered with a reason.
 
+Entered 2026-12-14 as project 18187 (https://www.bestpractices.dev/projects/18187): passing,
+100%. The badge is in the README.
+
 ## How to enter them
 
 1. Go to https://www.bestpractices.dev and sign in with GitHub.

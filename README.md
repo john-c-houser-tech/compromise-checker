@@ -1,6 +1,7 @@
 # Compromise Checker
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/john-c-houser-tech/compromise-checker/badge)](https://scorecard.dev/viewer/?uri=github.com/john-c-houser-tech/compromise-checker)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18187/badge)](https://www.bestpractices.dev/projects/18187)
 
 Checks your Linux servers for signs of a break-in, and tells you what it found
 in plain words.

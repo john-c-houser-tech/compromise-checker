@@ -14,9 +14,12 @@ on:
   schedule:
     - cron: "17 6 * * 1"  # weekly, for queries that improve between changes
 
-concurrency:  # a newer push to a pull request replaces its scan; a branch's scans all finish
-  group: codeql-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# A newer push to a pull request replaces its scan. Every other run has a group
+# of its own, since a group also drops a waiting run when another joins it, and
+# then a commit on main or dev would go unscanned.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

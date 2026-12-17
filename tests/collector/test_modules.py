@@ -1684,6 +1684,21 @@ class SudoersTests(FixtureRoot):
         self.assertNotIn("/usr/share/crypto-policies/DEFAULT/opensshserver.txt", sources(records))
         self.assertFalse(collector.KEYRING_SEARCH["complete"])
 
+    def test_an_include_the_keyring_search_cant_read_leaves_it_incomplete(self):
+        collector = load_collector(self.root)
+        collector.gnupg_private_files()
+        self.assertTrue(collector.KEYRING_SEARCH["complete"])  # no pacman.conf: nothing missed
+        self.write("srv/options.conf", b"GPGDir = /srv/keys\n")
+        self.write("etc/pacman.conf", b"[options]\nInclude = /srv/options.conf\n")
+        collector.gnupg_private_files()
+        self.assertFalse(collector.KEYRING_SEARCH["complete"])
+        self.write("etc/pacman.conf", b"[options]\nInclude = /etc/pacman.d/gone.conf\n")
+        collector.gnupg_private_files()
+        self.assertFalse(collector.KEYRING_SEARCH["complete"])
+        self.write("etc/pacman.conf", b"[options]\nSigLevel = Required\n")
+        collector.gnupg_private_files()
+        self.assertTrue(collector.KEYRING_SEARCH["complete"])
+
     def test_large_included_directory_is_read_incrementally(self):
         self.write("etc/sudoers", b"@includedir /etc/sudoers.d\n")
         for index in range(5):

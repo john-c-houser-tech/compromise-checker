@@ -2373,8 +2373,13 @@ def gnupg_private_files():
             homes.extend(h for h in _pacman_conf_paths(value) if h not in homes)
 
     def read(absolute):
+        # pacman reads a file this can't (outside the system locations, unreadable): it may
+        # name a GPGDir, so the search isn't whole.
         resolved = pacman_conf_path(absolute)
-        return read_whole_lines(resolved, CONFIG_FILE_BYTES) if resolved else (None, False)
+        text, cut = read_whole_lines(resolved, CONFIG_FILE_BYTES) if resolved else (None, False)
+        if text is None and (absolute != PACMAN_CONF or os.path.lexists(path(PACMAN_CONF))):
+            complete[0] = False
+        return text, cut
 
     # Only GPGDir's paths are taken from these reads, and nothing of them is sent, so they can't
     # go through Run.refusal (which needs this list first); they are kept to the system

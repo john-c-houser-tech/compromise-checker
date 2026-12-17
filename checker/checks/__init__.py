@@ -49,8 +49,10 @@ from checker.snapshot import Snapshot
 # differs, sshd.config by what a setting governs, and persistence.homes' units, autostart entries
 # and lingering users, so each can carry its own ATT&CK techniques. 36: findings carry them
 # (`attack`), so an assessment from before has to be analysed again to show them. 37: ports that
-# answer the outside port scan with no listener on the server (net.hidden_listener).
-CHECKS_VERSION = 37
+# answer the outside port scan with no listener on the server (net.hidden_listener). 38: Arch:
+# pacman's lists explained by their own update, keyring updates, pacman's repository files read,
+# .pacnew leftovers, and the system-and-packages-disagree gap (the Arch and Omarchy plan, A.3).
+CHECKS_VERSION = 38
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 30
+SNAPSHOT_VERSION = 31
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -42,7 +42,8 @@ SNAPSHOT_VERSION = 30
 # every rule, other software's chains too) and IPVS serves (live: "addresses", "forwarding",
 # "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md); 29: the firewall listings that failed, there
 # too (live: "forwarding" "failed"); 30: os-release's ID_LIKE in host "os", for a derivative's
-# family (plans/arch-omarchy-plan-2026-12-17.md)
+# family (plans/arch-omarchy-plan-2026-12-17.md); 31: pacman's database and log gaps in packages
+# and package_history
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -124,7 +125,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
         ("web_logs", "unusual_files"),
     ),
     "package_history": (
-        "package changes from dpkg's log or dnf's history (the changes are events)",
+        "package changes from dpkg's or pacman's log or dnf's history (the changes are events)",
         ("software",),
     ),
     "web_served": (
@@ -1445,13 +1446,16 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
     if module == "software":
         if data.get("section") in ("packages", "software_files", "global_packages"):
             return {data["section"]}
-        if name in ("packages_pending", "malformed_header") or path == "/var/lib/dpkg/status":
+        if name in ("packages_pending", "malformed_header") or path in (
+            "/var/lib/dpkg/status",
+            "/var/lib/pacman/local",
+        ):
             return {"packages"}
         if (
             data.get("section") == "package_history"
             or name in ("package_history_absent", "package_history_pending")
             or path in ("package history", "/var/lib/dnf/history.sqlite")
-            or str(path or "").startswith("/var/log/dpkg.log")
+            or str(path or "").startswith(("/var/log/dpkg.log", "/var/log/pacman.log"))
         ):
             return {"package_history"}
         return {"software_files"}
@@ -2411,7 +2415,9 @@ class SnapshotBuilder:
 
     def _on_software(self, name: str, data: dict[str, Any]) -> None:
         if name == "package_history_absent":
-            self._module_gap("software", "no package history (dpkg's log or dnf's)", name, data)
+            self._module_gap(
+                "software", "no package history (dpkg's or pacman's log, or dnf's)", name, data
+            )
         if name == "package" and data.get("name"):
             key = f"{data['name']} {data.get('arch') or ''}".strip()
             if data["name"] in VERSIONED_PACKAGES:

@@ -14,6 +14,7 @@ check it against the package databases the collector found, and a mismatch is re
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -73,14 +74,23 @@ def system(os_item: dict[str, Any] | None) -> System:
 # How each gap starts, so other parts can tell them apart (fleet, the web page's words).
 NOT_TESTED = "system not tested"
 ARCH_IN_PROGRESS = "Arch family checks in progress"
+MISMATCH = "system and packages disagree"
 
 
-def coverage_gaps(found: System) -> list[str]:
+def coverage_gaps(found: System, managers: Iterable[str] = ()) -> list[str]:
     """What a report's coverage says about the system: nothing when the machine didn't say what it
-    is (the host's facts not collected has its own gap)."""
+    is (the host's facts not collected has its own gap). `managers`: the package managers whose
+    records the machine sent; os-release is the machine's own word, so a family they don't
+    include is said."""
     if found.id is None and found.family is None:
         return []
     gaps = []
+    present = sorted({m for m in managers if m in FAMILY_NAMES})
+    if found.family is not None and present and found.family not in present:
+        gaps.append(
+            f"{MISMATCH}: {found.name} says it is in the {FAMILY_NAMES[found.family]} family, but"
+            f" its package records are {' and '.join(present)}'s"
+        )
     if found.family is None:
         # The collector's rpm and dpkg checks run on any machine that has their databases;
         # only the check against the distribution's signed packages is limited by name.
@@ -94,8 +104,7 @@ def coverage_gaps(found: System) -> list[str]:
             f" may misjudge it{unsigned}"
         )
     if found.family == "pacman":
-        # Until the collector reads pacman's database (A.2) and the checks use it (A.3).
-        gaps.append(
-            f"{ARCH_IN_PROGRESS}: pacman's packages, their files and hooks aren't checked yet"
-        )
+        # Until packages are checked against Arch's and Omarchy's signed ones (A.4): pacman's own
+        # records, on the machine, are what its files are checked against.
+        gaps.append(f"{ARCH_IN_PROGRESS}: pacman's packages aren't checked against signed ones yet")
     return gaps

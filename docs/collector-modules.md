@@ -586,7 +586,9 @@ metadata, read with `getxattr`; no `getcap` is run) and decodes it —
 revisions 1 to 3, with a revision-3 attribute's user-namespace root id —
 into `cap_to_text`'s form, e.g. `cap_net_admin,cap_net_raw=ep`. Which
 package installed each file comes from dpkg's `.list` files (and its
-diversions) or rpm's database (only names and paths are read); paths are
+diversions), rpm's database, or the `%FILES%` section of pacman's `files`
+lists, read under the same limits as `package_verify` (only names and paths
+are read); paths are
 mapped through the links of merged `/usr` (and Fedora's `/usr/sbin` →
 `bin`, and `/opt` and `/usr/local` moved under `/var` on image-based
 systems), so a package's `/bin/ls` and the walk's `/usr/bin/ls` are the

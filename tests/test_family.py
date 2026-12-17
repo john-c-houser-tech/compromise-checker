@@ -44,15 +44,53 @@ def test_names_for_the_report():
 
 
 def test_coverage_says_what_isnt_checked():
-    assert family.coverage_gap(family.system({"id": "ubuntu"})) is None
-    assert family.coverage_gap(family.system({"id": "rocky"})) is None
-    arch = family.coverage_gap(family.system({"id": "omarchy", "id_like": "arch"}))
-    assert arch.startswith("Arch family: packages")
-    assert "isn't tested" not in arch
-    derived = family.coverage_gap(family.system({"id": "endeavouros", "id_like": "arch"}))
-    assert derived.startswith("endeavouros is in the Arch family but isn't tested")
-    assert "Arch family: packages" in derived
-    unknown = family.coverage_gap(family.system({"id": "debian"}))
-    assert unknown.startswith("debian isn't a system the checker knows")
-    mint = family.coverage_gap(family.system({"id": "linuxmint", "id_like": "ubuntu debian"}))
-    assert mint.startswith("linuxmint is in the Ubuntu family but isn't tested")
+    gaps = lambda os_item: family.coverage_gaps(family.system(os_item))  # noqa: E731
+    assert gaps({"id": "ubuntu"}) == []
+    assert gaps({"id": "rocky"}) == []
+    # nothing said about a system that wasn't recorded: "not collected" says that
+    assert gaps(None) == [] and gaps({}) == []
+    [arch] = gaps({"id": "omarchy", "id_like": "arch"})
+    assert arch.startswith("Arch family checks in progress: ")
+    derived, arch_too = gaps({"id": "endeavouros", "id_like": "arch"})
+    assert derived == (
+        "system not tested: endeavouros, in the Arch family: its checks may misjudge it"
+    )
+    assert arch_too == arch
+    [mint] = gaps({"id": "linuxmint", "id_like": "ubuntu debian"})
+    assert mint.startswith("system not tested: linuxmint, in the Ubuntu family")
+    assert mint.endswith("packages aren't checked against signed ones")
+    # Debian has dpkg, whose own checks run: only the signed-package check is missing
+    [debian] = gaps({"id": "debian"})
+    assert debian == "system not tested: debian, so packages aren't checked against signed ones"
+
+
+def test_every_gap_fits_the_cli_and_fleet_width():
+    longest = "a" * 64
+    for os_item in (
+        {"id": longest},
+        {"id": longest, "id_like": "arch"},
+        {"id": longest, "id_like": "ubuntu"},
+    ):
+        for gap in family.coverage_gaps(family.system(os_item)):
+            assert len(gap) <= 200, gap
+
+
+def test_the_gaps_have_words_and_dont_count_as_seeing_less():
+    from checker import fleet
+    from checker.web.finding_words import gap_words
+
+    for gap in family.coverage_gaps(family.system({"id": "cachyos", "id_like": "arch"})):
+        assert gap_words(gap) != gap
+    assert "system not tested".startswith(fleet._NOT_HIDING[-1])
+
+
+def test_assess_reads_the_system_from_the_snapshot():
+    from types import SimpleNamespace
+
+    from checker.assess import system_gaps
+
+    host = SimpleNamespace(items={"os": {"id": "omarchy", "id_like": "arch"}})
+    assert system_gaps(SimpleNamespace(sections={"host": host})) == family.coverage_gaps(
+        family.system({"id": "omarchy"})
+    )
+    assert system_gaps(SimpleNamespace(sections={})) == []

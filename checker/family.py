@@ -5,6 +5,10 @@ A family is the package manager whose records the checks read: rpm, dpkg or pacm
 checker is tested on is named by its `ID`; one that isn't, such as an Arch derivative other than
 Omarchy, is placed by the first word of its `ID_LIKE` that names a tested system, and reported as
 not tested.
+
+os-release is the checked machine's own word, so a hostile machine can name any system. The family
+only words the report's coverage; nothing chooses which package records to trust by it. A.2 and A.3
+check it against the package databases the collector found, and a mismatch is reported.
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ class System:
 
     @property
     def name(self) -> str:
-        """How a report names the system: "Omarchy", "Linux Mint", "an unknown system"."""
+        """How a report names the system: "Omarchy", or os-release's ID ("linuxmint")."""
         if self.id in TESTED:
             return TESTED[self.id][1]
         return self.id or "an unknown system"
@@ -66,23 +70,32 @@ def system(os_item: dict[str, Any] | None) -> System:
     return System(found, None, False)
 
 
-def coverage_gap(found: System) -> str | None:
-    """What a report's coverage says about the system, if anything."""
-    if found.family is None:
-        return (
-            f"{found.name} isn't a system the checker knows: its packages and the files they"
-            " install aren't checked"
-        )
+# How each gap starts, so other parts can tell them apart (fleet, the web page's words).
+NOT_TESTED = "system not tested"
+ARCH_IN_PROGRESS = "Arch family checks in progress"
+
+
+def coverage_gaps(found: System) -> list[str]:
+    """What a report's coverage says about the system: nothing when the machine didn't say what it
+    is (the host's facts not collected has its own gap)."""
+    if found.id is None and found.family is None:
+        return []
     gaps = []
-    if not found.tested:
+    if found.family is None:
+        # The collector's rpm and dpkg checks run on any machine that has their databases;
+        # only the check against the distribution's signed packages is limited by name.
+        gaps.append(f"{NOT_TESTED}: {found.name}, so packages aren't checked against signed ones")
+    elif not found.tested:
+        unsigned = (
+            "" if found.family == "pacman" else "; packages aren't checked against signed ones"
+        )
         gaps.append(
-            f"{found.name} is in the {FAMILY_NAMES[found.family]} family but isn't tested:"
-            " checks made for that family may miss or misjudge what is different on it"
+            f"{NOT_TESTED}: {found.name}, in the {FAMILY_NAMES[found.family]} family: its checks"
+            f" may misjudge it{unsigned}"
         )
     if found.family == "pacman":
         # Until the collector reads pacman's database (A.2) and the checks use it (A.3).
         gaps.append(
-            "Arch family: packages and the files they install aren't checked yet, and nor are"
-            " pacman's hooks"
+            f"{ARCH_IN_PROGRESS}: pacman's packages, their files and hooks aren't checked yet"
         )
-    return "; ".join(gaps) or None
+    return gaps

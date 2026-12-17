@@ -632,6 +632,16 @@ GAP_WORDS = (
     ("the host's time zone", "This server's time zone, so times in some logs may be off by hours."),
     ("the bundle is", "All of this server: the last check only saw part of it."),
     ("mail logs not collected", "Its outgoing mail, since mail logs weren't collected."),
+    (
+        "system not tested",
+        "Everything a check would see on a system it's tested on. This one isn't, so some"
+        " checks may miss things.",
+    ),
+    (
+        "Arch family checks in progress",
+        "Its packages and the files they install: the checks for Arch Linux and Omarchy are"
+        " still being built.",
+    ),
 )
 FALLBACK = ("The check noticed something worth a look.", "Ask whoever runs this server about it.")
 BAND_WORDS = {

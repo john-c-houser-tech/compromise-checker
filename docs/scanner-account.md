@@ -75,11 +75,12 @@ fix it before logging out: a broken sudoers file can lock administrators out
 of sudo.
 
 **On Arch Linux and Omarchy,** do two things first, since a fresh install may
-lack both: install Python and SSH's server, and start the server. Arch's
+lack both: install Python and SSH's server, and start the server. Arch has no
+partial upgrades, so the system is brought up to date with them. Arch's
 `/etc/sudoers` already reads `/etc/sudoers.d`.
 
 ```sh
-sudo pacman -S --needed python openssh
+sudo pacman -Syu --needed python openssh
 sudo systemctl enable --now sshd
 ```
 

@@ -76,10 +76,7 @@ def coverage(
     trailer = summary.get("trailer") or {}
     planned = set(manifest.get("modules_planned") or [])
     gaps: list[str] = []
-    host = snapshot.sections.get("host")
-    system_gap = family.coverage_gap(family.system(host.items.get("os") if host else None))
-    if system_gap:
-        gaps.append(system_gap)
+    gaps += system_gaps(snapshot)
     if row["status"] != "complete":
         gaps.append(f"the bundle is {row['status']}")
     missing = sorted((FULL | set(LOG_SOURCES) | {"boots"}) - planned) if planned else []
@@ -155,6 +152,12 @@ def coverage(
             " it are listed as findings"
         )
     return {"gaps": gaps, "log_reach": reach}
+
+
+def system_gaps(snapshot: Snapshot) -> list[str]:
+    """What the checked machine's system means for the checks (checker.family)."""
+    host = snapshot.sections.get("host")
+    return family.coverage_gaps(family.system(host.items.get("os") if host else None))
 
 
 def web_gaps(snapshot: Snapshot) -> list[str]:

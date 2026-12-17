@@ -91,7 +91,8 @@ machine is usually someone's own computer, so an install there is a different sh
 
 ## Open decisions
 
-1. **Which Omarchy versions.** John named 4 and 4.5; the laptop runs 4.6.1. Recommended: the 4 series,
+1. **Which Omarchy versions.** Settled: the whole 4 series, tested on the newest (John, 2026-12-17).
+   John named 4 and 4.5; the laptop runs 4.6.1. Recommended: the 4 series,
    tested on the newest (4.6.1 today), since Omarchy and Arch move together and an older 4.x is an
    Arch machine that isn't kept up to date.
 2. **Desktop persistence places.** A desktop starts programs from places a server doesn't have:

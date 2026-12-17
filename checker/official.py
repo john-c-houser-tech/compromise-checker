@@ -34,11 +34,12 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 10  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 11  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
-# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b)
+# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
+# Omarchy's packages (the Arch and Omarchy plan, A.4b)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
-# A package name, version or architecture as dpkg and rpm make them.
+# A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
 # The machine's own architectures by uname, and 32-bit ones beside them in
 # their own directories (multilib): an architecture the checker doesn't
@@ -53,7 +54,15 @@ NATIVE = {
 MULTILIB = re.compile(r"/(?:usr/)?lib/(?:i386-linux-gnu/)?security/")
 # Outcomes where the signed package contradicts the server's file.
 MISMATCHES = ("differs", "absent", "link")
-SYSTEMS = {"ubuntu": "dpkg", "rocky": "rpm", "almalinux": "rpm", "rhel": "rpm"}
+SYSTEMS = {
+    "ubuntu": "dpkg",
+    "rocky": "rpm",
+    "almalinux": "rpm",
+    "rhel": "rpm",
+    # Arch and Omarchy (the plan's A.4): rolling, so there's no release to hold to the baseline's.
+    "arch": "pacman",
+    "omarchy": "pacman",
+}
 # The PAM module directories the collector walks (PAM_MODULE_DIRS), one or two
 # levels down: /etc/security/ (configuration) is not one of them.
 MODULE_PATH = re.compile(r"/(?:usr/)?(?:lib64|lib(?:/[^/]+)?)/security/[^/]+(?:/[^/]+)?")
@@ -782,7 +791,16 @@ def _against(
         # Never sent to the distribution's servers: no real package is named so.
         return dict(result, outcome="not_checked", reason="an odd package name, version or "
                     "architecture", unverified="version")  # fmt: skip
-    official = package(Lookup(system_id, release, owner["package"], version, arch))
+    built = None
+    if SYSTEMS[system_id] == "pacman":
+        build = _build(snapshot, installed[0])
+        if isinstance(build, str):
+            return dict(result, outcome="not_checked", reason=build)
+        built = build
+    official = package(
+        Lookup(system_id, release, owner["package"], version, arch, built=built,
+               repositories=_repositories(snapshot))
+    )  # fmt: skip
     if official.cached:
         result["cached"] = True  # answered from this machine's cache, no download
     if not official.found:
@@ -832,8 +850,9 @@ def _against(
         # deleted, to turn it off, was put back): #261's reviews.
         key = "baseline_was_package" if target.how == "changed" else "baseline_lacked"
         value, failed = _at_baseline(
-            target, official, package, system_id, release, owner, earlier, arch, snapshot
-        )
+            target, official, package, system_id, release, owner, earlier, arch, snapshot,
+            baseline,
+        )  # fmt: skip
         result[key] = value
         if failed is not None:  # this machine's failure: asked again, and counted, as any
             for flag in ("transient", "offline", "starved"):
@@ -843,7 +862,7 @@ def _against(
 
 
 def _at_baseline(target, official, package, system_id, release, owner, earlier, arch,
-                 snapshot) -> tuple[bool | None, Any]:  # fmt: skip
+                 snapshot, baseline) -> tuple[bool | None, Any]:  # fmt: skip
     """(what the package for the baseline's version says, the lookup when it failed on this
     machine's side). For a changed file: whether its baseline copy (hash and mode) was that
     package's own file. For an added one: whether that version had no such file at all.
@@ -851,10 +870,20 @@ def _at_baseline(target, official, package, system_id, release, owner, earlier, 
     if earlier is None:
         return None, None
     then = official
-    if earlier[1] != official.lookup.version:
+    built = None
+    if SYSTEMS[system_id] == "pacman":
+        # The baseline's build, which needn't be this one even at the same version (Omarchy's
+        # build and Arch's): not known, or not from a repository, and nothing can be said.
+        built = _build(baseline, earlier[0])
+        if isinstance(built, str):
+            return None, None
+    if earlier[1] != official.lookup.version or built != official.lookup.built:
         if not LOOKUP_FIELD.fullmatch(earlier[1]):
             return None, None
-        then = package(Lookup(system_id, release, owner["package"], earlier[1], arch))
+        then = package(
+            Lookup(system_id, release, owner["package"], earlier[1], arch, built=built,
+                   repositories=_repositories(baseline))
+        )  # fmt: skip
         if not then.found:
             return None, then if then.transient else None
     merged = _merged_dirs(snapshot)
@@ -1033,9 +1062,39 @@ def _complete(snapshot: Snapshot, section: str) -> bool:
 def _os(snapshot: Snapshot) -> tuple[str, str] | None:
     os_item = _items(snapshot, "host").get("os") or {}
     system, release = os_item.get("id"), os_item.get("version_id")
+    if isinstance(system, str) and SYSTEMS.get(system) == "pacman":
+        # Arch is rolling and has no VERSION_ID; Omarchy's is its own, and moves with an update.
+        return system, ""
     if isinstance(system, str) and isinstance(release, str) and system and release:
         return system, release
     return None
+
+
+def _build(snapshot: Snapshot, key: str) -> int | str:
+    """A pacman package's build date, which picks out the installed build among those of one
+    version (Omarchy's and Arch's); or why it can't be checked against a signed package."""
+    builds = snapshot.live.get("package_builds")
+    build = builds.get(key) if isinstance(builds, dict) else None
+    if not isinstance(build, dict) or not isinstance(build.get("built"), int):
+        return "the collection doesn't say which build of its package is installed"
+    validation = build.get("validation")
+    if not isinstance(validation, str) or "pgp" not in validation.split():
+        # Built on the machine (from the AUR, say) or installed from a file: foreign packages
+        # are A.5's.
+        return "its package was installed without a signature check (built on the machine, say)"
+    return build["built"]
+
+
+def _repositories(snapshot: Snapshot) -> tuple[str, ...]:
+    """pacman's repositories in pacman.conf's order: only where a package is looked for first."""
+    items = _items(snapshot, "package_sources")
+    placed = [
+        (item["position"], key[1:-1])
+        for key, item in items.items()
+        if key.startswith("[") and key.endswith("]") and key != "[options]"
+        and isinstance(item, dict) and isinstance(item.get("position"), int)
+    ]  # fmt: skip
+    return tuple(name for _, name in sorted(placed))
 
 
 def _owner(snapshot: Snapshot, path: str, key: str = "pam_owners") -> dict[str, Any] | None:

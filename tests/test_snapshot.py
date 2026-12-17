@@ -1981,6 +1981,26 @@ def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
     assert diff["pam_rules"]["comparable"] and diff["pam_rules"]["removed"] == {"a": {}}
 
 
+def test_pacman_builds_are_kept_beside_the_package_list(tmp_path):
+    records = [
+        rec("software", "package", name="pam", version="1.7.1-1", arch="x86_64", manager="pacman",
+            installed=10, built=5, validation="pgp", reason=0),
+        rec("software", "package", name="yay", version="12.5-1", arch="x86_64", manager="pacman",
+            installed=10, built=None, validation="none", reason=0),
+        rec("software", "package", name="bash", version="5.2-1", arch="amd64", manager="dpkg",
+            installed=10),
+    ]  # fmt: skip
+    taken = snapshot_of_records(host_records(extra=records), tmp_path)
+    assert taken.live["package_builds"] == {
+        "pam x86_64": {"built": 5, "validation": "pgp"},
+        "yay x86_64": {"built": None, "validation": "none"},
+    }
+    # Not in the package list: a baseline from before isn't every package changed.
+    assert taken.sections["packages"].items["pam x86_64"] == {
+        "manager": "pacman", "version": "1.7.1-1", "installed": 10
+    }  # fmt: skip
+
+
 def test_pacman_repositories_become_package_sources(tmp_path):
     conf = [rec("software", "file", path="/etc/pacman.conf", type="-", size=20)]
     record = rec(

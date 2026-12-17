@@ -2686,3 +2686,85 @@ def test_a_mode_put_back_to_its_packages_own_taking_permissions_away(fields, put
     assert not mode_put_back(dict(result, mode_unknown=True), fields)
     assert not mode_put_back(dict(result, version="252-67.el9"), fields)
     assert not mode_put_back({k: v for k, v in result.items() if k != "baseline_version"}, fields)
+
+
+# --- Arch and Omarchy (pacman, A.4b) -------------------------------------------------------------
+
+ARCH_UNIX = "/usr/lib/security/pam_unix.so"
+
+
+def arch_snap(version, sha256, built, os=("omarchy", "4.6.1"), validation="pgp", builds=True):
+    taken = snap(
+        os=os,
+        pam={ARCH_UNIX: {"sha256": sha256, "size": 1}},
+        owners={ARCH_UNIX: owner("pam", "x86_64")},
+        packages={"pam x86_64": {"version": version, "manager": "pacman"}},
+    )
+    if builds:
+        taken.live["package_builds"] = {"pam x86_64": {"built": built, "validation": validation}}
+    taken.sections["package_sources"] = Section(
+        {"[omarchy]": {"position": 0}, "[core]": {"position": 1}, "[options]": {"more": 0}}
+    )
+    return taken
+
+
+def arch_check(before, after, verifier):
+    return official.verify_pam(after, before, compare(before, after), verifier, "b0")["files"][
+        ARCH_UNIX
+    ]
+
+
+def test_arch_and_omarchy_files_are_checked_against_the_installed_build():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": BAD}})
+    before = arch_snap("1.7.0-3", GOOD, 100)
+    # Omarchy's version moves with an update: it isn't a release held to the baseline's.
+    after = arch_snap("1.7.1-1", BAD, 200, os=("omarchy", "4.6.2"))
+    result = arch_check(before, after, verifier)
+    assert result["outcome"] == "matched" and result["older_than_baseline"] is False
+    [asked] = verifier.asked
+    assert asked == Lookup("omarchy", "", "pam", "1.7.1-1", "x86_64", built=200)
+    assert asked.repositories == ("omarchy", "core")
+    # Arch has no VERSION_ID at all.
+    arch = arch_check(
+        arch_snap("1.7.0-3", GOOD, 100, os=("arch", None)),
+        arch_snap("1.7.1-1", BAD, 200, os=("arch", None)),
+        FakeVerifier({ARCH_UNIX: {"sha256": BAD}}),
+    )
+    assert arch["outcome"] == "matched"
+    # pacman's ordering: going back is a downgrade.
+    back = arch_check(arch_snap("1.7.1-1", GOOD, 100), arch_snap("1.7.0-3", BAD, 50), verifier)
+    assert back["older_than_baseline"] is True
+    # Arch turned into Omarchy (or the other way) isn't the baseline's system.
+    moved = arch_check(arch_snap("1.7.0-3", GOOD, 100, os=("arch", None)), after, verifier)
+    assert "isn't the baseline's" in moved["reason"]
+
+
+def test_a_package_built_on_the_machine_or_with_no_build_recorded_is_not_looked_up():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": BAD}})
+    before = arch_snap("1.7.0-3", GOOD, 100)
+    local = arch_check(before, arch_snap("1.7.1-1", BAD, 200, validation="none"), verifier)
+    assert local["outcome"] == "not_checked" and "without a signature check" in local["reason"]
+    older = arch_check(before, arch_snap("1.7.1-1", BAD, 200, builds=False), verifier)
+    assert older["outcome"] == "not_checked" and "which build" in older["reason"]
+    assert verifier.asked == []
+
+
+def test_the_baseline_s_build_is_the_one_asked_for_at_the_baseline():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": GOOD, "mode": "0644"}})
+    before, after = arch_snap("1.7.1-1", GOOD, 100), arch_snap("1.7.1-1", BAD, 200)
+    now = Official(Lookup("omarchy", "", "pam", "1.7.1-1", "x86_64", built=200), {}, "", "")
+    target = official.Target(ARCH_UNIX, "changed", BAD, baseline_sha256=GOOD, baseline_mode="0644")
+    earlier = ("pam x86_64", "1.7.1-1", "x86_64")
+    value, failed = official._at_baseline(
+        target, now, verifier.package, "omarchy", "", owner("pam", "x86_64"), earlier, "x86_64",
+        after, before,
+    )  # fmt: skip
+    # The same version, but another build (Omarchy's, then Arch's): the baseline's is asked for.
+    assert value is True and failed is None
+    assert [a.built for a in verifier.asked] == [100]
+    # A baseline that didn't record its build: nothing can be said.
+    unknown = arch_snap("1.7.1-1", GOOD, 100, builds=False)
+    assert official._at_baseline(
+        target, now, verifier.package, "omarchy", "", owner("pam", "x86_64"), earlier, "x86_64",
+        after, unknown,
+    ) == (None, None)  # fmt: skip

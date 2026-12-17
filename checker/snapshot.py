@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 32
+SNAPSHOT_VERSION = 33
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -44,7 +44,8 @@ SNAPSHOT_VERSION = 32
 # too (live: "forwarding" "failed"); 30: os-release's ID_LIKE in host "os", for a derivative's
 # family (plans/arch-omarchy-plan-2026-12-17.md); 31: pacman's database and log gaps in packages
 # and package_history; 32: pacman's repositories in order, and their signature levels
-# (package_sources)
+# (package_sources); 33: pacman's packages' build dates and validation (live "package_builds", for
+# the check against Arch's and Omarchy's signed packages, A.4b)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -2439,6 +2440,16 @@ class SnapshotBuilder:
                 # dnf, say): which version is installed isn't known (#189).
                 entry["duplicate"] = True
             items[key] = entry
+            if data.get("manager") == "pacman":
+                # Which build is installed, and whether pacman checked its signature: kept out of
+                # the package list, so a baseline from before doesn't show every package changed.
+                built, validation = data.get("built"), data.get("validation")
+                self.live.setdefault("package_builds", {})[key] = {
+                    "built": built
+                    if isinstance(built, int) and not isinstance(built, bool)
+                    else None,
+                    "validation": validation if isinstance(validation, str) else None,
+                }
         elif name == "signing_key" and data.get("path"):
             self.section("software_files").items[data["path"]] = dict(
                 _meta(data), record="signing_key"

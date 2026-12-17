@@ -73,7 +73,6 @@ def system(os_item: dict[str, Any] | None) -> System:
 
 # How each gap starts, so other parts can tell them apart (fleet, the web page's words).
 NOT_TESTED = "system not tested"
-ARCH_IN_PROGRESS = "Arch family checks in progress"
 MISMATCH = "system and packages disagree"
 
 
@@ -96,15 +95,10 @@ def coverage_gaps(found: System, managers: Iterable[str] = ()) -> list[str]:
         # only the check against the distribution's signed packages is limited by name.
         gaps.append(f"{NOT_TESTED}: {found.name}, so packages aren't checked against signed ones")
     elif not found.tested:
-        unsigned = (
-            "" if found.family == "pacman" else "; packages aren't checked against signed ones"
-        )
+        # Only the tested systems' packages are checked against signed ones: a derivative's own
+        # repositories (Manjaro's, EndeavourOS's) and keys aren't Arch's.
         gaps.append(
             f"{NOT_TESTED}: {found.name}, in the {FAMILY_NAMES[found.family]} family: its checks"
-            f" may misjudge it{unsigned}"
+            " may misjudge it; packages aren't checked against signed ones"
         )
-    if found.family == "pacman":
-        # Until packages are checked against Arch's and Omarchy's signed ones (A.4): pacman's own
-        # records, on the machine, are what its files are checked against.
-        gaps.append(f"{ARCH_IN_PROGRESS}: pacman's packages aren't checked against signed ones yet")
     return gaps

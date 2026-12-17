@@ -53,13 +53,14 @@ def test_coverage_says_what_isnt_checked():
     assert gaps({"id": "rocky"}) == []
     # nothing said about a system that wasn't recorded: "not collected" says that
     assert gaps(None) == [] and gaps({}) == []
-    [arch] = gaps({"id": "omarchy", "id_like": "arch"})
-    assert arch.startswith("Arch family checks in progress: ")
-    derived, arch_too = gaps({"id": "endeavouros", "id_like": "arch"})
+    # Arch and Omarchy: their packages are checked against signed ones (A.4b)
+    assert gaps({"id": "omarchy", "id_like": "arch"}) == [] and gaps({"id": "arch"}) == []
+    # a derivative's own repositories and keys aren't Arch's
+    [derived] = gaps({"id": "endeavouros", "id_like": "arch"})
     assert derived == (
-        "system not tested: endeavouros, in the Arch family: its checks may misjudge it"
+        "system not tested: endeavouros, in the Arch family: its checks may misjudge it;"
+        " packages aren't checked against signed ones"
     )
-    assert arch_too == arch
     [mint] = gaps({"id": "linuxmint", "id_like": "ubuntu debian"})
     assert mint.startswith("system not tested: linuxmint, in the Ubuntu family")
     assert mint.endswith("packages aren't checked against signed ones")
@@ -102,9 +103,13 @@ def test_the_gaps_have_words_and_dont_count_as_seeing_less():
     from checker import fleet
     from checker.web.finding_words import gap_words
 
-    derived, arch = family.coverage_gaps(family.system({"id": "cachyos", "id_like": "arch"}))
-    assert gap_words(arch) != arch  # in words for the web page
+    [derived] = family.coverage_gaps(family.system({"id": "cachyos", "id_like": "arch"}))
     assert gap_words(derived) == derived  # shown as it is: its words differ by system
+    # An analysis from before A.4b still carries this one.
+    arch = (
+        "Arch family checks in progress: pacman's packages aren't checked against signed ones yet"
+    )
+    assert gap_words(arch) != arch  # in words for the web page
     for gap in (derived, arch):
         assert gap.startswith(fleet._NOT_HIDING)
     [mismatch] = family.coverage_gaps(family.system({"id": "ubuntu"}), ["pacman"])
@@ -124,5 +129,5 @@ def test_assess_reads_the_system_from_the_snapshot():
     # The package records' managers come from the packages section.
     packages = SimpleNamespace(items={"bash amd64": {"manager": "dpkg"}, "odd": "not a dict"})
     ubuntu = SimpleNamespace(items={"os": {"id": "arch"}})
-    [mismatch, arch] = system_gaps(SimpleNamespace(sections={"host": ubuntu, "packages": packages}))
+    [mismatch] = system_gaps(SimpleNamespace(sections={"host": ubuntu, "packages": packages}))
     assert mismatch.startswith("system and packages disagree: Arch Linux says")

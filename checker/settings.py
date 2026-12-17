@@ -150,7 +150,7 @@ def _verify_line(config: Config) -> str:
     mirrors = [m for m in (verify.ubuntu_archive, verify.rocky, verify.almalinux) if m]
     older = (
         "; for older versions also Ubuntu's dated copies (snapshot.ubuntu.com), Launchpad"
-        " and the Rocky and AlmaLinux vaults (verify.older_versions turns that off)"
+        ", the Rocky and AlmaLinux vaults and Arch's archive (verify.older_versions turns that off)"
         if verify.older_versions
         else "; older versions aren't looked for (verify.older_versions is off)"
     )

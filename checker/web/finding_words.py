@@ -645,7 +645,7 @@ GAP_WORDS = (
     ("the host's time zone", "This server's time zone, so times in some logs may be off by hours."),
     ("the bundle is", "All of this server: the last check only saw part of it."),
     ("mail logs not collected", "Its outgoing mail, since mail logs weren't collected."),
-    (
+    (  # in analyses from before the check against Arch's signed packages (A.4b)
         "Arch family checks in progress",
         "Whether its packages match Arch's and Omarchy's signed ones: their files are checked"
         " against pacman's own records on the machine, which someone with root could rewrite"

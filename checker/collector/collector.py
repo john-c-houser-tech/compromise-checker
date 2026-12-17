@@ -2345,6 +2345,33 @@ def _has_login_shell(account):
     return os.path.basename(account["shell"] or "/bin/sh") not in _NO_LOGIN_SHELLS
 
 
+# GnuPG homes whose private material is protected by inode: pacman's keyring.
+GNUPG_HOMES = ("/etc/pacman.d/gnupg",)
+
+
+def gnupg_private_files():
+    """The private keys, revocation certificates and secret rings in pacman's keyring (and the
+    GPGDir pacman.conf names), so a link or a copy's hard link under any name is refused."""
+    homes = list(GNUPG_HOMES)
+    for line in (read_small(PACMAN_CONF, CONFIG_FILE_BYTES) or "").splitlines():
+        match = re.match(r"^\s*GPGDir\s*=(.*)$", line)
+        if match:
+            homes.extend(_pacman_conf_words(match.group(1)))
+    found = []
+    for home in homes[:8]:
+        found += [_join(home, name) for name in sorted(_GNUPG_PRIVATE_NAMES)]
+        for part in sorted(_GNUPG_PRIVATE_PARTS):
+            folder, risk = resolve_links(_join(home, part))
+            if risk or not folder:
+                continue
+            try:
+                names, _ = list_directory(folder, 1000)
+            except OSError:
+                continue
+            found += [_join(folder, name) for name in names]
+    return found
+
+
 def protected_inodes():
     """(inodes of PROTECTED_FILES and of the history files in /etc/passwd
     accounts' homes, the homes kept out). The history inodes catch aliases
@@ -2374,6 +2401,7 @@ def protected_inodes():
                     kept_out.add(home)
             except UnsafePath:
                 kept_out.add(home)
+    candidates.extend(gnupg_private_files())
     inodes = set()
     for absolute in candidates:
         resolved, risk = resolve_links(absolute)
@@ -4597,6 +4625,16 @@ def module_hooks(run):
         collect_tree(
             run, module, directory, seen, max_depth=1, choose=lambda r: r.endswith(".hook")
         )
+        # pacman follows a hook that is a link: send what it points to, under the same rules
+        # (a link to /dev/null, the usual way to turn a packaged hook off, sends nothing).
+        try:
+            names, _ = list_directory(directory, MAX_DIR_FILES, run)
+        except OSError:
+            names = []
+        for name in names:
+            absolute = _join(directory, name)
+            if name.endswith(".hook") and os.path.islink(path(absolute)):
+                send_config_files(run, module, [absolute], seen)
     for pattern in DNF_PLUGIN_DIRS:
         skipped = []
         matches = glob_absolute(pattern, skipped, run)
@@ -5655,7 +5693,6 @@ _PACMAN_METADATA = frozenset({"/.BUILDINFO", "/.PKGINFO", "/.INSTALL", "/.MTREE"
 _MTREE_ESCAPE = re.compile(rb"\\([0-7]{3})")
 _MTREE_TYPES = {"file": stat.S_IFREG, "dir": stat.S_IFDIR, "link": stat.S_IFLNK}
 _PACMAN_FOLDER = re.compile(r"^[a-zA-Z0-9@._+:-]{1,255}$")
-_PACMAN_OPTION = re.compile(r"^\s*(NoExtract|NoUpgrade)\s*=(.*)$")  # values split on blanks
 
 
 def pacman_lines(raw, limit):
@@ -5889,19 +5926,21 @@ def pacman_mtree(run, absolute, budget):
     return entries, malformed, cut or state["cut"]
 
 
-def pacman_options():
-    """pacman.conf's NoExtract and NoUpgrade patterns, in order, each (negated, pattern)."""
+def pacman_options(run, module):
+    """pacman.conf's NoExtract and NoUpgrade patterns (its includes' too), in order, each
+    (negated, pattern)."""
+    conf = pacman_conf(run, module)
     options = {"NoExtract": [], "NoUpgrade": []}
-    for line in (read_small(PACMAN_CONF, CONFIG_FILE_BYTES) or "").splitlines():
-        match = _PACMAN_OPTION.match(line)
-        if match:
-            for word in match.group(2).split():
-                negated = word.startswith("!")
-                options[match.group(1)].append((negated, word[1:] if negated else word))
+    for option in options:
+        for word in conf[option]:
+            negated = word.startswith("!")
+            options[option].append((negated, word[1:] if negated else word))
     return options
 
 
-_PACMAN_PATH_OPTION = re.compile(r"^\s*(Include|HookDir|GPGDir|LogFile)\s*=(.*)$")
+_PACMAN_PATH_OPTION = re.compile(
+    r"^\s*(Include|HookDir|GPGDir|LogFile|NoExtract|NoUpgrade)\s*=(.*)$"
+)
 PACMAN_INCLUDES = 64  # files pacman.conf and its includes may name, in all
 PACMAN_INCLUDE_DEPTH = 10  # pacman's own limit on nested includes
 
@@ -5916,12 +5955,42 @@ def _pacman_conf_words(value):
     return words
 
 
+def _read_pacman_conf(run, module, absolute):
+    """(text, cut) of a pacman.conf or a file it includes, read under the protection rules (an
+    Include naming a protected file, a history file or anything outside the system locations
+    isn't read), or (None, False)."""
+    try:
+        raw, info = open_regular_file(absolute)
+    except (OSError, ValueError):
+        return None, False
+    with raw:
+        refusal = run.refusal(absolute, info)
+        if refusal:
+            run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
+            return None, False
+        try:
+            data = raw.read(CONFIG_FILE_BYTES + 1)
+        except OSError:
+            return None, False
+    cut = len(data) > CONFIG_FILE_BYTES
+    if cut:
+        data = data[: data.rfind(b"\n", 0, CONFIG_FILE_BYTES) + 1]
+    return data.decode("utf-8", errors="replace"), cut
+
+
 def pacman_conf(run, module):
     """pacman.conf read as pacman reads it, its Include lines followed (globs expanded, nested
     up to pacman's depth): {"files": the included files in order, "HookDir", "GPGDir",
     "LogFile": the paths they name}. Anything cut short (a file too long, too many includes, a
     nesting too deep) is recorded as not examined, never dropped silently."""
-    found = {"files": [], "HookDir": [], "GPGDir": [], "LogFile": []}
+    found = {
+        "files": [],
+        "HookDir": [],
+        "GPGDir": [],
+        "LogFile": [],
+        "NoExtract": [],
+        "NoUpgrade": [],
+    }
     pending = [(PACMAN_CONF, 0)]
     read = set()
     while pending:
@@ -5937,7 +6006,7 @@ def pacman_conf(run, module):
         read.add(absolute)
         if absolute != PACMAN_CONF:
             found["files"].append(absolute)
-        text, cut = read_whole_lines(absolute, CONFIG_FILE_BYTES)
+        text, cut = _read_pacman_conf(run, module, absolute)
         if cut:
             run.stream.record(module, "not_examined", {"path": absolute, "reason": "too long"})
         for line in (text or "").splitlines():
@@ -5945,6 +6014,9 @@ def pacman_conf(run, module):
             if not match:
                 continue
             option = match.group(1)
+            if option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
+                found[option].extend(match.group(2).split("#", 1)[0].split())
+                continue
             for word in _pacman_conf_words(match.group(2)):
                 if option != "Include":
                     if word not in found[option]:
@@ -5980,7 +6052,7 @@ def verify_pacman(run, module):
     summary."""
     # A folder per package, its lists inside: two levels.
     record_checksum_stores(run, module, PACMAN_LOCAL, hash_files="all", depth=2)
-    options = pacman_options()
+    options = pacman_options(run, module)
     packages, unreadable, listing_cut = pacman_packages(run)
     entries, malformed, truncated, seen_dirs = [], 0, [], set()
     for folder, fields in packages:
@@ -9027,16 +9099,31 @@ def package_history(run, module, pacman_logs=()):
         # any written in the same second.
         for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
             reader(run, module, absolute, since, change)
-    for absolute in pacman_logs:
-        if absolute == "/var/log/pacman.log":
+    for live in pacman_logs:
+        if live == "/var/log/pacman.log":
             continue
+        # A log pacman.conf moved, and its rotated copies beside it: read under the protection
+        # rules, since this path comes from a file on the server; only parsed changes are sent.
+        folder, base = live.rsplit("/", 1)
+        rotated = re.compile("^" + re.escape(base) + r"(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
         try:
-            moved = stat.S_ISREG(os.lstat(path(absolute)).st_mode)
+            names, _ = list_directory(folder or "/", MAX_DIR_FILES, run)
         except OSError:
-            moved = False
-        if moved:
-            found = True  # a log pacman.conf moved: only its parsed changes are sent, as here
-            _pacman_log(run, module, absolute, since, change)
+            names = []
+        logs = []
+        for name in names:
+            if rotated.match(name):
+                absolute = _join(folder or "/", name)
+                try:
+                    info = os.lstat(path(absolute))
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    found = True
+                    if info.st_mtime >= since:
+                        logs.append((info.st_mtime, absolute))
+        for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
+            _pacman_log(run, module, absolute, since, change, checked=True)
     if os.path.isfile(path(DNF_HISTORY)):
         found = True
         _dnf_history(run, module, since, change)
@@ -9106,14 +9193,20 @@ def _log_lines(run, opened, limit=1024):
         yield line
 
 
-def _pacman_log(run, module, absolute, since, change):
+def _pacman_log(run, module, absolute, since, change, checked=False):
     """One pacman log's installs, upgrades, downgrades, reinstalls and removals within `since`.
     pacman writes the local time with its offset, so each is sent as UTC. Lines in the old
-    format (before pacman 5.1, no offset) are skipped."""
+    format (before pacman 5.1, no offset) are skipped. `checked`: a path pacman.conf named, read
+    only if the protection rules allow."""
     try:
-        raw, _ = open_regular_file(absolute)
+        raw, info = open_regular_file(absolute)
     except (OSError, ValueError) as exc:
         run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+        return
+    refusal = run.refusal(absolute, info) if checked else None
+    if refusal:
+        raw.close()
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
         return
     suffix = os.path.splitext(absolute)[1]
     if suffix in _COMPRESSED and suffix not in _OPENERS:

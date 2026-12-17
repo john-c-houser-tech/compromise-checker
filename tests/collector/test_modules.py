@@ -6211,9 +6211,10 @@ class PacmanVerifyTests(FixtureRoot):
     def test_no_extract_and_no_upgrade_from_pacman_conf(self):
         self.write(
             "etc/pacman.conf",
-            b"[options]\nNoExtract = usr/share/man/* !usr/share/man/keep\n"
-            b"NoUpgrade = etc/kept.conf\n",
+            b"[options]\nNoExtract = usr/share/man/* !usr/share/man/keep # a note\n"
+            b"Include = /etc/pacman.d/options.conf\n",
         )
+        self.write("etc/pacman.d/options.conf", b"NoUpgrade = etc/kept.conf\n")
         self.write("etc/kept.conf", b"edited")
         self.package(
             "x-1-1",
@@ -7396,6 +7397,64 @@ class PacmanConfigTests(FixtureRoot):
         self.assertEqual(keys["/etc/elsewhere/pubring.gpg"]["sha256"], sha256hex(b"OTHER-PUBLIC"))
         self.assertEqual([c["data"]["name"] for c in named(records, "package_change")], ["evil"])
         self.assert_no_private_material(records)
+
+    def test_a_keyring_folder_linked_elsewhere_still_protects_its_keys(self):
+        self.write("etc/relocated-keys/AB12.key", self.PRIVATE)
+        self.write("etc/pacman.d/gnupg/pubring.gpg", b"PUBLIC")
+        os.symlink("/etc/relocated-keys", Path(self.root, "etc/pacman.d/gnupg/private-keys-v1.d"))
+        self.write(
+            "etc/pacman.conf",
+            b"[a]\nInclude = /etc/relocated-keys/*.key\n[b]\nInclude = /etc/pacman.d/mirrorlist\n",
+        )
+        os.symlink("/etc/relocated-keys/AB12.key", Path(self.root, "etc/pacman.d/mirrorlist"))
+        self.write("etc/pacman.d/hooks/x.hook", b"")
+        Path(self.root, "etc/pacman.d/hooks/x.hook").unlink()
+        os.symlink("/etc/relocated-keys/AB12.key", Path(self.root, "etc/pacman.d/hooks/x.hook"))
+        self.assert_no_private_material(collect(self.root, ["software", "hooks"]))
+
+    def test_includes_and_moved_logs_are_read_under_the_protection_rules(self):
+        self.write("etc/shadow", b"root:$6$HASHED:1::::::\n")
+        self.write("home/amy/notes.conf", b"HookDir = /etc/x\n")
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nLogFile = /home/amy/pacman.log\n"
+            b"[a]\nInclude = /etc/shadow\n[b]\nInclude = /home/amy/notes.conf\n",
+        )
+        self.write("home/amy/pacman.log", b"[2026-12-13T15:39:46+0000] [ALPM] installed x (1-1)\n")
+        records = collect(self.root, ["software"])
+        gaps = {r["data"]["path"] for r in named(records, "not_examined")}
+        self.assertLessEqual({"/etc/shadow", "/home/amy/notes.conf", "/home/amy/pacman.log"}, gaps)
+        self.assertEqual(named(records, "package_change"), [])
+        self.assertNotIn("HASHED", json.dumps(records))
+
+    def test_a_moved_logs_rotated_copies_are_read(self):
+        self.write("etc/pacman.conf", b"[options]\nLogFile = /var/log/pkg/alt.log\n")
+        self.write("var/log/pkg/alt.log", b"[2026-12-13T15:39:46+0000] [ALPM] installed b (1-1)\n")
+        self.write(
+            "var/log/pkg/alt.log.1.gz",
+            gzip.compress(b"[2026-12-01T15:39:46+0000] [ALPM] installed a (1-1)\n"),
+            age_days=16,
+        )
+        self.write(
+            "var/log/pkg/other.log", b"[2026-12-13T15:39:46+0000] [ALPM] installed z (1-1)\n"
+        )
+        records = collect(self.root, ["software"])
+        self.assertEqual([c["data"]["name"] for c in named(records, "package_change")], ["a", "b"])
+
+    def test_a_linked_hook_sends_what_it_points_to(self):
+        self.write("usr/local/share/hooks/evil.hook", b"[Action]\nExec = /tmp/.x\n")
+        Path(self.root, "etc/pacman.d/hooks").mkdir(parents=True)
+        os.symlink(
+            "/usr/local/share/hooks/evil.hook", Path(self.root, "etc/pacman.d/hooks/90-x.hook")
+        )
+        os.symlink("/dev/null", Path(self.root, "etc/pacman.d/hooks/60-depmod.hook"))
+        records = collect(self.root, ["hooks"])
+        sent = sources(records)
+        # Sent under its target's name, with a config_link record naming the hook.
+        self.assertIn(b"/tmp/.x", sent["/usr/local/share/hooks/evil.hook"][1])
+        links = {r["data"]["path"] for r in named(records, "config_link")}
+        self.assertIn("/etc/pacman.d/hooks/90-x.hook", links)
+        self.assertNotIn("/dev/null", sent)
 
     def test_too_many_includes_is_a_gap_not_silence(self):
         lines = b"".join(b"Include = /etc/pacman.d/m%d\n" % i for i in range(70))

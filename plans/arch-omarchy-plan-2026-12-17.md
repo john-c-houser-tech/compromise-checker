@@ -1,0 +1,167 @@
+# Arch Linux and Omarchy (2026-12-17)
+
+Draft 2: every decision settled (2026-12-17). John asked for Omarchy support in both directions (2026-12-17): as a machine the checker
+inspects, and as a machine the checker is installed on. For inspecting, the whole Arch family is
+supported, Omarchy among it; for installing, an install made for Omarchy. The decisions are at the end.
+
+## What Omarchy is, from a machine running it
+
+Facts from an Omarchy 4.6.1 laptop on 2026-12-17:
+
+- `/etc/os-release` says `ID=omarchy`, `ID_LIKE=arch`, `VERSION_ID="4.6.1"`. Underneath it is Arch
+  Linux, a rolling distribution: packages move continuously, and the version number is Omarchy's
+  own, for its configuration and its own packages.
+- Packages come from pacman, with Arch's `core`, `extra` and `multilib` repositories and Omarchy's own
+  `[omarchy]` repository (`https://pkgs.omarchy.org/stable/$arch`, about 470 packages, including the
+  kernel `linux-omarchy`). `SigLevel = Required`: every package is signed. Arch's keys come in
+  `archlinux-keyring`, Omarchy's in `omarchy-keyring`.
+- Packages that aren't in any configured repository ("foreign" packages, usually from the AUR) can be
+  installed too. The laptop has 4.
+- pacman's local database, `/var/lib/pacman/local/NAME-VERSION/`, holds each package's `desc` (name,
+  version, packager, validation), `files` (its paths, and which are backed-up configuration files),
+  and `mtree`: a gzipped list of every file with its type, mode, owner, size and SHA-256. That is
+  enough for an rpm-style check of every packaged file on the machine.
+- Arch's archive (`archive.archlinux.org/packages/`) keeps every version of every package with its
+  `.sig`. Omarchy's repository served a package version upgraded away from days earlier; how long it
+  keeps old versions isn't published.
+- pacman runs hooks as root on every transaction, from `/etc/pacman.d/hooks/` and
+  `/usr/share/libalpm/hooks/`. Package history is in `/var/log/pacman.log`.
+- Logs: journald only. There is no `/var/log/secure` or `/var/log/auth.log`.
+- PAM: Arch's own layout (`system-auth`, `system-login`, from the `pambase` package), no authselect.
+- Firewall: `ufw` over nftables. sudo is the ordinary `sudo` package. Python 3.14 from pacman.
+- It is a desktop: Hyprland, a display manager, user programs, browser profiles, autostart entries
+  in the user's configuration.
+
+## Inspecting the Arch family
+
+A checked machine is in the Arch family when its `os-release` says `ID=arch`, or `arch` is in
+`ID_LIKE`. Omarchy is the one tested by name; other derivatives (EndeavourOS, Manjaro) would get the
+checks but be reported as "not tested". Arch is rolling, so there are no releases to list: what is
+supported is "kept up to date", and a machine whose packages are far behind is told so.
+
+What changes, by part:
+
+- **Collector.** Read pacman's local database: the package list, each file's expected type, mode,
+  owner and SHA-256 from `mtree`, backed-up configuration files from `files`. Check files against it
+  as rpm's checks do now (same limits, same refusals). Package history from `pacman.log`. pacman's
+  hook folders, `pacman.conf` and its `Include`s as configuration that runs code. The collector stays
+  stdlib-only and Python 3.9-compatible; `mtree` is gzip, which the standard library reads.
+- **Off-server verification (#189's design).** pacman's database is root-writable, so, as for rpm and
+  dpkg, a changed file is judged against the signed package itself: download the exact version
+  (a mirror, then Arch's archive), check its `.sig` with `gpgv` against keys the checker ships, and
+  read the package's own `.MTREE` and files. `.pkg.tar.zst` needs zstd, which the controller already
+  has. Omarchy's packages are checked against Omarchy's key from its own repository; when a version
+  is no longer served, those files are "not checked" with a coverage note.
+- **Foreign packages** can't be checked against anything signed. They are listed, and their files
+  counted as not checked (decision 3).
+- **Which repository a package came from.** pacman installs a name from the first repository in
+  `pacman.conf` that has it, and on Omarchy `[omarchy]` comes first: 136 names on the laptop are in
+  both Omarchy's repository and Arch's (chromium, firefox, expat among them), and Omarchy's build is
+  the one installed. So the checker follows `pacman.conf`'s order, and matches each installed package
+  to the repository whose package is the same build (version, build date, packager), so an Omarchy
+  build is never judged against Arch's. Locally built packages, AUR ones among them, are recorded
+  with `VALIDATION: none` where repository packages say `pgp`. A local build under a name that
+  Omarchy's repository provides is a finding of its own, since Omarchy's package should have
+  priority there (John, 2026-12-17). A repository added above `[omarchy]`, or a change in the
+  order, is a finding too: the first repository decides what every update installs. Omarchy is
+  working towards dropping the AUR; as it does, the foreign packages simply become fewer.
+- **Logs.** Logins, sudo and SSH come from the journal, which the collector already reads
+  (`auth_journal`); nothing assumes a file log is there.
+- **Persistence.** pacman hooks, plus the places a desktop starts programs from (decision 2).
+- **PAM.** Arch's files are package-owned and checked like the others; no authselect handling.
+- **Threat packs.** Vulnerable version ranges for Arch from Arch's security tracker, added to packs
+  where a threat applies (decision 4). Omarchy's own packages have no tracker.
+- **Scanner account.** The same read-only sudo rule; `docs/scanner-account.md` gains Arch's steps
+  (the account, its key and a `/etc/sudoers.d` file, as on the others).
+- **Golden cases and tests.** The collector's tests run in CI in the `archlinux` container image, as
+  they do in Rocky and Ubuntu images. Golden cases from a real Arch machine and an Omarchy machine.
+
+## Installing on Omarchy
+
+Today the tool wants "a machine of its own", since it holds keys that act as an administrator on every
+server it checks, and the installer looks for other use and stops unless told to go on. An Omarchy
+machine is usually someone's own computer, so an install there is a different shape (decision 5):
+
+- Installed from pacman's Python into the tool's own folder, as now, with the same signed release and
+  hashed dependency list. The release's wheel and `requirements.lock` don't change.
+- The web interface answers only on the machine itself, and the installer offers no web address.
+- A desktop entry (Omarchy's menu) that opens the tool's page.
+- The installer's checks for other use are replaced by a plain statement of what an install on a
+  personal machine means for the keys it holds, and what to do about it.
+
+## Testing and proof
+
+- CI: collector tests in `archlinux:latest`; controller tests for pacman's formats and the off-server
+  check with recorded packages and signatures.
+- Live proof on a throwaway Arch Linode (Linode offers an Arch image): the read-only proof, the
+  off-server check, and a deploy-day style routine update, as the other families had. John starts
+  Linodes.
+- Omarchy: there's no Omarchy image on Linode. Omarchy installs on top of Arch, so the proof runs on
+  an Arch Linode with Omarchy's install script, and the install ends on John's laptop (decision 6).
+
+## Decisions
+
+1. **Which Omarchy versions.** Settled: the whole 4 series, tested on the newest (John, 2026-12-17).
+   John named 4 and 4.5; the laptop runs 4.6.1. Recommended: the 4 series,
+   tested on the newest (4.6.1 today), since Omarchy and Arch move together and an older 4.x is an
+   Arch machine that isn't kept up to date.
+2. **Desktop persistence places.** Settled: watch them, on Arch-family machines (John, 2026-12-17).
+   Read `~/.config/autostart`, Hyprland's configuration (in Omarchy 4 it is Lua, `~/.config/hypr/*.lua`,
+   and a Lua file or a key binding can run any command, so each file is a start-up place; Omarchy's
+   defaults in `/usr/share/omarchy` are the `omarchy` package's and checked as package files), systemd
+   user units, the display manager's session files, and an `OMARCHY_PATH` set in the user's
+   environment (it moves where Omarchy's defaults are loaded from). The first check is the baseline;
+   after it a new or changed one is medium, like a new system service, and can be marked expected.
+   Browser extensions, the programs people install in their homes and their documents stay out of
+   scope.
+3. **Foreign (AUR) packages.** Settled: as recommended (John, 2026-12-17). Every foreign package is
+   listed with its version, and its files show as "checked on the machine only" in the coverage
+   section: pacman's own SHA-256s still catch a changed file, but nothing signed backs them, so a root
+   intruder who rewrote a file and its record would go unseen. A foreign package new since the
+   baseline is a low finding; those there at the baseline are only listed. A local build under a name
+   Omarchy's repository provides is medium, since an unsigned package replaced a signed one.
+4. **Threat packs for Arch.** Settled: as recommended (John, 2026-12-17). A pack's detections and
+   applications apply to Arch-family machines from the first release that checks them. The pack format
+   gains an `arch` release (one, since Arch is rolling), pacman's version comparison and Arch's
+   repositories (`core`, `extra`, `multilib`, `omarchy`) in that same release; a checker too old for
+   it refuses a pack that uses it, so Arch entries go into packs once installs can read them, or into
+   packs that already need a newer checker. Arch's affected and fixed versions come from its security
+   tracker, which the pack drafter gains as a source, added when a new or updated pack's threat
+   touches Arch packages. Omarchy's own builds have no tracker, so they are "can't judge" (the rule
+   for builds from an unlisted repository) unless a pack names the `omarchy` repository.
+5. **Installing on someone's own computer.** Settled: as recommended (John, 2026-12-17). The Omarchy
+   install checks the release's signature as now; in place of the check for other use it shows what
+   holding the servers' administrator keys on this computer means and what helps (disk encryption,
+   which Omarchy sets up, a screen lock, keeping it updated), and goes on when confirmed. It installs
+   Python and the PDF libraries with pacman, showing the command first; makes the same
+   `compromise-checker` system account, so programs running as the person can't read the keys without
+   root; installs in `/opt/compromise-checker`; and runs the web interface as a service on the machine
+   only, with no web address. It leaves the firewall, updates, SSH and sleep as they are (a check
+   missed while asleep runs on waking, as now), adds an entry to Omarchy's menu that opens the tool's
+   page, and gives the one-time link for the first account. Updates come from the tool's Updates page.
+   A per-user install in the home folder was the alternative, turned down: anything running as the
+   person could read the keys.
+6. **Where it is proven.** Settled: as recommended (John, 2026-12-17). The Arch checks on a throwaway
+   Arch Linode; the Omarchy checks and the Omarchy install on an Arch Linode turned into Omarchy by
+   Omarchy's own install script (no screen, but Omarchy's repository and packages, its Lua
+   configuration, autostart entries, user units and the AUR helper are all there); then one install on
+   John's own laptop, the one he keeps, for the menu entry and the page on a real desktop. John starts
+   each Linode run (a 1Password prompt), and a run stops at the usual $5.
+
+## Steps (one pull request each, after the decisions)
+
+- **A.1** The family: `os-release` detection, the scanner-account steps, CI's `archlinux` image.
+- **A.2** The collector reads pacman's database and checks files against it; package history, hooks.
+- **A.3** The controller's checks for Arch: packages, hooks, PAM, logs from the journal; golden cases.
+- **A.4** Off-server verification for pacman packages, Arch's and Omarchy's keys.
+- **A.5** Desktop persistence places (decision 2) and foreign packages (decision 3).
+- **A.6** Live proof on an Arch Linode, then Omarchy; results in this plan.
+- **O.1** The Omarchy install (decision 5) and its docs.
+- **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
+
+## Sources
+
+- The Omarchy 4.6.1 laptop: `/etc/os-release`, `/etc/pacman.conf`, `/var/lib/pacman/local/`, `pacman -Q`.
+- Arch Linux Archive: <https://archive.archlinux.org/packages/>
+- Arch's security tracker: <https://security.archlinux.org/>
+- Omarchy: <https://omarchy.org/>, its package repository <https://pkgs.omarchy.org/stable/x86_64/>

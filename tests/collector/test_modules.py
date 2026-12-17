@@ -1665,6 +1665,40 @@ class SudoersTests(FixtureRoot):
             sent = "/usr/share/crypto-policies/DEFAULT/opensshserver.txt" in sources(records)
             self.assertEqual(sent, expected, owner)
 
+    def test_no_hard_link_is_read_when_the_keyring_search_was_cut_short(self):
+        # A pacman.conf past the include limit may name a keyring the search missed: a copy of
+        # its key under /usr, hard-linked, mustn't be read under another name.
+        self.write("usr/share/crypto-policies/DEFAULT/opensshserver.txt", b"Ciphers aes256-gcm\n")
+        os.link(
+            Path(self.root, "usr/share/crypto-policies/DEFAULT/opensshserver.txt"),
+            Path(self.root, "usr/share/crypto-policies/FUTURE-opensshserver.txt"),
+        )
+        self.write("etc/ssh/sshd_config", b"Include /usr/share/crypto-policies/DEFAULT/*.txt\n")
+        many = b"".join(b"Include = /etc/pacman.d/g%d/*\n" % i for i in range(300))
+        self.write("etc/pacman.conf", b"[core]\n" + many)
+        collector = load_collector(self.root)
+        collector.PACKAGE_OWNER_UID = os.getuid()
+        out = io.BytesIO()
+        collector.main(settings(["ssh"]), out=out)
+        records = [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+        self.assertNotIn("/usr/share/crypto-policies/DEFAULT/opensshserver.txt", sources(records))
+        self.assertFalse(collector.KEYRING_SEARCH["complete"])
+
+    def test_an_include_the_keyring_search_cant_read_leaves_it_incomplete(self):
+        collector = load_collector(self.root)
+        collector.gnupg_private_files()
+        self.assertTrue(collector.KEYRING_SEARCH["complete"])  # no pacman.conf: nothing missed
+        self.write("srv/options.conf", b"GPGDir = /srv/keys\n")
+        self.write("etc/pacman.conf", b"[options]\nInclude = /srv/options.conf\n")
+        collector.gnupg_private_files()
+        self.assertFalse(collector.KEYRING_SEARCH["complete"])
+        self.write("etc/pacman.conf", b"[options]\nInclude = /etc/pacman.d/gone.conf\n")
+        collector.gnupg_private_files()
+        self.assertFalse(collector.KEYRING_SEARCH["complete"])
+        self.write("etc/pacman.conf", b"[options]\nSigLevel = Required\n")
+        collector.gnupg_private_files()
+        self.assertTrue(collector.KEYRING_SEARCH["complete"])
+
     def test_large_included_directory_is_read_incrementally(self):
         self.write("etc/sudoers", b"@includedir /etc/sudoers.d\n")
         for index in range(5):
@@ -6232,6 +6266,42 @@ class PacmanVerifyTests(FixtureRoot):
         self.assertEqual([c["path"] for c in conf], ["/etc/kept.conf"])
         self.assertEqual(self.summary(records)["files_result"]["excluded"], 1)
 
+    def test_an_include_is_read_where_it_stands(self):
+        # pacman: the included pattern first, then the line after the Include takes one back.
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nInclude = /etc/pacman.d/options.conf\nNoExtract = !usr/share/man/keep\n",
+        )
+        self.write("etc/pacman.d/options.conf", b"NoExtract = usr/share/man/*\n")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                b"./usr/share/man/gone sha256digest=" + b"a" * 64,
+                b"./usr/share/man/keep sha256digest=" + b"a" * 64,
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
+        self.assertEqual(changed, {"/usr/share/man/keep": "missing"})
+
+    def test_a_file_included_twice_is_read_again_where_it_stands(self):
+        # pacman: [!keep, keep, !keep]: the last says keep is installed, so its absence counts.
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nInclude = /etc/pacman.d/a.conf\nNoExtract = usr/share/man/keep\n"
+            b"Include = /etc/pacman.d/a.conf\n",
+        )
+        self.write("etc/pacman.d/a.conf", b"NoExtract = !usr/share/man/keep\n")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"./usr/share/man/keep sha256digest=" + b"a" * 64),
+        )
+        records = collect(self.root, ["package_verify"])
+        changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
+        self.assertEqual(changed, {"/usr/share/man/keep": "missing"})
+
     def test_parsing_stops_when_time_runs_out(self):
         lines = [b"./usr/f%d sha256digest=%s" % (i, b"a" * 64) for i in range(10000)]
         self.package("x-1-1", b"%NAME%\nx\n\n", self.mtree(*lines))
@@ -7412,6 +7482,17 @@ class PacmanConfigTests(FixtureRoot):
         os.symlink("/etc/relocated-keys/AB12.key", Path(self.root, "etc/pacman.d/hooks/x.hook"))
         self.assert_no_private_material(collect(self.root, ["software", "hooks"]))
 
+    def test_a_gpg_dir_named_in_an_included_file_is_protected_too(self):
+        self.write("etc/pacman.conf", b"[options]\nInclude = /etc/pacman.d/options.conf\n")
+        self.write("etc/pacman.d/options.conf", b"GPGDir = /etc/keyring2\n")
+        self.write("etc/relocated/K.key", self.PRIVATE)
+        Path(self.root, "etc/keyring2").mkdir(parents=True)
+        os.symlink("/etc/relocated", Path(self.root, "etc/keyring2/private-keys-v1.d"))
+        self.write("etc/pacman.d/hooks/x.hook", b"")
+        Path(self.root, "etc/pacman.d/hooks/x.hook").unlink()
+        os.symlink("/etc/relocated/K.key", Path(self.root, "etc/pacman.d/hooks/x.hook"))
+        self.assert_no_private_material(collect(self.root, ["software", "hooks"]))
+
     def test_includes_and_moved_logs_are_read_under_the_protection_rules(self):
         self.write("etc/shadow", b"root:$6$HASHED:1::::::\n")
         self.write("home/amy/notes.conf", b"HookDir = /etc/x\n")
@@ -7455,6 +7536,90 @@ class PacmanConfigTests(FixtureRoot):
         links = {r["data"]["path"] for r in named(records, "config_link")}
         self.assertIn("/etc/pacman.d/hooks/90-x.hook", links)
         self.assertNotIn("/dev/null", sent)
+
+    def test_an_include_leading_outside_the_system_locations_is_never_read(self):
+        # /proc/kmsg is a regular file whose read never ends: an include must not reach it,
+        # named directly or through a link.
+        self.write("srv/secret.conf", b"[options]\nHookDir = /etc/never\n")
+        Path(self.root, "etc").mkdir(exist_ok=True)
+        os.symlink("/srv", Path(self.root, "etc/k"))
+        self.write("etc/never/x.hook", b"[Action]\n")
+        self.write(
+            "etc/pacman.conf",
+            b"[a]\nInclude = /proc/kmsg\n[b]\nInclude = /etc/k/secret.conf\n",
+        )
+        collector = load_collector(self.root)
+        opened = []
+        real = collector.read_whole_lines
+        collector.read_whole_lines = lambda a, *r, **k: (opened.append(a), real(a, *r, **k))[1]
+        collector.gnupg_private_files()
+        self.assertEqual([a for a in opened if a != "/etc/pacman.conf"], [])
+        records = collect(self.root, ["hooks", "software"])
+        self.assertNotIn("/etc/never/x.hook", sources(records))
+        gaps = {r["data"]["path"] for r in named(records, "not_examined")}
+        self.assertIn("/etc/k/secret.conf", gaps)
+
+    def test_options_count_only_in_their_section_and_take_their_whole_value(self):
+        self.write(
+            "etc/pacman.conf",
+            b"[core]\nHookDir = /etc/not-options\nGPGDir = /etc/not-options\n"
+            b"[options]\nGPGDir = /etc/my keys/\n",
+        )
+        self.write("etc/not-options/x.hook", b"[Action]\n")
+        self.write("etc/my keys/pubring.gpg", b"SPACED-PUBLIC")
+        records = collect(self.root, ["hooks", "software"])
+        self.assertNotIn("/etc/not-options/x.hook", sources(records))
+        keys = {r["data"]["path"] for r in named(records, "signing_key")}
+        self.assertIn("/etc/my keys/pubring.gpg", keys)
+        self.assertNotIn("/etc/not-options/pubring.gpg", keys)
+
+    def test_the_keyring_walk_has_its_own_time_and_glob_limits(self):
+        lines = b"".join(b"Include = /etc/pacman.d/g%d/*\n" % i for i in range(400))
+        self.write("etc/pacman.conf", b"[core]\n" + lines)
+        collector = load_collector(self.root)
+        seen = []
+        real = collector.glob_absolute
+        collector.glob_absolute = lambda *a, **k: (seen.append(a[0]), real(*a, **k))[1]
+        collector.gnupg_private_files()
+        self.assertEqual(len(seen), collector.PACMAN_GLOBS)
+        collector.PACMAN_KEYRING_SECONDS = 0
+        seen.clear()
+        collector.gnupg_private_files()
+        self.assertEqual(seen, [])  # out of time before the first include
+
+    def test_include_globs_stop_at_the_time_limit_and_sort_by_bytes(self):
+        collector = load_collector(self.root)
+        lines = b"".join(b"Include = /etc/pacman.d/none%d/*\n" % i for i in range(200))
+        self.write("etc/pacman.conf", b"[core]\n" + lines)
+        calls = []
+        real = collector.glob_absolute
+
+        def slow(*args, **kwargs):
+            calls.append(args[0])
+            time.sleep(0.01)
+            return real(*args, **kwargs)
+
+        collector.glob_absolute = slow
+        collector.walk_pacman_conf(
+            lambda a: collector.read_whole_lines(a, 1 << 20), lambda o, v: None,
+            lambda a, r: None, seconds=0.05,
+        )  # fmt: skip
+        self.assertLess(len(calls), 20)  # globs matching nothing still count against the time
+        # Matches in byte order, as glibc's glob in the C locale: a name that isn't UTF-8
+        # (0x80) comes before an "é" (0xc3 0xa9), though its escaped str sorts after.
+        collector.glob_absolute = real
+        folder = Path(self.root, "etc/pacman.d/inc")
+        folder.mkdir(parents=True)
+        for name in (b"\x80.conf", "é.conf".encode(), b"z.conf"):
+            Path(os.fsdecode(bytes(folder) + b"/" + name)).write_bytes(b"\n")
+        self.write("etc/pacman.conf", b"[core]\nInclude = /etc/pacman.d/inc/*.conf\n")
+        seen = []
+        collector.walk_pacman_conf(
+            lambda a: collector.read_whole_lines(a, 1 << 20),
+            lambda o, v: seen.append(os.fsencode(v).rsplit(b"/", 1)[1]) if o == "file" else None,
+            lambda a, r: None,
+        )  # fmt: skip
+        self.assertEqual(seen, [b"z.conf", b"\x80.conf", "é.conf".encode()])
 
     def test_too_many_includes_is_a_gap_not_silence(self):
         lines = b"".join(b"Include = /etc/pacman.d/m%d\n" % i for i in range(70))

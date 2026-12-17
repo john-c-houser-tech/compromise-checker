@@ -418,7 +418,11 @@ def _pacman_sources(context: Context) -> list[Finding]:
     kept_was = [w for w in was if w in now]
     kept_now = [n for n in now if n in was]
     if kept_was != kept_now:
-        moved = next(n for n, w in zip(kept_now, kept_was, strict=True) if n != w)
+        # One whose place among them changed: the first that isn't where it was, among them.
+        was_rank = {w: i for i, w in enumerate(kept_was)}
+        shifted = [n for i, n in enumerate(kept_now) if was_rank[n] != i]
+        placed = context.changes("package_sources")["changed"]
+        moved = next((n for n in shifted if "position" in placed.get(n, {})), shifted[0])
         found(
             "pacman's repositories are in another order",
             "medium",
@@ -428,7 +432,8 @@ def _pacman_sources(context: Context) -> list[Finding]:
             "order",
         )
     diff = context.changes("package_sources")
-    touched = {k for how in ("added", "changed") for k in diff[how]}
+    # Whose signature levels changed (a repository moved in the order isn't one of them).
+    touched = {*diff["added"], *(k for k, f in diff["changed"].items() if "sig_level" in f)}
     for name in now:
         unsigned, from_options, levels = now_weak[name]
         if not unsigned or not _weaker(levels, was_weak[name][2] if name in was_weak else None):

@@ -7433,7 +7433,11 @@ class PacmanConfigTests(FixtureRoot):
         self.assertIn("couldn't be read", gone[0]["reason"])
 
     def test_without_pacman_no_repositories_are_sent(self):
-        self.assertEqual(named(collect(self.root, ["software"]), "pacman_repositories"), [])
+        records = collect(self.root, ["software", "hooks"])
+        self.assertEqual(named(records, "pacman_repositories"), [])
+        # And no gap: a machine without pacman.conf isn't missing one.
+        paths = [r["data"].get("path") for r in named(records, "not_examined")]
+        self.assertNotIn("/etc/pacman.conf", paths)
 
     def test_hooks_from_both_folders_and_hook_dirs(self):
         self.write("etc/pacman.conf", self.CONF)

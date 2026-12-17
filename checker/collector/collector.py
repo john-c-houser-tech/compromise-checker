@@ -6003,6 +6003,10 @@ def _read_pacman_conf(run, module, absolute):
 
     try:
         raw, info = open_regular_file(resolved)
+    except FileNotFoundError as exc:
+        # No pacman.conf: not pacman (the hooks module looks on every machine). A missing
+        # include is a gap, as pacman refuses one.
+        return (None, False) if absolute == PACMAN_CONF else unread(f"couldn't be read: {exc}")
     except (OSError, ValueError) as exc:
         return unread(f"couldn't be read: {exc}")
     with raw:
@@ -6109,8 +6113,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
                 note(absolute, "too long")
         # As pacman reads it: lines end at "\n" only, "#" ends one, C's whitespace is trimmed
         # (not Unicode's), and a section's name is all between its brackets, spaces included.
-        for line in (texts[absolute][0] or "").split("\n"):
-            if state["stopped"]:
+        for number, line in enumerate((texts[absolute][0] or "").split("\n")):
+            if state["stopped"] or (number % 1000 == 999 and timed_out(absolute)):
                 return
             line = line.split("#", 1)[0].strip(C_SPACE)
             if line.startswith("[") and line.endswith("]"):
@@ -6162,12 +6166,13 @@ def pacman_conf(run, module):
         "repositories": [],
         "sig_levels": {},
     }
-    section = [None]
+    section, named = [None], set()
 
     def visit(option, value):
         if option == "section":
             section[0] = value
-            if value != "options" and value not in found["repositories"]:
+            if value != "options" and value not in named:
+                named.add(value)
                 found["repositories"].append(value)
         elif option == "SigLevel" and section[0] is not None:
             # Every line, word by word, as pacman does: a later word overrides an earlier one.

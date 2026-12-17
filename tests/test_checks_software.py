@@ -160,6 +160,20 @@ def test_pacman_repository_order_and_signatures():
     # Arch's own repositories moved above Omarchy's: Omarchy's builds stop being installed.
     [(band, variant, summary)] = found(_sources(["core", "omarchy", "extra"]))
     assert (band, variant) == ("medium", "order") and summary.startswith("now [core], [omarchy]")
+
+    # The evidence names the repository that moved, not one an addition left in its place.
+    def moved(after):
+        from checker.checks import Context, run_checks
+        from checker.snapshot import compare
+
+        now = snap(package_sources=after)
+        since = compare(before, now)
+        context = Context(host="h", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
+                          since_baseline=since, baseline_snapshot=before)  # fmt: skip
+        [order] = [f for f in run_checks(context)[0] if f.variant == "order"]
+        return order.evidence[0]["change"][2]
+
+    assert moved(_sources(["new", "core", "omarchy", "extra"])) == "[omarchy]"
     # A repository removed: its updates stop.
     assert found(_sources(["omarchy", "extra"])) == [
         ("low", "order", "[core]: its updates no longer come")

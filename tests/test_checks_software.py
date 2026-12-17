@@ -113,9 +113,10 @@ def test_repositories_and_keys():
     ]
 
 
-def _sources(order, **levels):
+def _sources(order, more=0, **levels):
     items = {f"[{n}]": {"position": i, "sig_level": levels.get(n)} for i, n in enumerate(order)}
-    items["[options]"] = {"sig_level": levels.get("options", "Required DatabaseOptional")}
+    options = levels.get("options", {"package": "Required", "database": "Optional"})
+    items["[options]"] = {"sig_level": options, "more": more}
     return items
 
 
@@ -142,32 +143,52 @@ def test_pacman_repository_order_and_signatures():
         findings, _ = run_checks(context)
         return sorted((f.band, f.variant, f.summary) for f in of(findings, "software.repository"))
 
-    assert found(_sources(["omarchy", "core", "extra"])) == []
+    order = ["omarchy", "core", "extra"]
+    assert found(_sources(order)) == []
     # Added above the others: its packages are installed first.
-    assert found(_sources(["evil", "omarchy", "core", "extra"])) == [
+    assert found(_sources(["evil", *order])) == [
         (
             "high",
-            "repository",
+            "above",
             "[evil] comes before [omarchy], [core], [extra]: its packages are installed first",
         ),
     ]
-    assert found(_sources(["omarchy", "core", "extra", "mine"])) == [
-        ("medium", "repository", "[mine], last"),
-    ]
+    assert found(_sources([*order, "mine"])) == [("medium", "repository", "[mine], last")]
+    # More repositories than were sent: an added one could be above any of them.
+    [(band, variant, _)] = found(_sources([*order, "mine"], more=3))
+    assert (band, variant) == ("high", "above")
     # Arch's own repositories moved above Omarchy's: Omarchy's builds stop being installed.
     [(band, variant, summary)] = found(_sources(["core", "omarchy", "extra"]))
     assert (band, variant) == ("medium", "order") and summary.startswith("now [core], [omarchy]")
-    # Signatures: a repository's own SigLevel, or [options]' for every repository without one.
-    assert found(_sources(["omarchy", "core", "extra"], core="Optional TrustAll")) == [
-        ("high", "signatures", "[core]: SigLevel Optional TrustAll"),
+    # A repository removed: its updates stop.
+    assert found(_sources(["omarchy", "extra"])) == [
+        ("low", "order", "[core]: its updates no longer come")
     ]
-    assert [v for _, v, _ in found(_sources(["omarchy", "core", "extra"], options="Never"))] == [
-        "signatures"
-    ] * 3
+    # Signatures, as pacman merges them: each aspect from the repository, else [options].
+    assert found(_sources(order, core={"package": "Optional", "package_trust": "TrustAll"})) == [
+        ("high", "signatures", "[core]: package signatures Optional, any key trusted (TrustAll)"),
+    ]
+    never = {"package": "Never", "database": "Never"}
+    assert [v for _, v, _ in found(_sources(order, options=never))] == ["signatures"] * 3
+    # A repository that sets only its database level still takes [options]' package level.
+    assert ("high", "signatures", "[core]: package signatures Never (from [options])") in found(
+        _sources(order, options=never, core={"database": "Required"})
+    )
+    # ...and one that sets its own package level keeps it.
+    assert ("high", "signatures", "[core]: package signatures Never (from [options])") not in found(
+        _sources(order, options=never, core={"package": "Required"})
+    )
     # Arch's own default lets an unsigned database in, not a package: nothing.
-    assert found(_sources(["omarchy", "core", "extra"], core="PackageRequired DatabaseNever")) == []
+    assert found(_sources(order, core={"package": "Required", "database": "Never"})) == []
     # A baseline that didn't read them (an older collector, or not pacman): nothing compared.
     assert found(_sources(["evil", "omarchy"]), baseline=snap()) == []
+
+
+def test_a_whitelist_rule_for_pacman_conf_doesnt_hide_a_repository_put_first():
+    from checker.whitelist import NAMED_ONLY
+
+    assert ("software.repository", "above") in NAMED_ONLY
+    assert ("software.repository", "signatures") in NAMED_ONLY
 
 
 def test_global_pip_and_npm():

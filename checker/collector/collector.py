@@ -5989,7 +5989,11 @@ def _read_pacman_conf(run, module, absolute):
     resolved = pacman_conf_path(absolute)
     if resolved is None:
         reason = "is outside the system locations configuration and logs are read from"
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": absolute, "section": "software_files", "reason": reason},
+        )
         return None, False
     try:
         raw, info = open_regular_file(resolved)
@@ -5998,7 +6002,11 @@ def _read_pacman_conf(run, module, absolute):
     with raw:
         refusal = run.refusal(resolved, info)
         if refusal:
-            run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
+            run.stream.record(
+                module,
+                "not_examined",
+                {"path": absolute, "section": "software_files", "reason": refusal},
+            )
             return None, False
         try:
             data = raw.read(CONFIG_FILE_BYTES + 1)
@@ -6010,6 +6018,7 @@ def _read_pacman_conf(run, module, absolute):
     return data.decode("utf-8", errors="replace"), cut
 
 
+C_SPACE = " \t\n\v\f\r"  # what C's isspace trims, as pacman's strtrim does
 PACMAN_GLOBS = 256  # Include globs expanded, in all
 PACMAN_REPOSITORIES = 64  # repositories, and sections with SigLevel lines, sent at most
 PACMAN_GAPS = 64  # gaps one walk records, at most
@@ -6026,6 +6035,26 @@ def pacman_conf_path(absolute):
     if risk or not resolved or not resolved.startswith(SYSTEM_LOCATIONS):
         return None
     return resolved
+
+
+_SIG_ASPECTS = {"Package": ("package",), "Database": ("database",), "": ("package", "database")}
+
+
+def _sig_level(aspects, value):
+    """pacman's SigLevel words applied to a section's `aspects` ({"package", "package_trust",
+    "database", "database_trust"}: only those set): Never, Optional, Required, TrustedOnly,
+    TrustAll, each for both or with a Package or Database prefix. A word pacman doesn't know
+    makes it refuse the file: "invalid"."""
+    for word in value.split():
+        prefix = next((p for p in ("Package", "Database") if word.startswith(p)), "")
+        rest = word[len(prefix) :]
+        for kind in _SIG_ASPECTS[prefix]:
+            if rest in ("Never", "Optional", "Required"):
+                aspects[kind] = rest
+            elif rest in ("TrustedOnly", "TrustAll"):
+                aspects[kind + "_trust"] = rest
+            else:
+                aspects["invalid"] = "yes"
 
 
 def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
@@ -6072,16 +6101,18 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
             texts[absolute] = read(absolute)
             if texts[absolute][1]:
                 note(absolute, "too long")
-        for line in (texts[absolute][0] or "").splitlines():
+        # As pacman reads it: lines end at "\n" only, "#" ends one, C's whitespace is trimmed
+        # (not Unicode's), and a section's name is all between its brackets, spaces included.
+        for line in (texts[absolute][0] or "").split("\n"):
             if state["stopped"]:
                 return
-            line = line.split("#", 1)[0].strip()
+            line = line.split("#", 1)[0].strip(C_SPACE)
             if line.startswith("[") and line.endswith("]"):
-                state["section"] = line[1:-1].strip()
+                state["section"] = line[1:-1]
                 visit("section", state["section"])
                 continue
             key, sep, value = line.partition("=")
-            key, value = key.strip(), value.strip()
+            key, value = key.strip(C_SPACE), value.strip(C_SPACE)
             if not sep or not value:
                 continue
             if key == "Include":
@@ -6132,12 +6163,9 @@ def pacman_conf(run, module):
             section[0] = value
             if value != "options" and value not in found["repositories"]:
                 found["repositories"].append(value)
-        elif option == "SigLevel":
-            levels = found["sig_levels"]
-            if section[0] is not None and (
-                section[0] in levels or len(levels) < PACMAN_REPOSITORIES
-            ):
-                levels.setdefault(section[0], []).append(value)
+        elif option == "SigLevel" and section[0] is not None:
+            # Every line, word by word, as pacman does: a later word overrides an earlier one.
+            _sig_level(found["sig_levels"].setdefault(section[0], {}), value)
         elif option == "file":
             found["files"].append(value)
         elif option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
@@ -6150,7 +6178,9 @@ def pacman_conf(run, module):
                         found[option].append(checked)
 
     def gap(absolute, reason):
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        # Its section named: the snapshot then says the repositories may be incomplete too.
+        where = {"path": absolute, "section": "software_files", "reason": reason}
+        run.stream.record(module, "not_examined", where)
 
     walk_pacman_conf(lambda a: _read_pacman_conf(run, module, a), visit, gap, run)
     return found
@@ -10007,17 +10037,17 @@ def module_software(run):
     def read_pacman_conf():
         if os.path.lexists(path(PACMAN_CONF)):
             pacman.update(pacman_conf(run, module))
-            order = pacman["repositories"]
+            order = pacman["repositories"][:PACMAN_REPOSITORIES]
+            levels = pacman["sig_levels"]
             run.stream.record(
                 module,
                 "pacman_repositories",
                 {
-                    "order": [r[:256] for r in order[:PACMAN_REPOSITORIES]],
-                    "more": max(len(order) - PACMAN_REPOSITORIES, 0),
-                    "sig_levels": {
-                        k[:256]: [v[:256] for v in values[:8]]
-                        for k, values in pacman["sig_levels"].items()
-                    },
+                    "order": [r[:256] for r in order],
+                    "more": max(len(pacman["repositories"]) - PACMAN_REPOSITORIES, 0),
+                    "long_names": sum(len(r) > 256 for r in order),
+                    # Resolved, so nothing of them is cut: a few words for each section sent.
+                    "sig_levels": {k[:256]: levels[k] for k in ["options", *order] if k in levels},
                 },
             )
 

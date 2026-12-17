@@ -7383,15 +7383,47 @@ class PacmanConfigTests(FixtureRoot):
             b"Include = /etc/pacman.d/more.conf\n[core]\nInclude = /etc/pacman.d/mirrorlist\n"
             b"[omarchy]\n",  # a repeated name: pacman keeps the first place
         )
-        self.write("etc/pacman.d/more.conf", b"[evil]\nSigLevel = Never\nServer = https://x/\n")
+        self.write(
+            "etc/pacman.d/more.conf",
+            b"[evil]\n" + b"SigLevel = Required\n" * 9 + b"SigLevel = Required TrustAll Never\n",
+        )
         self.write("etc/pacman.d/mirrorlist", b"Server = https://mirror/$repo\n")
         [sent] = [r["data"] for r in named(collect(self.root, ["software"]), "pacman_repositories")]
         self.assertEqual(sent["order"], ["omarchy", "evil", "core"])
-        self.assertEqual(sent["more"], 0)
+        self.assertEqual((sent["more"], sent["long_names"]), (0, 0))
+        # Resolved word by word, the last one winning, as pacman does: nothing cut.
         self.assertEqual(
             sent["sig_levels"],
-            {"options": ["Required DatabaseOptional"], "omarchy": ["Required"], "evil": ["Never"]},
+            {
+                "options": {"package": "Required", "database": "Optional"},
+                "omarchy": {"package": "Required", "database": "Required"},
+                "evil": {
+                    "package": "Never",
+                    "database": "Never",
+                    "package_trust": "TrustAll",
+                    "database_trust": "TrustAll",
+                },
+            },
         )
+
+    def test_section_names_are_read_as_pacman_reads_them(self):
+        # Spaces inside the brackets are part of the name ("[ options ]" is a repository), and a
+        # line ends only at "\n" (not at \x0c or U+2028, which Python's splitlines breaks at).
+        self.write(
+            "etc/pacman.conf",
+            "[ omarchy ]\n[a\x0cb]\n[c\u2028d]\n[ options ]\n[options]\n[core]\n".encode(),
+        )
+        [sent] = [r["data"] for r in named(collect(self.root, ["software"]), "pacman_repositories")]
+        self.assertEqual(sent["order"], [" omarchy ", "a\x0cb", "c\u2028d", " options ", "core"])
+
+    def test_gaps_in_reading_pacman_conf_name_their_section(self):
+        # Past the limit, the repositories may not all be seen: the snapshot is told so.
+        self.write("etc/pacman.conf", b"[core]\n" + b"Include = /srv/x.conf\n")
+        records = collect(self.root, ["software"])
+        gaps = [
+            r["data"] for r in named(records, "not_examined") if r["data"]["path"] == "/srv/x.conf"
+        ]
+        self.assertEqual([g.get("section") for g in gaps], ["software_files"])
 
     def test_without_pacman_no_repositories_are_sent(self):
         self.assertEqual(named(collect(self.root, ["software"]), "pacman_repositories"), [])

@@ -1987,17 +1987,24 @@ def test_pacman_repositories_become_package_sources(tmp_path):
         "software",
         "pacman_repositories",
         order=["omarchy", "core"],
-        more=0,
-        sig_levels={"options": ["Required", "DatabaseOptional"], "omarchy": ["Required"]},
+        more=2,
+        long_names=0,
+        sig_levels={"options": {"package": "Required"}, "omarchy": {"package": "Never"}},
     )
     taken = snapshot_of_records(host_records(extra=[*conf, record]), tmp_path)
     section = taken.sections["package_sources"]
     assert section.items == {
-        "[omarchy]": {"position": 0, "sig_level": "Required"},
+        "[omarchy]": {"position": 0, "sig_level": {"package": "Never"}},
         "[core]": {"position": 1, "sig_level": None},
-        "[options]": {"sig_level": "Required DatabaseOptional"},
+        "[options]": {"sig_level": {"package": "Required"}, "more": 2},
     }
-    assert section.complete
+    assert section.gaps == ["2 more of pacman's repositories not sent"]
+    # A gap in reading pacman.conf is one in the repositories too.
+    from checker.snapshot import _gap_sections
+
+    assert "package_sources" in _gap_sections(
+        "software", "not_examined", {"path": "/etc/x.conf", "section": "software_files"}
+    )
     # An older collector read pacman.conf but sent no repositories: not looked for, not empty.
     older = snapshot_of_records(host_records(extra=conf), tmp_path)
     assert older.sections["package_sources"].gaps == [

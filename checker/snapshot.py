@@ -2446,13 +2446,17 @@ class SnapshotBuilder:
             for position, repository in enumerate(data.get("order") or []):
                 section.items[f"[{repository}]"] = {
                     "position": position,
-                    "sig_level": " ".join(levels.get(repository) or []) or None,
+                    "sig_level": levels.get(repository) or None,
                 }
+            # More repositories than were sent: any of them could stand above the ones that were.
             section.items["[options]"] = {
-                "sig_level": " ".join(levels.get("options") or []) or None
+                "sig_level": levels.get("options") or None,
+                "more": data.get("more") or 0,
             }
             if data.get("more"):
                 section.gap(f"{data['more']} more of pacman's repositories not sent")
+            if data.get("long_names"):
+                section.gap(f"{data['long_names']} repository names cut at 256 characters")
         elif name == "global_package" and data.get("name"):
             self.section("global_packages").items[f"{data['kind']}: {data['name']}"] = {
                 "version": data.get("version"),

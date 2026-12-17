@@ -2350,13 +2350,18 @@ GNUPG_HOMES = ("/etc/pacman.d/gnupg",)
 
 
 def gnupg_private_files():
-    """The private keys, revocation certificates and secret rings in pacman's keyring (and the
-    GPGDir pacman.conf names), so a link or a copy's hard link under any name is refused."""
+    """The private keys, revocation certificates and secret rings in pacman's keyring (and any
+    GPGDir pacman.conf or a file it includes names), so a link or a copy's hard link under any
+    name is refused."""
     homes = list(GNUPG_HOMES)
-    for line in (read_small(PACMAN_CONF, CONFIG_FILE_BYTES) or "").splitlines():
-        match = re.match(r"^\s*GPGDir\s*=(.*)$", line)
-        if match:
-            homes.extend(_pacman_conf_words(match.group(1)))
+
+    def visit(option, value, absolute):
+        if option == "GPGDir":
+            homes.extend(w for w in _pacman_conf_words(value) if w not in homes)
+
+    # Only GPGDir's paths are taken from these reads, and nothing of them is sent, so they
+    # can't go through Run.refusal (which needs this list first).
+    walk_pacman_conf(lambda a: read_whole_lines(a, CONFIG_FILE_BYTES), visit, lambda a, r: None)
     found = []
     for home in homes[:8]:
         found += [_join(home, name) for name in sorted(_GNUPG_PRIVATE_NAMES)]
@@ -5978,11 +5983,55 @@ def _read_pacman_conf(run, module, absolute):
     return data.decode("utf-8", errors="replace"), cut
 
 
+def walk_pacman_conf(read, visit, gap, run=None):
+    """pacman.conf and the files it includes, in pacman's order: an Include is read where it
+    stands, before the lines after it (NoExtract and NoUpgrade patterns keep pacman's order),
+    globs expanded in sorted order, nested up to pacman's depth, at most PACMAN_INCLUDES files.
+    `read(absolute)` gives (text, cut); `visit(option, value, absolute)` gets every other option
+    line, and ("file", absolute, None) for each included file; `gap(absolute, reason)` gets
+    whatever is cut short."""
+    seen = set()
+
+    def walk(absolute, depth):
+        if run is not None:
+            run.check_time()
+        if absolute in seen:
+            return
+        if len(seen) >= PACMAN_INCLUDES or depth > PACMAN_INCLUDE_DEPTH:
+            gap(absolute, "pacman.conf include limit")
+            return
+        seen.add(absolute)
+        if absolute != PACMAN_CONF:
+            visit("file", absolute, None)
+        text, cut = read(absolute)
+        if cut:
+            gap(absolute, "too long")
+        for line in (text or "").splitlines():
+            match = _PACMAN_PATH_OPTION.match(line)
+            if not match:
+                continue
+            option, value = match.group(1), match.group(2)
+            if option != "Include":
+                visit(option, value, absolute)
+                continue
+            for word in _pacman_conf_words(value):
+                matches = [word]
+                if any(c in word for c in "*?["):
+                    skipped = []
+                    matches = sorted(glob_absolute(word, skipped, run))
+                    for found in skipped:
+                        gap(found["path"], found["reason"])
+                for included in matches:
+                    walk(included, depth + 1)
+
+    walk(PACMAN_CONF, 0)
+
+
 def pacman_conf(run, module):
-    """pacman.conf read as pacman reads it, its Include lines followed (globs expanded, nested
-    up to pacman's depth): {"files": the included files in order, "HookDir", "GPGDir",
-    "LogFile": the paths they name}. Anything cut short (a file too long, too many includes, a
-    nesting too deep) is recorded as not examined, never dropped silently."""
+    """pacman.conf read as pacman reads it (walk_pacman_conf), each file under the protection
+    rules: {"files": the included files in order, "HookDir", "GPGDir", "LogFile": the paths
+    they name, "NoExtract", "NoUpgrade": their patterns in order}. Anything cut short is
+    recorded as not examined, never dropped silently."""
     found = {
         "files": [],
         "HookDir": [],
@@ -5991,44 +6040,21 @@ def pacman_conf(run, module):
         "NoExtract": [],
         "NoUpgrade": [],
     }
-    pending = [(PACMAN_CONF, 0)]
-    read = set()
-    while pending:
-        run.check_time()
-        absolute, depth = pending.pop(0)
-        if absolute in read:
-            continue
-        if len(read) >= PACMAN_INCLUDES or depth > PACMAN_INCLUDE_DEPTH:
-            run.stream.record(
-                module, "not_examined", {"path": absolute, "reason": "pacman.conf include limit"}
-            )
-            continue
-        read.add(absolute)
-        if absolute != PACMAN_CONF:
-            found["files"].append(absolute)
-        text, cut = _read_pacman_conf(run, module, absolute)
-        if cut:
-            run.stream.record(module, "not_examined", {"path": absolute, "reason": "too long"})
-        for line in (text or "").splitlines():
-            match = _PACMAN_PATH_OPTION.match(line)
-            if not match:
-                continue
-            option = match.group(1)
-            if option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
-                found[option].extend(match.group(2).split("#", 1)[0].split())
-                continue
-            for word in _pacman_conf_words(match.group(2)):
-                if option != "Include":
-                    if word not in found[option]:
-                        found[option].append(word)
-                    continue
-                matches = [word]
-                if any(c in word for c in "*?["):
-                    skipped = []
-                    matches = glob_absolute(word, skipped, run)
-                    for gap in skipped:
-                        run.stream.record(module, "not_examined", gap)
-                pending.extend((m, depth + 1) for m in matches)
+
+    def visit(option, value, absolute):
+        if option == "file":
+            found["files"].append(value)
+        elif option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
+            found[option].extend(value.split("#", 1)[0].split())
+        else:
+            for word in _pacman_conf_words(value):
+                if word not in found[option]:
+                    found[option].append(word)
+
+    def gap(absolute, reason):
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+
+    walk_pacman_conf(lambda a: _read_pacman_conf(run, module, a), visit, gap, run)
     return found
 
 

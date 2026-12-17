@@ -6232,6 +6232,25 @@ class PacmanVerifyTests(FixtureRoot):
         self.assertEqual([c["path"] for c in conf], ["/etc/kept.conf"])
         self.assertEqual(self.summary(records)["files_result"]["excluded"], 1)
 
+    def test_an_include_is_read_where_it_stands(self):
+        # pacman: the included pattern first, then the line after the Include takes one back.
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nInclude = /etc/pacman.d/options.conf\nNoExtract = !usr/share/man/keep\n",
+        )
+        self.write("etc/pacman.d/options.conf", b"NoExtract = usr/share/man/*\n")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                b"./usr/share/man/gone sha256digest=" + b"a" * 64,
+                b"./usr/share/man/keep sha256digest=" + b"a" * 64,
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
+        self.assertEqual(changed, {"/usr/share/man/keep": "missing"})
+
     def test_parsing_stops_when_time_runs_out(self):
         lines = [b"./usr/f%d sha256digest=%s" % (i, b"a" * 64) for i in range(10000)]
         self.package("x-1-1", b"%NAME%\nx\n\n", self.mtree(*lines))
@@ -7410,6 +7429,17 @@ class PacmanConfigTests(FixtureRoot):
         self.write("etc/pacman.d/hooks/x.hook", b"")
         Path(self.root, "etc/pacman.d/hooks/x.hook").unlink()
         os.symlink("/etc/relocated-keys/AB12.key", Path(self.root, "etc/pacman.d/hooks/x.hook"))
+        self.assert_no_private_material(collect(self.root, ["software", "hooks"]))
+
+    def test_a_gpg_dir_named_in_an_included_file_is_protected_too(self):
+        self.write("etc/pacman.conf", b"[options]\nInclude = /etc/pacman.d/options.conf\n")
+        self.write("etc/pacman.d/options.conf", b"GPGDir = /etc/keyring2\n")
+        self.write("etc/relocated/K.key", self.PRIVATE)
+        Path(self.root, "etc/keyring2").mkdir(parents=True)
+        os.symlink("/etc/relocated", Path(self.root, "etc/keyring2/private-keys-v1.d"))
+        self.write("etc/pacman.d/hooks/x.hook", b"")
+        Path(self.root, "etc/pacman.d/hooks/x.hook").unlink()
+        os.symlink("/etc/relocated/K.key", Path(self.root, "etc/pacman.d/hooks/x.hook"))
         self.assert_no_private_material(collect(self.root, ["software", "hooks"]))
 
     def test_includes_and_moved_logs_are_read_under_the_protection_rules(self):

@@ -4,6 +4,7 @@ checks made before a release is built. Keys here are throwaway ones."""
 import copy
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -844,10 +845,18 @@ def test_every_pip_install_in_the_workflows_is_checked():
     assert lines
     for line in lines:
         words = line.split()
-        hashed = "--require-hashes" in words and "--only-binary" in words
-        local = "--no-deps" in words and (
-            "." in words or "--no-index" in words or any(w.endswith(".whl") for w in words)
+        wheels_only = (
+            any(
+                word == "--only-binary" and following == ":all:"
+                for word, following in itertools.pairwise(words)
+            )
+            or "--only-binary=:all:" in words
         )
+        hashed = "--require-hashes" in words and wheels_only
+        # a build of the project itself uses the hashed setuptools already installed
+        source = "." in words and "--no-build-isolation" in words
+        built = "--no-index" in words or any(word.endswith(".whl") for word in words)
+        local = "--no-deps" in words and (source or built)
         assert hashed or local, line
 
 

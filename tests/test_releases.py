@@ -795,10 +795,60 @@ def test_ci_s_list_is_checked_against_the_fresh_machines_list(monkeypatch, tmp_p
     assert ci[ci.index("--constraint") + 1] != str(script.LOCK)
 
 
-def test_the_ci_pins_are_in_the_repository():
-    assert script.CI_SOURCE.is_file()
-    assert script.CI_LOCK.is_file()
-    assert "--require-hashes" in (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+def test_a_drifted_ci_list_is_named(monkeypatch, tmp_path):
+    class Done:
+        returncode = 0
+        stderr = ""
+
+    def run(command, **_):  # the other lists come back as kept; CI's would move
+        made = Path(command[command.index("--output-file") + 1])
+        if made.name == "ci.lock":
+            made.write_text("pytest==9.9.9 \\\n    --hash=sha256:" + "a" * 64 + "\n")
+        return Done()
+
+    monkeypatch.setattr(script.subprocess, "run", run)
+    for name in ("LOCK", "BUILD_LOCK", "CI_LOCK"):
+        monkeypatch.setattr(script, name, tmp_path / f"{name.lower()}.lock")
+        getattr(script, name).write_text("pytest==9.2.0 \\\n    --hash=sha256:" + "a" * 64 + "\n")
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+    (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools>=80"]\n')
+    named = r"ci_lock\.lock no longer matches pyproject\.toml or ci\.in"
+    with pytest.raises(script.Refused, match=named):
+        script.check_lock()
+
+
+def _versions(path: Path) -> dict[str, str]:
+    found = {}
+    for pin in script.pins(path.read_text(encoding="utf-8")):
+        name, _, rest = pin.partition("==")
+        found[name.strip().lower()] = rest.split(";")[0].strip()
+    return found
+
+
+def test_ci_installs_what_machines_and_the_build_get():
+    ci = _versions(script.CI_LOCK)
+    for other in (script.LOCK, script.BUILD_LOCK):
+        shared = {name: version for name, version in _versions(other).items() if name in ci}
+        assert {name: ci[name] for name in shared} == shared, other.name
+    assert f"uv=={ci['uv']}" in script.CI_SOURCE.read_text(encoding="utf-8")
+
+
+def test_every_pip_install_in_the_workflows_is_checked():
+    """Scorecard's rule: hashes required, or a local install that brings no dependencies."""
+    lines = [
+        line.strip()
+        for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+        for line in workflow.read_text(encoding="utf-8").splitlines()
+        if re.search(r"\bpip install\b", line) and not line.strip().startswith("#")
+    ]
+    assert lines
+    for line in lines:
+        words = line.split()
+        hashed = "--require-hashes" in words and "--only-binary" in words
+        local = "--no-deps" in words and (
+            "." in words or "--no-index" in words or any(w.endswith(".whl") for w in words)
+        )
+        assert hashed or local, line
 
 
 ONE_PIN = "pyyaml==6.0.3 ; python_version >= '3.12' \\\n    --hash=sha256:{}\n"

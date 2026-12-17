@@ -96,9 +96,10 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 > /dev/null  # WeasyPrint's
       # Every file pip fetches is checked by its hash, the build tool's included: the
       # project itself is then built with that setuptools and adds no dependencies.
+      # Wheels only: a source build would fetch its own build tools unchecked.
       - name: Install, every download checked by its hash
         run: |
-          pip install --require-hashes -r release/build-requirements.lock -r release/ci-requirements.lock
+          pip install --require-hashes --only-binary :all: -r release/build-requirements.lock -r release/ci-requirements.lock
           pip install --no-deps --no-build-isolation -e .
       - name: Lint
         if: matrix.store == 'sqlite'
@@ -144,7 +145,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 curl > /dev/null  # WeasyPrint's
       - name: The build script's checks and the lists' maker, every download checked by its hash
-        run: pip install --quiet --require-hashes -r release/ci-requirements.lock
+        run: pip install --quiet --require-hashes --only-binary :all: -r release/ci-requirements.lock
       - name: The lists still meet pyproject.toml
         run: python scripts/release.py lock --check
       - name: Build the same commit twice, compare, and compare with the commit

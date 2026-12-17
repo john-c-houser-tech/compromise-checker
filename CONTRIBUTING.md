@@ -41,8 +41,9 @@ ruff check . && ruff format --check . && pytest -n auto
 - Lint and format are enforced in CI. Please run them before pushing.
 - CI installs from `release/ci-requirements.lock`, with every file checked by
   its hash. A change to the dependencies in `pyproject.toml` needs the lists
-  written again: `python scripts/release.py lock --package NAME` (it needs
-  [uv](https://docs.astral.sh/uv/)), and CI fails until they match.
+  written again: `python scripts/release.py lock --package NAME`, with the
+  [uv](https://docs.astral.sh/uv/) version that `release/ci.in` pins, and CI
+  fails until they match.
 
 ## Code rules that keep the project honest
 

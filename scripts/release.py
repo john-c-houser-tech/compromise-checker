@@ -48,7 +48,8 @@ from checker.releases import (  # noqa: E402
 LOCK = ROOT / "release" / "requirements.lock"
 BUILD_LOCK = ROOT / "release" / "build-requirements.lock"
 # What CI installs, every file checked by its hash: the developers' tools on top of the versions
-# machines get (requirements.lock is its constraint), and ci.in's own pins.
+# machines get, and ci.in's own pins. The other two lists are its constraints: CI installs it
+# beside the build tool's, so a package in both has to be the same version.
 CI_LOCK = ROOT / "release" / "ci-requirements.lock"
 CI_SOURCE = ROOT / "release" / "ci.in"
 # What an installed machine has: the web interface and everything it offers. keyring isn't here,
@@ -154,8 +155,9 @@ def _project_source() -> list[str]:
     return ["pyproject.toml", *[part for extra in EXTRAS for part in ("--extra", extra)]]
 
 
-def _ci_source(constraint: Path) -> list[str]:
-    return ["pyproject.toml", "--extra", "dev", str(CI_SOURCE), "--constraint", str(constraint)]
+def _ci_source(machines: Path, build: Path) -> list[str]:
+    held = [part for path in (machines, build) for part in ("--constraint", str(path))]
+    return ["pyproject.toml", "--extra", "dev", str(CI_SOURCE), *held]
 
 
 def _build_requirements() -> str:
@@ -175,7 +177,7 @@ def lock(packages: tuple[str, ...] = ()) -> None:
     _compile(_project_source(), LOCK, freshen=freshen)
     if not packages:
         _compile(["-"], BUILD_LOCK, stdin=_build_requirements(), freshen=freshen)
-    _compile(_ci_source(LOCK), CI_LOCK, freshen=freshen)
+    _compile(_ci_source(LOCK, BUILD_LOCK), CI_LOCK, freshen=freshen)
     written = ", ".join(str(path.relative_to(ROOT)) for path in (LOCK, BUILD_LOCK, CI_LOCK))
     print(f"Wrote {written}. Review what moved.")
 
@@ -198,7 +200,7 @@ def check_lock() -> None:
         shutil.copy(CI_LOCK, fresh_ci)
         _compile(_project_source(), fresh)
         _compile(["-"], fresh_build, stdin=_build_requirements())
-        _compile(_ci_source(fresh), fresh_ci)
+        _compile(_ci_source(fresh, fresh_build), fresh_ci)
         for made, kept in ((fresh, LOCK), (fresh_build, BUILD_LOCK), (fresh_ci, CI_LOCK)):
             if pins(made.read_text(encoding="utf-8")) != pins(kept.read_text(encoding="utf-8")):
                 source = "pyproject.toml or ci.in" if kept == CI_LOCK else "pyproject.toml"

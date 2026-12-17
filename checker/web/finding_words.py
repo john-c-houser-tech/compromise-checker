@@ -635,8 +635,9 @@ GAP_WORDS = (
     ("mail logs not collected", "Its outgoing mail, since mail logs weren't collected."),
     (
         "Arch family checks in progress",
-        "Its packages and the files they install: the checks for Arch Linux and Omarchy are"
-        " still being built.",
+        "Its packages, the files they install and pacman's hooks (scripts that run as root on"
+        " every update, including ones added by hand): the checks for Arch Linux and Omarchy"
+        " are still being built.",
     ),
 )
 FALLBACK = ("The check noticed something worth a look.", "Ask whoever runs this server about it.")

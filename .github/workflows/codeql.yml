@@ -7,16 +7,16 @@
 name: CodeQL
 
 on:
-  push:
-    branches: [main]
+  push:  # dev too, so a pull request into dev has its base's results to compare with
+    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   schedule:
     - cron: "17 6 * * 1"  # weekly, for queries that improve between changes
 
-concurrency:
+concurrency:  # a newer push to a pull request replaces its scan; a branch's scans all finish
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

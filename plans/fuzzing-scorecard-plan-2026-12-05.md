@@ -147,7 +147,7 @@ with each step.
   2026-12-17). Default setup scans only pull requests into `main`, so the work arriving through
   `dev` went unscanned until the next merge to `main`: Scorecard's SAST check found 3 of the last
   30 commits scanned. The workflow runs on pull requests into `dev` and `main`, on pushes to
-  `main` and weekly, with the same languages, query suite and categories. Default setup is
+  both (so a pull request has its base's results to compare with) and weekly, with the same languages, query suite and categories. Default setup is
   turned off as it merges, since GitHub refuses a workflow's results while it is on.
 
 - **S.3** (2026-12-10). The draft answers for all 67 passing-level criteria are in

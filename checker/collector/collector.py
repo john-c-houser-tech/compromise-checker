@@ -2347,6 +2347,7 @@ def _has_login_shell(account):
 
 # GnuPG homes whose private material is protected by inode: pacman's keyring.
 GNUPG_HOMES = ("/etc/pacman.d/gnupg",)
+PACMAN_KEYRING_SECONDS = 5.0  # for finding pacman.conf's GPGDir
 
 
 def gnupg_private_files():
@@ -2355,13 +2356,18 @@ def gnupg_private_files():
     name is refused."""
     homes = list(GNUPG_HOMES)
 
-    def visit(option, value, absolute):
+    def visit(option, value):
         if option == "GPGDir":
-            homes.extend(w for w in _pacman_conf_words(value) if w not in homes)
+            homes.extend(h for h in _pacman_conf_paths(value) if h not in homes)
 
-    # Only GPGDir's paths are taken from these reads, and nothing of them is sent, so they
-    # can't go through Run.refusal (which needs this list first).
-    walk_pacman_conf(lambda a: read_whole_lines(a, CONFIG_FILE_BYTES), visit, lambda a, r: None)
+    def read(absolute):
+        resolved = pacman_conf_path(absolute)
+        return read_whole_lines(resolved, CONFIG_FILE_BYTES) if resolved else (None, False)
+
+    # Only GPGDir's paths are taken from these reads, and nothing of them is sent, so they can't
+    # go through Run.refusal (which needs this list first); they are kept to the system
+    # locations, and to a time of their own, since this runs before any module's deadline.
+    walk_pacman_conf(read, visit, lambda a, r: None, seconds=PACMAN_KEYRING_SECONDS)
     found = []
     for home in homes[:8]:
         found += [_join(home, name) for name in sorted(_GNUPG_PRIVATE_NAMES)]
@@ -5943,33 +5949,33 @@ def pacman_options(run, module):
     return options
 
 
-_PACMAN_PATH_OPTION = re.compile(
-    r"^\s*(Include|HookDir|GPGDir|LogFile|NoExtract|NoUpgrade)\s*=(.*)$"
-)
 PACMAN_INCLUDES = 64  # files pacman.conf and its includes may name, in all
 PACMAN_INCLUDE_DEPTH = 10  # pacman's own limit on nested includes
 
 
-def _pacman_conf_words(value):
-    """A pacman.conf value's paths: split on blanks as pacman splits them, a "#" ending the
-    line; only absolute paths without a ".." part, without a trailing "/"."""
-    words = []
-    for word in value.split("#", 1)[0].split():
-        if word.startswith("/") and "\0" not in word and ".." not in word.split("/"):
-            words.append(word.rstrip("/") or "/")
-    return words
+def _pacman_conf_paths(value):
+    """[the path] a pacman.conf value names, if it is absolute and has no ".." part (without a
+    trailing "/"), else []."""
+    if value.startswith("/") and "\0" not in value and ".." not in value.split("/"):
+        return [value.rstrip("/") or "/"]
+    return []
 
 
 def _read_pacman_conf(run, module, absolute):
     """(text, cut) of a pacman.conf or a file it includes, read under the protection rules (an
     Include naming a protected file, a history file or anything outside the system locations
-    isn't read), or (None, False)."""
+    isn't read, judged by where it leads after links), or (None, False)."""
+    resolved = pacman_conf_path(absolute)
+    if resolved is None:
+        reason = "is outside the system locations configuration and logs are read from"
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        return None, False
     try:
-        raw, info = open_regular_file(absolute)
+        raw, info = open_regular_file(resolved)
     except (OSError, ValueError):
         return None, False
     with raw:
-        refusal = run.refusal(absolute, info)
+        refusal = run.refusal(resolved, info)
         if refusal:
             run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
             return None, False
@@ -5983,46 +5989,89 @@ def _read_pacman_conf(run, module, absolute):
     return data.decode("utf-8", errors="replace"), cut
 
 
-def walk_pacman_conf(read, visit, gap, run=None):
-    """pacman.conf and the files it includes, in pacman's order: an Include is read where it
-    stands, before the lines after it (NoExtract and NoUpgrade patterns keep pacman's order),
-    globs expanded in sorted order, nested up to pacman's depth, at most PACMAN_INCLUDES files.
-    `read(absolute)` gives (text, cut); `visit(option, value, absolute)` gets every other option
-    line, and ("file", absolute, None) for each included file; `gap(absolute, reason)` gets
-    whatever is cut short."""
-    seen = set()
+PACMAN_GLOBS = 256  # Include globs expanded, in all
+PACMAN_GAPS = 64  # gaps one walk records, at most
+PACMAN_LIST_OPTIONS = ("HookDir", "NoExtract", "NoUpgrade")  # values split on blanks
+PACMAN_OPTIONS = PACMAN_LIST_OPTIONS + ("GPGDir", "LogFile")  # read only in [options]
+
+
+def pacman_conf_path(absolute):
+    """Where a path pacman.conf names leads after links, if a file there may be read for it:
+    inside the system locations only, so never /proc, /sys or /dev (/proc/kmsg is a regular file
+    whose read never ends, and reading it takes kernel messages from the system log). None
+    otherwise."""
+    resolved, risk = resolve_links(absolute)
+    if risk or not resolved or not resolved.startswith(SYSTEM_LOCATIONS):
+        return None
+    return resolved
+
+
+def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
+    """pacman.conf and the files it includes, as pacman reads them: an Include is read where it
+    stands, before the lines after it, and again each time it is named (NoExtract and NoUpgrade
+    patterns keep pacman's order); a glob's matches in byte order (pacman's in the C locale);
+    "#" ends a line; the options are taken only in [options]. Includes nest up to pacman's
+    depth; at most PACMAN_INCLUDES reads and PACMAN_GLOBS globs in all, then the walk stops.
+    `read(absolute)` gives (text, cut), once per file; `visit(option, value)` gets each option's
+    whole value, and ("file", absolute) for each included file; `gap(absolute, reason)` gets
+    what was cut short, at most PACMAN_GAPS times. `run` bounds it by the module's time,
+    `seconds` by its own."""
+    deadline = time.monotonic() + seconds if seconds is not None else None
+    state = {"section": None, "reads": 0, "globs": 0, "gaps": 0, "stopped": False}
+    texts = {}
+
+    def note(absolute, reason):
+        if state["gaps"] < PACMAN_GAPS:
+            state["gaps"] += 1
+            gap(absolute, reason)
+
+    def stop(absolute, reason):
+        state["stopped"] = True
+        note(absolute, reason)
 
     def walk(absolute, depth):
         if run is not None:
             run.check_time()
-        if absolute in seen:
+        if deadline is not None and time.monotonic() > deadline:
+            stop(absolute, "time limit")
+        if state["stopped"]:
             return
-        if len(seen) >= PACMAN_INCLUDES or depth > PACMAN_INCLUDE_DEPTH:
-            gap(absolute, "pacman.conf include limit")
+        if state["reads"] >= PACMAN_INCLUDES or depth > PACMAN_INCLUDE_DEPTH:
+            stop(absolute, "pacman.conf include limit")
             return
-        seen.add(absolute)
+        state["reads"] += 1
         if absolute != PACMAN_CONF:
-            visit("file", absolute, None)
-        text, cut = read(absolute)
-        if cut:
-            gap(absolute, "too long")
-        for line in (text or "").splitlines():
-            match = _PACMAN_PATH_OPTION.match(line)
-            if not match:
+            visit("file", absolute)
+        if absolute not in texts:
+            texts[absolute] = read(absolute)
+            if texts[absolute][1]:
+                note(absolute, "too long")
+        for line in (texts[absolute][0] or "").splitlines():
+            if state["stopped"]:
+                return
+            line = line.split("#", 1)[0].strip()
+            if line.startswith("[") and line.endswith("]"):
+                state["section"] = line[1:-1].strip()
                 continue
-            option, value = match.group(1), match.group(2)
-            if option != "Include":
-                visit(option, value, absolute)
+            key, sep, value = line.partition("=")
+            key, value = key.strip(), value.strip()
+            if not sep or not value:
                 continue
-            for word in _pacman_conf_words(value):
-                matches = [word]
-                if any(c in word for c in "*?["):
+            if key == "Include":
+                matches = _pacman_conf_paths(value)
+                if matches and any(c in value for c in "*?["):
+                    state["globs"] += 1
+                    if state["globs"] > PACMAN_GLOBS:
+                        stop(value, "pacman.conf include limit")
+                        return
                     skipped = []
-                    matches = sorted(glob_absolute(word, skipped, run))
+                    matches = sorted(glob_absolute(matches[0], skipped, run))
                     for found in skipped:
-                        gap(found["path"], found["reason"])
+                        note(found["path"], found["reason"])
                 for included in matches:
                     walk(included, depth + 1)
+            elif key in PACMAN_OPTIONS and state["section"] == "options":
+                visit(key, value)
 
     walk(PACMAN_CONF, 0)
 
@@ -6041,15 +6090,17 @@ def pacman_conf(run, module):
         "NoUpgrade": [],
     }
 
-    def visit(option, value, absolute):
+    def visit(option, value):
         if option == "file":
             found["files"].append(value)
         elif option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
-            found[option].extend(value.split("#", 1)[0].split())
+            found[option].extend(value.split())
         else:
-            for word in _pacman_conf_words(value):
-                if word not in found[option]:
-                    found[option].append(word)
+            words = value.split() if option in PACMAN_LIST_OPTIONS else [value]
+            for word in words:
+                for checked in _pacman_conf_paths(word):
+                    if checked not in found[option]:
+                        found[option].append(checked)
 
     def gap(absolute, reason):
         run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})

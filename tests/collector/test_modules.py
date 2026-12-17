@@ -6251,6 +6251,23 @@ class PacmanVerifyTests(FixtureRoot):
         changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
         self.assertEqual(changed, {"/usr/share/man/keep": "missing"})
 
+    def test_a_file_included_twice_is_read_again_where_it_stands(self):
+        # pacman: [!keep, keep, !keep]: the last says keep is installed, so its absence counts.
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nInclude = /etc/pacman.d/a.conf\nNoExtract = usr/share/man/keep\n"
+            b"Include = /etc/pacman.d/a.conf\n",
+        )
+        self.write("etc/pacman.d/a.conf", b"NoExtract = !usr/share/man/keep\n")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"./usr/share/man/keep sha256digest=" + b"a" * 64),
+        )
+        records = collect(self.root, ["package_verify"])
+        changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
+        self.assertEqual(changed, {"/usr/share/man/keep": "missing"})
+
     def test_parsing_stops_when_time_runs_out(self):
         lines = [b"./usr/f%d sha256digest=%s" % (i, b"a" * 64) for i in range(10000)]
         self.package("x-1-1", b"%NAME%\nx\n\n", self.mtree(*lines))
@@ -7485,6 +7502,56 @@ class PacmanConfigTests(FixtureRoot):
         links = {r["data"]["path"] for r in named(records, "config_link")}
         self.assertIn("/etc/pacman.d/hooks/90-x.hook", links)
         self.assertNotIn("/dev/null", sent)
+
+    def test_an_include_leading_outside_the_system_locations_is_never_read(self):
+        # /proc/kmsg is a regular file whose read never ends: an include must not reach it,
+        # named directly or through a link.
+        self.write("srv/secret.conf", b"[options]\nHookDir = /etc/never\n")
+        Path(self.root, "etc").mkdir(exist_ok=True)
+        os.symlink("/srv", Path(self.root, "etc/k"))
+        self.write("etc/never/x.hook", b"[Action]\n")
+        self.write(
+            "etc/pacman.conf",
+            b"[a]\nInclude = /proc/kmsg\n[b]\nInclude = /etc/k/secret.conf\n",
+        )
+        collector = load_collector(self.root)
+        opened = []
+        real = collector.read_whole_lines
+        collector.read_whole_lines = lambda a, *r, **k: (opened.append(a), real(a, *r, **k))[1]
+        collector.gnupg_private_files()
+        self.assertEqual([a for a in opened if a != "/etc/pacman.conf"], [])
+        records = collect(self.root, ["hooks", "software"])
+        self.assertNotIn("/etc/never/x.hook", sources(records))
+        gaps = {r["data"]["path"] for r in named(records, "not_examined")}
+        self.assertIn("/etc/k/secret.conf", gaps)
+
+    def test_options_count_only_in_their_section_and_take_their_whole_value(self):
+        self.write(
+            "etc/pacman.conf",
+            b"[core]\nHookDir = /etc/not-options\nGPGDir = /etc/not-options\n"
+            b"[options]\nGPGDir = /etc/my keys/\n",
+        )
+        self.write("etc/not-options/x.hook", b"[Action]\n")
+        self.write("etc/my keys/pubring.gpg", b"SPACED-PUBLIC")
+        records = collect(self.root, ["hooks", "software"])
+        self.assertNotIn("/etc/not-options/x.hook", sources(records))
+        keys = {r["data"]["path"] for r in named(records, "signing_key")}
+        self.assertIn("/etc/my keys/pubring.gpg", keys)
+        self.assertNotIn("/etc/not-options/pubring.gpg", keys)
+
+    def test_the_keyring_walk_has_its_own_time_and_glob_limits(self):
+        lines = b"".join(b"Include = /etc/pacman.d/g%d/*\n" % i for i in range(400))
+        self.write("etc/pacman.conf", b"[core]\n" + lines)
+        collector = load_collector(self.root)
+        seen = []
+        real = collector.glob_absolute
+        collector.glob_absolute = lambda *a, **k: (seen.append(a[0]), real(*a, **k))[1]
+        collector.gnupg_private_files()
+        self.assertEqual(len(seen), collector.PACMAN_GLOBS)
+        collector.PACMAN_KEYRING_SECONDS = 0
+        seen.clear()
+        collector.gnupg_private_files()
+        self.assertEqual(seen, [])  # out of time before the first include
 
     def test_too_many_includes_is_a_gap_not_silence(self):
         lines = b"".join(b"Include = /etc/pacman.d/m%d\n" % i for i in range(70))

@@ -106,11 +106,15 @@ machine is usually someone's own computer, so an install there is a different sh
    John named 4 and 4.5; the laptop runs 4.6.1. Recommended: the 4 series,
    tested on the newest (4.6.1 today), since Omarchy and Arch move together and an older 4.x is an
    Arch machine that isn't kept up to date.
-2. **Desktop persistence places.** A desktop starts programs from places a server doesn't have:
-   `~/.config/autostart`, Hyprland's `exec`/`exec-once` lines, systemd user units, the display
-   manager's session files. Recommended: read them, report a new or changed one like a new service,
-   and leave browser extensions and user programs out of scope (the checker's question is "was this
-   machine compromised?", answered from the system's own records).
+2. **Desktop persistence places.** Settled: watch them, on Arch-family machines (John, 2026-12-17).
+   Read `~/.config/autostart`, Hyprland's configuration (in Omarchy 4 it is Lua, `~/.config/hypr/*.lua`,
+   and a Lua file or a key binding can run any command, so each file is a start-up place; Omarchy's
+   defaults in `/usr/share/omarchy` are the `omarchy` package's and checked as package files), systemd
+   user units, the display manager's session files, and an `OMARCHY_PATH` set in the user's
+   environment (it moves where Omarchy's defaults are loaded from). The first check is the baseline;
+   after it a new or changed one is medium, like a new system service, and can be marked expected.
+   Browser extensions, the programs people install in their homes and their documents stay out of
+   scope.
 3. **Foreign (AUR) packages.** Recommended: list them; a foreign package that is new since the
    baseline is a low finding, and its files are not checked, with a coverage note saying so.
 4. **Threat packs for Arch.** Recommended: Arch's ranges from its security tracker, added to a pack

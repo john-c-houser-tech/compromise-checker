@@ -253,6 +253,21 @@ def test_sshd_lines_keep_their_match_block():
 # --- One snapshot -----------------------------------------------------------------------------
 
 
+def test_an_arch_derivative_keeps_its_id_like(tmp_path):
+    records = [
+        r
+        if (r.get("module"), r.get("name")) != ("host_facts", "os_release")
+        else rec("host_facts", "os_release", ID="omarchy", ID_LIKE="arch", VERSION_ID="4.6.1")
+        for r in host_records()
+    ]
+    snap = snapshot_of_records(records, tmp_path)
+    assert snap.sections["host"].items["os"] == {
+        "id": "omarchy",
+        "version_id": "4.6.1",
+        "id_like": "arch",
+    }
+
+
 def test_a_snapshot_holds_the_host_state(tmp_path):
     snap = snapshot_of_records(host_records(), tmp_path)
     s = snap.sections

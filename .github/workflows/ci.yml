@@ -189,10 +189,16 @@ jobs:
           - ubuntu:22.04              # python3 3.10
           - ubuntu:24.04
           - ubuntu:26.04              # python3 3.14
+          - archlinux:latest          # rolling: the Arch family, Omarchy's base
     steps:
       - name: Install python3 (Ubuntu images ship without it)
         if: startsWith(matrix.image, 'ubuntu')
         run: apt-get update -qq && apt-get install -y -qq python3 > /dev/null
+      # The whole system is brought up to date with it: Arch has no partial upgrades,
+      # and the image is older than its repositories.
+      - name: Install python3 (Arch's image ships without it)
+        if: startsWith(matrix.image, 'archlinux')
+        run: pacman -Syu --noconfirm --needed python > /dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Collector tests with the system python3
         run: |

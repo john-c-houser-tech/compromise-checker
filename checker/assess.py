@@ -15,7 +15,7 @@ from typing import Any
 import pyrage
 from pyrage import x25519
 
-from checker import attack, record_shapes
+from checker import attack, family, record_shapes
 from checker.analysis import (
     load_events,
     load_official,
@@ -76,6 +76,10 @@ def coverage(
     trailer = summary.get("trailer") or {}
     planned = set(manifest.get("modules_planned") or [])
     gaps: list[str] = []
+    host = snapshot.sections.get("host")
+    system_gap = family.coverage_gap(family.system(host.items.get("os") if host else None))
+    if system_gap:
+        gaps.append(system_gap)
     if row["status"] != "complete":
         gaps.append(f"the bundle is {row['status']}")
     missing = sorted((FULL | set(LOG_SOURCES) | {"boots"}) - planned) if planned else []

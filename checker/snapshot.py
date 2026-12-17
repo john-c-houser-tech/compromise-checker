@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 29
+SNAPSHOT_VERSION = 30
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -41,7 +41,8 @@ SNAPSHOT_VERSION = 29
 # the outside port scan's check, the server's own addresses, the ports its firewall forwards (from
 # every rule, other software's chains too) and IPVS serves (live: "addresses", "forwarding",
 # "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md); 29: the firewall listings that failed, there
-# too (live: "forwarding" "failed")
+# too (live: "forwarding" "failed"); 30: os-release's ID_LIKE in host "os", for a derivative's
+# family (plans/arch-omarchy-plan-2026-12-17.md)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -2188,6 +2189,8 @@ class SnapshotBuilder:
         host = self.section("host").items
         if name == "os_release":
             host["os"] = {"id": data.get("ID"), "version_id": data.get("VERSION_ID")}
+            if data.get("ID_LIKE") is not None:  # a derivative's family (30)
+                host["os"]["id_like"] = data.get("ID_LIKE")
         elif name == "uname":
             host["kernel"] = {"release": data.get("release"), "machine": data.get("machine")}
         elif name == "machine_id":

@@ -69,9 +69,22 @@ What the `authorized_keys` options do:
   its input. Anyone holding this key, from the allowed address, can run any
   code as root. Protect it like a root credential.
 
-`python3` is `/usr/bin/python3` on RHEL 9 and 10, Rocky, AlmaLinux and
-Ubuntu 22.04 and later. If `visudo` reports a problem, fix it before logging
-out: a broken sudoers file can lock administrators out of sudo.
+`python3` is `/usr/bin/python3` on RHEL 9 and 10, Rocky, AlmaLinux,
+Ubuntu 22.04 and later, Arch Linux and Omarchy. If `visudo` reports a problem,
+fix it before logging out: a broken sudoers file can lock administrators out
+of sudo.
+
+**On Arch Linux and Omarchy,** do two things first, since a fresh install may
+lack both: install Python and SSH's server, and start the server. Arch's
+`/etc/sudoers` already reads `/etc/sudoers.d`.
+
+```sh
+sudo pacman -S --needed python openssh
+sudo systemctl enable --now sshd
+```
+
+Arch-family support is being built ([the plan](../plans/arch-omarchy-plan-2026-12-17.md)):
+until it is finished, a report says which of its checks aren't made yet.
 
 ## On the controller
 

@@ -836,9 +836,12 @@ def test_ci_installs_what_machines_and_the_build_get():
 
 def test_every_pip_install_in_the_workflows_is_checked():
     """Scorecard's rule: hashes required, or a local install that brings no dependencies."""
+    workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    for workflow in workflows:  # a bare ":all: " on a one-line `run:` breaks the YAML
+        assert isinstance(yaml.safe_load(workflow.read_text(encoding="utf-8")), dict), workflow
     lines = [
         line.strip()
-        for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+        for workflow in workflows
         for line in workflow.read_text(encoding="utf-8").splitlines()
         if re.search(r"\bpip install\b", line) and not line.strip().startswith("#")
     ]

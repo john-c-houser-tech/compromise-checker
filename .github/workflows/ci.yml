@@ -145,7 +145,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 curl > /dev/null  # WeasyPrint's
       - name: The build script's checks and the lists' maker, every download checked by its hash
-        run: pip install --quiet --require-hashes --only-binary :all: -r release/ci-requirements.lock
+        run: |
+          pip install --quiet --require-hashes --only-binary :all: -r release/ci-requirements.lock
       - name: The lists still meet pyproject.toml
         run: python scripts/release.py lock --check
       - name: Build the same commit twice, compare, and compare with the commit

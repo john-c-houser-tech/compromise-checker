@@ -8,7 +8,8 @@ package's, so an Omarchy build is never judged against Arch's build of the same 
 other way round. A package is tried at Arch's mirror (current versions), then Arch's archive
 (older ones, back to about 2019: what is older has moved to archive.org, which isn't asked);
 Omarchy's repository keeps what it keeps, so an old Omarchy build can be gone. Omarchy's repository
-and keys count only on an Omarchy machine, or one whose pacman.conf lists it.
+and keys count only on an Omarchy machine (os-release's ID): a pacman.conf is the server's word, and
+the cache is shared by every server with the same package.
 """
 
 from __future__ import annotations
@@ -153,11 +154,12 @@ class Pacman:
 
     @staticmethod
     def _order(lookup) -> list[str]:
-        """The server's repositories first, in its order; then Arch's, and Omarchy's only on an
-        Omarchy machine (as pacman on a plain Arch one never takes Omarchy's keys)."""
-        listed = [r for r in lookup.repositories or () if r in REPOSITORIES]
-        rest = REPOSITORIES if lookup.system == "omarchy" else ARCH_REPOSITORIES
-        return list(dict.fromkeys([*listed, *rest]))
+        """The server's repositories first, in its order; then the rest. Omarchy's only on an
+        Omarchy machine, whatever the server's pacman.conf lists, so a result (found or not) is
+        the same for every server that shares it from the cache."""
+        allowed = REPOSITORIES if lookup.system == "omarchy" else ARCH_REPOSITORIES
+        listed = [r for r in lookup.repositories or () if r in allowed]
+        return list(dict.fromkeys([*listed, *allowed]))
 
     def _places(self, repository: str, name: str, version: str, arch: str):
         """(address, the keys its signature must be by), in the order tried."""

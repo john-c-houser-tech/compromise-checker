@@ -6652,6 +6652,10 @@ def pacman_owners(run, links, facts):
         complete = complete and whole
         if not whole and len(problems) < 5:
             problems.append(f"a package list couldn't be read whole: {folder[:100]}")
+        if len(owners) + len(listed) > MAX_OWNED_PATHS:
+            complete = False
+            problems.append("more packaged paths than the limit")
+            break
         for line in listed:
             canonical = canonical_path("/" + line.rstrip("/"), links)
             if canonical not in owners:
@@ -6665,6 +6669,7 @@ def pacman_owners(run, links, facts):
     return owners, complete
 
 
+MAX_OWNED_PATHS = 2_000_000  # paths pacman's lists give owners for, in all (325,000 on Omarchy)
 NO_PACKAGE_RECORDS = "no dpkg, rpm or pacman records were found"
 OUT_OF_TIME = "the package records couldn't be read in the time allowed"
 OWNERS_TIME_SHARE = 0.4  # of the module's remaining time, at most
@@ -9285,18 +9290,30 @@ def _pacman_log(run, module, absolute, since, change, checked=False):
     try:
         raw, info = open_regular_file(absolute)
     except (OSError, ValueError) as exc:
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": absolute, "section": "package_history", "reason": str(exc)},
+        )
         return
     refusal = run.refusal(absolute, info) if checked else None
     if refusal:
         raw.close()
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": absolute, "section": "package_history", "reason": refusal},
+        )
         return
     suffix = os.path.splitext(absolute)[1]
     if suffix in _COMPRESSED and suffix not in _OPENERS:
         raw.close()
         reason = _COMPRESSED[suffix] + " can't be opened here"
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": absolute, "section": "package_history", "reason": reason},
+        )
         return
     try:
         with raw, _OPENERS[suffix][1](raw) if suffix in _OPENERS else raw as opened:
@@ -9329,7 +9346,11 @@ def _pacman_log(run, module, absolute, since, change, checked=False):
                     }
                 )
     except _DECOMPRESS_ERRORS as exc:
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": absolute, "section": "package_history", "reason": str(exc)},
+        )
 
 
 def sqlite_readonly(run, database):

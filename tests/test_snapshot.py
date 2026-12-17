@@ -1979,3 +1979,14 @@ def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
     )
     diff = compare(old, new)
     assert diff["pam_rules"]["comparable"] and diff["pam_rules"]["removed"] == {"a": {}}
+
+
+def test_pacman_gaps_land_in_their_sections():
+    from checker.snapshot import _gap_sections
+
+    gap = lambda **data: _gap_sections("software", "not_examined", data)  # noqa: E731
+    assert gap(path="/var/lib/pacman/local") == {"packages"}
+    assert gap(path="/var/log/pacman.log.1") == {"package_history"}
+    # A LogFile pacman.conf moves: the collector names its section.
+    assert gap(path="/srv/logs/pacman.log", section="package_history") == {"package_history"}
+    assert gap(path="/etc/pacman.d/mirrorlist") == {"software_files"}

@@ -153,6 +153,11 @@ def test_pacman_repositories_and_keyring_updates():
         ("medium", "repository", "/etc/pacman.conf"),
         ("medium", "repository", "/etc/pacman.d/custom.conf"),  # an included file pacman reads
     ]
+    # An Include can name a file anywhere: pacman reads it all the same.
+    mirrors = "/etc/arch-mirrors"
+    assert ("medium", "repository", mirrors) in found(
+        after(extra={mirrors: {"content_sha256": "m"}})
+    )
     # Without one, a changed keyring is a new signing key.
     assert ("medium", "key", local) in found(after(keyring="20261101-1"))
     # The local ring changed long after the update: pacman-key --add by hand.

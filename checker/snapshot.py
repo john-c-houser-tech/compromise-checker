@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 30
+SNAPSHOT_VERSION = 31
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -42,7 +42,8 @@ SNAPSHOT_VERSION = 30
 # every rule, other software's chains too) and IPVS serves (live: "addresses", "forwarding",
 # "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md); 29: the firewall listings that failed, there
 # too (live: "forwarding" "failed"); 30: os-release's ID_LIKE in host "os", for a derivative's
-# family (plans/arch-omarchy-plan-2026-12-17.md)
+# family (plans/arch-omarchy-plan-2026-12-17.md); 31: pacman's database and log gaps in packages
+# and package_history
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)

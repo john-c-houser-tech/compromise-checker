@@ -75,8 +75,12 @@ CONFIG_FILES = (
     "/etc/yum.conf",
     "/etc/yum/vars/",
     "/etc/pacman.conf",
-    "/etc/pacman.d/",  # the mirror lists pacman.conf includes (only those are collected)
+    "/etc/pacman.d/",
 )
+# The folders the collector lists whole (collector.REPOSITORY_DIRS): only a file there can be one
+# the package manager skips. Every other repository file was named, by the collector's list or by
+# a pacman.conf Include (anywhere: /etc/arch-mirrors, say), so pacman or apt or dnf reads it.
+LISTED_FOLDERS = ("/etc/apt/sources.list.d/", "/etc/yum.repos.d/")
 # The distributions' keyring packages, by the name their files in /usr/share/pacman/keyrings
 # start with (archlinux.gpg, archlinux-trusted, archlinux-revoked), and the local ring's files
 # pacman-key rewrites from them when one is installed or updated.
@@ -327,7 +331,12 @@ def repositories(context: Context) -> list[Finding]:
                     )
                 )
                 continue
-            read = key or path.endswith(REPOSITORY_EXTENSIONS) or path.startswith(CONFIG_FILES)
+            read = (
+                key
+                or path.endswith(REPOSITORY_EXTENSIONS)
+                or path.startswith(CONFIG_FILES)
+                or not path.startswith(LISTED_FOLDERS)
+            )
             findings.append(
                 Finding(
                     "software.repository",

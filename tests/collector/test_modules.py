@@ -3911,6 +3911,14 @@ class SystemFilesTests(FixtureRoot):
         pam = records_named(records, "pam_owners_summary")[0]
         self.assertIn("couldn't be read", pam["problems"][0])
 
+    def test_pacman_owners_stop_at_the_total_limit(self):
+        self.pacman_fixture()
+        records = self.run_with(caps={}, MAX_OWNED_PATHS=1)
+        summary = records_named(records, "system_files_summary")[0]
+        self.assertFalse(summary["owners_complete"])
+        pam = records_named(records, "pam_owners_summary")[0]
+        self.assertIn("more packaged paths than the limit", pam["problems"])
+
     def test_a_cut_pacman_files_list_leaves_the_owners_incomplete(self):
         self.pacman_fixture()
         records = self.run_with(caps={}, PACMAN_FILES_BYTES=20)

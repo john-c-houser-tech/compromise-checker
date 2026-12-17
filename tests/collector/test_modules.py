@@ -1665,6 +1665,25 @@ class SudoersTests(FixtureRoot):
             sent = "/usr/share/crypto-policies/DEFAULT/opensshserver.txt" in sources(records)
             self.assertEqual(sent, expected, owner)
 
+    def test_no_hard_link_is_read_when_the_keyring_search_was_cut_short(self):
+        # A pacman.conf past the include limit may name a keyring the search missed: a copy of
+        # its key under /usr, hard-linked, mustn't be read under another name.
+        self.write("usr/share/crypto-policies/DEFAULT/opensshserver.txt", b"Ciphers aes256-gcm\n")
+        os.link(
+            Path(self.root, "usr/share/crypto-policies/DEFAULT/opensshserver.txt"),
+            Path(self.root, "usr/share/crypto-policies/FUTURE-opensshserver.txt"),
+        )
+        self.write("etc/ssh/sshd_config", b"Include /usr/share/crypto-policies/DEFAULT/*.txt\n")
+        many = b"".join(b"Include = /etc/pacman.d/g%d/*\n" % i for i in range(300))
+        self.write("etc/pacman.conf", b"[core]\n" + many)
+        collector = load_collector(self.root)
+        collector.PACKAGE_OWNER_UID = os.getuid()
+        out = io.BytesIO()
+        collector.main(settings(["ssh"]), out=out)
+        records = [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+        self.assertNotIn("/usr/share/crypto-policies/DEFAULT/opensshserver.txt", sources(records))
+        self.assertFalse(collector.KEYRING_SEARCH["complete"])
+
     def test_large_included_directory_is_read_incrementally(self):
         self.write("etc/sudoers", b"@includedir /etc/sudoers.d\n")
         for index in range(5):
@@ -7552,6 +7571,40 @@ class PacmanConfigTests(FixtureRoot):
         seen.clear()
         collector.gnupg_private_files()
         self.assertEqual(seen, [])  # out of time before the first include
+
+    def test_include_globs_stop_at_the_time_limit_and_sort_by_bytes(self):
+        collector = load_collector(self.root)
+        lines = b"".join(b"Include = /etc/pacman.d/none%d/*\n" % i for i in range(200))
+        self.write("etc/pacman.conf", b"[core]\n" + lines)
+        calls = []
+        real = collector.glob_absolute
+
+        def slow(*args, **kwargs):
+            calls.append(args[0])
+            time.sleep(0.01)
+            return real(*args, **kwargs)
+
+        collector.glob_absolute = slow
+        collector.walk_pacman_conf(
+            lambda a: collector.read_whole_lines(a, 1 << 20), lambda o, v: None,
+            lambda a, r: None, seconds=0.05,
+        )  # fmt: skip
+        self.assertLess(len(calls), 20)  # globs matching nothing still count against the time
+        # Matches in byte order, as glibc's glob in the C locale: a name that isn't UTF-8
+        # (0x80) comes before an "é" (0xc3 0xa9), though its escaped str sorts after.
+        collector.glob_absolute = real
+        folder = Path(self.root, "etc/pacman.d/inc")
+        folder.mkdir(parents=True)
+        for name in (b"\x80.conf", "é.conf".encode(), b"z.conf"):
+            Path(os.fsdecode(bytes(folder) + b"/" + name)).write_bytes(b"\n")
+        self.write("etc/pacman.conf", b"[core]\nInclude = /etc/pacman.d/inc/*.conf\n")
+        seen = []
+        collector.walk_pacman_conf(
+            lambda a: collector.read_whole_lines(a, 1 << 20),
+            lambda o, v: seen.append(os.fsencode(v).rsplit(b"/", 1)[1]) if o == "file" else None,
+            lambda a, r: None,
+        )  # fmt: skip
+        self.assertEqual(seen, [b"z.conf", b"\x80.conf", "é.conf".encode()])
 
     def test_too_many_includes_is_a_gap_not_silence(self):
         lines = b"".join(b"Include = /etc/pacman.d/m%d\n" % i for i in range(70))

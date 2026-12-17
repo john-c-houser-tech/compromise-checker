@@ -850,7 +850,8 @@ class Run:
 
         - a protected file (PROTECTED_FILES) is refused however it was reached;
         - nothing hard-linked is read, except root-owned distribution content
-          under /usr that a program's own configuration names (packages ship
+          under /usr that a program's own configuration names (none at all when
+          the search for pacman's keyrings was cut short: KEYRING_SEARCH) (packages ship
           hard links, e.g. RHEL's crypto policies): elsewhere a hard link
           could be any file. A file merely found in a walked directory
           (`walked`) gets no exception at all — ownership alone can't vouch
@@ -884,6 +885,7 @@ class Run:
         if info.st_nlink > 1 and (
             walked
             or home is not None
+            or not KEYRING_SEARCH["complete"]
             or not (opened.startswith("/usr/") and info.st_uid == PACKAGE_OWNER_UID)
         ):
             return "is hard-linked, so it could be a protected file; its contents are never read"
@@ -2350,11 +2352,21 @@ GNUPG_HOMES = ("/etc/pacman.d/gnupg",)
 PACMAN_KEYRING_SECONDS = 5.0  # for finding pacman.conf's GPGDir
 
 
+# Whether the last gnupg_private_files found every keyring pacman.conf names. When it didn't
+# (a limit, the time, a file cut short), Run.refusal fails closed: no hard link is read at all,
+# so a copy of a key in a keyring it missed can't be read under another name.
+KEYRING_SEARCH = {"complete": True}
+
+
 def gnupg_private_files():
     """The private keys, revocation certificates and secret rings in pacman's keyring (and any
     GPGDir pacman.conf or a file it includes names), so a link or a copy's hard link under any
-    name is refused."""
+    name is refused. Sets KEYRING_SEARCH["complete"]."""
     homes = list(GNUPG_HOMES)
+    complete = [True]
+
+    def gap(absolute, reason):
+        complete[0] = False
 
     def visit(option, value):
         if option == "GPGDir":
@@ -2367,8 +2379,10 @@ def gnupg_private_files():
     # Only GPGDir's paths are taken from these reads, and nothing of them is sent, so they can't
     # go through Run.refusal (which needs this list first); they are kept to the system
     # locations, and to a time of their own, since this runs before any module's deadline.
-    walk_pacman_conf(read, visit, lambda a, r: None, seconds=PACMAN_KEYRING_SECONDS)
+    walk_pacman_conf(read, visit, gap, seconds=PACMAN_KEYRING_SECONDS)
     found = []
+    if len(homes) > 8:
+        complete[0] = False
     for home in homes[:8]:
         found += [_join(home, name) for name in sorted(_GNUPG_PRIVATE_NAMES)]
         for part in sorted(_GNUPG_PRIVATE_PARTS):
@@ -2376,10 +2390,12 @@ def gnupg_private_files():
             if risk or not folder:
                 continue
             try:
-                names, _ = list_directory(folder, 1000)
+                names, cut = list_directory(folder, 1000)
             except OSError:
                 continue
+            complete[0] = complete[0] and not cut
             found += [_join(folder, name) for name in names]
+    KEYRING_SEARCH["complete"] = complete[0]
     return found
 
 
@@ -6029,12 +6045,15 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
         state["stopped"] = True
         note(absolute, reason)
 
-    def walk(absolute, depth):
+    def timed_out(absolute):
         if run is not None:
             run.check_time()
         if deadline is not None and time.monotonic() > deadline:
             stop(absolute, "time limit")
-        if state["stopped"]:
+        return state["stopped"]
+
+    def walk(absolute, depth):
+        if timed_out(absolute):
             return
         if state["reads"] >= PACMAN_INCLUDES or depth > PACMAN_INCLUDE_DEPTH:
             stop(absolute, "pacman.conf include limit")
@@ -6058,6 +6077,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
             if not sep or not value:
                 continue
             if key == "Include":
+                if timed_out(value):
+                    return
                 matches = _pacman_conf_paths(value)
                 if matches and any(c in value for c in "*?["):
                     state["globs"] += 1
@@ -6065,7 +6086,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
                         stop(value, "pacman.conf include limit")
                         return
                     skipped = []
-                    matches = sorted(glob_absolute(matches[0], skipped, run))
+                    # Byte order, as glibc's glob sorts in the C locale (pacman-conf's).
+                    matches = sorted(glob_absolute(matches[0], skipped, run), key=os.fsencode)
                     for found in skipped:
                         note(found["path"], found["reason"])
                 for included in matches:

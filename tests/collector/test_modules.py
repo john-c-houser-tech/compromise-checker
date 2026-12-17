@@ -6108,8 +6108,15 @@ class PacmanVerifyTests(FixtureRoot):
         Path(self.root, "var/lib/pacman/local/b-1-1/files").unlink()
         self.package("c-1-1", b"%NAME%\nc\n\n", b"")
         self.write("var/lib/pacman/local/c-1-1/mtree", b"not gzip")
+        self.package("d-1-1", b"%NAME%\nd\n\n", b"")  # gzip of nothing
+        self.package("e-1-1", b"%NAME%\ne\n\n", b"")
+        self.write("var/lib/pacman/local/e-1-1/mtree", b"")  # zero bytes
+        self.package("f-1-1", b"%NAME%\nf\n\n", b"./usr/x sha256digest=" + b"a" * 64 + b"\n")
         summary = self.summary(collect(self.root, ["package_verify"]))
-        self.assertEqual(sorted(summary["lists_unreadable"]), ["a-1-1", "b-1-1", "c-1-1"])
+        self.assertEqual(
+            sorted(summary["lists_unreadable"]),
+            ["a-1-1", "b-1-1", "c-1-1", "d-1-1", "e-1-1", "f-1-1"],
+        )
         self.assertFalse(summary["complete"])
 
     def test_a_cut_files_list_is_a_gap_not_a_program_change(self):
@@ -6165,7 +6172,7 @@ class PacmanVerifyTests(FixtureRoot):
 
     def test_a_huge_mtree_is_cut_not_read_whole(self):
         line = b"./usr/x sha256digest=" + b"a" * 64 + b"\n"
-        self.package("x-1-1", b"%NAME%\nx\n\n", b"/set type=file mode=644\n" + line * 10)
+        self.package("x-1-1", b"%NAME%\nx\n\n", b"#mtree\n/set type=file mode=644\n" + line * 10)
         records = self.run_with(["package_verify"], PACMAN_MTREE_BYTES=200)
         summary = self.summary(records)
         self.assertEqual(summary["lists_truncated"], ["x-1-1"])

@@ -7230,8 +7230,73 @@ class ContainerTests(FixtureRoot):
         self.assertIn("containerd (k8s.io)", summary["data"]["not_inventoried"])
 
 
+class PacmanConfigTests(FixtureRoot):
+    """pacman's hooks, repositories and keys (plans/arch-omarchy-plan-2026-12-17.md, A.2)."""
+
+    CONF = (
+        b"[options]\nHookDir = /etc/pacman.d/hooks/\nHookDir = /opt/extra-hooks\n"
+        b"HookDir = relative/hooks\nHookDir = /etc/../root\n"
+        b"[omarchy]\nSigLevel = Required\nServer = https://pkgs.omarchy.org/$arch\n"
+        b"[core]\nInclude = /etc/pacman.d/mirrorlist\n"
+        b"[extra]\nInclude = /etc/pacman.d/mirrorlist\n"
+        b"[custom]\nInclude = /etc/pacman.d/custom-*.conf\n"
+    )
+
+    def test_hooks_from_both_folders_and_hook_dirs(self):
+        self.write("etc/pacman.conf", self.CONF)
+        self.write("etc/pacman.d/hooks/99-local.hook", b"[Action]\nExec = /usr/local/bin/x\n")
+        self.write("usr/share/libalpm/hooks/60-depmod.hook", b"[Action]\nExec = /usr/bin/depmod\n")
+        self.write("opt/extra-hooks/evil.hook", b"[Action]\nExec = /tmp/.x\n")
+        self.write("root/secret.hook", b"no")
+        records = collect(self.root, ["hooks"])
+        sent = sources(records)
+        for name in (
+            "/etc/pacman.conf",
+            "/etc/pacman.d/hooks/99-local.hook",
+            "/usr/share/libalpm/hooks/60-depmod.hook",
+        ):
+            self.assertIn(name, sent)
+        # A HookDir outside the system locations is walked: listed and hashed, its text not sent.
+        listed = {r["data"]["path"]: r["data"] for r in named(records, "file")}
+        self.assertEqual(
+            listed["/opt/extra-hooks/evil.hook"]["sha256"], sha256hex(b"[Action]\nExec = /tmp/.x\n")
+        )
+        self.assertNotIn("/root/secret.hook", listed)  # a path with ".." is never followed
+
+    def test_repositories_their_mirror_lists_and_keys(self):
+        self.write("etc/pacman.conf", self.CONF)
+        self.write("etc/pacman.d/mirrorlist", b"Server = https://geo.mirror.pkgbuild.com/$repo\n")
+        self.write("etc/pacman.d/custom-a.conf", b"Server = https://evil.example/$repo\n")
+        self.write("etc/pacman.d/gnupg/pubring.gpg", b"PUBLIC")
+        self.write("etc/pacman.d/gnupg/trustdb.gpg", b"TRUST")
+        self.write("etc/pacman.d/gnupg/private-keys-v1.d/a.key", b"PRIVATE-KEY-BYTES")
+        self.write("etc/pacman.d/gnupg/secring.gpg", b"SECRET-RING")
+        self.write("usr/share/pacman/keyrings/omarchy.gpg", b"OMARCHY-KEYS")
+        records = collect(self.root, ["software"])
+        sent = sources(records)
+        for name in (
+            "/etc/pacman.conf",
+            "/etc/pacman.d/mirrorlist",
+            "/etc/pacman.d/custom-a.conf",
+        ):
+            self.assertIn(name, sent)
+        keys = {r["data"]["path"]: r["data"] for r in named(records, "signing_key")}
+        self.assertEqual(
+            sorted(keys),
+            [
+                "/etc/pacman.d/gnupg/pubring.gpg",
+                "/etc/pacman.d/gnupg/trustdb.gpg",
+                "/usr/share/pacman/keyrings/omarchy.gpg",
+            ],
+        )
+        self.assertEqual(keys["/etc/pacman.d/gnupg/pubring.gpg"]["sha256"], sha256hex(b"PUBLIC"))
+        raw = json.dumps(records)
+        for secret in ("PRIVATE-KEY-BYTES", "SECRET-RING", "private-keys-v1.d", "secring"):
+            self.assertNotIn(secret, raw)
+
+
 class PackageHistoryTests(FixtureRoot):
-    """Package changes from dpkg's log and dnf's history (plan 4.4)."""
+    """Package changes from dpkg's and pacman's logs and dnf's history (plan 4.4)."""
 
     DPKG_LOG = (
         b"2026-10-23 18:20:01 startup archives unpack\n"
@@ -7262,6 +7327,40 @@ class PackageHistoryTests(FixtureRoot):
         self.assertEqual(changes[1]["local_time"], "2026-10-23 18:20:02")
         self.assertEqual(changes[1]["arch"], "amd64")
         self.assertEqual(sources(records), {})  # parsed here; no line of the log is sent
+
+    def test_pacman_log_and_its_rotated_copies(self):
+        self.write(
+            "var/log/pacman.log",
+            b"[2026-12-13T15:39:30-0800] [PACMAN] Running 'pacman -S go'\n"
+            b"[2026-12-13T15:39:46-0800] [ALPM] installed go (2:1.27.4-1)\n"
+            b"[2026-12-13T15:40:23-0800] [ALPM] upgraded mailpit (1.34.1-1 -> 1.35.0-1)\n"
+            b"[2026-12-13T15:41:00-0800] [ALPM] downgraded zsh (5.10-1 -> 5.9-5)\n"
+            b"[2026-12-13T15:42:00+0000] [ALPM] reinstalled sudo (1.9.17.p2-7)\n"
+            b"[2026-12-13T15:43:00+0000] [ALPM] removed telnet (0.17-1)\n"
+            b"[2026-12-13T15:43:01+0000] [ALPM] running 'systemd-sysusers.hook'...\n"
+            b"[2019-01-01 12:00] [ALPM] installed old (1-1)\n"
+            b"garbage\n",
+        )
+        older = b"[2026-11-01T08:00:00+0000] [ALPM] installed nginx (1.28.0-1)\n"
+        self.write("var/log/pacman.log.1.gz", gzip.compress(older), age_days=40)
+        self.write("var/log/pacman.log.9.gz", gzip.compress(older), age_days=500)  # too old
+        records = collect(self.root, ["software"])
+        changes = [r["data"] for r in named(records, "package_change")]
+        self.assertEqual(
+            [(c["action"], c["name"], c["previous"], c["version"]) for c in changes],
+            [
+                ("install", "nginx", None, "1.28.0-1"),
+                ("install", "go", None, "2:1.27.4-1"),
+                ("upgrade", "mailpit", "1.34.1-1", "1.35.0-1"),
+                ("downgrade", "zsh", "5.10-1", "5.9-5"),
+                ("reinstall", "sudo", None, "1.9.17.p2-7"),
+                ("remove", "telnet", "0.17-1", None),
+            ],
+        )
+        self.assertEqual(changes[1]["time"], "2026-12-13T23:39:46+00:00")  # sent as UTC
+        self.assertEqual(changes[1]["manager"], "pacman")
+        self.assertEqual(sources(records), {})  # parsed here; no line of the log is sent
+        self.assertEqual(named(records, "package_history_absent"), [])
 
     def test_dnf_history_read_without_writing(self):
         import sqlite3

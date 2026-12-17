@@ -4539,9 +4539,18 @@ def record_home_bin(run, module, home, relative, fields, system_dirs):
         run.stream.record(module, "home_startup_file", facts)
 
 
-# Hooks run by package managers and by udev.
-HOOK_FILES = ("/etc/apt/apt.conf", "/etc/dpkg/dpkg.cfg", "/etc/dnf/dnf.conf", "/etc/yum.conf")
+# Hooks run by package managers and by udev. pacman's run as root on every install, upgrade or
+# removal they match: its own folder, the packages' folder, and any HookDir pacman.conf adds.
+HOOK_FILES = (
+    "/etc/apt/apt.conf",
+    "/etc/dpkg/dpkg.cfg",
+    "/etc/dnf/dnf.conf",
+    "/etc/yum.conf",
+    "/etc/pacman.conf",
+)
 HOOK_DIRS = (
+    "/etc/pacman.d/hooks",
+    "/usr/share/libalpm/hooks",
     "/etc/apt/apt.conf.d",
     "/etc/dpkg/dpkg.cfg.d",
     "/etc/dnf/plugins",
@@ -4559,12 +4568,12 @@ DNF_PLUGIN_DIRS = ("/usr/lib/python3*/site-packages/dnf-plugins",)
 
 
 def module_hooks(run):
-    """apt, dpkg and dnf hook configuration and dnf plugins, and udev rules,
-    masked."""
+    """apt, dpkg, dnf and pacman hook configuration, dnf plugins, pacman's
+    hooks, and udev rules, masked."""
     module = "hooks"
     seen = set()
     send_config_files(run, module, HOOK_FILES, seen)
-    for directory in HOOK_DIRS:
+    for directory in HOOK_DIRS + tuple(pacman_conf_paths("HookDir")):
         collect_tree(run, module, directory, seen, max_depth=3)
     for pattern in DNF_PLUGIN_DIRS:
         skipped = []
@@ -5852,6 +5861,24 @@ def pacman_options():
                 negated = word.startswith("!")
                 options[match.group(1)].append((negated, word[1:] if negated else word))
     return options
+
+
+_PACMAN_PATH_OPTION = re.compile(r"^\s*(Include|HookDir)\s*=(.*)$")
+PACMAN_INCLUDES = 64
+
+
+def pacman_conf_paths(option):
+    """pacman.conf's Include or HookDir values, absolute paths only, at most PACMAN_INCLUDES,
+    in order and without repeats."""
+    found = []
+    for line in (read_small(PACMAN_CONF, CONFIG_FILE_BYTES) or "").splitlines():
+        match = _PACMAN_PATH_OPTION.match(line)
+        if match and match.group(1) == option:
+            value = match.group(2).strip()
+            safe = value.startswith("/") and "\0" not in value and ".." not in value.split("/")
+            if safe and value not in found:
+                found.append(value)
+    return found[:PACMAN_INCLUDES]
 
 
 def pacman_matches(patterns, absolute):
@@ -8756,12 +8783,27 @@ def module_logging_state(run):
 
 # --- Software changes (DESIGN.md §8.11) -----------------------------------------------
 
-REPOSITORY_FILES = ("/etc/apt/sources.list", "/etc/dnf/dnf.conf", "/etc/yum.conf")
+# pacman.conf names its repositories in order (the first that has a package wins) and the
+# mirror lists it includes, which are sent too.
+REPOSITORY_FILES = (
+    "/etc/apt/sources.list",
+    "/etc/dnf/dnf.conf",
+    "/etc/yum.conf",
+    "/etc/pacman.conf",
+    "/etc/pacman.d/mirrorlist",
+)
 REPOSITORY_DIRS = ("/etc/apt/sources.list.d", "/etc/yum.repos.d", "/etc/dnf/vars", "/etc/yum/vars")
 # Signing keys: hashed and listed, never sent (a key is no secret, but its
 # bytes say nothing a hash doesn't).
-KEY_FILES = ("/etc/apt/trusted.gpg",)
+# pacman's keyring: only its public ring and trust database. Never anything else in
+# /etc/pacman.d/gnupg, which holds the machine's own private signing key.
+KEY_FILES = (
+    "/etc/apt/trusted.gpg",
+    "/etc/pacman.d/gnupg/pubring.gpg",
+    "/etc/pacman.d/gnupg/trustdb.gpg",
+)
 KEY_DIRS = (
+    "/usr/share/pacman/keyrings",
     "/etc/apt/trusted.gpg.d",
     "/etc/apt/keyrings",
     "/usr/share/keyrings",
@@ -8841,6 +8883,20 @@ DNF_HISTORY = "/var/lib/dnf/history.sqlite"
 # dpkg.log, dpkg.log.1, dpkg.log.2.gz, and logrotate's dateext names
 # (dpkg.log-20260901.gz), in any compression this collector can open.
 _DPKG_LOG = re.compile(r"^dpkg\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2))?$")
+# pacman's log (Arch family): local time with its offset, then what happened.
+_PACMAN_LOG = re.compile(r"^pacman\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2))?$")
+_PACMAN_LOG_LINE = re.compile(
+    rb"^\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4})\] \[ALPM\]"
+    rb" (installed|upgraded|downgraded|reinstalled|removed)"
+    rb" ([a-zA-Z0-9@._+-]+) \(([^ ()]+)(?: -> ([^ ()]+))?\)\s*$"
+)
+_PACMAN_ACTIONS = {
+    b"installed": "install",
+    b"upgraded": "upgrade",
+    b"downgraded": "downgrade",
+    b"reinstalled": "reinstall",
+    b"removed": "remove",
+}
 _DPKG_LOG_LINE = re.compile(
     rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (install|upgrade|remove|purge)"
     rb" ([a-z0-9][a-z0-9+.-]*)(?::([a-z0-9-]+))? (\S+) (\S+)\s*$"
@@ -8855,7 +8911,7 @@ SQLITE_PROGRESS_STEPS = 10000
 
 
 def package_history(run, module):
-    """Package changes from dpkg's log and dnf's history, within
+    """Package changes from dpkg's log, pacman's and dnf's history, within
     PACKAGE_HISTORY_DAYS or the look-back window, whichever reaches further
     (a threat's window may have opened months ago); the newest kept."""
     since = min(time.time() - PACKAGE_HISTORY_DAYS * 86400, run.since.timestamp())
@@ -8871,22 +8927,26 @@ def package_history(run, module):
         names = os.listdir(path("/var/log"))
     except OSError:
         names = []
-    logs = []
-    for name in names:
-        if _DPKG_LOG.match(name):
-            absolute = "/var/log/" + name
-            try:
-                info = os.lstat(path(absolute))
-            except OSError:
-                continue
-            if stat.S_ISREG(info.st_mode):
-                found = True  # dpkg keeps a log, even if nothing changed lately
-                if info.st_mtime >= since:
-                    logs.append((info.st_mtime, absolute))
-    # Oldest first, so the newest end up kept; the live log is the newest of
-    # any written in the same second.
-    for _, _, absolute in sorted((t, a == "/var/log/dpkg.log", a) for t, a in logs):
-        _dpkg_log(run, module, absolute, since, change)
+    for pattern, live, reader in (
+        (_DPKG_LOG, "/var/log/dpkg.log", _dpkg_log),
+        (_PACMAN_LOG, "/var/log/pacman.log", _pacman_log),
+    ):
+        logs = []
+        for name in names:
+            if pattern.match(name):
+                absolute = "/var/log/" + name
+                try:
+                    info = os.lstat(path(absolute))
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    found = True  # the manager keeps a log, even if nothing changed lately
+                    if info.st_mtime >= since:
+                        logs.append((info.st_mtime, absolute))
+        # Oldest first, so the newest end up kept; the live log is the newest of
+        # any written in the same second.
+        for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
+            reader(run, module, absolute, since, change)
     if os.path.isfile(path(DNF_HISTORY)):
         found = True
         _dnf_history(run, module, since, change)
@@ -8935,6 +8995,54 @@ def _dpkg_log(run, module, absolute, since, change):
                         "arch": arch,
                         "previous": None if before == "<none>" else before,
                         "version": None if after == "<none>" else after,
+                        "source": absolute,
+                    }
+                )
+    except _DECOMPRESS_ERRORS as exc:
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+
+
+def _pacman_log(run, module, absolute, since, change):
+    """One pacman log's installs, upgrades, downgrades, reinstalls and removals within `since`.
+    pacman writes the local time with its offset, so each is sent as UTC. Lines in the old
+    format (before pacman 5.1, no offset) are skipped."""
+    try:
+        raw, _ = open_regular_file(absolute)
+    except (OSError, ValueError) as exc:
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+        return
+    suffix = os.path.splitext(absolute)[1]
+    try:
+        with raw, _OPENERS[suffix][1](raw) if suffix in _OPENERS else raw as opened:
+            while True:
+                run.check_time()
+                line = opened.readline(1024)
+                if not line:
+                    return
+                found = _PACMAN_LOG_LINE.match(line)
+                if not found:
+                    continue
+                stamp, action, name, first, second = found.groups()
+                try:
+                    moment = datetime.datetime.strptime(
+                        stamp.decode("ascii"), "%Y-%m-%dT%H:%M:%S%z"
+                    ).timestamp()
+                except ValueError:
+                    continue
+                if moment < since:
+                    continue
+                kind = _PACMAN_ACTIONS[action]
+                first = first.decode("utf-8", "replace")
+                second = second.decode("utf-8", "replace") if second else None
+                change(
+                    {
+                        "manager": "pacman",
+                        "time": iso_from_timestamp(moment),
+                        "action": kind,
+                        "name": name.decode("ascii"),
+                        "arch": None,
+                        "previous": first if kind in ("upgrade", "downgrade", "remove") else None,
+                        "version": None if kind == "remove" else (second or first),
                         "source": absolute,
                     }
                 )
@@ -9570,6 +9678,12 @@ def module_software(run):
     def repositories():
         seen = set()
         send_config_files(run, module, REPOSITORY_FILES, seen)
+        for pattern in pacman_conf_paths("Include"):
+            skipped = []
+            included = glob_absolute(pattern, skipped, run) if "*" in pattern else [pattern]
+            for gap in skipped:
+                run.stream.record(module, "not_examined", gap)
+            send_config_files(run, module, included[:PACMAN_INCLUDES], seen)
         for directory in REPOSITORY_DIRS:
             collect_tree(run, module, directory, seen, max_depth=1)
         _key_files(run, module)

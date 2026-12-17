@@ -318,7 +318,7 @@ masked, and the protection rules below decide what may be read at all.
 | `cron` | `/etc/crontab`, `/etc/anacrontab`, `cron.allow`/`deny`, `at.allow`/`deny`; `/etc/cron.d` and `/etc/cron.{hourly,daily,weekly,monthly,yearly}`; every user's crontab (`/var/spool/cron/<user>` on RHEL, `/var/spool/cron/crontabs/<user>` on Ubuntu); queued `at` jobs (`/var/spool/at`, `/var/spool/cron/atjobs`), without their environment (below) | Running `at` jobs' output (`/var/spool/at/spool`, `/var/spool/cron/atspool`): anything a job printed |
 | `systemd` | `/etc/systemd/system.conf`, `user.conf` and their `.d` directories; system and user unit directories in `/etc`, `/run` (including `transient` and the generators' output) and `/usr/local/lib`, `/usr/lib`, `/lib`; the `system.control` drop-in directories in `/etc` and `/run`; generator directories in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib`, `/lib` (scripts as text, programs by hash) | `/var/lib/systemd/linger` (users whose own units start at boot); `~/.config/systemd/user`, `~/.config/systemd/user.control` and `~/.local/share/systemd/user` in every home |
 | `startup` | `rc.local`, `/etc/init.d`, `/etc/rc.d`; `/etc/environment`, `/etc/security/pam_env.conf`; the system shell start-up files (`/etc/profile`, `profile.d`, `bashrc`/`bash.bashrc`, zsh, fish, csh) and `/etc/skel`; `/etc/update-motd.d`; `/etc/xdg/autostart`; `/etc/ld.so.preload`, `/etc/ld.so.conf` and `ld.so.conf.d` | `.config/fish/conf.d`, `.config/autostart` and `.bashrc.d` in every home; `bin` and `.local/bin` in every home (not a home of `/`, nor one leading into the system's command folders), each file listed as a `home_startup_file` with `home_bin`, hashed, never read; a `system_commands` record of the names in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/usr/local/sbin` and `/snap/bin` (and whether they were all read); plus a `home_startup_scope` record of what a home is looked at for; plus a `home_startup_file` record with the SHA-256 of each of `.profile`, `.bash_profile`, `.bash_login`, `.bashrc`, `.bash_logout`, zsh's, csh's and fish's start-up files, `.pam_environment`, `.xprofile`, `.xsession`, `.ssh/rc`, `.ssh/environment` and `.bash_aliases` (which Debian's and Ubuntu's `.bashrc` reads) — for one that is a link, the SHA-256 of the file it leads to (`resolved`, `target_sha256`), under the same checks |
-| `hooks` | `/etc/apt/apt.conf` and `apt.conf.d` (`DPkg::Pre-Invoke` and the like); `/etc/dpkg/dpkg.cfg` and `dpkg.cfg.d`; `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/plugins` (including `post-transaction-actions.d`), `/etc/yum/pluginconf.d`, libdnf5's plugin directories, and the Python dnf plugins; udev rules in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib` and `/lib` | — |
+| `hooks` | `/etc/apt/apt.conf` and `apt.conf.d` (`DPkg::Pre-Invoke` and the like); `/etc/dpkg/dpkg.cfg` and `dpkg.cfg.d`; `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/plugins` (including `post-transaction-actions.d`), `/etc/yum/pluginconf.d`, libdnf5's plugin directories, and the Python dnf plugins; `/etc/pacman.conf` and pacman's hooks in `/etc/pacman.d/hooks`, `/usr/share/libalpm/hooks` and any `HookDir` it names (an absolute path without `..`; one outside the system locations is listed and hashed, its text not sent); udev rules in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib` and `/lib` | — |
 
 Homes are found as in `accounts` (including domain users' homes), and each
 of `systemd` and `startup` records the search's `homes` summary. Nothing in
@@ -954,7 +954,10 @@ packages installed system-wide by hand.
   database at all;
 - the package history, for threat packs (plan 4.4: when a fix arrived,
   not only when a package was last updated): dpkg's log
-  (`/var/log/dpkg.log` and its rotated copies, `.gz` read here) or dnf's
+  (`/var/log/dpkg.log` and its rotated copies, `.gz` read here), pacman's
+  (`/var/log/pacman.log` and its rotated copies; its times carry their
+  offset and are sent as UTC, and lines in the format before pacman 5.1
+  are skipped; pacman doesn't log architectures) or dnf's
   history database (`/var/lib/dnf/history.sqlite`, opened immutable like
   rpm's), going back 400 days or the look-back window if longer, the
   newest 20,000 changes: each install, upgrade, downgrade, reinstall,
@@ -980,11 +983,16 @@ packages installed system-wide by hand.
   masked): `/etc/apt/sources.list`, `sources.list.d`, `/etc/yum.repos.d`,
   `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/vars`, `/etc/yum/vars`
   (apt's `Dir::Etc::SourceParts` lives in `apt.conf.d`, which `hooks`
-  collects);
+  collects); `/etc/pacman.conf` (its repositories in the order pacman
+  searches them), `/etc/pacman.d/mirrorlist` and every file its `Include`
+  lines name (globs expanded, at most 64);
 - signing keys as file facts and SHA-256 only, never their bytes (for a
   link, the SHA-256 of what it points to):
   `/etc/apt/trusted.gpg`, `trusted.gpg.d`, `/etc/apt/keyrings`,
-  `/usr/share/keyrings`, `/etc/pki/rpm-gpg`;
+  `/usr/share/keyrings`, `/etc/pki/rpm-gpg`, `/usr/share/pacman/keyrings`,
+  and pacman's `pubring.gpg` and `trustdb.gpg` in `/etc/pacman.d/gnupg`
+  (nothing else there: that folder holds the machine's private signing
+  key);
 - the names (and, for Python, versions) of packages installed
   system-wide by hand, from their folder names: `*.dist-info` and
   `*.egg-info` in `/usr/local/lib/python3*/dist-packages` and

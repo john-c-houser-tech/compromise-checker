@@ -326,6 +326,7 @@ def repositories(context: Context) -> list[Finding]:
                         f"{path} ({by} installed or updated)",
                         [f"path:{path}"],
                         [context.change_ref("software_files", path, how)],
+                        new=context.new_since_previous("software_files", path),
                         uncertain=context.uncertain("software_files"),
                         variant="key",
                     )

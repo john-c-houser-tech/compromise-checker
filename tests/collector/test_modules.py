@@ -3360,7 +3360,10 @@ class PackageVerifyTests(FixtureRoot):
         self.assertEqual(summary["malformed_lines"], 1)
         self.assertEqual(summary["critical_checked"], summary["critical_files"])
         self.assertFalse(summary["truncated"])
-        self.assertEqual(records_named(records, "package_managers")[0], {"rpm": [], "dpkg": True})
+        self.assertEqual(
+            records_named(records, "package_managers")[0],
+            {"rpm": [], "dpkg": True, "pacman": False},
+        )
         self.assertEqual(sources(records), {})  # no file content is sent
         self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
         # The checksum lists themselves are listed with hashes, so a rewrite
@@ -5879,6 +5882,384 @@ class LoggingStateTests(FixtureRoot):
         self.assertIn("/var/log/audit/audit.log", paths)
         self.assertLessEqual(len(paths), 6)
         self.assertTrue(named(records, "log_manifest")[0]["data"]["truncated"])
+
+
+def sha256hex(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class PacmanVerifyTests(FixtureRoot):
+    """pacman's local database (plans/arch-omarchy-plan-2026-12-17.md, A.2)."""
+
+    def package(self, folder, desc, mtree, backup=(), files=None):
+        base = f"var/lib/pacman/local/{folder}"
+        self.write(f"{base}/desc", desc)
+        if files is None:
+            files = b"%FILES%\nusr/\n\n"
+            if backup:
+                files += b"%BACKUP%\n" + b"".join(b"%s\t%s\n" % (p, b"0" * 32) for p in backup)
+        self.write(f"{base}/files", files)
+        self.write(f"{base}/mtree", gzip.compress(mtree))
+
+    def owner(self):
+        return f"uid={os.getuid()} gid={os.getgid()}".encode()
+
+    def mtree(self, *lines):
+        return b"\n".join(
+            [b"#mtree", b"/set type=file " + self.owner() + b" mode=644", *lines, b""]
+        )
+
+    def run_with(self, modules, **attributes):
+        collector = load_collector(self.root)
+        for name, value in attributes.items():
+            setattr(collector, name, value)
+        out = io.BytesIO()
+        collector.main(settings(modules, module_seconds=5), out=out)
+        return [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+
+    def summary(self, records):
+        return records_named(records, "package_verify_summary")[0]
+
+    def pacman_fixture(self):
+        good, sudoers = b"\x7fELF sudo", b"root ALL=(ALL) ALL\n"
+        self.write("usr/bin/sudo", good)
+        os.chmod(Path(self.root, "usr/bin/sudo"), 0o4755)  # noqa: S103 - a set-uid program, as packaged
+        self.write("usr/bin/visudo", b"\x7fELF trojaned visudo")
+        self.write("etc/sudoers", b"edited\n")  # an administrator's edit of a backed-up file
+        os.chmod(Path(self.root, "etc/sudoers"), 0o440)
+        self.write("usr/share/man/man8/sudo.8", b"manual")
+        os.symlink("sudo", Path(self.root, "usr/bin/sudoedit"))
+        os.symlink("elsewhere", Path(self.root, "usr/bin/moved"))
+        self.write("usr/lib/sudo/plugin.so", b"plugin")
+        os.chmod(Path(self.root, "usr/lib/sudo/plugin.so"), 0o666)  # noqa: S103 - writable to all
+        self.write("var/lib/pacman/local/ALPM_DB_VERSION", b"9\n")
+        mtree = self.mtree(
+            b"./.PKGINFO time=1.0 size=5 sha256digest=" + b"0" * 64,
+            b"./etc time=1.0 mode=755 type=dir",
+            b"./etc/sudoers time=1.0 mode=440 sha256digest=" + sha256hex(sudoers).encode(),
+            b"/set mode=755 ignored=" + b"x" * 100,
+            b"./usr/bin/sudo time=1.0 mode=4755 sha256digest=" + sha256hex(good).encode(),
+            b"./usr/bin/visudo time=1.0 sha256digest=" + sha256hex(b"original").encode(),
+            b"./usr/bin/gone time=1.0 sha256digest=" + sha256hex(b"gone").encode(),
+            b"./usr/bin/sudoedit time=1.0 mode=777 type=link link=sudo",
+            b"./usr/bin/moved time=1.0 mode=777 type=link link=sudo",
+            b"./usr/lib/sudo/plugin.so time=1.0 mode=644 sha256digest="
+            + sha256hex(b"plugin").encode(),
+            b"/set mode=644",
+            b"./usr/share/man/man8/sudo.8 time=1.0 sha256digest=" + b"f" * 64,
+        )
+        self.package(
+            "sudo-1.9.17.p2-7",
+            b"%NAME%\nsudo\n\n%VERSION%\n1.9.17.p2-7\n\n%ARCH%\nx86_64\n\n%BUILDDATE%\n"
+            b"1790000000\n\n%INSTALLDATE%\n1791000000\n\n%PACKAGER%\nSomeone <a@b.example>\n\n"
+            b"%VALIDATION%\npgp\n\n",
+            mtree,
+            backup=(b"etc/sudoers",),
+        )
+
+    def test_pacman_sends_only_differences(self):
+        self.pacman_fixture()
+        records = collect(self.root, ["package_verify"])
+        changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
+        self.assertEqual(
+            changed,
+            {
+                "/usr/bin/visudo": "changed",
+                "/usr/bin/gone": "missing",
+                "/usr/bin/moved": "link",
+                "/usr/lib/sudo/plugin.so": "mode",
+            },
+        )
+        conf = records_named(records, "conffile_changed")
+        self.assertEqual([(c["path"], c["result"]) for c in conf], [("/etc/sudoers", "changed")])
+        summary = self.summary(records)
+        self.assertEqual(summary["manager"], "pacman")
+        self.assertEqual(summary["packages"], 1)
+        self.assertEqual(summary["malformed_lines"], 0)
+        self.assertEqual(summary["files_result"]["not_hashed"], 1)  # the manual
+        self.assertTrue(summary["complete"])
+        self.assertEqual(summary["critical_checked"], summary["critical_files"])
+        self.assertEqual(
+            records_named(records, "package_managers")[0],
+            {"rpm": [], "dpkg": False, "pacman": True},
+        )
+        self.assertEqual(sources(records), {})  # no file content is sent
+        self.assertNotIn("a@b.example", json.dumps(records))
+        stores = {r["path"] for r in records_named(records, "checksum_store")}
+        self.assertIn("/var/lib/pacman/local/sudo-1.9.17.p2-7/mtree", stores)
+        self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
+
+    def test_a_package_with_an_epoch_is_checked(self):
+        self.write("usr/bin/go", b"trojaned")
+        self.package(
+            "go-2:1.25.5-1",
+            b"%NAME%\ngo\n\n%VERSION%\n2:1.25.5-1\n\n",
+            self.mtree(b"./usr/bin/go mode=755 sha256digest=" + sha256hex(b"go").encode()),
+        )
+        os.chmod(Path(self.root, "usr/bin/go"), 0o755)  # noqa: S103 - a program, as packaged
+        records = collect(self.root, ["package_verify"])
+        [change] = records_named(records, "package_file_changed")
+        self.assertEqual((change["path"], change["result"]), ("/usr/bin/go", "changed"))
+        self.assertEqual(self.summary(records)["packages"], 1)
+
+    def test_owner_type_and_escaped_names(self):
+        self.write("usr/bin/café", b"x")
+        Path(self.root, "usr/bin/wasdir").mkdir(parents=True)
+        self.write("usr/bin/owned", b"y")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n%VERSION%\n1-1\n\n",
+            self.mtree(
+                b"./usr/bin/caf\\303\\251 sha256digest=" + sha256hex(b"x").encode(),
+                b"./usr/bin/wasdir sha256digest=" + sha256hex(b"z").encode(),
+                b"./usr/bin/owned uid=0 gid=0 sha256digest=" + sha256hex(b"y").encode(),
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        results = {}
+        for r in records_named(records, "package_file_changed"):
+            results.setdefault(r["path"], set()).add(r["result"])
+        self.assertNotIn("/usr/bin/café", results)  # the octal escape names the file there
+        self.assertEqual(results["/usr/bin/wasdir"], {"mode"})  # its type, in the whole mode
+        if os.getuid() != 0:
+            self.assertEqual(results["/usr/bin/owned"], {"owner", "group"})
+
+    def test_names_pacman_never_installs_are_malformed_not_fatal(self):
+        self.write("usr/bin/real", b"real")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                b"./usr/bin/x\\000y sha256digest=" + b"a" * 64,
+                b"./../../etc/x sha256digest=" + b"a" * 64,
+                b"./usr//bin sha256digest=" + b"a" * 64,
+                b"./usr/./bin sha256digest=" + b"a" * 64,
+                b"usr/bin/noprefix sha256digest=" + b"a" * 64,
+                b"./usr/bin/nokey nokey",
+                b"./usr/bin/real sha256digest=" + sha256hex(b"real").encode(),
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
+        summary = self.summary(records)
+        self.assertEqual(summary["malformed_lines"], 6)
+        self.assertEqual(summary["files"], 1)
+        self.assertFalse(summary["complete"])
+
+    def test_md5_only_and_digestless_files(self):
+        self.write("usr/bin/old", b"old")
+        self.write("usr/bin/bare", b"bare")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                b"./usr/bin/old md5digest=" + md5hex(b"older").encode(),
+                b"./usr/bin/bare time=1.0",
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        [change] = records_named(records, "package_file_changed")
+        self.assertEqual((change["path"], change["result"]), ("/usr/bin/old", "changed"))
+        summary = self.summary(records)
+        self.assertEqual(summary["files_result"]["no_digest"], 1)
+        self.assertFalse(summary["complete"])  # one file's contents went unchecked
+
+    def test_unset_and_long_set_lines(self):
+        self.write("usr/bin/a", b"a")
+        os.chmod(Path(self.root, "usr/bin/a"), 0o600)
+        keys = b" ".join(b"k%d=v" % i for i in range(5000))  # within one line's cap
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                b"/set " + keys,
+                b"/unset mode",
+                b"./usr/bin/a sha256digest=" + sha256hex(b"a").encode(),
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(records_named(records, "package_file_changed"), [])  # no mode to check
+        self.assertTrue(self.summary(records)["complete"])
+
+    def test_a_symlinked_or_oddly_named_folder_is_a_gap(self):
+        self.package("real-1-1", b"%NAME%\nreal\n\n", self.mtree())
+        Path(self.root, "elsewhere/fake-1-1").mkdir(parents=True)
+        os.symlink(
+            Path(self.root, "elsewhere/fake-1-1"), Path(self.root, "var/lib/pacman/local/link-1-1")
+        )
+        Path(self.root, "var/lib/pacman/local/bad name-1-1").mkdir()
+        records = collect(self.root, ["package_verify"])
+        summary = self.summary(records)
+        self.assertEqual(sorted(summary["lists_unreadable"]), ["bad name-1-1", "link-1-1"])
+        self.assertFalse(summary["complete"])
+
+    def test_lists_hard_linked_to_a_protected_file_are_never_read(self):
+        self.write("etc/shadow", b"%VERSION%\nroot:$6$secret\n")
+        Path(self.root, "var/lib/pacman/local/x-1-1").mkdir(parents=True)
+        os.link(Path(self.root, "etc/shadow"), Path(self.root, "var/lib/pacman/local/x-1-1/desc"))
+        records = collect(self.root, ["package_verify", "software"])
+        self.assertNotIn("secret", json.dumps(records))
+        self.assertEqual(self.summary(records)["lists_unreadable"], ["x-1-1"])
+
+    def test_a_missing_mtree_or_files_list_is_a_gap(self):
+        self.package("a-1-1", b"%NAME%\na\n\n", self.mtree())
+        Path(self.root, "var/lib/pacman/local/a-1-1/mtree").unlink()
+        self.package("b-1-1", b"%NAME%\nb\n\n", self.mtree())
+        Path(self.root, "var/lib/pacman/local/b-1-1/files").unlink()
+        self.package("c-1-1", b"%NAME%\nc\n\n", b"")
+        self.write("var/lib/pacman/local/c-1-1/mtree", b"not gzip")
+        self.package("d-1-1", b"%NAME%\nd\n\n", b"")  # gzip of nothing
+        self.package("e-1-1", b"%NAME%\ne\n\n", b"")
+        self.write("var/lib/pacman/local/e-1-1/mtree", b"")  # zero bytes
+        self.package("f-1-1", b"%NAME%\nf\n\n", b"./usr/x sha256digest=" + b"a" * 64 + b"\n")
+        summary = self.summary(collect(self.root, ["package_verify"]))
+        self.assertEqual(
+            sorted(summary["lists_unreadable"]),
+            ["a-1-1", "b-1-1", "c-1-1", "d-1-1", "e-1-1", "f-1-1"],
+        )
+        self.assertFalse(summary["complete"])
+
+    def test_a_cut_files_list_is_a_gap_not_a_program_change(self):
+        self.write("etc/x.conf", b"edited")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"./etc/x.conf sha256digest=" + sha256hex(b"orig").encode()),
+            files=b"%FILES%\n" + b"usr/share/x\n" * 50 + b"%BACKUP%\netc/x.conf\t0\n",
+        )
+        records = self.run_with(["package_verify"], PACMAN_FILES_BYTES=100)
+        self.assertEqual(records_named(records, "package_file_changed"), [])
+        self.assertEqual(self.summary(records)["lists_truncated"], ["x-1-1"])
+
+    def test_a_line_of_blanks_is_skipped(self):
+        self.write("usr/bin/a", b"a")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"   \t", b"./usr/bin/a sha256digest=" + sha256hex(b"a").encode()),
+        )
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
+        self.assertTrue(self.summary(records)["complete"])
+
+    def test_many_backed_up_files_are_all_kept(self):
+        names = [b"etc/x%d.conf" % i for i in range(100)]
+        for name in names:
+            self.write(name.decode(), b"edited")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                *(b"./" + n + b" sha256digest=" + sha256hex(b"orig").encode() for n in names)
+            ),
+            backup=names,
+        )
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(records_named(records, "package_file_changed"), [])
+        self.assertEqual(len(records_named(records, "conffile_changed")), 100)
+
+    def test_an_over_long_line_in_the_files_list_is_a_gap(self):
+        self.write("etc/x.conf", b"edited")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"./etc/x.conf sha256digest=" + sha256hex(b"orig").encode()),
+            files=b"%BACKUP%\n" + b"y" * 300 + b"\netc/x.conf\t0\n",
+        )
+        records = self.run_with(["package_verify"], PACMAN_LINE_BYTES=100)
+        self.assertEqual(records_named(records, "package_file_changed"), [])
+        self.assertEqual(self.summary(records)["lists_truncated"], ["x-1-1"])
+
+    def test_a_huge_mtree_is_cut_not_read_whole(self):
+        line = b"./usr/x sha256digest=" + b"a" * 64 + b"\n"
+        self.package("x-1-1", b"%NAME%\nx\n\n", b"#mtree\n/set type=file mode=644\n" + line * 10)
+        records = self.run_with(["package_verify"], PACMAN_MTREE_BYTES=200)
+        summary = self.summary(records)
+        self.assertEqual(summary["lists_truncated"], ["x-1-1"])
+        self.assertFalse(summary["complete"])
+
+    def test_the_file_budget_stops_parsing_early(self):
+        lines = [b"./usr/f%d sha256digest=%s" % (i, b"a" * 64) for i in range(50)]
+        self.package("x-1-1", b"%NAME%\nx\n\n", self.mtree(*lines))
+        records = self.run_with(["package_verify"], MAX_PACKAGE_FILES=10)
+        summary = self.summary(records)
+        self.assertEqual(summary["files"], 10)
+        self.assertEqual(summary["lists_truncated"], ["x-1-1"])
+
+    def test_an_over_long_line_is_skipped_not_held(self):
+        self.write("usr/bin/a", b"a")
+        long_line = b"./usr/" + b"y" * 200 + b" sha256digest=" + b"a" * 64
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(long_line, b"./usr/bin/a sha256digest=" + sha256hex(b"a").encode()),
+        )
+        records = self.run_with(["package_verify"], PACMAN_LINE_BYTES=100)
+        summary = self.summary(records)
+        self.assertEqual((summary["files"], summary["malformed_lines"]), (1, 1))
+
+    def test_shared_directories_are_checked_once(self):
+        Path(self.root, "usr/lib").mkdir(parents=True)
+        for name in ("a", "b"):
+            self.package(
+                f"{name}-1-1",
+                b"%NAME%\n" + name.encode() + b"\n\n",
+                self.mtree(b"./usr/lib type=dir"),
+            )
+        self.assertEqual(self.summary(collect(self.root, ["package_verify"]))["files"], 1)
+
+    def test_no_extract_and_no_upgrade_from_pacman_conf(self):
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nNoExtract = usr/share/man/* !usr/share/man/keep\n"
+            b"NoUpgrade = etc/kept.conf\n",
+        )
+        self.write("etc/kept.conf", b"edited")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                b"./usr/share/man/man1/x.1 sha256digest=" + b"a" * 64,
+                b"./usr/share/man/keep sha256digest=" + b"a" * 64,
+                b"./etc/kept.conf sha256digest=" + sha256hex(b"orig").encode(),
+            ),
+        )
+        records = collect(self.root, ["package_verify"])
+        changed = {r["path"]: r["result"] for r in records_named(records, "package_file_changed")}
+        self.assertEqual(changed, {"/usr/share/man/keep": "missing"})
+        conf = records_named(records, "conffile_changed")
+        self.assertEqual([c["path"] for c in conf], ["/etc/kept.conf"])
+        self.assertEqual(self.summary(records)["files_result"]["excluded"], 1)
+
+    def test_parsing_stops_when_time_runs_out(self):
+        lines = [b"./usr/f%d sha256digest=%s" % (i, b"a" * 64) for i in range(10000)]
+        self.package("x-1-1", b"%NAME%\nx\n\n", self.mtree(*lines))
+        collector = load_collector(self.root)
+        collector.Run.check_time = lambda run: (_ for _ in ()).throw(collector.ModuleTimeout())
+        out = io.BytesIO()
+        collector.main(settings(["package_verify"]), out=out)
+        records = [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+        self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "timeout")
+
+    def test_pacman_packages_for_the_inventory(self):
+        self.pacman_fixture()
+        self.package(
+            "mailpit-1.35.0-1",
+            b"%NAME%\nmailpit\n\n%VERSION%\n1.35.0-1\n\n%ARCH%\nx86_64\n\n%BUILDDATE%\n5\n\n"
+            b"%INSTALLDATE%\n6\n\n%PACKAGER%\nJohn Q <private@home.example>\n\n%VALIDATION%\n"
+            b"none\n\n%REASON%\n1\n\n",
+            b"",
+        )
+        records = collect(self.root, ["software"])
+        found = {r["data"]["name"]: r["data"] for r in named(records, "package")}
+        self.assertEqual(found["sudo"]["version"], "1.9.17.p2-7")
+        self.assertEqual(found["sudo"]["manager"], "pacman")
+        self.assertEqual(
+            (found["sudo"]["installed"], found["sudo"]["built"]), (1791000000, 1790000000)
+        )
+        self.assertEqual(found["sudo"]["validation"], "pgp")
+        self.assertEqual((found["mailpit"]["validation"], found["mailpit"]["reason"]), ("none", 1))
+        self.assertNotIn("private@home.example", json.dumps(records))
 
 
 # --- PR 2.6: software ---------------------------------------------------------------------

@@ -532,8 +532,37 @@ leading to one) gets `refused`, and the file is not read. `%config` files on
 RHEL are reported the same way as dpkg's configuration files. No file
 content is sent.
 
-**Limit: the checksums live on the same server.** Both rpm's database and
-dpkg's lists are files root can rewrite along with the program they
+**Arch family** (pacman's database, `/var/lib/pacman/local`, is present):
+no pacman command is run. The collector does `pacman -Qkk`'s checks itself
+from each package's folder: `desc` (name, version, dates, how pacman
+validated it), `files` (only its `%BACKUP%` section is used) and `mtree`
+(gzip). Each file's type, mode, owner and group (as numbers, as pacman
+records them), a symbolic link's target and the file's SHA-256 (MD5 for an
+old package that recorded only that) are compared, critical paths first and
+data not hashed, as for dpkg. A directory several packages share is checked
+once. A file the package backs up, or one `pacman.conf`'s `NoUpgrade` names,
+is a configuration file, reported apart (`conffile_changed`). A missing file
+that `NoExtract` names was never installed and is counted as excluded. The
+database is listed two levels down with the SHA-256 of every file in it
+(`checksum_store`). Every folder and list is treated as possibly planted:
+- a folder that is a symbolic link, or whose name pacman wouldn't give, is
+  not read;
+- a list hard-linked to a protected file is neither read nor hashed;
+- `desc` is read up to 256 KiB, `files` up to 32 MiB and `mtree` up to
+  32 MiB decompressed, one line at a time (a line over 64 KiB is skipped);
+- `mtree` parsing keeps only the keywords the check uses, stops at the
+  500,000-file limit and watches the time limit;
+- a name pacman would never install (a NUL, an empty, `.` or `..` part) is
+  a malformed line.
+
+A folder not read, or a list that is unreadable, refused or cut short, is
+named in the summary (`lists_unreadable`, `lists_truncated`). Those, a
+malformed line, and a file with no checksum (`no_digest`) make `complete`
+false. A package folder whose `files` can't be read is not checked at all,
+since its configuration files couldn't be told from its programs.
+
+**Limit: the checksums live on the same server.** rpm's database, dpkg's
+lists and pacman's are all files root can rewrite along with the program they
 describe, so a clean result means "unchanged, or changed and covered up",
 not "proven untouched". The `checksum_store` listing makes a rewrite visible
 against the baseline (a changed hash or change time), and on a first check
@@ -914,6 +943,15 @@ packages installed system-wide by hand.
   architecture and install time; and from dpkg's status file, where there
   is one too, name, version and architecture, with the modification time
   of the package's file list in `/var/lib/dpkg/info` as its install time;
+  and from pacman's database, where there is one, name, version (with its
+  epoch), architecture, install and build times, how pacman validated it
+  (`validation`: `pgp` for a signed repository package, `none` for one
+  built on the machine, such as from the AUR) and its install reason
+  (`reason`: 1 when installed as another package's dependency). The
+  packager isn't sent: on a package built on the machine it is whoever
+  built it. A folder that can't be read is counted (`malformed_header`);
+  the module ends with an error only when there is no rpm, dpkg or pacman
+  database at all;
 - the package history, for threat packs (plan 4.4: when a fix arrived,
   not only when a package was last updated): dpkg's log
   (`/var/log/dpkg.log` and its rotated copies, `.gz` read here) or dnf's

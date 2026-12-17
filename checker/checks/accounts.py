@@ -1343,7 +1343,8 @@ def _owner_changes(context: Context, reported: set[str]) -> list[Finding]:
 # servers have too (collector.OUT_OF_TIME, collector.NO_PACKAGE_RECORDS).
 HONEST_GAPS = (
     "the package records couldn't be read in the time allowed",
-    "no dpkg or rpm records were found",
+    "no dpkg, rpm or pacman records were found",
+    "no dpkg or rpm records were found",  # collectors before pacman's
 )
 PACKAGES_CUT = "the package list wasn't collected whole"  # checker.official's reason
 
@@ -1709,8 +1710,8 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
 # update's leftovers, never a package's own file.
 ALTERNATIVE_SERVICES = frozenset({"smtp"})
 LEFTOVER_SUFFIXES = frozenset(
-    {"rpmsave", "rpmnew", "rpmorig", "dpkg-old", "dpkg-dist", "dpkg-new", "dpkg-bak", "bak",
-     "orig", "old", "save"}
+    {"rpmsave", "rpmnew", "rpmorig", "dpkg-old", "dpkg-dist", "dpkg-new", "dpkg-bak", "pacnew",
+     "pacsave", "pacorig", "bak", "orig", "old", "save"}
 )  # fmt: skip
 
 

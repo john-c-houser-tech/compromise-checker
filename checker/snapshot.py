@@ -124,7 +124,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
         ("web_logs", "unusual_files"),
     ),
     "package_history": (
-        "package changes from dpkg's log or dnf's history (the changes are events)",
+        "package changes from dpkg's or pacman's log or dnf's history (the changes are events)",
         ("software",),
     ),
     "web_served": (
@@ -1445,13 +1445,16 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
     if module == "software":
         if data.get("section") in ("packages", "software_files", "global_packages"):
             return {data["section"]}
-        if name in ("packages_pending", "malformed_header") or path == "/var/lib/dpkg/status":
+        if name in ("packages_pending", "malformed_header") or path in (
+            "/var/lib/dpkg/status",
+            "/var/lib/pacman/local",
+        ):
             return {"packages"}
         if (
             data.get("section") == "package_history"
             or name in ("package_history_absent", "package_history_pending")
             or path in ("package history", "/var/lib/dnf/history.sqlite")
-            or str(path or "").startswith("/var/log/dpkg.log")
+            or str(path or "").startswith(("/var/log/dpkg.log", "/var/log/pacman.log"))
         ):
             return {"package_history"}
         return {"software_files"}
@@ -2411,7 +2414,9 @@ class SnapshotBuilder:
 
     def _on_software(self, name: str, data: dict[str, Any]) -> None:
         if name == "package_history_absent":
-            self._module_gap("software", "no package history (dpkg's log or dnf's)", name, data)
+            self._module_gap(
+                "software", "no package history (dpkg's or pacman's log, or dnf's)", name, data
+            )
         if name == "package" and data.get("name"):
             key = f"{data['name']} {data.get('arch') or ''}".strip()
             if data["name"] in VERSIONED_PACKAGES:

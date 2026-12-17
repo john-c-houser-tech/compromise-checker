@@ -113,6 +113,46 @@ def test_repositories_and_keys():
     ]
 
 
+def test_pacman_repositories_and_keyring_updates():
+    ring = "/usr/share/pacman/keyrings/archlinux.gpg"
+    local = "/etc/pacman.d/gnupg/pubring.gpg"
+    before = snap(
+        software_files={
+            "/etc/pacman.conf": {"content_sha256": "a"},
+            ring: {"sha256": "1", "record": "signing_key"},
+            local: {"sha256": "1", "record": "signing_key"},
+        },
+        packages={"archlinux-keyring any": {"version": "20261101-1"}},
+    )
+
+    def after(keyring="20261201-1"):
+        return snap(
+            software_files={
+                "/etc/pacman.conf": {"content_sha256": "b"},
+                "/etc/pacman.d/custom.conf": {"content_sha256": "c"},
+                ring: {"sha256": "2", "record": "signing_key"},
+                local: {"sha256": "2", "record": "signing_key"},
+            },
+            packages={"archlinux-keyring any": {"version": keyring}},
+        )
+
+    def found(later):
+        return sorted(
+            (f.band, f.variant, f.summary.split(" ")[0])
+            for f in of(run([], later, baseline=before), "software.repository")
+        )
+
+    # The keyring package's update explains its keys and the local ring it refreshed.
+    assert found(after()) == [
+        ("info", "key", local),
+        ("info", "key", ring),
+        ("medium", "repository", "/etc/pacman.conf"),
+        ("medium", "repository", "/etc/pacman.d/custom.conf"),  # an included file pacman reads
+    ]
+    # Without one, a changed keyring is a new signing key.
+    assert ("medium", "key", local) in found(after(keyring="20261101-1"))
+
+
 def test_global_pip_and_npm():
     before = snap(global_packages={"python: requests": {"version": "2.0"}})
     after = snap(

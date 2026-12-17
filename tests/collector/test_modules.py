@@ -3846,6 +3846,49 @@ class SystemFilesTests(FixtureRoot):
             records_named(records, "system_files_summary")[0]["truncated_reason"], "findings"
         )
 
+    def pacman_fixture(self):
+        """The same machine with pacman's database in place of dpkg's."""
+        self.fixture()
+        os.remove(Path(self.root, "var/lib/dpkg/status"))
+        base = "var/lib/pacman/local"
+        self.write(f"{base}/coreutils-9.5-1/desc", b"%NAME%\ncoreutils\n\n%ARCH%\nx86_64\n\n")
+        self.write(
+            f"{base}/coreutils-9.5-1/files",
+            b"%FILES%\nusr/\nusr/bin/\nusr/bin/ls\nusr/bin/passwd\nusr/bin/ping\n\n"
+            b"%BACKUP%\netc/x\t0\n\n",
+        )
+        self.write(f"{base}/pam-1.7-1/desc", b"%NAME%\npam\n\n%ARCH%\nx86_64\n\n")
+        self.write(
+            f"{base}/pam-1.7-1/files",
+            b"%FILES%\nusr/\nusr/lib/\nusr/lib/security/\nusr/lib/security/pam_unix.so\n\n",
+        )
+        self.write("usr/lib/security/pam_unix.so", b"\x7fELF pam_unix").chmod(0o755)
+
+    def test_pacman_owners_find_unowned_files_and_pam_modules(self):
+        self.pacman_fixture()
+        records = self.run_with(caps={})
+        summary = records_named(records, "system_files_summary")[0]
+        self.assertEqual((summary["owners"], summary["owners_complete"]), ("pacman", True))
+        privileged = {r["path"]: r for r in records_named(records, "privileged_file")}
+        self.assertEqual(privileged["/usr/bin/passwd"]["package"], "coreutils")  # via /bin
+        unowned = {r["path"] for r in records_named(records, "unowned_executable")}
+        self.assertIn("/usr/bin/evil", unowned)
+        self.assertNotIn("/usr/bin/ls", unowned)
+        self.assertNotIn("/usr/lib/security/pam_unix.so", unowned)
+        owners = {r["path"]: r for r in records_named(records, "pam_module_owner")}
+        self.assertEqual(
+            owners["/usr/lib/security/pam_unix.so"],
+            {"path": "/usr/lib/security/pam_unix.so", "package": "pam", "arch": "x86_64"},
+        )
+
+    def test_a_cut_pacman_files_list_leaves_the_owners_incomplete(self):
+        self.pacman_fixture()
+        records = self.run_with(caps={}, PACMAN_FILES_BYTES=20)
+        summary = records_named(records, "system_files_summary")[0]
+        self.assertFalse(summary["owners_complete"])  # the controller then calls none unowned
+        pam = records_named(records, "pam_owners_summary")[0]
+        self.assertIn("couldn't be read whole", pam["problems"][0])
+
     def test_without_a_package_manager_nothing_is_called_unowned(self):
         self.fixture()
         os.remove(Path(self.root, "var/lib/dpkg/status"))
@@ -4036,7 +4079,13 @@ class SystemFilesTests(FixtureRoot):
         self.assertEqual(records_named(records, "pam_module_owner"), [])
         self.assertEqual(
             records_named(records, "pam_owners_summary"),
-            [{"complete": False, "count": 0, "problems": ["no dpkg or rpm records were found"]}],
+            [
+                {
+                    "complete": False,
+                    "count": 0,
+                    "problems": ["no dpkg, rpm or pacman records were found"],
+                }
+            ],
         )
 
     def test_only_the_paths_the_pam_listing_walks_count(self):

@@ -288,6 +288,10 @@ def package_changed(context: Context) -> list[Finding]:
 
 DPKG_INFO = "/var/lib/dpkg/info"
 DPKG_OWN = frozenset({DPKG_INFO, "/var/lib/dpkg/status"})
+# pacman's database: a folder per package, NAME-[EPOCH:]VERSION-RELEASE, holding desc, files and
+# mtree. An update removes the old version's folder and adds the new one's.
+PACMAN_LOCAL = "/var/lib/pacman/local"
+PACMAN_OWN = frozenset({PACMAN_LOCAL, PACMAN_LOCAL + "/ALPM_DB_VERSION"})
 
 
 def _name_arch(key: str) -> tuple[str, str]:
@@ -314,7 +318,9 @@ def _packages_changed(context: Context) -> set[tuple[str, str]]:
 def _list_explained(
     path: str, updated: set[tuple[str, str]], installed: set[tuple[str, str]]
 ) -> bool:
-    """Whether a changed checksum list is one dpkg rewrote for its own package's update:
+    """Whether a changed checksum list is one dpkg or pacman rewrote for its own package's
+    update. pacman's: the package's folder or a list in it, matched by the package's name (its
+    folder doesn't carry the architecture), or the database's own folder and version file. dpkg's:
     <package>:<arch>.<kind> or <package>.<kind> in its info directory, matched by name and
     architecture (a list without one belongs to a package installed for a single
     architecture), or, with some package updated, the directory itself and its status
@@ -322,8 +328,13 @@ def _list_explained(
     to one."""
     if not updated:
         return False
-    if path in DPKG_OWN:
+    if path in DPKG_OWN or path in PACMAN_OWN:
         return True
+    if path.startswith(PACMAN_LOCAL + "/"):
+        # The package's folder, or a list inside it: named by the package and its version.
+        folder = path[len(PACMAN_LOCAL) + 1 :].split("/", 1)[0]
+        parts = folder.rsplit("-", 2)
+        return len(parts) == 3 and any(n == parts[0] for n, _ in updated)
     folder, _, name = path.rpartition("/")
     if folder != DPKG_INFO or "." not in name:
         return False

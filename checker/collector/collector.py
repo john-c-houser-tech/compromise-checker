@@ -6509,7 +6509,7 @@ def _dpkg_list_paths(run, package_list):
 def package_owners(run, module, links):
     """({canonical path: package}, which manager, complete, {canonical
     path: diverting package}, facts) for every file a package installed:
-    dpkg's .list files and diversions, or rpm's database. facts holds
+    dpkg's .list files and diversions, rpm's database, or pacman's files lists. facts holds
     "arches" ({canonical path: the owner's architecture, None if its list
     doesn't say}) and "contested" (paths more than one package lists).
     (None, None, False, {}, facts) when there is neither; complete is False
@@ -6579,11 +6579,63 @@ def package_owners(run, module, links):
             continue
         owners, complete, facts = rpm_owners(run, resolved, links)
         return owners, "rpm", complete, {}, facts
+    if os.path.isdir(path(PACMAN_LOCAL)):
+        owners, complete = pacman_owners(run, links, facts)
+        return owners, "pacman", complete, {}, facts
     problems.append(NO_PACKAGE_RECORDS)
     return None, None, False, {}, facts
 
 
-NO_PACKAGE_RECORDS = "no dpkg or rpm records were found"
+def pacman_owners(run, links, facts):
+    """({canonical path: package}, complete) from each installed package's `files` list (its
+    %FILES% section: paths without the leading "/", folders ending in one), filling `facts` as
+    package_owners describes. Incomplete when a package folder or its list couldn't be read
+    whole. Raises OSError if the database can't be listed."""
+    owners, complete = {}, True
+    arches, contested, claims, problems = (
+        facts["arches"],
+        facts["contested"],
+        facts["claims"],
+        facts["problems"],
+    )
+    packages, unreadable, listing_cut = pacman_packages(run)
+    if listing_cut:
+        complete = False
+        problems.append("more package lists than the limit")
+    for folder in unreadable[:5]:
+        problems.append(f"a package list couldn't be read whole: {folder[:100]}")
+    complete = complete and not unreadable
+    for folder, fields in packages:
+        run.check_time()
+        package = _pacman_value(fields, "NAME") or folder
+        arch = _pacman_value(fields, "ARCH")
+        raw, _ = _pacman_open(run, _join(_join(PACMAN_LOCAL, folder), "files"))
+        listed, whole = [], False
+        if raw is not None:
+            try:
+                with raw:
+                    lines, state = pacman_lines(raw, PACMAN_FILES_BYTES)
+                    found, damaged = pacman_fields(lines, ("FILES",), most=MAX_PACKAGE_FILES)
+                listed, whole = found.get("FILES", []), not (state["cut"] or damaged)
+            except OSError:
+                pass
+        complete = complete and whole
+        if not whole and len(problems) < 5:
+            problems.append(f"a package list couldn't be read whole: {folder[:100]}")
+        for line in listed:
+            canonical = canonical_path("/" + line.rstrip("/"), links)
+            if canonical not in owners:
+                owners[canonical] = package
+                arches[canonical] = arch
+            elif owners[canonical] != package and not line.endswith("/"):
+                # Folders are shared by many packages; a file listed twice is contested.
+                contested.add(canonical)
+                _claim(claims, canonical, owners[canonical], arches[canonical])
+                _claim(claims, canonical, package, arch)
+    return owners, complete
+
+
+NO_PACKAGE_RECORDS = "no dpkg, rpm or pacman records were found"
 OUT_OF_TIME = "the package records couldn't be read in the time allowed"
 OWNERS_TIME_SHARE = 0.4  # of the module's remaining time, at most
 MAX_PAM_OWNERS = 2000  # owner records for PAM module files (a system has a few hundred)

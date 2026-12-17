@@ -69,7 +69,17 @@ SHOWN = 8
 # What makes a repository or key file's change real (not its times or inode).
 MEANINGFUL = {"content_sha256", "sha256", "size", "mode", "uid", "gid", "link_target", "type"}
 REPOSITORY_EXTENSIONS = (".list", ".sources", ".repo")
-CONFIG_FILES = ("/etc/apt/sources.list", "/etc/dnf/", "/etc/yum.conf", "/etc/yum/vars/")
+CONFIG_FILES = (
+    "/etc/apt/sources.list",
+    "/etc/dnf/",
+    "/etc/yum.conf",
+    "/etc/yum/vars/",
+    "/etc/pacman.conf",
+    "/etc/pacman.d/",  # the mirror lists pacman.conf includes (only those are collected)
+)
+# pacman's keyrings: the packages' (archlinux-keyring, omarchy-keyring…) and the local ring
+# pacman-key fills from them when one is installed or updated.
+PACMAN_KEYRINGS = ("/usr/share/pacman/keyrings/", "/etc/pacman.d/gnupg/")
 MAX_ENTITIES = 200
 
 
@@ -237,9 +247,19 @@ def repositories(context: Context) -> list[Finding]:
     """Repository and key files added, or changed in content or ownership
     (an upgrade rewriting a file unchanged is no change); keys rpm imported
     into its own database (gpg-pubkey packages). Files apt and dnf don't
-    read (`.rpmnew`, `.save`, `.dpkg-dist`…) are low."""
+    read (`.rpmnew`, `.save`, `.dpkg-dist`…) are low. pacman's keyrings changed
+    when a keyring package was installed or updated are information."""
     diff = context.changes("software_files")
     findings = []
+    packages = context.changes("packages")
+    keyrings = sorted(
+        _name(k)
+        for k in [
+            *packages["added"],
+            *(k for k, fields in packages["changed"].items() if "version" in fields),
+        ]
+        if _name(k).endswith("-keyring")
+    )
     for how in ("added", "changed"):
         for path, item in diff[how].items():
             current = context.items("software_files").get(path, item)
@@ -248,6 +268,23 @@ def repositories(context: Context) -> list[Finding]:
             if how == "changed" and not set(item) & MEANINGFUL:
                 continue
             key = current.get("record") == "signing_key"
+            if key and keyrings and path.startswith(PACMAN_KEYRINGS):
+                # A keyring package's install or update: it brings new keys, and its hook has
+                # pacman-key add them to the local ring.
+                findings.append(
+                    Finding(
+                        "software.repository",
+                        f"A package signing key was {how} with a keyring package's update",
+                        COMPROMISE,
+                        "info",
+                        f"{path} ({', '.join(keyrings[:3])} installed or updated)",
+                        [f"path:{path}"],
+                        [context.change_ref("software_files", path, how)],
+                        uncertain=context.uncertain("software_files"),
+                        variant="key",
+                    )
+                )
+                continue
             read = key or path.endswith(REPOSITORY_EXTENSIONS) or path.startswith(CONFIG_FILES)
             findings.append(
                 Finding(

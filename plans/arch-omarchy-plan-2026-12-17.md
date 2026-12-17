@@ -55,6 +55,17 @@ What changes, by part:
   is no longer served, those files are "not checked" with a coverage note.
 - **Foreign packages** can't be checked against anything signed. They are listed, and their files
   counted as not checked (decision 3).
+- **Which repository a package came from.** pacman installs a name from the first repository in
+  `pacman.conf` that has it, and on Omarchy `[omarchy]` comes first: 136 names on the laptop are in
+  both Omarchy's repository and Arch's (chromium, firefox, expat among them), and Omarchy's build is
+  the one installed. So the checker follows `pacman.conf`'s order, and matches each installed package
+  to the repository whose package is the same build (version, build date, packager), so an Omarchy
+  build is never judged against Arch's. Locally built packages, AUR ones among them, are recorded
+  with `VALIDATION: none` where repository packages say `pgp`. A local build under a name that
+  Omarchy's repository provides is a finding of its own, since Omarchy's package should have
+  priority there (John, 2026-12-17). A repository added above `[omarchy]`, or a change in the
+  order, is a finding too: the first repository decides what every update installs. Omarchy is
+  working towards dropping the AUR; as it does, the foreign packages simply become fewer.
 - **Logs.** Logins, sudo and SSH come from the journal, which the collector already reads
   (`auth_journal`); nothing assumes a file log is there.
 - **Persistence.** pacman hooks, plus the places a desktop starts programs from (decision 2).

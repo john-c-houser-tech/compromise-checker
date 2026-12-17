@@ -4928,7 +4928,7 @@ BULK_PACKAGE_PATHS = re.compile(
 MAX_PACKAGE_FILES = 500000
 
 
-def record_checksum_stores(run, module, directory, hash_files):
+def record_checksum_stores(run, module, directory, hash_files, depth=1):
     """List where the package manager keeps the checksums it is checked
     against. They live on the same server, so root can rewrite them along
     with the file they describe; their hashes and change times let a
@@ -4940,7 +4940,7 @@ def record_checksum_stores(run, module, directory, hash_files):
         return
     if not os.path.isdir(path(top)):
         return
-    walk = Walk(run, top, max_depth=1, max_entries=MAX_PACKAGE_FILES, hash_files=hash_files)
+    walk = Walk(run, top, max_depth=depth, max_entries=MAX_PACKAGE_FILES, hash_files=hash_files)
     for entry in walk:
         run.stream.record(module, "checksum_store", entry)
     run.stream.record(module, "walk_summary", walk.summary())
@@ -5572,8 +5572,8 @@ def report_package_change(run, module, package, absolute, result, is_config, rea
 
 def module_package_verify(run):
     """Package verification: rpm's checks from its own database on the RHEL
-    family, dpkg's checksums on Ubuntu (DESIGN.md §8.5). No package-manager
-    command is run."""
+    family, dpkg's checksums on Ubuntu, pacman's on the Arch family (DESIGN.md
+    §8.5). No package-manager command is run."""
     module = "package_verify"
     databases, seen = [], set()
     for candidate in RPM_DATABASES:
@@ -5583,12 +5583,360 @@ def module_package_verify(run):
         seen.add(resolved)
         databases.append(resolved)
     has_dpkg = os.path.lexists(path(DPKG_STATUS))
-    run.stream.record(module, "package_managers", {"rpm": databases, "dpkg": has_dpkg})
+    has_pacman = os.path.isdir(path(PACMAN_LOCAL))
+    run.stream.record(
+        module, "package_managers", {"rpm": databases, "dpkg": has_dpkg, "pacman": has_pacman}
+    )
     if has_dpkg:
         verify_dpkg(run, module)
     for database in databases:
         record_checksum_stores(run, module, os.path.dirname(database), hash_files=None)
         verify_rpm(run, module, database)
+    if has_pacman:
+        verify_pacman(run, module)
+
+
+# pacman's local database (Arch Linux and its family, Omarchy among them): a folder per
+# installed package, NAME-VERSION, holding `desc` (name, version, dates, how it was validated),
+# `files` (its paths, and the configuration files it backs up) and `mtree` (gzip: every file's
+# type, mode, owner, size and SHA-256).
+PACMAN_LOCAL = "/var/lib/pacman/local"
+PACMAN_TEXT_BYTES = 4 * 1024 * 1024  # one package's desc or files
+PACMAN_MTREE_BYTES = 64 * 1024 * 1024  # one package's mtree, decompressed
+# The package's own metadata, listed in its mtree but never installed.
+_PACMAN_METADATA = frozenset({"/.BUILDINFO", "/.PKGINFO", "/.INSTALL", "/.MTREE", "/.CHANGELOG"})
+_MTREE_ESCAPE = re.compile(rb"\\([0-7]{3})")
+_MTREE_TYPES = {"file": stat.S_IFREG, "dir": stat.S_IFDIR, "link": stat.S_IFLNK}
+_PACMAN_NAME = re.compile(r"^[a-zA-Z0-9@._+-]{1,255}$")
+
+
+def pacman_fields(text):
+    """{FIELD: [values]} from a pacman database file: a %FIELD% line, then its values, one to a
+    line, up to a blank line."""
+    fields, current = {}, None
+    for line in text.splitlines():
+        if line.startswith("%") and line.endswith("%") and len(line) > 2:
+            current = fields.setdefault(line[1:-1], [])
+        elif not line:
+            current = None
+        elif current is not None:
+            current.append(line)
+    return fields
+
+
+def read_gzip_text(absolute, limit):
+    """(text, truncated) of a gzip file, at most `limit` bytes decompressed (a small file can
+    hold a huge one), or (None, False) if unreadable. Names keep their bytes (surrogateescape)."""
+    try:
+        raw, _ = open_regular_file(absolute)
+    except (OSError, ValueError):
+        return None, False
+    try:
+        with raw, gzip.GzipFile(fileobj=raw) as unpacked:
+            data = unpacked.read(limit + 1)
+    except _DECOMPRESS_ERRORS:
+        return None, False
+    truncated = len(data) > limit
+    if truncated:
+        data = data[: data.rfind(b"\n", 0, limit) + 1]
+    return data.decode("utf-8", errors="surrogateescape"), truncated
+
+
+def _mtree_text(value):
+    r"""A value as libarchive's mtree writes it: bytes outside plain ASCII as \ooo."""
+    raw = value.encode("utf-8", errors="surrogateescape")
+    raw = _MTREE_ESCAPE.sub(lambda m: bytes([int(m.group(1), 8) & 0xFF]), raw)
+    return raw.decode("utf-8", errors="surrogateescape")
+
+
+def mtree_entries(text):
+    """([(path, {type, mode, uid, gid, sha256, link})], malformed) from a package's mtree, the
+    /set defaults applied. Its own metadata files are left out."""
+    defaults, entries, malformed = {}, [], 0
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        words = line.split()
+        if words[0] in ("/set", "/unset"):
+            for word in words[1:]:
+                key, _, value = word.partition("=")
+                if words[0] == "/set":
+                    defaults[key] = value
+                else:
+                    defaults.pop(key, None)
+            continue
+        if not words[0].startswith("./"):
+            malformed += 1
+            continue
+        attributes = dict(defaults)
+        for word in words[1:]:
+            key, sep, value = word.partition("=")
+            if not sep:
+                malformed += 1
+                break
+            attributes[key] = value
+        else:
+            absolute = _mtree_text(words[0][1:])
+            if absolute in _PACMAN_METADATA or absolute == "/":
+                continue
+            try:
+                entry = {
+                    "type": attributes.get("type", "file"),
+                    "mode": int(attributes["mode"], 8) if "mode" in attributes else None,
+                    "uid": int(attributes["uid"]) if "uid" in attributes else None,
+                    "gid": int(attributes["gid"]) if "gid" in attributes else None,
+                    "sha256": attributes.get("sha256digest", "").lower() or None,
+                    "link": _mtree_text(attributes["link"]) if "link" in attributes else None,
+                }
+            except ValueError:
+                malformed += 1
+                continue
+            digest = entry["sha256"]
+            if entry["type"] not in _MTREE_TYPES or (digest and len(digest) != 64):
+                malformed += 1
+                continue
+            entries.append((absolute, entry))
+    return entries, malformed
+
+
+def pacman_packages(run):
+    """[(folder, {field: [values]})] for each installed package, from its `desc`, and the
+    folders whose desc couldn't be read. Raises OSError if the database can't be listed."""
+    names, listing_cut = list_directory(PACMAN_LOCAL, MAX_PACKAGE_FILES, run)
+    if names is None:
+        raise OSError("can't list " + PACMAN_LOCAL)
+    packages, unreadable = [], []
+    for name in sorted(names):
+        if name == "ALPM_DB_VERSION" or not _PACMAN_NAME.match(name):
+            continue
+        run.check_time()
+        text, _ = read_whole_lines(_join(_join(PACMAN_LOCAL, name), "desc"), PACMAN_TEXT_BYTES)
+        if text is None:
+            unreadable.append(name)
+            continue
+        packages.append((name, pacman_fields(text)))
+    return packages, unreadable, listing_cut
+
+
+def _pacman_value(fields, key):
+    values = fields.get(key) or []
+    return values[0] if values else None
+
+
+def _pacman_number(value):
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def verify_pacman(run, module):
+    """pacman -Qkk's checks, done here from pacman's own database: each installed file's type,
+    mode, owner and group (as numbers, as pacman records them), a link's target and a file's
+    SHA-256, critical paths first. A file the package backs up (`%BACKUP%`, its configuration)
+    is kept apart, like dpkg's conffiles. Sends only the differences and a summary."""
+    # A folder per package, its lists inside: two levels.
+    record_checksum_stores(run, module, PACMAN_LOCAL, hash_files="all", depth=2)
+    packages, unreadable, listing_cut = pacman_packages(run)
+    entries, malformed, mtree_cut, missing_mtree = [], 0, [], []
+    for folder, fields in packages:
+        if len(entries) >= MAX_PACKAGE_FILES:
+            listing_cut = True
+            break
+        run.check_time()
+        package = _pacman_value(fields, "NAME") or folder
+        base = _join(PACMAN_LOCAL, folder)
+        listing, _ = read_whole_lines(_join(base, "files"), PACMAN_TEXT_BYTES, "surrogateescape")
+        backup = set()
+        for line in pacman_fields(listing or "").get("BACKUP", []):
+            relative = line.rsplit("\t", 1)[0]
+            backup.add("/" + relative.lstrip("/"))
+        text, cut = read_gzip_text(_join(base, "mtree"), PACMAN_MTREE_BYTES)
+        if text is None:
+            missing_mtree.append(folder)  # its files go unchecked: a gap, said so
+            continue
+        if cut:
+            mtree_cut.append(folder)
+        found, bad = mtree_entries(text)
+        malformed += bad
+        for absolute, entry in found:
+            entries.append((package, absolute, entry, absolute in backup))
+            if len(entries) >= MAX_PACKAGE_FILES:
+                listing_cut = True
+                break
+    entries.sort(key=_package_order)
+    counts = {
+        "checked": 0,
+        "changed": 0,
+        "missing": 0,
+        "type": 0,
+        "mode": 0,
+        "owner": 0,
+        "group": 0,
+        "link": 0,
+        "unreadable": 0,
+        "refused": 0,
+        "not_hashed": 0,
+    }
+    config = {"checked": 0, "changed": 0, "missing": 0}
+    critical_total = sum(1 for e in entries if _package_order(e) == 0)
+    critical_checked, cut = 0, None
+    uid_names, gid_names = local_id_names()
+    for package, absolute, entry, is_config in entries:
+        if run.out_of_time():
+            cut = "time"
+            break
+        tally = config if is_config else counts
+        tally["checked"] += 1
+        if _package_order((package, absolute)) == 0:
+            critical_checked += 1
+        try:
+            info = os.lstat(path(absolute))
+        except FileNotFoundError:
+            tally["missing"] += 1
+            report_package_change(run, module, package, absolute, "missing", is_config)
+            continue
+        except OSError as exc:
+            counts["unreadable"] += 1
+            report_package_change(run, module, package, absolute, "unreadable", is_config, str(exc))
+            continue
+        kind = _MTREE_TYPES[entry["type"]]
+        if stat.S_IFMT(info.st_mode) != kind:
+            # Sent as a mode difference, as rpm's is: the whole modes show the type changed.
+            counts["type"] += 1
+            report_package_change(
+                run,
+                module,
+                package,
+                absolute,
+                "mode",
+                is_config,
+                expected_mode=format(kind | (entry["mode"] or 0), "o"),
+                mode=format(info.st_mode, "o"),
+            )
+            continue
+        if entry["uid"] is not None and info.st_uid != entry["uid"]:
+            counts["owner"] += 1
+            report_package_change(
+                run,
+                module,
+                package,
+                absolute,
+                "owner",
+                is_config,
+                expected_owner=uid_names.get(entry["uid"], str(entry["uid"])),
+                owner=uid_names.get(info.st_uid),
+                uid=info.st_uid,
+            )
+        if entry["gid"] is not None and info.st_gid != entry["gid"]:
+            counts["group"] += 1
+            report_package_change(
+                run,
+                module,
+                package,
+                absolute,
+                "group",
+                is_config,
+                expected_group=gid_names.get(entry["gid"], str(entry["gid"])),
+                group=gid_names.get(info.st_gid),
+                gid=info.st_gid,
+            )
+        if kind == stat.S_IFLNK:
+            try:
+                target = os.readlink(path(absolute))
+            except OSError:
+                target = None
+            if target != entry["link"]:
+                counts["link"] += 1
+                report_package_change(run, module, package, absolute, "link", is_config)
+            continue
+        if entry["mode"] is not None and stat.S_IMODE(info.st_mode) != entry["mode"]:
+            counts["mode"] += 1
+            report_package_change(
+                run,
+                module,
+                package,
+                absolute,
+                "mode",
+                is_config,
+                expected_mode=format(kind | entry["mode"], "o"),
+                mode=format(info.st_mode, "o"),
+            )
+        if kind != stat.S_IFREG or not entry["sha256"]:
+            continue
+        if _package_order((package, absolute)) == 2:
+            counts["not_hashed"] += 1  # data that runs nowhere: mode and owner were checked
+            continue
+        actual, problem = digest_of(run, absolute, "sha256")
+        if problem == "time":
+            cut = "time"
+            break
+        if actual != entry["sha256"]:
+            if problem:
+                kind_of = "refused" if problem.startswith(REFUSED) else "unreadable"
+                counts[kind_of] += 1
+                report_package_change(run, module, package, absolute, kind_of, is_config, problem)
+            else:
+                tally["changed"] += 1
+                report_package_change(run, module, package, absolute, "changed", is_config)
+    run.stream.record(
+        module,
+        "package_verify_summary",
+        {
+            "manager": "pacman",
+            "database": PACMAN_LOCAL,
+            "packages": len(packages),
+            "files": len(entries),
+            "malformed_headers": malformed,
+            "unreadable_packages": len(unreadable),
+            "unreadable_lists": len(missing_mtree),
+            "truncated_lists": len(mtree_cut),
+            "critical_files": critical_total,
+            "critical_checked": critical_checked,
+            "files_result": counts,
+            "conffiles": config,
+            "listing_truncated": listing_cut,
+            # False when some installed file went unchecked for any reason.
+            "complete": cut is None
+            and not (listing_cut or malformed or unreadable or missing_mtree or mtree_cut),
+            "truncated": cut is not None,
+            "truncated_reason": cut,
+        },
+    )
+    if cut == "time":
+        raise ModuleTimeout()
+
+
+def pacman_package_records(run, module):
+    """Each installed package for the software inventory: name, version, architecture, when it
+    was installed and built, and how pacman validated it ("pgp" for a signed repository package,
+    "none" for one built here, such as from the AUR). The packager isn't sent: on a package built
+    here it is whoever built it."""
+    packages, unreadable, listing_cut = pacman_packages(run)
+    for folder, fields in packages:
+        name = _pacman_value(fields, "NAME")
+        if not name:
+            run.stream.record(module, "malformed_header", {"path": _join(PACMAN_LOCAL, folder)})
+            continue
+        run.stream.record(
+            module,
+            "package",
+            {
+                "name": name,
+                "version": _pacman_value(fields, "VERSION"),
+                "arch": _pacman_value(fields, "ARCH"),
+                "manager": "pacman",
+                "installed": _pacman_number(_pacman_value(fields, "INSTALLDATE")),
+                "built": _pacman_number(_pacman_value(fields, "BUILDDATE")),
+                "validation": " ".join(fields.get("VALIDATION") or []) or None,
+                # 1: installed as another package's dependency, not asked for by name
+                "reason": _pacman_number(_pacman_value(fields, "REASON")),
+            },
+        )
+    for folder in unreadable:
+        run.stream.record(module, "malformed_header", {"path": _join(PACMAN_LOCAL, folder)})
+    if listing_cut:
+        run.stream.record(module, "listing_truncated", {"path": PACMAN_LOCAL})
 
 
 # --- Privileged and unowned files (DESIGN.md §8.5) ---------------------------------
@@ -9024,7 +9372,7 @@ def _global_packages(run, module):
 
 def module_software(run):
     """What software is installed and where it comes from (DESIGN.md
-    §8.11): the installed packages (rpm's and dpkg's, both where both are
+    §8.11): the installed packages (rpm's, dpkg's and pacman's, each one
     present), the repositories (masked text), the signing keys (hashes),
     and packages installed system-wide with pip or npm. Each part fails
     alone: a gap for its own section, the rest still collected."""
@@ -9054,8 +9402,11 @@ def module_software(run):
         if os.path.isfile(path(DPKG_STATUS)):
             found = True
             dpkg_packages(run, module)
+        if os.path.isdir(path(PACMAN_LOCAL)):
+            found = True
+            pacman_package_records(run, module)
         if not found:
-            raise OSError("no rpm or dpkg database")
+            raise OSError("no rpm, dpkg or pacman database")
 
     def repositories():
         seen = set()

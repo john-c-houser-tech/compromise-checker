@@ -5879,6 +5879,10 @@ def pacman_mtree(run, absolute, budget):
     try:
         with raw, gzip.GzipFile(fileobj=raw) as unpacked:
             lines, state = pacman_lines(unpacked, PACMAN_MTREE_BYTES)
+            # libarchive starts every mtree with this line: an empty or headless file (a
+            # zero-byte one decompresses to nothing, without error) is no list at all.
+            if next(lines, None) != "#mtree":
+                return None, 0, "unreadable"
             entries, malformed, cut = mtree_entries(run, lines, budget)
     except _DECOMPRESS_ERRORS:
         return None, 0, "unreadable"

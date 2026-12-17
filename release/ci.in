@@ -1,0 +1,4 @@
+# What CI needs beyond the project and its dev extra (scripts/release.py makes
+# ci-requirements.lock from this, pyproject.toml and requirements.lock).
+# uv writes the lists, so its version is pinned: another could write them differently.
+uv==0.12.10

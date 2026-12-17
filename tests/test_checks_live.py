@@ -1088,6 +1088,12 @@ def test_pacman_lists_changed_by_their_own_packages_updates_are_information():
     # coreutils' mtree rewritten with no coreutils update: what hiding a replaced ls looks like.
     [hidden] = lists(after(coreutils="2"))
     assert hidden.band == "low" and "mtree" in hidden.summary
+    # A folder named like the updated package at another version isn't its update's: a fake
+    # linux-0-0 listing a planted file.
+    fake = after()
+    fake.sections["checksum_store"].items[f"{local}/linux-0-0/mtree"] = {"sha256": "9"}
+    [planted] = lists(fake)
+    assert planted.band == "low" and "mtree" in planted.summary
 
 
 def test_checksum_lists_changed_by_their_own_packages_updates_are_information():

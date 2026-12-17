@@ -1346,6 +1346,8 @@ HONEST_GAPS = (
     "no dpkg, rpm or pacman records were found",
     "no dpkg or rpm records were found",  # collectors before pacman's
 )
+# Older collectors' words for the same gap, so an upgrade doesn't make it look new.
+SAME_GAP = {"no dpkg or rpm records were found": "no dpkg, rpm or pacman records were found"}
 PACKAGES_CUT = "the package list wasn't collected whole"  # checker.official's reason
 
 
@@ -1591,7 +1593,8 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
         honest = (
             bool(problems)
             and all(p in HONEST_GAPS for p in problems)
-            and set(problems) <= {str(p) for p in before}
+            and {SAME_GAP.get(p, p) for p in problems}
+            <= {SAME_GAP.get(str(p), str(p)) for p in before}
         )
         found.append(
             Finding(

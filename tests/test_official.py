@@ -1665,6 +1665,13 @@ def test_owners_unread_is_low_for_honest_gaps():
                           baseline_id="b1", baseline_snapshot=baseline)  # fmt: skip
         found = [f for f in run_checks(context)[0] if f.variant == "owners_unread"]
         assert [f.band for f in found] == [band]
+    # An older collector's words for "no package manager" are the same gap after an upgrade.
+    current.live["pam_owners"]["problems"] = ["no dpkg, rpm or pacman records were found"]
+    baseline.live["pam_owners"]["problems"] = ["no dpkg or rpm records were found"]
+    context = Context(host="h", bundle_id="b2", events=[], snapshot=current,
+                      baseline_id="b1", baseline_snapshot=baseline)  # fmt: skip
+    found = [f for f in run_checks(context)[0] if f.variant == "owners_unread"]
+    assert [f.band for f in found] == ["low"]
 
 
 # --- Unhashed files and names without .so ---------------------------------------------------

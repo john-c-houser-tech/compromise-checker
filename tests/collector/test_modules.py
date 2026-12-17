@@ -3881,6 +3881,36 @@ class SystemFilesTests(FixtureRoot):
             {"path": "/usr/lib/security/pam_unix.so", "package": "pam", "arch": "x86_64"},
         )
 
+    def empty_dpkg_beside_pacman(self, with_info):
+        """Arch's dpkg package installs an empty status file; root can make one too. Neither
+        may switch the unowned-files check off."""
+        self.pacman_fixture()
+        self.write("var/lib/dpkg/status", b"")
+        shutil.rmtree(Path(self.root, "var/lib/dpkg/info"))
+        if with_info:
+            Path(self.root, "var/lib/dpkg/info").mkdir()
+        records = self.run_with(caps={})
+        summary = records_named(records, "system_files_summary")[0]
+        self.assertEqual(summary["owners"], "pacman")
+        unowned = {r["path"] for r in records_named(records, "unowned_executable")}
+        self.assertEqual(unowned & {"/usr/bin/evil", "/usr/bin/ls"}, {"/usr/bin/evil"})
+        pam = records_named(records, "pam_owners_summary")[0]
+        self.assertTrue(any("dpkg's status file is there" in x for x in pam["problems"]))
+
+    def test_an_empty_dpkg_database_on_arch_gives_way_to_pacmans(self):
+        self.empty_dpkg_beside_pacman(with_info=True)
+
+    def test_a_dpkg_status_without_lists_on_arch_gives_way_to_pacmans(self):
+        self.empty_dpkg_beside_pacman(with_info=False)
+
+    def test_an_unreadable_dpkg_database_is_a_problem_not_silence(self):
+        self.fixture()
+        shutil.rmtree(Path(self.root, "var/lib/dpkg/info"))
+        records = self.run_with(caps={})
+        self.assertIsNone(records_named(records, "system_files_summary")[0]["owners"])
+        pam = records_named(records, "pam_owners_summary")[0]
+        self.assertIn("couldn't be read", pam["problems"][0])
+
     def test_a_cut_pacman_files_list_leaves_the_owners_incomplete(self):
         self.pacman_fixture()
         records = self.run_with(caps={}, PACMAN_FILES_BYTES=20)
@@ -4030,6 +4060,21 @@ class SystemFilesTests(FixtureRoot):
         self.assertEqual(
             records_named(records, "pam_owners_summary"), [{"complete": True, "count": 0}]
         )
+
+    def test_skel_copies_dont_crowd_out_the_systems_config_owners(self):
+        # Omarchy's package puts thousands of files in /etc/skel: the limit cuts those.
+        self.fixture()
+        skel = [f"/etc/skel/.config/app{i}.conf" for i in range(3)]
+        self.write(
+            "var/lib/dpkg/info/systemd:amd64.list",
+            ("\n".join([*skel, "/etc/systemd/system.conf"]) + "\n").encode(),
+        )
+        self.present(*skel, "/etc/systemd/system.conf")
+        records = self.run_with(caps={}, MAX_CONFIG_OWNERS=2)
+        owners = [r["path"] for r in records_named(records, "config_file_owner")]
+        self.assertEqual(owners, ["/etc/systemd/system.conf", skel[0]])
+        [summary] = records_named(records, "config_owners_summary")
+        self.assertEqual((summary["complete"], summary["cut"]), (False, "limit"))
 
     def test_a_planted_list_line_with_a_nul_is_skipped_not_an_error(self):
         self.fixture()

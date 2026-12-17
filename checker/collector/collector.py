@@ -6512,78 +6512,108 @@ def package_owners(run, module, links):
     dpkg's .list files and diversions, rpm's database, or pacman's files lists. facts holds
     "arches" ({canonical path: the owner's architecture, None if its list
     doesn't say}) and "contested" (paths more than one package lists).
-    (None, None, False, {}, facts) when there is neither; complete is False
-    when a list was unreadable or cut short."""
-    owners, complete, diversions = {}, True, {}
-    arches, contested, claims, problems = {}, set(), {}, []
-    facts = {"arches": arches, "contested": contested, "claims": claims, "problems": problems}
+    (None, None, False, {}, facts) when there is none; complete is False
+    when a list was unreadable or cut short. A database with no packages in it (Arch's dpkg
+    package installs an empty status file, and root can make one) gives way to pacman's when
+    that has packages, so it can't switch the check off; one that can't be listed is a
+    problem, never silence."""
+    problems = []
+    facts = {"arches": {}, "contested": set(), "claims": {}, "problems": problems}
+    try:
+        pacman_has_packages = bool(list_directory(PACMAN_LOCAL, 2, run)[0])
+    except OSError:
+        pacman_has_packages = False
     if os.path.lexists(path(DPKG_STATUS)):
         try:
             names, cut = list_directory(DPKG_INFO, MAX_PACKAGE_FILES, run)
         except OSError:
-            return None, None, False, {}, facts
-        complete = not cut
-        if cut:
-            problems.append("more package lists than the limit")
-        for name in names:
-            if not name.endswith(".list"):
-                continue
-            run.check_time()
-            listed, whole = _dpkg_list_paths(run, _join(DPKG_INFO, name))
-            complete = complete and whole
-            if not whole and len(problems) < 5:
-                problems.append(f"a package list couldn't be read whole: {name[:100]}")
-            # "libpam-modules:amd64.list" for a Multi-Arch: same package
-            package, _, arch = name[: -len(".list")].partition(":")
-            for line in listed:
-                canonical = canonical_path(line, links)
-                if canonical not in owners:
-                    owners[canonical] = package
-                    arches[canonical] = arch or None
-                elif owners[canonical] != package:
-                    contested.add(canonical)
-                    _claim(claims, canonical, owners[canonical], arches[canonical])
-                    _claim(claims, canonical, package, arch or None)
-        # A diversion moves the original package's file aside: that package
-        # now owns the diverted-to path, and the file at the original path
-        # belongs to the diverting package only if its own list has it —
-        # never after a local diversion ("dpkg-divert --local" and a
-        # replacement dropped in its place).
-        list_names = {}
-        for name in names:
-            if name.endswith(".list"):
-                list_names.setdefault(name[: -len(".list")].split(":", 1)[0], []).append(name)
-        for original, (diverted, diverter) in dpkg_diversions().items():
-            key = canonical_path(original, links)
-            owners[canonical_path(diverted, links)] = owners.get(key)
-            arches[canonical_path(diverted, links)] = arches.get(key)
-            claimed, claimed_arch = False, None
-            for name in list_names.get(diverter, ()):
-                paths, _ = _dpkg_list_paths(run, _join(DPKG_INFO, name))
-                # Compared after mapping merged /usr: Ubuntu's t64 packages
-                # divert /lib/... and list the file as /usr/lib/....
-                if not claimed and key in {canonical_path(p, links) for p in paths}:
-                    claimed = True
-                    claimed_arch = name[: -len(".list")].partition(":")[2] or None
-            if claimed:
-                owners[key] = diverter
-                arches[key] = claimed_arch
-            else:
-                owners.pop(key, None)
-                arches.pop(key, None)
-            diversions[key] = diverter
-        return owners, "dpkg", complete, diversions, facts
+            problems.append("dpkg's status file is there but its package lists couldn't be read")
+            names, cut = None, False
+        if names is not None and any(n.endswith(".list") for n in names):
+            return _dpkg_owners(run, links, names, cut, facts)
+        if not pacman_has_packages:
+            if names is None:
+                return None, None, False, {}, facts
+            return _dpkg_owners(run, links, names, cut, facts)
+        if names is not None:
+            problems.append("dpkg's status file is there but it has no package lists")
     for candidate in RPM_DATABASES:
         resolved, risk = resolve_links(candidate)
         if risk or not os.path.isfile(path(resolved)):
             continue
-        owners, complete, facts = rpm_owners(run, resolved, links)
-        return owners, "rpm", complete, {}, facts
+        rpm_found, rpm_complete, rpm_facts = rpm_owners(run, resolved, links)
+        if rpm_found or not pacman_has_packages:
+            return rpm_found, "rpm", rpm_complete, {}, rpm_facts
+        problems.append("rpm's database lists no files: pacman's records are used")
+        break
     if os.path.isdir(path(PACMAN_LOCAL)):
         owners, complete = pacman_owners(run, links, facts)
         return owners, "pacman", complete, {}, facts
     problems.append(NO_PACKAGE_RECORDS)
     return None, None, False, {}, facts
+
+
+def _dpkg_owners(run, links, names, cut, facts):
+    """package_owners' answer from dpkg's .list files (`names`, the info folder's) and
+    diversions."""
+    owners, diversions = {}, {}
+    arches, contested, claims, problems = (
+        facts["arches"],
+        facts["contested"],
+        facts["claims"],
+        facts["problems"],
+    )
+    complete = not cut
+    if cut:
+        problems.append("more package lists than the limit")
+    for name in names:
+        if not name.endswith(".list"):
+            continue
+        run.check_time()
+        listed, whole = _dpkg_list_paths(run, _join(DPKG_INFO, name))
+        complete = complete and whole
+        if not whole and len(problems) < 5:
+            problems.append(f"a package list couldn't be read whole: {name[:100]}")
+        # "libpam-modules:amd64.list" for a Multi-Arch: same package
+        package, _, arch = name[: -len(".list")].partition(":")
+        for line in listed:
+            canonical = canonical_path(line, links)
+            if canonical not in owners:
+                owners[canonical] = package
+                arches[canonical] = arch or None
+            elif owners[canonical] != package:
+                contested.add(canonical)
+                _claim(claims, canonical, owners[canonical], arches[canonical])
+                _claim(claims, canonical, package, arch or None)
+    # A diversion moves the original package's file aside: that package
+    # now owns the diverted-to path, and the file at the original path
+    # belongs to the diverting package only if its own list has it —
+    # never after a local diversion ("dpkg-divert --local" and a
+    # replacement dropped in its place).
+    list_names = {}
+    for name in names:
+        if name.endswith(".list"):
+            list_names.setdefault(name[: -len(".list")].split(":", 1)[0], []).append(name)
+    for original, (diverted, diverter) in dpkg_diversions().items():
+        key = canonical_path(original, links)
+        owners[canonical_path(diverted, links)] = owners.get(key)
+        arches[canonical_path(diverted, links)] = arches.get(key)
+        claimed, claimed_arch = False, None
+        for name in list_names.get(diverter, ()):
+            paths, _ = _dpkg_list_paths(run, _join(DPKG_INFO, name))
+            # Compared after mapping merged /usr: Ubuntu's t64 packages
+            # divert /lib/... and list the file as /usr/lib/....
+            if not claimed and key in {canonical_path(p, links) for p in paths}:
+                claimed = True
+                claimed_arch = name[: -len(".list")].partition(":")[2] or None
+        if claimed:
+            owners[key] = diverter
+            arches[key] = claimed_arch
+        else:
+            owners.pop(key, None)
+            arches.pop(key, None)
+        diversions[key] = diverter
+    return owners, "dpkg", complete, diversions, facts
 
 
 def pacman_owners(run, links, facts):
@@ -6834,7 +6864,9 @@ def send_owners(run, module, owners, complete, facts, present, kind):
     arches, claims, cut = facts.get("arches") or {}, facts.get("claims") or {}, None
     problems = list(facts.get("problems") or [])
     count = 0
-    for file in sorted(present):
+    # /etc/skel last: Omarchy's package puts thousands of files there, and the limit must cut
+    # those copies' owners, not the system's (/etc/systemd, /etc/udev, PAM).
+    for file in sorted(present, key=lambda f: (f.startswith("/etc/skel/"), f)):
         package, arch = owners[file], arches.get(file)
         if not package:
             continue

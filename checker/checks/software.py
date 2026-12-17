@@ -77,9 +77,15 @@ CONFIG_FILES = (
     "/etc/pacman.conf",
     "/etc/pacman.d/",  # the mirror lists pacman.conf includes (only those are collected)
 )
-# pacman's keyrings: the packages' (archlinux-keyring, omarchy-keyring…) and the local ring
-# pacman-key fills from them when one is installed or updated.
-PACMAN_KEYRINGS = ("/usr/share/pacman/keyrings/", "/etc/pacman.d/gnupg/")
+# The distributions' keyring packages, by the name their files in /usr/share/pacman/keyrings
+# start with (archlinux.gpg, archlinux-trusted, archlinux-revoked), and the local ring's files
+# pacman-key rewrites from them when one is installed or updated.
+KEYRING_PACKAGES = {"archlinux-keyring": "archlinux", "omarchy-keyring": "omarchy"}
+PACMAN_PACKAGE_KEYRINGS = "/usr/share/pacman/keyrings/"
+PACMAN_LOCAL_RING = frozenset(
+    "/etc/pacman.d/gnupg/" + n for n in ("pubring.gpg", "pubring.kbx", "trustdb.gpg")
+)
+KEYRING_MINUTES = 15  # the local ring's change, after the keyring package's install
 MAX_ENTITIES = 200
 
 
@@ -237,6 +243,51 @@ def packages(context: Context) -> list[Finding]:
     return findings
 
 
+def _keyring_updates(context: Context) -> dict[str, datetime | None]:
+    """The distributions' keyring packages updated since the baseline (or installed, when both
+    package listings were whole), with when the new version was installed."""
+    packages = context.changes("packages")
+    keys = [k for k, fields in packages["changed"].items() if "version" in fields]
+    if packages.get("comparable", True):
+        keys += list(packages["added"])
+    items = context.items("packages")
+    return {
+        _name(k): _time((items.get(k) or {}).get("installed"))
+        for k in keys
+        if _name(k) in KEYRING_PACKAGES
+    }
+
+
+def _keyring_update(
+    keyrings: dict[str, datetime | None], path: str, how: str, item: dict[str, Any]
+) -> str | None:
+    """The keyring package whose update a signing-key change is: one of its own files in
+    /usr/share/pacman/keyrings (archlinux.gpg, archlinux-trusted…), or the local ring rewritten
+    (changed, not added) within KEYRING_MINUTES of its install, as its hook's pacman-key does.
+    A key added by hand (pacman-key --add, a file dropped among the packages') stays a finding."""
+    if path.startswith(PACMAN_PACKAGE_KEYRINGS):
+        name = path[len(PACMAN_PACKAGE_KEYRINGS) :]
+        for package, prefix in KEYRING_PACKAGES.items():
+            if package in keyrings and name in (
+                f"{prefix}.gpg",
+                f"{prefix}-trusted",
+                f"{prefix}-revoked",
+            ):
+                return package
+        return None
+    if path not in PACMAN_LOCAL_RING or how != "changed":
+        return None
+    changed = parse_time(item.get("ctime"))
+    for package, installed in sorted(keyrings.items()):
+        if (
+            changed
+            and installed
+            and timedelta(0) <= changed - installed <= timedelta(minutes=KEYRING_MINUTES)
+        ):
+            return package
+    return None
+
+
 @check(
     "software.repository",
     "New or changed package repositories and signing keys",
@@ -247,19 +298,11 @@ def repositories(context: Context) -> list[Finding]:
     """Repository and key files added, or changed in content or ownership
     (an upgrade rewriting a file unchanged is no change); keys rpm imported
     into its own database (gpg-pubkey packages). Files apt and dnf don't
-    read (`.rpmnew`, `.save`, `.dpkg-dist`…) are low. pacman's keyrings changed
-    when a keyring package was installed or updated are information."""
+    read (`.rpmnew`, `.save`, `.dpkg-dist`…) are low. A keyring update's own changes are
+    information (_keyring_update)."""
     diff = context.changes("software_files")
     findings = []
-    packages = context.changes("packages")
-    keyrings = sorted(
-        _name(k)
-        for k in [
-            *packages["added"],
-            *(k for k, fields in packages["changed"].items() if "version" in fields),
-        ]
-        if _name(k).endswith("-keyring")
-    )
+    keyrings = _keyring_updates(context)
     for how in ("added", "changed"):
         for path, item in diff[how].items():
             current = context.items("software_files").get(path, item)
@@ -268,16 +311,15 @@ def repositories(context: Context) -> list[Finding]:
             if how == "changed" and not set(item) & MEANINGFUL:
                 continue
             key = current.get("record") == "signing_key"
-            if key and keyrings and path.startswith(PACMAN_KEYRINGS):
-                # A keyring package's install or update: it brings new keys, and its hook has
-                # pacman-key add them to the local ring.
+            by = _keyring_update(keyrings, path, how, current) if key else None
+            if by:
                 findings.append(
                     Finding(
                         "software.repository",
                         f"A package signing key was {how} with a keyring package's update",
                         COMPROMISE,
                         "info",
-                        f"{path} ({', '.join(keyrings[:3])} installed or updated)",
+                        f"{path} ({by} installed or updated)",
                         [f"path:{path}"],
                         [context.change_ref("software_files", path, how)],
                         uncertain=context.uncertain("software_files"),

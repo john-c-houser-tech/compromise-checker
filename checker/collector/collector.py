@@ -5995,10 +5995,16 @@ def _read_pacman_conf(run, module, absolute):
             {"path": absolute, "section": "software_files", "reason": reason},
         )
         return None, False
+
+    def unread(reason):
+        where = {"path": absolute, "section": "software_files", "reason": reason}
+        run.stream.record(module, "not_examined", where)
+        return None, False
+
     try:
         raw, info = open_regular_file(resolved)
-    except (OSError, ValueError):
-        return None, False
+    except (OSError, ValueError) as exc:
+        return unread(f"couldn't be read: {exc}")
     with raw:
         refusal = run.refusal(resolved, info)
         if refusal:
@@ -6010,8 +6016,8 @@ def _read_pacman_conf(run, module, absolute):
             return None, False
         try:
             data = raw.read(CONFIG_FILE_BYTES + 1)
-        except OSError:
-            return None, False
+        except OSError as exc:
+            return unread(f"couldn't be read: {exc}")
     cut = len(data) > CONFIG_FILE_BYTES
     if cut:
         data = data[: data.rfind(b"\n", 0, CONFIG_FILE_BYTES) + 1]

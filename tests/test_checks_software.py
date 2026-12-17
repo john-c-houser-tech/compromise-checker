@@ -178,6 +178,16 @@ def test_pacman_repository_order_and_signatures():
     assert ("high", "signatures", "[core]: package signatures Never (from [options])") not in found(
         _sources(order, options=never, core={"package": "Required"})
     )
+    # Still weak, but less so (Never to Optional): not a new weakening.
+    assert (
+        found(
+            _sources(order, core={"package": "Optional"}),
+            baseline=snap(package_sources=_sources(order, core={"package": "Never"})),
+        )
+        == []
+    )
+    # A partial collection without the section says nothing was removed.
+    assert found({}) == []
     # Arch's own default lets an unsigned database in, not a package: nothing.
     assert found(_sources(order, core={"package": "Required", "database": "Never"})) == []
     # A baseline that didn't read them (an older collector, or not pacman): nothing compared.
@@ -321,3 +331,25 @@ def test_a_directory_in_a_repository_folder_isnt_a_repository():
     before = snap(software_files={})
     after = snap(software_files={"/etc/apt/sources.list.d/sub": {"type": "d"}})
     assert of(run([], after, baseline=before), "software.repository") == []
+
+
+def test_a_signature_finding_points_at_the_setting_that_changed():
+    from checker.checks import Context, run_checks
+    from checker.snapshot import compare
+
+    never = {"package": "Never"}
+    order = ["omarchy", "core"]
+    before = snap(package_sources=_sources(order, options=never, core={"package": "Required"}))
+
+    def refs(after):
+        now = snap(package_sources=after)
+        since = compare(before, now)
+        context = Context(host="h", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
+                          since_baseline=since, baseline_snapshot=before)  # fmt: skip
+        found = [f for f in run_checks(context)[0] if f.variant == "signatures"]
+        return sorted((f.summary.split(":")[0], f.evidence[0]["change"][2]) for f in found)
+
+    # [core] lost its own Required, [options] was already Never: [core]'s item changed.
+    assert refs(_sources(order, options=never, core={"database": "Required"})) == [
+        ("[core]", "[core]")
+    ]

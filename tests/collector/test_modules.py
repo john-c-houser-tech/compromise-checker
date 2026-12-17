@@ -7424,6 +7424,13 @@ class PacmanConfigTests(FixtureRoot):
             r["data"] for r in named(records, "not_examined") if r["data"]["path"] == "/srv/x.conf"
         ]
         self.assertEqual([g.get("section") for g in gaps], ["software_files"])
+        # One that can't be opened (missing, which pacman refuses too) is said as well.
+        self.write("etc/pacman.conf", b"[core]\n" + b"Include = /etc/pacman.d/gone.conf\n")
+        records = collect(self.root, ["software"])
+        gone = [r["data"] for r in named(records, "not_examined")]
+        gone = [g for g in gone if g["path"] == "/etc/pacman.d/gone.conf"]
+        self.assertEqual([g.get("section") for g in gone], ["software_files"])
+        self.assertIn("couldn't be read", gone[0]["reason"])
 
     def test_without_pacman_no_repositories_are_sent(self):
         self.assertEqual(named(collect(self.root, ["software"]), "pacman_repositories"), [])

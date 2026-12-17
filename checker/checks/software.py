@@ -289,13 +289,15 @@ def repositories(context: Context) -> list[Finding]:
     return findings
 
 
-# pacman's own defaults, for what neither a repository nor [options] sets (pacman.conf(5)).
+# pacman's built-in defaults, for what neither a repository nor [options] sets (as pacman 7.1's
+# pacman-conf prints them for a pacman.conf without SigLevel).
 SIG_DEFAULTS = {
     "package": "Required",
     "package_trust": "TrustedOnly",
-    "database": "Optional",
+    "database": "Required",
     "database_trust": "TrustedOnly",
 }
+_PACKAGE_RANK = {"Never": 0, "Optional": 1, "Required": 2}
 
 
 def _unsigned(levels: dict[str, str]) -> list[str]:
@@ -309,12 +311,24 @@ def _unsigned(levels: dict[str, str]) -> list[str]:
     return weak
 
 
+def _weaker(now: dict[str, str], was: dict[str, str] | None) -> bool:
+    """Whether a repository's package checks are weaker now than they were (None: it is new):
+    a lower package level (Never below Optional below Required), or TrustAll where it wasn't."""
+    if was is None:
+        return True
+    rank = _PACKAGE_RANK.get
+    return (rank(now["package"], 2) < rank(was["package"], 2)) or (
+        now["package_trust"] == "TrustAll" != was["package_trust"]
+    )
+
+
 def _repositories(
     items: dict[str, dict[str, Any]],
-) -> tuple[list[str], dict[str, tuple[list[str], bool]], int]:
+) -> tuple[list[str], dict[str, tuple[list[str], bool, dict[str, str]]], int]:
     """(the repositories in pacman's order, {repository: (what lets unsigned packages in, whether
-    that comes from [options])}, how many more weren't sent). As pacman merges them: each aspect
-    from the repository's own SigLevel where it sets it, else [options]', else the default."""
+    that comes from [options], its merged levels)}, how many more weren't sent). As pacman merges
+    them: each aspect from the repository's own SigLevel where it sets it, else [options]', else
+    the default."""
     options_item = items.get("[options]") or {}
     options = (
         options_item.get("sig_level") if isinstance(options_item.get("sig_level"), dict) else {}
@@ -330,7 +344,7 @@ def _repositories(
         levels = {a: own.get(a) or options.get(a) or d for a, d in SIG_DEFAULTS.items()}
         unsigned = _unsigned(levels)
         mine = _unsigned({a: own.get(a) or d for a, d in SIG_DEFAULTS.items()})
-        weak[name] = (unsigned, bool(unsigned) and not mine)
+        weak[name] = (unsigned, bool(unsigned) and not mine, levels)
     more = options_item.get("more")
     return order, weak, more if isinstance(more, int) else 0
 
@@ -344,8 +358,9 @@ def _pacman_sources(context: Context) -> list[Finding]:
     above any of them: high. Nothing is compared when the baseline didn't read them."""
     baseline = context.baseline_snapshot
     before = baseline.sections.get("package_sources") if baseline else None
-    if before is None or not before.items:
-        return []
+    current = context.snapshot.sections.get("package_sources")
+    if before is None or not before.items or current is None or not current.items:
+        return []  # not read now or then (an older collector, a partial collection)
     was, was_weak, _ = _repositories(before.items)
     now, now_weak, more = _repositories(context.items("package_sources"))
     uncertain = context.uncertain("package_sources") or context.uncertain("software_files")
@@ -412,19 +427,23 @@ def _pacman_sources(context: Context) -> list[Finding]:
             "changed",
             "order",
         )
+    diff = context.changes("package_sources")
+    touched = {k for how in ("added", "changed") for k in diff[how]}
     for name in now:
-        unsigned, from_options = now_weak[name]
-        weaker = [w for w in unsigned if w not in was_weak.get(name, ([], False))[0]]
-        if weaker:
-            found(
-                "A pacman repository's packages need no valid signature now",
-                "high",
-                f"{name}: {', '.join(weaker)}" + (" (from [options])" if from_options else ""),
-                name,
-                "changed" if name in was else "added",
-                "signatures",
-                ref="[options]" if from_options and name in was else None,
-            )
+        unsigned, from_options, levels = now_weak[name]
+        if not unsigned or not _weaker(levels, was_weak[name][2] if name in was_weak else None):
+            continue
+        # The item whose change did it: the repository's own, else [options]'.
+        ref = name if name in touched or "[options]" not in touched else "[options]"
+        found(
+            "A pacman repository's packages need no valid signature now",
+            "high",
+            f"{name}: {', '.join(unsigned)}" + (" (from [options])" if from_options else ""),
+            name,
+            "changed" if ref in before.items else "added",
+            "signatures",
+            ref=ref,
+        )
     return findings
 
 

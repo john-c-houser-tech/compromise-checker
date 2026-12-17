@@ -26,9 +26,17 @@ on Arm.
 that builds the wheel. A dependency only reaches machines through a new release of this tool, so a serious
 hole in one of them means making a release.
 
+`release/ci-requirements.lock` is what CI installs, every file checked by its hash: the same versions as
+`requirements.lock`, with the developers' tools from the `dev` extra and the pins in `release/ci.in` on top.
+`lock` writes all three lists and `lock --package` the two that hold that package; CI's `lock --check`
+fails when any of them no longer meets `pyproject.toml` or `ci.in`. Write the lists with the uv that `ci.in`
+pins, since another version can pick differently and fail that check. To move uv itself, change its pin in
+`ci.in` and run `lock --package uv`.
+
     python scripts/release.py lock                    # move everything to its newest version
     python scripts/release.py lock --package django   # or only this one
     uvx pip-audit --require-hashes --disable-pip -r release/requirements.lock
+    uvx pip-audit --require-hashes --disable-pip -r release/ci-requirements.lock
 
 Read what moved before committing it. This needs [uv](https://docs.astral.sh/uv/). Machines install with
 `pip install --require-hashes --only-binary :all:`, so a dependency is never built from source on them.

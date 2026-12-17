@@ -4,6 +4,7 @@ checks made before a release is built. Keys here are throwaway ones."""
 import copy
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -735,6 +736,8 @@ def _commands(monkeypatch, tmp_path) -> list[list[str]]:
     monkeypatch.setattr(script.subprocess, "run", run)
     monkeypatch.setattr(script, "LOCK", tmp_path / "release" / "requirements.lock")
     monkeypatch.setattr(script, "BUILD_LOCK", tmp_path / "release" / "build.lock")
+    monkeypatch.setattr(script, "CI_LOCK", tmp_path / "release" / "ci.lock")
+    monkeypatch.setattr(script, "CI_SOURCE", tmp_path / "release" / "ci.in")
     monkeypatch.setattr(script, "ROOT", tmp_path)
     return seen
 
@@ -743,16 +746,17 @@ def test_refreshing_the_lists_really_moves_old_pins(monkeypatch, tmp_path):
     seen = _commands(monkeypatch, tmp_path)
     (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools>=80"]\n')
     script.lock()
-    assert len(seen) == 2
+    assert len(seen) == 3
     assert all("--upgrade" in command for command in seen)
 
 
 def test_one_package_can_move_alone(monkeypatch, tmp_path):
     seen = _commands(monkeypatch, tmp_path)
     script.lock(("django",))
-    assert len(seen) == 1
-    assert "--upgrade" not in seen[0]
-    assert seen[0][seen[0].index("--upgrade-package") + 1] == "django"
+    assert len(seen) == 2  # the machines' list and CI's; the build tool's stays
+    for command in seen:
+        assert "--upgrade" not in command
+        assert command[command.index("--upgrade-package") + 1] == "django"
 
 
 def test_checking_the_lists_moves_nothing_it_does_not_have_to(monkeypatch, tmp_path):
@@ -760,10 +764,103 @@ def test_checking_the_lists_moves_nothing_it_does_not_have_to(monkeypatch, tmp_p
     script.LOCK.parent.mkdir()
     script.LOCK.write_text("the list\n")
     script.BUILD_LOCK.write_text("the tool\n")
+    script.CI_LOCK.write_text("CI's list\n")
     (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools>=80"]\n')
     script.check_lock()
-    assert len(seen) == 2
+    assert len(seen) == 3
     assert not {"--upgrade", "--upgrade-package"} & {part for one in seen for part in one}
+
+
+def test_ci_gets_the_machines_versions_and_its_own_tools(monkeypatch, tmp_path):
+    seen = _commands(monkeypatch, tmp_path)
+    (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools>=80"]\n')
+    script.lock()
+    ci = next(command for command in seen if str(script.CI_LOCK) in command)
+    assert ci[ci.index("--constraint") + 1] == str(script.LOCK)
+    assert ci[ci.index("--extra") + 1] == "dev"
+    assert str(script.CI_SOURCE) in ci
+    machines = next(command for command in seen if command[-1] == str(script.LOCK))
+    assert seen.index(ci) > seen.index(machines)  # written after the list it's held to
+
+
+def test_ci_s_list_is_checked_against_the_fresh_machines_list(monkeypatch, tmp_path):
+    seen = _commands(monkeypatch, tmp_path)
+    script.LOCK.parent.mkdir()
+    for path in (script.LOCK, script.BUILD_LOCK, script.CI_LOCK):
+        path.write_text("a list\n")
+    (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools>=80"]\n')
+    script.check_lock()
+    machines, ci = seen[0], seen[-1]
+    # held to the list just made from pyproject.toml, not to the one kept in the repository
+    assert ci[ci.index("--constraint") + 1] == machines[machines.index("--output-file") + 1]
+    assert ci[ci.index("--constraint") + 1] != str(script.LOCK)
+
+
+def test_a_drifted_ci_list_is_named(monkeypatch, tmp_path):
+    class Done:
+        returncode = 0
+        stderr = ""
+
+    def run(command, **_):  # the other lists come back as kept; CI's would move
+        made = Path(command[command.index("--output-file") + 1])
+        if made.name == "ci.lock":
+            made.write_text("pytest==9.9.9 \\\n    --hash=sha256:" + "a" * 64 + "\n")
+        return Done()
+
+    monkeypatch.setattr(script.subprocess, "run", run)
+    for name in ("LOCK", "BUILD_LOCK", "CI_LOCK"):
+        monkeypatch.setattr(script, name, tmp_path / f"{name.lower()}.lock")
+        getattr(script, name).write_text("pytest==9.2.0 \\\n    --hash=sha256:" + "a" * 64 + "\n")
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+    (tmp_path / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools>=80"]\n')
+    named = r"ci_lock\.lock no longer matches pyproject\.toml or ci\.in"
+    with pytest.raises(script.Refused, match=named):
+        script.check_lock()
+
+
+def _versions(path: Path) -> dict[str, str]:
+    found = {}
+    for pin in script.pins(path.read_text(encoding="utf-8")):
+        name, _, rest = pin.partition("==")
+        found[name.strip().lower()] = rest.split(";")[0].strip()
+    return found
+
+
+def test_ci_installs_what_machines_and_the_build_get():
+    ci = _versions(script.CI_LOCK)
+    for other in (script.LOCK, script.BUILD_LOCK):
+        shared = {name: version for name, version in _versions(other).items() if name in ci}
+        assert {name: ci[name] for name in shared} == shared, other.name
+    assert f"uv=={ci['uv']}" in script.CI_SOURCE.read_text(encoding="utf-8")
+
+
+def test_every_pip_install_in_the_workflows_is_checked():
+    """Scorecard's rule: hashes required, or a local install that brings no dependencies."""
+    workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    for workflow in workflows:  # a bare ":all: " on a one-line `run:` breaks the YAML
+        assert isinstance(yaml.safe_load(workflow.read_text(encoding="utf-8")), dict), workflow
+    lines = [
+        line.strip()
+        for workflow in workflows
+        for line in workflow.read_text(encoding="utf-8").splitlines()
+        if re.search(r"\bpip install\b", line) and not line.strip().startswith("#")
+    ]
+    assert lines
+    for line in lines:
+        words = line.split()
+        wheels_only = (
+            any(
+                word == "--only-binary" and following == ":all:"
+                for word, following in itertools.pairwise(words)
+            )
+            or "--only-binary=:all:" in words
+        )
+        hashed = "--require-hashes" in words and wheels_only
+        # a build of the project itself uses the hashed setuptools already installed
+        source = "." in words and "--no-build-isolation" in words
+        built = "--no-index" in words or any(word.endswith(".whl") for word in words)
+        local = "--no-deps" in words and (source or built)
+        assert hashed or local, line
 
 
 ONE_PIN = "pyyaml==6.0.3 ; python_version >= '3.12' \\\n    --hash=sha256:{}\n"

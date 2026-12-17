@@ -130,9 +130,18 @@ machine is usually someone's own computer, so an install there is a different sh
    tracker, which the pack drafter gains as a source, added when a new or updated pack's threat
    touches Arch packages. Omarchy's own builds have no tracker, so they are "can't judge" (the rule
    for builds from an unlisted repository) unless a pack names the `omarchy` repository.
-5. **Installing on someone's own computer.** Recommended: an Omarchy install made as a
-   workstation install: web interface on the machine only, no web address, a clear warning about the
-   keys it holds, and the advice to give it a login account of its own on that computer.
+5. **Installing on someone's own computer.** Settled: as recommended (John, 2026-12-17). The Omarchy
+   install checks the release's signature as now; in place of the check for other use it shows what
+   holding the servers' administrator keys on this computer means and what helps (disk encryption,
+   which Omarchy sets up, a screen lock, keeping it updated), and goes on when confirmed. It installs
+   Python and the PDF libraries with pacman, showing the command first; makes the same
+   `compromise-checker` system account, so programs running as the person can't read the keys without
+   root; installs in `/opt/compromise-checker`; and runs the web interface as a service on the machine
+   only, with no web address. It leaves the firewall, updates, SSH and sleep as they are (a check
+   missed while asleep runs on waking, as now), adds an entry to Omarchy's menu that opens the tool's
+   page, and gives the one-time link for the first account. Updates come from the tool's Updates page.
+   A per-user install in the home folder was the alternative, turned down: anything running as the
+   person could read the keys.
 6. **Where Omarchy is proven.** Recommended: an Arch Linode with Omarchy's installer for the checks, and
    John's own laptop only for the install, in a separate account.
 

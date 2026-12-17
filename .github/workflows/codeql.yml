@@ -1,0 +1,45 @@
+# CodeQL on every pull request, into dev as well as main, so new code is
+# scanned before it merges. GitHub's default setup scans only pull requests
+# into main, and nearly all work arrives through dev, which left most changes
+# unscanned until the next dev-to-main merge (Scorecard's SAST check, code
+# scanning alert #37). The same languages and query suite as default setup;
+# default setup has to be off for this workflow's results to be accepted.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, dev]
+  schedule:
+    - cron: "17 6 * * 1"  # weekly, for queries that improve between changes
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # to upload the results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

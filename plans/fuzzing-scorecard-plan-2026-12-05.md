@@ -143,6 +143,13 @@ with each step.
   `dev`. CodeQL's default setup is a repository setting, not a file: turned on for Python and
   the workflows on 2026-12-10.
 
+- **S.4** (2026-12-17). CodeQL moved from default setup to `.github/workflows/codeql.yml` (John,
+  2026-12-17). Default setup scans only pull requests into `main`, so the work arriving through
+  `dev` went unscanned until the next merge to `main`: Scorecard's SAST check found 3 of the last
+  30 commits scanned. The workflow runs on pull requests into `dev` and `main`, on pushes to
+  `main` and weekly, with the same languages, query suite and categories. Default setup is
+  turned off as it merges, since GitHub refuses a workflow's results while it is on.
+
 - **S.3** (2026-12-10). The draft answers for all 67 passing-level criteria are in
   `plans/best-practices-answers-2026-12-10.md`, with seven questions for John at the top. One
   blocks the badge: a written rule in CONTRIBUTING.md that new work comes with tests.

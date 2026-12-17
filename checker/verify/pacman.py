@@ -5,8 +5,10 @@ The files are read from the signed package (.pkg.tar.zst) the way deb.py reads a
 nothing written out, no link followed. Which repository's build is the installed one is settled by
 the package's own .PKGINFO: its name, version, architecture and build date must be the installed
 package's, so an Omarchy build is never judged against Arch's build of the same version, or the
-other way round. A package is tried at Arch's mirror (current versions), then Arch's archive (every
-version since 2013); Omarchy's repository keeps what it keeps, so an old Omarchy build can be gone.
+other way round. A package is tried at Arch's mirror (current versions), then Arch's archive
+(older ones, back to about 2019: what is older has moved to archive.org, which isn't asked);
+Omarchy's repository keeps what it keeps, so an old Omarchy build can be gone. Omarchy's repository
+and keys count only on an Omarchy machine, or one whose pacman.conf lists it.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 from checker.verify import deb, gpg
-from checker.verify.fetch import Fetcher
+from checker.verify.fetch import Fetcher, FetchError
 from checker.verify.words import show
 
 PackageError = deb.PackageError
@@ -31,6 +33,7 @@ OMARCHY = "https://pkgs.omarchy.org/stable"
 # The repositories whose packages can be checked; tried in the server's pacman.conf order, then
 # the rest in this one (the build date, not the order, decides which one is the installed build).
 REPOSITORIES = ("omarchy", "core", "extra", "multilib")
+ARCH_REPOSITORIES = ("core", "extra", "multilib")
 FOLDER = "x86_64"  # the repositories' folder; "any" packages are in each machine's folder
 ARCHES = ("x86_64", "any")
 MAX_PACKAGE = 128 * 1024 * 1024
@@ -108,11 +111,15 @@ class Pacman:
         if arch not in ARCHES:
             raise _missing(f"{show(arch)} packages aren't covered", "")
         problems: list[str] = []
-        other_builds: list[str] = []
+        other_builds: dict[tuple, str] = {}
+        failed: FetchError | None = None
         tried: set[str] = set()
-        for repository in self._order(lookup.repositories):
+        for repository in self._order(lookup):
             for url, keys in self._places(repository, name, version, arch):
-                if url in tried:
+                file = (keys, url.rsplit("/", 1)[1])
+                # Arch never rebuilds under one file name: another build at the mirror is
+                # the same one in the archive, not downloaded twice.
+                if url in tried or file in other_builds:
                     continue
                 tried.add(url)
                 try:
@@ -120,11 +127,18 @@ class Pacman:
                 except PackageError as exc:
                     problems.append(str(exc))
                     continue
+                except FetchError as exc:
+                    # One server's trouble doesn't stop the others being asked (a hostile
+                    # pacman.conf can't make one fail first); said only if none has it.
+                    failed = failed or exc
+                    continue
                 if isinstance(found, str):
-                    other_builds.append(found)
+                    other_builds[file] = found
                 elif found is not None:
                     return found
         wanted = f"{show(name)} {show(version)}"
+        if failed is not None:
+            raise failed
         if problems:
             # Something at the source didn't check out (a signature, say by a key that expired,
             # or a package that doesn't unpack): not the server's doing. Asked again after a day,
@@ -133,14 +147,17 @@ class Pacman:
         if other_builds:
             raise _missing(
                 f"{wanted} was found, but as another build than the installed one"
-                f" (built {other_builds[0]})"
+                f" (built {next(iter(other_builds.values()))})"
             )
         raise _missing(f"{wanted} isn't in Arch's or Omarchy's packages")
 
     @staticmethod
-    def _order(repositories) -> list[str]:
-        listed = [r for r in repositories or () if r in REPOSITORIES]
-        return list(dict.fromkeys([*listed, *REPOSITORIES]))
+    def _order(lookup) -> list[str]:
+        """The server's repositories first, in its order; then Arch's, and Omarchy's only on an
+        Omarchy machine (as pacman on a plain Arch one never takes Omarchy's keys)."""
+        listed = [r for r in lookup.repositories or () if r in REPOSITORIES]
+        rest = REPOSITORIES if lookup.system == "omarchy" else ARCH_REPOSITORIES
+        return list(dict.fromkeys([*listed, *rest]))
 
     def _places(self, repository: str, name: str, version: str, arch: str):
         """(address, the keys its signature must be by), in the order tried."""
@@ -159,11 +176,17 @@ class Pacman:
     def _from(self, url: str, keys, lookup):
         """The package at `url`: (files, url, signer); its build date when it is another build
         than the installed one; None when it isn't there."""
-        signature = self.fetcher.get(url + ".sig", MAX_SIGNATURE)
-        if signature is None:
-            return None
-        package = self.fetcher.get(url, MAX_PACKAGE)
-        if package is None:
+        try:
+            signature = self.fetcher.get(url + ".sig", MAX_SIGNATURE)
+            package = self.fetcher.get(url, MAX_PACKAGE) if signature is not None else None
+        except FetchError as exc:
+            if exc.redirected:
+                return None  # Arch's archive sends what it doesn't hold to archive.org
+            if exc.too_large:
+                # Not this machine's trouble, and not worth the download again every run.
+                raise PackageError(f"{url} is larger than the limit") from None
+            raise
+        if signature is None or package is None:
             return None
         try:
             signer = gpg.verify_detached(signature, package, keys)

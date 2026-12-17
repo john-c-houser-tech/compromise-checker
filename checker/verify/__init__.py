@@ -499,8 +499,10 @@ def pinned_for(system: str, release: str) -> set[str]:
     """The fingerprints a result for this system and release may be signed by."""
     if system == "ubuntu":
         names = deb.KEYS
-    elif system in pacman.SYSTEMS:
+    elif system == "omarchy":
         names = pacman.KEY_NAMES
+    elif system in pacman.SYSTEMS:
+        names = pacman.ARCH_KEYS
     else:
         names = rpm.SYSTEMS.get(system, {}).get("keys", {}).get(release.split(".")[0], ())
     return gpg.fingerprints(names)

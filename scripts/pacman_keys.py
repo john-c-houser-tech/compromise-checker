@@ -38,25 +38,32 @@ def _gpg(home: str, *args: str, data: bytes | None = None) -> bytes:
     ).stdout  # fmt: skip
 
 
-def _listed(path: Path) -> list[str]:
-    """The fingerprints a -trusted or -revoked file names ("FPR:4:" or "FPR" a line)."""
+def _listed(path: Path) -> dict[str, str]:
+    """{fingerprint: ownertrust} from a -trusted file ("FPR:4:" a line), or a -revoked one ("FPR"
+    a line, with no trust)."""
     if not path.exists():
-        return []
-    return [line.split(":")[0].strip().upper() for line in path.read_text().split() if line]
+        return {}
+    found = {}
+    for line in path.read_text().split():
+        fingerprint, _, rest = line.partition(":")
+        found[fingerprint.strip().upper()] = rest.split(":")[0].strip()
+    return found
 
 
 def valid_keys(folder: Path, name: str) -> tuple[list[str], bytes]:
     """(the fingerprints pacman would take a package signature from, those keys exported)."""
-    trusted, revoked = _listed(folder / f"{name}-trusted"), set(_listed(folder / f"{name}-revoked"))
+    revoked = set(_listed(folder / f"{name}-revoked"))
+    # pacman-key --populate disables a revoked key: one that is trusted too counts as neither.
+    trusted = {f: t for f, t in _listed(folder / f"{name}-trusted").items() if f not in revoked}
     with tempfile.TemporaryDirectory(prefix="pk", dir="/tmp") as home:
         _gpg(home, "--import", str(folder / f"{name}.gpg"))
         if name == "omarchy":
-            keep = [f for f in trusted if f not in revoked]
+            keep = list(trusted)
         else:
             _gpg(home, "--quick-gen-key", "local <local@localhost.invalid>", "ed25519", "sign")
             for fingerprint in trusted:
                 _gpg(home, "--quick-lsign-key", fingerprint)
-            ownertrust = "".join(f"{f}:4:\n" for f in trusted).encode()
+            ownertrust = "".join(f"{f}:{t or 4}:\n" for f, t in trusted.items()).encode()
             _gpg(home, "--import-ownertrust", data=ownertrust)
             _gpg(home, "--check-trustdb")
             listing = _gpg(home, "--with-colons", "--list-keys").decode()
@@ -93,6 +100,10 @@ def main() -> int:
         listed = KEYS_DIR / f"{stem}.txt"
         if args.check:
             current = listed.exists() and listed.read_text().split() == keep
+            # The keys themselves, not only which: a subkey revoked or an expiry moved changes the
+            # file, not the list (the export is the same bytes each time for the same keyring).
+            pinned = KEYS_DIR / f"{stem}.asc"
+            current = current and pinned.exists() and pinned.read_bytes() == exported
             print(f"{stem}: {len(keep)} keys, {'current' if current else 'NOT current'}")
             stale |= not current
             continue

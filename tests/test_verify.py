@@ -192,14 +192,26 @@ class Site:
         self.files: dict[str, bytes] = {}
         self.asked: list[str] = []
         self.down = False
+        self.errors: dict[str, FetchError] = {}  # {url: what asking it raises}
+        self.redirect_missing: str | None = None  # a server that redirects what it doesn't hold
 
     def get(self, url, limit, first=None):
         self.asked.append(url)
         if self.down:
             raise FetchError("no network")
+        if url in self.errors:
+            raise self.errors[url]
         data = self.files.get(url)
+        if data is None and self.redirect_missing and url.startswith(self.redirect_missing):
+            refused = FetchError(f"{url}: refused a redirect to another host: https://archive.org")
+            refused.redirected = True
+            raise refused
         if data is None:
             return None
+        if len(data) > limit and first is None:
+            large = FetchError(f"{url}: larger than {limit} bytes")
+            large.too_large = True
+            raise large
         return data[:first] if first is not None else data
 
     def ubuntu(self, keys, base, suite, debs, key="good", inrelease=None, component="main"):
@@ -1084,8 +1096,9 @@ def test_fetcher(web):
     assert fetcher.get(f"{web}/file", 100_000, first=25) == _Handler.body[:25]
     assert _Handler.seen[-1]["Range"] == "bytes=0-24"
     assert fetcher.get(f"{web}/missing", 100) is None
-    with pytest.raises(FetchError, match="larger than"):
+    with pytest.raises(FetchError, match="larger than") as large:
         fetcher.get(f"{web}/file", 100)
+    assert large.value.too_large and not large.value.redirected
     with pytest.raises(FetchError, match="500"):
         fetcher.get(f"{web}/broken", 100)
     with pytest.raises(FetchError, match="not a web address"):
@@ -1368,10 +1381,12 @@ def test_fetcher_deadline_redirects_and_partial(slow_web):
     fetcher = HttpFetcher(deadline=10)
     assert fetcher.get(f"{slow_web}/partial", 1000, first=3) == b"abc"
     assert fetcher.get(f"{slow_web}/to-same", 1000) == b"abc"
-    with pytest.raises(FetchError, match="another host"):
+    with pytest.raises(FetchError, match="another host") as other:
         fetcher.get(f"{slow_web}/to-other", 1000)
-    with pytest.raises(FetchError, match="refused a redirect"):
+    assert other.value.redirected and not other.value.too_large
+    with pytest.raises(FetchError, match="refused a redirect") as ftp:
         fetcher.get(f"{slow_web}/to-ftp", 1000)
+    assert ftp.value.redirected
 
 
 def test_only_failing_to_connect_counts_as_offline(web, slow_web):
@@ -1790,9 +1805,9 @@ def publish(site, keys, url, package, key="good"):
     site.files[url + ".sig"] = keys.detach(package, key)
 
 
-def bash(**kw):
+def bash(system="arch", **kw):
     kw.setdefault("built", 1781584803)
-    return Lookup("arch", "", "bash", "5.3.9-1", "x86_64", **kw)
+    return Lookup(system, "", "bash", "5.3.9-1", "x86_64", **kw)
 
 
 def test_pacman_package_at_the_mirror_then_the_archive(two_keys):
@@ -1802,10 +1817,11 @@ def test_pacman_package_at_the_mirror_then_the_archive(two_keys):
     official = Verifier(None, fetcher=site).package(bash())
     assert official.found and official.files[BASH]["sha256"] == sha(UNIX_BYTES)
     assert official.source == f"{pacman.ARCHIVE}/b/bash/{file}"
-    # Omarchy's repository, then the mirror, each asked for the signature first: no package
-    # is downloaded where there is no signature.
-    assert site.asked[:2] == [f"{OMARCHY_REPO}/{file}.sig", f"{MIRROR_CORE}/{file}.sig"]
+    # The mirror, then the archive, each asked for the signature first: no package is
+    # downloaded where there is no signature. A plain Arch machine never asks Omarchy's.
+    assert site.asked[0] == f"{MIRROR_CORE}/{file}.sig"
     assert f"{MIRROR_CORE}/{file}" not in site.asked
+    assert not any(u.startswith(pacman.OMARCHY) for u in site.asked)
     # Without the archive (verify.older_versions off) an old version isn't found.
     old = Verifier(None, fetcher=site, vaults=False).package(bash())
     assert not old.found and old.unlisted == "version" and not old.transient
@@ -1821,8 +1837,13 @@ def test_an_omarchy_build_is_never_judged_against_arch_s_build_of_the_same_versi
     # The installed build is Arch's: Omarchy's, though first, isn't it.
     arch_build = verifier.package(bash(repositories=("omarchy", "core")))
     assert arch_build.found and arch_build.files[BASH]["sha256"] == sha(UNIX_BYTES)
+    # On an Omarchy machine Omarchy's repository is asked even when pacman.conf isn't known.
+    arch_build = verifier.package(bash(system="omarchy"))
+    assert arch_build.found and arch_build.files[BASH]["sha256"] == sha(UNIX_BYTES)
     # The installed build is Omarchy's.
     found = verifier.package(bash(built=1781500000, repositories=("omarchy", "core")))
+    # ...which a plain Arch machine that doesn't list Omarchy's repository never takes.
+    assert not verifier.package(bash(built=1781500000)).found
     assert found.found and found.files[BASH]["sha256"] == sha(TROJAN)
     assert found.signer == two_keys.fpr["other"]
     # A build neither has: not the installed one, and the reason says what was found.
@@ -1903,3 +1924,52 @@ def test_pacman_cache_keys(two_keys, tmp_path):
     assert again.found and again.cached
     # Another build of the same version isn't the kept one.
     assert not Verifier(cache, fetcher=Site()).package(bash(built=1)).cached
+
+
+def test_arch_s_archive_redirects_what_it_doesn_t_hold(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    site = Site()
+    site.redirect_missing = pacman.ARCHIVE
+    # A made-up version: no such package anywhere, remembered for a day, not asked every run.
+    missing = Verifier(None, fetcher=site).package(bash())
+    assert not missing.found and not missing.transient and missing.unlisted == "version"
+    # pacman.conf putting Arch's repositories first doesn't stop Omarchy's being asked.
+    publish(site, two_keys, f"{OMARCHY_REPO}/{file}", make_pkg(), key="other")
+    found = Verifier(None, fetcher=site).package(bash("omarchy", repositories=("core", "extra")))
+    assert found.found and found.source == f"{OMARCHY_REPO}/{file}"
+
+
+def test_one_server_s_trouble_doesn_t_stop_the_others(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    site = Site()
+    site.errors[f"{OMARCHY_REPO}/{file}.sig"] = FetchError("the server answered 500")
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg())
+    assert Verifier(None, fetcher=site).package(bash("omarchy")).found
+    # Found nowhere: this machine's trouble is said, and asked again.
+    del site.files[f"{MIRROR_CORE}/{file}"]
+    failed = Verifier(None, fetcher=site).package(bash("omarchy"))
+    assert not failed.found and failed.transient and "500" in failed.reason
+
+
+def test_a_package_too_large_is_remembered_not_downloaded_every_run(two_keys, monkeypatch):
+    monkeypatch.setattr(pacman, "MAX_PACKAGE", 100)
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    large = Verifier(None, fetcher=site).package(bash())
+    assert not large.found and not large.transient and "larger than the limit" in large.reason
+
+
+def test_another_build_at_the_mirror_isn_t_downloaded_again_from_the_archive(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg(built=5))
+    publish(site, two_keys, f"{pacman.ARCHIVE}/b/bash/{file}", make_pkg(built=5))
+    assert not Verifier(None, fetcher=site).package(bash()).found
+    assert f"{pacman.ARCHIVE}/b/bash/{file}.sig" not in site.asked
+
+
+def test_omarchy_s_keys_count_only_for_omarchy():
+    from checker.verify import pinned_for
+
+    assert pinned_for("arch", "") == gpg.fingerprints(pacman.ARCH_KEYS)
+    assert pinned_for("omarchy", "4.6.1") == gpg.fingerprints(pacman.KEY_NAMES)

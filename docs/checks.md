@@ -333,7 +333,7 @@ which the collector doesn't read (plan 2.5).
 | Check | What | Band | Baseline |
 |---|---|---|---|
 | `software.packages` | packages installed since the baseline, grouped by when they were installed (six hours apart is another group) and named (`installed`); informational when every one is dated inside a run of the automatic updater's service (`apt-daily-upgrade.service`, `dnf-automatic*`: from its Starting… to its Finished… in the journal, not its timer, PackageKit or unattended-upgrades' shutdown helper) (`automatic`), or when a maintenance window covers the group. Packages removed (`removed`, low; removals carry no time, so no window covers them). Upgrades (`upgraded`, informational) | low | yes |
-| `software.repository` | a repository or signing-key file added, or changed in content or ownership (`repository`, `key`), medium; a file the package manager doesn't read (`.rpmnew`, `.save`, `.dpkg-dist`…) low; a key imported into rpm's own database (a new `gpg-pubkey`), medium (`key`) | | yes |
+| `software.repository` | a repository or signing-key file added, or changed in content or ownership (`repository`, `key`), medium; a file the package manager doesn't read (`.rpmnew`, `.save`, `.dpkg-dist`…) low; a key imported into rpm's own database (a new `gpg-pubkey`), medium (`key`). pacman's repositories, in `pacman.conf`'s order: one added above others, high, since pacman takes each package from the first repository that has it (`repository`; added last, medium); the order changed, medium (`order`); a repository whose packages need no valid signature now (`SigLevel` `Never`, `Optional` or `TrustAll`, its own or `[options]`'), high (`signatures`). | | yes |
 | `software.tools` | an attack or tunnelling tool installed as a package (nmap, masscan, ncat, proxychains, chisel, hydra, sqlmap, impacket…: `attack_tool`, medium); a compiler (gcc, clang, Go, Rust: `compiler`, low). A tool unpacked from an archive or installed with pip isn't a package and isn't seen here (`files.unowned`, `software.global` may) | | yes |
 | `software.global` | Python packages installed system-wide by hand (in `/usr/local/lib*/python3*`) or Node packages installed with `npm -g` (not the `npm` and `corepack` Node.js ships) | low | yes |
 
@@ -533,7 +533,7 @@ refuses an ID MITRE has revoked or deprecated; it writes the table below.
 | `system.reboot` | `unexplained` | [T1529](https://attack.mitre.org/techniques/T1529/) System Shutdown/Reboot |
 | | any other | none |
 | `software.packages` | | none |
-| `software.repository` | `key` | [T1553](https://attack.mitre.org/techniques/T1553/) Subvert Trust Controls |
+| `software.repository` | `key`, `signatures` | [T1553](https://attack.mitre.org/techniques/T1553/) Subvert Trust Controls |
 | | any other | none |
 | `software.tools` | `attack_tool` | [T1105](https://attack.mitre.org/techniques/T1105/) Ingress Tool Transfer |
 | | `compiler` | none |

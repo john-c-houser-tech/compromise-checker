@@ -990,7 +990,11 @@ packages installed system-wide by hand.
   lines name, followed as pacman follows them (each read under the
   protection rules, globs expanded, includes
   inside includes up to pacman's depth of 10, at most 64 files; past that,
-  or a file cut short, is recorded as not examined);
+  or a file cut short, is recorded as not examined). Then one
+  `pacman_repositories` record: the repositories in pacman's order (a
+  repository an included file names stands where the `Include` does; a
+  repeated name keeps its first place; at most 64, with `more` counting the
+  rest) and each section's `SigLevel` lines, `[options]`' as `options`;
 - signing keys as file facts and SHA-256 only, never their bytes (for a
   link, the SHA-256 of what it points to):
   `/etc/apt/trusted.gpg`, `trusted.gpg.d`, `/etc/apt/keyrings`,

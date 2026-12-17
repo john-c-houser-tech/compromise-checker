@@ -113,6 +113,63 @@ def test_repositories_and_keys():
     ]
 
 
+def _sources(order, **levels):
+    items = {f"[{n}]": {"position": i, "sig_level": levels.get(n)} for i, n in enumerate(order)}
+    items["[options]"] = {"sig_level": levels.get("options", "Required DatabaseOptional")}
+    return items
+
+
+def test_pacman_repository_order_and_signatures():
+    before = snap(package_sources=_sources(["omarchy", "core", "extra"]))
+
+    def found(after, baseline=before):
+        from checker.checks import Context, run_checks
+        from checker.snapshot import compare
+
+        now = snap(package_sources=after)
+        context = Context(
+            host="h",
+            bundle_id="b2",
+            events=[],
+            snapshot=now,
+            baseline_id="b0",
+            since_baseline=compare(baseline, now),
+            since_previous=None,
+            earlier_events=list,
+            baseline_events=list,
+            baseline_snapshot=baseline,
+        )
+        findings, _ = run_checks(context)
+        return sorted((f.band, f.variant, f.summary) for f in of(findings, "software.repository"))
+
+    assert found(_sources(["omarchy", "core", "extra"])) == []
+    # Added above the others: its packages are installed first.
+    assert found(_sources(["evil", "omarchy", "core", "extra"])) == [
+        (
+            "high",
+            "repository",
+            "[evil] comes before [omarchy], [core], [extra]: its packages are installed first",
+        ),
+    ]
+    assert found(_sources(["omarchy", "core", "extra", "mine"])) == [
+        ("medium", "repository", "[mine], last"),
+    ]
+    # Arch's own repositories moved above Omarchy's: Omarchy's builds stop being installed.
+    [(band, variant, summary)] = found(_sources(["core", "omarchy", "extra"]))
+    assert (band, variant) == ("medium", "order") and summary.startswith("now [core], [omarchy]")
+    # Signatures: a repository's own SigLevel, or [options]' for every repository without one.
+    assert found(_sources(["omarchy", "core", "extra"], core="Optional TrustAll")) == [
+        ("high", "signatures", "[core]: SigLevel Optional TrustAll"),
+    ]
+    assert [v for _, v, _ in found(_sources(["omarchy", "core", "extra"], options="Never"))] == [
+        "signatures"
+    ] * 3
+    # Arch's own default lets an unsigned database in, not a package: nothing.
+    assert found(_sources(["omarchy", "core", "extra"], core="PackageRequired DatabaseNever")) == []
+    # A baseline that didn't read them (an older collector, or not pacman): nothing compared.
+    assert found(_sources(["evil", "omarchy"]), baseline=snap()) == []
+
+
 def test_global_pip_and_npm():
     before = snap(global_packages={"python: requests": {"version": "2.0"}})
     after = snap(

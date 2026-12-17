@@ -51,6 +51,7 @@ added.
 | `packages` | name and architecture (and version, for packages installed side by side: rpm's imported keys, `gpg-pubkey`, and kernels): the package manager, version and install time | `software` |
 | `software_files` | path: repository files (and the SHA-256 of their masked text) and signing keys (their SHA-256; `record: signing_key`) | `software` |
 | `global_packages` | `python: <name>` or `node: <name>`: version and folder | `software` |
+| `package_sources` | `[<repository>]`: its place in pacman's order and its own `SigLevel`; `[options]`: the `SigLevel` for repositories without one. Arch family only | `software` |
 | `containers` | runtime and name (`docker: web`): image, privileged, capabilities, host PID/network/IPC namespaces, devices, mounts (`source:destination:rw`), security options; the ID, process and running state are in the uncompared `live` part, with the summary | `containers` |
 | `web_config` | path: nginx, Apache and PHP-FPM configuration files, and the SHA-256 of their (masked) text; the logs' summary, the program starts' summary and the counted requests (`web_requests`) are in the uncompared `live` part | `web_logs` |
 | `web_served` | `<file>: <directive> <folder>`: each folder an nginx (`root`, `alias`) or Apache (`DocumentRoot`, `Alias`, `ScriptAlias`, `AliasMatch`, `ScriptAliasMatch`) configuration file serves, and each file it includes (`include`, `Include`, `IncludeOptional`), as written | `web_logs` |

@@ -7374,6 +7374,28 @@ class PacmanConfigTests(FixtureRoot):
         for secret in ("SECRETD", "REVOCATION-CERT", "SECRET-RING"):
             self.assertNotIn(secret, raw)
 
+    def test_repositories_are_sent_in_pacmans_order_with_their_sig_levels(self):
+        # A repository named in an included file stands where the Include does.
+        self.write(
+            "etc/pacman.conf",
+            b"[options]\nSigLevel = Required DatabaseOptional\n"
+            b"[omarchy]\nSigLevel = Required\nServer = https://pkgs.omarchy.org/$arch\n"
+            b"Include = /etc/pacman.d/more.conf\n[core]\nInclude = /etc/pacman.d/mirrorlist\n"
+            b"[omarchy]\n",  # a repeated name: pacman keeps the first place
+        )
+        self.write("etc/pacman.d/more.conf", b"[evil]\nSigLevel = Never\nServer = https://x/\n")
+        self.write("etc/pacman.d/mirrorlist", b"Server = https://mirror/$repo\n")
+        [sent] = [r["data"] for r in named(collect(self.root, ["software"]), "pacman_repositories")]
+        self.assertEqual(sent["order"], ["omarchy", "evil", "core"])
+        self.assertEqual(sent["more"], 0)
+        self.assertEqual(
+            sent["sig_levels"],
+            {"options": ["Required DatabaseOptional"], "omarchy": ["Required"], "evil": ["Never"]},
+        )
+
+    def test_without_pacman_no_repositories_are_sent(self):
+        self.assertEqual(named(collect(self.root, ["software"]), "pacman_repositories"), [])
+
     def test_hooks_from_both_folders_and_hook_dirs(self):
         self.write("etc/pacman.conf", self.CONF)
         self.write("etc/pacman.d/hooks/99-local.hook", b"[Action]\nExec = /usr/local/bin/x\n")

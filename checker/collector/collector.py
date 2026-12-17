@@ -6011,6 +6011,7 @@ def _read_pacman_conf(run, module, absolute):
 
 
 PACMAN_GLOBS = 256  # Include globs expanded, in all
+PACMAN_REPOSITORIES = 64  # repositories, and sections with SigLevel lines, sent at most
 PACMAN_GAPS = 64  # gaps one walk records, at most
 PACMAN_LIST_OPTIONS = ("HookDir", "NoExtract", "NoUpgrade")  # values split on blanks
 PACMAN_OPTIONS = PACMAN_LIST_OPTIONS + ("GPGDir", "LogFile")  # read only in [options]
@@ -6034,7 +6035,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
     "#" ends a line; the options are taken only in [options]. Includes nest up to pacman's
     depth; at most PACMAN_INCLUDES reads and PACMAN_GLOBS globs in all, then the walk stops.
     `read(absolute)` gives (text, cut), once per file; `visit(option, value)` gets each option's
-    whole value, and ("file", absolute) for each included file; `gap(absolute, reason)` gets
+    whole value, ("file", absolute) for each included file, ("section", name) for each section
+    header and ("SigLevel", value) in any section; `gap(absolute, reason)` gets
     what was cut short, at most PACMAN_GAPS times. `run` bounds it by the module's time,
     `seconds` by its own."""
     deadline = time.monotonic() + seconds if seconds is not None else None
@@ -6076,6 +6078,7 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
             line = line.split("#", 1)[0].strip()
             if line.startswith("[") and line.endswith("]"):
                 state["section"] = line[1:-1].strip()
+                visit("section", state["section"])
                 continue
             key, sep, value = line.partition("=")
             key, value = key.strip(), value.strip()
@@ -6099,6 +6102,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
                     walk(included, depth + 1)
             elif key in PACMAN_OPTIONS and state["section"] == "options":
                 visit(key, value)
+            elif key == "SigLevel":
+                visit(key, value)
 
     walk(PACMAN_CONF, 0)
 
@@ -6106,8 +6111,10 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
 def pacman_conf(run, module):
     """pacman.conf read as pacman reads it (walk_pacman_conf), each file under the protection
     rules: {"files": the included files in order, "HookDir", "GPGDir", "LogFile": the paths
-    they name, "NoExtract", "NoUpgrade": their patterns in order}. Anything cut short is
-    recorded as not examined, never dropped silently."""
+    they name, "NoExtract", "NoUpgrade": their patterns in order, "repositories": the
+    repositories in pacman's order (the first that has a package is the one it installs from),
+    "sig_levels": each section's SigLevel lines, "[options]"'s as "options"}. Anything cut short
+    is recorded as not examined, never dropped silently."""
     found = {
         "files": [],
         "HookDir": [],
@@ -6115,10 +6122,23 @@ def pacman_conf(run, module):
         "LogFile": [],
         "NoExtract": [],
         "NoUpgrade": [],
+        "repositories": [],
+        "sig_levels": {},
     }
+    section = [None]
 
     def visit(option, value):
-        if option == "file":
+        if option == "section":
+            section[0] = value
+            if value != "options" and value not in found["repositories"]:
+                found["repositories"].append(value)
+        elif option == "SigLevel":
+            levels = found["sig_levels"]
+            if section[0] is not None and (
+                section[0] in levels or len(levels) < PACMAN_REPOSITORIES
+            ):
+                levels.setdefault(section[0], []).append(value)
+        elif option == "file":
             found["files"].append(value)
         elif option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
             found[option].extend(value.split())
@@ -9987,6 +10007,19 @@ def module_software(run):
     def read_pacman_conf():
         if os.path.lexists(path(PACMAN_CONF)):
             pacman.update(pacman_conf(run, module))
+            order = pacman["repositories"]
+            run.stream.record(
+                module,
+                "pacman_repositories",
+                {
+                    "order": [r[:256] for r in order[:PACMAN_REPOSITORIES]],
+                    "more": max(len(order) - PACMAN_REPOSITORIES, 0),
+                    "sig_levels": {
+                        k[:256]: [v[:256] for v in values[:8]]
+                        for k, values in pacman["sig_levels"].items()
+                    },
+                },
+            )
 
     def repositories():
         seen = set()

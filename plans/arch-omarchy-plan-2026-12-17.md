@@ -115,8 +115,12 @@ machine is usually someone's own computer, so an install there is a different sh
    after it a new or changed one is medium, like a new system service, and can be marked expected.
    Browser extensions, the programs people install in their homes and their documents stay out of
    scope.
-3. **Foreign (AUR) packages.** Recommended: list them; a foreign package that is new since the
-   baseline is a low finding, and its files are not checked, with a coverage note saying so.
+3. **Foreign (AUR) packages.** Settled: as recommended (John, 2026-12-17). Every foreign package is
+   listed with its version, and its files show as "checked on the machine only" in the coverage
+   section: pacman's own SHA-256s still catch a changed file, but nothing signed backs them, so a root
+   intruder who rewrote a file and its record would go unseen. A foreign package new since the
+   baseline is a low finding; those there at the baseline are only listed. A local build under a name
+   Omarchy's repository provides is medium, since an unsigned package replaced a signed one.
 4. **Threat packs for Arch.** Recommended: Arch's ranges from its security tracker, added to a pack
    when its threat applies to Arch's packages, drafted by the pack drafter like the others.
 5. **Installing on someone's own computer.** Recommended: an Omarchy install made as a

@@ -5659,20 +5659,26 @@ def pacman_lines(raw, limit):
     return lines(), state
 
 
-def pacman_fields(lines, wanted):
-    """{FIELD: [values]} of the `wanted` fields of a pacman database file: a %FIELD% line, then
-    its values, one to a line, up to a blank line. At most 64 values a field are kept."""
-    fields, current = {}, None
+def pacman_fields(lines, wanted, most=64):
+    """({FIELD: [values]}, damaged) of the `wanted` fields of a pacman database file: a %FIELD%
+    line, then its values, one to a line, up to a blank line. `damaged` is True when a line was
+    too long to read, or a wanted field had more than `most` values: what was kept may then be
+    missing some."""
+    fields, current, damaged = {}, None, False
     for line in lines:
         if line is None:
+            damaged = True  # an over-long line: it may have been a field's name or value
             continue
         if line.startswith("%") and line.endswith("%") and len(line) > 2:
             current = fields.setdefault(line[1:-1], []) if line[1:-1] in wanted else None
         elif not line:
             current = None
-        elif current is not None and len(current) < 64:
-            current.append(line)
-    return fields
+        elif current is not None:
+            if len(current) < most:
+                current.append(line)
+            else:
+                damaged = True
+    return fields, damaged
 
 
 def _mtree_text(value):
@@ -5708,6 +5714,8 @@ def mtree_entries(run, lines, budget):
         if not line or line.startswith("#"):
             continue
         words = line.split()
+        if not words:
+            continue  # blanks only
         if words[0] in ("/set", "/unset"):
             for word in words[1:]:
                 key, _, value = word.partition("=")
@@ -5765,13 +5773,17 @@ def mtree_entries(run, lines, budget):
 
 def _pacman_open(run, absolute):
     """(file object, None), or (None, "unreadable" / "refused"): a hard link to a protected
-    file is never read, since what's parsed from it ends up in records."""
-    if store_refusal(run, absolute):
-        return None, "refused"
+    file is never read, since what's parsed from it ends up in records. The file checked is the
+    one opened, so swapping the list between the check and the read changes nothing."""
     try:
-        raw, _ = open_regular_file(absolute)
+        raw, info = open_regular_file(absolute)
+    except UnsafePath:
+        return None, "refused"
     except (OSError, ValueError):
         return None, "unreadable"
+    if run.refusal(absolute, info, key_file=True):
+        raw.close()
+        return None, "refused"
     return raw, None
 
 
@@ -5800,11 +5812,11 @@ def pacman_packages(run):
         try:
             with raw:
                 lines, state = pacman_lines(raw, PACMAN_DESC_BYTES)
-                fields = pacman_fields(lines, _PACMAN_DESC_FIELDS)
+                fields, damaged = pacman_fields(lines, _PACMAN_DESC_FIELDS)
         except OSError:
             unreadable.append(name)
             continue
-        if state["cut"]:
+        if state["cut"] or damaged:
             unreadable.append(name)
             continue
         packages.append((name, fields))
@@ -5820,10 +5832,10 @@ def pacman_backup(run, absolute):
     try:
         with raw:
             lines, state = pacman_lines(raw, PACMAN_FILES_BYTES)
-            fields = pacman_fields(lines, ("BACKUP",))
+            fields, damaged = pacman_fields(lines, ("BACKUP",), most=MAX_PACKAGE_FILES)
     except OSError:
         return None, "unreadable"
-    if state["cut"]:
+    if state["cut"] or damaged:
         return None, "truncated"
     return {"/" + line.rsplit("\t", 1)[0].lstrip("/") for line in fields.get("BACKUP", [])}, None
 

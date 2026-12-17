@@ -6124,6 +6124,45 @@ class PacmanVerifyTests(FixtureRoot):
         self.assertEqual(records_named(records, "package_file_changed"), [])
         self.assertEqual(self.summary(records)["lists_truncated"], ["x-1-1"])
 
+    def test_a_line_of_blanks_is_skipped(self):
+        self.write("usr/bin/a", b"a")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"   \t", b"./usr/bin/a sha256digest=" + sha256hex(b"a").encode()),
+        )
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
+        self.assertTrue(self.summary(records)["complete"])
+
+    def test_many_backed_up_files_are_all_kept(self):
+        names = [b"etc/x%d.conf" % i for i in range(100)]
+        for name in names:
+            self.write(name.decode(), b"edited")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(
+                *(b"./" + n + b" sha256digest=" + sha256hex(b"orig").encode() for n in names)
+            ),
+            backup=names,
+        )
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(records_named(records, "package_file_changed"), [])
+        self.assertEqual(len(records_named(records, "conffile_changed")), 100)
+
+    def test_an_over_long_line_in_the_files_list_is_a_gap(self):
+        self.write("etc/x.conf", b"edited")
+        self.package(
+            "x-1-1",
+            b"%NAME%\nx\n\n",
+            self.mtree(b"./etc/x.conf sha256digest=" + sha256hex(b"orig").encode()),
+            files=b"%BACKUP%\n" + b"y" * 300 + b"\netc/x.conf\t0\n",
+        )
+        records = self.run_with(["package_verify"], PACMAN_LINE_BYTES=100)
+        self.assertEqual(records_named(records, "package_file_changed"), [])
+        self.assertEqual(self.summary(records)["lists_truncated"], ["x-1-1"])
+
     def test_a_huge_mtree_is_cut_not_read_whole(self):
         line = b"./usr/x sha256digest=" + b"a" * 64 + b"\n"
         self.package("x-1-1", b"%NAME%\nx\n\n", b"/set type=file mode=644\n" + line * 10)

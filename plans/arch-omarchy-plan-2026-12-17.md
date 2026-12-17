@@ -1,9 +1,8 @@
 # Arch Linux and Omarchy (2026-12-17)
 
-Draft 1. John asked for Omarchy support in both directions (2026-12-17): as a machine the checker
+Draft 2: every decision settled (2026-12-17). John asked for Omarchy support in both directions (2026-12-17): as a machine the checker
 inspects, and as a machine the checker is installed on. For inspecting, the whole Arch family is
-supported, Omarchy among it; for installing, an install made for Omarchy. Nothing is built until the
-open decisions at the end are settled.
+supported, Omarchy among it; for installing, an install made for Omarchy. The decisions are at the end.
 
 ## What Omarchy is, from a machine running it
 
@@ -97,10 +96,10 @@ machine is usually someone's own computer, so an install there is a different sh
 - Live proof on a throwaway Arch Linode (Linode offers an Arch image): the read-only proof, the
   off-server check, and a deploy-day style routine update, as the other families had. John starts
   Linodes.
-- Omarchy: there's no Omarchy image on Linode. Omarchy installs on top of Arch, so the proof can run
-  on an Arch Linode with Omarchy's install script, or on a machine of John's (decision 6).
+- Omarchy: there's no Omarchy image on Linode. Omarchy installs on top of Arch, so the proof runs on
+  an Arch Linode with Omarchy's install script, and the install ends on John's laptop (decision 6).
 
-## Open decisions
+## Decisions
 
 1. **Which Omarchy versions.** Settled: the whole 4 series, tested on the newest (John, 2026-12-17).
    John named 4 and 4.5; the laptop runs 4.6.1. Recommended: the 4 series,
@@ -142,8 +141,12 @@ machine is usually someone's own computer, so an install there is a different sh
    page, and gives the one-time link for the first account. Updates come from the tool's Updates page.
    A per-user install in the home folder was the alternative, turned down: anything running as the
    person could read the keys.
-6. **Where Omarchy is proven.** Recommended: an Arch Linode with Omarchy's installer for the checks, and
-   John's own laptop only for the install, in a separate account.
+6. **Where it is proven.** Settled: as recommended (John, 2026-12-17). The Arch checks on a throwaway
+   Arch Linode; the Omarchy checks and the Omarchy install on an Arch Linode turned into Omarchy by
+   Omarchy's own install script (no screen, but Omarchy's repository and packages, its Lua
+   configuration, autostart entries, user units and the AUR helper are all there); then one install on
+   John's own laptop, the one he keeps, for the menu entry and the page on a real desktop. John starts
+   each Linode run (a 1Password prompt), and a run stops at the usual $5.
 
 ## Steps (one pull request each, after the decisions)
 

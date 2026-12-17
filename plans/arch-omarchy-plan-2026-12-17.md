@@ -103,7 +103,7 @@ machine is usually someone's own computer, so an install there is a different sh
    baseline is a low finding, and its files are not checked, with a coverage note saying so.
 4. **Threat packs for Arch.** Recommended: Arch's ranges from its security tracker, added to a pack
    when its threat applies to Arch's packages, drafted by the pack drafter like the others.
-5. **Installing on someone's own computer.** Recommended: an Omarchy install that is plainly a
+5. **Installing on someone's own computer.** Recommended: an Omarchy install made as a
    workstation install: web interface on the machine only, no web address, a clear warning about the
    keys it holds, and the advice to give it a login account of its own on that computer.
 6. **Where Omarchy is proven.** Recommended: an Arch Linode with Omarchy's installer for the checks, and

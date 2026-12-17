@@ -157,7 +157,13 @@ def coverage(
 def system_gaps(snapshot: Snapshot) -> list[str]:
     """What the checked machine's system means for the checks (checker.family)."""
     host = snapshot.sections.get("host")
-    return family.coverage_gaps(family.system(host.items.get("os") if host else None))
+    packages = snapshot.sections.get("packages")
+    managers = {
+        str(item.get("manager"))
+        for item in (packages.items.values() if packages else ())
+        if isinstance(item, dict) and item.get("manager")
+    }
+    return family.coverage_gaps(family.system(host.items.get("os") if host else None), managers)
 
 
 def web_gaps(snapshot: Snapshot) -> list[str]:

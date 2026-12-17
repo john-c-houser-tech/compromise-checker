@@ -215,6 +215,64 @@ def test_a_whitelist_rule_for_pacman_conf_doesnt_hide_a_repository_put_first():
     assert ("software.repository", "signatures") in NAMED_ONLY
 
 
+def test_pacman_repositories_and_keyring_updates():
+    ring = "/usr/share/pacman/keyrings/archlinux.gpg"
+    local = "/etc/pacman.d/gnupg/pubring.gpg"
+    installed = T0.timestamp()
+    before = snap(
+        software_files={
+            "/etc/pacman.conf": {"content_sha256": "a"},
+            ring: {"sha256": "1", "record": "signing_key"},
+            local: {"sha256": "1", "record": "signing_key"},
+        },
+        packages={"archlinux-keyring any": {"version": "20261101-1", "installed": 1}},
+    )
+
+    def after(keyring="20261201-1", name="archlinux-keyring", minutes=2, extra=None):
+        changed = (T0 + timedelta(minutes=minutes)).isoformat()
+        files = {
+            "/etc/pacman.conf": {"content_sha256": "b"},
+            "/etc/pacman.d/custom.conf": {"content_sha256": "c"},
+            ring: {"sha256": "2", "record": "signing_key"},
+            local: {"sha256": "2", "record": "signing_key", "ctime": changed},
+            **(extra or {}),
+        }
+        packages = {f"{name} any": {"version": keyring, "installed": installed}}
+        if name != "archlinux-keyring":
+            packages["archlinux-keyring any"] = {"version": "20261101-1", "installed": 1}
+        return snap(software_files=files, packages=packages)
+
+    def found(later):
+        return sorted(
+            (f.band, f.variant, f.summary.split(" ")[0])
+            for f in of(run([], later, baseline=before), "software.repository")
+        )
+
+    # The keyring package's update explains its keys and the local ring its hook refreshed.
+    assert found(after()) == [
+        ("info", "key", local),
+        ("info", "key", ring),
+        ("medium", "repository", "/etc/pacman.conf"),
+        ("medium", "repository", "/etc/pacman.d/custom.conf"),  # an included file pacman reads
+    ]
+    # An Include can name a file anywhere: pacman reads it all the same.
+    mirrors = "/etc/arch-mirrors"
+    assert ("medium", "repository", mirrors) in found(
+        after(extra={mirrors: {"content_sha256": "m"}})
+    )
+    # Without one, a changed keyring is a new signing key.
+    assert ("medium", "key", local) in found(after(keyring="20261101-1"))
+    # The local ring changed long after the update: pacman-key --add by hand.
+    assert ("medium", "key", local) in found(after(minutes=300))
+    # A key file dropped among the packages' own isn't the update's.
+    planted = "/usr/share/pacman/keyrings/evil.gpg"
+    assert ("medium", "key", planted) in found(
+        after(extra={planted: {"sha256": "e", "record": "signing_key"}})
+    )
+    # Any other *-keyring package (a local build, a hand-written database entry) explains nothing.
+    assert ("medium", "key", local) in found(after(name="x-keyring"))
+
+
 def test_global_pip_and_npm():
     before = snap(global_packages={"python: requests": {"version": "2.0"}})
     after = snap(

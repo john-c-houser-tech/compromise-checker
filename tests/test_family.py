@@ -75,8 +75,27 @@ def test_every_gap_fits_the_cli_and_fleet_width():
         {"id": longest, "id_like": "arch"},
         {"id": longest, "id_like": "ubuntu"},
     ):
-        for gap in family.coverage_gaps(family.system(os_item)):
+        for gap in family.coverage_gaps(family.system(os_item), ["dpkg", "rpm", "pacman"]):
             assert len(gap) <= 200, gap
+
+
+def test_a_system_whose_package_records_disagree_is_said():
+    gaps = family.coverage_gaps
+    ubuntu = family.system({"id": "ubuntu"})
+    assert gaps(ubuntu, ["dpkg"]) == []
+    [said] = gaps(ubuntu, ["pacman"])
+    assert said == (
+        "system and packages disagree: Ubuntu says it is in the Ubuntu family, but its package"
+        " records are pacman's"
+    )
+    # Both present (an rpm database on an Ubuntu machine, say): its own is there, nothing said.
+    assert gaps(ubuntu, ["dpkg", "rpm"]) == []
+    # No package records at all: the packages gap says that, not this one.
+    assert gaps(ubuntu, []) == []
+    # An unknown system in no family has nothing to disagree with.
+    assert gaps(family.system({"id": "nixos"}), ["pacman"])[0].startswith("system not tested")
+    # A manager that isn't a family is ignored.
+    assert gaps(ubuntu, ["dpkg", "flatpak"]) == []
 
 
 def test_the_gaps_have_words_and_dont_count_as_seeing_less():
@@ -88,6 +107,8 @@ def test_the_gaps_have_words_and_dont_count_as_seeing_less():
     assert gap_words(derived) == derived  # shown as it is: its words differ by system
     for gap in (derived, arch):
         assert gap.startswith(fleet._NOT_HIDING)
+    [mismatch] = family.coverage_gaps(family.system({"id": "ubuntu"}), ["pacman"])
+    assert gap_words(mismatch) != mismatch
 
 
 def test_assess_reads_the_system_from_the_snapshot():
@@ -100,3 +121,8 @@ def test_assess_reads_the_system_from_the_snapshot():
         family.system({"id": "omarchy"})
     )
     assert system_gaps(SimpleNamespace(sections={})) == []
+    # The package records' managers come from the packages section.
+    packages = SimpleNamespace(items={"bash amd64": {"manager": "dpkg"}, "odd": "not a dict"})
+    ubuntu = SimpleNamespace(items={"os": {"id": "arch"}})
+    [mismatch, arch] = system_gaps(SimpleNamespace(sections={"host": ubuntu, "packages": packages}))
+    assert mismatch.startswith("system and packages disagree: Arch Linux says")

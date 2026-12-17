@@ -1047,6 +1047,55 @@ def test_mode_changes_by_what_they_allow():
     ]
 
 
+def test_pacman_lists_changed_by_their_own_packages_updates_are_information():
+    local = "/var/lib/pacman/local"
+    before = snap(
+        checksum_store={
+            local: {"mtime": "1"},
+            f"{local}/ALPM_DB_VERSION": {"sha256": "1"},
+            f"{local}/linux-1:7.3.5-1": {"mtime": "1"},
+            f"{local}/linux-1:7.3.5-1/mtree": {"sha256": "1"},
+            f"{local}/coreutils-9.5-1/mtree": {"sha256": "1"},
+        },
+        packages={
+            "linux x86_64": {"version": "1:7.3.5-1"},
+            "coreutils x86_64": {"version": "9.5-1"},
+        },
+    )
+
+    def after(coreutils="1", linux="1:7.3.6-1"):
+        return snap(
+            checksum_store={
+                local: {"mtime": "2"},
+                f"{local}/ALPM_DB_VERSION": {"sha256": "1"},
+                f"{local}/linux-{linux}": {"mtime": "2"},
+                f"{local}/linux-{linux}/mtree": {"sha256": "2"},
+                f"{local}/coreutils-9.5-1/mtree": {"sha256": coreutils},
+            },
+            packages={
+                "linux x86_64": {"version": linux},
+                "coreutils x86_64": {"version": "9.5-1"},
+            },
+        )
+
+    def lists(later):
+        found = of(run([], later, baseline=before), "package.changed")
+        return [f for f in found if f.title.startswith("The package managers' checksum lists")]
+
+    # The kernel's update: its old folder went, its new one came, the database folder changed.
+    [updated] = lists(after())
+    assert updated.band == "info"
+    # coreutils' mtree rewritten with no coreutils update: what hiding a replaced ls looks like.
+    [hidden] = lists(after(coreutils="2"))
+    assert hidden.band == "low" and "mtree" in hidden.summary
+    # A folder named like the updated package at another version isn't its update's: a fake
+    # linux-0-0 listing a planted file.
+    fake = after()
+    fake.sections["checksum_store"].items[f"{local}/linux-0-0/mtree"] = {"sha256": "9"}
+    [planted] = lists(fake)
+    assert planted.band == "low" and "mtree" in planted.summary
+
+
 def test_checksum_lists_changed_by_their_own_packages_updates_are_information():
     info = "/var/lib/dpkg/info"
     before = snap(

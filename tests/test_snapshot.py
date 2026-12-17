@@ -2014,3 +2014,14 @@ def test_pacman_repositories_become_package_sources(tmp_path):
     odd = rec("software", "pacman_repositories", order="core", sig_levels={})
     with pytest.raises(ValueError, match="pacman_repositories record not as the collector"):
         snapshot_of_records(host_records(extra=[odd]), tmp_path)
+
+
+def test_pacman_gaps_land_in_their_sections():
+    from checker.snapshot import _gap_sections
+
+    gap = lambda **data: _gap_sections("software", "not_examined", data)  # noqa: E731
+    assert gap(path="/var/lib/pacman/local") == {"packages"}
+    assert gap(path="/var/log/pacman.log.1") == {"package_history"}
+    # A LogFile pacman.conf moves: the collector names its section.
+    assert gap(path="/srv/logs/pacman.log", section="package_history") == {"package_history"}
+    assert gap(path="/etc/pacman.d/mirrorlist") == {"software_files"}

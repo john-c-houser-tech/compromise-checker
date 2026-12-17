@@ -295,6 +295,18 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("software.repository", "above"): (
+        "A new place to get software from was put ahead of the others in pacman's list. pacman takes each package from the first place that has it, so its builds replace the ones this server had.",
+        "Find out who changed pacman.conf, and remove the repository if nobody you know added it.",
+    ),
+    ("software.repository", "order"): (
+        "The order of the places pacman installs software from changed. pacman takes each package from the first place that has it, so the order decides whose build every update installs.",
+        "Check that someone you know changed pacman.conf on purpose.",
+    ),
+    ("software.repository", "signatures"): (
+        "This server's package manager, pacman, was set to install software from a repository without a valid signature. Anyone who can change what that repository serves could then install anything.",
+        "Find out who changed pacman.conf, and put the signature check back.",
+    ),
     ("pam.changes", "authselect_config"): (
         "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
         "Check that someone you know changed these settings on purpose.",

@@ -113,6 +113,108 @@ def test_repositories_and_keys():
     ]
 
 
+def _sources(order, more=0, **levels):
+    items = {f"[{n}]": {"position": i, "sig_level": levels.get(n)} for i, n in enumerate(order)}
+    options = levels.get("options", {"package": "Required", "database": "Optional"})
+    items["[options]"] = {"sig_level": options, "more": more}
+    return items
+
+
+def test_pacman_repository_order_and_signatures():
+    before = snap(package_sources=_sources(["omarchy", "core", "extra"]))
+
+    def found(after, baseline=before):
+        from checker.checks import Context, run_checks
+        from checker.snapshot import compare
+
+        now = snap(package_sources=after)
+        context = Context(
+            host="h",
+            bundle_id="b2",
+            events=[],
+            snapshot=now,
+            baseline_id="b0",
+            since_baseline=compare(baseline, now),
+            since_previous=None,
+            earlier_events=list,
+            baseline_events=list,
+            baseline_snapshot=baseline,
+        )
+        findings, _ = run_checks(context)
+        return sorted((f.band, f.variant, f.summary) for f in of(findings, "software.repository"))
+
+    order = ["omarchy", "core", "extra"]
+    assert found(_sources(order)) == []
+    # Added above the others: its packages are installed first.
+    assert found(_sources(["evil", *order])) == [
+        (
+            "high",
+            "above",
+            "[evil] comes before [omarchy], [core], [extra]: its packages are installed first",
+        ),
+    ]
+    assert found(_sources([*order, "mine"])) == [("medium", "repository", "[mine], last")]
+    # More repositories than were sent: an added one could be above any of them.
+    [(band, variant, _)] = found(_sources([*order, "mine"], more=3))
+    assert (band, variant) == ("high", "above")
+    # Arch's own repositories moved above Omarchy's: Omarchy's builds stop being installed.
+    [(band, variant, summary)] = found(_sources(["core", "omarchy", "extra"]))
+    assert (band, variant) == ("medium", "order") and summary.startswith("now [core], [omarchy]")
+
+    # The evidence names the repository that moved, not one an addition left in its place.
+    def moved(after):
+        from checker.checks import Context, run_checks
+        from checker.snapshot import compare
+
+        now = snap(package_sources=after)
+        since = compare(before, now)
+        context = Context(host="h", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
+                          since_baseline=since, baseline_snapshot=before)  # fmt: skip
+        [order] = [f for f in run_checks(context)[0] if f.variant == "order"]
+        return order.evidence[0]["change"][2]
+
+    assert moved(_sources(["new", "core", "omarchy", "extra"])) == "[omarchy]"
+    # A repository removed: its updates stop.
+    assert found(_sources(["omarchy", "extra"])) == [
+        ("low", "order", "[core]: its updates no longer come")
+    ]
+    # Signatures, as pacman merges them: each aspect from the repository, else [options].
+    assert found(_sources(order, core={"package": "Optional", "package_trust": "TrustAll"})) == [
+        ("high", "signatures", "[core]: package signatures Optional, any key trusted (TrustAll)"),
+    ]
+    never = {"package": "Never", "database": "Never"}
+    assert [v for _, v, _ in found(_sources(order, options=never))] == ["signatures"] * 3
+    # A repository that sets only its database level still takes [options]' package level.
+    assert ("high", "signatures", "[core]: package signatures Never (from [options])") in found(
+        _sources(order, options=never, core={"database": "Required"})
+    )
+    # ...and one that sets its own package level keeps it.
+    assert ("high", "signatures", "[core]: package signatures Never (from [options])") not in found(
+        _sources(order, options=never, core={"package": "Required"})
+    )
+    # Still weak, but less so (Never to Optional): not a new weakening.
+    assert (
+        found(
+            _sources(order, core={"package": "Optional"}),
+            baseline=snap(package_sources=_sources(order, core={"package": "Never"})),
+        )
+        == []
+    )
+    # A partial collection without the section says nothing was removed.
+    assert found({}) == []
+    # Arch's own default lets an unsigned database in, not a package: nothing.
+    assert found(_sources(order, core={"package": "Required", "database": "Never"})) == []
+    # A baseline that didn't read them (an older collector, or not pacman): nothing compared.
+    assert found(_sources(["evil", "omarchy"]), baseline=snap()) == []
+
+
+def test_a_whitelist_rule_for_pacman_conf_doesnt_hide_a_repository_put_first():
+    from checker.whitelist import NAMED_ONLY
+
+    assert ("software.repository", "above") in NAMED_ONLY
+    assert ("software.repository", "signatures") in NAMED_ONLY
+
+
 def test_pacman_repositories_and_keyring_updates():
     ring = "/usr/share/pacman/keyrings/archlinux.gpg"
     local = "/etc/pacman.d/gnupg/pubring.gpg"
@@ -301,3 +403,25 @@ def test_a_directory_in_a_repository_folder_isnt_a_repository():
     before = snap(software_files={})
     after = snap(software_files={"/etc/apt/sources.list.d/sub": {"type": "d"}})
     assert of(run([], after, baseline=before), "software.repository") == []
+
+
+def test_a_signature_finding_points_at_the_setting_that_changed():
+    from checker.checks import Context, run_checks
+    from checker.snapshot import compare
+
+    never = {"package": "Never"}
+    order = ["omarchy", "core"]
+    before = snap(package_sources=_sources(order, options=never, core={"package": "Required"}))
+
+    def refs(after):
+        now = snap(package_sources=after)
+        since = compare(before, now)
+        context = Context(host="h", bundle_id="b2", events=[], snapshot=now, baseline_id="b0",
+                          since_baseline=since, baseline_snapshot=before)  # fmt: skip
+        found = [f for f in run_checks(context)[0] if f.variant == "signatures"]
+        return sorted((f.summary.split(":")[0], f.evidence[0]["change"][2]) for f in found)
+
+    # [core] lost its own Required, [options] was already Never: [core]'s item changed.
+    assert refs(_sources(order, options=never, core={"database": "Required"})) == [
+        ("[core]", "[core]")
+    ]

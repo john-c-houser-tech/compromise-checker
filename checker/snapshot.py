@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 31
+SNAPSHOT_VERSION = 32
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -43,7 +43,8 @@ SNAPSHOT_VERSION = 31
 # "ip_vs"; plans/outside-port-scan-plan-2026-12-11.md); 29: the firewall listings that failed, there
 # too (live: "forwarding" "failed"); 30: os-release's ID_LIKE in host "os", for a derivative's
 # family (plans/arch-omarchy-plan-2026-12-17.md); 31: pacman's database and log gaps in packages
-# and package_history
+# and package_history; 32: pacman's repositories in order, and their signature levels
+# (package_sources)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -112,6 +113,10 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "packages": ("installed packages: version, architecture, install time", ("software",)),
     "software_files": ("package repositories (text) and signing keys (hashes)", ("software",)),
     "global_packages": ("Python and Node packages installed system-wide by hand", ("software",)),
+    "package_sources": (
+        "pacman's repositories, in the order it installs from, and their signature levels",
+        ("software",),
+    ),
     "logging": (
         "SELinux and AppArmor state, journald storage, logging services and security agents"
         " running",
@@ -1445,6 +1450,8 @@ def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | No
         return {"privileged_files", "unowned_executables"}
     if module == "software":
         if data.get("section") in ("packages", "software_files", "global_packages"):
+            if data["section"] == "software_files":
+                return {"software_files", "package_sources"}  # pacman.conf is read there
             return {data["section"]}
         if name in ("packages_pending", "malformed_header") or path in (
             "/var/lib/dpkg/status",
@@ -1751,6 +1758,7 @@ class SnapshotBuilder:
         self._names: dict[str, dict[str, int]] = {}
         self._unread: list[tuple[str, dict[str, Any]]] = []
         self._site_php_read = False  # the collector said every web root's sites were read
+        self._pacman_repositories = False  # pacman_repositories was sent
         # The pam module's listing came without saying whether authselect.conf is there (an
         # older collector); None: no listing came.
         self._authselect_unsaid: bool | None = None
@@ -2435,6 +2443,26 @@ class SnapshotBuilder:
             self.section("software_files").items[data["path"]] = dict(
                 _meta(data), record="signing_key"
             )
+        elif name == "pacman_repositories":
+            # Keyed by name: a repository's place in the order, and its own SigLevel lines
+            # (pacman's [options] ones apply to every repository that has none).
+            self._pacman_repositories = True
+            section = self.section("package_sources")
+            levels = data.get("sig_levels") or {}
+            for position, repository in enumerate(data.get("order") or []):
+                section.items[f"[{repository}]"] = {
+                    "position": position,
+                    "sig_level": levels.get(repository) or None,
+                }
+            # More repositories than were sent: any of them could stand above the ones that were.
+            section.items["[options]"] = {
+                "sig_level": levels.get("options") or None,
+                "more": data.get("more") or 0,
+            }
+            if data.get("more"):
+                section.gap(f"{data['more']} more of pacman's repositories not sent")
+            if data.get("long_names"):
+                section.gap(f"{data['long_names']} repository names cut at 256 characters")
         elif name == "global_package" and data.get("name"):
             self.section("global_packages").items[f"{data['kind']}: {data['name']}"] = {
                 "version": data.get("version"),
@@ -2794,6 +2822,14 @@ class SnapshotBuilder:
             # An older collector: no site's .user.ini or .htaccess was read.
             why = "sites' .user.ini and .htaccess weren't read (an older collector)"
             self._module_gap("unusual_files", why, "site_php_missing", {})
+        if (
+            not self._pacman_repositories
+            and "/etc/pacman.conf" in self.section("software_files").items
+        ):
+            # An older collector: pacman.conf was read, its repositories weren't sent.
+            self.section("package_sources").gap(
+                "pacman's repositories weren't read (an older collector)"
+            )
         if self._authselect_unsaid:
             # An older collector never looked for authselect.conf: absent here says nothing.
             self.section("authselect").gap("authselect.conf wasn't looked for (an older collector)")

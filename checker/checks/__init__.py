@@ -52,7 +52,9 @@ from checker.snapshot import Snapshot
 # answer the outside port scan with no listener on the server (net.hidden_listener). 38: Arch:
 # pacman's lists explained by their own update, keyring updates, pacman's repository files read,
 # .pacnew leftovers, and the system-and-packages-disagree gap (the Arch and Omarchy plan, A.3).
-CHECKS_VERSION = 38
+# 39: pacman's repository order and signature levels (software.repository's above, order and
+# signatures).
+CHECKS_VERSION = 39
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

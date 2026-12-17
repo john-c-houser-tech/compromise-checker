@@ -1981,6 +1981,41 @@ def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
     assert diff["pam_rules"]["comparable"] and diff["pam_rules"]["removed"] == {"a": {}}
 
 
+def test_pacman_repositories_become_package_sources(tmp_path):
+    conf = [rec("software", "file", path="/etc/pacman.conf", type="-", size=20)]
+    record = rec(
+        "software",
+        "pacman_repositories",
+        order=["omarchy", "core"],
+        more=2,
+        long_names=0,
+        sig_levels={"options": {"package": "Required"}, "omarchy": {"package": "Never"}},
+    )
+    taken = snapshot_of_records(host_records(extra=[*conf, record]), tmp_path)
+    section = taken.sections["package_sources"]
+    assert section.items == {
+        "[omarchy]": {"position": 0, "sig_level": {"package": "Never"}},
+        "[core]": {"position": 1, "sig_level": None},
+        "[options]": {"sig_level": {"package": "Required"}, "more": 2},
+    }
+    assert section.gaps == ["2 more of pacman's repositories not sent"]
+    # A gap in reading pacman.conf is one in the repositories too.
+    from checker.snapshot import _gap_sections
+
+    assert "package_sources" in _gap_sections(
+        "software", "not_examined", {"path": "/etc/x.conf", "section": "software_files"}
+    )
+    # An older collector read pacman.conf but sent no repositories: not looked for, not empty.
+    older = snapshot_of_records(host_records(extra=conf), tmp_path)
+    assert older.sections["package_sources"].gaps == [
+        "pacman's repositories weren't read (an older collector)"
+    ]
+    # A misshapen record is set aside, not believed (the tests make that an error).
+    odd = rec("software", "pacman_repositories", order="core", sig_levels={})
+    with pytest.raises(ValueError, match="pacman_repositories record not as the collector"):
+        snapshot_of_records(host_records(extra=[odd]), tmp_path)
+
+
 def test_pacman_gaps_land_in_their_sections():
     from checker.snapshot import _gap_sections
 

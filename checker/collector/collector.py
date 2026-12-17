@@ -5989,28 +5989,48 @@ def _read_pacman_conf(run, module, absolute):
     resolved = pacman_conf_path(absolute)
     if resolved is None:
         reason = "is outside the system locations configuration and logs are read from"
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": absolute, "section": "software_files", "reason": reason},
+        )
         return None, False
+
+    def unread(reason):
+        where = {"path": absolute, "section": "software_files", "reason": reason}
+        run.stream.record(module, "not_examined", where)
+        return None, False
+
     try:
         raw, info = open_regular_file(resolved)
-    except (OSError, ValueError):
-        return None, False
+    except FileNotFoundError as exc:
+        # No pacman.conf: not pacman (the hooks module looks on every machine). A missing
+        # include is a gap, as pacman refuses one.
+        return (None, False) if absolute == PACMAN_CONF else unread(f"couldn't be read: {exc}")
+    except (OSError, ValueError) as exc:
+        return unread(f"couldn't be read: {exc}")
     with raw:
         refusal = run.refusal(resolved, info)
         if refusal:
-            run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
+            run.stream.record(
+                module,
+                "not_examined",
+                {"path": absolute, "section": "software_files", "reason": refusal},
+            )
             return None, False
         try:
             data = raw.read(CONFIG_FILE_BYTES + 1)
-        except OSError:
-            return None, False
+        except OSError as exc:
+            return unread(f"couldn't be read: {exc}")
     cut = len(data) > CONFIG_FILE_BYTES
     if cut:
         data = data[: data.rfind(b"\n", 0, CONFIG_FILE_BYTES) + 1]
     return data.decode("utf-8", errors="replace"), cut
 
 
+C_SPACE = " \t\n\v\f\r"  # what C's isspace trims, as pacman's strtrim does
 PACMAN_GLOBS = 256  # Include globs expanded, in all
+PACMAN_REPOSITORIES = 64  # repositories, and sections with SigLevel lines, sent at most
 PACMAN_GAPS = 64  # gaps one walk records, at most
 PACMAN_LIST_OPTIONS = ("HookDir", "NoExtract", "NoUpgrade")  # values split on blanks
 PACMAN_OPTIONS = PACMAN_LIST_OPTIONS + ("GPGDir", "LogFile")  # read only in [options]
@@ -6027,6 +6047,26 @@ def pacman_conf_path(absolute):
     return resolved
 
 
+_SIG_ASPECTS = {"Package": ("package",), "Database": ("database",), "": ("package", "database")}
+
+
+def _sig_level(aspects, value):
+    """pacman's SigLevel words applied to a section's `aspects` ({"package", "package_trust",
+    "database", "database_trust"}: only those set): Never, Optional, Required, TrustedOnly,
+    TrustAll, each for both or with a Package or Database prefix. A word pacman doesn't know
+    makes it refuse the file: "invalid"."""
+    for word in value.split():
+        prefix = next((p for p in ("Package", "Database") if word.startswith(p)), "")
+        rest = word[len(prefix) :]
+        for kind in _SIG_ASPECTS[prefix]:
+            if rest in ("Never", "Optional", "Required"):
+                aspects[kind] = rest
+            elif rest in ("TrustedOnly", "TrustAll"):
+                aspects[kind + "_trust"] = rest
+            else:
+                aspects["invalid"] = "yes"
+
+
 def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
     """pacman.conf and the files it includes, as pacman reads them: an Include is read where it
     stands, before the lines after it, and again each time it is named (NoExtract and NoUpgrade
@@ -6034,7 +6074,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
     "#" ends a line; the options are taken only in [options]. Includes nest up to pacman's
     depth; at most PACMAN_INCLUDES reads and PACMAN_GLOBS globs in all, then the walk stops.
     `read(absolute)` gives (text, cut), once per file; `visit(option, value)` gets each option's
-    whole value, and ("file", absolute) for each included file; `gap(absolute, reason)` gets
+    whole value, ("file", absolute) for each included file, ("section", name) for each section
+    header and ("SigLevel", value) in any section; `gap(absolute, reason)` gets
     what was cut short, at most PACMAN_GAPS times. `run` bounds it by the module's time,
     `seconds` by its own."""
     deadline = time.monotonic() + seconds if seconds is not None else None
@@ -6070,15 +6111,18 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
             texts[absolute] = read(absolute)
             if texts[absolute][1]:
                 note(absolute, "too long")
-        for line in (texts[absolute][0] or "").splitlines():
-            if state["stopped"]:
+        # As pacman reads it: lines end at "\n" only, "#" ends one, C's whitespace is trimmed
+        # (not Unicode's), and a section's name is all between its brackets, spaces included.
+        for number, line in enumerate((texts[absolute][0] or "").split("\n")):
+            if state["stopped"] or (number % 1000 == 999 and timed_out(absolute)):
                 return
-            line = line.split("#", 1)[0].strip()
+            line = line.split("#", 1)[0].strip(C_SPACE)
             if line.startswith("[") and line.endswith("]"):
-                state["section"] = line[1:-1].strip()
+                state["section"] = line[1:-1]
+                visit("section", state["section"])
                 continue
             key, sep, value = line.partition("=")
-            key, value = key.strip(), value.strip()
+            key, value = key.strip(C_SPACE), value.strip(C_SPACE)
             if not sep or not value:
                 continue
             if key == "Include":
@@ -6099,6 +6143,8 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
                     walk(included, depth + 1)
             elif key in PACMAN_OPTIONS and state["section"] == "options":
                 visit(key, value)
+            elif key == "SigLevel":
+                visit(key, value)
 
     walk(PACMAN_CONF, 0)
 
@@ -6106,8 +6152,10 @@ def walk_pacman_conf(read, visit, gap, run=None, seconds=None):
 def pacman_conf(run, module):
     """pacman.conf read as pacman reads it (walk_pacman_conf), each file under the protection
     rules: {"files": the included files in order, "HookDir", "GPGDir", "LogFile": the paths
-    they name, "NoExtract", "NoUpgrade": their patterns in order}. Anything cut short is
-    recorded as not examined, never dropped silently."""
+    they name, "NoExtract", "NoUpgrade": their patterns in order, "repositories": the
+    repositories in pacman's order (the first that has a package is the one it installs from),
+    "sig_levels": each section's SigLevel lines, "[options]"'s as "options"}. Anything cut short
+    is recorded as not examined, never dropped silently."""
     found = {
         "files": [],
         "HookDir": [],
@@ -6115,10 +6163,21 @@ def pacman_conf(run, module):
         "LogFile": [],
         "NoExtract": [],
         "NoUpgrade": [],
+        "repositories": [],
+        "sig_levels": {},
     }
+    section, named = [None], set()
 
     def visit(option, value):
-        if option == "file":
+        if option == "section":
+            section[0] = value
+            if value != "options" and value not in named:
+                named.add(value)
+                found["repositories"].append(value)
+        elif option == "SigLevel" and section[0] is not None:
+            # Every line, word by word, as pacman does: a later word overrides an earlier one.
+            _sig_level(found["sig_levels"].setdefault(section[0], {}), value)
+        elif option == "file":
             found["files"].append(value)
         elif option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
             found[option].extend(value.split())
@@ -6130,7 +6189,9 @@ def pacman_conf(run, module):
                         found[option].append(checked)
 
     def gap(absolute, reason):
-        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        # Its section named: the snapshot then says the repositories may be incomplete too.
+        where = {"path": absolute, "section": "software_files", "reason": reason}
+        run.stream.record(module, "not_examined", where)
 
     walk_pacman_conf(lambda a: _read_pacman_conf(run, module, a), visit, gap, run)
     return found
@@ -10092,6 +10153,19 @@ def module_software(run):
     def read_pacman_conf():
         if os.path.lexists(path(PACMAN_CONF)):
             pacman.update(pacman_conf(run, module))
+            order = pacman["repositories"][:PACMAN_REPOSITORIES]
+            levels = pacman["sig_levels"]
+            run.stream.record(
+                module,
+                "pacman_repositories",
+                {
+                    "order": [r[:256] for r in order],
+                    "more": max(len(pacman["repositories"]) - PACMAN_REPOSITORIES, 0),
+                    "long_names": sum(len(r) > 256 for r in order),
+                    # Resolved, so nothing of them is cut: a few words for each section sent.
+                    "sig_levels": {k[:256]: levels[k] for k in ["options", *order] if k in levels},
+                },
+            )
 
     def repositories():
         seen = set()

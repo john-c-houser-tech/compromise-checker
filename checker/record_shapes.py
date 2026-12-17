@@ -302,6 +302,12 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "validation": OPT_TEXT,
         "reason": OPT_NUMBER,
     },
+    ("software", "pacman_repositories"): {
+        "order": _list_of(_text),
+        "more": OPT_WHOLE,
+        "long_names": OPT_WHOLE,
+        "sig_levels": _dict_of(_dict_of(_text)),
+    },
     # Any module's walk: how many directories it didn't enter, and why.
     ("*", "walk_summary"): {"top": OPT_TEXT, "not_descended": _or_none(_dict_of(OPT_WHOLE))},
 }

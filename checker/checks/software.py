@@ -296,16 +296,17 @@ def _keyring_update(
     "software.repository",
     "New or changed package repositories and signing keys",
     needs_baseline=True,
-    variants=("repository", "key"),
+    variants=("repository", "key", "order", "signatures", "above"),
 )
 def repositories(context: Context) -> list[Finding]:
     """Repository and key files added, or changed in content or ownership
     (an upgrade rewriting a file unchanged is no change); keys rpm imported
     into its own database (gpg-pubkey packages). Files apt and dnf don't
     read (`.rpmnew`, `.save`, `.dpkg-dist`…) are low. A keyring update's own changes are
-    information (_keyring_update)."""
+    information (_keyring_update). pacman's repositories: one added above others, a change in
+    their order, package signatures no longer required (_pacman_sources)."""
     diff = context.changes("software_files")
-    findings = []
+    findings = _pacman_sources(context)
     keyrings = _keyring_updates(context)
     for how in ("added", "changed"):
         for path, item in diff[how].items():
@@ -373,6 +374,169 @@ def repositories(context: Context) -> list[Finding]:
                 uncertain=context.uncertain("packages"),
                 variant="key",
             )
+        )
+    return findings
+
+
+# pacman's built-in defaults, for what neither a repository nor [options] sets (as pacman 7.1's
+# pacman-conf prints them for a pacman.conf without SigLevel).
+SIG_DEFAULTS = {
+    "package": "Required",
+    "package_trust": "TrustedOnly",
+    "database": "Required",
+    "database_trust": "TrustedOnly",
+}
+_PACKAGE_RANK = {"Never": 0, "Optional": 1, "Required": 2}
+
+
+def _unsigned(levels: dict[str, str]) -> list[str]:
+    """What lets a package in without a valid, trusted signature: a package level of Never or
+    Optional, or TrustAll for packages. The database's (Arch's default is Optional) isn't."""
+    weak = []
+    if levels["package"] in ("Never", "Optional"):
+        weak.append(f"package signatures {levels['package']}")
+    if levels["package_trust"] == "TrustAll":
+        weak.append("any key trusted (TrustAll)")
+    return weak
+
+
+def _weaker(now: dict[str, str], was: dict[str, str] | None) -> bool:
+    """Whether a repository's package checks are weaker now than they were (None: it is new):
+    a lower package level (Never below Optional below Required), or TrustAll where it wasn't."""
+    if was is None:
+        return True
+    rank = _PACKAGE_RANK.get
+    return (rank(now["package"], 2) < rank(was["package"], 2)) or (
+        now["package_trust"] == "TrustAll" != was["package_trust"]
+    )
+
+
+def _repositories(
+    items: dict[str, dict[str, Any]],
+) -> tuple[list[str], dict[str, tuple[list[str], bool, dict[str, str]]], int]:
+    """(the repositories in pacman's order, {repository: (what lets unsigned packages in, whether
+    that comes from [options], its merged levels)}, how many more weren't sent). As pacman merges
+    them: each aspect from the repository's own SigLevel where it sets it, else [options]', else
+    the default."""
+    options_item = items.get("[options]") or {}
+    options = (
+        options_item.get("sig_level") if isinstance(options_item.get("sig_level"), dict) else {}
+    )
+    order = sorted(
+        (k for k, v in items.items() if k != "[options]" and isinstance(v.get("position"), int)),
+        key=lambda k: items[k]["position"],
+    )
+    weak = {}
+    for name in order:
+        own = items[name].get("sig_level")
+        own = own if isinstance(own, dict) else {}
+        levels = {a: own.get(a) or options.get(a) or d for a, d in SIG_DEFAULTS.items()}
+        unsigned = _unsigned(levels)
+        mine = _unsigned({a: own.get(a) or d for a, d in SIG_DEFAULTS.items()})
+        weak[name] = (unsigned, bool(unsigned) and not mine, levels)
+    more = options_item.get("more")
+    return order, weak, more if isinstance(more, int) else 0
+
+
+def _pacman_sources(context: Context) -> list[Finding]:
+    """pacman installs a package from the first repository that has it, so a repository added
+    above others takes over every package it names (high: `above`), a change in the order moves
+    packages to another repository (medium), a repository removed (Arch's core, say) stops its
+    updates (low). A repository letting packages in without a valid signature where it didn't is
+    high (`signatures`). When more repositories stand than were sent, an added one could be
+    above any of them: high. Nothing is compared when the baseline didn't read them."""
+    baseline = context.baseline_snapshot
+    before = baseline.sections.get("package_sources") if baseline else None
+    current = context.snapshot.sections.get("package_sources")
+    if before is None or not before.items or current is None or not current.items:
+        return []  # not read now or then (an older collector, a partial collection)
+    was, was_weak, _ = _repositories(before.items)
+    now, now_weak, more = _repositories(context.items("package_sources"))
+    uncertain = context.uncertain("package_sources") or context.uncertain("software_files")
+    findings = []
+
+    def found(title, band, summary, key, how, variant, ref=None):
+        findings.append(
+            Finding(
+                "software.repository",
+                title,
+                COMPROMISE,
+                band,
+                summary,
+                ["path:/etc/pacman.conf", f"repository:{key[1:-1]}"],
+                [context.change_ref("package_sources", ref or key, how)],
+                new=context.new_since_previous("package_sources", ref or key),
+                uncertain=uncertain,
+                variant=variant,
+            )
+        )
+
+    for name in now:
+        if name in was:
+            continue
+        above = [w for w in was if w in now and now.index(w) > now.index(name)]
+        if above or more:
+            ahead = ", ".join(above[:4]) if above else f"the {more} repositories not sent"
+            found(
+                "A pacman repository was added above others",
+                "high",
+                f"{name} comes before {ahead}: its packages are installed first",
+                name,
+                "added",
+                "above",
+            )
+        else:
+            found(
+                "A pacman repository was added",
+                "medium",
+                f"{name}, last",
+                name,
+                "added",
+                "repository",
+            )
+    for name in was:
+        if name not in now and not more:
+            found(
+                "A pacman repository was removed",
+                "low",
+                f"{name}: its updates no longer come",
+                name,
+                "removed",
+                "order",
+            )
+    kept_was = [w for w in was if w in now]
+    kept_now = [n for n in now if n in was]
+    if kept_was != kept_now:
+        # One whose place among them changed: the first that isn't where it was, among them.
+        was_rank = {w: i for i, w in enumerate(kept_was)}
+        shifted = [n for i, n in enumerate(kept_now) if was_rank[n] != i]
+        placed = context.changes("package_sources")["changed"]
+        moved = next((n for n in shifted if "position" in placed.get(n, {})), shifted[0])
+        found(
+            "pacman's repositories are in another order",
+            "medium",
+            f"now {', '.join(kept_now[:6])}; was {', '.join(kept_was[:6])}",
+            moved,
+            "changed",
+            "order",
+        )
+    diff = context.changes("package_sources")
+    # Whose signature levels changed (a repository moved in the order isn't one of them).
+    touched = {*diff["added"], *(k for k, f in diff["changed"].items() if "sig_level" in f)}
+    for name in now:
+        unsigned, from_options, levels = now_weak[name]
+        if not unsigned or not _weaker(levels, was_weak[name][2] if name in was_weak else None):
+            continue
+        # The item whose change did it: the repository's own, else [options]'.
+        ref = name if name in touched or "[options]" not in touched else "[options]"
+        found(
+            "A pacman repository's packages need no valid signature now",
+            "high",
+            f"{name}: {', '.join(unsigned)}" + (" (from [options])" if from_options else ""),
+            name,
+            "changed" if ref in before.items else "added",
+            "signatures",
+            ref=ref,
         )
     return findings
 

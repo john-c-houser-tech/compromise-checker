@@ -987,7 +987,8 @@ packages installed system-wide by hand.
   (apt's `Dir::Etc::SourceParts` lives in `apt.conf.d`, which `hooks`
   collects); `/etc/pacman.conf` (its repositories in the order pacman
   searches them), `/etc/pacman.d/mirrorlist` and every file its `Include`
-  lines name, followed as pacman follows them (globs expanded, includes
+  lines name, followed as pacman follows them (each read under the
+  protection rules, globs expanded, includes
   inside includes up to pacman's depth of 10, at most 64 files; past that,
   or a file cut short, is recorded as not examined);
 - signing keys as file facts and SHA-256 only, never their bytes (for a
@@ -998,7 +999,8 @@ packages installed system-wide by hand.
   or the `GPGDir` pacman.conf names. Nothing else in a GnuPG home is read,
   and GnuPG's private keys and revocation certificates
   (`private-keys-v1.d`, `openpgp-revocs.d`, `secring.gpg`) are refused
-  however a path leads to them (an `Include`, a `HookDir`, a link): pacman's
+  however a path leads to them (an `Include`, a `HookDir`, a link, a key
+  folder linked elsewhere: pacman's are also protected by inode): pacman's
   keyring holds the machine's own signing key, kept as text with no
   passphrase;
 - the names (and, for Python, versions) of packages installed

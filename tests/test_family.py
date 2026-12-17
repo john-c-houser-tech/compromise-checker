@@ -20,6 +20,10 @@ from checker import family
         ({"id": "endeavouros", "id_like": "arch"}, ("endeavouros", "pacman", False)),
         ({"id": "linuxmint", "id_like": "ubuntu debian"}, ("linuxmint", "dpkg", False)),
         ({"id": "ol", "id_like": "fedora"}, ("ol", None, False)),
+        # any tested system's ID places a derivative, not only the families' first members
+        ({"id": "x", "id_like": "rocky"}, ("x", "rpm", False)),
+        ({"id": "x", "id_like": "almalinux"}, ("x", "rpm", False)),
+        ({"id": "x", "id_like": "omarchy arch"}, ("x", "pacman", False)),
         ({"id": "debian"}, ("debian", None, False)),
         ({}, (None, None, False)),
         (None, (None, None, False)),
@@ -79,9 +83,11 @@ def test_the_gaps_have_words_and_dont_count_as_seeing_less():
     from checker import fleet
     from checker.web.finding_words import gap_words
 
-    for gap in family.coverage_gaps(family.system({"id": "cachyos", "id_like": "arch"})):
-        assert gap_words(gap) != gap
-    assert "system not tested".startswith(fleet._NOT_HIDING[-1])
+    derived, arch = family.coverage_gaps(family.system({"id": "cachyos", "id_like": "arch"}))
+    assert gap_words(arch) != arch  # in words for the web page
+    assert gap_words(derived) == derived  # shown as it is: its words differ by system
+    for gap in (derived, arch):
+        assert gap.startswith(fleet._NOT_HIDING)
 
 
 def test_assess_reads_the_system_from_the_snapshot():

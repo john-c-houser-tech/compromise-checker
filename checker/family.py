@@ -30,9 +30,9 @@ TESTED: dict[str, tuple[Family, str]] = {
 }
 # What a family is called in a report.
 FAMILY_NAMES: dict[Family, str] = {"rpm": "RHEL", "dpkg": "Ubuntu", "pacman": "Arch"}
-# Words in ID_LIKE that place a system in a family. Debian and Fedora aren't tested, so a system
-# like only them is in no family.
-LIKE: dict[str, Family] = {"rhel": "rpm", "ubuntu": "dpkg", "arch": "pacman"}
+# Words in ID_LIKE that place a system in a family: any tested system's ID. Debian and Fedora
+# aren't tested, so a system like only them is in no family.
+LIKE: dict[str, Family] = {system: found for system, (found, _) in TESTED.items()}
 _WORD = re.compile(r"[a-z0-9._-]{1,64}")
 
 

@@ -40,8 +40,14 @@ _ORDER = {"Critical": 0, "High": 1, "Elevated": 3, "Low": 4}
 # there is nothing "new" about them. So they are always a doubt.
 _BLIND = ("no authentication log events", "no system journal events")
 
-# "system not tested" describes the machine, not something it stopped showing (checker.family).
-_NOT_HIDING = ("pack ", "threat pack ", "login hours not judged", "system not tested")
+# The system's own gaps (checker.family) describe the machine, not something it stopped showing.
+_NOT_HIDING = (
+    "pack ",
+    "threat pack ",
+    "login hours not judged",
+    "system not tested",
+    "Arch family checks in progress",
+)
 
 # Why an analysis can't be read, in words for whoever is looking.
 UNREADABLE = {

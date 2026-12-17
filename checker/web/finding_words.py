@@ -620,7 +620,8 @@ BY_TITLE = (
         ),
     ),
 )
-# What a check couldn't see, by how the tool says it. Anything else is shown as it is.
+# What a check couldn't see, by how the tool says it. Anything else is shown as it is, such as
+# "system not tested: …", whose words differ by what the system means for the checks.
 GAP_WORDS = (
     ("no authentication log events", "Any record of logins, so it can't tell who has logged in."),
     (
@@ -632,11 +633,6 @@ GAP_WORDS = (
     ("the host's time zone", "This server's time zone, so times in some logs may be off by hours."),
     ("the bundle is", "All of this server: the last check only saw part of it."),
     ("mail logs not collected", "Its outgoing mail, since mail logs weren't collected."),
-    (
-        "system not tested",
-        "Everything a check would see on a system it's tested on. This one isn't, so some"
-        " checks may miss things.",
-    ),
     (
         "Arch family checks in progress",
         "Its packages and the files they install: the checks for Arch Linux and Omarchy are"

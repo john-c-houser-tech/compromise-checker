@@ -872,6 +872,15 @@ class Run:
             return "is (or links to) a protected file; its contents are never read"
         if opened.rsplit("/", 1)[-1] in _HISTORY_NAMES:
             return "is a shell history file; its contents are never read"
+        parts = opened.split("/")
+        if _GNUPG_PRIVATE_PARTS.intersection(parts[:-1]) or parts[-1] in _GNUPG_PRIVATE_NAMES:
+            return "is GnuPG's private key material; its contents are never read"
+        if (
+            len(parts) > 1
+            and parts[-2] in _GNUPG_HOMES
+            and not (key_file and parts[-1] in _GNUPG_PUBLIC)
+        ):
+            return "is in a GnuPG home; only its public ring and trust database are hashed"
         if info.st_nlink > 1 and (
             walked
             or home is not None
@@ -2314,6 +2323,14 @@ PACKAGE_OWNER_UID = 0
 
 # The only places configuration and log text is sent from (see Run.refusal).
 SYSTEM_LOCATIONS = ("/etc/", "/usr/", "/lib/", "/lib64/", "/var/log/", "/run/")
+# GnuPG keeps private keys and revocation certificates as text (pacman's keyring in
+# /etc/pacman.d/gnupg holds the machine's own signing key, made with no passphrase). Their
+# contents are never read, however a path leads to them; in a GnuPG home only the public ring
+# and the trust database are, and only hashed.
+_GNUPG_PRIVATE_PARTS = frozenset({"private-keys-v1.d", "openpgp-revocs.d"})
+_GNUPG_PRIVATE_NAMES = frozenset({"secring.gpg", "secring.gpg~", "secring.kbx"})
+_GNUPG_HOMES = frozenset({"gnupg", ".gnupg"})
+_GNUPG_PUBLIC = frozenset({"pubring.gpg", "pubring.kbx", "trustdb.gpg"})
 # Cron's and at's spools: crontabs and queued jobs, whose lines are the
 # evidence. Users write them only through crontab(1) and at(1). Read only by
 # module_cron's classified walk (Run.refusal's `spool`), never through links.
@@ -2326,6 +2343,33 @@ _NO_LOGIN_SHELLS = frozenset(("nologin", "false", "sync", "halt", "shutdown"))
 
 def _has_login_shell(account):
     return os.path.basename(account["shell"] or "/bin/sh") not in _NO_LOGIN_SHELLS
+
+
+# GnuPG homes whose private material is protected by inode: pacman's keyring.
+GNUPG_HOMES = ("/etc/pacman.d/gnupg",)
+
+
+def gnupg_private_files():
+    """The private keys, revocation certificates and secret rings in pacman's keyring (and the
+    GPGDir pacman.conf names), so a link or a copy's hard link under any name is refused."""
+    homes = list(GNUPG_HOMES)
+    for line in (read_small(PACMAN_CONF, CONFIG_FILE_BYTES) or "").splitlines():
+        match = re.match(r"^\s*GPGDir\s*=(.*)$", line)
+        if match:
+            homes.extend(_pacman_conf_words(match.group(1)))
+    found = []
+    for home in homes[:8]:
+        found += [_join(home, name) for name in sorted(_GNUPG_PRIVATE_NAMES)]
+        for part in sorted(_GNUPG_PRIVATE_PARTS):
+            folder, risk = resolve_links(_join(home, part))
+            if risk or not folder:
+                continue
+            try:
+                names, _ = list_directory(folder, 1000)
+            except OSError:
+                continue
+            found += [_join(folder, name) for name in names]
+    return found
 
 
 def protected_inodes():
@@ -2357,6 +2401,7 @@ def protected_inodes():
                     kept_out.add(home)
             except UnsafePath:
                 kept_out.add(home)
+    candidates.extend(gnupg_private_files())
     inodes = set()
     for absolute in candidates:
         resolved, risk = resolve_links(absolute)
@@ -4539,8 +4584,17 @@ def record_home_bin(run, module, home, relative, fields, system_dirs):
         run.stream.record(module, "home_startup_file", facts)
 
 
-# Hooks run by package managers and by udev.
-HOOK_FILES = ("/etc/apt/apt.conf", "/etc/dpkg/dpkg.cfg", "/etc/dnf/dnf.conf", "/etc/yum.conf")
+# Hooks run by package managers and by udev. pacman's run as root on every install, upgrade or
+# removal they match: its own folder, the packages' folder, and any HookDir pacman.conf adds.
+HOOK_FILES = (
+    "/etc/apt/apt.conf",
+    "/etc/dpkg/dpkg.cfg",
+    "/etc/dnf/dnf.conf",
+    "/etc/yum.conf",
+    "/etc/pacman.conf",
+)
+# pacman reads only *.hook files directly in each of its hook folders.
+PACMAN_HOOK_DIRS = ("/etc/pacman.d/hooks", "/usr/share/libalpm/hooks")
 HOOK_DIRS = (
     "/etc/apt/apt.conf.d",
     "/etc/dpkg/dpkg.cfg.d",
@@ -4559,13 +4613,28 @@ DNF_PLUGIN_DIRS = ("/usr/lib/python3*/site-packages/dnf-plugins",)
 
 
 def module_hooks(run):
-    """apt, dpkg and dnf hook configuration and dnf plugins, and udev rules,
-    masked."""
+    """apt, dpkg, dnf and pacman hook configuration, dnf plugins, pacman's
+    hooks, and udev rules, masked."""
     module = "hooks"
     seen = set()
     send_config_files(run, module, HOOK_FILES, seen)
     for directory in HOOK_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
+    conf = pacman_conf(run, module)
+    for directory in PACMAN_HOOK_DIRS + tuple(conf["HookDir"]):
+        collect_tree(
+            run, module, directory, seen, max_depth=1, choose=lambda r: r.endswith(".hook")
+        )
+        # pacman follows a hook that is a link: send what it points to, under the same rules
+        # (a link to /dev/null, the usual way to turn a packaged hook off, sends nothing).
+        try:
+            names, _ = list_directory(directory, MAX_DIR_FILES, run)
+        except OSError:
+            names = []
+        for name in names:
+            absolute = _join(directory, name)
+            if name.endswith(".hook") and os.path.islink(path(absolute)):
+                send_config_files(run, module, [absolute], seen)
     for pattern in DNF_PLUGIN_DIRS:
         skipped = []
         matches = glob_absolute(pattern, skipped, run)
@@ -5624,7 +5693,6 @@ _PACMAN_METADATA = frozenset({"/.BUILDINFO", "/.PKGINFO", "/.INSTALL", "/.MTREE"
 _MTREE_ESCAPE = re.compile(rb"\\([0-7]{3})")
 _MTREE_TYPES = {"file": stat.S_IFREG, "dir": stat.S_IFDIR, "link": stat.S_IFLNK}
 _PACMAN_FOLDER = re.compile(r"^[a-zA-Z0-9@._+:-]{1,255}$")
-_PACMAN_OPTION = re.compile(r"^\s*(NoExtract|NoUpgrade)\s*=(.*)$")  # values split on blanks
 
 
 def pacman_lines(raw, limit):
@@ -5858,16 +5926,110 @@ def pacman_mtree(run, absolute, budget):
     return entries, malformed, cut or state["cut"]
 
 
-def pacman_options():
-    """pacman.conf's NoExtract and NoUpgrade patterns, in order, each (negated, pattern)."""
+def pacman_options(run, module):
+    """pacman.conf's NoExtract and NoUpgrade patterns (its includes' too), in order, each
+    (negated, pattern)."""
+    conf = pacman_conf(run, module)
     options = {"NoExtract": [], "NoUpgrade": []}
-    for line in (read_small(PACMAN_CONF, CONFIG_FILE_BYTES) or "").splitlines():
-        match = _PACMAN_OPTION.match(line)
-        if match:
-            for word in match.group(2).split():
-                negated = word.startswith("!")
-                options[match.group(1)].append((negated, word[1:] if negated else word))
+    for option in options:
+        for word in conf[option]:
+            negated = word.startswith("!")
+            options[option].append((negated, word[1:] if negated else word))
     return options
+
+
+_PACMAN_PATH_OPTION = re.compile(
+    r"^\s*(Include|HookDir|GPGDir|LogFile|NoExtract|NoUpgrade)\s*=(.*)$"
+)
+PACMAN_INCLUDES = 64  # files pacman.conf and its includes may name, in all
+PACMAN_INCLUDE_DEPTH = 10  # pacman's own limit on nested includes
+
+
+def _pacman_conf_words(value):
+    """A pacman.conf value's paths: split on blanks as pacman splits them, a "#" ending the
+    line; only absolute paths without a ".." part, without a trailing "/"."""
+    words = []
+    for word in value.split("#", 1)[0].split():
+        if word.startswith("/") and "\0" not in word and ".." not in word.split("/"):
+            words.append(word.rstrip("/") or "/")
+    return words
+
+
+def _read_pacman_conf(run, module, absolute):
+    """(text, cut) of a pacman.conf or a file it includes, read under the protection rules (an
+    Include naming a protected file, a history file or anything outside the system locations
+    isn't read), or (None, False)."""
+    try:
+        raw, info = open_regular_file(absolute)
+    except (OSError, ValueError):
+        return None, False
+    with raw:
+        refusal = run.refusal(absolute, info)
+        if refusal:
+            run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
+            return None, False
+        try:
+            data = raw.read(CONFIG_FILE_BYTES + 1)
+        except OSError:
+            return None, False
+    cut = len(data) > CONFIG_FILE_BYTES
+    if cut:
+        data = data[: data.rfind(b"\n", 0, CONFIG_FILE_BYTES) + 1]
+    return data.decode("utf-8", errors="replace"), cut
+
+
+def pacman_conf(run, module):
+    """pacman.conf read as pacman reads it, its Include lines followed (globs expanded, nested
+    up to pacman's depth): {"files": the included files in order, "HookDir", "GPGDir",
+    "LogFile": the paths they name}. Anything cut short (a file too long, too many includes, a
+    nesting too deep) is recorded as not examined, never dropped silently."""
+    found = {
+        "files": [],
+        "HookDir": [],
+        "GPGDir": [],
+        "LogFile": [],
+        "NoExtract": [],
+        "NoUpgrade": [],
+    }
+    pending = [(PACMAN_CONF, 0)]
+    read = set()
+    while pending:
+        run.check_time()
+        absolute, depth = pending.pop(0)
+        if absolute in read:
+            continue
+        if len(read) >= PACMAN_INCLUDES or depth > PACMAN_INCLUDE_DEPTH:
+            run.stream.record(
+                module, "not_examined", {"path": absolute, "reason": "pacman.conf include limit"}
+            )
+            continue
+        read.add(absolute)
+        if absolute != PACMAN_CONF:
+            found["files"].append(absolute)
+        text, cut = _read_pacman_conf(run, module, absolute)
+        if cut:
+            run.stream.record(module, "not_examined", {"path": absolute, "reason": "too long"})
+        for line in (text or "").splitlines():
+            match = _PACMAN_PATH_OPTION.match(line)
+            if not match:
+                continue
+            option = match.group(1)
+            if option in ("NoExtract", "NoUpgrade"):  # patterns, relative to "/"
+                found[option].extend(match.group(2).split("#", 1)[0].split())
+                continue
+            for word in _pacman_conf_words(match.group(2)):
+                if option != "Include":
+                    if word not in found[option]:
+                        found[option].append(word)
+                    continue
+                matches = [word]
+                if any(c in word for c in "*?["):
+                    skipped = []
+                    matches = glob_absolute(word, skipped, run)
+                    for gap in skipped:
+                        run.stream.record(module, "not_examined", gap)
+                pending.extend((m, depth + 1) for m in matches)
+    return found
 
 
 def pacman_matches(patterns, absolute):
@@ -5890,7 +6052,7 @@ def verify_pacman(run, module):
     summary."""
     # A folder per package, its lists inside: two levels.
     record_checksum_stores(run, module, PACMAN_LOCAL, hash_files="all", depth=2)
-    options = pacman_options()
+    options = pacman_options(run, module)
     packages, unreadable, listing_cut = pacman_packages(run)
     entries, malformed, truncated, seen_dirs = [], 0, [], set()
     for folder, fields in packages:
@@ -8772,12 +8934,27 @@ def module_logging_state(run):
 
 # --- Software changes (DESIGN.md §8.11) -----------------------------------------------
 
-REPOSITORY_FILES = ("/etc/apt/sources.list", "/etc/dnf/dnf.conf", "/etc/yum.conf")
+# pacman.conf names its repositories in order (the first that has a package wins) and the
+# mirror lists it includes, which are sent too.
+REPOSITORY_FILES = (
+    "/etc/apt/sources.list",
+    "/etc/dnf/dnf.conf",
+    "/etc/yum.conf",
+    "/etc/pacman.conf",
+    "/etc/pacman.d/mirrorlist",
+)
 REPOSITORY_DIRS = ("/etc/apt/sources.list.d", "/etc/yum.repos.d", "/etc/dnf/vars", "/etc/yum/vars")
 # Signing keys: hashed and listed, never sent (a key is no secret, but its
 # bytes say nothing a hash doesn't).
-KEY_FILES = ("/etc/apt/trusted.gpg",)
+# pacman's keyring: only its public ring and trust database. Never anything else in
+# /etc/pacman.d/gnupg, which holds the machine's own private signing key.
+KEY_FILES = (
+    "/etc/apt/trusted.gpg",
+    "/etc/pacman.d/gnupg/pubring.gpg",
+    "/etc/pacman.d/gnupg/trustdb.gpg",
+)
 KEY_DIRS = (
+    "/usr/share/pacman/keyrings",
     "/etc/apt/trusted.gpg.d",
     "/etc/apt/keyrings",
     "/usr/share/keyrings",
@@ -8857,6 +9034,20 @@ DNF_HISTORY = "/var/lib/dnf/history.sqlite"
 # dpkg.log, dpkg.log.1, dpkg.log.2.gz, and logrotate's dateext names
 # (dpkg.log-20260901.gz), in any compression this collector can open.
 _DPKG_LOG = re.compile(r"^dpkg\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2))?$")
+# pacman's log (Arch family): local time with its offset, then what happened.
+_PACMAN_LOG = re.compile(r"^pacman\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
+_PACMAN_LOG_LINE = re.compile(
+    rb"^\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4})\] \[ALPM\]"
+    rb" (installed|upgraded|downgraded|reinstalled|removed)"
+    rb" ([a-zA-Z0-9@._+-]+) \(([^ ()]+)(?: -> ([^ ()]+))?\)\s*$"
+)
+_PACMAN_ACTIONS = {
+    b"installed": "install",
+    b"upgraded": "upgrade",
+    b"downgraded": "downgrade",
+    b"reinstalled": "reinstall",
+    b"removed": "remove",
+}
 _DPKG_LOG_LINE = re.compile(
     rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (install|upgrade|remove|purge)"
     rb" ([a-z0-9][a-z0-9+.-]*)(?::([a-z0-9-]+))? (\S+) (\S+)\s*$"
@@ -8870,8 +9061,9 @@ _DNF_ACTIONS = {1: "install", 2: "downgrade", 4: "install", 6: "upgrade", 9: "re
 SQLITE_PROGRESS_STEPS = 10000
 
 
-def package_history(run, module):
-    """Package changes from dpkg's log and dnf's history, within
+def package_history(run, module, pacman_logs=()):
+    """Package changes from dpkg's log, pacman's (and any LogFile pacman.conf names, in
+    `pacman_logs`) and dnf's history, within
     PACKAGE_HISTORY_DAYS or the look-back window, whichever reaches further
     (a threat's window may have opened months ago); the newest kept."""
     since = min(time.time() - PACKAGE_HISTORY_DAYS * 86400, run.since.timestamp())
@@ -8887,22 +9079,51 @@ def package_history(run, module):
         names = os.listdir(path("/var/log"))
     except OSError:
         names = []
-    logs = []
-    for name in names:
-        if _DPKG_LOG.match(name):
-            absolute = "/var/log/" + name
-            try:
-                info = os.lstat(path(absolute))
-            except OSError:
-                continue
-            if stat.S_ISREG(info.st_mode):
-                found = True  # dpkg keeps a log, even if nothing changed lately
-                if info.st_mtime >= since:
-                    logs.append((info.st_mtime, absolute))
-    # Oldest first, so the newest end up kept; the live log is the newest of
-    # any written in the same second.
-    for _, _, absolute in sorted((t, a == "/var/log/dpkg.log", a) for t, a in logs):
-        _dpkg_log(run, module, absolute, since, change)
+    for pattern, live, reader in (
+        (_DPKG_LOG, "/var/log/dpkg.log", _dpkg_log),
+        (_PACMAN_LOG, "/var/log/pacman.log", _pacman_log),
+    ):
+        logs = []
+        for name in names:
+            if pattern.match(name):
+                absolute = "/var/log/" + name
+                try:
+                    info = os.lstat(path(absolute))
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    found = True  # the manager keeps a log, even if nothing changed lately
+                    if info.st_mtime >= since:
+                        logs.append((info.st_mtime, absolute))
+        # Oldest first, so the newest end up kept; the live log is the newest of
+        # any written in the same second.
+        for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
+            reader(run, module, absolute, since, change)
+    for live in pacman_logs:
+        if live == "/var/log/pacman.log":
+            continue
+        # A log pacman.conf moved, and its rotated copies beside it: read under the protection
+        # rules, since this path comes from a file on the server; only parsed changes are sent.
+        folder, base = live.rsplit("/", 1)
+        rotated = re.compile("^" + re.escape(base) + r"(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
+        try:
+            names, _ = list_directory(folder or "/", MAX_DIR_FILES, run)
+        except OSError:
+            names = []
+        logs = []
+        for name in names:
+            if rotated.match(name):
+                absolute = _join(folder or "/", name)
+                try:
+                    info = os.lstat(path(absolute))
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    found = True
+                    if info.st_mtime >= since:
+                        logs.append((info.st_mtime, absolute))
+        for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
+            _pacman_log(run, module, absolute, since, change, checked=True)
     if os.path.isfile(path(DNF_HISTORY)):
         found = True
         _dnf_history(run, module, since, change)
@@ -8931,11 +9152,7 @@ def _dpkg_log(run, module, absolute, since, change):
     earliest = earliest.strftime("%Y-%m-%d").encode()
     try:
         with raw, _OPENERS[suffix][1](raw) if suffix in _OPENERS else raw as opened:
-            while True:
-                run.check_time()
-                line = opened.readline(1024)
-                if not line:
-                    return
+            for line in _log_lines(run, opened):
                 found = _DPKG_LOG_LINE.match(line)
                 if not found or found.group(1)[:10] < earliest:
                     continue
@@ -8951,6 +9168,79 @@ def _dpkg_log(run, module, absolute, since, change):
                         "arch": arch,
                         "previous": None if before == "<none>" else before,
                         "version": None if after == "<none>" else after,
+                        "source": absolute,
+                    }
+                )
+    except _DECOMPRESS_ERRORS as exc:
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+
+
+def _log_lines(run, opened, limit=1024):
+    """A log's lines, each at most `limit` bytes: a longer one is dropped whole, never read on
+    as if its rest were a line of its own (a padded line could otherwise forge one)."""
+    while True:
+        run.check_time()
+        line = opened.readline(limit)
+        if not line:
+            return
+        if not line.endswith(b"\n") and len(line) == limit:
+            while True:
+                rest = opened.readline(limit)
+                if not rest or rest.endswith(b"\n"):
+                    break
+                run.check_time()
+            continue
+        yield line
+
+
+def _pacman_log(run, module, absolute, since, change, checked=False):
+    """One pacman log's installs, upgrades, downgrades, reinstalls and removals within `since`.
+    pacman writes the local time with its offset, so each is sent as UTC. Lines in the old
+    format (before pacman 5.1, no offset) are skipped. `checked`: a path pacman.conf named, read
+    only if the protection rules allow."""
+    try:
+        raw, info = open_regular_file(absolute)
+    except (OSError, ValueError) as exc:
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
+        return
+    refusal = run.refusal(absolute, info) if checked else None
+    if refusal:
+        raw.close()
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": refusal})
+        return
+    suffix = os.path.splitext(absolute)[1]
+    if suffix in _COMPRESSED and suffix not in _OPENERS:
+        raw.close()
+        reason = _COMPRESSED[suffix] + " can't be opened here"
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        return
+    try:
+        with raw, _OPENERS[suffix][1](raw) if suffix in _OPENERS else raw as opened:
+            for line in _log_lines(run, opened):
+                found = _PACMAN_LOG_LINE.match(line)
+                if not found:
+                    continue
+                stamp, action, name, first, second = found.groups()
+                try:
+                    moment = datetime.datetime.strptime(
+                        stamp.decode("ascii"), "%Y-%m-%dT%H:%M:%S%z"
+                    ).timestamp()
+                except ValueError:
+                    continue
+                if moment < since:
+                    continue
+                kind = _PACMAN_ACTIONS[action]
+                first = first.decode("utf-8", "replace")
+                second = second.decode("utf-8", "replace") if second else None
+                change(
+                    {
+                        "manager": "pacman",
+                        "time": iso_from_timestamp(moment),
+                        "action": kind,
+                        "name": name.decode("ascii"),
+                        "arch": None,
+                        "previous": first if kind in ("upgrade", "downgrade", "remove") else None,
+                        "version": None if kind == "remove" else (second or first),
                         "source": absolute,
                     }
                 )
@@ -9466,9 +9756,13 @@ def dpkg_packages(run, module):
         count += 1
 
 
-def _key_files(run, module):
-    """Signing-key files: facts and SHA-256, never their bytes."""
+def _key_files(run, module, gnupg_homes=()):
+    """Signing-key files: facts and SHA-256, never their bytes. `gnupg_homes`: other folders
+    pacman.conf names as its keyring (GPGDir), whose public ring and trust database are hashed
+    too."""
     names = list(KEY_FILES)
+    for home in gnupg_homes:
+        names += [f"{home}/pubring.gpg", f"{home}/trustdb.gpg"]
     for directory in KEY_DIRS:
         try:
             listed, cut = list_directory(directory, 1000, run)
@@ -9583,15 +9877,24 @@ def module_software(run):
         if not found:
             raise OSError("no rpm, dpkg or pacman database")
 
+    # pacman.conf can include more files, and move pacman's log and keyring elsewhere.
+    pacman = {"files": [], "GPGDir": [], "LogFile": []}
+
+    def read_pacman_conf():
+        if os.path.lexists(path(PACMAN_CONF)):
+            pacman.update(pacman_conf(run, module))
+
     def repositories():
         seen = set()
         send_config_files(run, module, REPOSITORY_FILES, seen)
+        send_config_files(run, module, pacman["files"], seen)
         for directory in REPOSITORY_DIRS:
             collect_tree(run, module, directory, seen, max_depth=1)
-        _key_files(run, module)
+        _key_files(run, module, pacman["GPGDir"])
 
+    part("software_files", read_pacman_conf)
     part("packages", packages)
-    part("package_history", package_history, run, module)
+    part("package_history", package_history, run, module, pacman["LogFile"])
     part("software_files", repositories)
     part("global_packages", _global_packages, run, module)
 

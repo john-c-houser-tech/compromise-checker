@@ -121,8 +121,15 @@ machine is usually someone's own computer, so an install there is a different sh
    intruder who rewrote a file and its record would go unseen. A foreign package new since the
    baseline is a low finding; those there at the baseline are only listed. A local build under a name
    Omarchy's repository provides is medium, since an unsigned package replaced a signed one.
-4. **Threat packs for Arch.** Recommended: Arch's ranges from its security tracker, added to a pack
-   when its threat applies to Arch's packages, drafted by the pack drafter like the others.
+4. **Threat packs for Arch.** Settled: as recommended (John, 2026-12-17). A pack's detections and
+   applications apply to Arch-family machines from the first release that checks them. The pack format
+   gains an `arch` release (one, since Arch is rolling), pacman's version comparison and Arch's
+   repositories (`core`, `extra`, `multilib`, `omarchy`) in that same release; a checker too old for
+   it refuses a pack that uses it, so Arch entries go into packs once installs can read them, or into
+   packs that already need a newer checker. Arch's affected and fixed versions come from its security
+   tracker, which the pack drafter gains as a source, added when a new or updated pack's threat
+   touches Arch packages. Omarchy's own builds have no tracker, so they are "can't judge" (the rule
+   for builds from an unlisted repository) unless a pack names the `omarchy` repository.
 5. **Installing on someone's own computer.** Recommended: an Omarchy install made as a
    workstation install: web interface on the machine only, no web address, a clear warning about the
    keys it holds, and the advice to give it a login account of its own on that computer.

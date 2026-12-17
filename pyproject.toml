@@ -53,7 +53,7 @@ include = ["checker*"]
 # The collector is shipped as a data file and streamed to targets as text;
 # the controller never imports it (DESIGN.md §5.1).
 checker = [
-  "collector/collector.py", "templates/*.html.j2", "profiles/*.yaml", "verify/keys/*.asc",
+  "collector/collector.py", "templates/*.html.j2", "profiles/*.yaml", "verify/keys/*.asc", "verify/keys/*.txt",
 ]
 "checker.web" = [
   "templates/*.html.j2", "static/*.css", "static/*.svg", "static/*.ico", "static/fonts/*",

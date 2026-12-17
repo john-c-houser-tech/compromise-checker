@@ -156,10 +156,14 @@ machine is usually someone's own computer, so an install there is a different sh
   which package records to trust by it: they check it against the package databases the collector
   found (rpm, dpkg, pacman), and a mismatch, such as `ID=ubuntu` on a machine with pacman's
   database, is reported (A.1's review, 2026-12-17).
-- **A.3** The controller's checks for Arch: packages, hooks, PAM, logs from the journal; golden cases.
-- **A.4** Off-server verification for pacman packages, Arch's and Omarchy's keys.
+- **A.3** The controller's checks for Arch: packages, hooks, PAM, logs from the journal (done: #415–#417).
+- **A.4** Off-server verification for pacman packages, Arch's and Omarchy's keys. In two parts:
+  A.4a, the download and signature check (the keys pacman trusts, made by `scripts/pacman_keys.py`;
+  the installed build picked out by its build date); A.4b, the checks using it.
 - **A.5** Desktop persistence places (decision 2) and foreign packages (decision 3).
-- **A.6** Live proof on an Arch Linode, then Omarchy; results in this plan.
+- **A.6** Live proof on an Arch Linode, then Omarchy; results in this plan. The Arch golden cases
+  come from this run (`detection_proof.py --golden`), moved here from A.3 (John, 2026-12-17): they
+  need a real Arch server, and the proofs' setup gains Arch's packages and its web account (`http`).
 - **O.1** The Omarchy install (decision 5) and its docs.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 

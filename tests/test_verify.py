@@ -29,7 +29,17 @@ from pathlib import Path
 
 import pytest
 
-from checker.verify import Lookup, Official, Verifier, compare, deb, gpg, package_paths, rpm
+from checker.verify import (
+    Lookup,
+    Official,
+    Verifier,
+    compare,
+    deb,
+    gpg,
+    package_paths,
+    pacman,
+    rpm,
+)
 from checker.verify.fetch import FetchError, HttpFetcher
 
 try:
@@ -347,8 +357,17 @@ def test_every_pinned_key_file_holds_its_fingerprint(tmp_path):
             text=True,
             check=True,
         ).stdout
-        primary = [line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr")]
-        assert primary[0] == fingerprint, name
+        primary, after_pub = [], False  # each key's first fpr line after its pub line
+        for line in listing.splitlines():
+            if line.startswith(("pub", "sub")):
+                after_pub = line.startswith("pub")
+            elif line.startswith("fpr") and after_pub:
+                primary.append(line.split(":")[9])
+                after_pub = False
+        if isinstance(fingerprint, str):
+            assert primary[0] == fingerprint, name
+        else:  # a set of keys (Arch's packagers, Omarchy's): the file holds exactly those
+            assert sorted(primary) == sorted(fingerprint), name
 
 
 # === Ubuntu =============================================================================
@@ -1692,3 +1711,195 @@ def test_verified_contents_are_kept_and_held_to_the_pinned_key(tmp_path):
     # Ubuntu has no authselect: not asked.
     noble = Lookup("ubuntu", "24.04", "authselect-libs", "1", "amd64")
     assert not verifier.contents(noble, TEMPLATES).found
+
+
+# === Arch and Omarchy (pacman) ===========================================================
+
+PAMBASE = "pambase-20260616-1-any.pkg.tar.zst"
+OMARCHY_KEYRING = "omarchy-keyring-20261203-2-any.pkg.tar.zst"
+MIRROR_CORE = f"{pacman.MIRROR}/core/os/x86_64"
+OMARCHY_REPO = f"{pacman.OMARCHY}/x86_64"
+BASH = "/usr/bin/bash"
+
+
+@needs_gpgv
+def test_real_arch_and_omarchy_packages_verify_with_their_own_keys_only():
+    for file, keys, other in (
+        (PAMBASE, pacman.ARCH_KEYS, pacman.OMARCHY_KEYS),
+        (OMARCHY_KEYRING, pacman.OMARCHY_KEYS, pacman.ARCH_KEYS),
+    ):
+        package = (FIXTURES / file).read_bytes()
+        signature = (FIXTURES / f"{file}.sig").read_bytes()
+        assert gpg.verify_detached(signature, package, keys) in gpg.fingerprints(keys)
+        with pytest.raises(gpg.SignatureError):
+            gpg.verify_detached(signature, package, other)
+    info, files = pacman.package_files((FIXTURES / PAMBASE).read_bytes(), PAMBASE)
+    assert (info["pkgname"], info["pkgver"], info["arch"]) == ("pambase", "20260616-1", "any")
+    assert info["builddate"] == "1781584803"
+    assert files["/etc/pam.d/system-auth"]["mode"] == "0644"
+    assert not set(files) & pacman.METADATA  # .PKGINFO, .MTREE… aren't installed files
+
+
+@needs_gpgv
+def test_real_pambase_found_through_the_verifier():
+    site = Site()
+    site.files[f"{MIRROR_CORE}/{PAMBASE}"] = (FIXTURES / PAMBASE).read_bytes()
+    site.files[f"{MIRROR_CORE}/{PAMBASE}.sig"] = (FIXTURES / f"{PAMBASE}.sig").read_bytes()
+    lookup = Lookup("arch", "", "pambase", "20260616-1", "any", built=1781584803)
+    official = Verifier(None, fetcher=site).package(lookup)
+    assert official.found and official.source == f"{MIRROR_CORE}/{PAMBASE}"
+    assert "/etc/pam.d/system-login" in official.files
+
+
+def make_pkg(
+    name="bash", version="5.3.9-1", arch="x86_64", built=1781584803, files=None, info=None
+):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        text = (
+            info
+            if info is not None
+            else (
+                f"pkgname = {name}\npkgver = {version}\narch = {arch}\nbuilddate = {built}\n"
+            ).encode()
+        )
+        for path, data in {
+            "/.PKGINFO": text,
+            "/.MTREE": b"made up",
+            **(files if files is not None else {BASH: UNIX_BYTES}),
+        }.items():
+            member = tarfile.TarInfo(path.lstrip("/"))
+            member.size, member.mode = len(data), 0o755
+            tar.addfile(member, io.BytesIO(data))
+    return zstd.compress(raw.getvalue())  # fmt: skip
+
+
+@pytest.fixture
+def two_keys(keys, monkeypatch):
+    """Arch's packagers stand for the "good" key, Omarchy's for the "other"."""
+    names = {n: "good" for n in gpg.KEYS} | {"omarchy": "other"}
+    monkeypatch.setattr(gpg, "KEYS", {n: (keys.fpr[k], "-") for n, k in names.items()})
+    monkeypatch.setattr(
+        gpg, "_keyring", lambda wanted: b"".join(keys.public[names[n]] for n in wanted)
+    )
+    return keys
+
+
+def publish(site, keys, url, package, key="good"):
+    site.files[url] = package
+    site.files[url + ".sig"] = keys.detach(package, key)
+
+
+def bash(**kw):
+    kw.setdefault("built", 1781584803)
+    return Lookup("arch", "", "bash", "5.3.9-1", "x86_64", **kw)
+
+
+def test_pacman_package_at_the_mirror_then_the_archive(two_keys):
+    site = Site()
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    publish(site, two_keys, f"{pacman.ARCHIVE}/b/bash/{file}", make_pkg())
+    official = Verifier(None, fetcher=site).package(bash())
+    assert official.found and official.files[BASH]["sha256"] == sha(UNIX_BYTES)
+    assert official.source == f"{pacman.ARCHIVE}/b/bash/{file}"
+    # Omarchy's repository, then the mirror, each asked for the signature first: no package
+    # is downloaded where there is no signature.
+    assert site.asked[:2] == [f"{OMARCHY_REPO}/{file}.sig", f"{MIRROR_CORE}/{file}.sig"]
+    assert f"{MIRROR_CORE}/{file}" not in site.asked
+    # Without the archive (verify.older_versions off) an old version isn't found.
+    old = Verifier(None, fetcher=site, vaults=False).package(bash())
+    assert not old.found and old.unlisted == "version" and not old.transient
+
+
+def test_an_omarchy_build_is_never_judged_against_arch_s_build_of_the_same_version(two_keys):
+    site = Site()
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    omarchy_build = make_pkg(built=1781500000, files={BASH: TROJAN})
+    publish(site, two_keys, f"{OMARCHY_REPO}/{file}", omarchy_build, key="other")
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg())
+    verifier = Verifier(None, fetcher=site)
+    # The installed build is Arch's: Omarchy's, though first, isn't it.
+    arch_build = verifier.package(bash(repositories=("omarchy", "core")))
+    assert arch_build.found and arch_build.files[BASH]["sha256"] == sha(UNIX_BYTES)
+    # The installed build is Omarchy's.
+    found = verifier.package(bash(built=1781500000, repositories=("omarchy", "core")))
+    assert found.found and found.files[BASH]["sha256"] == sha(TROJAN)
+    assert found.signer == two_keys.fpr["other"]
+    # A build neither has: not the installed one, and the reason says what was found.
+    neither = verifier.package(bash(built=1781000000))
+    assert not neither.found and neither.unlisted == "version"
+    assert "another build than the installed one (built 2026-06-" in neither.reason
+
+
+def test_pacman_attacks(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+
+    def asked(package, url=f"{MIRROR_CORE}/{file}", key="good", lookup=None):
+        site = Site()
+        publish(site, two_keys, url, package, key)
+        return Verifier(None, fetcher=site).package(lookup or bash())
+
+    assert asked(make_pkg()).found
+    # Arch's package signed with Omarchy's key, or Omarchy's with Arch's: each repository's
+    # packages are held to its own keys.
+    refused = asked(make_pkg(), key="other")
+    assert not refused.found and "signature" in refused.reason
+    assert not refused.transient and refused.unlisted == ""  # asked again after a day
+    assert not asked(make_pkg(), url=f"{OMARCHY_REPO}/{file}").found
+    # A package changed after it was signed.
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg())
+    site.files[f"{MIRROR_CORE}/{file}"] = make_pkg(files={BASH: TROJAN})
+    assert not Verifier(None, fetcher=site).package(bash()).found
+    # A genuine package served under another package's name.
+    renamed = asked(make_pkg(name="zsh"))
+    assert not renamed.found and "another package than its name says" in renamed.reason
+    # .PKGINFO naming the field twice.
+    twice = b"pkgname = bash\npkgname = zsh\npkgver = 5.3.9-1\narch = x86_64\n"
+    assert "twice" in asked(make_pkg(info=twice)).reason
+    # Names and versions pacman doesn't take never reach an address.
+    for lookup in (
+        Lookup("arch", "", "../../etc", "1-1", "x86_64"),
+        Lookup("arch", "", "bash", "5.3/../9-1", "x86_64"),
+    ):
+        site = Site()
+        assert not Verifier(None, fetcher=site).package(lookup).found and not site.asked
+    # A machine Arch doesn't build for.
+    arm = Verifier(None, fetcher=Site()).package(Lookup("arch", "", "bash", "5.3.9-1", "aarch64"))
+    assert not arm.found and arm.unlisted == "" and "aren't covered" in arm.reason
+
+
+def test_pacman_names_are_quoted_and_old_xz_packages_found(two_keys):
+    site = Site()
+    file = "gtk%2B-2%3A1.0-1-x86_64.pkg.tar.xz"
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        text = b"pkgname = gtk+\npkgver = 2:1.0-1\narch = x86_64\nbuilddate = 1\n"
+        member = tarfile.TarInfo(".PKGINFO")
+        member.size = len(text)
+        tar.addfile(member, io.BytesIO(text))
+    publish(site, two_keys, f"{pacman.ARCHIVE}/g/gtk%2B/{file}", lzma.compress(raw.getvalue()))
+    found = Verifier(None, fetcher=site).package(
+        Lookup("arch", "", "gtk+", "2:1.0-1", "x86_64", built=1)
+    )
+    assert found.found and found.files == {}
+
+
+def test_pacman_cache_keys(two_keys, tmp_path):
+    # An Ubuntu or rpm lookup's cache key is what it was before A.4.
+    assert NOBLE.key() == {
+        "system": "ubuntu", "release": "24.04", "package": "libpam-modules",
+        "version": "1.5.3-5ubuntu5.7", "arch": "amd64",
+    }  # fmt: skip
+    # A pacman one keeps its build date; the repositories' order isn't part of it.
+    assert bash(repositories=("core",)).key() == dict(bash().key())
+    assert bash().key()["built"] == 1781584803
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    cache = tmp_path / "cache"
+    cache.mkdir(mode=0o700)
+    assert Verifier(cache, fetcher=site).package(bash()).found
+    again = Verifier(cache, fetcher=Site()).package(bash(repositories=("omarchy",)))
+    assert again.found and again.cached
+    # Another build of the same version isn't the kept one.
+    assert not Verifier(cache, fetcher=Site()).package(bash(built=1)).cached

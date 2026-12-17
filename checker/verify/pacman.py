@@ -1,0 +1,178 @@
+"""Arch's and Omarchy's packages, from their own repositories, each checked against its detached
+signature with the keys pacman itself trusts (plans/arch-omarchy-plan-2026-12-17.md, A.4).
+
+The files are read from the signed package (.pkg.tar.zst) the way deb.py reads a .deb: in memory,
+nothing written out, no link followed. Which repository's build is the installed one is settled by
+the package's own .PKGINFO: its name, version, architecture and build date must be the installed
+package's, so an Omarchy build is never judged against Arch's build of the same version, or the
+other way round. A package is tried at Arch's mirror (current versions), then Arch's archive (every
+version since 2013); Omarchy's repository keeps what it keeps, so an old Omarchy build can be gone.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+from urllib.parse import quote
+
+from checker.verify import deb, gpg
+from checker.verify.fetch import Fetcher
+from checker.verify.words import show
+
+PackageError = deb.PackageError
+
+SYSTEMS = ("arch", "omarchy")
+ARCH_KEYS = ("archlinux",)
+OMARCHY_KEYS = ("omarchy",)
+KEY_NAMES = ARCH_KEYS + OMARCHY_KEYS
+MIRROR = "https://geo.mirror.pkgbuild.com"
+ARCHIVE = "https://archive.archlinux.org/packages"
+OMARCHY = "https://pkgs.omarchy.org/stable"
+# The repositories whose packages can be checked; tried in the server's pacman.conf order, then
+# the rest in this one (the build date, not the order, decides which one is the installed build).
+REPOSITORIES = ("omarchy", "core", "extra", "multilib")
+FOLDER = "x86_64"  # the repositories' folder; "any" packages are in each machine's folder
+ARCHES = ("x86_64", "any")
+MAX_PACKAGE = 128 * 1024 * 1024
+MAX_SIGNATURE = 16 * 1024
+MAX_PKGINFO = 1024 * 1024
+# The package's own metadata: in the archive, never installed.
+METADATA = frozenset({"/.PKGINFO", "/.BUILDINFO", "/.MTREE", "/.INSTALL", "/.CHANGELOG"})
+NAME = re.compile(r"[a-z0-9@_+][a-z0-9@._+-]{0,127}")
+VERSION = re.compile(r"(?:[0-9]{1,10}:)?[A-Za-z0-9._+~]{1,128}-[0-9]{1,10}(?:\.[0-9]{1,10})?")
+
+
+def pkginfo(text: bytes) -> dict[str, str]:
+    """.PKGINFO's single-valued fields ("pkgname = bash"); one given twice refuses it."""
+    if len(text) > MAX_PKGINFO:
+        raise PackageError(".PKGINFO is larger than the limit")
+    fields: dict[str, str] = {}
+    for line in text.decode("utf-8", "replace").split("\n"):
+        if line.startswith("#") or " = " not in line:
+            continue
+        key, value = line.split(" = ", 1)
+        if key in ("pkgname", "pkgver", "arch", "builddate"):
+            if key in fields:
+                raise PackageError(f".PKGINFO gives {key} twice")
+            fields[key] = value
+    return fields
+
+
+def package_files(package: bytes, name: str) -> tuple[dict[str, str], dict[str, dict]]:
+    """(.PKGINFO's fields, the files) of a pacman package held in memory; `name` is its file name,
+    whose ending says how it is compressed."""
+    deb.readable("pacman")
+    blob = deb.decompress(package, name, deb.MAX_DATA)
+    files, kept = deb.archive_files(blob, wanted=("/.PKGINFO",))
+    if "/.PKGINFO" not in kept:
+        raise PackageError(f"{show(name)} has no .PKGINFO")
+    return pkginfo(kept["/.PKGINFO"]), {p: f for p, f in files.items() if p not in METADATA}
+
+
+def _when(builddate: str | None) -> str:
+    """A build date as a reader takes it: 2026-06-15 21:40 UTC."""
+    try:
+        return datetime.fromtimestamp(int(builddate or ""), UTC).strftime("%Y-%m-%d %H:%M UTC")
+    except (ValueError, OverflowError, OSError):
+        return show(builddate)
+
+
+def _missing(words: str, unlisted: str = "version") -> PackageError:
+    error = PackageError(words)
+    error.unlisted = unlisted
+    return error
+
+
+class Pacman:
+    def __init__(
+        self,
+        fetcher: Fetcher,
+        archive: bool = True,
+        mirror: str = MIRROR,
+        archive_url: str = ARCHIVE,
+        omarchy: str = OMARCHY,
+    ):
+        self.fetcher = fetcher
+        self.archive = archive_url if archive else None
+        self.mirror = mirror
+        self.omarchy = omarchy
+
+    def files(self, lookup) -> tuple[dict[str, dict], str, str]:
+        """(files, where the package came from, the signer) of the build `lookup` names: its
+        `built` is the installed package's build date, `repositories` the server's order."""
+        name, version, arch = lookup.package, lookup.version, lookup.arch
+        if not NAME.fullmatch(name):
+            raise _missing(f"{show(name)} isn't a name pacman takes", "package")
+        if not VERSION.fullmatch(version):
+            raise _missing(f"{show(name)} {show(version)} isn't a version pacman takes")
+        if arch not in ARCHES:
+            raise _missing(f"{show(arch)} packages aren't covered", "")
+        problems: list[str] = []
+        other_builds: list[str] = []
+        tried: set[str] = set()
+        for repository in self._order(lookup.repositories):
+            for url, keys in self._places(repository, name, version, arch):
+                if url in tried:
+                    continue
+                tried.add(url)
+                try:
+                    found = self._from(url, keys, lookup)
+                except PackageError as exc:
+                    problems.append(str(exc))
+                    continue
+                if isinstance(found, str):
+                    other_builds.append(found)
+                elif found is not None:
+                    return found
+        wanted = f"{show(name)} {show(version)}"
+        if problems:
+            # Something at the source didn't check out (a signature, say by a key that expired,
+            # or a package that doesn't unpack): not the server's doing. Asked again after a day,
+            # not every run, since a package can be large.
+            raise _missing(f"{wanted}: {problems[0]}", "")
+        if other_builds:
+            raise _missing(
+                f"{wanted} was found, but as another build than the installed one"
+                f" (built {other_builds[0]})"
+            )
+        raise _missing(f"{wanted} isn't in Arch's or Omarchy's packages")
+
+    @staticmethod
+    def _order(repositories) -> list[str]:
+        listed = [r for r in repositories or () if r in REPOSITORIES]
+        return list(dict.fromkeys([*listed, *REPOSITORIES]))
+
+    def _places(self, repository: str, name: str, version: str, arch: str):
+        """(address, the keys its signature must be by), in the order tried."""
+        files = [quote(f"{name}-{version}-{arch}.pkg.tar{end}", safe="") for end in (".zst", ".xz")]
+        if repository == "omarchy":
+            yield f"{self.omarchy}/{FOLDER}/{files[0]}", OMARCHY_KEYS
+            return
+        yield f"{self.mirror}/{repository}/os/{FOLDER}/{files[0]}", ARCH_KEYS
+        if self.archive:
+            for file in files:  # before 2020 Arch's packages were xz
+                yield (
+                    f"{self.archive}/{quote(name[0], safe='')}/{quote(name, safe='')}/{file}",
+                    (ARCH_KEYS),
+                )
+
+    def _from(self, url: str, keys, lookup):
+        """The package at `url`: (files, url, signer); its build date when it is another build
+        than the installed one; None when it isn't there."""
+        signature = self.fetcher.get(url + ".sig", MAX_SIGNATURE)
+        if signature is None:
+            return None
+        package = self.fetcher.get(url, MAX_PACKAGE)
+        if package is None:
+            return None
+        try:
+            signer = gpg.verify_detached(signature, package, keys)
+        except gpg.SignatureError as exc:
+            raise PackageError(f"{url}: {exc}") from None
+        info, files = package_files(package, url)
+        said = (info.get("pkgname"), info.get("pkgver"), info.get("arch"))
+        if said != (lookup.package, lookup.version, lookup.arch):
+            raise PackageError(f"{url} is another package than its name says")
+        if lookup.built is not None and info.get("builddate") != str(lookup.built):
+            return _when(info.get("builddate"))
+        return files, url, signer

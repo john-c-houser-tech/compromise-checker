@@ -4387,7 +4387,6 @@ STARTUP_DIRS = (
     "/etc/profile.d",
     "/etc/zsh",
     "/etc/fish",
-    "/etc/skel",
     "/etc/update-motd.d",
     "/etc/ld.so.conf.d",
     "/etc/init.d",
@@ -4565,6 +4564,24 @@ def send_home_text(run, module, resolved, home, seen):
         seen.add(resolved)
 
 
+SKEL = "/etc/skel"
+
+
+def _startup_depth(relative):
+    # bash reads .bashrc.d's top only; Lua modules nest ("hypr.a.b" is hypr/a/b.lua).
+    return 1 if relative == ".bashrc.d" else 2 if not _lua(relative) else 5
+
+
+def skel_startup_places():
+    """/etc/skel read as a home is (useradd -m copies it into each new one): its start-up files
+    and folders only, at a home's depths, so a new home's copies can be told by it. Omarchy's
+    /etc/skel holds thousands of other files, which no check compares."""
+    return (
+        tuple(_join(SKEL, f) for f in HOME_STARTUP_FILES),
+        tuple(_join(SKEL, d) for d in HOME_STARTUP_DIRS),
+    )
+
+
 def module_startup(run):
     """Boot scripts, login shell start-up files, the dynamic loader's
     preload and search paths, and update-motd.d, masked; start-up files in
@@ -4572,6 +4589,7 @@ def module_startup(run):
     covers the home."""
     module = "startup"
     seen = set()
+    skel_files, skel_dirs = skel_startup_places()
     # What a home is looked at for, so a file this collector looks for and an older one didn't
     # isn't read as new against that one's baseline.
     run.stream.record(
@@ -4580,13 +4598,15 @@ def module_startup(run):
             "files": list(HOME_STARTUP_FILES),
             "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS),
             # The system's too: a file in a folder an older collector didn't read isn't new.
-            "system": list(STARTUP_FILES + STARTUP_DIRS),
+            "system": list(STARTUP_FILES + STARTUP_DIRS + skel_files + skel_dirs),
         },
     )  # fmt: skip
     system_dirs = record_system_commands(run, module)
-    send_config_files(run, module, STARTUP_FILES, seen)
+    send_config_files(run, module, STARTUP_FILES + skel_files, seen)
     for directory in STARTUP_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
+    for relative, directory in zip(HOME_STARTUP_DIRS, skel_dirs, strict=True):
+        collect_tree(run, module, directory, seen, max_depth=_startup_depth(relative))
     for home in homes_for(run, module):
         fields = _home_fields(home)
         for relative in HOME_STARTUP_FILES:
@@ -4610,8 +4630,7 @@ def module_startup(run):
                 module,
                 _join(home["home"], relative),
                 seen,
-                # bash reads .bashrc.d's top only; Lua modules nest ("hypr.a.b" is hypr/a/b.lua).
-                max_depth=1 if relative == ".bashrc.d" else 2 if not _lua(relative) else 5,
+                max_depth=_startup_depth(relative),
                 choose=_text if home["text"] else _no_text,
                 # Which start-up place, wherever it leads (a dotfiles link): what the check
                 # leaves out there (Hyprland's backups, Omarchy's hook examples) goes by it.
@@ -7239,7 +7258,7 @@ def send_owners(run, module, owners, complete, facts, present, kind):
     arches, claims, cut = facts.get("arches") or {}, facts.get("claims") or {}, None
     problems = list(facts.get("problems") or [])
     count = 0
-    # /etc/skel last: Omarchy's package puts thousands of files there, and the limit must cut
+    # /etc/skel last: Omarchy's package puts many start-up files there, and the limit must cut
     # those copies' owners, not the system's (/etc/systemd, /etc/udev, PAM).
     for file in sorted(present, key=lambda f: (f.startswith("/etc/skel/"), f)):
         package, arch = owners[file], arches.get(file)
@@ -7299,9 +7318,10 @@ def _config_owner_places(links):
     """(the files named, the directory prefixes) whose owners are sent: what the PAM,
     persistence and network modules read, under /etc. Built here, from those modules' own
     lists, so the two can't drift apart."""
-    named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *HOOK_FILES, *NETWORK_FILES)
+    skel_files, skel_dirs = skel_startup_places()
+    named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *skel_files, *HOOK_FILES, *NETWORK_FILES)
     dirs = ("/etc/pam.d", "/etc/systemd", "/etc/udev", "/etc/security",
-            *CRON_DIRS, *STARTUP_DIRS, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
+            *CRON_DIRS, *STARTUP_DIRS, *skel_dirs, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
     files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
     # And PAM's vendor folders (a few dozen files): read as /etc/pam.d is, so a package's own
     # file there is checked against its package too.

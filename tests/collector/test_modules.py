@@ -3099,6 +3099,38 @@ class PersistenceTests(FixtureRoot):
         self.assertNotIn("CanaryHomeStartup", raw)
         self.assertNotIn("Exec=/tmp/x", raw)
 
+    def test_etc_skel_is_read_as_a_home_is(self):
+        # Omarchy's /etc/skel: thousands of files, start-up ones deep (its toggles at depth 6).
+        # Only what a home is looked at for is read, at a home's depths, so the walk is whole.
+        for rel in (
+            "etc/skel/.bashrc",
+            "etc/skel/.config/hypr/hyprland.lua",
+            "etc/skel/.config/autostart/a.desktop",
+            "etc/skel/.local/state/omarchy/toggles/hypr/flags.lua",
+            "etc/skel/.config/omarchy/hooks/post-boot.d/x",
+            "etc/skel/.config/app/deep/more/x.conf",  # no start-up place: not read
+        ):
+            self.write(rel, b"x\n")
+        records = collect(self.root, ["startup"])
+        self.assertEqual(
+            sorted(n for n in sources(records) if n.startswith("/etc/skel")),
+            [
+                "/etc/skel/.bashrc",
+                "/etc/skel/.config/autostart/a.desktop",
+                "/etc/skel/.config/hypr/hyprland.lua",
+                "/etc/skel/.config/omarchy/hooks/post-boot.d/x",
+                "/etc/skel/.local/state/omarchy/toggles/hypr/flags.lua",
+            ],
+        )
+        walks = [w for w in records_named(records, "walk_summary") if "skel" in w["top"]]
+        self.assertTrue(walks)
+        self.assertFalse(any(w["not_descended"]["depth"] or w["truncated"] for w in walks))
+        self.assertNotIn("/etc/skel", [w["top"] for w in walks])
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn("/etc/skel/.bashrc", scope["system"])
+        self.assertIn("/etc/skel/.config/hypr", scope["system"])
+        self.assertNotIn("/etc/skel", scope["system"])
+
     def test_home_startup_file_linked_to_history_is_not_hashed(self):
         self.write("home/jch/.bash_history", b"ls\n")
         os.link(Path(self.root, "home/jch/.bash_history"), Path(self.root, "home/jch/.zshrc"))
@@ -4158,7 +4190,7 @@ class SystemFilesTests(FixtureRoot):
     def test_skel_copies_dont_crowd_out_the_systems_config_owners(self):
         # Omarchy's package puts thousands of files in /etc/skel: the limit cuts those.
         self.fixture()
-        skel = [f"/etc/skel/.config/app{i}.conf" for i in range(3)]
+        skel = [f"/etc/skel/.config/autostart/app{i}.desktop" for i in range(3)]
         self.write(
             "var/lib/dpkg/info/systemd:amd64.list",
             ("\n".join([*skel, "/etc/systemd/system.conf"]) + "\n").encode(),

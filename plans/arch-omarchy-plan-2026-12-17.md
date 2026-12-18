@@ -173,6 +173,10 @@ machine is usually someone's own computer, so an install there is a different sh
 - **A.6** Live proof on an Arch Linode, then Omarchy; results in this plan. The Arch golden cases
   come from this run (`detection_proof.py --golden`), moved here from A.3 (John, 2026-12-17): they
   need a real Arch server, and the proofs' setup gains Arch's packages and its web account (`http`).
+  The setup's Arch part (`linode/arch`): the read-only and detection proofs install with pacman
+  (brought up to date, not the kernel), wire PHP into nginx as `http`, add a repository above
+  `core` and a key to pacman's keyring, and expect no SELinux or AppArmor finding. Next: John
+  runs `readonly_proof.py --distro arch`, then `detection_proof.py --distro arch --golden`.
 - **O.1** The Omarchy install (decision 5) and its docs.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 

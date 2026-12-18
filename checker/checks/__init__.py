@@ -59,7 +59,9 @@ from checker.snapshot import Snapshot
 # 42: a desktop's start-up places (Hyprland's configuration and where Omarchy's Lua loads from,
 # the session's environment, display managers' sessions and settings), judged new only once a
 # collector reads them (A.5c).
-CHECKS_VERSION = 42
+# 43: Arch's web account (http) is a web account for the network checks, and Arch's PHP
+# set-up (/etc/php itself) is judged for a pack's mitigations (A.6).
+CHECKS_VERSION = 43
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

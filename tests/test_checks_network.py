@@ -99,6 +99,15 @@ def test_smb_and_winrm_from_a_web_account_are_high_ldap_and_kerberos_medium():
     assert bands == [("ldap_kerberos", "medium"), ("smb_winrm", "high")]
 
 
+def test_arch_s_web_account_http_is_a_web_account():
+    processes = [proc(7, "php-fpm", exe="/usr/bin/php-fpm", uids=[33] * 4)]
+    sockets = [sock(["192.0.2.10", 445], [7], state="syn_sent")]
+    http = {"http": {"uid": 33, "shell": "/usr/bin/nologin", "shadow_status": "locked"}}
+    without = {k: v for k, v in accounts(**http).items() if k != "www-data"}
+    findings = of(run([], snap(live(processes, sockets), accounts=without)), "net.directory")
+    assert [(f.variant, f.band) for f in findings] == [("smb_winrm", "high")]
+
+
 def test_the_effective_uid_decides_the_account():
     # Judged by the effective uid: a setuid helper run by www-data acts as root.
     processes = [proc(7, "x", exe="/usr/bin/x", uids=[33, 0, 0, 0])]

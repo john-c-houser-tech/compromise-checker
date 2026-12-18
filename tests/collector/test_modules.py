@@ -8022,6 +8022,21 @@ class PhpIniTests(FixtureRoot):
         self.assertEqual(sent["/etc/php.ini"][1], b"[PHP]\nexpose_php = Off\n")
         self.assertIn("/etc/php.d/20-session.ini", sent)
 
+    def test_arch_layout(self):
+        # Arch's one PHP: /etc/php itself, its FPM settings beside it.
+        self.write("etc/php/php.ini", b"[PHP]\nexpose_php = Off\n")
+        self.write("etc/php/conf.d/x.ini", b"session.upload_progress.enabled = Off\n")
+        self.write("etc/php/php-fpm.conf", b"[global]\ninclude=/etc/php/php-fpm.d/*.conf\n")
+        self.write("etc/php/php-fpm.d/www.conf", b"[www]\nuser = http\n")
+        sent = sources(collect(self.root, ["web_logs"]))
+        self.assertEqual(sent["/etc/php/php.ini"][1], b"[PHP]\nexpose_php = Off\n")
+        for name in (
+            "/etc/php/conf.d/x.ini",
+            "/etc/php/php-fpm.conf",
+            "/etc/php/php-fpm.d/www.conf",
+        ):
+            self.assertIn(name, sent)  # fmt: skip
+
 
 def f2b_local(seconds_ago):
     """A fail2ban log time for that many seconds ago, as fail2ban writes it (local time)."""

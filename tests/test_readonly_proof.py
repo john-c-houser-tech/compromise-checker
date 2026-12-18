@@ -164,6 +164,19 @@ def test_postdrop_s_queue_files_and_grub_s_open_file_are_disclosed():
     )
     assert len(judge(other).unexpected) == 2
     assert judge(event("evil", "/tmp/evil", "ftruncate")).unexpected
+    # Arch's postdrop is /usr/bin/postdrop (/usr/sbin links there): the same, and as kept in.
+    arch = event(
+        "postdrop",
+        "/usr/bin/postdrop",
+        "openat",
+        ("maildrop/883674.5178", "CREATE", "fd:01"),
+        cwd="/var/spool/postfix",
+    ) + event("postdrop", "/usr/bin/postdrop", "fchmod")
+    assert judge(arch).unexpected == []
+    elsewhere = event(
+        "postdrop", "/usr/bin/postdrop", "openat", ("maildrop/x", "CREATE", "fd:01"), cwd="/etc"
+    )
+    assert judge(elsewhere).unexpected
 
 
 def test_the_user_manager_clearing_generator_output_in_memory_is_disclosed():

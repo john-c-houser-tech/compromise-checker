@@ -89,7 +89,11 @@ def _setups(paths: set[str]) -> list[_Setup]:
     """Every set-up any file read belongs to (a php.ini need not exist)."""
     found: dict[str, _Setup] = {}
     for path in paths:
-        if debian := _DEBIAN.match(path):
+        if path == "/etc/php/php.ini" or path.startswith(("/etc/php/conf.d/", "/etc/php/php-fpm")):
+            # Arch's one PHP, in /etc/php itself (its CLI shares it).
+            fpm = ("/etc/php/php-fpm.conf", "/etc/php/php-fpm.d/")
+            found.setdefault("arch", _Setup("/etc/php/php.ini", "/etc/php/conf.d/", fpm))
+        elif debian := _DEBIAN.match(path):
             folder = f"/etc/php/{debian[1]}/{debian[2]}/"
             fpm = (folder,) if debian[2] == "fpm" else ()
             found.setdefault(folder, _Setup(folder + "php.ini", folder + "conf.d/", fpm))
@@ -213,8 +217,9 @@ def _places(mitigation: Any, setups: list[_Setup], by_path: dict, files: dict):
     # module, SetEnv PHP_VALUE (uppercase) passed on to PHP-FPM, which
     # applies it whatever php_admin_* says.
     apache = any(p.startswith(("/etc/apache2/", "/etc/httpd/")) for p in paths)
+    # RHEL's and Arch's one PHP serve Apache's module too (php-apache), as Debian's apache2 does.
     mod_php = apache and any(not s.name.startswith("/etc/php/") or "/apache2/" in s.name
-                             for s in setups)  # fmt: skip
+                             or s.name == "/etc/php/php.ini" for s in setups)  # fmt: skip
     reads_user_ini = any(not locked and f.strip() == ".user.ini" for _, locked, f in user_ini)
     for path, items in sorted(by_path.items()):
         for item in items:

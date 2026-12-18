@@ -64,6 +64,7 @@ IMAGES = {
     "ubuntu26.04": "linode/ubuntu26.04",
     "rocky9": "linode/rocky9",
     "rocky10": "linode/rocky10",
+    "arch": "linode/arch",
     "alma9": "linode/almalinux9",
     "alma10": "linode/almalinux10",
 }
@@ -417,6 +418,22 @@ PROOF_SITE_SECRET = "proofsitesecret"
 
 SETUP = r"""
 set -eu
+# Arch (plan A.6): everything the setup uses, in one go. Arch has no partial upgrades, so the
+# system is brought up to date with them (docs/scanner-account.md), its keyring first (an image
+# weeks old can't check newer packages otherwise). Not the kernel: a new one's modules replace
+# the running one's, and Podman and nftables then can't load theirs until a reboot.
+if command -v pacman >/dev/null 2>&1; then
+    # A keyring the image left to its first boot is made here, not raced.
+    [ -s /etc/pacman.d/gnupg/pubring.gpg ] || { pacman-key --init && pacman-key --populate; } \
+        >/dev/null
+    pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
+    pacman -Su --noconfirm --needed --ignore linux,linux-lts >/dev/null
+    # A new OpenSSH refuses new connections until sshd restarts (Arch's 9.8p1 news); its unit
+    # kills only the listener, so this session stays.
+    systemctl try-restart sshd
+    pacman -S --noconfirm --needed python sudo audit cronie at postfix nginx php-fpm podman \
+        curl >/dev/null
+fi
 if ! command -v auditctl >/dev/null 2>&1; then
     export DEBIAN_FRONTEND=noninteractive
     (apt-get update -qq && apt-get install -y -qq auditd) >/dev/null \
@@ -443,7 +460,7 @@ fi
 # Containers for the containers module (plan 2.9): Docker's above on Ubuntu;
 # Podman with one running container on the RHEL family.
 if ! command -v ufw >/dev/null 2>&1; then
-    said=$( (dnf install -y -q podman \
+    said=$( ( (command -v podman >/dev/null 2>&1 || dnf install -y -q podman) \
             && podman run -d --name cc-proof-pod docker.io/library/alpine:latest sleep 7200) \
             2>&1 </dev/null) \
         || { echo "proof setup: Podman container not started" >&2
@@ -473,6 +490,7 @@ if ! command -v at >/dev/null 2>&1 || ! command -v crontab >/dev/null 2>&1; then
     (apt-get install -y -qq cron at) >/dev/null 2>&1 || dnf install -y -q cronie at >/dev/null
 fi
 systemctl enable --now atd >/dev/null 2>&1 || true
+systemctl enable --now cronie >/dev/null 2>&1 || true  # Arch's cron
 useradd --create-home --shell /bin/bash proofuser
 echo '*/30 * * * * /usr/bin/true proof' | crontab -u proofuser -
 (cd /tmp && echo 'echo proof' | PROOF_SECRET=not-for-the-checker at now + 2 hours >/dev/null 2>&1)
@@ -485,8 +503,15 @@ if command -v apt-get >/dev/null 2>&1; then
     echo "postfix postfix/main_mailer_type select Local only" | debconf-set-selections
     echo "postfix postfix/mailname string proof.example" | debconf-set-selections
     apt-get install -y -qq postfix >/dev/null
-else
+elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q postfix >/dev/null
+else
+    # Arch's (installed above): local only, as Ubuntu's "Local only" is (nothing taken in from
+    # outside, nothing sent out: mail for elsewhere bounces), a name of its own (the server's
+    # may have no domain), and its aliases database, which it won't start without.
+    postconf -e myhostname=proof.example inet_interfaces=loopback-only \
+        default_transport=error relay_transport=error
+    newaliases
 fi
 systemctl enable --now postfix >/dev/null 2>&1
 printf 'Subject: proof\n\nproof\n' \
@@ -499,13 +524,13 @@ sleep 5
 # program started by the web account.
 if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx php-fpm >/dev/null
-else
+elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q nginx php-fpm >/dev/null
 fi
 systemctl enable --now nginx >/dev/null 2>&1
 fpm=$(systemctl list-unit-files 'php*-fpm.service' --no-legend | awk '{print $1; exit}')
 [ -n "$fpm" ] && systemctl enable --now "$fpm" >/dev/null 2>&1 || true
-for account in www-data apache nginx; do
+for account in www-data apache nginx http; do
     if id -u "$account" >/dev/null 2>&1; then
         for arch in b64 b32; do
             auditctl -a always,exit -F arch=$arch -S execve,execveat \
@@ -522,7 +547,8 @@ mkdir -p /var/www/proof
 printf 'upload_max_filesize = 9M\nmail.api_key = proofsitesecret\n' > /var/www/proof/.user.ini
 printf 'RewriteRule ^x$ /proofsitesecret\nphp_flag session.upload_progress.enabled off\n' \
     > /var/www/proof/.htaccess
-web=$(id -u www-data >/dev/null 2>&1 && echo www-data || echo nginx)
+# The web account: Ubuntu's www-data, Rocky's nginx, Arch's http.
+for web in www-data nginx http; do id -u "$web" >/dev/null 2>&1 && break; done
 runuser -u "$web" -- /usr/bin/date >/dev/null  # recorded, and nothing a check flags
 # Something for the collector to find in the authentication log.
 logger -p authpriv.notice "compromise-checker read-only proof: marker" || true
@@ -1085,8 +1111,10 @@ DIRECTORY_SUDO = r"""
 set -eu
 if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libsss-sudo >/dev/null
-else
+elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q libsss_sudo >/dev/null
+else
+    pacman -S --noconfirm --needed sssd >/dev/null  # Arch's libsss_sudo
 fi
 nss=$(readlink -f /etc/nsswitch.conf)
 sed -i '/^[[:space:]]*sudoers[[:space:]]*:/d' "$nss"
@@ -1099,11 +1127,16 @@ echo 'sudoers: files sss' >> "$nss"
 _OWN_FILE_WRITERS = {
     "/usr/sbin/grub2-set-bootflag": "RHEL session: GRUB's boot-success flag (disk)",
     "/usr/sbin/postdrop": "sudo's mail to the administrators, queued for local delivery (disk)",
+    # Arch's: /usr/sbin is a link to /usr/bin, and the audit records name the real path.
+    "/usr/bin/postdrop": "sudo's mail to the administrators, queued for local delivery (disk)",
 }
 _OWN_FILE_CALLS = {"ftruncate", "fchmod", "fchown", "fsync", "write"}
 # Programs that work relative to a folder of their own (postdrop changes to
 # Postfix's queue directory): their relative names are read against it.
-_CWD_RELATIVE = {("/usr/sbin/postdrop", "/var/spool/postfix")}
+_CWD_RELATIVE = {
+    ("/usr/sbin/postdrop", "/var/spool/postfix"),
+    ("/usr/bin/postdrop", "/var/spool/postfix"),  # Arch's
+}
 
 
 def _queued_mail(audit) -> bool:

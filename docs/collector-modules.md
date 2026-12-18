@@ -1120,11 +1120,13 @@ exploit attempts that got an answer, error bursts.
   `/etc/nginx/nginx.conf`, `conf.d`, `sites-enabled`;
   `/etc/apache2/apache2.conf`, `envvars`, `sites-enabled`, `conf-enabled`;
   `/etc/httpd/conf/httpd.conf`, `conf.d`; `/etc/php-fpm.conf`,
-  `/etc/php-fpm.d`, `/etc/php/*/fpm/php-fpm.conf` and `pool.d`, and
+  `/etc/php-fpm.d`, `/etc/php/*/fpm/php-fpm.conf` and `pool.d`, Arch's
+  `/etc/php/php-fpm.conf` and `php-fpm.d`, and
   Remi's `/etc/opt/remi/php*/php-fpm.conf` and `php-fpm.d`;
 - PHP's own settings, for threat packs' mitigations (decision D4): each
   web-facing PHP's `php.ini` and `conf.d/*.ini` (`/etc/php/*/{fpm,apache2,cgi}`,
-  not the CLI's; `/etc/php.ini` and `/etc/php.d`; Remi's
+  not the CLI's; `/etc/php.ini` and `/etc/php.d`; Arch's `/etc/php/php.ini` and
+  `conf.d`, which its CLI shares; Remi's
   `/etc/opt/remi/php*/php.ini` and `php.d`), by file, never by running
   `php`. Only directive and `[section]` lines are sent, masked; comments and
   blank lines are left out. A directive whose value is or may hold a

@@ -83,6 +83,14 @@ def test_every_web_facing_setup_must_have_it():
     assert result.status == MISSING and len(result.places) == 2
 
 
+def test_arch_layout():
+    # Arch's one PHP keeps its settings in /etc/php itself; a pool can turn it back on.
+    files = {"/etc/php/php.ini": ["engine = On"], "/etc/php/conf.d/20-off.ini": [f"{NAME} = off"]}
+    assert judged(files).status == IN_PLACE
+    pool = {**files, "/etc/php/php-fpm.d/www.conf": ["[www]", f"php_admin_flag[{NAME}] = on"]}
+    assert judged(pool).status == MISSING
+
+
 def test_rhel_layout():
     files = {"/etc/php.ini": ["engine = On"], "/etc/php.d/20-off.ini": [f"{NAME} = off"]}
     assert judged(files).status == IN_PLACE
@@ -480,6 +488,15 @@ def test_an_htaccess_php_flag_counts_only_with_apaches_php_module():
     assert judged(files).status == MISSING  # pools' php_admin_* don't reach Apache's module
     del files[MOD_PHP]
     assert judged(files).status == IN_PLACE  # Apache passes PHP to PHP-FPM only
+
+
+def test_arch_s_one_php_serves_apache_s_module_too():
+    # Arch's php-apache reads /etc/php/php.ini: a site's .htaccess can turn it back on.
+    files = {"/etc/php/php.ini": [f"{NAME} = Off"], "/etc/httpd/conf/httpd.conf": [],
+             HTACCESS: [f"php_flag {NAME} on"]}  # fmt: skip
+    assert judged(files).status == MISSING
+    del files["/etc/httpd/conf/httpd.conf"]
+    assert judged(files).status == IN_PLACE  # no Apache: nothing reads the .htaccess
 
 
 def test_a_user_ini_counts_only_where_php_fpm_or_cgi_reads_it():

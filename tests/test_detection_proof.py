@@ -50,3 +50,47 @@ def test_a_suppressed_finding_is_not_a_detection():
     hidden["suppressed_by"] = {"rule": "x"}
     found, missing, _ = detection.judge([hidden], detection.expectations("SHA256:x")[:1])
     assert found == [] and len(missing) == 1
+
+
+def test_on_arch_no_mac_is_expected_and_the_key_is_pacman_s_keyring():
+    # Arch has neither SELinux nor AppArmor out of the box; its signing keys are one keyring.
+    ubuntu, arch = detection.expectations("k"), detection.expectations("k", "arch")
+    assert [e.check for e in ubuntu if e.check == "mac.disabled"] == ["mac.disabled"]
+    assert not [e for e in arch if e.check == "mac.disabled"]
+    assert len(arch) == len(ubuntu) - 1
+    [key] = [e for e in arch if e.title == "key"]
+    found, missing, _ = detection.judge(
+        [finding("software.repository", "medium", "/etc/pacman.d/gnupg/pubring.gpg", "A key")],
+        [key],
+    )
+    assert found and not missing
+    # A pacman repository added above core counts as the repository added.
+    [repository] = [e for e in arch if e.title == "above others"]
+    found, _, _ = detection.judge(
+        [
+            finding(
+                "software.repository",
+                "high",
+                "cc-proof comes before core, extra: its packages are installed first",
+                "A pacman repository was added above others",
+            )
+        ],
+        [repository],
+    )
+    assert found
+    # Added last (medium) is not what the attack did.
+    found, missing, _ = detection.judge(
+        [
+            finding(
+                "software.repository", "medium", "cc-proof, last", "A pacman repository was added"
+            )
+        ],
+        [repository],
+    )
+    assert not found and missing
+
+
+def test_arch_is_a_proof_image():
+    import readonly_proof
+
+    assert readonly_proof.IMAGES["arch"] == "linode/arch"

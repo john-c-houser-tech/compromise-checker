@@ -950,11 +950,15 @@ def repair(system: System, version: str, source: Optional[Path]) -> int:
     )
     target = PROGRAM / "versions" / version
     before = target.with_name(f".{version}.before-repair")
+    if before.exists():
+        # Left by a repair that stopped part way: the one whole copy. Put back before anything else
+        # (its kept release is what --from may name).
+        if target.exists() or target.is_symlink():
+            shutil.rmtree(target)
+        before.rename(target)
     with tempfile.TemporaryDirectory(prefix="compromise-checker-") as work:
         staged = Path(work)
         get_release(fetcher(source, version), version, RELEASE_KEY, staged)
-        if before.exists():
-            shutil.rmtree(before)
         if target.exists():
             target.rename(before)
         try:

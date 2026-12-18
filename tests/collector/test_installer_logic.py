@@ -242,6 +242,27 @@ class Repair(unittest.TestCase):
         self.assertIsNone(step(True, True, False, "1.2.3", "1.2.3"))
         self.assertIsNone(step(False, True, False, None, "1.2.3"))
 
+    def test_a_repair_that_stopped_part_way_keeps_the_whole_copy(self):
+        # Stopped after moving the version aside: a part-built folder in its place.
+        before = self.target.with_name(".1.2.3.before-repair")
+        self.target.rename(before)
+        (self.target / "bin").mkdir(parents=True)
+        (self.target / "half-built").write_text("x")
+        seen = []
+
+        def build(system, version, staged):
+            seen.append(sorted(p.name for p in installer.PROGRAM.joinpath("versions").iterdir()))
+            raise installer.Stop("This step failed: no network")
+
+        self.addCleanup(setattr, installer, "_install_program", installer._install_program)
+        installer._install_program = build
+        with self.assertRaises(installer.Stop):
+            installer.repair(installer.OMARCHY, "1.2.3", None)
+        self.assertEqual(seen, [[".1.2.3.before-repair"]])  # the whole one moved aside again
+        self.assertTrue((self.target / "old-build").exists())
+        self.assertFalse((self.target / "half-built").exists())
+        self.assertFalse(before.exists())
+
     def test_a_build_that_does_not_start_is_taken_back(self):
         def build(system, version, staged):
             (installer.PROGRAM / "versions" / version / "bin").mkdir(parents=True)

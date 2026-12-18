@@ -304,11 +304,13 @@ def explained(
     if kind == stat.S_IFREG and gained & stat.S_ISUID:
         return False  # set-user-ID on a program: never explained
     if kind == stat.S_IFREG and gained & stat.S_ISGID and not (d.setgid and d.group):
-        # Set-group-ID on a program only as Postfix's own table declares it: the line in force
-        # (Arch's postfix.conf) and the table must say the same mode, owner and group.
+        # Set-group-ID on a program only as Postfix's own table declares it, with a group: the
+        # line in force (Arch's postfix.conf) and the table must say the same mode, owner and
+        # group (Copilot, #427: a table line without a group would otherwise match itself).
         table = found.postfix.get(path)
         return (
             package == "postfix"
+            and d.group is not None
             and table is not None
             and (table.mode, table.user, table.group)
             == (

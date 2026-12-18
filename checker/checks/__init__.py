@@ -63,7 +63,9 @@ from checker.snapshot import Snapshot
 # set-up (/etc/php itself) is judged for a pack's mitigations (A.6).
 # 44: a pacman package file's mode or owner its package declares (tmpfiles.d, Postfix's
 # postfix-files, nginx's temporary folders) isn't a change (A.6).
-CHECKS_VERSION = 44
+# 45: set-group-ID that Arch's postfix declares in its own tmpfiles line, when Postfix's table
+# says the same with a group (A.6's detection proof).
+CHECKS_VERSION = 45
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

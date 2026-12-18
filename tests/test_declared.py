@@ -292,3 +292,12 @@ def test_postfix_s_table_confirms_set_group_id_only_on_postfix_s_own_files():
     assert judged({"/usr/bin/postdrop": foo}, theirs, foo="pgp", postfix="pgp")
     # postfix built on the machine: its line and its table explain nothing.
     assert judged({"/usr/bin/postdrop": POSTDROP}, rules, postfix="none")
+
+
+def test_a_table_line_without_a_group_never_gives_set_group_id():
+    # Copilot, #427: the table's own line, in force, must not confirm itself.
+    no_group = {
+        POSTFIX: {"package": "postfix", "lines": ["$command_directory/postdrop:f:root:-:2755:u"]}
+    }
+    root_group = change("postfix", ["mode"], "102755", 0, 0, "100755")
+    assert judged({"/usr/bin/postdrop": root_group}, no_group, postfix="pgp")

@@ -120,12 +120,18 @@ _SESSION_MANAGER = "/usr/lib/systemd/systemd"
 # Arch's login (2026-12-18): these too, each on a file it had open, with no path and no
 # device in the audit log, before the collector starts (which is judged first, by its own
 # name): OpenSSH's per-session process (the session's terminal), systemd's executor starting
-# the user's session manager, and sudo itself, before it starts Python.
+# the user's session manager, and sudo itself, before it starts Python. sudo only as the
+# login's command runs it (its command line, the audit's PROCTITLE): the collector starts
+# sudo too (`sudo -n -ll`, its sudo rules), and a change by that one is the collector's.
+LOGIN_SUDO = "sudo -n -- python3 -I -B -"
 _LOGIN_ATTRIBUTE_CHANGES = {
-    ("/usr/lib/ssh/sshd-session", "fchown"): "sshd: the session's terminal",
-    ("/usr/lib/ssh/sshd-session", "fsetxattr"): "sshd: the session's terminal",
-    ("/usr/lib/systemd/systemd-executor", "fsetxattr"): "systemd starting the user's manager",
-    ("/usr/bin/sudo", "fsetxattr"): "sudo, before it starts the collector",
+    ("/usr/lib/ssh/sshd-session", "fchown"): ("sshd: the session's terminal", None),
+    ("/usr/lib/ssh/sshd-session", "fsetxattr"): ("sshd: the session's terminal", None),
+    ("/usr/lib/systemd/systemd-executor", "fsetxattr"): (
+        "systemd starting the user's manager",
+        None,
+    ),
+    ("/usr/bin/sudo", "fsetxattr"): ("sudo, before it starts the collector", LOGIN_SUDO),
 }
 # systemd 256 and later: at login the user's session manager makes the
 # placeholder nodes it masks paths with (InaccessiblePaths=) inside its own
@@ -305,7 +311,8 @@ async def set_up(conn, setup: str, name: str) -> None:
     """Run SETUP on a new server, and say what it went on without: a proof that needed that
     part then fails for a reason that was printed."""
     try:
-        done = await conn.run(setup, check=True, timeout=900)  # room for the fetch's three tries
+        # Room for the fetches' three tries: Arch's upgrade, its pacman steps, Docker's.
+        done = await conn.run(setup, check=True, timeout=1800)
     except asyncssh.ProcessError as exc:
         # What it said last, the failing command among it (SETUP's ERR trap): the exit status
         # alone doesn't say which step (the Arch run, 2026-12-18).
@@ -447,8 +454,10 @@ if command -v pacman >/dev/null 2>&1; then
         >/dev/null
     # Arch's own worldwide mirror first: the image's one (mirrors.kernel.org) timed out from
     # a new Linode (2026-12-18), and each step is tried again, pacman keeping what it fetched.
-    sed -i '1i Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' /etc/pacman.d/mirrorlist
-    again() { for _ in 1 2 3; do "$@" && return 0; sleep 15; done; return 1; }
+    list=/etc/pacman.d/mirrorlist  # put first, an empty list included
+    { echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch'; cat "$list"; } > "$list.cc"
+    mv "$list.cc" "$list"
+    again() { "$@" && return 0; sleep 15; "$@" && return 0; sleep 15; "$@"; }
     again pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
     # Nor the firmware: a virtual machine loads none, and it is most of what an upgrade fetches.
     again pacman -Su --noconfirm --needed --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
@@ -492,7 +501,13 @@ if ! command -v ufw >/dev/null 2>&1; then
 fi
 # The scanner account, exactly as docs/scanner-account.md sets it up.
 # Arch has a "scanner" group already (image scanners): no group of its own then.
-own=; getent group scanner >/dev/null && own=--no-user-group
+# Arch has a "scanner" group already (image scanners): a group of its own under another name
+# then, as docs/scanner-account.md says (not useradd's default group, a person's on Arch).
+own=
+if getent group scanner >/dev/null; then
+    groupadd --system compromise-checker
+    own="--gid compromise-checker"
+fi
 useradd --create-home --shell /bin/sh --comment "Compromise Checker" $own scanner
 passwd -l scanner >/dev/null
 install -d -m 700 -o scanner -g "$(id -gn scanner)" /home/scanner/.ssh
@@ -624,11 +639,11 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
         if not match:
             continue
         kind, serial, rest = match.groups()
-        if kind not in ("SYSCALL", "PATH", "CWD"):
-            continue  # e.g. CONFIG_CHANGE from adding the audit rules, PROCTITLE, EOE
+        if kind not in ("SYSCALL", "PATH", "CWD", "PROCTITLE"):
+            continue  # e.g. CONFIG_CHANGE from adding the audit rules, EOE
         fields = {key: _value(key, raw) for key, raw in _FIELD.findall(rest)}
         if serial not in records:
-            records[serial] = {"syscall": None, "paths": [], "cwd": None}
+            records[serial] = {"syscall": None, "paths": [], "cwd": None, "proctitle": None}
             order.append(serial)
         event = records[serial]
         if kind == "SYSCALL":
@@ -638,6 +653,9 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
             event["exe"] = fields.get("exe") or "?"
         elif kind == "CWD":
             event["cwd"] = fields.get("cwd")
+        elif kind == "PROCTITLE":
+            # The command line, its arguments NUL-separated.
+            event["proctitle"] = (fields.get("proctitle") or "").replace("\x00", " ").strip()
         elif kind == "PATH":
             event["paths"].append((fields.get("name"), fields.get("nametype"), fields.get("dev")))
     events = []
@@ -659,6 +677,7 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
                 "comm": event["comm"],
                 "exe": event["exe"],
                 "cwd": event["cwd"],
+                "proctitle": event["proctitle"],
                 "paths": paths,
             }
         )
@@ -749,8 +768,11 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
                 verdict.disclosed.append(
                     f"{who} (open file)  — session setup: permissions on its own runtime files"
                 )
-            elif (event["exe"], event["syscall"]) in _LOGIN_ATTRIBUTE_CHANGES:
-                why = _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])]
+            elif (event["exe"], event["syscall"]) in _LOGIN_ATTRIBUTE_CHANGES and (
+                _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][1]
+                in (None, event.get("proctitle"))
+            ):
+                why = _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][0]
                 verdict.disclosed.append(f"{who} (open file)  — session setup: {why}")
             elif event["exe"] in _OWN_FILE_WRITERS and event["syscall"] in _OWN_FILE_CALLS:
                 verdict.disclosed.append(f"{who} (open file)  — {_OWN_FILE_WRITERS[event['exe']]}")

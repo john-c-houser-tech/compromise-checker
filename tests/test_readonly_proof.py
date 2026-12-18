@@ -226,15 +226,26 @@ def test_pathless_permission_changes_count_only_from_the_session_manager():
     assert verdict.unexpected == ["sshd (/usr/sbin/sshd) fchmod (no path)"]
 
 
+def titled(text, command):
+    """An event with its PROCTITLE record: the command line, NUL-separated, hex-encoded."""
+    serial = text.split("msg=audit(")[1].split(")")[0]
+    title = command.replace(" ", "\0").encode().hex().upper()
+    return text + f"type=PROCTITLE msg=audit({serial}): proctitle={title}\n"
+
+
 def test_arch_s_login_changes_on_open_files_are_disclosed_by_program_and_call():
     login = (
         event("sshd-session", "/usr/lib/ssh/sshd-session", "fchown")
         + event("sshd-session", "/usr/lib/ssh/sshd-session", "fsetxattr")
         + event("(sd-pam)", "/usr/lib/systemd/systemd-executor", "fsetxattr")
-        + event("sudo", "/usr/bin/sudo", "fsetxattr")
+        + titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), proof.LOGIN_SUDO)
     )
     verdict = judge(login)
     assert verdict.unexpected == [] and len(verdict.disclosed) == 4
+    # The sudo the collector starts (its sudo rules) is the collector's: not excused.
+    collectors = titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), "sudo -n -ll -U scanner")
+    assert judge(collectors).unexpected
+    assert judge(event("sudo", "/usr/bin/sudo", "fsetxattr")).unexpected  # no command line
     # Another call by the same programs, or the same call by another: not excused.
     assert judge(event("sudo", "/usr/bin/sudo", "fchown")).unexpected
     assert judge(event("x", "/tmp/x", "fsetxattr")).unexpected
@@ -556,7 +567,7 @@ def test_arch_s_setup_tries_pacman_again_from_arch_s_own_mirror(tmp_path):
     mirrors.write_text("Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch\n")
     tools = tmp_path / "bin"
     tools.mkdir()
-    for name in ("sed", "grep"):
+    for name in ("sed", "grep", "cat", "mv"):
         (tools / name).symlink_to(shutil.which(name))
     calls = tmp_path / "calls"
     fakes = {
@@ -582,8 +593,8 @@ def test_arch_s_setup_tries_pacman_again_from_arch_s_own_mirror(tmp_path):
         check=False,
     )
     assert done.returncode == 0, done.stderr
-    assert (
-        mirrors.read_text().splitlines()[0].startswith("Server = https://geo.mirror.pkgbuild.com/")
-    )
+    first, *rest = mirrors.read_text().splitlines()
+    assert first == "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch"
+    assert rest == ["Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch"]
     upgrades = [c for c in calls.read_text().splitlines() if "-Su" in c]
     assert len(upgrades) == 3 and "--ignore linux,linux-lts,linux-firmware*" in upgrades[0]

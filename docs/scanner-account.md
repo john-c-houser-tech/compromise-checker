@@ -40,9 +40,8 @@ Replace `203.0.113.10` with the controller's address and the key with the
 controller's public key.
 
 ```sh
-# 1. The account: no password, so it can only log in with the key. Where a
-#    "scanner" group is already there (Arch and Omarchy have one, for image
-#    scanners), useradd refuses: add --no-user-group, so it isn't in that group.
+# 1. The account: no password, so it can only log in with the key. (On Arch
+#    and Omarchy, see below first: a "scanner" group is already there.)
 sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
 sudo passwd -l scanner
 
@@ -79,12 +78,22 @@ of sudo.
 **On Arch Linux and Omarchy,** do two things first, since a fresh install may
 lack both: install Python and SSH's server, and start the server. Arch has no
 partial upgrades, so the system is brought up to date with them. Arch's
-`/etc/sudoers` already reads `/etc/sudoers.d`. Arch already has a `scanner`
-group, for image scanners, so step 1 there takes `--no-user-group`.
+`/etc/sudoers` already reads `/etc/sudoers.d`.
 
 ```sh
 sudo pacman -Syu --needed python openssh
 sudo systemctl enable --now sshd
+```
+
+Arch also has a `scanner` group already, for image scanners, so `useradd`
+won't make the account's own group under that name. In step 1, give it one
+under another name instead (not `--no-user-group`: Arch then puts the
+account in the first person's group):
+
+```sh
+sudo groupadd --system compromise-checker
+sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" \
+  --gid compromise-checker scanner
 ```
 
 Arch-family support is being built ([the plan](../plans/arch-omarchy-plan-2026-12-17.md)):

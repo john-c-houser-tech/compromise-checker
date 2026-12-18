@@ -1974,3 +1974,17 @@ def test_omarchy_s_keys_count_only_for_omarchy():
 
     assert pinned_for("arch", "") == gpg.fingerprints(pacman.ARCH_KEYS)
     assert pinned_for("omarchy", "4.6.1") == gpg.fingerprints(pacman.KEY_NAMES)
+
+
+def test_a_pacman_lookup_needs_the_installed_build_and_this_machine_s_trouble_is_said(
+    two_keys, monkeypatch
+):
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    # Without a build date, any signed build would do: nothing is asked.
+    unknown = Verifier(None, fetcher=site).package(bash(built=None))
+    assert not unknown.found and "which build" in unknown.reason and not site.asked
+    # A Python whose tarfile can't be held to the reader: asked again, never remembered.
+    monkeypatch.setattr(deb, "_strict", lambda: False)
+    unfit = Verifier(None, fetcher=site).package(bash())
+    assert not unfit.found and unfit.transient and "reads tar archives another way" in unfit.reason

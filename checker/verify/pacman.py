@@ -111,6 +111,9 @@ class Pacman:
             raise _missing(f"{show(name)} {show(version)} isn't a version pacman takes")
         if arch not in ARCHES:
             raise _missing(f"{show(arch)} packages aren't covered", "")
+        if lookup.built is None:
+            # Without it any signed build of the version would do, Omarchy's for Arch's: never.
+            raise _missing("which build of it is installed isn't known", "")
         problems: list[str] = []
         other_builds: dict[tuple, str] = {}
         failed: FetchError | None = None
@@ -126,6 +129,8 @@ class Pacman:
                 try:
                     found = self._from(url, keys, lookup)
                 except PackageError as exc:
+                    if getattr(exc, "transient", False):
+                        raise  # this machine's (its Python can't read the archive): asked again
                     problems.append(str(exc))
                     continue
                 except FetchError as exc:
@@ -198,6 +203,6 @@ class Pacman:
         said = (info.get("pkgname"), info.get("pkgver"), info.get("arch"))
         if said != (lookup.package, lookup.version, lookup.arch):
             raise PackageError(f"{url} is another package than its name says")
-        if lookup.built is not None and info.get("builddate") != str(lookup.built):
+        if info.get("builddate") != str(lookup.built):
             return _when(info.get("builddate"))
         return files, url, signer

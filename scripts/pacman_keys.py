@@ -30,10 +30,14 @@ KEYS_DIR = Path(__file__).resolve().parent.parent / "checker" / "verify" / "keys
 RINGS = {"archlinux": "archlinux-packagers", "omarchy": "omarchy"}
 
 
+# The throwaway local key, which signs the master keys as pacman-key's own does, has no passphrase:
+# only the calls that use it say so.
+LOCAL_KEY = ("--pinentry-mode", "loopback", "--passphrase", "")
+
+
 def _gpg(home: str, *args: str, data: bytes | None = None) -> bytes:
     return subprocess.run(  # noqa: S603 - gpg, fixed arguments
-        ["gpg", "--homedir", home, "--batch", "--yes",  # noqa: S607
-         "--pinentry-mode", "loopback", "--passphrase", "", *args],
+        ["gpg", "--homedir", home, "--batch", "--yes", *args],  # noqa: S607
         input=data, capture_output=True, check=True,
     ).stdout  # fmt: skip
 
@@ -60,9 +64,10 @@ def valid_keys(folder: Path, name: str) -> tuple[list[str], bytes]:
         if name == "omarchy":
             keep = list(trusted)
         else:
-            _gpg(home, "--quick-gen-key", "local <local@localhost.invalid>", "ed25519", "sign")
+            _gpg(home, *LOCAL_KEY, "--quick-gen-key", "local <local@localhost.invalid>",
+                 "ed25519", "sign")  # fmt: skip
             for fingerprint in trusted:
-                _gpg(home, "--quick-lsign-key", fingerprint)
+                _gpg(home, *LOCAL_KEY, "--quick-lsign-key", fingerprint)
             ownertrust = "".join(f"{f}:{t or 4}:\n" for f, t in trusted.items()).encode()
             _gpg(home, "--import-ownertrust", data=ownertrust)
             _gpg(home, "--check-trustdb")

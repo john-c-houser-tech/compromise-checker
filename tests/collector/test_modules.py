@@ -3126,10 +3126,36 @@ class PersistenceTests(FixtureRoot):
         self.assertTrue(walks)
         self.assertFalse(any(w["not_descended"]["depth"] or w["truncated"] for w in walks))
         self.assertNotIn("/etc/skel", [w["top"] for w in walks])
+        # Listed and hashed as the walk of all /etc/skel did: a copy is matched by this hash.
+        listed = {f["path"]: f for f in records_named(records, "file")}
+        self.assertEqual(listed["/etc/skel/.bashrc"]["sha256"], hashlib.sha256(b"x\n").hexdigest())
+        self.assertEqual(listed["/etc/skel/.bashrc"]["type"], "-")
+        self.assertIn("sha256", listed["/etc/skel/.local/state/omarchy/toggles/hypr/flags.lua"])
         [scope] = records_named(records, "home_startup_scope")
         self.assertIn("/etc/skel/.bashrc", scope["system"])
         self.assertIn("/etc/skel/.config/hypr", scope["system"])
         self.assertNotIn("/etc/skel", scope["system"])
+
+    def test_etc_skel_links_are_listed_not_followed(self):
+        # A link in /etc/skel is listed as a link, its target neither hashed nor sent; a file
+        # reached through a linked folder isn't read (the walk of all /etc/skel never was).
+        self.write("etc/shadow-like", b"root:secret\n")
+        os.makedirs(Path(self.root, "etc/skel"), exist_ok=True)
+        os.symlink("/etc/shadow-like", Path(self.root, "etc/skel/.profile"))
+        self.write("opt/elsewhere/config.fish", b"echo hi\n")
+        os.makedirs(Path(self.root, "etc/skel/.config"), exist_ok=True)
+        os.symlink("/opt/elsewhere", Path(self.root, "etc/skel/.config/fish"))
+        records = collect(self.root, ["startup"])
+        listed = {f["path"]: f for f in records_named(records, "file")}
+        self.assertEqual(listed["/etc/skel/.profile"]["type"], "l")
+        self.assertNotIn("sha256", listed["/etc/skel/.profile"])
+        self.assertNotIn("/etc/skel/.config/fish/config.fish", listed)
+        self.assertFalse([n for n in sources(records) if "skel" in n or "shadow" in n])
+        self.assertNotIn("root:secret", json.dumps(records))
+        unread = {r["path"]: r["reason"] for r in records_named(records, "not_examined")}
+        self.assertEqual(
+            unread["/etc/skel/.config/fish/config.fish"], "reached through a symbolic link"
+        )
 
     def test_home_startup_file_linked_to_history_is_not_hashed(self):
         self.write("home/jch/.bash_history", b"ls\n")

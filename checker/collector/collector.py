@@ -4582,6 +4582,36 @@ def skel_startup_places():
     )
 
 
+def collect_skel_file(run, module, file, seen):
+    """One of /etc/skel's start-up files, as the walk of all /etc/skel recorded it: listed and
+    hashed where it is, never following a link (the file's own bytes, which a new home's copy
+    is matched by), and its text sent if it is a regular file. Not one reached through a linked
+    folder, which that walk never entered either."""
+    parent = file.rsplit("/", 1)[0]
+    real, risk = resolve_links(parent)
+    if not risk and real != parent:
+        risk = "reached through a symbolic link"
+    if not risk:
+        try:
+            if not os.path.lexists(path(file)):
+                return
+        except UnsafePath as exc:
+            risk = exc.reason
+    if risk:
+        run.stream.record(module, "not_examined", {"path": file, "reason": risk})
+        return
+    walk = Walk(run, file, max_depth=0, max_entries=1, hash_bytes=8 << 20, hash_files="all")
+    for entry in walk:
+        run.stream.record(module, "file", entry)
+        if entry.get("type") != "-" or "error" in entry or file in seen:
+            continue
+        if entry["size"] > SMALL_TEXT_BYTES:
+            reason = f"larger than {SMALL_TEXT_BYTES} bytes"
+            run.stream.record(module, "content_skipped", {"path": file, "reason": reason})
+        elif send_file(run, module, file, text_only=True, walked=True):
+            seen.add(file)
+
+
 def module_startup(run):
     """Boot scripts, login shell start-up files, the dynamic loader's
     preload and search paths, and update-motd.d, masked; start-up files in
@@ -4602,11 +4632,13 @@ def module_startup(run):
         },
     )  # fmt: skip
     system_dirs = record_system_commands(run, module)
-    send_config_files(run, module, STARTUP_FILES + skel_files, seen)
+    send_config_files(run, module, STARTUP_FILES, seen)
     for directory in STARTUP_DIRS:
         collect_tree(run, module, directory, seen, max_depth=3)
-    for relative, directory in zip(HOME_STARTUP_DIRS, skel_dirs, strict=True):
-        collect_tree(run, module, directory, seen, max_depth=_startup_depth(relative))
+    for file in skel_files:
+        collect_skel_file(run, module, file, seen)
+    for relative in HOME_STARTUP_DIRS:
+        collect_tree(run, module, _join(SKEL, relative), seen, max_depth=_startup_depth(relative))
     for home in homes_for(run, module):
         fields = _home_fields(home)
         for relative in HOME_STARTUP_FILES:

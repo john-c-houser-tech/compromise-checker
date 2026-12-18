@@ -315,6 +315,12 @@ def strict(script: str) -> str:
 # boot with nothing let in, lets SSH in and is turned on now (SETUP's firewall step). Linode's
 # kernel and boot stay: nothing reboots into Omarchy's. Packages come signed from the repository; an
 # ISO install has some from its offline copy with a sha256 only, which this doesn't exercise.
+# Omarchy's packages are built against its own copy of Arch, frozen at each Omarchy release, and
+# every Omarchy machine's mirror list names it (Omarchy's mirrorlist-stable): Arch's live mirror
+# was already past it on the first run (2026-12-18: Arch's hyprgraphics had moved to .so 7,
+# Omarchy's hyprland needed .so 6). So the Omarchy server's Arch packages come from it too,
+# from SETUP's first upgrade on; Linode's Arch image is older than it.
+OMARCHY_ARCH_MIRROR = "https://stable-mirror.omarchy.org/$repo/os/$arch"
 OMARCHY_SETUP = r"""
 omarchy_keys=$(mktemp)
 cat > "$omarchy_keys" <<'CC_OMARCHY_KEYS'
@@ -350,12 +356,9 @@ omarchy-apply-system --install-user owner --first-install >/dev/null \
 runuser -u owner -- env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME=/home/owner \
     MISE_OFFLINE=1 MISE_LOG_LEVEL=error \
     bash -c 'cd && /usr/share/omarchy/bin/omarchy-provision-user --first-install' >/dev/null
-# Omarchy's pacman.conf and mirror list replaced Arch's, its mirror pinned to an older
-# snapshot than the lists just fetched: Arch's worldwide mirror goes first again, so the
-# proofs' later installs (sssd, nmap) find the versions the lists name.
-list=/etc/pacman.d/mirrorlist
-{ echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch'; cat "$list"; } > "$list.cc"
-mv "$list.cc" "$list"
+# Omarchy's pacman.conf, which omarchy-apply-system put in place, has [multilib], which Arch's
+# leaves out: its list is fetched (from the same copy of Arch) before the proofs install more.
+again pacman -Sy --noconfirm >/dev/null
 # What a booted Omarchy runs, started now since nothing reboots: Omarchy only enables them.
 # Not NetworkManager, systemd-resolved or greetd, which would take over Linode's network and
 # console. Limine's snapshot sync goes: with no ESP and no btrfs it would restart forever.
@@ -370,17 +373,16 @@ systemctl disable --now limine-snapper-sync.service >/dev/null 2>&1 || true
 def setup_script(distro: str, controller: str, scanner_key: str) -> str:
     """SETUP for a server of this distribution: the controller's address and the scanner's key
     filled in, and on Omarchy, OMARCHY_SETUP after Arch's packages."""
-    omarchy = ""
+    omarchy = mirror = ""
     if distro == "omarchy":
+        mirror = f"ARCH_MIRROR='{OMARCHY_ARCH_MIRROR}'\n"
         keys = Path(__file__).resolve().parents[2] / "checker" / "verify" / "keys"
         omarchy = OMARCHY_SETUP.replace(
             "{omarchy_keys}", (keys / "omarchy.asc").read_text().strip()
         ).replace("{omarchy_fingerprints}", " ".join((keys / "omarchy.txt").read_text().split()))
-    return (
-        SETUP.replace("# {omarchy}\n", omarchy)
-        .replace("{controller}", controller)
-        .replace("{scanner_key}", scanner_key)
-    )
+    return mirror + SETUP.replace("# {omarchy}\n", omarchy).replace(
+        "{controller}", controller
+    ).replace("{scanner_key}", scanner_key)
 
 
 def setup_timeout(distro: str) -> int:
@@ -542,13 +544,23 @@ if command -v pacman >/dev/null 2>&1; then
         >/dev/null
     # Arch's own worldwide mirror first: the image's one (mirrors.kernel.org) timed out from
     # a new Linode (2026-12-18), and each step is tried again, pacman keeping what it fetched.
+    # Omarchy's server takes Omarchy's own copy of Arch instead (ARCH_MIRROR, from
+    # setup_script), and only it, as Omarchy's own list has it: a fetch that failed there once
+    # would otherwise take Arch's live lists from the next mirror, newer than Omarchy's packages.
+    mirror=${ARCH_MIRROR:-'https://geo.mirror.pkgbuild.com/$repo/os/$arch'}
     list=/etc/pacman.d/mirrorlist  # put first, an empty list included
-    { echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch'; cat "$list"; } > "$list.cc"
-    mv "$list.cc" "$list"
+    if [ -n "${ARCH_MIRROR:-}" ]; then
+        echo "Server = $mirror" > "$list"
+    else
+        { echo "Server = $mirror"; cat "$list"; } > "$list.cc"
+        mv "$list.cc" "$list"
+    fi
     again() { "$@" && return 0; sleep 15; "$@" && return 0; sleep 15; "$@"; }
     again pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
     # Nor the firmware: a virtual machine loads none, and it is most of what an upgrade fetches.
-    again pacman -Su --noconfirm --needed --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
+    # On Omarchy, -uu: a package the image has newer than Omarchy's copy of Arch goes back to it.
+    again pacman -Su${ARCH_MIRROR:+u} --noconfirm --needed \
+        --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
     # A new OpenSSH refuses new connections until sshd restarts (Arch's 9.8p1 news); its unit
     # kills only the listener, so this session stays.
     systemctl try-restart sshd

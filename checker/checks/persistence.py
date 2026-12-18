@@ -126,7 +126,21 @@ def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
 
 # Home files a collector looks for since it began saying what it looks for (a baseline that
 # doesn't say looked for everything else in a home).
-FIRST_LOOKED_FOR = {"files": [".bash_aliases"], "dirs": [".bashrc.d", "bin", ".local/bin"]}
+FIRST_LOOKED_FOR = {
+    "files": [
+        ".bash_aliases",
+        # And A.5c's, which a baseline without a scope record didn't look for either.
+        ".config/systemd/user.conf",
+        ".local/state/omarchy/current/theme/hyprland.lua",
+    ],
+    "dirs": [
+        ".bashrc.d", "bin", ".local/bin",
+        ".config/hypr", ".local/state/hypr", ".local/state/default", ".config/default",
+        ".local/state/omarchy/toggles/hypr", ".local/state/omarchy/workspace-layouts",
+        ".config/systemd/user.conf.d", ".config/omarchy/hooks", ".config/environment.d",
+        ".config/uwsm", ".local/share/wayland-sessions", ".local/share/xsessions",
+    ],
+}  # fmt: skip
 # The system's start-up places a collector read before its scope named them (A.5c): files in
 # any other a baseline's collector didn't read.
 FIRST_SYSTEM = (
@@ -139,9 +153,10 @@ FIRST_SYSTEM = (
 )  # fmt: skip
 
 
-# Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded. And
-# the examples it puts in its hooks folder: omarchy-hook skips a file ending in .sample.
-_BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$|/\.config/omarchy/hooks/.*\.sample$")
+# Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded, but
+# only in a hypr folder (~/.config/hypr, or where a link to it leads): elsewhere a ".bak" name
+# runs all the same (bash sources every file in ~/.bashrc.d).
+_BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$")
 
 
 def _not_loaded(section: str, path: str, item: dict) -> bool:
@@ -150,7 +165,12 @@ def _not_loaded(section: str, path: str, item: dict) -> bool:
     judged). Told by its name, wherever ~/.config/hypr leads (a dotfiles link). Anything else
     there, a script the configuration runs included, is judged. Also an example in Omarchy's
     hooks folder (.sample), which omarchy-hook never runs."""
-    return section == "startup" and _in_home(path, item) and bool(_BACKUP.search(path))
+    if section != "startup" or not _in_home(path, item):
+        return False
+    if "/hypr/" in path and _BACKUP.search(path):
+        return True
+    # An example in Omarchy's hooks folder: omarchy-hook skips a file ending in .sample.
+    return "/.config/omarchy/hooks/" in path and path.endswith(".sample")
 
 
 def _in_system(places, path: str) -> bool:

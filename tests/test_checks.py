@@ -1083,7 +1083,8 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
 
     def found(path, then=now, ctime="2026-11-01T00:00:00+00:00", home=True):
         before = snap(startup={})
-        before.live["home_startup_scope"] = then
+        if then is not None:  # None: a baseline from before the scope record
+            before.live["home_startup_scope"] = then
         item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "ctime": ctime,
                 **({"home": "/home/amy"} if home else {})}  # fmt: skip
         after = snap(startup={path: item})
@@ -1105,6 +1106,11 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     # Omarchy's backups: nothing, wherever the folder leads (a dotfiles link).
     assert found("/home/amy/.config/hypr/hyprland.lua.bak.1793220217")[0] == []
     assert found("/home/amy/dotfiles/hypr/monitors.lua.bak.1788644632")[0] == []
+    # A ".bak" name elsewhere runs all the same (bash sources every file in ~/.bashrc.d).
+    assert found("/home/amy/.bashrc.d/prompt.conf.bak")[0] == ["medium"]
+    # A baseline from before the scope record: Hyprland's files there aren't new either.
+    bands, gaps = found("/home/amy/.config/hypr/hyprland.lua", then=None)
+    assert bands == [] and any("didn't look for" in g for g in gaps)
     # A script the configuration runs, or a file another one loads: judged.
     assert found("/home/amy/.config/hypr/scripts/start.sh")[0] == ["medium"]
     assert found("/home/amy/.config/hypr/lua.bak.d/x.lua")[0] == ["medium"]

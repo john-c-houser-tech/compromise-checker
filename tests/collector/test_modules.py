@@ -4188,7 +4188,7 @@ class SystemFilesTests(FixtureRoot):
         )
 
     def test_skel_copies_dont_crowd_out_the_systems_config_owners(self):
-        # Omarchy's package puts thousands of files in /etc/skel: the limit cuts those.
+        # Omarchy's package puts many start-up files in /etc/skel: the limit cuts those.
         self.fixture()
         skel = [f"/etc/skel/.config/autostart/app{i}.desktop" for i in range(3)]
         self.write(

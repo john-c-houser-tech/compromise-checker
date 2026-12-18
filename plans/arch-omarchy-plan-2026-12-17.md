@@ -245,7 +245,11 @@ machine is usually someone's own computer, so an install there is a different sh
   the start-up files and folders a home is read for, at a home's depths, and sends those
   files' owners. Checked on the detection golden case with the cut taken away: every copy but
   the toggles file (beyond the old walk) became the one low `skel_copy` finding. The golden
-  cases keep the old collection; the next Omarchy detection run's will show it.
+  cases keep the old collection; the next Omarchy detection run's will show it. Accepted (the
+  review of #434): against a baseline from the old collector, the skel files beyond its walk
+  (Omarchy's toggles, its hooks, Lua below `.config/hypr`) show as new start-up files once,
+  and a new home's copies of them as their own; only dev builds made such baselines, as Arch
+  and Omarchy came after 0.2.0.
 
 ## Sources
 

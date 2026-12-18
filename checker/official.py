@@ -494,6 +494,8 @@ def verify_pam(
     not_checked) and what it was checked against, or the reason it wasn't.
     A result marked "transient" failed on this machine's side (network,
     time, gpgv) and is asked again the next time a verifier is given."""
+    # First, before any package's download can use up the time: the list is small.
+    names = _omarchy_names(snapshot, baseline, verifier)
     files = {}
     asked: dict[Lookup, Any] = {}  # one package update changes many modules: ask once
     seen = _newest_seen(previous, previous_results)
@@ -570,19 +572,33 @@ def verify_pam(
         # Kept apart: the PAM checks read "files" as PAM modules (#250).
         "config_files": config,
         "mismatched": {path: sorted(keys) for path, keys in sorted(mismatched.items()) if keys},
-        **_omarchy_names(snapshot, verifier),
+        **names,
     }
 
 
-def _omarchy_names(snapshot: Snapshot, verifier: Any) -> dict[str, Any]:
+def omarchy_machine(snapshot: Snapshot, baseline: Snapshot | None = None) -> bool:
+    """Omarchy, by this collection's os-release or the baseline's: a server that now says it is
+    Arch is still judged as the Omarchy it was (a changed system is said elsewhere)."""
+    return any(
+        taken is not None and (_os(taken) or ("",))[0] == "omarchy"
+        for taken in (snapshot, baseline)
+    )
+
+
+def wants_omarchy_names(snapshot: Snapshot, baseline: Snapshot | None = None) -> bool:
+    """Whether this collection needs Omarchy's package list (checker.assess asks the verifier
+    for it even with no PAM module or config file to check)."""
+    return omarchy_machine(snapshot, baseline) and bool(family.foreign_packages(snapshot))
+
+
+def _omarchy_names(snapshot: Snapshot, baseline: Snapshot | None, verifier: Any) -> dict[str, Any]:
     """On Omarchy, which of the packages built on the machine (or installed from a file) take a
     name Omarchy's repository has (the Arch and Omarchy plan, decision 3, A.5b):
     {"omarchy_names": {"taken": [names]}}, or {"unread": reason, "transient": True} when its
     package list couldn't be read (asked again next time). Nothing elsewhere, or with none."""
-    found = _os(snapshot)
-    foreign = family.foreign_packages(snapshot)
-    if found is None or found[0] != "omarchy" or not foreign:
+    if not wants_omarchy_names(snapshot, baseline):
         return {}
+    foreign = family.foreign_packages(snapshot)
     ask = getattr(verifier, "omarchy_names", None)
     if ask is None:
         return {}
@@ -1114,10 +1130,13 @@ def _build(snapshot: Snapshot, key: str) -> int | tuple[str, str]:
     ):
         return "the collection doesn't say which build of its package is installed", "version"
     validation = build.get("validation")
-    if not isinstance(validation, str) or "pgp" not in validation.split():
+    if not isinstance(validation, str) or family.local_build(validation):
         # Built on the machine (from the AUR, say) or installed from a file: no signed package.
+        # One a repository gave without a signature check ("sha256": Omarchy's offline installer)
+        # is checked against the signed one like any other.
         return (
-            "its package was installed without a signature check (built on the machine, say)",
+            "its package was built on the machine or installed from a file, so no signed package"
+            " backs it",
             "package",
         )
     return build["built"]

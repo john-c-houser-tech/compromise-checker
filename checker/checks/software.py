@@ -358,9 +358,14 @@ def packages(context: Context) -> list[Finding]:
 def _omarchy_taken(context: Context, foreign: dict[str, str | None]) -> tuple[set[str], str]:
     """(the foreign packages' names Omarchy's repository has, why that couldn't be judged) on an
     Omarchy machine with packages built on it; nothing to judge elsewhere."""
-    host = context.snapshot.sections.get("host")
-    os_item = (host.items.get("os") if host is not None else None) or {}
-    if not foreign or not isinstance(os_item, dict) or os_item.get("id") != "omarchy":
+
+    def omarchy(taken) -> bool:
+        host = taken.sections.get("host") if taken is not None else None
+        os_item = (host.items.get("os") if host is not None else None) or {}
+        return isinstance(os_item, dict) and os_item.get("id") == "omarchy"
+
+    # The baseline's word too: a server that now says it is Arch is still judged as Omarchy.
+    if not foreign or not (omarchy(context.snapshot) or omarchy(context.baseline_snapshot)):
         return set(), ""
     asked = (context.official or {}).get("omarchy_names")
     if isinstance(asked, dict) and isinstance(asked.get("taken"), list):
@@ -368,7 +373,7 @@ def _omarchy_taken(context: Context, foreign: dict[str, str | None]) -> tuple[se
     why = (
         str(asked.get("unread"))[:200]
         if isinstance(asked, dict) and asked.get("unread")
-        else "packages weren't checked against Omarchy's for this collection"
+        else "this collection wasn't checked against the signed packages (verify off, or not run)"
     )
     return set(), f"local builds under Omarchy's package names not judged: {why}"
 
@@ -385,8 +390,9 @@ def _labelled(key: str, foreign: dict[str, str | None]) -> str:
 
 
 def _signed(snapshot) -> tuple[set[str], set[str]]:
-    """The names of a snapshot's pacman packages recorded as signature-checked (validation pgp),
-    and of those whose validation isn't recorded (a collector from before kept none)."""
+    """The names of a snapshot's pacman packages that came from a repository (any validation but
+    a local build's: family.local_build), and of those whose validation isn't recorded (a
+    collector from before kept none)."""
     builds = (snapshot.live or {}).get("package_builds")
     builds = builds if isinstance(builds, dict) else {}
     section = snapshot.sections.get("packages")
@@ -398,7 +404,7 @@ def _signed(snapshot) -> tuple[set[str], set[str]]:
         validation = build.get("validation") if isinstance(build, dict) else None
         if not isinstance(validation, str):
             unknown.add(_name(key))
-        elif "pgp" in validation.split():
+        elif not family.local_build(validation):
             signed.add(_name(key))
     return signed, unknown - signed
 

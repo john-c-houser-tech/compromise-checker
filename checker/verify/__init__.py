@@ -205,8 +205,8 @@ class Verifier:
         self._omarchy_names: frozenset[str] | str | None = None
 
     def omarchy_names(self) -> frozenset[str] | str:
-        """The names in Omarchy's repository (pacman.Pacman.omarchy_names), once a run; a reason
-        instead when they can't be read."""
+        """The names in Omarchy's repository (pacman.Pacman.omarchy_names), asked once (a verifier
+        is made for each server's check); a reason instead when they can't be read."""
         if self._omarchy_names is None:
             try:
                 self._omarchy_names = self.pacman.omarchy_names()

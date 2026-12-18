@@ -174,3 +174,15 @@ def test_a_foreign_name_cant_read_as_the_checkers_own_words():
     from checker import fleet
 
     assert not fleet._reduces_coverage(gap)
+
+
+def test_only_pacman_s_none_is_a_local_build():
+    # Omarchy's offline installer leaves hundreds of Arch's packages with a checksum only: a
+    # repository's, not the machine's own.
+    assert family.local_build("none")
+    assert not family.local_build("sha256")
+    assert not family.local_build("pgp")
+    assert not family.local_build("sha256 pgp")
+    assert not family.local_build("md5")
+    assert not family.local_build("none sha256")
+    assert not family.local_build("") and not family.local_build(None)

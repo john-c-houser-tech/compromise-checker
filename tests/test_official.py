@@ -2743,8 +2743,13 @@ def test_a_package_built_on_the_machine_or_with_no_build_recorded_is_not_looked_
     verifier = FakeVerifier({ARCH_UNIX: {"sha256": BAD}})
     before = arch_snap("1.7.0-3", GOOD, 100)
     local = arch_check(before, arch_snap("1.7.1-1", BAD, 200, validation="none"), verifier)
-    assert local["outcome"] == "not_checked" and "without a signature check" in local["reason"]
+    assert local["outcome"] == "not_checked" and "built on the machine" in local["reason"]
     assert local["unverified"] == "package"
+    # A repository's package pacman installed without a signature check (Omarchy's offline
+    # installer does, for hundreds): checked against the signed one like any other.
+    offline = arch_check(before, arch_snap("1.7.1-1", BAD, 200, validation="sha256"), verifier)
+    assert offline["outcome"] == "matched"
+    verifier.asked.clear()
     older = arch_check(before, arch_snap("1.7.1-1", BAD, 200, builds=False), verifier)
     assert older["outcome"] == "not_checked" and "which build" in older["reason"]
     assert older["unverified"] == "version"
@@ -2833,8 +2838,13 @@ def test_local_builds_under_omarchy_s_names_are_recorded():
 
     # Only the packages built on the machine count (pam is a signed one).
     assert taken() == ({"taken": ["walker-bin"]}, 1)
-    # Not asked on Arch, or with nothing built on the machine.
+    # Not asked on Arch, or with nothing built on the machine; Omarchy at the baseline that
+    # says it is Arch now is still asked.
     assert taken(os=("arch", None)) == (None, 0)
+    assert official.wants_omarchy_names(
+        _foreign_arch(),
+        arch_snap("1.7.0-3", GOOD, 100),
+    )
     assert taken(foreign=False) == (None, 0)
     # Unread: said, and asked again when a verifier is at hand.
     unread, _ = taken(names="Omarchy's package list couldn't be read: no network")
@@ -2845,3 +2855,10 @@ def test_local_builds_under_omarchy_s_names_are_recorded():
     assert not official.stored_is_current(stored, "b0", retrying=True)
     assert official.stored_is_current(stored, "b0", retrying=False)
     assert official.stored_is_current(dict(stored, omarchy_names={"taken": []}), "b0", True)
+
+
+def _foreign_arch():
+    taken = arch_snap("1.7.0-3", GOOD, 100, os=("arch", None))
+    taken.sections["packages"].items["yay x86_64"] = {"version": "12-1", "manager": "pacman"}
+    taken.live["package_builds"]["yay x86_64"] = {"built": 1, "validation": "none"}
+    return taken

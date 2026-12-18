@@ -276,6 +276,13 @@ machine is usually someone's own computer, so an install there is a different sh
   /usr/local/share/applications is new there (Omarchy's shell may not watch a folder made after
   it started: then omarchy-restart-shell or a new login, and the docs say so); and without a
   Chromium-based browser, Omarchy's own notice says so before the default browser opens.
+  O.1c's proof: `install_proof.py --distro omarchy` makes an Arch Linode Omarchy with the
+  read-only proof's own Omarchy steps and nothing else of its setup, then proves the refusals
+  (a changed file, no terminal, a server's options, a no), the install after two typed yeses
+  with pacman's command shown first (pango taken away so there is one), that nothing else
+  changed (firewall, SSH settings, sleep, packages), what it set up (account, local address,
+  private keys, menu entry, icon, hook, kept release, a PDF), pacman's hook rebuilding the tool
+  after Python is installed again, and a reboot.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each

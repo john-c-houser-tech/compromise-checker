@@ -1381,10 +1381,14 @@ def with_terminal(command: str, answers: str) -> str:
 
 def prove_omarchy(node: "Node", checks, release: Path) -> None:
     """The install on an Arch server made Omarchy by its own setup steps."""
+    # A file run with nothing on its standard input: sent on stdin to `bash -s`, a step that
+    # reads stdin (omarchy-apply-system, gum, mise) would swallow the rest and bash end with 0.
+    node.run("cat > /root/omarchy-setup.sh", input=proof.omarchy_only_script())
     setup = node.run(
-        "bash -s", timeout=proof.setup_timeout(OMARCHY), input=proof.omarchy_only_script()
+        "bash /root/omarchy-setup.sh </dev/null && grep -qx ID=omarchy /etc/os-release",
+        timeout=proof.setup_timeout(OMARCHY),
     )
-    checks("Omarchy's setup", setup.returncode == 0, setup.stderr[-3000:])
+    checks("Omarchy's setup, and it's Omarchy", setup.returncode == 0, setup.stderr[-3000:])
     if setup.returncode:
         return
     node.copy(release, "/root/release")
@@ -1433,7 +1437,8 @@ def prove_omarchy(node: "Node", checks, release: Path) -> None:
         "pacman -S --needed --noconfirm pango" in said and "Run it?" in said,
         said,
     )
-    checks("and nothing else on the computer changed", node.out(LEFT_ALONE) == before)
+    after = node.out(LEFT_ALONE)
+    checks("and nothing else on the computer changed", after == before, f"{before}\n---\n{after}")
     links = _LINK_LINE.findall(said)
     checks("it hands over a link", len(links) == 1, said)
     checks("and says it's in the menu", "in the menu as Compromise Checker" in said, said)
@@ -1503,7 +1508,8 @@ def prove_omarchy(node: "Node", checks, release: Path) -> None:
     done = node.run("pacman -S --noconfirm python 2>&1", timeout=1800)
     checks(
         "pacman's hook builds it again after Python is installed",
-        "Building version 9.9.9 again" in done.stdout and "runs." in done.stdout,
+        "Building version 9.9.9 again" in done.stdout
+        and "Compromise Checker 9.9.9 runs." in done.stdout,
         done.stdout[-3000:],
     )
     checks("and it starts", node.run(starts).returncode == 0)
@@ -1513,10 +1519,18 @@ def prove_omarchy(node: "Node", checks, release: Path) -> None:
     checks("and the page answers", status_of(node, "http://127.0.0.1:8088/login") == "200")
 
     # --- A reboot -------------------------------------------------------------------------------
+    # The units Omarchy's setup left stopped (readonly_proof: NetworkManager, systemd-resolved and
+    # greetd would take over Linode's network and console) stay off through it: a laptop has
+    # them, a Linode can't.
+    node.run("systemctl mask NetworkManager.service systemd-resolved.service greetd.service")
     node.run("systemctl reboot")
     node.close()
     time.sleep(15)
-    node.wait()
+    try:
+        node.wait()
+    except RuntimeError as exc:
+        checks("it answers after a reboot", False, exc)
+        return
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline and status_of(node, "http://127.0.0.1:8088/login") != "200":
         time.sleep(3)
@@ -1876,6 +1890,8 @@ def main() -> int:
             ]
             if OMARCHY in systems and "local" not in arguments.route:
                 print("omarchy: only the local route applies there (decision 5); not run")
+            if not runs:
+                return 1
             with ThreadPoolExecutor(len(runs)) as pool:
                 futures = {
                     f"{system} {route}": pool.submit(

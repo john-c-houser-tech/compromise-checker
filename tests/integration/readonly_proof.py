@@ -401,9 +401,9 @@ def setup_script(distro: str, controller: str, scanner_key: str) -> str:
 
 
 def omarchy_only_script() -> str:
-    """An Arch server made Omarchy by its own setup steps, and nothing else of SETUP's (no
-    scanner account, audit rules or planted services): the install proof's someone's own
-    computer (plan O.1c)."""
+    """An Arch server made Omarchy by its own setup steps, and only SETUP's Arch part before
+    them (its packages installed, none started; no scanner account, audit rules or planted
+    services): the install proof's someone's own computer (plan O.1c)."""
     head = SETUP.split("# {omarchy}\n", 1)[0]
     return f"ARCH_MIRROR='{OMARCHY_ARCH_MIRROR}'\n" + head + _omarchy_setup()
 

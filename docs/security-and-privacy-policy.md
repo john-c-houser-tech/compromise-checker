@@ -476,7 +476,8 @@ version, are on until you turn them off):
   The requests go to Ubuntu's archive, and to Rocky Linux's and AlmaLinux's current repositories, or to mirrors
   you name for those (`verify.ubuntu_archive`, `verify.rocky`, `verify.almalinux`). For Arch and Omarchy they
   go to Arch's mirror (geo.mirror.pkgbuild.com) and, on Omarchy, to Omarchy's repository
-  (pkgs.omarchy.org); on Arch and Omarchy a file's whole package is
+  (pkgs.omarchy.org), whose package list is also downloaded once for each check of a server that has packages
+  built on it (to see which take a name Omarchy's repository has); on Arch and Omarchy a file's whole package is
   downloaded, since its signature covers the whole file. For a version no longer in
   the current lists they also go to Ubuntu's dated copies (snapshot.ubuntu.com), with a question to Launchpad
   (api.launchpad.net) about when that version was published, to the Rocky Linux and AlmaLinux vaults, and to

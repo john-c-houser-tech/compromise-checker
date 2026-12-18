@@ -202,6 +202,22 @@ class Verifier:
         )
         self.rpm = rpm.Rpm(self.fetcher, rpm_mirrors, vaults=vaults)
         self.pacman = pacman.Pacman(self.fetcher, archive=vaults)
+        self._omarchy_names: frozenset[str] | str | None = None
+        self.omarchy_flags: dict[str, bool] = {}  # why the list couldn't be read, for the run
+
+    def omarchy_names(self) -> frozenset[str] | str:
+        """The names in Omarchy's repository (pacman.Pacman.omarchy_names), asked once (a verifier
+        is made for each server's check); a reason instead when they can't be read."""
+        if self._omarchy_names is None:
+            try:
+                self._omarchy_names = self.pacman.omarchy_names()
+            except Exception as exc:  # noqa: BLE001 - the contract: a reason, never an error
+                self._omarchy_names = f"Omarchy's package list couldn't be read: {exc}"[:300]
+                # Kept for the run's scheduling, as a package's are (official.summary).
+                self.omarchy_flags = {
+                    flag: True for flag in ("offline", "starved") if getattr(exc, flag, False)
+                }
+        return self._omarchy_names
 
     def package(self, lookup: Lookup) -> Official:
         try:

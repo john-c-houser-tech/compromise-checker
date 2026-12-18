@@ -2009,3 +2009,49 @@ def test_an_old_unmarked_pacman_marker_is_asked_again(two_keys, tmp_path):
     marker.write_text(json.dumps(dict(kept, unlisted="", at=time.time())))
     again = Verifier(cache, fetcher=site).package(bash())
     assert not again.cached and again.unlisted == "version"
+
+
+def _database(entries: dict[str, bytes]) -> bytes:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        for name, data in entries.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return zstd.compress(raw.getvalue())
+
+
+def test_omarchy_s_package_names_from_its_repository_database():
+    url = f"{OMARCHY_REPO}/omarchy.db"
+    site = Site()
+    site.files[url] = _database({
+        "yay-12.5.0-1/desc": b"%NAME%\nyay\n", "omarchy-keyring-20261203-2/desc": b"",
+        "walker-bin-2.1.0-1/desc": b"", "walker-bin-2.1.0-1/files": b"",
+        "Not_A_Name-1-1/desc": b"", "odd/desc": b"",
+    })  # fmt: skip
+    verifier = Verifier(None, fetcher=site)
+    assert verifier.omarchy_names() == {"yay", "omarchy-keyring", "walker-bin"}
+    assert verifier.omarchy_names() and site.asked == [url]  # once a run
+    # Not there, cut off, or not a database: a reason, never an error.
+    for files, down in (({}, False), ({url: b"not zstd"}, False), ({}, True)):
+        site = Site()
+        site.files, site.down = dict(files), down
+        said = Verifier(None, fetcher=site).omarchy_names()
+        assert isinstance(said, str) and said.startswith("Omarchy's package list couldn't be read")
+    site = Site()
+    site.files[url] = _database({"odd/desc": b""})
+    assert "lists no packages" in Verifier(None, fetcher=site).omarchy_names()
+    # A path that climbs out refuses the whole list.
+    site.files[url] = _database({"yay-1-1/desc": b"", "../evil-1-1/desc": b""})
+    assert "climbs out" in Verifier(None, fetcher=site).omarchy_names()
+
+
+def test_an_unread_omarchy_list_keeps_why_for_the_run():
+    url = f"{OMARCHY_REPO}/omarchy.db"
+    site = Site()
+    out_of_time = FetchError("out of time")
+    out_of_time.starved = True
+    site.errors[url] = out_of_time
+    verifier = Verifier(None, fetcher=site)
+    assert isinstance(verifier.omarchy_names(), str)
+    assert verifier.omarchy_flags == {"starved": True}

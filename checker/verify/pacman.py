@@ -40,6 +40,9 @@ ARCHES = ("x86_64", "any")
 MAX_PACKAGE = 128 * 1024 * 1024
 MAX_SIGNATURE = 16 * 1024
 MAX_PKGINFO = 1024 * 1024
+# Omarchy's repository database (about 120 KiB packed in 2026), and what it may unpack to.
+MAX_DATABASE = 16 * 1024 * 1024
+MAX_DATABASE_TEXT = 128 * 1024 * 1024
 # The package's own metadata: in the archive, never installed.
 METADATA = frozenset({"/.PKGINFO", "/.BUILDINFO", "/.MTREE", "/.INSTALL", "/.CHANGELOG"})
 NAME = re.compile(r"[a-z0-9@_+][a-z0-9@._+-]{0,127}")
@@ -100,6 +103,30 @@ class Pacman:
         self.archive = archive_url if archive else None
         self.mirror = mirror
         self.omarchy = omarchy
+
+    def omarchy_names(self) -> frozenset[str]:
+        """The names of the packages Omarchy's repository has now, from its database (the
+        Arch and Omarchy plan, A.5b). It isn't signed (pacman.conf's DatabaseOptional), so it only
+        says which names a package built on a server would take over, never what is genuine;
+        fetched over https. Raises FetchError or PackageError when it can't be read."""
+        url = f"{self.omarchy}/{FOLDER}/omarchy.db"
+        packed = self.fetcher.get(url, MAX_DATABASE)
+        if packed is None:
+            raise PackageError(f"{url} isn't there")
+        deb.readable("Omarchy's repository")
+        files, _ = deb.archive_files(
+            deb.decompress(packed, "omarchy.db.tar.zst", MAX_DATABASE_TEXT)
+        )
+        names = set()
+        for path in files:
+            # One folder a package: "/name-pkgver-pkgrel/desc".
+            entry, _, leaf = path.strip("/").partition("/")
+            name = entry.rsplit("-", 2)[0] if entry.count("-") >= 2 else ""
+            if leaf == "desc" and NAME.fullmatch(name):
+                names.add(name)
+        if not names:
+            raise PackageError(f"{url} lists no packages")
+        return frozenset(names)
 
     def files(self, lookup) -> tuple[dict[str, dict], str, str]:
         """(files, where the package came from, the signer) of the build `lookup` names: its

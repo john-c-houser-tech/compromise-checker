@@ -182,11 +182,36 @@ def _grouped(
 @check(
     "software.packages",
     "Packages installed, removed or upgraded since the baseline",
-    needs_baseline=True,
-    variants=("installed", "removed", "upgraded", "automatic", "foreign", "replaced"),
+    # It runs at the first collection too, for what needs no baseline: a package built on an
+    # Omarchy machine under a name Omarchy's repository has (omarchy_name).
+    variants=(
+        "installed",
+        "removed",
+        "upgraded",
+        "automatic",
+        "foreign",
+        "replaced",
+        "omarchy_name",
+    ),  # fmt: skip
 )
 def packages(context: Context) -> list[Finding]:
     diff = context.changes("packages")
+    if diff is None:
+        # The first collection: nothing to compare with, but an Omarchy name is one at any time.
+        foreign = family.foreign_packages(context.snapshot)
+        taken, unread = _omarchy_taken(context, foreign)
+        if unread:
+            context.gaps.append(unread)
+        # Novelty against the previous collection, as later: a baseline taken again is
+        # reanalysed with no comparison, and what was said before isn't new.
+        before = context.previous_snapshot
+        foreign_before = (
+            {_name(k) for k in family.foreign_packages(before)} if before is not None else set()
+        )
+        return [
+            _omarchy_named(context, k, foreign, None, foreign_before)
+            for k in sorted(k for k in foreign if _name(k) in taken)
+        ]
     findings = []
     runs = _updater_runs(context)
     # pacman's packages built on the machine (the AUR's) or installed from a file: nothing signed
@@ -210,12 +235,20 @@ def packages(context: Context) -> list[Finding]:
             " they were installed (a new baseline does)"
         )
     items = context.items("packages")
+    # On Omarchy, one built on the machine under a name Omarchy's repository has: an unsigned
+    # package in the place of one Omarchy signs (decision 3, A.5b). Medium, while it is there;
+    # the names come from the controller (checker.official), since the server's copy of the list
+    # is its own to change.
+    taken, unread = _omarchy_taken(context, foreign)
+    if unread:
+        context.gaps.append(unread)
+    named = sorted(k for k in foreign if _name(k) in taken and k not in replaced)
     # One finding a package, so a rule naming one hides that one only (a rule for these must
     # name the package: checker.whitelist).
     # A package already there under another key (its architecture changed, x86_64 to any) isn't
     # newly installed: only a replacement of a signed one is said then (just above).
     removed_names = {_name(k) for k in diff["removed"]}
-    added = (k for k in diff["added"] if k in foreign and k not in replaced)
+    added = (k for k in diff["added"] if k in foreign and k not in replaced and k not in named)
     for k in sorted(k for k in added if _name(k) not in removed_names):
         findings.append(
             _grouped(
@@ -255,6 +288,7 @@ def packages(context: Context) -> list[Finding]:
                 new=_name(k) not in foreign_before,
             )
         )
+    findings += [_omarchy_named(context, k, foreign, diff, foreign_before) for k in named]
     installed = [
         (k, _time(item.get("installed")))
         for k, item in sorted(diff["added"].items())
@@ -320,6 +354,51 @@ def packages(context: Context) -> list[Finding]:
     return findings
 
 
+def _omarchy_named(context: Context, key: str, foreign, diff, foreign_before) -> Finding:
+    """The finding for a package built on an Omarchy machine under a name Omarchy's repository
+    has; `diff` is None at the first collection."""
+    item = context.items("packages").get(key) or {}
+    return _grouped(
+        "software.packages",
+        "A package built on the machine or installed from a file under a name Omarchy's"
+        " repository has",
+        "medium",
+        "omarchy_name",
+        [_name(key)],
+        [context.change_ref("packages", key, "added")]
+        if diff is not None and key in diff["added"]
+        else [{"item": ["packages", key]}],
+        [t] if (t := _time(item.get("installed"))) else [],
+        context,
+        [key],
+        labels=[_labelled(key, foreign)],
+        new=_name(key) not in foreign_before,
+    )
+
+
+def _omarchy_taken(context: Context, foreign: dict[str, str | None]) -> tuple[set[str], str]:
+    """(the foreign packages' names Omarchy's repository has, why that couldn't be judged) on an
+    Omarchy machine with packages built on it; nothing to judge elsewhere."""
+
+    def omarchy(taken) -> bool:
+        host = taken.sections.get("host") if taken is not None else None
+        os_item = (host.items.get("os") if host is not None else None) or {}
+        return isinstance(os_item, dict) and os_item.get("id") == "omarchy"
+
+    # The baseline's word too: a server that now says it is Arch is still judged as Omarchy.
+    if not foreign or not (omarchy(context.snapshot) or omarchy(context.baseline_snapshot)):
+        return set(), ""
+    asked = (context.official or {}).get("omarchy_names")
+    if isinstance(asked, dict) and isinstance(asked.get("taken"), list):
+        return {n for n in asked["taken"] if isinstance(n, str)}, ""
+    why = (
+        str(asked.get("unread"))[:200]
+        if isinstance(asked, dict) and asked.get("unread")
+        else "this collection wasn't checked against the signed packages (verify off, or not run)"
+    )
+    return set(), f"local builds under Omarchy's package names not judged: {why}"
+
+
 def _labelled(key: str, foreign: dict[str, str | None]) -> str:
     """A package as a summary shows it: its name and version, what pacman never puts in either
     shown as "?" (a version of "1 and 40 more" mustn't read as the checker's own count)."""
@@ -332,8 +411,9 @@ def _labelled(key: str, foreign: dict[str, str | None]) -> str:
 
 
 def _signed(snapshot) -> tuple[set[str], set[str]]:
-    """The names of a snapshot's pacman packages recorded as signature-checked (validation pgp),
-    and of those whose validation isn't recorded (a collector from before kept none)."""
+    """The names of a snapshot's pacman packages that came from a repository (any validation but
+    a local build's: family.local_build), and of those whose validation isn't recorded (a
+    collector from before kept none)."""
     builds = (snapshot.live or {}).get("package_builds")
     builds = builds if isinstance(builds, dict) else {}
     section = snapshot.sections.get("packages")
@@ -345,7 +425,7 @@ def _signed(snapshot) -> tuple[set[str], set[str]]:
         validation = build.get("validation") if isinstance(build, dict) else None
         if not isinstance(validation, str):
             unknown.add(_name(key))
-        elif "pgp" in validation.split():
+        elif not family.local_build(validation):
             signed.add(_name(key))
     return signed, unknown - signed
 

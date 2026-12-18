@@ -166,7 +166,10 @@ machine is usually someone's own computer, so an install there is a different sh
   package replaced a signed one", holds for Arch's packages too); A.5b, a local build under a name
   Omarchy's repository provides (its package list fetched by the controller: the collector can't
   read the zstd sync database, and Omarchy's isn't signed), medium whenever it was installed,
-  kept with the signed-package results (OFFICIAL_VERSION 13); A.5c, the desktop's start-up places.
+  kept with the signed-package results (OFFICIAL_VERSION 13); A.5c, the desktop's start-up places:
+  read by the collector as start-up files on every system (Hyprland's backups not judged; where
+  Omarchy's Lua also loads modules from read too, and Omarchy's hooks folder, John 2026-12-18), with the system's places in the scope record
+  so an older baseline doesn't make them new.
 - **A.6** Live proof on an Arch Linode, then Omarchy; results in this plan. The Arch golden cases
   come from this run (`detection_proof.py --golden`), moved here from A.3 (John, 2026-12-17): they
   need a real Arch server, and the proofs' setup gains Arch's packages and its web account (`http`).

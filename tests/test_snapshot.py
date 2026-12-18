@@ -1906,6 +1906,12 @@ def test_what_homes_are_looked_at_for_is_kept(tmp_path):
     snap = snapshot_of_records(host_records(extra=told), tmp_path)
     assert snap.live["home_startup_scope"] == {
         "files": [".bashrc", ".bash_aliases"], "dirs": [".bashrc.d"]}  # fmt: skip
+    # The system's places too (A.5c); only absolute paths.
+    told = [rec("startup", "home_startup_scope", files=[".bashrc"], dirs=[".config/hypr"],
+                system=["/etc/greetd", "relative", 3])]  # fmt: skip
+    (tmp_path / "2").mkdir()
+    snap = snapshot_of_records(host_records(extra=told), tmp_path / "2")
+    assert snap.live["home_startup_scope"]["system"] == ["/etc/greetd"]
 
 
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):

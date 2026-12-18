@@ -4,6 +4,7 @@ rules; ★ /etc/ld.so.preload and the loader variables in any process."""
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from checker.checks import COMPROMISE, Context, Finding, check
@@ -125,7 +126,56 @@ def _from_skel(context: Context, section: str, path: str, item: dict) -> bool:
 
 # Home files a collector looks for since it began saying what it looks for (a baseline that
 # doesn't say looked for everything else in a home).
-FIRST_LOOKED_FOR = {"files": [".bash_aliases"], "dirs": [".bashrc.d", "bin", ".local/bin"]}
+FIRST_LOOKED_FOR = {
+    "files": [
+        ".bash_aliases",
+        # And A.5c's, which a baseline without a scope record didn't look for either.
+        ".config/systemd/user.conf",
+        ".local/state/omarchy/current/theme/hyprland.lua",
+    ],
+    "dirs": [
+        ".bashrc.d", "bin", ".local/bin",
+        ".config/hypr", ".local/state/hypr", ".local/state/default", ".config/default",
+        ".local/state/omarchy/toggles/hypr", ".local/state/omarchy/workspace-layouts",
+        ".config/systemd/user.conf.d", ".config/omarchy/hooks", ".config/environment.d",
+        ".config/uwsm", ".local/share/wayland-sessions", ".local/share/xsessions",
+    ],
+}  # fmt: skip
+# The system's start-up places a collector read before its scope named them (A.5c): files in
+# any other a baseline's collector didn't read.
+FIRST_SYSTEM = (
+    "/etc/rc.local", "/etc/rc.d/rc.local", "/etc/environment", "/etc/security/pam_env.conf",
+    "/etc/profile", "/etc/bashrc", "/etc/bash.bashrc", "/etc/bash.bash_logout", "/etc/zshrc",
+    "/etc/zshenv", "/etc/zprofile", "/etc/zlogin", "/etc/zlogout", "/etc/csh.cshrc",
+    "/etc/csh.login", "/etc/ld.so.preload", "/etc/ld.so.conf", "/etc/profile.d", "/etc/zsh",
+    "/etc/fish", "/etc/skel", "/etc/update-motd.d", "/etc/ld.so.conf.d", "/etc/init.d",
+    "/etc/rc.d", "/etc/xdg/autostart",
+)  # fmt: skip
+
+
+# Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded, but
+# only in ~/.config/hypr: elsewhere a ".bak" name runs all the same (bash sources every file in
+# ~/.bashrc.d).
+_BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$")
+
+
+def _not_loaded(section: str, path: str, item: dict) -> bool:
+    """A backup Omarchy keeps of a home's Hyprland file when it rewrites it: nothing loads it by
+    that name (only a configuration file that names it would, and that file's change is
+    judged). Also an example in Omarchy's hooks folder (.sample), which omarchy-hook never
+    runs. Told by the start-up place the collector found it under (startup_dir), wherever that
+    leads (a dotfiles link), and its name. Anything else there, a script the configuration runs
+    included, is judged."""
+    if section != "startup" or not _in_home(path, item):
+        return False
+    place = item.get("startup_dir")
+    if place == ".config/hypr":
+        return bool(_BACKUP.search(path))
+    return place == ".config/omarchy/hooks" and path.endswith(".sample")
+
+
+def _in_system(places, path: str) -> bool:
+    return any(path == p or path.startswith(p.rstrip("/") + "/") for p in places)
 
 
 def _in_scope(scope: dict, rest: str) -> bool:
@@ -142,8 +192,17 @@ def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     home = _home_of(path, item)
     baseline = context.baseline_snapshot
     now = context.snapshot.live.get("home_startup_scope")
-    if home is None or baseline is None or not isinstance(now, dict):
+    if baseline is None or not isinstance(now, dict):
         return None
+    if home is None:
+        # A system start-up place: one the baseline's collector read, or not.
+        then = baseline.live.get("home_startup_scope")
+        places = then.get("system") if isinstance(then, dict) else None
+        if not isinstance(now.get("system"), list) or not _in_system(now["system"], path):
+            return None
+        if _in_system(places if isinstance(places, list) else FIRST_SYSTEM, path):
+            return None  # read then too: new is new
+        return _late(item, context)
     rest = path[len(home) + 1 :]
     then = baseline.live.get("home_startup_scope")
     if not _in_scope(now, rest):
@@ -152,6 +211,21 @@ def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
         return None  # looked for then too: new is new
     if not isinstance(then, dict) and not _in_scope(FIRST_LOOKED_FOR, rest):
         return None  # a baseline that didn't say looked for all the rest
+    return _late(item, context)
+
+
+def _target_first_hashed(fields: dict, current: dict) -> bool:
+    """A link in a home's start-up folder whose target the baseline's collector didn't follow
+    (before A.5c only a named file's was, ~/.bashrc): its hash now is a first look, not a
+    change. A link whose target was followed then and not hashed stays judged."""
+    old_target = fields["target_sha256"][0]
+    old_resolved = fields["resolved"][0] if "resolved" in fields else current.get("resolved")
+    return old_target is None and old_resolved is None and current.get("record") == "file"
+
+
+def _late(item: dict, context: Context) -> str:
+    """ "since" when a file changed after the baseline (its ctime), so it is judged all the same;
+    else "unseen"."""
     changed, since = item.get("ctime"), context.baseline_time
     try:
         late = datetime.fromisoformat(str(changed)) > datetime.fromisoformat(str(since))
@@ -324,7 +398,7 @@ def changes(context: Context) -> list[Finding]:
         diff = context.changes(section)
         uncertain = context.uncertain(section)
         for path, item in diff["added"].items():
-            if not _is_file(item) or _transient_scope(path):
+            if not _is_file(item) or _transient_scope(path) or _not_loaded(section, path, item):
                 continue
             result = config_result(context, section, path)
             if explains(result, "added"):  # the distribution's own file, an update (#250)
@@ -367,9 +441,11 @@ def changes(context: Context) -> list[Finding]:
             )
         for path, fields in diff["changed"].items():
             current = context.items(section).get(path, {})
-            if not _is_file(current):
+            if not _is_file(current) or _not_loaded(section, path, current):
                 continue
             what = sorted(set(fields) & (CONTENT | OWNERSHIP))
+            if "target_sha256" in what and _target_first_hashed(fields, current):
+                what.remove("target_sha256")
             if not what:
                 continue  # only its times or inode: touched, not changed
             if section == "startup" and _home_bin(path, current):
@@ -414,7 +490,7 @@ def changes(context: Context) -> list[Finding]:
         )
     if unlooked:
         context.gaps.append(
-            f"{len(unlooked)} home file(s) the baseline's collector didn't look for, "
+            f"{len(unlooked)} start-up file(s) the baseline's collector didn't look for, "
             f"unchanged since the baseline (such as {sorted(unlooked)[0]}), aren't judged new: "
             "one that was there before isn't told apart from one added since; a new baseline "
             "compares them"

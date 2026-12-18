@@ -4003,6 +4003,7 @@ def collect_tree(
     spool=False,
     home=None,
     transform=None,
+    home_links=False,
 ):
     """Walk one directory (see "Directory walks"), recording each entry as a
     `file` record, then send the text of the small text files in it, masked.
@@ -4013,8 +4014,9 @@ def collect_tree(
     files already sent (by path), so each is done once per module; a linked
     top is recorded as a `config_link` (with `extra`) even when its target
     was walked already. `spool` marks cron's spool walks and `home` a home
-    whose text the opt-in allows (see send_file). A missing top is skipped
-    without a record."""
+    whose text the opt-in allows (see send_file). `home_links`: a home's
+    folder, whose links' targets are hashed (home_file_facts). A missing top
+    is skipped without a record."""
     directory, risk = resolve_links(top)
     if risk:
         run.stream.record(module, "not_examined", {"path": top, "reason": risk})
@@ -4074,6 +4076,14 @@ def collect_tree(
     for entry in walk:
         if extra:
             entry.update(extra)
+        if home_links and entry.get("type") == "l" and "error" not in entry:
+            # A link in a home's folder (stow's ~/.config/hypr/autostart.lua -> ~/dotfiles/…):
+            # what it leads to is hashed under the home rules, as for ~/.bashrc, so an edit
+            # there shows. Never its text.
+            facts = home_file_facts(run, entry["path"]) or {}
+            for key in ("resolved", "target_sha256", "target_not_examined", "hash_skipped"):
+                if key in facts:
+                    entry[key] = facts[key]
         run.stream.record(module, "file", entry)
         if entry.get("type") != "-" or "error" in entry:
             continue
@@ -4367,6 +4377,11 @@ STARTUP_FILES = (
     "/etc/csh.login",
     "/etc/ld.so.preload",
     "/etc/ld.so.conf",
+    # The display manager's own settings: which session it starts, and with what command
+    # (the Arch and Omarchy plan, decision 2; greetd is Omarchy's).
+    "/etc/sddm.conf",
+    "/etc/gdm/custom.conf",
+    "/etc/gdm3/custom.conf",
 )
 STARTUP_DIRS = (
     "/etc/profile.d",
@@ -4378,6 +4393,12 @@ STARTUP_DIRS = (
     "/etc/init.d",
     "/etc/rc.d",
     "/etc/xdg/autostart",
+    # Desktop sessions a display manager offers, and its settings (decision 2).
+    "/usr/share/wayland-sessions",
+    "/usr/share/xsessions",
+    "/etc/greetd",
+    "/etc/sddm.conf.d",
+    "/etc/lightdm",
 )
 HOME_STARTUP_FILES = (
     ".profile",
@@ -4402,8 +4423,38 @@ HOME_STARTUP_FILES = (
     # What the stock start-up files read: Debian's and Ubuntu's .bashrc, ~/.bash_aliases;
     # the RHEL family's, every file in ~/.bashrc.d.
     ".bash_aliases",
+    # systemd's user manager: DefaultEnvironment= there reaches every user unit, the desktop
+    # session among them under uwsm (OMARCHY_PATH, XDG_CONFIG_HOME).
+    ".config/systemd/user.conf",
+    # The Omarchy theme's Hyprland settings, which Omarchy's configuration loads.
+    ".local/state/omarchy/current/theme/hyprland.lua",
 )
-HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart", ".bashrc.d")
+HOME_STARTUP_DIRS = (
+    ".config/fish/conf.d",
+    ".config/autostart",
+    ".bashrc.d",
+    # A desktop's start-up places (the Arch and Omarchy plan, decision 2): Hyprland's
+    # configuration (Omarchy 4's is Lua; a file or a key binding can run any command), the
+    # user's environment for the session (where OMARCHY_PATH, which moves where Omarchy's
+    # defaults load from, would be set), and the user's own desktop sessions.
+    ".config/hypr",
+    # Omarchy's Lua looks for a module in ~/.local/state, then ~/.config, then its own defaults:
+    # a file in these takes the place of Hyprland's or Omarchy's own ("hypr.*", "default.*").
+    # Its toggles and workspace layouts are loaded whole.
+    ".local/state/hypr",
+    ".local/state/default",
+    ".config/default",
+    ".local/state/omarchy/toggles/hypr",
+    ".local/state/omarchy/workspace-layouts",
+    ".config/systemd/user.conf.d",
+    # Omarchy's hooks: hooks/NAME and every file in hooks/NAME.d run on that event, post-boot at
+    # every boot (John, 2026-12-18).
+    ".config/omarchy/hooks",
+    ".config/environment.d",
+    ".config/uwsm",
+    ".local/share/wayland-sessions",
+    ".local/share/xsessions",
+)
 # Put ahead of the system's folders on PATH by the stock .profile and .bashrc: a file there
 # named like a system command takes it over for that user. Hashed and listed, never read.
 HOME_BIN_DIRS = ("bin", ".local/bin")
@@ -4412,6 +4463,15 @@ SYSTEM_COMMAND_DIRS = (
 )  # fmt: skip
 MAX_HOME_BIN_FILES = 5000
 MAX_SYSTEM_COMMANDS = 50000
+
+
+def _lua(relative):
+    return relative in (
+        ".config/hypr",
+        ".local/state/hypr",
+        ".local/state/default",
+        ".config/default",
+    )
 
 
 def home_file_facts(run, absolute):
@@ -4516,7 +4576,12 @@ def module_startup(run):
     # isn't read as new against that one's baseline.
     run.stream.record(
         module, "home_startup_scope",
-        {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS)},
+        {
+            "files": list(HOME_STARTUP_FILES),
+            "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS),
+            # The system's too: a file in a folder an older collector didn't read isn't new.
+            "system": list(STARTUP_FILES + STARTUP_DIRS),
+        },
     )  # fmt: skip
     system_dirs = record_system_commands(run, module)
     send_config_files(run, module, STARTUP_FILES, seen)
@@ -4545,10 +4610,14 @@ def module_startup(run):
                 module,
                 _join(home["home"], relative),
                 seen,
-                max_depth=1 if relative == ".bashrc.d" else 2,  # bash reads its top only
+                # bash reads .bashrc.d's top only; Lua modules nest ("hypr.a.b" is hypr/a/b.lua).
+                max_depth=1 if relative == ".bashrc.d" else 2 if not _lua(relative) else 5,
                 choose=_text if home["text"] else _no_text,
-                extra=fields,
+                # Which start-up place, wherever it leads (a dotfiles link): what the check
+                # leaves out there (Hyprland's backups, Omarchy's hook examples) goes by it.
+                extra=dict(fields, startup_dir=relative),
                 home=home["text"],
+                home_links=True,
             )
         for relative in HOME_BIN_DIRS:
             record_home_bin(run, module, home, relative, fields, system_dirs)

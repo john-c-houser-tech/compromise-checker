@@ -150,37 +150,94 @@ def test_nginx_s_temporary_folders_may_belong_to_its_worker_account():
     assert judged({"/var/lib/nginx/x": proxy["/var/lib/nginx/proxy"]}, {}, nginx="pgp")
 
 
-def test_tmpfiles_lines_take_only_plain_paths_and_modes():
-    found = dict(
-        declared.tmpfiles(
-            [
-                "d /run/x 0755 root root -",
-                "Z /var/lib/y ~0700 y y",
-                "z /run/log/journal/%m 2750 root systemd-journal",
-                "L /etc/z - - - - /x",
-                "d /run/w :0700 :w -",
-                "z /var/../etc/shadow 0777",
-            ],
-            "p",
-        )
-    )
-    assert found["/run/x"].mode == 0o755 and found["/run/x"].user == "root"
-    assert found["/var/lib/y"].mode is None and found["/var/lib/y"].below
-    assert found["/run/w"].mode == 0o700 and found["/run/w"].user == "w"
-    assert set(found) == {"/run/x", "/var/lib/y", "/run/w"}
+def test_tmpfiles_lines_take_only_plain_unconditional_states():
+    def line(text, package="p"):
+        return declared.tmpfiles_line(text, package)
+
+    where, d = line("d /run/x 0755 root root -")
+    assert (where, d.mode, d.user, d.package) == ("/run/x", 0o755, "root", "p")
+    assert line("Z /var/lib/y 0700 y y")[1].below
+    # Blockers: they take the path but explain nothing.
+    for text in (
+        "Z /var/lib/y ~0700 y y",  # a mask on what is there
+        "d /run/w :0700 - -",  # only when creating it (Copilot, #426)
+        "d /run/w 0700 :w -",
+        "z /var/lib/demo - - -",  # sets nothing
+        "L /etc/z - - - - /x",
+        "z /var/../etc/shadow 0777",
+    ):
+        assert line(text)[1] is declared.BLOCKER, text
+    assert line("z /var/lib/x 0700", None)[1] is declared.BLOCKER  # not a repository's package
+    assert line("a+ /var/log/journal - - - - group:adm:r-x") is None  # ACLs are kept apart
+
+
+def judge_rules(lines_by_file, item, path="/var/lib/x/private", **validations):
+    files = {f: {"package": "systemd", "lines": lines} for f, lines in lines_by_file.items()}
+    return judged({path: item}, files, **validations or {"systemd": "pgp"})
+
+
+OPENED = change("systemd", ["mode"], "40777", expected_mode="40700")
+
+
+def test_a_rule_that_sets_nothing_still_takes_its_path():
+    rules = {SYSTEMD: ["z /var/lib/x/private - - -", "z /var/lib/x/private 0777 root root"]}
+    assert judge_rules(rules, OPENED)
+    rules = {SYSTEMD: ["d /var/lib/x/private :0777 root root"]}  # only when creating it
+    assert judge_rules(rules, OPENED)
+
+
+def test_the_nearest_rule_wins_over_a_folder_s_z():
+    rules = {SYSTEMD: ["Z /var/lib/x 0777 root root", "z /var/lib/x/private 0700 root root"]}
+    assert judge_rules(rules, OPENED)
+    # With no rule of its own, the folder's Z is the one in force.
+    assert judge_rules({SYSTEMD: ["Z /var/lib/x 0777 root root"]}, OPENED) == []
+
+
+def test_an_earlier_or_unreadable_file_of_the_administrator_s_takes_the_path():
+    local = "/etc/tmpfiles.d/00-local.conf"
+    files = {
+        local: {"package": None, "lines": ["z /var/lib/x/private"]},  # type and path only
+        SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
+    }
+    assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp")
+    # The same name in /etc hides the package's file altogether.
+    files = {
+        "/etc/tmpfiles.d/systemd.conf": {"package": None, "lines": []},
+        SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
+    }
+    assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp")
+    # One that couldn't be read could say anything: nothing from tmpfiles is explained.
+    files = {
+        "/etc/tmpfiles.d/zz.conf": {"package": None, "unreadable": "refused"},
+        SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
+    }
+    assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp")
+    # A line with a specifier or glob takes whatever it could name.
+    files = {
+        "/etc/tmpfiles.d/00-local.conf": {"package": None, "lines": ["z /var/lib/%m/private"]},
+        SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
+    }
+    assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp")
+    # A later file of the administrator's doesn't.
+    files = {
+        "/etc/tmpfiles.d/zz.conf": {"package": None, "lines": ["z /var/lib/x/private"]},
+        SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
+    }
+    assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp") == []
 
 
 def test_the_snapshot_keeps_each_declaration_file_by_its_path():
     builder = SnapshotBuilder()
     on = builder._on_package_verify
-    on(
-        "declared_state_file",
-        {"path": SYSTEMD, "package": "systemd", "lines": ["z /x 0755", 7, "x" * 600]},
-    )
+    on("declared_state_file", {"path": SYSTEMD, "package": "systemd", "lines": ["z /x 0755"]})
     on("declared_state_file", {"path": "relative", "package": "p", "lines": []})
-    on("declared_state_file", {"path": "/usr/lib/tmpfiles.d/a.conf", "package": 5, "lines": []})
-    on("declared_state_file", {"path": "/usr/lib/tmpfiles.d/b.conf", "package": "p", "lines": "z"})
-    assert builder.live["declared_states"] == {
-        SYSTEMD: {"package": "systemd", "lines": ["z /x 0755"]}
-    }
-    assert "package_changes" not in builder.sections
+    on("declared_state_file", {"path": "/etc/tmpfiles.d/a.conf", "lines": ["z /y"]})
+    on("declared_state_file", {"path": "/etc/tmpfiles.d/b.conf", "lines": "z"})
+    on("declared_state_file", {"path": "/etc/tmpfiles.d/c.conf", "lines": ["z /x", 7]})
+    on("declared_state_file", {"path": "/etc/tmpfiles.d/d.conf", "unreadable": "refused"})
+    states = builder.live["declared_states"]
+    assert states[SYSTEMD] == {"package": "systemd", "lines": ["z /x 0755"]}
+    assert states["/etc/tmpfiles.d/a.conf"] == {"package": None, "lines": ["z /y"]}
+    for name in "bcd":
+        assert "lines" not in states[f"/etc/tmpfiles.d/{name}.conf"], name
+    assert "relative" not in states and "package_changes" not in builder.sections

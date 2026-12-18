@@ -6194,24 +6194,37 @@ class PacmanVerifyTests(FixtureRoot):
             b"%NAME%\nsystemd\n\n%VERSION%\n259-1\n\n%ARCH%\nx86_64\n\n",
             mtree,
         )
+        self.write("usr/lib/tmpfiles.d/long.conf", b"z /x " + b"a" * 600 + b"\n")
+        os.makedirs(Path(self.root, "etc/tmpfiles.d"))
+        os.symlink("/dev/null", Path(self.root, "etc/tmpfiles.d/masked.conf"))
         records = collect(self.root, ["package_verify"])
         sent = {r["path"]: r for r in records_named(records, "declared_state_file")}
         self.assertEqual(
-            set(sent), {"/usr/lib/tmpfiles.d/systemd.conf", "/etc/postfix/postfix-files"}
-        )
-        self.assertEqual(
-            sent["/usr/lib/tmpfiles.d/systemd.conf"],
+            sent,
             {
-                "path": "/usr/lib/tmpfiles.d/systemd.conf",
-                "package": "systemd",
-                "lines": ["z /var/log/journal 2755 root systemd-journal - -"],
+                # Its package's: the fields the check reads, never the argument.
+                "/usr/lib/tmpfiles.d/systemd.conf": {
+                    "path": "/usr/lib/tmpfiles.d/systemd.conf",
+                    "package": "systemd",
+                    "lines": ["z /var/log/journal 2755 root systemd-journal"],
+                },
+                "/etc/postfix/postfix-files": {
+                    "path": "/etc/postfix/postfix-files",
+                    "package": "systemd",  # the fixture's one package lists it
+                    "lines": ["$command_directory/postdrop:f:root:$setgid_group:2755"],
+                },
+                # Not its package's: each line's type and path only.
+                "/usr/lib/tmpfiles.d/edited.conf": {
+                    "path": "/usr/lib/tmpfiles.d/edited.conf",
+                    "lines": ["z /usr/bin/bash"],
+                },
+                "/usr/lib/tmpfiles.d/long.conf": {
+                    "path": "/usr/lib/tmpfiles.d/long.conf",
+                    "unreadable": "a line over the limit",
+                },
+                "/etc/tmpfiles.d/masked.conf": {"path": "/etc/tmpfiles.d/masked.conf", "lines": []},
             },
         )
-        # An administrator's file of the same name replaces the package's: it explains nothing.
-        self.write("etc/tmpfiles.d/systemd.conf", b"")
-        records = collect(self.root, ["package_verify"])
-        sent = {r["path"] for r in records_named(records, "declared_state_file")}
-        self.assertEqual(sent, {"/etc/postfix/postfix-files"})
 
     def test_a_pacman_mode_difference_carries_the_file_s_whole_state(self):
         self.pacman_fixture()

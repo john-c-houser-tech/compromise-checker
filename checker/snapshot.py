@@ -2277,20 +2277,21 @@ class SnapshotBuilder:
         if name == "declared_state_file":
             where, lines, package = data.get("path"), data.get("lines"), data.get("package")
             states = self.live.setdefault("declared_states", {})
-            kept = sum(len(s["lines"]) for s in states.values())
-            if (
-                isinstance(where, str)
-                and where.startswith("/")
-                and isinstance(package, str)
-                and isinstance(lines, list)
-                and len(states) < MAX_DECLARED_FILES
-            ):
-                states[where] = {
-                    "package": package,
-                    "lines": [line for line in lines if isinstance(line, str) and len(line) <= 512][
-                        : max(0, MAX_DECLARED_LINES - kept)
-                    ],
-                }
+            kept = sum(len(s.get("lines") or []) for s in states.values())
+            if not isinstance(where, str) or not where.startswith("/"):
+                return
+            if len(states) >= MAX_DECLARED_FILES:
+                where, lines = "/", None  # more than the collector sends: as if one were unread
+            entry: dict[str, Any] = {"package": package if isinstance(package, str) else None}
+            if isinstance(lines, list) and data.get("unreadable") is None:
+                kept_lines = [line for line in lines if isinstance(line, str) and len(line) <= 512]
+                if len(kept_lines) != len(lines) or kept + len(lines) > MAX_DECLARED_LINES:
+                    entry["unreadable"] = "a line left out"  # it may have taken a path
+                else:
+                    entry["lines"] = kept_lines
+            else:
+                entry["unreadable"] = str(data.get("unreadable") or "not sent")[:200]
+            states[where] = entry
             return
         if name in ("package_file_changed", "conffile_changed") and data.get("path"):
             # rpm reports each difference apart (owner, then mode…): one item

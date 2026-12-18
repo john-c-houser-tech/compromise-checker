@@ -6280,14 +6280,21 @@ def pacman_matches(patterns, absolute):
 # Where a package declares the owner and mode its files take after installing, beyond its file
 # list (the Arch and Omarchy plan, A.6): systemd-tmpfiles' rules, which systemd applies at boot
 # and pacman's hook after each install, and Postfix's own table, which `postfix set-permissions`
-# applies. Sent only when the file is its package's own, by the SHA-256 the package lists for it,
-# read once: then the check can explain a mode or owner it declares.
-# A tmpfiles file of the same name here replaces the package's (tmpfiles.d(5)).
-TMPFILES_OVERRIDES = ("/etc/tmpfiles.d", "/run/tmpfiles.d")
-DECLARED_STATE_FILES = re.compile(r"/usr/lib/tmpfiles\.d/[^/]+\.conf|/etc/postfix/postfix-files")
+# applies. A file that is exactly its package's, by the SHA-256 the package lists, is sent with
+# the fields the check reads (type, path, mode, user, group: never a line's argument, where a
+# secret could be); every other tmpfiles file only with each line's type and path, since
+# systemd-tmpfiles uses the first line for a path and an earlier one may take its place.
+TMPFILES_DIRS = (
+    "/etc/tmpfiles.d",
+    "/run/tmpfiles.d",
+    "/usr/local/lib/tmpfiles.d",
+    "/usr/lib/tmpfiles.d",
+)
+POSTFIX_FILES = "/etc/postfix/postfix-files"
 MAX_DECLARED_BYTES = 256 * 1024
 MAX_DECLARED_LINES = 20000
 MAX_DECLARED_LINE = 512
+MAX_TMPFILES_NAMES = 1000
 
 
 def _pacman_state(info):
@@ -6296,47 +6303,110 @@ def _pacman_state(info):
     return {"now_mode": format(info.st_mode, "o"), "uid": info.st_uid, "gid": info.st_gid}
 
 
+def _declared_read(run, absolute):
+    """(bytes, None) of a declaration file, or (None, why not)."""
+    try:
+        raw, info = open_regular_file(absolute)
+    except (OSError, ValueError) as exc:
+        return None, str(exc) or "unreadable"
+    with raw:
+        if run.refusal(absolute, info, key_file=True):
+            return None, "refused"
+        try:
+            data = raw.read(MAX_DECLARED_BYTES + 1)
+        except OSError as exc:
+            return None, str(exc) or "unreadable"
+    if len(data) > MAX_DECLARED_BYTES:
+        return None, "too large"
+    return data, None
+
+
+def _declared_lines(data, fields, separator):
+    """Each line's first `fields` fields, without comments or blank lines; None if a line is
+    longer than the limit (left out, it could hide which line takes a path)."""
+    lines = []
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if len(line) > MAX_DECLARED_LINE:
+            return None
+        if line and not line.startswith("#"):
+            parts = line.split(separator) if separator else line.split()
+            lines.append((separator or " ").join(parts[:fields]))
+    return lines
+
+
 def record_declared_states(run, module, entries):
-    """A `declared_state_file` record (path, package, its lines without comments) for each
-    declaration file above that is exactly its package's."""
+    """`declared_state_file` records: {path, package, lines} for a declaration file that is
+    exactly its package's; {path, lines: type and path only} for every other tmpfiles file; and
+    {path, unreadable} for one that couldn't be read, listed or sent whole, after which the check
+    explains nothing from tmpfiles."""
     left = MAX_DECLARED_LINES
+    owned = {}
     for package, absolute, entry, is_config in entries:
         kind_name, digest, algorithm = entry[0], entry[4], entry[5]
-        if is_config or kind_name != "file" or not DECLARED_STATE_FILES.fullmatch(absolute):
+        if is_config or kind_name != "file" or not digest or algorithm != "sha256":
             continue
-        if not digest or algorithm != "sha256":
-            continue
-        if run.out_of_time():
-            break  # what was checked stands; the rest explains nothing
-        if absolute.startswith("/usr/lib/tmpfiles.d/") and any(
-            os.path.lexists(path(_join(d, absolute.rsplit("/", 1)[1]))) for d in TMPFILES_OVERRIDES
+        if absolute == POSTFIX_FILES or (
+            absolute.startswith("/usr/lib/tmpfiles.d/") and absolute.endswith(".conf")
         ):
-            continue
+            owned[absolute] = (package, digest)
+
+    def send(data):
+        nonlocal left
+        lines = data.get("lines", ())
+        if lines is None:
+            data = {"path": data["path"], "unreadable": "a line over the limit"}
+        elif len(lines) > left:
+            data = {"path": data["path"], "unreadable": "too many lines in all"}
+        else:
+            left -= len(lines)
+        run.stream.record(module, "declared_state_file", data)
+
+    if POSTFIX_FILES in owned:
+        package, digest = owned[POSTFIX_FILES]
+        data, _ = _declared_read(run, POSTFIX_FILES)
+        if data is not None and hashlib.sha256(data).hexdigest() == digest:
+            send(
+                {"path": POSTFIX_FILES, "package": package, "lines": _declared_lines(data, 5, ":")}
+            )
+    for directory in TMPFILES_DIRS:
+        if run.out_of_time():
+            send({"path": directory, "unreadable": "time"})
+            return
         try:
-            raw, info = open_regular_file(absolute)
-        except (OSError, ValueError):
+            names, truncated = list_directory(directory, MAX_TMPFILES_NAMES, run)
+        except FileNotFoundError:
             continue
-        with raw:
-            if run.refusal(absolute, info, key_file=True):
+        except OSError as exc:
+            send({"path": directory, "unreadable": str(exc) or "unreadable"})
+            continue
+        if truncated:
+            send({"path": directory, "unreadable": "too many files"})
+        for name in names:
+            if not name.endswith(".conf"):
                 continue
+            absolute = _join(directory, name)
+            if run.out_of_time():
+                send({"path": absolute, "unreadable": "time"})
+                return
             try:
-                data = raw.read(MAX_DECLARED_BYTES + 1)
+                target = os.readlink(path(absolute))
             except OSError:
+                target = None
+            if target == "/dev/null":
+                send({"path": absolute, "lines": []})  # masked: it hides the same name below
                 continue
-        if len(data) > MAX_DECLARED_BYTES or hashlib.sha256(data).hexdigest() != digest:
-            continue  # not its package's: its own difference is reported, and it explains nothing
-        lines = []
-        for line in data.decode("utf-8", errors="replace").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and len(line) <= MAX_DECLARED_LINE:
-                lines.append(line)
-        lines = lines[:left]
-        left -= len(lines)
-        run.stream.record(
-            module, "declared_state_file", {"path": absolute, "package": package, "lines": lines}
-        )
-        if left <= 0:
-            break
+            data, problem = _declared_read(run, absolute)
+            if data is None:
+                send({"path": absolute, "unreadable": problem})
+                continue
+            package, digest = owned.get(absolute, (None, None))
+            if package is not None and hashlib.sha256(data).hexdigest() == digest:
+                send(
+                    {"path": absolute, "package": package, "lines": _declared_lines(data, 5, None)}
+                )
+            else:
+                send({"path": absolute, "lines": _declared_lines(data, 2, None)})
 
 
 def verify_pacman(run, module):

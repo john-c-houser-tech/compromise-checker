@@ -20,6 +20,7 @@ systemd-tmpfiles uses the first line for a path, so only that one counts."""
 
 from __future__ import annotations
 
+import fnmatch
 import re
 import stat
 from dataclasses import dataclass
@@ -29,6 +30,12 @@ from checker import family
 
 TMPFILES = re.compile(r"/usr/lib/tmpfiles\.d/[^/]+\.conf")
 POSTFIX_FILES = "/etc/postfix/postfix-files"
+TMPFILES_DIRS = (
+    "/etc/tmpfiles.d",
+    "/run/tmpfiles.d",
+    "/usr/local/lib/tmpfiles.d",
+    "/usr/lib/tmpfiles.d",
+)
 # tmpfiles types that set a path's mode and owner: create (d, D, e, f, F, v, q, Q, …) or adjust
 # (z, and Z for everything under it too).
 _TYPES = set("dDefFvqQzZ")
@@ -55,7 +62,7 @@ _WEB_ACCOUNTS = {"http", "www-data", "nginx"}
 
 @dataclass(frozen=True)
 class Declared:
-    package: str
+    package: str | None  # None: it explains nothing, only takes the path (a blocker)
     mode: int | None  # permission bits (07777); None: not set
     user: str | None
     group: str | None
@@ -63,14 +70,14 @@ class Declared:
     setgid: bool = False  # may give a regular file set-group-ID (Postfix's table only)
 
 
+BLOCKER = Declared(None, None, None, None)
+# tmpfiles' lines for ACLs and attributes, and the cleaning exclusions, are kept apart from the
+# others for a path: they neither take it nor set a mode or owner.
+_APART = set("aAhHxX")
+
+
 def _octal(text: str) -> int | None:
-    text = text.lstrip(":")
     return int(text, 8) if re.fullmatch(r"[0-7]{3,4}", text) else None
-
-
-def _account(text: str) -> str | None:
-    text = text.lstrip(":")
-    return None if text in ("", "-") else text
 
 
 def _plain(where: str) -> bool:
@@ -81,76 +88,136 @@ def _plain(where: str) -> bool:
     return all(part not in ("", ".", "..") for part in parts)
 
 
-def tmpfiles(lines: list[str], package: str) -> list[tuple[str, Declared]]:
-    found = []
-    for line in lines:
-        fields = line.split()
-        if len(fields) < 3 or fields[0][0] not in _TYPES:
-            continue
-        kind, where = fields[0][0], fields[1].rstrip("/")
-        if not _plain(where):
-            continue
-        if kind == "Z" and where.count("/") < 3:
-            continue  # Z /usr, Z /var/lib: too far for anything to be explained by it
-        mode_field = fields[2]
-        if mode_field.startswith("~"):
-            mode = None  # a mask on what is there: not one mode
-        else:
-            mode = None if mode_field == "-" else _octal(mode_field)
-            if mode is None and mode_field != "-":
-                continue  # not a mode tmpfiles takes
-        user = _account(fields[3]) if len(fields) > 3 else None
-        group = _account(fields[4]) if len(fields) > 4 else None
-        if mode is None and user is None and group is None:
-            continue
-        found.append((where, Declared(package, mode, user, group, below=kind == "Z")))
-    return found
+def _pattern(where: str) -> str:
+    """A shell pattern for what a path with specifiers or globs could name."""
+    return re.sub(r"%.", "*", where.rstrip("/") or "/")
 
 
-def postfix_files(lines: list[str], package: str) -> list[tuple[str, Declared]]:
-    found = []
-    for line in lines:
-        fields = line.split(":")
-        if len(fields) < 5:
-            continue
-        name, _, owner, group, mode_field = fields[:5]
-        head, sep, tail = name.partition("/")
-        if head not in _POSTFIX:
-            continue
-        where = _POSTFIX[head] + (sep + tail if sep else "")
-        if not _plain(where):
-            continue
-        mode = None if mode_field == "-" else _octal(mode_field)
-        user = None if owner == "-" else _POSTFIX_ACCOUNTS.get(owner, owner)
-        grp = None if group == "-" else _POSTFIX_ACCOUNTS.get(group, group)
-        if any(a is not None and a.startswith("$") for a in (user, grp)):
-            continue
-        found.append((where, Declared(package, mode, user, grp, setgid=True)))
-    return found
+def tmpfiles_line(line: str, package: str | None) -> tuple[str, Declared] | None:
+    """(the path, what the line declares there): a blocker unless the line is a plain,
+    unconditional mode or owner from `package`; None for a line kept apart or with no path."""
+    fields = line.split()
+    if len(fields) < 2 or not fields[0] or fields[0][0] in _APART:
+        return None
+    kind, where = fields[0][0], fields[1].rstrip("/") or "/"
+    mode_field, user, group = (fields[2:5] + ["-", "-", "-"])[:3]
+    if package is None or kind not in _TYPES or not _plain(where):
+        return where, BLOCKER
+    if kind == "Z" and where.count("/") < 3:
+        return where, BLOCKER  # Z /usr, Z /var/lib: too far for anything to be explained by it
+    if any(f.startswith((":", "~")) for f in (mode_field, user, group)):
+        return where, BLOCKER  # only when creating, or a mask on what is there: not one state
+    mode = None if mode_field == "-" else _octal(mode_field)
+    if mode is None and mode_field != "-":
+        return where, BLOCKER
+    declared = Declared(
+        package,
+        mode,
+        None if user == "-" else user,
+        None if group == "-" else group,
+        below=kind == "Z",
+    )
+    if declared.mode is None and declared.user is None and declared.group is None:
+        return where, BLOCKER
+    return where, declared
 
 
-def declarations(snapshot: Any) -> dict[str, Declared]:
-    """The declaration in force for each path, from repositories' packages: systemd-tmpfiles
-    reads its files in the order of their names and uses the first line for a path."""
+def postfix_line(line: str, package: str) -> tuple[str, Declared] | None:
+    fields = line.split(":")
+    if len(fields) < 5:
+        return None
+    name, _, owner, group, mode_field = fields[:5]
+    head, sep, tail = name.partition("/")
+    if head not in _POSTFIX:
+        return None
+    where = _POSTFIX[head] + (sep + tail if sep else "")
+    if not _plain(where):
+        return None
+    mode = None if mode_field == "-" else _octal(mode_field)
+    user = None if owner == "-" else _POSTFIX_ACCOUNTS.get(owner, owner)
+    grp = None if group == "-" else _POSTFIX_ACCOUNTS.get(group, group)
+    if any(a is not None and a.startswith("$") for a in (user, grp)):
+        return where, BLOCKER
+    return where, Declared(package, mode, user, grp, setgid=True)
+
+
+@dataclass
+class Declarations:
+    paths: dict[str, Declared]  # the line in force for each path
+    patterns: list[str]  # lines with specifiers or globs: they may take any path they match
+
+    def applying(self, path: str, package: str) -> Declared | None:
+        """The declaration in force for `path`: its own line, or else the nearest folder above's
+        when that is a Z line. None when there is none, or when it isn't `package`'s, or a
+        pattern could name the path or a folder between."""
+        where = path
+        while True:
+            if any(fnmatch.fnmatchcase(where, p) for p in self.patterns):
+                return None
+            found = self.paths.get(where)
+            if found is not None:
+                if where != path and not found.below:
+                    return None
+                return found if found.package == package else None
+            if where.count("/") <= 1:
+                return None
+            where = where.rsplit("/", 1)[0]
+
+
+def _priority(where: str) -> int:
+    folder = where.rsplit("/", 1)[0]
+    return TMPFILES_DIRS.index(folder) if folder in TMPFILES_DIRS else len(TMPFILES_DIRS)
+
+
+def declarations(snapshot: Any) -> Declarations:
+    """What a package declares, path by path: systemd-tmpfiles reads its files in the order of
+    their names, one of a name in /etc or /run hiding the others, and uses the first line for a
+    path; Postfix's table comes after, for paths tmpfiles doesn't name."""
     files = (snapshot.live or {}).get("declared_states")
+    found = Declarations({}, [])
     if not isinstance(files, dict):
-        return {}
+        return found
     signed = repository_packages(snapshot)
-    found: dict[str, Declared] = {}
-    for where in sorted(files, key=lambda w: (w == POSTFIX_FILES, w.rsplit("/", 1)[-1], w)):
-        entry = files[where]
-        package = entry.get("package") if isinstance(entry, dict) else None
-        if not isinstance(package, str) or package not in signed:
+    tmpfiles: dict[str, str] = {}
+    for where, entry in files.items():
+        if not isinstance(where, str) or not isinstance(entry, dict) or where == POSTFIX_FILES:
             continue
-        lines = [line for line in entry.get("lines") or [] if isinstance(line, str)]
-        if isinstance(where, str) and TMPFILES.fullmatch(where):
-            parsed = tmpfiles(lines, package)
-        elif where == POSTFIX_FILES and package == "postfix":
-            parsed = postfix_files(lines, package)
-        else:
-            continue
-        for path, declared in parsed:
-            found.setdefault(path, declared)
+        if entry.get("unreadable") is not None or not isinstance(entry.get("lines"), list):
+            tmpfiles = {}  # what one couldn't read may say anything: tmpfiles explains nothing
+            break
+        name = where.rsplit("/", 1)[-1]
+        if name not in tmpfiles or _priority(where) < _priority(tmpfiles[name]):
+            tmpfiles[name] = where
+    else:
+        for name in sorted(tmpfiles):
+            entry = files[tmpfiles[name]]
+            package = entry.get("package")
+            trusted = (
+                package
+                if isinstance(package, str)
+                and package in signed
+                and TMPFILES.fullmatch(tmpfiles[name])
+                else None
+            )
+            for line in entry["lines"]:
+                parsed = tmpfiles_line(line, trusted) if isinstance(line, str) else None
+                if parsed is None:
+                    continue
+                where, declared = parsed
+                if _plain(where):
+                    found.paths.setdefault(where, declared)
+                else:
+                    found.patterns.append(_pattern(where))
+    table = files.get(POSTFIX_FILES)
+    if isinstance(table, dict) and table.get("package") == "postfix" and "postfix" in signed:
+        for line in table.get("lines") or []:
+            parsed = postfix_line(line, "postfix") if isinstance(line, str) else None
+            if parsed is not None and parsed[0] not in found.paths:
+                found.paths[parsed[0]] = parsed[1]
+    if not tmpfiles and any(
+        isinstance(e, dict) and e.get("unreadable") is not None for e in files.values()
+    ):
+        found.paths = {}  # tmpfiles' lines unknown: even Postfix's could be taken by one
     return found
 
 
@@ -183,18 +250,8 @@ def _id(snapshot: Any, section: str, name: str | None) -> int | None:
     return number if isinstance(number, int) and not isinstance(number, bool) else None
 
 
-def _applying(found: dict[str, Declared], path: str, package: str) -> list[Declared]:
-    here = [found[path]] if path in found else []
-    parent = path
-    while parent.count("/") > 1:
-        parent = parent.rsplit("/", 1)[0]
-        if parent in found and found[parent].below:
-            here.append(found[parent])
-    return [d for d in here if d.package == package]
-
-
 def explained(
-    path: str, item: dict[str, Any], found: dict[str, Declared], snapshot: Any, signed: set[str]
+    path: str, item: dict[str, Any], found: Declarations, snapshot: Any, signed: set[str]
 ) -> bool:
     """Whether every difference of this package file is its own package's declared state: one
     declaration sets each field that differs, and its mode, owner and group are the file's now."""
@@ -216,24 +273,23 @@ def explained(
         return False
     if package in _NGINX and _NGINX_TEMP.fullmatch(path) and "mode" not in results:
         return uid in _web_ids(snapshot, "accounts") and gid in _web_ids(snapshot, "groups")
-    for d in _applying(found, path, package):
-        if ("mode" in results and d.mode is None) or ("owner" in results and d.user is None):
-            continue
-        if "group" in results and d.group is None:
-            continue
-        if d.mode is not None and d.mode != bits:
-            continue
-        if d.user is not None and _id(snapshot, "accounts", d.user) != uid:
-            continue
-        if d.group is not None and _id(snapshot, "groups", d.group) != gid:
-            continue
-        gained = bits & ~stat.S_IMODE(expected) if "mode" in results else 0
-        if kind == stat.S_IFREG and gained & stat.S_ISUID:
-            continue  # set-user-ID on a program: never explained
-        if kind == stat.S_IFREG and gained & stat.S_ISGID and not (d.setgid and d.group):
-            continue
-        return True
-    return False
+    d = found.applying(path, package)
+    if d is None:
+        return False
+    if ("mode" in results and d.mode is None) or ("owner" in results and d.user is None):
+        return False
+    if "group" in results and d.group is None:
+        return False
+    if d.mode is not None and d.mode != bits:
+        return False
+    if d.user is not None and _id(snapshot, "accounts", d.user) != uid:
+        return False
+    if d.group is not None and _id(snapshot, "groups", d.group) != gid:
+        return False
+    gained = bits & ~stat.S_IMODE(expected) if "mode" in results else 0
+    if kind == stat.S_IFREG and gained & stat.S_ISUID:
+        return False  # set-user-ID on a program: never explained
+    return not (kind == stat.S_IFREG and gained & stat.S_ISGID and not (d.setgid and d.group))
 
 
 _NGINX = {"nginx", "nginx-mainline"}

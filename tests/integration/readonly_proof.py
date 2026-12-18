@@ -356,6 +356,9 @@ omarchy-apply-system --install-user owner --first-install >/dev/null \
 runuser -u owner -- env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME=/home/owner \
     MISE_OFFLINE=1 MISE_LOG_LEVEL=error \
     bash -c 'cd && /usr/share/omarchy/bin/omarchy-provision-user --first-install' >/dev/null
+# Omarchy's pacman.conf, which omarchy-apply-system put in place, has [multilib], which Arch's
+# leaves out: its list is fetched (from the same copy of Arch) before the proofs install more.
+again pacman -Sy --noconfirm >/dev/null
 # What a booted Omarchy runs, started now since nothing reboots: Omarchy only enables them.
 # Not NetworkManager, systemd-resolved or greetd, which would take over Linode's network and
 # console. Limine's snapshot sync goes: with no ESP and no btrfs it would restart forever.
@@ -541,15 +544,23 @@ if command -v pacman >/dev/null 2>&1; then
         >/dev/null
     # Arch's own worldwide mirror first: the image's one (mirrors.kernel.org) timed out from
     # a new Linode (2026-12-18), and each step is tried again, pacman keeping what it fetched.
-    # Omarchy's server takes Omarchy's own mirror instead (ARCH_MIRROR, from setup_script).
+    # Omarchy's server takes Omarchy's own copy of Arch instead (ARCH_MIRROR, from
+    # setup_script), and only it, as Omarchy's own list has it: a fetch that failed there once
+    # would otherwise take Arch's live lists from the next mirror, newer than Omarchy's packages.
     mirror=${ARCH_MIRROR:-'https://geo.mirror.pkgbuild.com/$repo/os/$arch'}
     list=/etc/pacman.d/mirrorlist  # put first, an empty list included
-    { echo "Server = $mirror"; cat "$list"; } > "$list.cc"
-    mv "$list.cc" "$list"
+    if [ -n "${ARCH_MIRROR:-}" ]; then
+        echo "Server = $mirror" > "$list"
+    else
+        { echo "Server = $mirror"; cat "$list"; } > "$list.cc"
+        mv "$list.cc" "$list"
+    fi
     again() { "$@" && return 0; sleep 15; "$@" && return 0; sleep 15; "$@"; }
     again pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
     # Nor the firmware: a virtual machine loads none, and it is most of what an upgrade fetches.
-    again pacman -Su --noconfirm --needed --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
+    # On Omarchy, -uu: a package the image has newer than Omarchy's copy of Arch goes back to it.
+    again pacman -Su${ARCH_MIRROR:+u} --noconfirm --needed \
+        --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
     # A new OpenSSH refuses new connections until sshd restarts (Arch's 9.8p1 news); its unit
     # kills only the listener, so this session stays.
     systemctl try-restart sshd

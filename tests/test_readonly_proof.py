@@ -682,7 +682,7 @@ def test_omarchy_s_setup_has_longer_and_its_mirror_and_services_after_omarchy_s_
     assert "tail -n 40 /var/log/omarchy-install.log" in setup
 
 
-def test_the_setup_s_first_mirror_is_omarchy_s_only_on_omarchy(tmp_path):
+def test_the_setup_s_first_mirror_is_omarchy_s_only_on_omarchy():
     import re
     import subprocess
 
@@ -700,3 +700,34 @@ def test_the_setup_s_first_mirror_is_omarchy_s_only_on_omarchy(tmp_path):
             check=False,
         )
         assert done.stdout.strip() == server, done.stderr
+
+
+def test_omarchy_s_mirror_list_is_its_copy_of_arch_alone_and_matches_it(tmp_path):
+    import re
+    import subprocess
+
+    [block] = re.findall(r"^    list=/etc/pacman.d/mirrorlist.*?^    fi$", proof.SETUP, re.M | re.S)
+    for distro, expected in (
+        ("arch", ["Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch", "Server = old"]),
+        ("omarchy", [f"Server = {proof.OMARCHY_ARCH_MIRROR}"]),
+    ):
+        mirrors = tmp_path / f"{distro}-mirrorlist"
+        mirrors.write_text("Server = old\n")
+        head = proof.setup_script(distro, "192.0.2.7", "k").split("\n", 1)[0]
+        prefix = head + "\n" if head.startswith("ARCH_MIRROR=") else ""
+        [pick] = re.findall(r"^    mirror=.*$", proof.SETUP, re.M)
+        script = prefix + pick + "\n" + block.replace("/etc/pacman.d/mirrorlist", str(mirrors))
+        done = subprocess.run(
+            ["bash", "-euc", script],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,  # noqa: S607
+        )
+        assert done.returncode == 0, done.stderr
+        assert mirrors.read_text().splitlines() == expected
+    # -uu on Omarchy only: the image's newer packages go back to Omarchy's copy of Arch.
+    assert "pacman -Su${ARCH_MIRROR:+u} " in proof.SETUP
+    setup = proof.setup_script("omarchy", "192.0.2.7", "k")
+    assert setup.index("again pacman -Sy --noconfirm >/dev/null") > setup.index(
+        "omarchy-apply-system"
+    )

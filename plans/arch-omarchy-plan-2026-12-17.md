@@ -211,7 +211,9 @@ machine is usually someone's own computer, so an install there is a different sh
   (`stable-mirror.omarchy.org`, frozen at each Omarchy release) from its first upgrade on, as on
   any Omarchy machine: Omarchy's packages are built against it, and Arch's live mirror had
   already moved past it on the first run (Arch's `hyprgraphics` at `.so` 7, Omarchy's
-  `hyprland` needing `.so` 6). Linode's kernel stays and nothing reboots,
+  `hyprland` needing `.so` 6). Only that mirror, and `-Suu`, so a package newer than Omarchy's
+  copy goes back to it; and the lists are fetched again after Omarchy's own `pacman.conf`
+  adds `[multilib]`. Linode's kernel stays and nothing reboots,
   though Omarchy's boot-image settings and Limine hook are installed. The packages come signed
   from the repository; the ISO's sha256-only packages (its offline copy) are covered by the
   laptop install, not by this proof. To expect: Omarchy's `/etc/skel` seeds the setup's later

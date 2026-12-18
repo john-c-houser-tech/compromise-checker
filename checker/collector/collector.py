@@ -4003,6 +4003,7 @@ def collect_tree(
     spool=False,
     home=None,
     transform=None,
+    home_links=False,
 ):
     """Walk one directory (see "Directory walks"), recording each entry as a
     `file` record, then send the text of the small text files in it, masked.
@@ -4013,8 +4014,9 @@ def collect_tree(
     files already sent (by path), so each is done once per module; a linked
     top is recorded as a `config_link` (with `extra`) even when its target
     was walked already. `spool` marks cron's spool walks and `home` a home
-    whose text the opt-in allows (see send_file). A missing top is skipped
-    without a record."""
+    whose text the opt-in allows (see send_file). `home_links`: a home's
+    folder, whose links' targets are hashed (home_file_facts). A missing top
+    is skipped without a record."""
     directory, risk = resolve_links(top)
     if risk:
         run.stream.record(module, "not_examined", {"path": top, "reason": risk})
@@ -4074,6 +4076,14 @@ def collect_tree(
     for entry in walk:
         if extra:
             entry.update(extra)
+        if home_links and entry.get("type") == "l" and "error" not in entry:
+            # A link in a home's folder (stow's ~/.config/hypr/autostart.lua -> ~/dotfiles/…):
+            # what it leads to is hashed under the home rules, as for ~/.bashrc, so an edit
+            # there shows. Never its text.
+            facts = home_file_facts(run, entry["path"]) or {}
+            for key in ("resolved", "target_sha256", "target_not_examined", "hash_skipped"):
+                if key in facts:
+                    entry[key] = facts[key]
         run.stream.record(module, "file", entry)
         if entry.get("type") != "-" or "error" in entry:
             continue
@@ -4603,8 +4613,11 @@ def module_startup(run):
                 # bash reads .bashrc.d's top only; Lua modules nest ("hypr.a.b" is hypr/a/b.lua).
                 max_depth=1 if relative == ".bashrc.d" else 2 if not _lua(relative) else 5,
                 choose=_text if home["text"] else _no_text,
-                extra=fields,
+                # Which start-up place, wherever it leads (a dotfiles link): what the check
+                # leaves out there (Hyprland's backups, Omarchy's hook examples) goes by it.
+                extra=dict(fields, startup_dir=relative),
                 home=home["text"],
+                home_links=True,
             )
         for relative in HOME_BIN_DIRS:
             record_home_bin(run, module, home, relative, fields, system_dirs)

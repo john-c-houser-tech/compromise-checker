@@ -154,23 +154,24 @@ FIRST_SYSTEM = (
 
 
 # Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded, but
-# only in a hypr folder (~/.config/hypr, or where a link to it leads): elsewhere a ".bak" name
-# runs all the same (bash sources every file in ~/.bashrc.d).
+# only in ~/.config/hypr: elsewhere a ".bak" name runs all the same (bash sources every file in
+# ~/.bashrc.d).
 _BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$")
 
 
 def _not_loaded(section: str, path: str, item: dict) -> bool:
     """A backup Omarchy keeps of a home's Hyprland file when it rewrites it: nothing loads it by
     that name (only a configuration file that names it would, and that file's change is
-    judged). Told by its name, wherever ~/.config/hypr leads (a dotfiles link). Anything else
-    there, a script the configuration runs included, is judged. Also an example in Omarchy's
-    hooks folder (.sample), which omarchy-hook never runs."""
+    judged). Also an example in Omarchy's hooks folder (.sample), which omarchy-hook never
+    runs. Told by the start-up place the collector found it under (startup_dir), wherever that
+    leads (a dotfiles link), and its name. Anything else there, a script the configuration runs
+    included, is judged."""
     if section != "startup" or not _in_home(path, item):
         return False
-    if "/hypr/" in path and _BACKUP.search(path):
-        return True
-    # An example in Omarchy's hooks folder: omarchy-hook skips a file ending in .sample.
-    return "/.config/omarchy/hooks/" in path and path.endswith(".sample")
+    place = item.get("startup_dir")
+    if place == ".config/hypr":
+        return bool(_BACKUP.search(path))
+    return place == ".config/omarchy/hooks" and path.endswith(".sample")
 
 
 def _in_system(places, path: str) -> bool:
@@ -211,6 +212,15 @@ def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     if not isinstance(then, dict) and not _in_scope(FIRST_LOOKED_FOR, rest):
         return None  # a baseline that didn't say looked for all the rest
     return _late(item, context)
+
+
+def _target_first_hashed(fields: dict, current: dict) -> bool:
+    """A link in a home's start-up folder whose target the baseline's collector didn't follow
+    (before A.5c only a named file's was, ~/.bashrc): its hash now is a first look, not a
+    change. A link whose target was followed then and not hashed stays judged."""
+    old_target = fields["target_sha256"][0]
+    old_resolved = fields["resolved"][0] if "resolved" in fields else current.get("resolved")
+    return old_target is None and old_resolved is None and current.get("record") == "file"
 
 
 def _late(item: dict, context: Context) -> str:
@@ -434,6 +444,8 @@ def changes(context: Context) -> list[Finding]:
             if not _is_file(current) or _not_loaded(section, path, current):
                 continue
             what = sorted(set(fields) & (CONTENT | OWNERSHIP))
+            if "target_sha256" in what and _target_first_hashed(fields, current):
+                what.remove("target_sha256")
             if not what:
                 continue  # only its times or inode: touched, not changed
             if section == "startup" and _home_bin(path, current):

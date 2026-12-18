@@ -1072,6 +1072,35 @@ def test_an_assessment_lists_every_foreign_package_with_its_version(home):
     assert any(g.startswith("checked on the machine only: 1 package") for g in coverage["gaps"])
 
 
+def test_a_linked_start_up_file_s_target_is_judged_once_hashed():
+    from checker.checks import Context, run_checks
+
+    path = "/home/amy/.config/hypr/autostart.lua"
+    link = {"type": "l", "link_target": "/home/amy/dotfiles/autostart.lua", "mode": "0777",
+            "home": "/home/amy", "startup_dir": ".config/hypr", "record": "file"}  # fmt: skip
+    hashed = {**link, "resolved": "/home/amy/dotfiles/autostart.lua"}
+
+    def bands(before_item, after_item):
+        before, after = snap(startup={path: before_item}), snap(startup={path: after_item})
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=after, baseline_id="a",
+            since_baseline=compare(before, after), baseline_snapshot=before,
+        )  # fmt: skip
+        findings, _ = run_checks(context)
+        return [f.band for f in findings if f.check == "persistence.changes"]
+
+    # The file it leads to edited: a change.
+    assert bands({**hashed, "target_sha256": "a" * 64}, {**hashed, "target_sha256": "b" * 64}) == [
+        "medium"
+    ]
+    # A baseline whose collector didn't follow it: the first hash isn't a change.
+    assert bands(link, {**hashed, "target_sha256": "b" * 64}) == []
+    # Followed then and not hashed (refused, say): judged.
+    assert bands({**hashed, "hash_skipped": "x"}, {**hashed, "target_sha256": "b" * 64}) == [
+        "medium"
+    ]
+
+
 def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     from checker.checks import Context, run_checks
 
@@ -1081,12 +1110,13 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     }  # fmt: skip
     older = {"files": [".bashrc"], "dirs": [".config/autostart"]}  # no "system": before A.5c
 
-    def found(path, then=now, ctime="2026-11-01T00:00:00+00:00", home=True):
+    def found(path, then=now, ctime="2026-11-01T00:00:00+00:00", home=True, place=None):
         before = snap(startup={})
         if then is not None:  # None: a baseline from before the scope record
             before.live["home_startup_scope"] = then
         item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "ctime": ctime,
-                **({"home": "/home/amy"} if home else {})}  # fmt: skip
+                **({"home": "/home/amy"} if home else {}),
+                **({"startup_dir": place} if place else {})}  # fmt: skip
         after = snap(startup={path: item})
         after.live["home_startup_scope"] = now
         context = Context(
@@ -1103,17 +1133,20 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     assert found("/home/amy/.config/uwsm/env")[0] == ["medium"]
     assert found("/usr/share/wayland-sessions/evil.desktop", home=False)[0] == ["medium"]
     assert found("/etc/greetd/config.toml", home=False)[0] == ["medium"]
-    # Omarchy's backups: nothing, wherever the folder leads (a dotfiles link).
-    assert found("/home/amy/.config/hypr/hyprland.lua.bak.1793220217")[0] == []
-    assert found("/home/amy/dotfiles/hypr/monitors.lua.bak.1788644632")[0] == []
-    # A ".bak" name elsewhere runs all the same (bash sources every file in ~/.bashrc.d).
-    assert found("/home/amy/.bashrc.d/prompt.conf.bak")[0] == ["medium"]
+    # Omarchy's backups: nothing, found under ~/.config/hypr wherever it leads (a dotfiles link).
+    hypr = ".config/hypr"
+    assert found("/home/amy/.config/hypr/hyprland.lua.bak.1793220217", place=hypr)[0] == []
+    assert found("/home/amy/dotfiles/hyprland/monitors.lua.bak.1788644632", place=hypr)[0] == []
+    # A ".bak" name elsewhere runs all the same (bash sources every file in ~/.bashrc.d), in a
+    # home named hypr too.
+    assert found("/home/amy/.bashrc.d/prompt.conf.bak", place=".bashrc.d")[0] == ["medium"]
+    assert found("/home/hypr/.bashrc.d/prompt.conf.bak", place=".bashrc.d")[0] == ["medium"]
     # A baseline from before the scope record: Hyprland's files there aren't new either.
     bands, gaps = found("/home/amy/.config/hypr/hyprland.lua", then=None)
     assert bands == [] and any("didn't look for" in g for g in gaps)
     # A script the configuration runs, or a file another one loads: judged.
-    assert found("/home/amy/.config/hypr/scripts/start.sh")[0] == ["medium"]
-    assert found("/home/amy/.config/hypr/lua.bak.d/x.lua")[0] == ["medium"]
+    assert found("/home/amy/.config/hypr/scripts/start.sh", place=hypr)[0] == ["medium"]
+    assert found("/home/amy/.config/hypr/lua.bak.d/x.lua", place=hypr)[0] == ["medium"]
     # Where Omarchy's Lua finds a module first, and what it loads whole.
     now["dirs"] += [".local/state/hypr", ".local/state/omarchy/toggles/hypr"]
     assert found("/home/amy/.local/state/hypr/autostart.lua")[0] == ["medium"]
@@ -1122,7 +1155,12 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     now["dirs"] += [".config/omarchy/hooks"]
     assert found("/home/amy/.config/omarchy/hooks/post-boot.d/evil")[0] == ["medium"]
     assert found("/home/amy/.config/omarchy/hooks/post-update")[0] == ["medium"]
-    assert found("/home/amy/.config/omarchy/hooks/post-boot.d/weather.sample")[0] == []
+    hooks = ".config/omarchy/hooks"
+    assert found("/home/amy/.config/omarchy/hooks/post-boot.d/weather.sample", place=hooks)[0] == []
+    assert found("/home/amy/dotfiles/hooks/post-boot.d/weather.sample", place=hooks)[0] == []
+    assert found("/home/amy/.config/omarchy/hooks/post-boot.d/x.sample", place=".bashrc.d")[0] == [
+        "medium"
+    ]
     # A baseline from before these were read: not judged new, said so; changed since: judged.
     for path, home in (("/home/amy/.config/hypr/hyprland.lua", True),
                        ("/usr/share/wayland-sessions/hyprland.desktop", False)):  # fmt: skip

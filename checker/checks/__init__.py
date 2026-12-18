@@ -53,8 +53,9 @@ from checker.snapshot import Snapshot
 # pacman's lists explained by their own update, keyring updates, pacman's repository files read,
 # .pacnew leftovers, and the system-and-packages-disagree gap (the Arch and Omarchy plan, A.3).
 # 39: pacman's repository order and signature levels (software.repository's above, order and
-# signatures).
-CHECKS_VERSION = 39
+# signatures). 40: packages built on the machine or installed from a file (software.packages'
+# foreign and replaced, and the coverage's foreign_packages; the Arch and Omarchy plan, A.5a).
+CHECKS_VERSION = 40
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

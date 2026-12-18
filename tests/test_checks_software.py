@@ -442,13 +442,15 @@ def test_a_foreign_package_installed_since_the_baseline_is_said_apart():
 
     before = arch(bash="pgp", airship="none")
     after = arch(bash="pgp", airship="none", yay="none", stripe="sha256", curl="pgp")
-    found = {f.variant: f for f in of(run([], after, baseline=before), "software.packages")}
+    every = of(run([], after, baseline=before), "software.packages")
+    found = {f.variant: f for f in every}
     # Built on the machine (yay) or installed from a file with only a checksum (stripe): low,
-    # said apart, with their versions; the one there at the baseline isn't new.
-    assert found["foreign"].band == "low"
-    assert found["foreign"].summary == "2: stripe 1.0-1, yay 1.0-1"
+    # said apart, one finding each with its version; the one there at the baseline isn't new.
+    foreign = [f for f in every if f.variant == "foreign"]
+    assert [f.summary for f in foreign] == ["1: stripe 1.0-1", "1: yay 1.0-1"]
+    assert {f.band for f in foreign} == {"low"}
     # A rule names the package, not its version.
-    assert found["foreign"].entities == ["package:stripe", "package:yay"]
+    assert [f.entities for f in foreign] == [["package:stripe"], ["package:yay"]]
     assert found["installed"].summary == "1: curl"
     assert "replaced" not in found  # no baseline snapshot given: nothing to compare
 
@@ -470,14 +472,13 @@ def test_a_signed_package_replaced_by_a_local_build_is_medium():
     before = _arch(openssh=("pgp", "10.2p1-1"), sudo=("pgp", "1.9.17-1"), yay=("none", "12-1"))
     # The same version rebuilt on the machine (pacman -U), and a newer one: both replaced.
     after = _arch(openssh=("none", "10.2p1-1"), sudo=("sha256", "1.9.18-1"), yay=("none", "13-1"))
-    found = {
-        f.variant: f
-        for f in of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
-    }
-    assert found["replaced"].band == "medium"
-    assert found["replaced"].summary == "2: openssh 10.2p1-1, sudo 1.9.18-1"
-    assert found["replaced"].entities == ["package:openssh", "package:sudo"]
-    assert "foreign" not in found  # yay was foreign at the baseline too
+    every = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    replaced = [f for f in every if f.variant == "replaced"]
+    assert [(f.band, f.summary) for f in replaced] == [
+        ("medium", "1: openssh 10.2p1-1"), ("medium", "1: sudo 1.9.18-1")
+    ]  # fmt: skip
+    assert [f.entities for f in replaced] == [["package:openssh"], ["package:sudo"]]
+    assert "foreign" not in {f.variant for f in every}  # yay was foreign at the baseline too
 
 
 def test_a_foreign_install_stays_low_in_an_updater_run_or_a_window():
@@ -534,7 +535,23 @@ def test_an_older_baseline_says_replacements_werent_judged():
     )  # fmt: skip
     findings, _ = run_checks(context)
     assert not [f for f in findings if f.variant == "replaced"]
-    assert any(g.startswith("packages replaced by local builds not judged") for g in context.gaps)
+    assert [g for g in context.gaps if g.startswith("replacement")] == [
+        "replacement by a local build not judged for 1 package: the baseline doesn't record how"
+        " they were installed (a new baseline does)"
+    ]
+    # A baseline that records some packages' validation and not others': said for those.
+    partial = _arch(openssh=("pgp", "1-1"), sudo=("pgp", "1-1"))
+    partial.live["package_builds"]["sudo x86_64"] = {"built": 1, "validation": None}
+    after = _arch(openssh=("pgp", "1-1"), sudo=("none", "1-1"))
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=compare(partial, after), since_previous=None,
+        earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=partial,
+    )  # fmt: skip
+    findings, _ = run_checks(context)
+    assert not [f for f in findings if f.variant == "replaced"]
+    [said] = [g for g in context.gaps if g.startswith("replacement")]
+    assert "for 1 package" in said
 
 
 def test_a_version_cant_read_as_the_checkers_own_count():

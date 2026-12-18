@@ -196,56 +196,50 @@ def packages(context: Context) -> list[Finding]:
     # x86_64 one): an unsigned package replaced a signed one (pacman -U of a rebuilt openssh,
     # say). Medium, and said whether or not its version changed.
     was = context.baseline_snapshot
-    signed_then = {_name(k) for k in _signed(was)} if was is not None else set()
+    signed_then, unknown_then = _signed(was) if was is not None else (set(), set())
     replaced = sorted(k for k in foreign if _name(k) in signed_then)
-    if was is not None and foreign and not (was.live or {}).get("package_builds"):
-        # A baseline from a collector that didn't record them: a replacement can't be seen.
+    unjudged = sorted(k for k in foreign if _name(k) in unknown_then and k not in replaced)
+    if unjudged:
+        # The baseline didn't record how these were installed (a collector from before, or a
+        # record without it): whether a signed package was replaced can't be seen.
         context.gaps.append(
-            "packages replaced by local builds not judged: the baseline doesn't record how its"
-            " packages were installed (a new baseline does)"
+            f"replacement by a local build not judged for {len(unjudged)} package"
+            f"{'s' if len(unjudged) != 1 else ''}: the baseline doesn't record how"
+            " they were installed (a new baseline does)"
         )
-    added_foreign = sorted(k for k in diff["added"] if k in foreign and k not in replaced)
-    if added_foreign:
+    items = context.items("packages")
+    # One finding a package, so a rule naming one hides that one only (a rule for these must
+    # name the package: checker.whitelist).
+    for k in sorted(k for k in diff["added"] if k in foreign and k not in replaced):
         findings.append(
             _grouped(
                 "software.packages",
-                "Packages built on the machine or installed from a file since the baseline",
+                "A package built on the machine or installed from a file since the baseline",
                 "low",
                 "foreign",
-                [_name(k) for k in added_foreign],
-                [context.change_ref("packages", k, "added") for k in added_foreign],
-                [t for k in added_foreign if (t := _time(diff["added"][k].get("installed")))],
+                [_name(k)],
+                [context.change_ref("packages", k, "added")],
+                [t] if (t := _time(diff["added"][k].get("installed"))) else [],
                 context,
-                added_foreign,
-                labels=[_labelled(k, foreign) for k in added_foreign],
+                [k],
+                labels=[_labelled(k, foreign)],
             )
         )
-    if replaced:
-        items = context.items("packages")
+    for k in replaced:
+        how = "changed" if k in diff["changed"] else "added" if k in diff["added"] else None
         findings.append(
             _grouped(
                 "software.packages",
-                "Packages from a repository replaced by ones built on the machine or installed"
+                "A package from a repository replaced by one built on the machine or installed"
                 " from a file",
                 "medium",
                 "replaced",
-                [_name(k) for k in replaced],
-                [
-                    context.change_ref("packages", k, how)
-                    if (
-                        how := "changed"
-                        if k in diff["changed"]
-                        else "added"
-                        if k in diff["added"]
-                        else None
-                    )
-                    else {"item": ["packages", k]}
-                    for k in replaced
-                ],  # fmt: skip
-                [t for k in replaced if (t := _time((items.get(k) or {}).get("installed")))],
+                [_name(k)],
+                [context.change_ref("packages", k, how) if how else {"item": ["packages", k]}],
+                [t] if (t := _time((items.get(k) or {}).get("installed"))) else [],
                 context,
-                replaced,
-                labels=[_labelled(k, foreign) for k in replaced],
+                [k],
+                labels=[_labelled(k, foreign)],
             )
         )
     installed = [
@@ -324,16 +318,23 @@ def _labelled(key: str, foreign: dict[str, str | None]) -> str:
     )
 
 
-def _signed(snapshot) -> set[str]:
-    """The pacman packages a snapshot records as signature-checked (validation pgp)."""
+def _signed(snapshot) -> tuple[set[str], set[str]]:
+    """The names of a snapshot's pacman packages recorded as signature-checked (validation pgp),
+    and of those whose validation isn't recorded (a collector from before kept none)."""
     builds = (snapshot.live or {}).get("package_builds")
-    return {
-        key
-        for key, build in (builds if isinstance(builds, dict) else {}).items()
-        if isinstance(build, dict)
-        and isinstance(build.get("validation"), str)
-        and "pgp" in build["validation"].split()
-    }
+    builds = builds if isinstance(builds, dict) else {}
+    section = snapshot.sections.get("packages")
+    signed, unknown = set(), set()
+    for key, item in (section.items if section is not None else {}).items():
+        if not isinstance(item, dict) or item.get("manager") != "pacman":
+            continue
+        build = builds.get(key)
+        validation = build.get("validation") if isinstance(build, dict) else None
+        if not isinstance(validation, str):
+            unknown.add(_name(key))
+        elif "pgp" in validation.split():
+            signed.add(_name(key))
+    return signed, unknown - signed
 
 
 def _keyring_updates(context: Context) -> dict[str, datetime | None]:

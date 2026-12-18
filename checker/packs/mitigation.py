@@ -89,7 +89,11 @@ def _setups(paths: set[str]) -> list[_Setup]:
     """Every set-up any file read belongs to (a php.ini need not exist)."""
     found: dict[str, _Setup] = {}
     for path in paths:
-        if debian := _DEBIAN.match(path):
+        if path == "/etc/php/php.ini" or path.startswith(("/etc/php/conf.d/", "/etc/php/php-fpm")):
+            # Arch's one PHP, in /etc/php itself (its CLI shares it).
+            fpm = ("/etc/php/php-fpm.conf", "/etc/php/php-fpm.d/")
+            found.setdefault("arch", _Setup("/etc/php/php.ini", "/etc/php/conf.d/", fpm))
+        elif debian := _DEBIAN.match(path):
             folder = f"/etc/php/{debian[1]}/{debian[2]}/"
             fpm = (folder,) if debian[2] == "fpm" else ()
             found.setdefault(folder, _Setup(folder + "php.ini", folder + "conf.d/", fpm))

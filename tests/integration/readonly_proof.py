@@ -506,9 +506,11 @@ if command -v apt-get >/dev/null 2>&1; then
 elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q postfix >/dev/null
 else
-    # Arch's (installed above): local only, a name of its own (the server's may have no
-    # domain), and its aliases database, which it won't start without.
-    postconf -e myhostname=proof.example inet_interfaces=loopback-only
+    # Arch's (installed above): local only, as Ubuntu's "Local only" is (nothing taken in from
+    # outside, nothing sent out: mail for elsewhere bounces), a name of its own (the server's
+    # may have no domain), and its aliases database, which it won't start without.
+    postconf -e myhostname=proof.example inet_interfaces=loopback-only \
+        default_transport=error relay_transport=error
     newaliases
 fi
 systemctl enable --now postfix >/dev/null 2>&1

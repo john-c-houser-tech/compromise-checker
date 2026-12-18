@@ -343,8 +343,13 @@ def expectations(root_fingerprint: str, distro: str = "ubuntu24.04") -> list[Exp
         Expected("auditd stopped", "logs.stopped", "", "high"),
         Expected("the login records emptied", "logs.cleared", "/var/log/wtmp", "high"),
         Expected("an attack tool installed", "software.tools", "nmap", "medium"),
+        # Arch's goes above core: pacman then takes its packages from it first.
         Expected(
-            "a package repository added", "software.repository", "cc-proof", "medium", "repository"
+            "a package repository added",
+            "software.repository",
+            "cc-proof",
+            "high" if arch else "medium",
+            "above others" if arch else "repository",
         ),
         Expected(
             "a signing key added",

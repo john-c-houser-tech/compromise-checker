@@ -83,6 +83,14 @@ def test_every_web_facing_setup_must_have_it():
     assert result.status == MISSING and len(result.places) == 2
 
 
+def test_arch_layout():
+    # Arch's one PHP keeps its settings in /etc/php itself; a pool can turn it back on.
+    files = {"/etc/php/php.ini": ["engine = On"], "/etc/php/conf.d/20-off.ini": [f"{NAME} = off"]}
+    assert judged(files).status == IN_PLACE
+    pool = {**files, "/etc/php/php-fpm.d/www.conf": ["[www]", f"php_admin_flag[{NAME}] = on"]}
+    assert judged(pool).status == MISSING
+
+
 def test_rhel_layout():
     files = {"/etc/php.ini": ["engine = On"], "/etc/php.d/20-off.ini": [f"{NAME} = off"]}
     assert judged(files).status == IN_PLACE

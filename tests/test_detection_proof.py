@@ -65,7 +65,7 @@ def test_on_arch_no_mac_is_expected_and_the_key_is_pacman_s_keyring():
     )
     assert found and not missing
     # A pacman repository added above core counts as the repository added.
-    [repository] = [e for e in arch if e.title == "repository"]
+    [repository] = [e for e in arch if e.title == "above others"]
     found, _, _ = detection.judge(
         [
             finding(
@@ -78,6 +78,16 @@ def test_on_arch_no_mac_is_expected_and_the_key_is_pacman_s_keyring():
         [repository],
     )
     assert found
+    # Added last (medium) is not what the attack did.
+    found, missing, _ = detection.judge(
+        [
+            finding(
+                "software.repository", "medium", "cc-proof, last", "A pacman repository was added"
+            )
+        ],
+        [repository],
+    )
+    assert not found and missing
 
 
 def test_arch_is_a_proof_image():

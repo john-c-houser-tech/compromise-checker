@@ -1866,7 +1866,9 @@ def test_pacman_attacks(two_keys):
     # packages are held to its own keys.
     refused = asked(make_pkg(), key="other")
     assert not refused.found and "signature" in refused.reason
-    assert not refused.transient and refused.unlisted == ""  # asked again after a day
+    # Asked again after a day, and a finding: the server named a version that can't be checked
+    # (an old one signed by a packager since retired, say).
+    assert not refused.transient and refused.unlisted == "version"
     assert not asked(make_pkg(), url=f"{OMARCHY_REPO}/{file}").found
     # A package changed after it was signed.
     site = Site()

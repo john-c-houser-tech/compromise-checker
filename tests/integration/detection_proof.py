@@ -191,6 +191,7 @@ elif [ -f /etc/pacman.conf ]; then
           --quick-gen-key 'cc proof <cc-proof@example.invalid>' ed25519 sign never \
       && gpg --batch -q --homedir "$g" --armor --export > "$g/cc-proof.asc" \
       && pacman-key --add "$g/cc-proof.asc"; } >/dev/null 2>&1 || fail key
+    gpgconf --homedir "$g" --kill gpg-agent 2>/dev/null || true
     rm -rf "$g"
 else
     head -c 512 /dev/urandom > /etc/pki/rpm-gpg/RPM-GPG-KEY-cc-proof

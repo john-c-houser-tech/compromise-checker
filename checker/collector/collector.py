@@ -10643,6 +10643,7 @@ WEB_CONFIG_FILES = (
     "/etc/apache2/envvars",
     "/etc/httpd/conf/httpd.conf",
     "/etc/php-fpm.conf",
+    "/etc/php/php-fpm.conf",  # Arch's
 )
 # Debian and Ubuntu enable sites and configuration by linking them into
 # these folders: the links are followed, as the server follows them.
@@ -10653,6 +10654,7 @@ WEB_CONFIG_DIRS = (
     "/etc/apache2/conf-enabled",
     "/etc/httpd/conf.d",
     "/etc/php-fpm.d",
+    "/etc/php/php-fpm.d",  # Arch's
 )
 WEB_CONFIG_GLOBS = (
     "/etc/php/*/fpm/php-fpm.conf",
@@ -10664,8 +10666,9 @@ WEB_CONFIG_GLOBS = (
 # installed PHP's php.ini and conf.d, by file, never by running php. Only
 # directive and section lines are sent (PHP_INI_LINE): php.ini is mostly
 # comments. The web-facing ones: FPM, Apache's module, CGI (not the CLI).
-PHP_INI_FILES = ("/etc/php.ini",)
-PHP_INI_DIRS = ("/etc/php.d",)
+# Arch's one PHP keeps its settings in /etc/php itself, for FPM and the CLI alike.
+PHP_INI_FILES = ("/etc/php.ini", "/etc/php/php.ini")
+PHP_INI_DIRS = ("/etc/php.d", "/etc/php/conf.d")
 PHP_INI_GLOBS = (
     "/etc/php/*/fpm/php.ini",
     "/etc/php/*/apache2/php.ini",

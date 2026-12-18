@@ -423,8 +423,14 @@ set -eu
 # weeks old can't check newer packages otherwise). Not the kernel: a new one's modules replace
 # the running one's, and Podman and nftables then can't load theirs until a reboot.
 if command -v pacman >/dev/null 2>&1; then
+    # A keyring the image left to its first boot is made here, not raced.
+    [ -s /etc/pacman.d/gnupg/pubring.gpg ] || { pacman-key --init && pacman-key --populate; } \
+        >/dev/null
     pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
     pacman -Su --noconfirm --needed --ignore linux,linux-lts >/dev/null
+    # A new OpenSSH refuses new connections until sshd restarts (Arch's 9.8p1 news); its unit
+    # kills only the listener, so this session stays.
+    systemctl try-restart sshd
     pacman -S --noconfirm --needed python sudo audit cronie at postfix nginx php-fpm podman \
         curl >/dev/null
 fi

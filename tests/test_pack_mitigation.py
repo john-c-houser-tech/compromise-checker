@@ -490,6 +490,15 @@ def test_an_htaccess_php_flag_counts_only_with_apaches_php_module():
     assert judged(files).status == IN_PLACE  # Apache passes PHP to PHP-FPM only
 
 
+def test_arch_s_one_php_serves_apache_s_module_too():
+    # Arch's php-apache reads /etc/php/php.ini: a site's .htaccess can turn it back on.
+    files = {"/etc/php/php.ini": [f"{NAME} = Off"], "/etc/httpd/conf/httpd.conf": [],
+             HTACCESS: [f"php_flag {NAME} on"]}  # fmt: skip
+    assert judged(files).status == MISSING
+    del files["/etc/httpd/conf/httpd.conf"]
+    assert judged(files).status == IN_PLACE  # no Apache: nothing reads the .htaccess
+
+
 def test_a_user_ini_counts_only_where_php_fpm_or_cgi_reads_it():
     files = {MOD_PHP: [f"{NAME} = Off"], APACHE: [], USER_INI: [f"{NAME} = On"]}
     assert judged(files).status == IN_PLACE

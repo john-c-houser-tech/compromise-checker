@@ -217,8 +217,9 @@ def _places(mitigation: Any, setups: list[_Setup], by_path: dict, files: dict):
     # module, SetEnv PHP_VALUE (uppercase) passed on to PHP-FPM, which
     # applies it whatever php_admin_* says.
     apache = any(p.startswith(("/etc/apache2/", "/etc/httpd/")) for p in paths)
+    # RHEL's and Arch's one PHP serve Apache's module too (php-apache), as Debian's apache2 does.
     mod_php = apache and any(not s.name.startswith("/etc/php/") or "/apache2/" in s.name
-                             for s in setups)  # fmt: skip
+                             or s.name == "/etc/php/php.ini" for s in setups)  # fmt: skip
     reads_user_ini = any(not locked and f.strip() == ".user.ini" for _, locked, f in user_ini)
     for path, items in sorted(by_path.items()):
         for item in items:

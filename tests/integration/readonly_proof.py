@@ -1127,11 +1127,16 @@ echo 'sudoers: files sss' >> "$nss"
 _OWN_FILE_WRITERS = {
     "/usr/sbin/grub2-set-bootflag": "RHEL session: GRUB's boot-success flag (disk)",
     "/usr/sbin/postdrop": "sudo's mail to the administrators, queued for local delivery (disk)",
+    # Arch's: /usr/sbin is a link to /usr/bin, and the audit records name the real path.
+    "/usr/bin/postdrop": "sudo's mail to the administrators, queued for local delivery (disk)",
 }
 _OWN_FILE_CALLS = {"ftruncate", "fchmod", "fchown", "fsync", "write"}
 # Programs that work relative to a folder of their own (postdrop changes to
 # Postfix's queue directory): their relative names are read against it.
-_CWD_RELATIVE = {("/usr/sbin/postdrop", "/var/spool/postfix")}
+_CWD_RELATIVE = {
+    ("/usr/sbin/postdrop", "/var/spool/postfix"),
+    ("/usr/bin/postdrop", "/var/spool/postfix"),  # Arch's
+}
 
 
 def _queued_mail(audit) -> bool:

@@ -125,8 +125,16 @@ _SESSION_MANAGER = "/usr/lib/systemd/systemd"
 # name): OpenSSH's per-session process (the session's terminal), systemd's executor starting
 # the user's session manager, and sudo itself, before it starts Python. sudo only as the
 # login's command runs it (its command line, the audit's PROCTITLE): the collector starts
-# sudo too (`sudo -n -ll`, its sudo rules), and a change by that one is the collector's.
+# sudo too (`sudo -n -ll -U <account>`, its sudo rules), and any other change by that one is
+# the collector's.
 LOGIN_SUDO = "sudo -n -- python3 -I -B -"
+# Omarchy (2026-12-18, traced on an Omarchy laptop): where accounts are looked up through
+# systemd's user database (nsswitch's `systemd`), libsystemd labels each of its own varlink
+# connections, `fsetxattr(<socket>, "user.varlink", "client")`, and probes once with
+# "user.testxxx": an attribute on a socket, in memory, gone when it closes; no file. The
+# collector's sudo listing looks the account up several times, so this one is accepted from it
+# too, and only this call: no other write by it.
+COLLECTOR_SUDO = "/usr/bin/sudo -n -ll -U scanner"
 _LOGIN_ATTRIBUTE_CHANGES = {
     ("/usr/lib/ssh/sshd-session", "fchown"): ("sshd: the session's terminal", None),
     ("/usr/lib/ssh/sshd-session", "fsetxattr"): ("sshd: the session's terminal", None),
@@ -134,7 +142,10 @@ _LOGIN_ATTRIBUTE_CHANGES = {
         "systemd starting the user's manager",
         None,
     ),
-    ("/usr/bin/sudo", "fsetxattr"): ("sudo, before it starts the collector", LOGIN_SUDO),
+    ("/usr/bin/sudo", "fsetxattr"): (
+        "sudo labelling a connection to systemd's user database (a socket, memory)",
+        (LOGIN_SUDO, COLLECTOR_SUDO),
+    ),
 }
 # systemd 256 and later: at login the user's session manager makes the
 # placeholder nodes it masks paths with (InaccessiblePaths=) inside its own
@@ -763,15 +774,20 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
             # The command line, its arguments NUL-separated.
             event["proctitle"] = (fields.get("proctitle") or "").replace("\x00", " ").strip()
         elif kind == "PATH":
-            event["paths"].append((fields.get("name"), fields.get("nametype"), fields.get("dev")))
+            event["paths"].append(
+                (fields.get("name"), fields.get("nametype"), fields.get("dev"), fields.get("mode"))
+            )
     events = []
     for serial in order:
         event = records[serial]
         if event["syscall"] is None:
             raise ValueError(f"audit event {serial} has no SYSCALL record")
         paths = []
-        for raw, kind, dev in event["paths"]:
+        fd_modes = []  # a call on an open file: a PATH record with no name, its mode only
+        for raw, kind, dev, mode in event["paths"]:
             if raw is None:
+                if mode is not None:
+                    fd_modes.append(mode)
                 continue
             name = raw
             if not raw.startswith("/") and kind != "UNKNOWN" and event["cwd"]:
@@ -786,6 +802,7 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
                 "proctitle": event["proctitle"],
                 "pid": event.get("pid"),
                 "ppid": event.get("ppid"),
+                "fd_modes": fd_modes,
                 "paths": paths,
             }
         )
@@ -849,6 +866,22 @@ def _in_memory_relative(info: dict, memory: set[str]) -> bool:
     return not info["raw"].startswith("/") and _in_memory(info, memory)
 
 
+def _by_command(commands: str | tuple[str, ...] | None, event: dict) -> bool:
+    """Whether an accepted change's command line is the event's: any, one, or one of several."""
+    if commands is None:
+        return True
+    return event.get("proctitle") in ((commands,) if isinstance(commands, str) else commands)
+
+
+def _sockets_only(event: dict) -> bool:
+    """For sudo's label: the open file the call changed is a socket, by the mode its nameless
+    PATH record carries (the kernel's audit of an fd call; S_IFSOCK is 0140000). None recorded:
+    accepted as before, and the report shows no type (#432's review)."""
+    if event["exe"] != "/usr/bin/sudo":
+        return True
+    return all(str(mode).startswith("0140") for mode in event.get("fd_modes") or [])
+
+
 def _whose(event: dict) -> str:
     """For a write the proof doesn't know: the command line that made it and its process and
     parent, so a run's report says which program to look at (Omarchy's first run, 2026-12-18,
@@ -858,6 +891,8 @@ def _whose(event: dict) -> str:
         parts.append(f"command: {event['proctitle']}")
     if event.get("pid"):
         parts.append(f"pid {event['pid']}, parent {event.get('ppid') or '?'}")
+    if event.get("fd_modes"):
+        parts.append(f"open file's mode {', '.join(event['fd_modes'])}")
     return f" [{'; '.join(parts)}]" if parts else ""
 
 
@@ -888,9 +923,12 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
                 verdict.disclosed.append(
                     f"{who} (open file)  — session setup: permissions on its own runtime files"
                 )
-            elif (event["exe"], event["syscall"]) in _LOGIN_ATTRIBUTE_CHANGES and (
-                _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][1]
-                in (None, event.get("proctitle"))
+            elif (
+                (event["exe"], event["syscall"]) in _LOGIN_ATTRIBUTE_CHANGES
+                and _by_command(
+                    _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][1], event
+                )
+                and _sockets_only(event)
             ):
                 why = _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][0]
                 verdict.disclosed.append(f"{who} (open file)  — session setup: {why}")

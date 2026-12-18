@@ -295,6 +295,10 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("software.packages", "foreign"): (
+        "Software was installed that wasn't downloaded from a repository: built on this server (from the AUR, say) or installed from a file. Nothing signed vouches for it, so the checker can't tell whether its files are genuine.",
+        "Check that someone you know installed it, and where it came from.",
+    ),
     ("software.repository", "above"): (
         "A new place to get software from was put ahead of the others in pacman's list. pacman takes each package from the first place that has it, so its builds replace the ones this server had.",
         "Find out who changed pacman.conf, and remove the repository if nobody you know added it.",

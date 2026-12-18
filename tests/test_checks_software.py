@@ -425,3 +425,26 @@ def test_a_signature_finding_points_at_the_setting_that_changed():
     assert refs(_sources(order, options=never, core={"database": "Required"})) == [
         ("[core]", "[core]")
     ]
+
+
+def test_a_foreign_package_installed_since_the_baseline_is_said_apart():
+    def arch(**validation):
+        taken = snap(
+            packages={
+                f"{n} x86_64": {"manager": "pacman", "version": "1.0-1", "installed": AT}
+                for n in validation
+            }
+        )
+        taken.live["package_builds"] = {
+            f"{n} x86_64": {"built": 1, "validation": v} for n, v in validation.items()
+        }
+        return taken
+
+    before = arch(bash="pgp", airship="none")
+    after = arch(bash="pgp", airship="none", yay="none", stripe="sha256", curl="pgp")
+    found = {f.variant: f for f in of(run([], after, baseline=before), "software.packages")}
+    # Built on the machine (yay) or installed from a file with only a checksum (stripe): low,
+    # said apart, with their versions; the one there at the baseline isn't new.
+    assert found["foreign"].band == "low"
+    assert found["foreign"].summary == "2: stripe 1.0-1, yay 1.0-1"
+    assert found["installed"].summary == "1: curl"

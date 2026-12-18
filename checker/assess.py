@@ -151,7 +151,15 @@ def coverage(
             "this tool's own SSH login was not recognised (NAT?): it and what followed from"
             " it are listed as findings"
         )
-    return {"gaps": gaps, "log_reach": reach}
+    covered = {"gaps": gaps, "log_reach": reach}
+    foreign = family.foreign_packages(snapshot)
+    if foreign:
+        # Every one, with its version (the gap names only as many as fit).
+        covered["foreign_packages"] = [
+            {"package": key.split(" ")[0], "arch": key.partition(" ")[2] or None, "version": v}
+            for key, v in foreign.items()
+        ]
+    return covered
 
 
 def system_gaps(snapshot: Snapshot) -> list[str]:
@@ -163,7 +171,10 @@ def system_gaps(snapshot: Snapshot) -> list[str]:
         for item in (packages.items.values() if packages else ())
         if isinstance(item, dict) and item.get("manager")
     }
-    return family.coverage_gaps(family.system(host.items.get("os") if host else None), managers)
+    found = family.system(host.items.get("os") if host else None)
+    return family.coverage_gaps(found, managers) + family.foreign_gap(
+        family.foreign_packages(snapshot)
+    )
 
 
 def web_gaps(snapshot: Snapshot) -> list[str]:

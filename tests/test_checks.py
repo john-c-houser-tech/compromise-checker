@@ -1050,3 +1050,19 @@ def test_a_homes_bin_file_is_judged_by_its_name_in_three_tiers():
     # Only a link to the system's own command of that name: not a takeover.
     same = dict(binfile("a" * 64), type="l", resolved="/usr/bin/ls")
     assert found({"/home/amy/bin/ls": same}) == [("persistence.changes", "low", "home_bin")]
+
+
+def test_an_assessment_lists_every_foreign_package_with_its_version(home):
+    from test_snapshot import rec
+
+    _, store, identity, config = home
+    yay = rec("software", "package", name="yay", version="12.5-1", arch="x86_64",
+              manager="pacman", installed=10, built=5, validation="none", reason=0)  # fmt: skip
+    pam = rec("software", "package", name="pam", version="1.7.3-1", arch="x86_64",
+              manager="pacman", installed=10, built=5, validation="pgp", reason=0)  # fmt: skip
+    add_bundle(home, "b1", 0, host_records(extra=[yay, pam]))
+    coverage = analyze(store, "web01", identity, config.recipients)["coverage"]
+    assert coverage["foreign_packages"] == [
+        {"package": "yay", "arch": "x86_64", "version": "12.5-1"}
+    ]
+    assert any(g.startswith("checked on the machine only: 1 package") for g in coverage["gaps"])

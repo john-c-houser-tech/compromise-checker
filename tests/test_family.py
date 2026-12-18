@@ -131,3 +131,38 @@ def test_assess_reads_the_system_from_the_snapshot():
     ubuntu = SimpleNamespace(items={"os": {"id": "arch"}})
     [mismatch] = system_gaps(SimpleNamespace(sections={"host": ubuntu, "packages": packages}))
     assert mismatch.startswith("system and packages disagree: Arch Linux says")
+
+
+def test_foreign_packages_are_listed_and_fit_the_gap():
+    from types import SimpleNamespace
+
+    from checker.assess import system_gaps
+
+    packages = SimpleNamespace(items={
+        "yay x86_64": {"version": "12.5-1"}, "bash x86_64": {"version": "5.3-1"},
+        "odd x86_64": "not a dict",
+    })  # fmt: skip
+    taken = SimpleNamespace(
+        sections={"host": SimpleNamespace(items={"os": {"id": "omarchy"}}), "packages": packages},
+        live={"package_builds": {
+            "yay x86_64": {"built": 1, "validation": "none"},
+            "bash x86_64": {"built": 1, "validation": "pgp"},
+            "odd x86_64": {"validation": "none"},
+            "unknown x86_64": {"built": 1},  # not recorded: not counted
+        }},
+    )  # fmt: skip
+    assert family.foreign_packages(taken) == {"odd x86_64": None, "yay x86_64": "12.5-1"}
+    [gap] = system_gaps(taken)
+    assert gap == (
+        "checked on the machine only: 2 packages built on the machine or installed from a file,"
+        " which nothing signed backs (odd (no version), yay 12.5-1)"
+    )
+    # Many, or one long name: as many as fit, never past the width.
+    many = family.foreign_gap({f"p{n:02} x86_64": "1.0-1" for n in range(40)})[0]
+    assert len(many) <= family.MAX_GAP and many.endswith(" more)")
+    long = family.foreign_gap({"x" * 150 + " x86_64": "1-1"})[0]
+    assert len(long) <= family.MAX_GAP and long.endswith("1 not named here)")
+    assert family.foreign_gap({}) == []
+    from checker import fleet
+
+    assert gap.startswith(fleet._NOT_HIDING)  # the machine's own, not something it hid

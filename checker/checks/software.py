@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from checker import family
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
 
 ATTACK_TOOLS = {
@@ -177,16 +178,36 @@ def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(
     "software.packages",
     "Packages installed, removed or upgraded since the baseline",
     needs_baseline=True,
-    variants=("installed", "removed", "upgraded", "automatic"),
+    variants=("installed", "removed", "upgraded", "automatic", "foreign"),
 )
 def packages(context: Context) -> list[Finding]:
     diff = context.changes("packages")
     findings = []
     runs = _updater_runs(context)
+    # pacman's packages built on the machine (the AUR's) or installed from a file: nothing signed
+    # backs them, so they are said apart, and no updater's run or maintenance window explains
+    # them (the Arch and Omarchy plan, decision 3).
+    foreign = family.foreign_packages(context.snapshot)
+    added_foreign = sorted(k for k in diff["added"] if k in foreign)
+    if added_foreign:
+        findings.append(
+            _grouped(
+                "software.packages",
+                "Packages built on the machine or installed from a file since the baseline",
+                "low",
+                "foreign",
+                [f"{_name(k)} {foreign[k] or ''}".strip() for k in added_foreign],
+                [context.change_ref("packages", k, "added") for k in added_foreign],
+                [t for k in added_foreign if (t := _time(diff["added"][k].get("installed")))],
+                context,
+                added_foreign,
+            )
+        )
     installed = [
         (k, _time(item.get("installed")))
         for k, item in sorted(diff["added"].items())
         if _name(k) != "gpg-pubkey"  # a signing key: software.repository
+        and k not in foreign
     ]
     for group in _clusters(installed):
         keys = [k for k, _ in group]

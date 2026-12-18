@@ -6177,6 +6177,67 @@ class PacmanVerifyTests(FixtureRoot):
         self.assertIn("/var/lib/pacman/local/sudo-1.9.17.p2-7/mtree", stores)
         self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
 
+    def test_a_package_s_own_declarations_are_sent_only_as_packaged(self):
+        rules = b"# journal\nz /var/log/journal 2755 root systemd-journal - -\n\n"
+        table = b"$command_directory/postdrop:f:root:$setgid_group:2755:u\n"
+        self.write("usr/lib/tmpfiles.d/systemd.conf", rules)
+        self.write("usr/lib/tmpfiles.d/edited.conf", b"z /usr/bin/bash 4755\n")
+        self.write("etc/postfix/postfix-files", table)
+        self.write("var/lib/pacman/local/ALPM_DB_VERSION", b"9\n")
+        mtree = self.mtree(
+            b"./usr/lib/tmpfiles.d/systemd.conf time=1.0 sha256digest=" + sha256hex(rules).encode(),
+            b"./usr/lib/tmpfiles.d/edited.conf time=1.0 sha256digest=" + sha256hex(b"x").encode(),
+            b"./etc/postfix/postfix-files time=1.0 sha256digest=" + sha256hex(table).encode(),
+        )
+        self.package(
+            "systemd-259-1",
+            b"%NAME%\nsystemd\n\n%VERSION%\n259-1\n\n%ARCH%\nx86_64\n\n",
+            mtree,
+        )
+        self.write("usr/lib/tmpfiles.d/long.conf", b"z /x " + b"a" * 600 + b"\n")
+        os.makedirs(Path(self.root, "etc/tmpfiles.d"))
+        os.symlink("/dev/null", Path(self.root, "etc/tmpfiles.d/masked.conf"))
+        records = collect(self.root, ["package_verify"])
+        sent = {r["path"]: r for r in records_named(records, "declared_state_file")}
+        self.assertEqual(
+            sent,
+            {
+                # Its package's: the fields the check reads, never the argument.
+                "/usr/lib/tmpfiles.d/systemd.conf": {
+                    "path": "/usr/lib/tmpfiles.d/systemd.conf",
+                    "package": "systemd",
+                    "lines": ["z /var/log/journal 2755 root systemd-journal"],
+                },
+                "/etc/postfix/postfix-files": {
+                    "path": "/etc/postfix/postfix-files",
+                    "package": "systemd",  # the fixture's one package lists it
+                    "lines": ["$command_directory/postdrop:f:root:$setgid_group:2755"],
+                },
+                # Not its package's: each line's type and path only.
+                "/usr/lib/tmpfiles.d/edited.conf": {
+                    "path": "/usr/lib/tmpfiles.d/edited.conf",
+                    "lines": ["z /usr/bin/bash"],
+                },
+                "/usr/lib/tmpfiles.d/long.conf": {
+                    "path": "/usr/lib/tmpfiles.d/long.conf",
+                    "unreadable": "a line over the limit",
+                },
+                "/etc/tmpfiles.d/masked.conf": {"path": "/etc/tmpfiles.d/masked.conf", "lines": []},
+            },
+        )
+
+    def test_a_pacman_mode_difference_carries_the_file_s_whole_state(self):
+        self.pacman_fixture()
+        records = collect(self.root, ["package_verify"])
+        plugin = [
+            r
+            for r in records_named(records, "package_file_changed")
+            if r["path"].endswith("plugin.so")
+        ][0]
+        self.assertEqual(
+            (plugin["now_mode"], plugin["uid"], plugin["gid"]), ("100666", os.getuid(), os.getgid())
+        )
+
     def test_a_package_with_an_epoch_is_checked(self):
         self.write("usr/bin/go", b"trojaned")
         self.package(

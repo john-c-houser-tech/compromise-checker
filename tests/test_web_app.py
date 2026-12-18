@@ -4888,9 +4888,9 @@ def test_a_long_list_of_changes_says_how_many_more(web, inventory, monkeypatch):
     client, home = signed_in(web)
     inventory(key_host())
     analysed(home, "b1", 10, CLEAN)
-    analysed(home, "b2", 20, host_records(accounts=(("root", 0), ("aaa", 1000), ("zzz", 1001))))
+    analysed(home, "b2", 20, host_records(accounts=(("root", 0), ("aaa", 1000), ("zz_last", 1001))))
     text = decide_text(client)
-    assert "And 1 more not listed" in text and "zzz" not in text
+    assert "And 1 more not listed" in text and "zz_last" not in text
 
 
 def test_what_couldnt_be_compared_or_was_partial_is_shown_not_called_unchanged(

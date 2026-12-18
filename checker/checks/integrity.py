@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 
+from checker import declared as declared_states
 from checker.checks import COMPROMISE, HYGIENE, Context, Finding, check
 
 # What an intruder replaces to hide or to keep access.
@@ -211,6 +212,9 @@ def _mode_change(path: str, item: dict, critical: bool) -> tuple[str, str, str]:
 def package_changed(context: Context) -> list[Finding]:
     findings = []
     uncertain = context.uncertain("package_changes")
+    # What a repository's package itself declares (Arch: tmpfiles.d, Postfix's table): not a change.
+    declared = declared_states.declarations(context.snapshot)
+    signed = declared_states.repository_packages(context.snapshot)
     for path, item in context.items("package_changes").items():
         package = item.get("package") or "?"
         results = set(item.get("results") or [item.get("result")])
@@ -228,6 +232,8 @@ def package_changed(context: Context) -> list[Finding]:
                         variant="config",
                     )
                 )
+            continue
+        if declared_states.explained(path, item, declared, context.snapshot, signed):
             continue
         found = _difference(path, item)
         if found is None:

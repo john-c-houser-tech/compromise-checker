@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 34
+SNAPSHOT_VERSION = 35
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -46,8 +46,12 @@ SNAPSHOT_VERSION = 34
 # and package_history; 32: pacman's repositories in order, and their signature levels
 # (package_sources); 33: pacman's packages' build dates and validation (live "package_builds", for
 # the check against Arch's and Omarchy's signed packages, A.4b); 34: the system's start-up places
-# in the scope record (home_startup_scope's "system", A.5c)
+# in the scope record (home_startup_scope's "system", A.5c); 35: pacman packages' own
+# declarations of their files' modes and owners (live "declared_states": tmpfiles.d, Postfix's
+# postfix-files, each exactly its package's, A.6)
 
+MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
+MAX_DECLARED_LINES = 20000
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
 # authselect (#250): its settings, and the directory of the files it generates from them.
@@ -2270,6 +2274,25 @@ class SnapshotBuilder:
             self.section("host").items["module_policy"] = dict(data)
 
     def _on_package_verify(self, name: str, data: dict[str, Any]) -> None:
+        if name == "declared_state_file":
+            where, lines, package = data.get("path"), data.get("lines"), data.get("package")
+            states = self.live.setdefault("declared_states", {})
+            kept = sum(len(s.get("lines") or []) for s in states.values())
+            if not isinstance(where, str) or not where.startswith("/"):
+                return
+            if len(states) >= MAX_DECLARED_FILES:
+                where, lines = "/", None  # more than the collector sends: as if one were unread
+            entry: dict[str, Any] = {"package": package if isinstance(package, str) else None}
+            if isinstance(lines, list) and data.get("unreadable") is None:
+                kept_lines = [line for line in lines if isinstance(line, str) and len(line) <= 512]
+                if len(kept_lines) != len(lines) or kept + len(lines) > MAX_DECLARED_LINES:
+                    entry["unreadable"] = "a line left out"  # it may have taken a path
+                else:
+                    entry["lines"] = kept_lines
+            else:
+                entry["unreadable"] = str(data.get("unreadable") or "not sent")[:200]
+            states[where] = entry
+            return
         if name in ("package_file_changed", "conffile_changed") and data.get("path"):
             # rpm reports each difference apart (owner, then mode…): one item
             # per file holding all of them, in `results`.

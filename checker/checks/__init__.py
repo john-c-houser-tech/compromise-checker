@@ -61,7 +61,9 @@ from checker.snapshot import Snapshot
 # collector reads them (A.5c).
 # 43: Arch's web account (http) is a web account for the network checks, and Arch's PHP
 # set-up (/etc/php itself) is judged for a pack's mitigations (A.6).
-CHECKS_VERSION = 43
+# 44: a pacman package file's mode or owner its package declares (tmpfiles.d, Postfix's
+# postfix-files, nginx's temporary folders) isn't a change (A.6).
+CHECKS_VERSION = 44
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

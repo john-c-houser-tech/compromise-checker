@@ -177,12 +177,23 @@ machine is usually someone's own computer, so an install there is a different sh
   (brought up to date, not the kernel), wire PHP into nginx as `http`, add a repository above
   `core` and a key to pacman's keyring, and expect no SELinux or AppArmor finding. Next: John
   runs `readonly_proof.py --distro arch`, then `detection_proof.py --distro arch --golden`.
-  The read-only proof PASSED on Arch (2026-12-18, the sixth run): the collector wrote nothing.
-  On the way, the setup gained Arch's own mirror and retries, the scanner account
-  `--no-user-group` (Arch has a `scanner` group), and the proof the login's changes on open
-  files Arch makes (sshd-session, systemd-executor, sudo). 37 findings on the fresh server:
-  install steps' modes and owners (Postfix, nginx, journald) pacman's list doesn't know, and
-  Linode's image's group-writable `/etc` and `/var/cache/pacman`.
+  The read-only proof PASSED on Arch (2026-12-18, the sixth run, and again after #425's
+  review): the collector wrote nothing. On the way, the setup gained Arch's own mirror and
+  retries, and a group of its own for the scanner account, `compromise-checker` (Arch has a
+  `scanner` group); the proof learned the changes Arch's login makes on open files
+  (sshd-session, systemd-executor, sudo). 37 findings on the fresh server: install steps' modes
+  and owners (Postfix, nginx, journald) pacman's list doesn't know, and Linode's image's
+  group-writable `/etc` and `/var/cache/pacman`.
+- **A.6's declared state** (John, 2026-12-18): the read-only proof's fresh Arch server had 37
+  findings, most of them modes and owners a package sets after installing (Postfix's
+  `postfix-files`, systemd's `tmpfiles.d`, nginx's temporary folders). `package.changed` no longer
+  reports what a file's own package, from a repository, declares so; the declarations are
+  checked against pacman's database on the server, the same trust as the modes they explain (CHECKS_VERSION 44,
+  SNAPSHOT_VERSION 35). Linode's image `/etc` and `/var/cache/pacman` at 775 stay findings.
+- **Later: package files against the signed packages.** The expected mode, owner and hash of each
+  pacman file come from the database on the server, which root can rewrite; checking them, and the
+  declarations, against the packages fetched and verified off the server (A.4's download) would
+  close that.
 - **O.1** The Omarchy install (decision 5) and its docs.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 

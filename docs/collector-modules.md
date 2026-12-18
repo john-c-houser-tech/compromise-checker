@@ -561,6 +561,20 @@ malformed line, and a file with no checksum (`no_digest`) make `complete`
 false. A package folder whose `files` can't be read is not checked at all,
 since its configuration files couldn't be told from its programs.
 
+When every file was checked, the collector also sends what packages declare about their files'
+modes and owners beyond their lists (`declared_state_file`). Postfix's `/etc/postfix/postfix-files`
+and each systemd-tmpfiles file in `/usr/lib/tmpfiles.d` that is exactly its package's, by the
+SHA-256 the package lists, is sent with its package and, for each line, only the fields the check
+reads: type, path, mode, user and group, never the argument, where a secret could be. Every other
+tmpfiles file in `/etc/tmpfiles.d`, `/run/tmpfiles.d`, `/usr/local/lib/tmpfiles.d` and
+`/usr/lib/tmpfiles.d` is sent with each line's type and path only, since systemd-tmpfiles uses
+the first line for a path and an administrator's may come first; one linked to `/dev/null` is sent
+empty (it hides the package's file of that name). A file that couldn't be read, is over 256 KiB,
+or has a line over 512 characters, and a folder that couldn't be listed or the time limit, is sent
+as `unreadable`: the check then explains nothing from tmpfiles. At most 20,000 lines in all. Each
+mode, owner or group difference also carries the file's whole state now (`now_mode`, `uid`,
+`gid`), which a declaration must match all of.
+
 **Limit: the checksums live on the same server.** rpm's database, dpkg's
 lists and pacman's are all files root can rewrite along with the program they
 describe, so a clean result means "unchanged, or changed and covered up",

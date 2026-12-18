@@ -434,6 +434,11 @@ class Verifier:
                 return None
             if "unlisted" not in data:
                 return None  # made before #224 said why: asked again
+            if lookup.system in pacman.SYSTEMS and not data["unlisted"]:
+                # Made before a package that doesn't check out was marked "version" (#421): asked
+                # again. Only an architecture pacman's lookup refuses is still unmarked, and that
+                # is refused before anything is downloaded.
+                return None
             return Official(
                 lookup,
                 reason=str(data["reason"])[:300],

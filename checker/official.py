@@ -34,10 +34,11 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 11  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 12  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
 # rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
-# Omarchy's packages (the Arch and Omarchy plan, A.4b)
+# Omarchy's packages (the Arch and Omarchy plan, A.4b); 12: an Arch or Omarchy package that
+# doesn't check out at the source is a version_unverified finding, not only a note (#421)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")

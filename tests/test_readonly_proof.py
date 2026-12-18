@@ -527,3 +527,47 @@ def test_a_failed_setup_says_its_last_lines_and_the_failing_command(capsys):
         asyncio.run(proof.set_up(Conn(), "the setup", "arch"))
     printed = capsys.readouterr().out.splitlines()
     assert len(printed) == 15 and printed[-1] == "arch: setup said: pacman: error"
+
+
+def test_arch_s_setup_tries_pacman_again_from_arch_s_own_mirror(tmp_path):
+    import re
+    import shutil
+    import subprocess
+
+    # The Arch block alone, with a pacman that times out twice and a mirrorlist of one.
+    block = re.search(r"^if command -v pacman .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE)[0]
+    mirrors = tmp_path / "mirrorlist"
+    mirrors.write_text("Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch\n")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("sed", "grep"):
+        (tools / name).symlink_to(shutil.which(name))
+    calls = tmp_path / "calls"
+    fakes = {
+        # Fails its first two upgrades, as a mirror timing out would.
+        "pacman": f'echo "pacman $*" >> {calls}\n'
+        f'case "$*" in *-Su*) [ "$(grep -c -- -Su {calls})" -ge 3 ] || exit 1;; esac\n',
+        "sleep": "",
+        "systemctl": "",
+        "pacman-key": "",
+    }
+    for name, body in fakes.items():
+        (tools / name).write_text("#!/bin/sh\n" + body)
+        (tools / name).chmod(0o755)
+    script = block.replace("/etc/pacman.d/mirrorlist", str(mirrors)).replace(
+        "/etc/pacman.d/gnupg/pubring.gpg", str(mirrors)
+    )
+    done = subprocess.run(  # noqa: S603
+        [shutil.which("bash"), "--norc", "--noprofile", "-eu", "-c", script],
+        env={"PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert (
+        mirrors.read_text().splitlines()[0].startswith("Server = https://geo.mirror.pkgbuild.com/")
+    )
+    upgrades = [c for c in calls.read_text().splitlines() if "-Su" in c]
+    assert len(upgrades) == 3 and "--ignore linux,linux-lts,linux-firmware*" in upgrades[0]

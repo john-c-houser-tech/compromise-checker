@@ -435,13 +435,18 @@ if command -v pacman >/dev/null 2>&1; then
     # A keyring the image left to its first boot is made here, not raced.
     [ -s /etc/pacman.d/gnupg/pubring.gpg ] || { pacman-key --init && pacman-key --populate; } \
         >/dev/null
-    pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
-    pacman -Su --noconfirm --needed --ignore linux,linux-lts >/dev/null
+    # Arch's own worldwide mirror first: the image's one (mirrors.kernel.org) timed out from
+    # a new Linode (2026-12-18), and each step is tried again, pacman keeping what it fetched.
+    sed -i '1i Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' /etc/pacman.d/mirrorlist
+    again() { for _ in 1 2 3; do "$@" && return 0; sleep 15; done; return 1; }
+    again pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
+    # Nor the firmware: a virtual machine loads none, and it is most of what an upgrade fetches.
+    again pacman -Su --noconfirm --needed --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
     # A new OpenSSH refuses new connections until sshd restarts (Arch's 9.8p1 news); its unit
     # kills only the listener, so this session stays.
     systemctl try-restart sshd
-    pacman -S --noconfirm --needed python sudo audit cronie at postfix nginx php-fpm podman \
-        curl >/dev/null
+    again pacman -S --noconfirm --needed python sudo audit cronie at postfix nginx php-fpm \
+        podman curl >/dev/null
 fi
 if ! command -v auditctl >/dev/null 2>&1; then
     export DEBIAN_FRONTEND=noninteractive

@@ -432,7 +432,12 @@ def docker_step(tmp_path, apt_ends: int):
     import re
     import subprocess
 
-    part = re.search(r"^if command -v ufw .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE).group(0)
+    # ufw turned on (Ubuntu's and Omarchy's), then Docker (Ubuntu's, where apt-get is).
+    part = re.search(
+        r"^if command -v ufw .*?^fi\nif command -v ufw .*?^fi$",
+        proof.SETUP,
+        re.DOTALL | re.MULTILINE,
+    ).group(0)
     tools = tmp_path / "bin"
     tools.mkdir()
     calls = tmp_path / "calls"
@@ -489,14 +494,14 @@ def test_a_podman_container_that_couldnt_start_says_why_too(tmp_path):
     import re
     import subprocess
 
-    part = re.search(r"^if ! command -v ufw .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE).group(
-        0
-    )
+    part = re.search(
+        r"^if ! command -v apt-get .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE
+    ).group(0)
     import shutil
 
     tools = tmp_path / "bin"
     tools.mkdir()
-    for name in ("tail", "sed"):  # what the step uses, and nothing else this machine has (ufw)
+    for name in ("tail", "sed"):  # what the step uses, and nothing else this machine has (apt-get)
         (tools / name).symlink_to(shutil.which(name))
     (tools / "dnf").write_text("#!/bin/sh\necho 'Error: Failed to download metadata' >&2\nexit 1\n")
     (tools / "dnf").chmod(0o755)
@@ -601,3 +606,75 @@ def test_arch_s_setup_tries_pacman_again_from_arch_s_own_mirror(tmp_path):
     assert rest == ["Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch"]
     upgrades = [c for c in calls.read_text().splitlines() if "-Su" in c]
     assert len(upgrades) == 3 and "--ignore linux,linux-lts,linux-firmware*" in upgrades[0]
+
+
+# --- Omarchy: an Arch server turned into Omarchy as Omarchy's ISO does it (plan A.6) ----------
+
+
+def test_omarchy_is_an_arch_server_and_its_setup_comes_after_arch_s_packages():
+    assert proof.IMAGES["omarchy"] == "linode/arch"
+    setup = proof.setup_script("omarchy", "192.0.2.7", "ssh-ed25519 AAAAscanner")
+    assert "{" + "omarchy" not in setup and "{controller}" not in setup
+    assert 'from="192.0.2.7"' in setup and "ssh-ed25519 AAAAscanner" in setup
+    # After Arch's packages (the `again` helper and an up-to-date system), before the scanner.
+    arch_packages = setup.index("podman curl >/dev/null")
+    omarchy = setup.index("omarchy-apply-system --install-user owner --first-install")
+    assert arch_packages < omarchy < setup.index("useradd --create-home --shell /bin/sh")
+    # Omarchy's key is the one the checker pins, trusted locally: nothing fetched unchecked.
+    keys = proof.Path(proof.__file__).resolve().parents[2] / "checker" / "verify" / "keys"
+    assert (keys / "omarchy.asc").read_text().strip() in setup
+    for fingerprint in (keys / "omarchy.txt").read_text().split():
+        assert fingerprint in setup.split("for fingerprint in ", 1)[1].split(";", 1)[0]
+    assert "--first-install" in setup.split("omarchy-provision-user", 1)[1].split("\n", 1)[0]
+
+
+def test_the_other_distributions_setup_has_no_omarchy_in_it():
+    for distro in ("arch", "ubuntu24.04", "rocky9"):
+        setup = proof.setup_script(distro, "192.0.2.7", "k")
+        assert "omarchy-apply-system" not in setup and "pkgs.omarchy.org" not in setup
+        assert setup == proof.SETUP.replace("# {omarchy}\n", "").replace(
+            "{controller}", "192.0.2.7"
+        ).replace("{scanner_key}", "k")
+
+
+def test_omarchy_s_setup_puts_its_repository_first_and_takes_its_lists(tmp_path):
+    import re
+    import subprocess
+
+    conf = tmp_path / "pacman.conf"
+    conf.write_text("[options]\nSigLevel = Required\n#[core-testing]\n[core]\nInclude = m\n")
+    [edit] = re.findall(r"^sed -i '0,.*?/etc/pacman.conf$", proof.OMARCHY_SETUP, re.M | re.S)
+    done = subprocess.run(
+        ["bash", "-euc", edit.replace("/etc/pacman.conf", str(conf))],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert conf.read_text().splitlines()[3:7] == [
+        "[omarchy]",
+        "Server = https://pkgs.omarchy.org/stable/$arch",
+        "",
+        "[core]",
+    ]
+    lists = tmp_path / "base.packages"
+    lists.write_text("# a comment\nhyprland\n\n   \n  # indented\nwaybar\n")
+    [pick] = re.findall(r"grep -hv '[^']*'", proof.OMARCHY_SETUP)
+    done = subprocess.run(
+        ["bash", "-euc", f"{pick} {lists}"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.stdout.split() == ["hyprland", "waybar"]
+
+
+def test_omarchy_s_setup_has_longer_and_its_mirror_and_services_after_omarchy_s_steps():
+    assert proof.setup_timeout("omarchy") == 3600 and proof.setup_timeout("arch") == 1800
+    setup = proof.setup_script("omarchy", "192.0.2.7", "k")
+    apply = setup.index("omarchy-apply-system")
+    # Omarchy's mirror list replaces Arch's: the worldwide mirror goes first again after it.
+    assert setup.rindex("geo.mirror.pkgbuild.com") > apply
+    assert setup.index("docker.socket", apply) > apply  # the detection proof's container
+    assert "disable --now limine-snapper-sync.service" in setup
+    assert "tail -n 40 /var/log/omarchy-install.log" in setup

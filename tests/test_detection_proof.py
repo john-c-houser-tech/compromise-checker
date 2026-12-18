@@ -94,3 +94,30 @@ def test_arch_is_a_proof_image():
     import readonly_proof
 
     assert readonly_proof.IMAGES["arch"] == "linode/arch"
+
+
+def test_omarchy_is_proved_as_arch_is():
+    import readonly_proof
+
+    assert readonly_proof.IMAGES["omarchy"] == "linode/arch"
+    assert detection.expectations("k", "omarchy") == detection.expectations("k", "arch")
+
+
+def test_the_planted_repository_goes_above_the_first_one(tmp_path):
+    import re
+    import subprocess
+
+    [plant] = re.findall(r"^    first=\$\(.*?/etc/pacman.conf$", detection.ATTACKS, re.M | re.S)
+    for first in ("core", "omarchy"):
+        conf = tmp_path / f"{first}.conf"
+        conf.write_text(f"[options]\nSigLevel = Required\n[{first}]\nServer = x\n[extra]\n")
+        done = subprocess.run(
+            ["bash", "-euc", plant.replace("/etc/pacman.conf", str(conf))],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+            env={"PATH": "/usr/bin:/bin", "repo": "[cc-proof]\\nServer = y\\n"},
+        )
+        assert done.returncode == 0, done.stderr
+        lines = conf.read_text().splitlines()
+        assert lines.index("[cc-proof]") < lines.index(f"[{first}]") < lines.index("[extra]")

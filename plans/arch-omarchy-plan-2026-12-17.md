@@ -97,7 +97,8 @@ machine is usually someone's own computer, so an install there is a different sh
   off-server check, and a deploy-day style routine update, as the other families had. John starts
   Linodes.
 - Omarchy: there's no Omarchy image on Linode. Omarchy installs on top of Arch, so the proof runs on
-  an Arch Linode with Omarchy's install script, and the install ends on John's laptop (decision 6).
+  an Arch Linode turned into Omarchy the way Omarchy's ISO does it (decision 6), and the install
+  ends on John's laptop.
 
 ## Decisions
 
@@ -143,7 +144,7 @@ machine is usually someone's own computer, so an install there is a different sh
    person could read the keys.
 6. **Where it is proven.** Settled: as recommended (John, 2026-12-17). The Arch checks on a throwaway
    Arch Linode; the Omarchy checks and the Omarchy install on an Arch Linode turned into Omarchy by
-   Omarchy's own install script (no screen, but Omarchy's repository and packages, its Lua
+   Omarchy's own setup steps (no screen, but Omarchy's repository and packages, its Lua
    configuration, autostart entries, user units and the AUR helper are all there); then one install on
    John's own laptop, the one he keeps, for the menu entry and the page on a real desktop. John starts
    each Linode run (a 1Password prompt), and a run stops at the usual $5.
@@ -197,6 +198,22 @@ machine is usually someone's own computer, so an install there is a different sh
   The fresh server's remaining findings: the setup's own accounts and login, the planted
   `.user.ini`, and Linode's image's group-writable `/etc` and `/var/cache/pacman`. Next: the
   Omarchy proof.
+- **How the Omarchy server is made** (John, 2026-12-18): Omarchy's online install script went in
+  June 2026 (`omarchy.org/install` now only points to the ISO), so the proofs' `--distro omarchy`
+  does on an Arch Linode what the ISO does in its target: Omarchy's repository first, its key the
+  one the checker pins; the `omarchy` package and the ISO's base package list; an owner account;
+  then `omarchy-apply-system --install-user owner --first-install` and, as the owner,
+  `omarchy-provision-user --first-install`. Two changes for a server: Snapper's config comes from
+  Omarchy's template, since the root is ext4 (`snapper create-config` needs btrfs), and ufw lets
+  SSH in. Nothing reboots, so what a booted Omarchy runs (Docker's socket, CUPS, Avahi,
+  systemd-oomd, power profiles) is started by hand, and Limine's snapshot sync is turned off (no
+  ESP, no btrfs). Arch's worldwide mirror goes back in front of Omarchy's pinned one, so the
+  proofs' later installs find what the lists name. Linode's kernel stays and nothing reboots,
+  though Omarchy's boot-image settings and Limine hook are installed. The packages come signed
+  from the repository; the ISO's sha256-only packages (its offline copy) are covered by the
+  laptop install, not by this proof. To expect: Omarchy's `/etc/skel` seeds the setup's later
+  accounts (the scanner's included) with its start-up files, and Omarchy's pacman hook refuses a
+  direct `pacman -Syu`, so a deploy-day run on Omarchy needs `OMARCHY_ALLOW_DIRECT_PACMAN=1`.
 - **Later: package files against the signed packages.** The expected mode, owner and hash of each
   pacman file come from the database on the server, which root can rewrite; checking them, and the
   declarations, against the packages fetched and verified off the server (A.4's download) would

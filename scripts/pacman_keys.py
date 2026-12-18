@@ -54,7 +54,7 @@ def _listed(path: Path) -> dict[str, str]:
     return found
 
 
-def valid_keys(folder: Path, name: str) -> tuple[list[str], bytes]:
+def trusted_signers(folder: Path, name: str) -> tuple[list[str], bytes]:
     """(the fingerprints pacman would take a package signature from, those keys exported)."""
     revoked = set(_listed(folder / f"{name}-revoked"))
     # pacman-key --populate disables a revoked key: one that is trusted too counts as neither.
@@ -100,7 +100,7 @@ def main() -> int:
         return 2
     stale = False
     for name, stem in RINGS.items():
-        keep, exported = valid_keys(args.keyrings, name)
+        keep, exported = trusted_signers(args.keyrings, name)
         listing = "".join(f"{f}\n" for f in keep)
         listed = KEYS_DIR / f"{stem}.txt"
         if args.check:

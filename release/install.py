@@ -3484,10 +3484,11 @@ def install(
         apply_lockdown(choices, kind, state.sources, ufw_limited, answered)
     _note_the_machine()
     _watch_for_updates()
+    if system.personal:
+        write_menu_entry()  # before the install counts as finished, so a failure here shows
     _write_file(FINISHED, f"{version}\n", 0o644)
     if system.personal:
         write_python_hook()  # once installed: before, it would only report that nothing is
-        write_menu_entry()
     if system.personal:
         say(
             f"\nCompromise Checker is installed. It answers only on this computer, at {ADDRESS},"

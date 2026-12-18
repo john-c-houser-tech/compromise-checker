@@ -23,7 +23,7 @@ from __future__ import annotations
 import fnmatch
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from checker import family
@@ -150,6 +150,9 @@ def postfix_line(line: str, package: str) -> tuple[str, Declared] | None:
 class Declarations:
     paths: dict[str, Declared]  # the line in force for each path
     patterns: list[str]  # lines with specifiers or globs: they may take any path they match
+    # Postfix's own table, path by path: it may give a program set-group-ID, and confirms a
+    # tmpfiles line of Postfix's that says the same (Arch's postfix.conf does: A.6's proof).
+    postfix: dict[str, Declared] = field(default_factory=dict)
 
     def applying(self, path: str, package: str) -> Declared | None:
         """The declaration in force for `path`: its own line, or else the nearest folder above's
@@ -221,8 +224,9 @@ def declarations(snapshot: Any) -> Declarations:
     if isinstance(table, dict) and table.get("package") == "postfix" and "postfix" in signed:
         for line in table.get("lines") or []:
             parsed = postfix_line(line, "postfix") if isinstance(line, str) else None
-            if parsed is not None and parsed[0] not in found.paths:
-                found.paths[parsed[0]] = parsed[1]
+            if parsed is not None:
+                found.postfix.setdefault(parsed[0], parsed[1])
+                found.paths.setdefault(parsed[0], parsed[1])
     if not tmpfiles and any(
         isinstance(e, dict) and e.get("unreadable") is not None for e in files.values()
     ):
@@ -299,7 +303,23 @@ def explained(
     gained = bits & ~stat.S_IMODE(expected) if "mode" in results else 0
     if kind == stat.S_IFREG and gained & stat.S_ISUID:
         return False  # set-user-ID on a program: never explained
-    return not (kind == stat.S_IFREG and gained & stat.S_ISGID and not (d.setgid and d.group))
+    if kind == stat.S_IFREG and gained & stat.S_ISGID and not (d.setgid and d.group):
+        # Set-group-ID on a program only as Postfix's own table declares it, with a group: the
+        # line in force (Arch's postfix.conf) and the table must say the same mode, owner and
+        # group (Copilot, #427: a table line without a group would otherwise match itself).
+        table = found.postfix.get(path)
+        return (
+            package == "postfix"
+            and d.group is not None
+            and table is not None
+            and (table.mode, table.user, table.group)
+            == (
+                d.mode,
+                d.user,
+                d.group,
+            )
+        )
+    return True
 
 
 _NGINX = {"nginx", "nginx-mainline"}

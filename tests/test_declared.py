@@ -253,3 +253,51 @@ def test_a_quoted_or_escaped_path_leaves_tmpfiles_explaining_nothing():
             SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
         }
         assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp"), path
+
+
+def test_arch_s_postfix_tmpfiles_line_gives_set_group_id_when_postfix_s_table_agrees():
+    # Arch's postfix ships both: its tmpfiles line is the one in force (A.6's detection proof).
+    rules = {
+        "/usr/lib/tmpfiles.d/postfix.conf": {
+            "package": "postfix",
+            "lines": ["z /usr/bin/postdrop 2755 root postdrop"],
+        },
+        **TABLE,
+    }
+    assert judged({"/usr/bin/postdrop": POSTDROP}, rules, postfix="pgp") == []
+    # The table says otherwise (or nothing): the tmpfiles line alone gives no set-group-ID.
+    other = {POSTFIX: {"package": "postfix", "lines": ["$command_directory/postdrop:f:root:-:755"]}}
+    assert judged({"/usr/bin/postdrop": POSTDROP}, {**rules, **other}, postfix="pgp")
+    alone = {"/usr/lib/tmpfiles.d/postfix.conf": rules["/usr/lib/tmpfiles.d/postfix.conf"]}
+    assert judged({"/usr/bin/postdrop": POSTDROP}, alone, postfix="pgp")
+
+
+def test_postfix_s_table_confirms_set_group_id_only_on_postfix_s_own_files():
+    rules = {
+        "/usr/lib/tmpfiles.d/postfix.conf": {
+            "package": "postfix",
+            "lines": ["z /usr/bin/postdrop 2755 root postdrop"],
+        },
+        **TABLE,
+    }
+    # Another package's file at that path, with its own line saying the same: reported.
+    theirs = {
+        "/usr/lib/tmpfiles.d/foo.conf": {
+            "package": "foo",
+            "lines": rules["/usr/lib/tmpfiles.d/postfix.conf"]["lines"],
+        },
+        **TABLE,
+    }
+    foo = {**POSTDROP, "package": "foo"}
+    assert judged({"/usr/bin/postdrop": foo}, theirs, foo="pgp", postfix="pgp")
+    # postfix built on the machine: its line and its table explain nothing.
+    assert judged({"/usr/bin/postdrop": POSTDROP}, rules, postfix="none")
+
+
+def test_a_table_line_without_a_group_never_gives_set_group_id():
+    # Copilot, #427: the table's own line, in force, must not confirm itself.
+    no_group = {
+        POSTFIX: {"package": "postfix", "lines": ["$command_directory/postdrop:f:root:-:2755:u"]}
+    }
+    root_group = change("postfix", ["mode"], "102755", 0, 0, "100755")
+    assert judged({"/usr/bin/postdrop": root_group}, no_group, postfix="pgp")

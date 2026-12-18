@@ -341,7 +341,7 @@ def test_the_deploy_notice_hides_no_attack(path):
     keys = root_keys(plain["findings"])
     assert keys, "the case has no new key for root"
     for key in keys:
-        expected = detection.expectations(key)
+        expected = detection.expectations(key, path.name.removesuffix(".json.gz").split("-", 1)[1])
         assert detection.judge(plain["findings"], expected)[1] == [], key  # the case itself
         found, missing, _ = detection.judge(shown, expected)
         assert missing == [] and len(found) == len(expected), (key, missing)

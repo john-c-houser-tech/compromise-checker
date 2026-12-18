@@ -64,14 +64,17 @@ def export_case(
     protect: list[str],
     directory: Path = CASES,
     layers: list[list[Any]] | None = None,
+    label: str | None = None,
 ) -> Path:
     """Write one case: the inputs `analyze` uses for this bundle, chosen the
     way `analyze` chooses them (baseline.changes), with every public
     address replaced. Fails if a protected address (the controller's, the
     server's) or any public address survives in any form, or if replacing
-    them changed what the checks find. `layers` replaces the proofs' own whitelist as the
-    case's whitelist (a proof that explains more of its setup); the bundle's stored PAM
-    results (checker.official) go with it, as `analyze` would read them."""
+    them changed what the checks find. `label` names the host in the case when its name in
+    the store would read as something else (Arch's proof host, "arch", is also its OS's id,
+    which the advisor's redactor would then replace too). `layers` replaces the proofs' own
+    whitelist as the case's whitelist (a proof that explains more of its setup); the bundle's
+    stored PAM results (checker.official) go with it, as `analyze` would read them."""
     found = changes(store, host, identity, recipients, bundle_id)
     if any(c.newer for c in found.comparisons):
         raise ValueError(f"{name}: the baseline is newer than the bundle; not a useful case")
@@ -86,13 +89,13 @@ def export_case(
     case: dict[str, Any] = {
         "format": CASE_FORMAT,
         "name": name,
-        "host": host,
+        "host": label or host,
         "target": bundle_id,
         "previous": previous,
         "baseline": found.baseline_id,
         "no_baseline": no_baseline,
         "earlier": [r["id"] for r in earlier],
-        "whitelist": layers if layers is not None else proof_layers(host),
+        "whitelist": layers if layers is not None else proof_layers(label or host),
         "started": {},
         "snapshots": {},
         "events": {},

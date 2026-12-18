@@ -207,8 +207,11 @@ machine is usually someone's own computer, so an install there is a different sh
   Omarchy's template, since the root is ext4 (`snapper create-config` needs btrfs), and ufw lets
   SSH in. Nothing reboots, so what a booted Omarchy runs (Docker's socket, CUPS, Avahi,
   systemd-oomd, power profiles) is started by hand, and Limine's snapshot sync is turned off (no
-  ESP, no btrfs). Arch's worldwide mirror goes back in front of Omarchy's pinned one, so the
-  proofs' later installs find what the lists name. Linode's kernel stays and nothing reboots,
+  ESP, no btrfs). The server's Arch packages come from Omarchy's own copy of Arch
+  (`stable-mirror.omarchy.org`, frozen at each Omarchy release) from its first upgrade on, as on
+  any Omarchy machine: Omarchy's packages are built against it, and Arch's live mirror had
+  already moved past it on the first run (Arch's `hyprgraphics` at `.so` 7, Omarchy's
+  `hyprland` needing `.so` 6). Linode's kernel stays and nothing reboots,
   though Omarchy's boot-image settings and Limine hook are installed. The packages come signed
   from the repository; the ISO's sha256-only packages (its offline copy) are covered by the
   laptop install, not by this proof. To expect: Omarchy's `/etc/skel` seeds the setup's later

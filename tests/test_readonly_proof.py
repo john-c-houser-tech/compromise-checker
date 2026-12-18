@@ -673,8 +673,30 @@ def test_omarchy_s_setup_has_longer_and_its_mirror_and_services_after_omarchy_s_
     assert proof.setup_timeout("omarchy") == 3600 and proof.setup_timeout("arch") == 1800
     setup = proof.setup_script("omarchy", "192.0.2.7", "k")
     apply = setup.index("omarchy-apply-system")
-    # Omarchy's mirror list replaces Arch's: the worldwide mirror goes first again after it.
-    assert setup.rindex("geo.mirror.pkgbuild.com") > apply
+    # Omarchy's own copy of Arch from the first upgrade on, and never Arch's live mirror after
+    # it: Omarchy's packages are built against that copy (the first run, 2026-12-18).
+    assert setup.startswith(f"ARCH_MIRROR='{proof.OMARCHY_ARCH_MIRROR}'\n")
+    assert "geo.mirror.pkgbuild.com" not in setup[apply:]
     assert setup.index("docker.socket", apply) > apply  # the detection proof's container
     assert "disable --now limine-snapper-sync.service" in setup
     assert "tail -n 40 /var/log/omarchy-install.log" in setup
+
+
+def test_the_setup_s_first_mirror_is_omarchy_s_only_on_omarchy(tmp_path):
+    import re
+    import subprocess
+
+    [pick] = re.findall(r"^    mirror=.*$", proof.SETUP, re.M)
+    for distro, server in (
+        ("arch", "https://geo.mirror.pkgbuild.com/$repo/os/$arch"),
+        ("omarchy", proof.OMARCHY_ARCH_MIRROR),
+    ):
+        head = proof.setup_script(distro, "192.0.2.7", "k").split("\n", 1)[0]
+        prefix = head + "\n" if head.startswith("ARCH_MIRROR=") else ""
+        done = subprocess.run(
+            ["bash", "-euc", f'{prefix}{pick}\necho "$mirror"'],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.stdout.strip() == server, done.stderr

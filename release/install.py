@@ -934,6 +934,15 @@ def write_python_hook(hook: Path = PYTHON_HOOK) -> None:
     _write_file(hook, python_hook(), 0o644)
 
 
+def point_current(where: str) -> None:
+    """`current` leads to `where`, switched in one step."""
+    fresh = PROGRAM / ".current.new"
+    if fresh.is_symlink() or fresh.exists():
+        fresh.unlink()
+    fresh.symlink_to(where)
+    fresh.replace(PROGRAM / "current")
+
+
 def repair(system: System, version: str, source: Optional[Path]) -> int:
     """The version built again for the system's Python as it is now, from the release this
     installer is for (with --from, the files kept with the installed version). Until it works, the
@@ -956,6 +965,8 @@ def repair(system: System, version: str, source: Optional[Path]) -> int:
         if target.exists() or target.is_symlink():
             shutil.rmtree(target)
         before.rename(target)
+    link = PROGRAM / "current"
+    previous = os.readlink(link) if link.is_symlink() else None  # back to it if this fails
     with tempfile.TemporaryDirectory(prefix="compromise-checker-") as work:
         staged = Path(work)
         get_release(fetcher(source, version), version, RELEASE_KEY, staged)
@@ -969,6 +980,8 @@ def repair(system: System, version: str, source: Optional[Path]) -> int:
             shutil.rmtree(target, ignore_errors=True)
             if before.exists():
                 before.rename(target)
+            if previous is not None and (not link.is_symlink() or os.readlink(link) != previous):
+                point_current(previous)  # a newer version's failed build: the one before again
             detail = f"{exc}" if isinstance(exc, Stop) else f"{type(exc).__name__}: {exc}"
             raise Stop(
                 f"Compromise Checker couldn't be built again for this Python, so it won't start"

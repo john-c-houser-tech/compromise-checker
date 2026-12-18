@@ -263,6 +263,21 @@ class Repair(unittest.TestCase):
         self.assertFalse((self.target / "half-built").exists())
         self.assertFalse(before.exists())
 
+    def test_a_newer_version_that_fails_leaves_current_where_it_was(self):
+        def build(system, version, staged):
+            target = installer.PROGRAM / "versions" / version
+            (target / "bin").mkdir(parents=True)
+            installer.point_current(str(target))  # as _install_program does at its end
+
+        for name, value in (("_install_program", build), ("tool_works", lambda *a: False)):
+            self.addCleanup(setattr, installer, name, getattr(installer, name))
+            setattr(installer, name, value)
+        with self.assertRaises(installer.Stop):
+            installer.repair(installer.OMARCHY, "1.3.0", None)
+        self.assertEqual(os.readlink(self.program / "current"), str(self.target))
+        self.assertTrue((self.program / "current" / "release" / "install.py").is_file())
+        self.assertFalse((self.program / "versions" / "1.3.0").exists())
+
     def test_a_build_that_does_not_start_is_taken_back(self):
         def build(system, version, staged):
             (installer.PROGRAM / "versions" / version / "bin").mkdir(parents=True)

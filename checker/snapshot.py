@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 33
+SNAPSHOT_VERSION = 34
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -45,7 +45,8 @@ SNAPSHOT_VERSION = 33
 # family (plans/arch-omarchy-plan-2026-12-17.md); 31: pacman's database and log gaps in packages
 # and package_history; 32: pacman's repositories in order, and their signature levels
 # (package_sources); 33: pacman's packages' build dates and validation (live "package_builds", for
-# the check against Arch's and Omarchy's signed packages, A.4b)
+# the check against Arch's and Omarchy's signed packages, A.4b); 34: the system's start-up places
+# in the scope record (home_startup_scope's "system", A.5c)
 
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
@@ -1877,6 +1878,11 @@ class SnapshotBuilder:
                     "files": [f for f in files if isinstance(f, str)],
                     "dirs": [d for d in dirs if isinstance(d, str)],
                 }
+                system = data.get("system")
+                if isinstance(system, list):  # from A.5c: the system's places too
+                    self.live["home_startup_scope"]["system"] = [
+                        s for s in system if isinstance(s, str) and s.startswith("/")
+                    ]
         if module == "pam":
             self._pam_refusal(name, data)
         if (

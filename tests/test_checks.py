@@ -1070,3 +1070,47 @@ def test_an_assessment_lists_every_foreign_package_with_its_version(home):
         {"package": "yay", "arch": "x86_64", "version": "12.5-1"}
     ]
     assert any(g.startswith("checked on the machine only: 1 package") for g in coverage["gaps"])
+
+
+def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
+    from checker.checks import Context, run_checks
+
+    now = {
+        "files": [".bashrc"], "dirs": [".config/hypr", ".config/uwsm"],
+        "system": ["/etc/profile.d", "/usr/share/wayland-sessions", "/etc/greetd"],
+    }  # fmt: skip
+    older = {"files": [".bashrc"], "dirs": [".config/autostart"]}  # no "system": before A.5c
+
+    def found(path, then=now, ctime="2026-11-01T00:00:00+00:00", home=True):
+        before = snap(startup={})
+        before.live["home_startup_scope"] = then
+        item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "ctime": ctime,
+                **({"home": "/home/amy"} if home else {})}  # fmt: skip
+        after = snap(startup={path: item})
+        after.live["home_startup_scope"] = now
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=after, baseline_id="a",
+            since_baseline=compare(before, after), baseline_snapshot=before,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )  # fmt: skip
+        findings, _ = run_checks(context)
+        return [f.band for f in findings if f.check == "persistence.changes"], context.gaps
+
+    # Hyprland's configuration, the session's environment, a display manager's session: medium.
+    assert found("/home/amy/.config/hypr/autostart.lua")[0] == ["medium"]
+    assert found("/home/amy/.config/hypr/hyprsunset.conf")[0] == ["medium"]
+    assert found("/home/amy/.config/uwsm/env")[0] == ["medium"]
+    assert found("/usr/share/wayland-sessions/evil.desktop", home=False)[0] == ["medium"]
+    assert found("/etc/greetd/config.toml", home=False)[0] == ["medium"]
+    # Omarchy's backups (and anything else Hyprland doesn't load by itself): nothing.
+    assert found("/home/amy/.config/hypr/hyprland.lua.bak.1793220217")[0] == []
+    # A baseline from before these were read: not judged new, said so; changed since: judged.
+    for path, home in (("/home/amy/.config/hypr/hyprland.lua", True),
+                       ("/usr/share/wayland-sessions/hyprland.desktop", False)):  # fmt: skip
+        bands, gaps = found(path, then=older, home=home)
+        assert bands == [] and any("didn't look for" in g for g in gaps)
+        assert found(path, then=older, home=home, ctime="2026-11-25T00:00:00+00:00")[0] == [
+            "medium"
+        ]
+    # A system place read before A.5c is still judged against an older baseline.
+    assert found("/etc/profile.d/evil.sh", then=older, home=False)[0] == ["medium"]

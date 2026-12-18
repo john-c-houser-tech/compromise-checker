@@ -2919,6 +2919,27 @@ class PersistenceTests(FixtureRoot):
         self.assertIn(".bash_aliases", scope["files"])
         self.assertIn(".bashrc.d", scope["dirs"])
 
+    def test_a_desktop_s_start_up_places_are_collected(self):
+        # The Arch and Omarchy plan, decision 2: Hyprland's configuration, the session's
+        # environment, the display manager's sessions and settings.
+        self.write("home/jch/.config/hypr/autostart.lua", b'hl.exec_once("waybar")\n')
+        self.write("home/jch/.config/uwsm/env", b"export OMARCHY_PATH=/tmp/x\n")
+        self.write("usr/share/wayland-sessions/hyprland.desktop", b"[Desktop Entry]\n")
+        self.write("etc/greetd/config.toml", b"[default_session]\ncommand = 'x'\n")
+        records = collect(self.root, ["startup"])
+        files = {f["path"] for f in records_named(records, "file")}
+        for path in (
+            "/home/jch/.config/hypr/autostart.lua",
+            "/home/jch/.config/uwsm/env",
+            "/usr/share/wayland-sessions/hyprland.desktop",
+            "/etc/greetd/config.toml",
+        ):
+            self.assertIn(path, files)  # fmt: skip
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn(".config/hypr", scope["dirs"])
+        self.assertIn("/etc/greetd", scope["system"])
+        self.assertIn("/etc/profile.d", scope["system"])
+
     def test_homes_bin_folders_are_listed_and_the_system_commands_named(self):
         self.write("home/jch/.local/bin/sudo", b"#!/bin/sh\n").chmod(0o755)
         self.write("home/jch/bin/mytool", b"#!/bin/sh\n").chmod(0o755)

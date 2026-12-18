@@ -4367,6 +4367,11 @@ STARTUP_FILES = (
     "/etc/csh.login",
     "/etc/ld.so.preload",
     "/etc/ld.so.conf",
+    # The display manager's own settings: which session it starts, and with what command
+    # (the Arch and Omarchy plan, decision 2; greetd is Omarchy's).
+    "/etc/sddm.conf",
+    "/etc/gdm/custom.conf",
+    "/etc/gdm3/custom.conf",
 )
 STARTUP_DIRS = (
     "/etc/profile.d",
@@ -4378,6 +4383,12 @@ STARTUP_DIRS = (
     "/etc/init.d",
     "/etc/rc.d",
     "/etc/xdg/autostart",
+    # Desktop sessions a display manager offers, and its settings (decision 2).
+    "/usr/share/wayland-sessions",
+    "/usr/share/xsessions",
+    "/etc/greetd",
+    "/etc/sddm.conf.d",
+    "/etc/lightdm",
 )
 HOME_STARTUP_FILES = (
     ".profile",
@@ -4403,7 +4414,20 @@ HOME_STARTUP_FILES = (
     # the RHEL family's, every file in ~/.bashrc.d.
     ".bash_aliases",
 )
-HOME_STARTUP_DIRS = (".config/fish/conf.d", ".config/autostart", ".bashrc.d")
+HOME_STARTUP_DIRS = (
+    ".config/fish/conf.d",
+    ".config/autostart",
+    ".bashrc.d",
+    # A desktop's start-up places (the Arch and Omarchy plan, decision 2): Hyprland's
+    # configuration (Omarchy 4's is Lua; a file or a key binding can run any command), the
+    # user's environment for the session (where OMARCHY_PATH, which moves where Omarchy's
+    # defaults load from, would be set), and the user's own desktop sessions.
+    ".config/hypr",
+    ".config/environment.d",
+    ".config/uwsm",
+    ".local/share/wayland-sessions",
+    ".local/share/xsessions",
+)
 # Put ahead of the system's folders on PATH by the stock .profile and .bashrc: a file there
 # named like a system command takes it over for that user. Hashed and listed, never read.
 HOME_BIN_DIRS = ("bin", ".local/bin")
@@ -4516,7 +4540,12 @@ def module_startup(run):
     # isn't read as new against that one's baseline.
     run.stream.record(
         module, "home_startup_scope",
-        {"files": list(HOME_STARTUP_FILES), "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS)},
+        {
+            "files": list(HOME_STARTUP_FILES),
+            "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS),
+            # The system's too: a file in a folder an older collector didn't read isn't new.
+            "system": list(STARTUP_FILES + STARTUP_DIRS),
+        },
     )  # fmt: skip
     system_dirs = record_system_commands(run, module)
     send_config_files(run, module, STARTUP_FILES, seen)

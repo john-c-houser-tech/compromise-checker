@@ -259,8 +259,13 @@ machine is usually someone's own computer, so an install there is a different sh
   which builds the version again for the new Python if it no longer starts, and otherwise leaves
   it be; the old folder stays until the new one is built, and a failure says how to try again.
   Running the installer again on a machine where the tool no longer starts repairs it the same
-  way. The alternative, a Python of the tool's own, was turned down: not from Omarchy's signed
-  packages, and its fixes would only come with the tool's releases.
+  way, or with a newer release's installer, which then takes its place (the way out when the
+  installed version can't be built for the new Python); an older one's never does, as its code
+  would run on the newer version's database. The alternative, a Python of the tool's own, was
+  turned down: not from Omarchy's signed packages, and its fixes would only come with the tool's
+  releases. For O.1c's docs: the hook is in /etc/pacman.d/hooks, which the checker reads as a
+  hooks folder, so a check of this computer would show it; and taking the tool away means
+  removing it too (it does nothing once the tool is gone).
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each

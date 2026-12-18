@@ -657,8 +657,8 @@ anything that gets administrator rights on this computer can. If this computer i
 taken over, treat those servers' keys as lost too, and change them.
 
 What helps:
-  - Disk encryption, so a lost or stolen computer doesn't give the keys away. Omarchy's own setup
-    encrypts the disk.
+  - Disk encryption, so a lost or stolen computer doesn't give the keys away. Omarchy's installer
+    sets it up; a computer set up another way may not have it.
   - A screen lock whenever you step away.
   - Keeping it updated (omarchy-update), and not running programs you don't trust.
 
@@ -854,9 +854,10 @@ def keep_release(staged: Path, kept: Path) -> None:
             os.chmod(kept / found.name, 0o644)
 
 
-def tool_works(program: Path = PROGRAM) -> bool:
+def tool_works(program: Optional[Path] = None) -> bool:
     """Whether the installed version's own Python still starts the tool. On Omarchy, an update
     that moves Python to a new version (3.14 to 3.15) leaves it looking where nothing is."""
+    program = program or PROGRAM
     python = program / "current" / "bin" / "python"
     try:
         done = _run(str(python), "-I", "-c", "import checker", check=False, timeout=120)
@@ -865,10 +866,57 @@ def tool_works(program: Path = PROGRAM) -> bool:
     return done.returncode == 0
 
 
-def python_hook(program: Path = PROGRAM) -> str:
+def running_version(program: Optional[Path] = None) -> Optional[str]:
+    """The installed version, by the folder `current` leads to (as the updater names them)."""
+    program = program or PROGRAM
+    try:
+        return Path(os.readlink(program / "current")).name
+    except OSError:
+        return None
+
+
+def repair_step(
+    there: bool, works: bool, repairing: bool, running: Optional[str], version: str
+) -> Optional[str]:
+    """What this run does about an installed tool: "repair" (it no longer starts, and this
+    installer is for the version that's there, or a newer one, which takes its place as an update
+    would: the way out when the installed version can't be built for a new Python), "other
+    version" (it no longer starts, and this installer is for an older one, which mustn't run on
+    the newer one's database), "works" or "absent" (for --repair), or None (go on as before)."""
+    if there and not works:
+        if running in (None, version) or newer(version, running):
+            return "repair"
+        return "other version"
+    if repairing:
+        return "works" if there else "absent"
+    return None
+
+
+def newer(version: str, than: Optional[str]) -> bool:
+    """1.10.0 is newer than 1.9.0; anything that isn't a version such as 1.2.3 is newer than
+    nothing."""
+    try:
+        return tuple(map(int, version.split("."))) > tuple(map(int, (than or "").split(".")))
+    except ValueError:
+        return False
+
+
+def kept_installer_command(program: Optional[Path] = None) -> str:
+    program = program or PROGRAM
+    kept = program / "current" / KEPT
+    if (kept / "install.py").is_file():
+        return f"To build it again: sudo python3 -I -B {kept}/install.py --repair --from {kept}"
+    return "To build it again, run the installer of the version that's installed, or the newest."
+
+
+def python_hook(program: Optional[Path] = None) -> str:
     """Run by pacman after it upgrades Python: the installer kept with the running version builds
     that version again for the new Python, from its own checked files, if it no longer starts."""
+    program = program or PROGRAM
     kept = program / "current" / KEPT
+    # Nothing to do once the tool is taken away; pacman doesn't run Exec through a shell.
+    script = f"[ -f {kept}/install.py ] || exit 0;"
+    script += f" exec /usr/bin/python3 -I -B {kept}/install.py --repair --from {kept}"
     return f"""[Trigger]
 Operation = Upgrade
 Type = Package
@@ -877,7 +925,7 @@ Target = python
 [Action]
 Description = Checking that Compromise Checker still runs on the new Python...
 When = PostTransaction
-Exec = /usr/bin/python3 -I -B {kept}/install.py --repair --from {kept}
+Exec = /usr/bin/sh -c "{script}"
 """
 
 
@@ -890,9 +938,15 @@ def repair(system: System, version: str, source: Optional[Path]) -> int:
     """The version built again for the system's Python as it is now, from the release this
     installer is for (with --from, the files kept with the installed version). Until it works, the
     one there before stays where it was."""
+    running = running_version()
+    doing = (
+        f"Installing version {version} in place of {running}"
+        if running not in (None, version)
+        else f"Building version {version} again"
+    )
     say(
-        f"Compromise Checker no longer starts with this computer's Python, which an update has"
-        f" probably changed. Building version {version} again for it."
+        f"Compromise Checker no longer starts with this machine's Python, which an update has"
+        f" probably changed. {doing} for it."
     )
     target = PROGRAM / "versions" / version
     before = target.with_name(f".{version}.before-repair")
@@ -905,6 +959,8 @@ def repair(system: System, version: str, source: Optional[Path]) -> int:
             target.rename(before)
         try:
             _install_program(system, version, staged)
+            if not tool_works():
+                raise Stop("The version built again doesn't start either.")
         except BaseException as exc:
             shutil.rmtree(target, ignore_errors=True)
             if before.exists():
@@ -912,18 +968,23 @@ def repair(system: System, version: str, source: Optional[Path]) -> int:
             detail = f"{exc}" if isinstance(exc, Stop) else f"{type(exc).__name__}: {exc}"
             raise Stop(
                 f"Compromise Checker couldn't be built again for this Python, so it won't start"
-                f" until it is. Its keys and evidence are untouched.\n{detail}\nTo try again:"
-                f" sudo python3 -I {PROGRAM}/current/{KEPT}/install.py --repair"
-                f" --from {PROGRAM}/current/{KEPT}\nIf that keeps failing, run the newest"
-                " release's installer: a newer version may be ready for this Python."
+                f" until it is. Its keys and evidence are untouched.\n{detail}\n"
+                f"{kept_installer_command()}\nIf that keeps failing, a newer release may be"
+                " ready for this Python: run its installer (sudo python3 -I install.py), which"
+                " installs it in this one's place."
             ) from None
     shutil.rmtree(before, ignore_errors=True)
     _set_labels()
     if system.personal:
         write_python_hook()
     _note_the_machine()  # root's copy of the status script, from the version now running
-    _run("systemctl", "restart", UNIT)
-    say(f"Compromise Checker {version} runs again.")
+    restarted = _run("systemctl", "restart", UNIT, check=False)
+    if restarted.returncode:
+        raise Stop(
+            f"Version {version} was built again, but its service didn't start:"
+            f" {restarted.stderr.strip()}\nsystemctl status {UNIT} says why."
+        )
+    say(f"Compromise Checker {version} runs.")
     return 0
 
 
@@ -3217,14 +3278,26 @@ def install(
                 f" itself and leaves SSH as it is, so these don't apply: {', '.join(refused)}."
                 " This run changed nothing."
             )
-    if installed() and not tool_works():
+    there = installed()
+    step = repair_step(
+        there, tool_works() if there else True, repairing, running_version(), version
+    )
+    if step == "repair":
         return repair(system, version, source)
-    if repairing:
-        if installed():
-            say("Compromise Checker still starts with this computer's Python: nothing to repair.")
-            return 0
-        raise Stop("Compromise Checker isn't installed here, so there's nothing to repair.")
-    if installed():
+    if step == "other version":
+        raise Stop(
+            f"Compromise Checker {running_version()} is installed here and no longer starts with"
+            f" this machine's Python. This installer is for {version}, an older version, which"
+            f" can't take its place. {kept_installer_command()} This run changed nothing."
+        )
+    if step == "works":
+        say("Compromise Checker still starts with this machine's Python: nothing to repair.")
+        return 0
+    if step == "absent":
+        # pacman's hook, left by an install that didn't finish or one taken away: nothing to do.
+        say("Compromise Checker isn't installed here, so there's nothing to repair.")
+        return 0
+    if there:
         say(f"Compromise Checker is already installed here. For a setup link: sudo {LINK_COMMAND}")
         if web is not None:
             say(
@@ -3330,8 +3403,6 @@ def install(
         uid = _make_account()
         _make_folders()
         _install_program(system, version, staged)
-        if system.personal:
-            write_python_hook()
     address = web.address if web else ADDRESS
     _write_file(LINK_COMMAND, link_command(address), 0o755)
     _start_user_manager(uid)
@@ -3357,6 +3428,8 @@ def install(
     _note_the_machine()
     _watch_for_updates()
     _write_file(FINISHED, f"{version}\n", 0o644)
+    if system.personal:
+        write_python_hook()  # once installed: before, it would only report that nothing is
     if system.personal:
         say(f"\nCompromise Checker is installed. It answers only on this computer, at {ADDRESS}")
         where = "in a browser on this computer"

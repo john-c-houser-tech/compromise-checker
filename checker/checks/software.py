@@ -182,7 +182,8 @@ def _grouped(
 @check(
     "software.packages",
     "Packages installed, removed or upgraded since the baseline",
-    needs_baseline=True,
+    # It runs at the first collection too, for what needs no baseline: a package built on an
+    # Omarchy machine under a name Omarchy's repository has (omarchy_name).
     variants=(
         "installed",
         "removed",
@@ -195,6 +196,16 @@ def _grouped(
 )
 def packages(context: Context) -> list[Finding]:
     diff = context.changes("packages")
+    if diff is None:
+        # The first collection: nothing to compare with, but an Omarchy name is one at any time.
+        foreign = family.foreign_packages(context.snapshot)
+        taken, unread = _omarchy_taken(context, foreign)
+        if unread:
+            context.gaps.append(unread)
+        return [
+            _omarchy_named(context, k, foreign, None, set())
+            for k in sorted(k for k in foreign if _name(k) in taken)
+        ]
     findings = []
     runs = _updater_runs(context)
     # pacman's packages built on the machine (the AUR's) or installed from a file: nothing signed
@@ -271,25 +282,7 @@ def packages(context: Context) -> list[Finding]:
                 new=_name(k) not in foreign_before,
             )
         )
-    for k in named:
-        findings.append(
-            _grouped(
-                "software.packages",
-                "A package built on the machine or installed from a file under a name Omarchy's"
-                " repository has",
-                "medium",
-                "omarchy_name",
-                [_name(k)],
-                [context.change_ref("packages", k, "added")]
-                if k in diff["added"]
-                else [{"item": ["packages", k]}],
-                [t] if (t := _time((items.get(k) or {}).get("installed"))) else [],
-                context,
-                [k],
-                labels=[_labelled(k, foreign)],
-                new=_name(k) not in foreign_before,
-            )
-        )
+    findings += [_omarchy_named(context, k, foreign, diff, foreign_before) for k in named]
     installed = [
         (k, _time(item.get("installed")))
         for k, item in sorted(diff["added"].items())
@@ -353,6 +346,28 @@ def packages(context: Context) -> list[Finding]:
             )
         )
     return findings
+
+
+def _omarchy_named(context: Context, key: str, foreign, diff, foreign_before) -> Finding:
+    """The finding for a package built on an Omarchy machine under a name Omarchy's repository
+    has; `diff` is None at the first collection."""
+    item = context.items("packages").get(key) or {}
+    return _grouped(
+        "software.packages",
+        "A package built on the machine or installed from a file under a name Omarchy's"
+        " repository has",
+        "medium",
+        "omarchy_name",
+        [_name(key)],
+        [context.change_ref("packages", key, "added")]
+        if diff is not None and key in diff["added"]
+        else [{"item": ["packages", key]}],
+        [t] if (t := _time(item.get("installed"))) else [],
+        context,
+        [key],
+        labels=[_labelled(key, foreign)],
+        new=_name(key) not in foreign_before,
+    )
 
 
 def _omarchy_taken(context: Context, foreign: dict[str, str | None]) -> tuple[set[str], str]:

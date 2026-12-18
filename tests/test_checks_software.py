@@ -653,3 +653,27 @@ def test_a_checksum_only_package_replaced_by_a_local_build_is_medium_too():
     after = _arch(sudo=("none", "1.9.17-1"))
     found = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
     assert [(f.variant, f.band) for f in found] == [("replaced", "medium")]
+
+
+def test_an_omarchy_name_is_said_at_the_first_collection_too():
+    from test_checks import Context, run_checks
+    from test_checks_live import snap as live_snap
+
+    def first(official):
+        taken = _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1"))
+        taken.sections["host"] = live_snap(host={"os": {"id": "omarchy"}}).sections["host"]
+        context = Context(
+            host="web01", bundle_id="b1", events=[], snapshot=taken, baseline_id=None,
+            since_baseline=None, since_previous=None, earlier_events=lambda: [],
+            baseline_events=lambda: [], official=official,
+        )  # fmt: skip
+        findings, ran = run_checks(context)
+        [status] = [r["status"] for r in ran if r["check"] == "software.packages"]
+        found = [(f.variant, f.band, f.summary) for f in findings if f.check == "software.packages"]
+        return status, found, context.gaps
+
+    status, found, _ = first({"omarchy_names": {"taken": ["yay"]}})
+    assert status == "ran" and found == [("omarchy_name", "medium", "1: yay 12-1")]
+    # Nothing else needs a baseline: no installs or removals at the first collection.
+    status, found, gaps = first({"omarchy_names": {"unread": "no network", "transient": True}})
+    assert found == [] and any("no network" in g for g in gaps)

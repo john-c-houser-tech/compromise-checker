@@ -307,10 +307,15 @@ def explained(
         # Set-group-ID on a program only as Postfix's own table declares it: the line in force
         # (Arch's postfix.conf) and the table must say the same mode, owner and group.
         table = found.postfix.get(path)
-        return table is not None and (table.mode, table.user, table.group) == (
-            d.mode,
-            d.user,
-            d.group,
+        return (
+            package == "postfix"
+            and table is not None
+            and (table.mode, table.user, table.group)
+            == (
+                d.mode,
+                d.user,
+                d.group,
+            )
         )
     return True
 

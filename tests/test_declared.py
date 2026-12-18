@@ -270,3 +270,25 @@ def test_arch_s_postfix_tmpfiles_line_gives_set_group_id_when_postfix_s_table_ag
     assert judged({"/usr/bin/postdrop": POSTDROP}, {**rules, **other}, postfix="pgp")
     alone = {"/usr/lib/tmpfiles.d/postfix.conf": rules["/usr/lib/tmpfiles.d/postfix.conf"]}
     assert judged({"/usr/bin/postdrop": POSTDROP}, alone, postfix="pgp")
+
+
+def test_postfix_s_table_confirms_set_group_id_only_on_postfix_s_own_files():
+    rules = {
+        "/usr/lib/tmpfiles.d/postfix.conf": {
+            "package": "postfix",
+            "lines": ["z /usr/bin/postdrop 2755 root postdrop"],
+        },
+        **TABLE,
+    }
+    # Another package's file at that path, with its own line saying the same: reported.
+    theirs = {
+        "/usr/lib/tmpfiles.d/foo.conf": {
+            "package": "foo",
+            "lines": rules["/usr/lib/tmpfiles.d/postfix.conf"]["lines"],
+        },
+        **TABLE,
+    }
+    foo = {**POSTDROP, "package": "foo"}
+    assert judged({"/usr/bin/postdrop": foo}, theirs, foo="pgp", postfix="pgp")
+    # postfix built on the machine: its line and its table explain nothing.
+    assert judged({"/usr/bin/postdrop": POSTDROP}, rules, postfix="none")

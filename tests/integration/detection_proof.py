@@ -553,6 +553,7 @@ async def detect(
                         name,
                         [p for p in protect if p],
                         golden_dir,
+                        label="arch-proof" if distro == "arch" else None,
                     )
                     print(f"{distro}: golden case {path}")
         finally:

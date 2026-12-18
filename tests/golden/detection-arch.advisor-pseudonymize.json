@@ -4,7 +4,7 @@
  "host": {
   "name": "HOST-1-0000",
   "group": null,
-  "os": "HOST-1-0000",
+  "os": "arch",
   "kernel": "7.3.6-arch1-1"
  },
  "assessment": {

@@ -384,7 +384,7 @@
    "summary": "created: proofuser UID 1001",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "owner": "compromise-checker proofs",
     "reason": "The proof creates proofuser to give the persistence modules something to find.",
     "rule": "proof-proofuser-account"
@@ -419,7 +419,7 @@
    "summary": "created: scanner UID 1000",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "owner": "compromise-checker proofs",
     "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up.",
     "rule": "proof-scanner-account"
@@ -520,7 +520,7 @@
    "summary": "root from 203.0.113.5 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "owner": "compromise-checker proofs",
     "reason": "The proof logs in as root to set the server up.",
     "rule": "proof-root-login"
@@ -1589,12 +1589,12 @@
   "as_of": "2026-10-28",
   "disabled": [],
   "expired": [],
-  "hash": "79b44799471e02b982d904df4edd1b2b8bcf3619ff6c3b81e207bfd1c2a6b727",
+  "hash": "9d63383f5f58950be731219de56831c3f7cbbb52f8dd783760fa376eacd4a056",
   "maintenance": 0,
   "matched": {
-   "host arch/proof-proofuser-account": 1,
-   "host arch/proof-root-login": 1,
-   "host arch/proof-scanner-account": 1
+   "host arch-proof/proof-proofuser-account": 1,
+   "host arch-proof/proof-root-login": 1,
+   "host arch-proof/proof-scanner-account": 1
   },
   "rules": [
    {
@@ -1602,7 +1602,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-docker-group",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "check": "account.log_changes",
      "group": "docker",
@@ -1616,7 +1616,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-docker-dnsmasq-account",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "account": "dnsmasq",
      "check": "account.log_changes",
@@ -1630,7 +1630,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-at-job-redhat",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "check": "persistence.at_jobs",
      "path": "/var/spool/at/*"
@@ -1643,7 +1643,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-at-job-debian",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "check": "persistence.at_jobs",
      "path": "/var/spool/cron/atjobs/*"
@@ -1656,7 +1656,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-root-login",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "account": "root",
      "check": "ssh.login",
@@ -1670,7 +1670,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-proofuser-account",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "account": "proofuser",
      "check": "account.log_changes"
@@ -1683,7 +1683,7 @@
     "expires": "never",
     "file": "tests/integration/proof-whitelist.yaml",
     "id": "proof-scanner-account",
-    "layer": "host arch",
+    "layer": "host arch-proof",
     "match": {
      "account": "scanner",
      "check": "account.log_changes"

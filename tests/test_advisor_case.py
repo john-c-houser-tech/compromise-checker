@@ -128,10 +128,7 @@ def test_no_person_host_or_address_leaves(path, mode):
         assert not find_addresses(text), text
         for address in addresses:
             assert str(address).replace(".", "-") not in text, (address, text)
-        # The host name as a word, as the redactor replaces it: "arch" in a kernel version
-        # (7.3.6-arch1-1) isn't the host.
-        host = re.escape(case["host"].lower())
-        assert not re.search(rf"(?<![a-z0-9]){host}(?![a-z0-9])", lowered), text
+        assert case["host"].lower() not in lowered, text
         assert not re.search(r"SHA256:[A-Za-z0-9+/]{43}", text), text
 
 

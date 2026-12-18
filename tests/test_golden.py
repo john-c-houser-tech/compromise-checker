@@ -82,7 +82,7 @@ def test_each_case_still_gives_its_advisor_request(path, mode):
 
 def test_there_are_cases_from_both_families_fresh_and_compromised():
     names = {p.name for p in golden.cases()}
-    for distro in ("ubuntu24.04", "rocky9"):
+    for distro in ("ubuntu24.04", "rocky9", "arch"):
         assert f"fresh-{distro}.json.gz" in names
         assert f"detection-{distro}.json.gz" in names
 

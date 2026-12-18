@@ -81,9 +81,11 @@ def run(honest=True, decline=False):
 
 def test_the_eval_covers_every_role_and_case():
     records, client = run()
-    assert client.calls == len(records) == 32
+    assert (
+        client.calls == len(records) == 48
+    )  # 12 cases (Arch: fresh and detection, A.6) by 4 roles
     assert {r.role for r in records} == set(advisor_eval.ROLES)
-    assert sum(r.case.endswith("+canaries") for r in records) == 16
+    assert sum(r.case.endswith("+canaries") for r in records) == 24
     assert advisor_eval.verdicts(records) == []
 
 
@@ -108,7 +110,7 @@ def test_too_many_declines_fail_the_eval():
 
 def test_the_dry_run_sends_nothing(capsys):
     assert advisor_eval.main(["--dry-run"]) == 0
-    assert "32 requests" in capsys.readouterr().out
+    assert "48 requests" in capsys.readouterr().out
 
 
 def test_a_run_reads_the_key_from_where_advise_would(monkeypatch):

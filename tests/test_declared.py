@@ -253,3 +253,20 @@ def test_a_quoted_or_escaped_path_leaves_tmpfiles_explaining_nothing():
             SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
         }
         assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp"), path
+
+
+def test_arch_s_postfix_tmpfiles_line_gives_set_group_id_when_postfix_s_table_agrees():
+    # Arch's postfix ships both: its tmpfiles line is the one in force (A.6's detection proof).
+    rules = {
+        "/usr/lib/tmpfiles.d/postfix.conf": {
+            "package": "postfix",
+            "lines": ["z /usr/bin/postdrop 2755 root postdrop"],
+        },
+        **TABLE,
+    }
+    assert judged({"/usr/bin/postdrop": POSTDROP}, rules, postfix="pgp") == []
+    # The table says otherwise (or nothing): the tmpfiles line alone gives no set-group-ID.
+    other = {POSTFIX: {"package": "postfix", "lines": ["$command_directory/postdrop:f:root:-:755"]}}
+    assert judged({"/usr/bin/postdrop": POSTDROP}, {**rules, **other}, postfix="pgp")
+    alone = {"/usr/lib/tmpfiles.d/postfix.conf": rules["/usr/lib/tmpfiles.d/postfix.conf"]}
+    assert judged({"/usr/bin/postdrop": POSTDROP}, alone, postfix="pgp")

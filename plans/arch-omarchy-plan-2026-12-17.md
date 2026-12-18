@@ -190,6 +190,13 @@ machine is usually someone's own computer, so an install there is a different sh
   reports what a file's own package, from a repository, declares so; the declarations are
   checked against pacman's database on the server, the same trust as the modes they explain (CHECKS_VERSION 44,
   SNAPSHOT_VERSION 35). Linode's image `/etc` and `/var/cache/pacman` at 775 stay findings.
+- **A.6's detection proof PASSED on Arch** (2026-12-18): every planted attack found, both
+  chains, and the golden cases `fresh-arch` and `detection-arch` written. Arch's postfix also
+  ships a tmpfiles line for `postdrop` and `postqueue` (`z /usr/bin/postdrop 2755 root postdrop`),
+  which is the one in force; its set-group-ID is taken when Postfix's own table says the same.
+  The fresh server's remaining findings: the setup's own accounts and login, the planted
+  `.user.ini`, and Linode's image's group-writable `/etc` and `/var/cache/pacman`. Next: the
+  Omarchy proof.
 - **Later: package files against the signed packages.** The expected mode, owner and hash of each
   pacman file come from the database on the server, which root can rewrite; checking them, and the
   declarations, against the packages fetched and verified off the server (A.4's download) would

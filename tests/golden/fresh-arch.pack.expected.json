@@ -1,0 +1,1756 @@
+{
+ "checks": [
+  {
+   "check": "account.changes",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "account.log_changes",
+   "findings": 3,
+   "status": "ran"
+  },
+  {
+   "check": "account.password",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "account.uid0",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "agent.stopped",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "clock.jump",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "container.host_namespace",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "container.new",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "container.privileged",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.backdated",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.deceptive",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.dev",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.privileged",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.scratch",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.unowned",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "files.web",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "group.privileged",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "history.disabled",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.core_dump",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.errors",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.oom_kill",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.segfault",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "kernel.taint",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "logs.cleared",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "logs.journald_config",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "logs.stopped",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mac.disabled",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mail.domains",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "mail.relay",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "mail.volume",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "mail.web_user",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.config",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "net.directory",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.f2b_chain_rule",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.firewall_comment",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.hidden_listener",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.listener",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "net.managed_chain",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.metadata",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.peer",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "net.promiscuous",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.transfer",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "net.tunnel",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "pack.detection",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "pack.exposure",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "package.changed",
+   "findings": 15,
+   "status": "ran"
+  },
+  {
+   "check": "pam.changes",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.at_jobs",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.changes",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "persistence.homes",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.ld_preload",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.executable",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.hidden",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.injected",
+   "findings": 16,
+   "status": "ran"
+  },
+  {
+   "check": "process.miner",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "process.reverse_shell",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "software.global",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "software.packages",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "software.repository",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "software.tools",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "ssh.authorized_keys",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.guessed",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.login",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "ssh.login_hours",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "sshd.config",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "sudo.rules",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "system.reboot",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.errors",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.exploit",
+   "findings": 1,
+   "status": "ran"
+  },
+  {
+   "check": "web.new_script_hit",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "web.noise",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "web.worker_child",
+   "findings": 0,
+   "status": "ran"
+  }
+ ],
+ "exposures": [
+  {
+   "exposed_from": null,
+   "exposed_until": null,
+   "fix_time_exact": false,
+   "judged": true,
+   "pack": "golden-test-2026-10",
+   "share": 0.0,
+   "status": "unknown release",
+   "version": 1,
+   "window_end": null,
+   "window_start": "2026-10-20T00:00:00+00:00"
+  }
+ ],
+ "findings": [
+  {
+   "attack": [
+    "T1136.001"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:proofuser"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 186
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:52.306876+00:00",
+   "last_seen": "2026-12-18T06:59:52.306876+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "created: proofuser UID 1001",
+   "suppressed_by": {
+    "file": "tests/integration/proof-whitelist.yaml",
+    "layer": "host arch",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates proofuser to give the persistence modules something to find.",
+    "rule": "proof-proofuser-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "attack": [
+    "T1136.001"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.0,
+   "entities": [
+    "account:scanner"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 182
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:51.665114+00:00",
+   "last_seen": "2026-12-18T06:59:51.665114+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "created: scanner UID 1000",
+   "suppressed_by": {
+    "file": "tests/integration/proof-whitelist.yaml",
+    "layer": "host arch",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up.",
+    "rule": "proof-scanner-account"
+   },
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "attack": [
+    "T1222.002"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "package.changed",
+   "contribution": 1.3863,
+   "entities": [
+    "path:/etc",
+    "package:at"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/etc (at): mode 40755 \u2192 40775",
+   "title": "A package file became writable by its group or everyone",
+   "uncertain": null,
+   "variant": "permissions"
+  },
+  {
+   "attack": [
+    "T1222.002"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "package.changed",
+   "contribution": 0.6931,
+   "entities": [
+    "path:/var/cache/pacman",
+    "package:pacman"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/var/cache/pacman"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/cache/pacman (pacman): mode 40755 \u2192 40775",
+   "title": "A package file became writable by its group or everyone",
+   "uncertain": null,
+   "variant": "permissions"
+  },
+  {
+   "attack": [
+    "T1078.003",
+    "T1021.004"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "ssh.login",
+   "contribution": 0.0,
+   "entities": [
+    "account:root",
+    "address:203.0.113.5"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 91
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:20.732075+00:00",
+   "last_seen": "2026-12-18T06:59:20.732075+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "root from 203.0.113.5 (publickey)",
+   "suppressed_by": {
+    "file": "tests/integration/proof-whitelist.yaml",
+    "layer": "host arch",
+    "owner": "compromise-checker proofs",
+    "reason": "The proof logs in as root to set the server up.",
+    "rule": "proof-root-login"
+   },
+   "title": "A direct root login over SSH",
+   "uncertain": null,
+   "variant": "root_login"
+  },
+  {
+   "attack": [
+    "T1552.001"
+   ],
+   "band": "medium",
+   "category": "exposure",
+   "check": "files.web",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/www/proof/.user.ini"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "web_files",
+      "/var/www/proof/.user.ini"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/www/proof/.user.ini: a web server may serve it",
+   "title": "A secrets or repository file inside a web root",
+   "uncertain": null,
+   "variant": "secrets"
+  },
+  {
+   "attack": [
+    "T1098"
+   ],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.4055,
+   "entities": [
+    "group:compromise-checker"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 181
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:51.652318+00:00",
+   "last_seen": "2026-12-18T06:59:51.652318+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "created: group compromise-checker",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "group_created"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:(sd-pam)",
+    "pid:376",
+    "exe:/usr/lib/systemd/systemd-executor"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      376
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:22.400000+00:00",
+   "last_seen": "2026-12-18T06:59:22.400000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "(sd-pam) (pid 376): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libgssapi_krb5.so.2.2 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:agetty",
+    "pid:338",
+    "exe:/usr/bin/agetty"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      338
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:18.230000+00:00",
+   "last_seen": "2026-12-18T06:59:18.230000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "agetty (pid 338): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:agetty",
+    "pid:339",
+    "exe:/usr/bin/agetty"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      339
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:18.240000+00:00",
+   "last_seen": "2026-12-18T06:59:18.240000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "agetty (pid 339): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:dbus-broker",
+    "pid:280",
+    "exe:/usr/bin/dbus-broker"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      280
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:12.480000+00:00",
+   "last_seen": "2026-12-18T06:59:12.480000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "dbus-broker (pid 280): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libm.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:dbus-broker-lau",
+    "pid:279",
+    "exe:/usr/bin/dbus-broker-launch"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      279
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:12.450000+00:00",
+   "last_seen": "2026-12-18T06:59:12.450000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "dbus-broker-lau (pid 279): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libexpat.so.1.13.1 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:gpg-agent",
+    "pid:427",
+    "exe:/usr/bin/gpg-agent"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      427
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:24.390000+00:00",
+   "last_seen": "2026-12-18T06:59:24.390000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "gpg-agent (pid 427): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libgcrypt.so.20.8.9 (deleted), /usr/lib/libgpg-error.so.0.42.1 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:sshd-session",
+    "pid:346",
+    "exe:/usr/lib/ssh/sshd-session"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      346
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:21.060000+00:00",
+   "last_seen": "2026-12-18T06:59:21.060000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "sshd-session (pid 346): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:sshd-session",
+    "pid:385",
+    "exe:/usr/lib/ssh/sshd-session"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      385
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:22.710000+00:00",
+   "last_seen": "2026-12-18T06:59:22.710000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "sshd-session (pid 385): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd",
+    "pid:1",
+    "exe:/usr/lib/systemd/systemd"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      1
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:05.150000+00:00",
+   "last_seen": "2026-12-18T06:59:05.150000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd (pid 1): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-journal",
+    "pid:213",
+    "exe:/usr/lib/systemd/systemd-journald"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      213
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:10.480000+00:00",
+   "last_seen": "2026-12-18T06:59:10.480000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-journal (pid 213): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-logind",
+    "pid:283",
+    "exe:/usr/lib/systemd/systemd-logind"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      283
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:12.520000+00:00",
+   "last_seen": "2026-12-18T06:59:12.520000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-logind (pid 283): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-network",
+    "pid:300",
+    "exe:/usr/lib/systemd/systemd-networkd"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      300
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:17.230000+00:00",
+   "last_seen": "2026-12-18T06:59:17.230000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-network (pid 300): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-resolve",
+    "pid:210",
+    "exe:/usr/lib/systemd/systemd-resolved"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      210
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:10.320000+00:00",
+   "last_seen": "2026-12-18T06:59:10.320000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-resolve (pid 210): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libunistring.so.5.2.1 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-timesyn",
+    "pid:216",
+    "exe:/usr/lib/systemd/systemd-timesyncd"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      216
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:10.510000+00:00",
+   "last_seen": "2026-12-18T06:59:10.510000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-timesyn (pid 216): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libm.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-udevd",
+    "pid:214",
+    "exe:/usr/bin/udevadm"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      214
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:10.480000+00:00",
+   "last_seen": "2026-12-18T06:59:10.480000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-udevd (pid 214): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcrypto.so.4 (deleted), /usr/lib/liblzma.so.5.8.4 (deleted), /usr/lib/libm.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.injected",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-userdbd",
+    "pid:203",
+    "exe:/usr/lib/systemd/systemd-userdbd"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      203
+     ]
+    }
+   ],
+   "first_seen": "2026-12-18T06:59:10.140000+00:00",
+   "last_seen": "2026-12-18T06:59:10.140000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-userdbd (pid 203): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "persistence.homes",
+   "contribution": 0.0,
+   "entities": [
+    "path:/home/proofuser/.config/systemd/user/proof.service"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "systemd",
+      "/home/proofuser/.config/systemd/user/proof.service"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/home/proofuser/.config/systemd/user/proof.service",
+   "title": "A user's own systemd unit",
+   "uncertain": null,
+   "variant": "unit"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "web.exploit",
+   "contribution": 0.0,
+   "entities": [
+    "address:127.0.0.0/24"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 197
+    }
+   ],
+   "first_seen": "2026-12-18T07:00:01.019771+00:00",
+   "last_seen": "2026-12-18T07:00:01.019771+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
+   "title": "A traversal attack refused",
+   "uncertain": null,
+   "variant": "refused"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/default/grub",
+    "package:grub"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/default/grub"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/default/grub (grub): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/fstab",
+    "package:filesystem"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/fstab"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/fstab (filesystem): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/locale.gen",
+    "package:glibc"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/locale.gen"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/locale.gen (glibc): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/mkinitcpio.conf",
+    "package:mkinitcpio"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/mkinitcpio.conf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/mkinitcpio.conf (mkinitcpio): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/nginx/nginx.conf",
+    "package:nginx"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/nginx/nginx.conf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/nginx/nginx.conf (nginx): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/pacman.d/mirrorlist",
+    "package:pacman-mirrorlist"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/pacman.d/mirrorlist"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/pacman.d/mirrorlist (pacman-mirrorlist): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/postfix/main.cf",
+    "package:postfix"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/postfix/main.cf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/postfix/main.cf (postfix): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/resolv.conf",
+    "package:filesystem"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/resolv.conf"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/resolv.conf (filesystem): mode",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/shells",
+    "package:filesystem"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/shells"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/shells (filesystem): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/ssh/sshd_config",
+    "package:openssh"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/ssh/sshd_config"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/ssh/sshd_config (openssh): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/subgid",
+    "package:filesystem"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/subgid"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/subgid (filesystem): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/etc/subuid",
+    "package:filesystem"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/etc/subuid"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/etc/subuid (filesystem): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "hygiene",
+   "check": "package.changed",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/spool/atd/.SEQ",
+    "package:at"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "package_changes",
+      "/var/spool/atd/.SEQ"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/var/spool/atd/.SEQ (at): changed",
+   "title": "A package's configuration file was edited",
+   "uncertain": null,
+   "variant": "config"
+  }
+ ],
+ "gaps": [
+  "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
+  "pack golden-test-2026-10 v1 has no entry for this host's release (arch)",
+  "login hours not judged for 2 accounts: fewer than 10 logins or 21 days of history"
+ ],
+ "score": {
+  "band": "Elevated",
+  "chains": [],
+  "contributors": [
+   {
+    "capped": null,
+    "check": "package.changed",
+    "contribution": 1.3863,
+    "finding": 2,
+    "ratio": 4.0,
+    "share": 0.5579,
+    "title": "A package file became writable by its group or everyone"
+   },
+   {
+    "capped": "family",
+    "check": "package.changed",
+    "contribution": 0.6931,
+    "finding": 3,
+    "ratio": 4.0,
+    "share": 0.2789,
+    "title": "A package file became writable by its group or everyone"
+   },
+   {
+    "capped": null,
+    "check": "account.log_changes",
+    "contribution": 0.4055,
+    "finding": 6,
+    "ratio": 1.5,
+    "share": 0.1632,
+    "title": "An account or group was changed (from the logs)"
+   }
+  ],
+  "hygiene_and_exposure": {
+   "band": "medium",
+   "counts": {
+    "exposure": {
+     "medium": 1
+    },
+    "hygiene": {
+     "info": 13,
+     "low": 16
+    }
+   }
+  },
+  "log_odds": -1.4069,
+  "prior": 0.02,
+  "prior_source": "golden",
+  "probability": 0.1967,
+  "version": 7
+ },
+ "whitelist": {
+  "as_of": "2026-10-28",
+  "disabled": [],
+  "expired": [],
+  "hash": "79b44799471e02b982d904df4edd1b2b8bcf3619ff6c3b81e207bfd1c2a6b727",
+  "maintenance": 0,
+  "matched": {
+   "host arch/proof-proofuser-account": 1,
+   "host arch/proof-root-login": 1,
+   "host arch/proof-scanner-account": 1
+  },
+  "rules": [
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-docker-group",
+    "layer": "host arch",
+    "match": {
+     "check": "account.log_changes",
+     "group": "docker",
+     "variant": "group_created"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof installs Docker on Ubuntu, which creates the docker group."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-docker-dnsmasq-account",
+    "layer": "host arch",
+    "match": {
+     "account": "dnsmasq",
+     "check": "account.log_changes",
+     "variant": "created"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof installs Docker on Ubuntu (docker.io brings dnsmasq-base and its account)."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-at-job-redhat",
+    "layer": "host arch",
+    "match": {
+     "check": "persistence.at_jobs",
+     "path": "/var/spool/at/*"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof queues an at job for the persistence modules to find."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-at-job-debian",
+    "layer": "host arch",
+    "match": {
+     "check": "persistence.at_jobs",
+     "path": "/var/spool/cron/atjobs/*"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof queues an at job for the persistence modules to find."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-root-login",
+    "layer": "host arch",
+    "match": {
+     "account": "root",
+     "check": "ssh.login",
+     "variant": "root_login"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof logs in as root to set the server up."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-proofuser-account",
+    "layer": "host arch",
+    "match": {
+     "account": "proofuser",
+     "check": "account.log_changes"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates proofuser to give the persistence modules something to find."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "tests/integration/proof-whitelist.yaml",
+    "id": "proof-scanner-account",
+    "layer": "host arch",
+    "match": {
+     "account": "scanner",
+     "check": "account.log_changes"
+    },
+    "owner": "compromise-checker proofs",
+    "reason": "The proof creates the scanner account, as docs/scanner-account.md sets it up."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-efi-tree-mode",
+    "layer": "profile base",
+    "match": {
+     "check": "package.changed",
+     "package": "efi-filesystem",
+     "path": "/boot/efi/**"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "The same, for the directories under /boot/efi."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-efi-directory-mode",
+    "layer": "profile base",
+    "match": {
+     "check": "package.changed",
+     "package": "efi-filesystem",
+     "path": "/boot/efi"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "AlmaLinux 10 mounts /boot/efi with wider permissions than its efi-filesystem package records (0755 against 0700)."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-php-fpm-opcache",
+    "layer": "profile base",
+    "match": {
+     "check": "process.injected",
+     "exe": "/usr/sbin/php-fpm*",
+     "variant": "shared"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "PHP's opcache keeps its JIT code in shared memory, which /proc's maps show as \"/dev/zero (deleted)\". Only the shared-memory kind, only PHP-FPM as installed by the system: a memory-only file, a deleted file or a scratch file mapped into PHP-FPM still shows. Code a script maps the same way (PHP's FFI) looks the same and is let through too."
+   },
+   {
+    "broad": false,
+    "expires": "never",
+    "file": "checker/profiles/base.yaml",
+    "id": "base-firewalld-libffi",
+    "layer": "profile base",
+    "match": {
+     "check": "process.injected",
+     "exe": "/usr/bin/python3*",
+     "program": "firewalld",
+     "variant": "libffi"
+    },
+    "owner": "Compromise Checker defaults",
+    "reason": "firewalld (RHEL, Rocky, Alma) runs on Python, whose ctypes has libffi make its closures in memory-only files. Only the libffi kind, only firewalld on the system's Python: another Python process with such a file stays a (low) finding, and code from a deleted or scratch file always does."
+   }
+  ],
+  "suppressed": 3,
+  "windows": [],
+  "work": 0
+ }
+}

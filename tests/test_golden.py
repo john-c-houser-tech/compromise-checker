@@ -52,6 +52,14 @@ def test_the_test_pack_does_what_it_is_there_for():
             assert "raised_by" not in result["score"] and not mine and not raised
             assert result["score"]["log_odds"] == plain["score"]["log_odds"]
             continue
+        if path.name.endswith("-arch.json.gz"):
+            # Packs name Ubuntu and RHEL releases only (Arch's come with the plan's decision 4):
+            # the pack can't say whether Arch's PHP is exposed, and its detections wait for that.
+            [exposure] = result["exposures"]
+            assert exposure["status"] == "unknown release" and exposure["share"] == 0.0
+            assert "raised_by" not in result["score"] and not mine and not raised
+            assert result["score"]["log_odds"] == plain["score"]["log_odds"]
+            continue
         assert result["score"]["raised_by"][0]["pack"] == "golden-test-2026-10", path.name
         assert result["score"]["raised_prior"] > plain["score"]["prior"]
         if path.name.startswith("detection-"):

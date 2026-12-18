@@ -177,6 +177,12 @@ machine is usually someone's own computer, so an install there is a different sh
   (brought up to date, not the kernel), wire PHP into nginx as `http`, add a repository above
   `core` and a key to pacman's keyring, and expect no SELinux or AppArmor finding. Next: John
   runs `readonly_proof.py --distro arch`, then `detection_proof.py --distro arch --golden`.
+  The read-only proof PASSED on Arch (2026-12-18, the sixth run): the collector wrote nothing.
+  On the way, the setup gained Arch's own mirror and retries, the scanner account
+  `--no-user-group` (Arch has a `scanner` group), and the proof the login's changes on open
+  files Arch makes (sshd-session, systemd-executor, sudo). 37 findings on the fresh server:
+  install steps' modes and owners (Postfix, nginx, journald) pacman's list doesn't know, and
+  Linode's image's group-writable `/etc` and `/var/cache/pacman`.
 - **O.1** The Omarchy install (decision 5) and its docs.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 

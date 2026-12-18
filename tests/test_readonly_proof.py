@@ -28,6 +28,8 @@ SYSCALLS = {
     (X86, "82"): "rename",
     (X86, "83"): "mkdir",
     (X86, "91"): "fchmod",
+    (X86, "93"): "fchown",
+    (X86, "190"): "fsetxattr",
     (X86, "257"): "openat",
     (X86, "258"): "mkdirat",
     (X86, "259"): "mknodat",
@@ -222,6 +224,31 @@ def test_relative_symlink_destinations_are_resolved_and_judged():
 def test_pathless_permission_changes_count_only_from_the_session_manager():
     verdict = judge(SESSION + event("sshd", SSHD, "fchmod"))
     assert verdict.unexpected == ["sshd (/usr/sbin/sshd) fchmod (no path)"]
+
+
+def titled(text, command):
+    """An event with its PROCTITLE record: the command line, NUL-separated, hex-encoded."""
+    serial = text.split("msg=audit(")[1].split(")")[0]
+    title = command.replace(" ", "\0").encode().hex().upper()
+    return text + f"type=PROCTITLE msg=audit({serial}): proctitle={title}\n"
+
+
+def test_arch_s_login_changes_on_open_files_are_disclosed_by_program_and_call():
+    login = (
+        event("sshd-session", "/usr/lib/ssh/sshd-session", "fchown")
+        + event("sshd-session", "/usr/lib/ssh/sshd-session", "fsetxattr")
+        + event("(sd-pam)", "/usr/lib/systemd/systemd-executor", "fsetxattr")
+        + titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), proof.LOGIN_SUDO)
+    )
+    verdict = judge(login)
+    assert verdict.unexpected == [] and len(verdict.disclosed) == 4
+    # The sudo the collector starts (its sudo rules) is the collector's: not excused.
+    collectors = titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), "sudo -n -ll -U scanner")
+    assert judge(collectors).unexpected
+    assert judge(event("sudo", "/usr/bin/sudo", "fsetxattr")).unexpected  # no command line
+    # Another call by the same programs, or the same call by another: not excused.
+    assert judge(event("sudo", "/usr/bin/sudo", "fchown")).unexpected
+    assert judge(event("x", "/tmp/x", "fsetxattr")).unexpected
 
 
 def test_dot_dot_cannot_climb_out_of_a_disclosed_prefix():
@@ -499,3 +526,78 @@ def test_the_setup_script_is_shell_that_parses():
         check=False,
     )
     assert done.returncode == 0, done.stderr
+
+
+def test_a_failed_setup_says_its_last_lines_and_the_failing_command(capsys):
+    import subprocess
+
+    import asyncssh
+
+    # The trap names the command that stopped the setup.
+    head = proof.SETUP.split("\n")[1:4]
+    for body, line in ((["true", "false"], 5), (["f() { true; false; }", "f"], 4)):
+        # The second fails inside a function, as `again` does when its last try fails.
+        done = subprocess.run(
+            ["bash", "--norc", "--noprofile", "-c", "\n".join([*head, *body, "echo never"])],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 1 and "never" not in done.stdout
+        assert done.stderr.count("proof setup: failed") == 1
+        assert f"proof setup: failed (status 1) at line {line}: false" in done.stderr
+
+    class Conn:
+        async def run(self, *args, **kwargs):
+            raise asyncssh.ProcessError(
+                None, "setup", None, 1, None, 1, "", "a\n" * 20 + "pacman: error\n"
+            )
+
+    with pytest.raises(asyncssh.ProcessError):
+        asyncio.run(proof.set_up(Conn(), "the setup", "arch"))
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 15 and printed[-1] == "arch: setup said: pacman: error"
+
+
+def test_arch_s_setup_tries_pacman_again_from_arch_s_own_mirror(tmp_path):
+    import re
+    import shutil
+    import subprocess
+
+    # The Arch block alone, with a pacman that times out twice and a mirrorlist of one.
+    block = re.search(r"^if command -v pacman .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE)[0]
+    mirrors = tmp_path / "mirrorlist"
+    mirrors.write_text("Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch\n")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("sed", "grep", "cat", "mv"):
+        (tools / name).symlink_to(shutil.which(name))
+    calls = tmp_path / "calls"
+    fakes = {
+        # Fails its first two upgrades, as a mirror timing out would.
+        "pacman": f'echo "pacman $*" >> {calls}\n'
+        f'case "$*" in *-Su*) [ "$(grep -c -- -Su {calls})" -ge 3 ] || exit 1;; esac\n',
+        "sleep": "",
+        "systemctl": "",
+        "pacman-key": "",
+    }
+    for name, body in fakes.items():
+        (tools / name).write_text("#!/bin/sh\n" + body)
+        (tools / name).chmod(0o755)
+    script = block.replace("/etc/pacman.d/mirrorlist", str(mirrors)).replace(
+        "/etc/pacman.d/gnupg/pubring.gpg", str(mirrors)
+    )
+    done = subprocess.run(  # noqa: S603
+        [shutil.which("bash"), "--norc", "--noprofile", "-eu", "-c", script],
+        env={"PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    first, *rest = mirrors.read_text().splitlines()
+    assert first == "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch"
+    assert rest == ["Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch"]
+    upgrades = [c for c in calls.read_text().splitlines() if "-Su" in c]
+    assert len(upgrades) == 3 and "--ignore linux,linux-lts,linux-firmware*" in upgrades[0]

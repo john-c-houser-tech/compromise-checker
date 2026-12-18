@@ -40,15 +40,16 @@ Replace `203.0.113.10` with the controller's address and the key with the
 controller's public key.
 
 ```sh
-# 1. The account: no password, so it can only log in with the key.
+# 1. The account: no password, so it can only log in with the key. (On Arch
+#    and Omarchy, see below first: a "scanner" group is already there.)
 sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
 sudo passwd -l scanner
 
 # 2. Its key, locked to the controller's address and to one command.
-sudo install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+sudo install -d -m 700 -o scanner -g "$(id -gn scanner)" /home/scanner/.ssh
 echo 'restrict,from="203.0.113.10",command="sudo -n -- python3 -I -B -" ssh-ed25519 AAAA... checker@controller' \
   | sudo tee /home/scanner/.ssh/authorized_keys > /dev/null
-sudo chown scanner:scanner /home/scanner/.ssh/authorized_keys
+sudo chown scanner: /home/scanner/.ssh/authorized_keys
 sudo chmod 600 /home/scanner/.ssh/authorized_keys
 
 # 3. The sudo rule: exactly this interpreter with exactly these arguments.
@@ -82,6 +83,17 @@ partial upgrades, so the system is brought up to date with them. Arch's
 ```sh
 sudo pacman -Syu --needed python openssh
 sudo systemctl enable --now sshd
+```
+
+Arch also has a `scanner` group already, for image scanners, so `useradd`
+won't make the account's own group under that name. In step 1, give it one
+under another name instead (not `--no-user-group`: Arch then puts the
+account in the first person's group):
+
+```sh
+sudo groupadd --system compromise-checker
+sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" \
+  --gid compromise-checker scanner
 ```
 
 Arch-family support is being built ([the plan](../plans/arch-omarchy-plan-2026-12-17.md)):

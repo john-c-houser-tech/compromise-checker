@@ -118,6 +118,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
                 "new_package",
                 "version_unknown",
                 "first_look",
+                "package_exec",  # a pam_exec line as its signed package ships it
             ),
             (),
         ),

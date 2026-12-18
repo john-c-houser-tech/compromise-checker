@@ -65,7 +65,9 @@ from checker.snapshot import Snapshot
 # postfix-files, nginx's temporary folders) isn't a change (A.6).
 # 45: set-group-ID that Arch's postfix declares in its own tmpfiles line, when Postfix's table
 # says the same with a group (A.6's detection proof).
-CHECKS_VERSION = 45
+# 46: a pam_exec line in its package's own PAM file, the same as in the signed package, is
+# information (Omarchy's login files run programs; John, 2026-12-18).
+CHECKS_VERSION = 46
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

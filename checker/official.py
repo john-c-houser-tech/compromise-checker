@@ -34,12 +34,13 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 13  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 14  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
 # rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
 # Omarchy's packages (the Arch and Omarchy plan, A.4b); 12: an Arch or Omarchy package that
 # doesn't check out at the source is a version_unverified finding, not only a note (#421); 13: the
-# packages built on an Omarchy machine under a name Omarchy's repository has (A.5b)
+# packages built on an Omarchy machine under a name Omarchy's repository has (A.5b); 14: a PAM
+# file with a pam_exec line, checked whether it changed or not (Omarchy's login files)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -154,10 +155,10 @@ def config_targets(
     since the baseline, in CONFIG_SECTIONS, that a package is recorded as owning now. Regular
     files by the hash of what was collected (the text's, when no other was sent: the raw
     file's when nothing in it was masked), links by their target."""
-    if since_baseline is None:
-        return []
     owned = (snapshot.live.get("config_owners") or {}).get("owners") or {}
     found = {}
+    if since_baseline is None:
+        return list(_pam_exec_targets(snapshot, owned, found).values())
     for section in CONFIG_SECTIONS:
         items = _items(snapshot, section)
         diff = since_baseline.get(section) or {}
@@ -193,7 +194,41 @@ def config_targets(
                 elif item.get("type") == "l" and isinstance(link, str) and link:
                     found[path] = Target(path, how, None, link, "config_owners",
                                          owner_changed=owner_changed)  # fmt: skip
+    _pam_exec_targets(snapshot, owned, found)
     return [found[p] for p in sorted(found)]
+
+
+def _pam_exec_targets(
+    snapshot: Snapshot, owned: dict[str, Any], found: dict[str, Target]
+) -> dict[str, Target]:
+    """Every PAM file with a pam_exec line that a package owns, changed or not (John,
+    2026-12-18): a pam_exec line in its package's own file, unchanged, is information, not a
+    compromise indicator (Omarchy's login files run programs), so each is checked against the
+    signed package on every check, the first included. Added to `found`, which keeps a file
+    already there (added or changed since the baseline, checked as such)."""
+    from checker.checks.accounts import pam_module
+
+    items = _items(snapshot, "pam")
+    for key, rule in _items(snapshot, "pam_rules").items():
+        path = rule.get("path") if isinstance(rule, dict) else None
+        if (
+            not isinstance(path, str)
+            or path in found
+            or path not in owned
+            or path.startswith(GENERATED)
+            or pam_module(key) != "pam_exec.so"
+        ):
+            continue
+        item = items.get(path) or {}
+        digest, doubtful = raw_hash(item)
+        if digest is None:
+            continue  # a link, or not read: nothing to hold to the package
+        mode = item.get("mode") if isinstance(item.get("mode"), str) else None
+        not_root = any(isinstance(item.get(f), int) and item[f] != 0 for f in ("uid", "gid"))
+        found[path] = Target(
+            path, "unchanged", digest, None, "config_owners", mode, False, not_root, doubtful
+        )
+    return found
 
 
 AUTHSELECT_PACKAGE = "authselect-libs"

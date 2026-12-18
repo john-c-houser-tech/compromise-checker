@@ -2877,3 +2877,77 @@ def test_an_unread_omarchy_list_counts_for_the_run_s_scheduling():
     assert found["omarchy_names"]["starved"] is True
     counted = official.summary(found)
     assert counted["starved"] >= 1 and counted["transient"] >= 1
+
+
+# --- pam_exec lines in their package's own PAM file (John, 2026-12-18) -------------------------
+
+LOGIN = "/etc/pam.d/login"
+EXEC_LINE = f"{LOGIN}: auth optional pam_exec.so quiet /usr/bin/rm -f /run/x"
+
+
+def exec_snap(owners=None, sha=GOOD, rules=None):
+    found = config_snap({}, owners if owners is not None else {LOGIN: owner("systemd", "x86_64")})
+    found.sections["pam"] = Section(
+        {LOGIN: {"content_sha256": sha, "mode": "0644", "size": 9, "content_bytes": 9}}
+    )
+    found.sections["pam_rules"] = Section(
+        rules if rules is not None else {EXEC_LINE: {"path": LOGIN}}
+    )
+    return found
+
+
+def exec_findings(snapshot, results, baseline=None):
+    from checker.checks import Context, run_checks
+
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=snapshot,
+        baseline_id="b0" if baseline else None,
+        since_baseline=compare(baseline, snapshot) if baseline else None,
+        baseline_snapshot=baseline, official=results,
+    )  # fmt: skip
+    found, _ = run_checks(context)
+    return [(f.band, f.title, f.variant) for f in found if f.check == "pam.changes"]
+
+
+def test_a_pam_exec_line_its_signed_package_ships_is_information_from_the_first_check():
+    now = exec_snap()
+    package = {LOGIN: {"sha256": GOOD, "mode": "0644"}}
+    # The first check: no baseline, and the file is still checked against its package.
+    result = official.verify_pam(now, None, None, FakeVerifier(package), None)
+    assert result["config_files"][LOGIN]["outcome"] == "matched"
+    assert result["config_files"][LOGIN]["how"] == "unchanged"
+    assert exec_findings(now, result) == [
+        ("info", "PAM runs a program (pam_exec), as its package ships it", "package_exec")
+    ]
+    # Unchanged since a baseline: checked all the same.
+    result = official.verify_pam(
+        now, exec_snap(), compare(exec_snap(), now), FakeVerifier(package), "b0"
+    )
+    assert exec_findings(now, result, exec_snap())[0][0] == "info"
+
+
+def test_a_pam_exec_line_its_package_doesn_t_explain_stays_medium():
+    now = exec_snap()
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    # Not the package's content, nor its mode.
+    for package in (
+        {LOGIN: {"sha256": BAD, "mode": "0644"}},
+        {LOGIN: {"sha256": GOOD, "mode": "0600"}},
+    ):
+        result = official.verify_pam(now, None, None, FakeVerifier(package), None)
+        assert exec_findings(now, result) == medium
+    # No package owns the file, or the package couldn't be had: nothing to hold it to.
+    unowned = exec_snap(owners={})
+    result = official.verify_pam(unowned, None, None, FakeVerifier({}), None)
+    assert LOGIN not in result["config_files"] and exec_findings(unowned, result) == medium
+    result = official.verify_pam(now, None, None, FakeVerifier(None), None)
+    assert exec_findings(now, result) == medium
+    # Checks run without the results (verification off): as before.
+    assert exec_findings(now, None) == medium
+
+
+def test_only_pam_files_with_a_pam_exec_line_are_checked_when_unchanged():
+    plain = exec_snap(rules={f"{LOGIN}: auth required pam_unix.so": {"path": LOGIN}})
+    verifier = FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}})
+    result = official.verify_pam(plain, None, None, verifier, None)
+    assert result["config_files"] == {} and verifier.asked == []

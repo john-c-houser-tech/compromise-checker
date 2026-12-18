@@ -97,6 +97,14 @@ def mode_put_back(result: dict[str, Any] | None, fields: dict[str, Any] | None) 
     return before != after and after & ~before == 0
 
 
+def package_own(result: dict[str, Any] | None) -> bool:
+    """The file is its package's own as it is now: the same as in the signed package (content,
+    mode, owner root), at a version not older than one seen before. Says nothing of when it
+    came: for a line that was there already, such as a pam_exec line Omarchy's own login files
+    ship (John, 2026-12-18)."""
+    return _genuine(result)
+
+
 def from_new_package(result: dict[str, Any] | None) -> bool:
     """The distribution's own file, from a package installed since the baseline: not an
     update, and an install the server's own records report (so forgeable): one medium

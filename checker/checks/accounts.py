@@ -24,6 +24,7 @@ from checker.checks.packaged import (
     config_result,
     explains,
     from_new_package,
+    package_own,
     unverified_note,
     updated,
 )
@@ -2085,6 +2086,7 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
         "changed",
         "include_only",
         "first_look",
+        "package_exec",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
@@ -2094,6 +2096,26 @@ def pam_changes(context: Context) -> list[Finding]:
     added = diff["added"] if diff else {}
     for key, item in rules.items():
         if pam_module(key) == "pam_exec.so" and key not in added:
+            # In its package's own file, the same as in the signed package: information, the
+            # line and what it runs as the package ships them (Omarchy's login files run
+            # programs; John, 2026-12-18). The program itself is a package file, checked as one.
+            path = item.get("path") if isinstance(item.get("path"), str) else None
+            result = config_result(context, "pam", path) if path else None
+            if package_own(result):
+                findings.append(
+                    Finding(
+                        "pam.changes",
+                        "PAM runs a program (pam_exec), as its package ships it",
+                        COMPROMISE,
+                        "info",
+                        f"{key} (from {result.get('package') or 'its package'}, the same as in "
+                        "the signed package)",
+                        [f"path:{path}"],
+                        [{"item": ["pam_rules", key]}],
+                        variant="package_exec",
+                    )
+                )
+                continue
             findings.append(
                 Finding(
                     "pam.changes",

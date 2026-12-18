@@ -494,7 +494,7 @@ async def detect(
                 controller.split()[0],
                 scanner_key.export_public_key().decode().strip(),
             )
-            await proof.set_up(conn, setup, distro)
+            await proof.set_up(conn, setup, distro, proof.setup_timeout(distro))
             await conn.run(WEB_SETUP, check=True, timeout=120)
             home = work / f"{distro}-home"
             # Access logs too: the web checks read them (policy §7's opt-in).

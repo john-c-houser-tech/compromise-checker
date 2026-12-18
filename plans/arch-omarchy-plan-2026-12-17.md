@@ -205,8 +205,15 @@ machine is usually someone's own computer, so an install there is a different sh
   then `omarchy-apply-system --install-user owner --first-install` and, as the owner,
   `omarchy-provision-user --first-install`. Two changes for a server: Snapper's config comes from
   Omarchy's template, since the root is ext4 (`snapper create-config` needs btrfs), and ufw lets
-  SSH in. Linode's kernel and boot stay. The packages come signed from the repository; the ISO's
-  sha256-only packages (its offline copy) are covered by the laptop install, not by this proof.
+  SSH in. Nothing reboots, so what a booted Omarchy runs (Docker's socket, CUPS, Avahi,
+  systemd-oomd, power profiles) is started by hand, and Limine's snapshot sync is turned off (no
+  ESP, no btrfs). Arch's worldwide mirror goes back in front of Omarchy's pinned one, so the
+  proofs' later installs find what the lists name. Linode's kernel stays and nothing reboots,
+  though Omarchy's boot-image settings and Limine hook are installed. The packages come signed
+  from the repository; the ISO's sha256-only packages (its offline copy) are covered by the
+  laptop install, not by this proof. To expect: Omarchy's `/etc/skel` seeds the setup's later
+  accounts (the scanner's included) with its start-up files, and Omarchy's pacman hook refuses a
+  direct `pacman -Syu`, so a deploy-day run on Omarchy needs `OMARCHY_ALLOW_DIRECT_PACMAN=1`.
 - **Later: package files against the signed packages.** The expected mode, owner and hash of each
   pacman file come from the database on the server, which root can rewrite; checking them, and the
   declarations, against the packages fetched and verified off the server (A.4's download) would

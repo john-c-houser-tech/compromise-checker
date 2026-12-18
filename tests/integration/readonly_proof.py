@@ -328,11 +328,13 @@ done
 sed -i '0,/^\[core\]$/s||[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]|' \
     /etc/pacman.conf
 grep -q '^\[omarchy\]$' /etc/pacman.conf
-again pacman -Sy --noconfirm --needed omarchy-keyring >/dev/null
-again pacman -S --noconfirm --needed omarchy >/dev/null
+# Lists and system brought up together with Omarchy's keyring: no partial upgrade between.
+again pacman -Syu --noconfirm --needed --ignore 'linux,linux-lts,linux-firmware*' \
+    omarchy-keyring >/dev/null
+# --ask 4: a package that conflicts with one the image has replaces it, as on the ISO's fresh
+# target (pacman's --noconfirm would answer no and stop).
+again pacman -S --noconfirm --needed --ask 4 omarchy >/dev/null
 lists=/usr/share/omarchy/install
-# --ask 4: a package the list brings that conflicts with one the image has replaces it, as on
-# the ISO's fresh target (pacman's --noconfirm would answer no and stop).
 again pacman -S --noconfirm --needed --ask 4 \
     $(grep -hv '^[[:space:]]*\(#\|$\)' "$lists/omarchy-base.packages" \
         "$lists/omarchy-x86_64-only.packages") >/dev/null
@@ -341,9 +343,27 @@ passwd -l owner >/dev/null
 if [ ! -f /etc/snapper/configs/root ]; then
     install -D -m 644 /usr/share/omarchy/default/snapper/root /etc/snapper/configs/root
 fi
-omarchy-apply-system --install-user owner --first-install >/dev/null
-runuser -u owner -- env HOME=/home/owner \
+# Each step logs to Omarchy's install log: what it said last goes with a failure.
+omarchy-apply-system --install-user owner --first-install >/dev/null \
+    || { tail -n 40 /var/log/omarchy-install.log >&2; false; }
+# As the ISO runs it: the owner's own environment (not root's session and bus), mise offline.
+runuser -u owner -- env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME=/home/owner \
+    MISE_OFFLINE=1 MISE_LOG_LEVEL=error \
     bash -c 'cd && /usr/share/omarchy/bin/omarchy-provision-user --first-install' >/dev/null
+# Omarchy's pacman.conf and mirror list replaced Arch's, its mirror pinned to an older
+# snapshot than the lists just fetched: Arch's worldwide mirror goes first again, so the
+# proofs' later installs (sssd, nmap) find the versions the lists name.
+list=/etc/pacman.d/mirrorlist
+{ echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch'; cat "$list"; } > "$list.cc"
+mv "$list.cc" "$list"
+# What a booted Omarchy runs, started now since nothing reboots: Omarchy only enables them.
+# Not NetworkManager, systemd-resolved or greetd, which would take over Linode's network and
+# console. Limine's snapshot sync goes: with no ESP and no btrfs it would restart forever.
+for unit in docker.socket cups.socket avahi-daemon.service systemd-oomd.service \
+        power-profiles-daemon.service; do
+    systemctl start "$unit" 2>/dev/null || echo "proof setup: $unit not started" >&2
+done
+systemctl disable --now limine-snapper-sync.service >/dev/null 2>&1 || true
 """
 
 
@@ -363,18 +383,23 @@ def setup_script(distro: str, controller: str, scanner_key: str) -> str:
     )
 
 
+def setup_timeout(distro: str) -> int:
+    """Seconds SETUP may take: Omarchy's adds about 900 packages (6.5 GiB) and their hooks."""
+    return 3600 if distro == "omarchy" else 1800
+
+
 def setup_notes(stderr: str | bytes | None) -> list[str]:
     """What SETUP said it went on without (a container that didn't start), and why."""
     text = stderr.decode(errors="replace") if isinstance(stderr, bytes) else stderr or ""
     return [line for line in text.splitlines() if line.startswith("proof setup:")]
 
 
-async def set_up(conn, setup: str, name: str) -> None:
+async def set_up(conn, setup: str, name: str, timeout: int = 1800) -> None:
     """Run SETUP on a new server, and say what it went on without: a proof that needed that
     part then fails for a reason that was printed."""
     try:
         # Room for the fetches' three tries: Arch's upgrade, its pacman steps, Docker's.
-        done = await conn.run(setup, check=True, timeout=1800)
+        done = await conn.run(setup, check=True, timeout=timeout)
     except asyncssh.ProcessError as exc:
         # What it said last, the failing command among it (SETUP's ERR trap): the exit status
         # alone doesn't say which step (the Arch run, 2026-12-18).
@@ -1006,7 +1031,7 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             controller = controller.split()[0]
             scanner_public = scanner_key.export_public_key().decode().strip()
             setup = setup_script(distro, controller, scanner_public)
-            await set_up(conn, setup, distro)
+            await set_up(conn, setup, distro, setup_timeout(distro))
             print(f"{distro}: scanner account and audit rules in place")
 
             home = work / f"{distro}-home"

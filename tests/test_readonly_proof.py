@@ -667,3 +667,14 @@ def test_omarchy_s_setup_puts_its_repository_first_and_takes_its_lists(tmp_path)
         check=False,
     )
     assert done.stdout.split() == ["hyprland", "waybar"]
+
+
+def test_omarchy_s_setup_has_longer_and_its_mirror_and_services_after_omarchy_s_steps():
+    assert proof.setup_timeout("omarchy") == 3600 and proof.setup_timeout("arch") == 1800
+    setup = proof.setup_script("omarchy", "192.0.2.7", "k")
+    apply = setup.index("omarchy-apply-system")
+    # Omarchy's mirror list replaces Arch's: the worldwide mirror goes first again after it.
+    assert setup.rindex("geo.mirror.pkgbuild.com") > apply
+    assert setup.index("docker.socket", apply) > apply  # the detection proof's container
+    assert "disable --now limine-snapper-sync.service" in setup
+    assert "tail -n 40 /var/log/omarchy-install.log" in setup

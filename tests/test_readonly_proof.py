@@ -242,9 +242,16 @@ def test_arch_s_login_changes_on_open_files_are_disclosed_by_program_and_call():
     )
     verdict = judge(login)
     assert verdict.unexpected == [] and len(verdict.disclosed) == 4
-    # The sudo the collector starts (its sudo rules) is the collector's: not excused.
-    collectors = titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), "sudo -n -ll -U scanner")
-    assert judge(collectors).unexpected
+    # The sudo the collector starts (its sudo rules) labels its connections to systemd's user
+    # database the same way (Omarchy, traced 2026-12-18): that call, by that exact command line.
+    listing = titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), proof.COLLECTOR_SUDO)
+    assert proof.COLLECTOR_SUDO == "/usr/bin/sudo -n -ll -U scanner"
+    verdict = judge(listing)
+    assert verdict.unexpected == [] and "systemd's user database" in verdict.disclosed[0]
+    # Anything else by it is the collector's: not excused.
+    assert judge(titled(event("sudo", "/usr/bin/sudo", "fchown"), proof.COLLECTOR_SUDO)).unexpected
+    for other in ("sudo -n -ll -U scanner", "/usr/bin/sudo -n -ll -U root", "/usr/bin/sudo -l"):
+        assert judge(titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), other)).unexpected
     assert judge(event("sudo", "/usr/bin/sudo", "fsetxattr")).unexpected  # no command line
     # Another call by the same programs, or the same call by another: not excused.
     assert judge(event("sudo", "/usr/bin/sudo", "fchown")).unexpected

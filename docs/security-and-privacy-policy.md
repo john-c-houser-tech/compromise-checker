@@ -94,6 +94,10 @@ Any login leaves records. The tool's runs leave these:
   rules: the directory service may refresh its cache of those rules as it
   answers, and if `sudo` can't reach it, `sudo` may mail the administrators
   about it (for the tool's own `sudo` as well as the look-up);
+- where the server looks accounts up through systemd's user database (as Arch
+  Linux and Omarchy do), `sudo` labels each of its own short-lived connections
+  to that database: an attribute on the connection, held in memory and gone
+  when it closes, with nothing written to disk;
 - the system's ordinary session setup for the account: a per-login runtime
   area in memory (`/run/user/…`) and, on Ubuntu, its login-message files,
   including one small marker file (`.cache/motd.legal-displayed`) in the

@@ -3109,6 +3109,7 @@ class PersistenceTests(FixtureRoot):
             "etc/skel/.local/state/omarchy/toggles/hypr/flags.lua",
             "etc/skel/.config/omarchy/hooks/post-boot.d/x",
             "etc/skel/.config/app/deep/more/x.conf",  # no start-up place: not read
+            "etc/skel/.local/bin/tool",  # a home's bin: matched by its hash as well
         ):
             self.write(rel, b"x\n")
         records = collect(self.root, ["startup"])
@@ -3119,6 +3120,7 @@ class PersistenceTests(FixtureRoot):
                 "/etc/skel/.config/autostart/a.desktop",
                 "/etc/skel/.config/hypr/hyprland.lua",
                 "/etc/skel/.config/omarchy/hooks/post-boot.d/x",
+                "/etc/skel/.local/bin/tool",
                 "/etc/skel/.local/state/omarchy/toggles/hypr/flags.lua",
             ],
         )
@@ -3143,8 +3145,10 @@ class PersistenceTests(FixtureRoot):
         os.makedirs(Path(self.root, "etc/skel"), exist_ok=True)
         os.symlink("/etc/shadow-like", Path(self.root, "etc/skel/.profile"))
         self.write("opt/elsewhere/config.fish", b"echo hi\n")
+        self.write("opt/elsewhere/hyprland.lua", b"-- elsewhere\n")
         os.makedirs(Path(self.root, "etc/skel/.config"), exist_ok=True)
         os.symlink("/opt/elsewhere", Path(self.root, "etc/skel/.config/fish"))
+        os.symlink("/opt/elsewhere", Path(self.root, "etc/skel/.config/hypr"))
         records = collect(self.root, ["startup"])
         listed = {f["path"]: f for f in records_named(records, "file")}
         self.assertEqual(listed["/etc/skel/.profile"]["type"], "l")
@@ -3156,6 +3160,9 @@ class PersistenceTests(FixtureRoot):
         self.assertEqual(
             unread["/etc/skel/.config/fish/config.fish"], "reached through a symbolic link"
         )
+        # A linked start-up folder in /etc/skel isn't walked at its target either.
+        self.assertEqual(unread["/etc/skel/.config/hypr"], "reached through a symbolic link")
+        self.assertFalse([p for p in listed if p.startswith("/opt/")])
 
     def test_home_startup_file_linked_to_history_is_not_hashed(self):
         self.write("home/jch/.bash_history", b"ls\n")

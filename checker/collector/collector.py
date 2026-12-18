@@ -4578,8 +4578,26 @@ def skel_startup_places():
     /etc/skel holds thousands of other files, which no check compares."""
     return (
         tuple(_join(SKEL, f) for f in HOME_STARTUP_FILES),
-        tuple(_join(SKEL, d) for d in HOME_STARTUP_DIRS),
+        tuple(_join(SKEL, d) for d in HOME_STARTUP_DIRS + HOME_BIN_DIRS),
     )
+
+
+def _skel_reached_directly(run, module, place):
+    """Whether /etc/skel's file or folder `place` is reached without a link on the way, as
+    the walk of all /etc/skel only ever reached them. One that isn't: a not_examined record
+    (if it is there at all), and not read."""
+    real, risk = resolve_links(place)
+    if not risk and real == place:
+        return True
+    if not risk:
+        try:
+            if not os.path.lexists(path(real)):  # where it leads, link by link
+                return False
+        except UnsafePath as exc:
+            risk = exc.reason
+    reason = risk or "reached through a symbolic link"
+    run.stream.record(module, "not_examined", {"path": place, "reason": reason})
+    return False
 
 
 def collect_skel_file(run, module, file, seen):
@@ -4589,16 +4607,15 @@ def collect_skel_file(run, module, file, seen):
     folder, which that walk never entered either."""
     parent = file.rsplit("/", 1)[0]
     real, risk = resolve_links(parent)
-    if not risk and real != parent:
-        risk = "reached through a symbolic link"
-    if not risk:
-        try:
-            if not os.path.lexists(path(file)):
-                return
-        except UnsafePath as exc:
-            risk = exc.reason
-    if risk:
-        run.stream.record(module, "not_examined", {"path": file, "reason": risk})
+    if risk or real != parent:
+        # A linked folder on the way: the file itself is judged by the folder's rule.
+        _skel_reached_directly(run, module, file)
+        return
+    try:
+        if not os.path.lexists(path(file)):
+            return
+    except UnsafePath as exc:
+        run.stream.record(module, "not_examined", {"path": file, "reason": exc.reason})
         return
     walk = Walk(run, file, max_depth=0, max_entries=1, hash_bytes=8 << 20, hash_files="all")
     for entry in walk:
@@ -4637,8 +4654,13 @@ def module_startup(run):
         collect_tree(run, module, directory, seen, max_depth=3)
     for file in skel_files:
         collect_skel_file(run, module, file, seen)
-    for relative in HOME_STARTUP_DIRS:
-        collect_tree(run, module, _join(SKEL, relative), seen, max_depth=_startup_depth(relative))
+    for relative in HOME_STARTUP_DIRS + HOME_BIN_DIRS:
+        # A home's bin folders are listed one level deep (record_home_bin), and a copy of
+        # theirs is matched by its hash too.
+        folder = _join(SKEL, relative)
+        if _skel_reached_directly(run, module, folder):
+            depth = 1 if relative in HOME_BIN_DIRS else _startup_depth(relative)
+            collect_tree(run, module, folder, seen, max_depth=depth)
     for home in homes_for(run, module):
         fields = _home_fields(home)
         for relative in HOME_STARTUP_FILES:

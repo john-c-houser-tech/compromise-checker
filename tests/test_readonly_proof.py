@@ -534,15 +534,18 @@ def test_a_failed_setup_says_its_last_lines_and_the_failing_command(capsys):
     import asyncssh
 
     # The trap names the command that stopped the setup.
-    script = proof.SETUP.split("\n")[1:3] + ["true", "false", "echo never"]
-    done = subprocess.run(
-        ["bash", "--norc", "--noprofile", "-c", "\n".join(script)],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 1
-    assert "proof setup: failed (status 1) at line 4: false" in done.stderr
+    head = proof.SETUP.split("\n")[1:4]
+    for body, line in ((["true", "false"], 5), (["f() { true; false; }", "f"], 4)):
+        # The second fails inside a function, as `again` does when its last try fails.
+        done = subprocess.run(
+            ["bash", "--norc", "--noprofile", "-c", "\n".join([*head, *body, "echo never"])],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 1 and "never" not in done.stdout
+        assert done.stderr.count("proof setup: failed") == 1
+        assert f"proof setup: failed (status 1) at line {line}: false" in done.stderr
 
     class Conn:
         async def run(self, *args, **kwargs):

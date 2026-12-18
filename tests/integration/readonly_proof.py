@@ -442,7 +442,8 @@ PROOF_WEB_SECRET = "proofwebsecret"
 PROOF_SITE_SECRET = "proofsitesecret"
 
 SETUP = r"""
-set -eu
+# -E: the trap also fires in a function (again, when its last try fails).
+set -Eeu
 trap 'echo "proof setup: failed (status $?) at line $LINENO: $BASH_COMMAND" >&2' ERR
 # Arch (plan A.6): everything the setup uses, in one go. Arch has no partial upgrades, so the
 # system is brought up to date with them (docs/scanner-account.md), its keyring first (an image

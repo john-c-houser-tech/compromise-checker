@@ -64,6 +64,10 @@ DATA = ACCOUNT_HOME / "data"
 UNIT = "compromise-checker-web.service"
 UNIT_FILE = Path("/etc/systemd/system") / UNIT
 LINK_COMMAND = Path("/usr/local/sbin/compromise-checker-link")
+# Each version keeps its whole signed release here, so it can be built again from it: on Omarchy,
+# after an update moves Python to a new version (a pacman hook runs the kept installer).
+KEPT = "release"
+PYTHON_HOOK = Path("/etc/pacman.d/hooks/compromise-checker-python.hook")
 FINISHED = (
     PROGRAM / "installed"
 )  # written last, so an install that stopped part way can be run again
@@ -317,12 +321,25 @@ class System(NamedTuple):
     python: str  # the command for a Python this tool can run on
     packages: tuple
     install: tuple  # the command that installs packages
+    # Someone's own computer (Omarchy), not a machine of the tool's own: the Arch and Omarchy plan,
+    # decision 5. No web address, and the firewall, updates, SSH and sleep are left as they are.
+    personal: bool = False
 
 
 _PANGO_APT = ("libpango-1.0-0", "libpangoft2-1.0-0", "libharfbuzz-subset0")
 _APT = ("apt-get", "install", "-y", "-qq")
 APT_WAIT_SECONDS = 300
 _DNF = ("dnf", "install", "-y", "-q")
+# Only what isn't there yet (pacman -T lists it), and nothing else upgraded: Omarchy updates itself
+# through its own command, and its pacman hook refuses a full upgrade any other way.
+_PACMAN = ("pacman", "-S", "--needed", "--noconfirm")
+OMARCHY = System(
+    "Omarchy",
+    "python3",
+    ("python", "iproute2", "gnupg", "pango", "harfbuzz"),
+    _PACMAN,
+    personal=True,
+)
 SYSTEMS = {
     ("ubuntu", "24.04"): System(
         "Ubuntu 24.04",
@@ -397,15 +414,17 @@ def which_system(text: str) -> System:
     release = os_release(text)
     distribution = release.get("ID", "")
     version = release.get("VERSION_ID", "")
+    if distribution == "omarchy":
+        return OMARCHY  # each release is Arch as it is then: no version to tell apart
     if distribution == "rocky":
         version = version.split(".")[0]
     system = SYSTEMS.get((distribution, version))
     if system is None:
         shown = release.get("PRETTY_NAME") or "this system"
         raise Stop(
-            f"Compromise Checker can only be installed on Ubuntu 24.04 or 26.04, or Rocky Linux 9"
-            f" or 10, and this is {shown}. Close relatives of those aren't supported yet. Nothing"
-            " has been changed."
+            f"Compromise Checker can only be installed on Ubuntu 24.04 or 26.04, Rocky Linux 9 or"
+            f" 10, or Omarchy, and this is {shown}. Close relatives of those aren't supported yet."
+            " Nothing has been changed."
         )
     return system
 
@@ -628,6 +647,77 @@ def ask_about_use(signs: list, answer: Callable[[], str]) -> None:
         raise Stop("Stopped. This run changed nothing.")
 
 
+PERSONAL_NOTE = """
+This is someone's own computer, not a machine kept for this tool alone. That's fine, but know what
+it means:
+
+Compromise Checker holds keys that act as an administrator on every server you add to it. They are
+kept in a system account of the tool's own, which programs running as you can't read; anyone or
+anything that gets administrator rights on this computer can. If this computer is lost, stolen or
+taken over, treat those servers' keys as lost too, and change them.
+
+What helps:
+  - Disk encryption, so a lost or stolen computer doesn't give the keys away. Omarchy's own setup
+    encrypts the disk.
+  - A screen lock whenever you step away.
+  - Keeping it updated (omarchy-update), and not running programs you don't trust.
+
+The tool only answers in a browser on this computer, and this installer leaves the firewall,
+updates, SSH and sleep as they are. A daily check that falls due while the computer is asleep or
+off runs when it's back."""
+
+
+def personal_refusals(
+    new_machine: bool, web: Optional["Web"], lockdown: Optional["Choices"], console_notice: bool
+) -> list:
+    """The options that only mean something on a machine of the tool's own."""
+    refused = []
+    if new_machine:
+        refused.append("--new-machine")
+    if web is not None:
+        refused.append("--web-address")
+    if lockdown is not None:
+        refused.append("the SSH options")
+    if console_notice:
+        refused.append("--console-notice")
+    return refused
+
+
+def confirm_personal(answer: Optional[Callable[[], str]]) -> None:
+    """In place of the check for other use, on someone's own computer: what holding the keys here
+    means, and a yes to go on. Nobody here to say it: stopped."""
+    if answer is None:
+        raise Stop(
+            "This is someone's own computer, and the install needs a yes from them first. Run it"
+            " in a terminal. This run changed nothing."
+        )
+    say(PERSONAL_NOTE)
+    if not _yes(answer, "\nInstall Compromise Checker on this computer? Type yes or no."):
+        raise Stop("Stopped. This run changed nothing.")
+
+
+def missing_packages(listed: str) -> tuple:
+    """`pacman -T`'s answer: each package it lists isn't installed."""
+    return tuple(line.strip() for line in listed.splitlines() if line.strip())
+
+
+def _install_pacman(system: System, answer: Callable[[], str]) -> None:
+    """Shown first, and only run on a yes (decision 5): it's someone's own computer."""
+    found = _run("pacman", "-T", *system.packages, check=False)
+    if found.returncode not in (0, 127):  # 127: some are missing, and listed
+        raise Stop(f"pacman couldn't say what's installed: {found.stderr.strip()}")
+    missing = missing_packages(found.stdout)
+    if not missing:
+        say(f"What the tool needs from {system.name}'s packages is already installed.")
+        return
+    command = " ".join((*system.install, *missing))
+    say(f"\nThe tool needs these packages, which aren't installed yet: {', '.join(missing)}")
+    say(f"This installs them, and changes nothing else:\n\n  {command}")
+    if not _yes(answer, "\nRun it? Type yes or no."):
+        raise Stop("Stopped before installing anything. This run changed nothing.")
+    _run(*system.install, *missing)
+
+
 def run_apt(command: tuple, env: dict, seconds: float = APT_WAIT_SECONDS) -> None:
     """A new machine's own updates often hold apt's locks for its first minutes. apt's own option
     for waiting only covers one of them, so this waits for all of them."""
@@ -745,12 +835,96 @@ def _install_program(system: System, version: str, staged: Path) -> None:
     for name in (MANIFEST, SIGNATURE):
         shutil.copyfile(staged / name, target / name)
         os.chmod(target / name, 0o644)
+    keep_release(staged, target / KEPT)
     link = PROGRAM / "current"
     fresh = PROGRAM / ".current.new"
     if fresh.is_symlink():
         fresh.unlink()
     fresh.symlink_to(target)
     fresh.replace(link)
+
+
+def keep_release(staged: Path, kept: Path) -> None:
+    """The release's files as checked (the signed manifest and every file it lists, this installer
+    among them), beside the version built from them."""
+    kept.mkdir(mode=0o755)
+    for found in sorted(staged.iterdir()):
+        if found.is_file() and not found.is_symlink():
+            shutil.copyfile(found, kept / found.name)
+            os.chmod(kept / found.name, 0o644)
+
+
+def tool_works(program: Path = PROGRAM) -> bool:
+    """Whether the installed version's own Python still starts the tool. On Omarchy, an update
+    that moves Python to a new version (3.14 to 3.15) leaves it looking where nothing is."""
+    python = program / "current" / "bin" / "python"
+    try:
+        done = _run(str(python), "-I", "-c", "import checker", check=False, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
+
+
+def python_hook(program: Path = PROGRAM) -> str:
+    """Run by pacman after it upgrades Python: the installer kept with the running version builds
+    that version again for the new Python, from its own checked files, if it no longer starts."""
+    kept = program / "current" / KEPT
+    return f"""[Trigger]
+Operation = Upgrade
+Type = Package
+Target = python
+
+[Action]
+Description = Checking that Compromise Checker still runs on the new Python...
+When = PostTransaction
+Exec = /usr/bin/python3 -I -B {kept}/install.py --repair --from {kept}
+"""
+
+
+def write_python_hook(hook: Path = PYTHON_HOOK) -> None:
+    hook.parent.mkdir(mode=0o755, parents=True, exist_ok=True)  # pacman's, made if not there yet
+    _write_file(hook, python_hook(), 0o644)
+
+
+def repair(system: System, version: str, source: Optional[Path]) -> int:
+    """The version built again for the system's Python as it is now, from the release this
+    installer is for (with --from, the files kept with the installed version). Until it works, the
+    one there before stays where it was."""
+    say(
+        f"Compromise Checker no longer starts with this computer's Python, which an update has"
+        f" probably changed. Building version {version} again for it."
+    )
+    target = PROGRAM / "versions" / version
+    before = target.with_name(f".{version}.before-repair")
+    with tempfile.TemporaryDirectory(prefix="compromise-checker-") as work:
+        staged = Path(work)
+        get_release(fetcher(source, version), version, RELEASE_KEY, staged)
+        if before.exists():
+            shutil.rmtree(before)
+        if target.exists():
+            target.rename(before)
+        try:
+            _install_program(system, version, staged)
+        except BaseException as exc:
+            shutil.rmtree(target, ignore_errors=True)
+            if before.exists():
+                before.rename(target)
+            detail = f"{exc}" if isinstance(exc, Stop) else f"{type(exc).__name__}: {exc}"
+            raise Stop(
+                f"Compromise Checker couldn't be built again for this Python, so it won't start"
+                f" until it is. Its keys and evidence are untouched.\n{detail}\nTo try again:"
+                f" sudo python3 -I {PROGRAM}/current/{KEPT}/install.py --repair"
+                f" --from {PROGRAM}/current/{KEPT}\nIf that keeps failing, run the newest"
+                " release's installer: a newer version may be ready for this Python."
+            ) from None
+    shutil.rmtree(before, ignore_errors=True)
+    _set_labels()
+    if system.personal:
+        write_python_hook()
+    _note_the_machine()  # root's copy of the status script, from the version now running
+    _run("systemctl", "restart", UNIT)
+    say(f"Compromise Checker {version} runs again.")
+    return 0
 
 
 def _write_file(path: Path, text: str, mode: int) -> None:
@@ -3021,6 +3195,7 @@ def install(
     dns_minutes: float = DNS_WAIT_MINUTES,
     lockdown: Optional[Choices] = None,
     console_notice: bool = False,
+    repairing: bool = False,
 ) -> int:
     """`lockdown` holds the answers to the three questions about SSH, when they aren't to be asked.
     With neither those nor a terminal, nothing about SSH is changed. `console_notice` puts the
@@ -3034,6 +3209,21 @@ def install(
     if not Path("/run/systemd/system").is_dir():
         raise Stop("This needs a machine running systemd. This run changed nothing.")
     system = which_system(Path("/etc/os-release").read_text(encoding="utf-8"))
+    if system.personal:
+        refused = personal_refusals(new_machine, web, lockdown, console_notice)
+        if refused:
+            raise Stop(
+                f"On {system.name}, someone's own computer, the tool only answers on the computer"
+                f" itself and leaves SSH as it is, so these don't apply: {', '.join(refused)}."
+                " This run changed nothing."
+            )
+    if installed() and not tool_works():
+        return repair(system, version, source)
+    if repairing:
+        if installed():
+            say("Compromise Checker still starts with this computer's Python: nothing to repair.")
+            return 0
+        raise Stop("Compromise Checker isn't installed here, so there's nothing to repair.")
     if installed():
         say(f"Compromise Checker is already installed here. For a setup link: sudo {LINK_COMMAND}")
         if web is not None:
@@ -3055,7 +3245,9 @@ def install(
             raise Stop(
                 f"{holder} is using port {PORT}, which this tool needs. This run changed nothing."
             )
-        if not new_machine:
+        if system.personal:
+            confirm_personal(input if sys.stdin.isatty() else None)
+        elif not new_machine:
             passwd = Path("/etc/passwd").read_text(encoding="utf-8")
             mine = apache_for(system)
             ours = WEB_MARKER.exists() and not read_marker().get("apache_before")
@@ -3084,18 +3276,19 @@ def install(
                         " changed nothing."
                     )
                 ask_about_use(signs, input)
-        if ask and web is None:
+        if ask and web is None and not system.personal:
             web = ask_route(input)
         apache = apache_for(system) if web else None
-        found = running_firewall()
-        mine = "ufw" if system.install is _APT else "firewalld"
-        # ufw's limit only goes on a ufw this installer sets up: on someone else's it could open SSH
-        # wider than their own rule does, or sit behind it and do nothing.
-        firewall = (found or mine) if firewall_is_ours(found) else "someone else's"
-        state = ssh_state(ss_output)
-        kind = blocking_kind(state, firewall)
-        asking = lockdown is None and sys.stdin.isatty()
-        choices = choose_lockdown(state, firewall, input if asking else None, lockdown)
+        if not system.personal:
+            found = running_firewall()
+            mine = "ufw" if system.install is _APT else "firewalld"
+            # ufw's limit only goes on a ufw this installer sets up: on someone else's it could open
+            # SSH wider than their own rule does, or sit behind it and do nothing.
+            firewall = (found or mine) if firewall_is_ours(found) else "someone else's"
+            state = ssh_state(ss_output)
+            kind = blocking_kind(state, firewall)
+            asking = lockdown is None and sys.stdin.isatty()
+            choices = choose_lockdown(state, firewall, input if asking else None, lockdown)
         if web is not None and apache is not None:
             problem = _web_ports_problem(apache)
             if problem:
@@ -3115,32 +3308,38 @@ def install(
             if not WEB_MARKER.exists():
                 before = any(shutil.which(command) for command in ("apache2", "httpd"))
                 write_marker({"name": web.name, "apache_before": bool(before)})
-        _install_packages(system, apache.packages if apache else ())
-        if apache is APACHE_APT and not read_marker().get("apache_before"):
-            # Ubuntu starts Apache, with its welcome page, as soon as it's installed.
-            _run("a2dissite", "-q", "000-default", check=False)
-            _run("systemctl", "stop", apache.service, check=False)
-        if web is None:
-            _undo_web_address(apache_for(system))
-        # Answers only count when the questions could be asked: not with SSH off or unreadable.
-        answered = (asking or lockdown is not None) and state.running and not state.unreadable
-        # Not asked: an earlier run's limit, if there is one, stays as it was.
-        limit = (choices.block and kind == "ufw") if answered else None
-        ufw_limited = set_up_firewall(system, limit=limit)
-        turn_updates_on(system)
+        if system.personal:
+            _install_pacman(system, input)
+        else:
+            _install_packages(system, apache.packages if apache else ())
+            if apache is APACHE_APT and not read_marker().get("apache_before"):
+                # Ubuntu starts Apache, with its welcome page, as soon as it's installed.
+                _run("a2dissite", "-q", "000-default", check=False)
+                _run("systemctl", "stop", apache.service, check=False)
+            if web is None:
+                _undo_web_address(apache_for(system))
+            # Answers only count when the questions could be asked: not with SSH off or unreadable.
+            answered = (asking or lockdown is not None) and state.running and not state.unreadable
+            # Not asked: an earlier run's limit, if there is one, stays as it was.
+            limit = (choices.block and kind == "ufw") if answered else None
+            ufw_limited = set_up_firewall(system, limit=limit)
+            turn_updates_on(system)
         _run("systemctl", "stop", UNIT, check=False)  # one left by an install that didn't finish
         if not port_free(PORT):  # with that stopped, whatever's left isn't this tool
             raise Stop(f"Something else is using port {PORT}, which this tool needs.")
         uid = _make_account()
         _make_folders()
         _install_program(system, version, staged)
+        if system.personal:
+            write_python_hook()
     address = web.address if web else ADDRESS
     _write_file(LINK_COMMAND, link_command(address), 0o755)
     _start_user_manager(uid)
     _write_file(UNIT_FILE, web_unit(uid, web.address if web else None), 0o644)
     _set_labels()
     _run("systemctl", "daemon-reload")
-    _turn_sleep_off()
+    if not system.personal:
+        _turn_sleep_off()
     _run("systemctl", "enable", "--now", UNIT)
     headers = None
     certified = True
@@ -3153,11 +3352,15 @@ def install(
     else:
         _wait_for_page(ADDRESS)
     link = new_link(address)
-    apply_lockdown(choices, kind, state.sources, ufw_limited, answered)
+    if not system.personal:
+        apply_lockdown(choices, kind, state.sources, ufw_limited, answered)
     _note_the_machine()
     _watch_for_updates()
     _write_file(FINISHED, f"{version}\n", 0o644)
-    if web is None:
+    if system.personal:
+        say(f"\nCompromise Checker is installed. It answers only on this computer, at {ADDRESS}")
+        where = "in a browser on this computer"
+    elif web is None:
         say("\nCompromise Checker is installed, and it only answers on this machine for now.")
         where = "in a browser on this machine"
     else:
@@ -3188,7 +3391,8 @@ def install(
             " it, nothing stored can be read, and the tool doesn't back up the evidence itself:"
             " if this machine is lost, so is each server's history."
         )
-    say("\nThe machine is meant to stay on and be used only for this.")
+    if not system.personal:
+        say("\nThe machine is meant to stay on and be used only for this.")
     return 0
 
 
@@ -3240,6 +3444,12 @@ def main(argv: Optional[list] = None) -> int:
         help="show the first-setup link above the console's login prompt too, for a machine set up"
         " with no terminal, such as from Linode's form",
     )
+    parser.add_argument(
+        "--repair",
+        action="store_true",
+        help="build the installed version again if it no longer starts with this machine's Python"
+        " (pacman runs this on Omarchy after a Python update)",
+    )
     parser.add_argument("--test-certificates", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(
         "--dns-wait-minutes", type=float, default=DNS_WAIT_MINUTES, help=argparse.SUPPRESS
@@ -3271,6 +3481,7 @@ def main(argv: Optional[list] = None) -> int:
             arguments.dns_wait_minutes,
             wanted if any(wanted) else None,
             arguments.console_notice,
+            arguments.repair,
         )
     except Stop as exc:
         print(f"\n{exc}", file=sys.stderr)

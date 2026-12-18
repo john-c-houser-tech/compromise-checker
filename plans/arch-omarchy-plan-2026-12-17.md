@@ -247,7 +247,20 @@ machine is usually someone's own computer, so an install there is a different sh
   pacman file come from the database on the server, which root can rewrite; checking them, and the
   declarations, against the packages fetched and verified off the server (A.4's download) would
   close that.
-- **O.1** The Omarchy install (decision 5) and its docs.
+- **O.1** The Omarchy install (decision 5) and its docs. Split in three (John, 2026-12-18):
+  **O.1a** the installer on Omarchy (pacman, shown first and asked; the note on holding the keys in
+  place of the check for other use; no web address, firewall, updates, SSH or sleep changes);
+  **O.1b** the entry in Omarchy's menu, and the page's notices about this machine on a personal
+  computer; **O.1c** the install proof on an Omarchy Linode, the docs, then John's laptop.
+  Added to O.1a (John, 2026-12-18): Omarchy's Python is Arch's, and when an Omarchy release moves
+  it to a new version (3.14 to 3.15) the tool's own folder, built on the old one, stops starting.
+  Each version now keeps its whole signed release (`release/`, from the installer and the
+  updater); a pacman hook runs that kept installer with `--repair` after Python is upgraded,
+  which builds the version again for the new Python if it no longer starts, and otherwise leaves
+  it be; the old folder stays until the new one is built, and a failure says how to try again.
+  Running the installer again on a machine where the tool no longer starts repairs it the same
+  way. The alternative, a Python of the tool's own, was turned down: not from Omarchy's signed
+  packages, and its fixes would only come with the tool's releases.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each

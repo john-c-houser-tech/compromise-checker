@@ -496,7 +496,8 @@ def test_a_broad_rule_doesnt_hide_software_nothing_signed_backs():
 
     assert ("software.packages", "foreign") in NAMED_ONLY
     assert ("software.packages", "replaced") in NAMED_ONLY
-    for variant in ("foreign", "replaced"):
+    assert ("software.packages", "omarchy_name") in NAMED_ONLY
+    for variant in ("foreign", "replaced", "omarchy_name"):
         with pytest.raises(ValidationError, match="must name the package"):
             Match(check="software.packages", variant=variant)
     # One naming the package hides that package's finding, not another's.
@@ -586,3 +587,44 @@ def test_a_replacement_with_only_its_validation_changed_is_new_the_first_time():
 
     assert replaced(_arch(openssh=("pgp", "10.2p1-1"))).new  # signed last time: new now
     assert not replaced(_arch(openssh=("none", "10.2p1-1"))).new  # already said last time
+
+
+def test_a_local_build_under_an_omarchy_name_is_medium():
+    from test_checks import Context, compare, run_checks
+    from test_checks_live import snap as live_snap
+
+    def judged(official, os_id="omarchy", previous=None):
+        before = _arch(bash=("pgp", "5.3-1"), walker=("none", "1-1"))
+        after = _arch(bash=("pgp", "5.3-1"), walker=("none", "1-1"), yay=("none", "12-1"))
+        for taken in (before, after):
+            taken.sections["host"] = live_snap(host={"os": {"id": os_id}}).sections["host"]
+        context = Context(
+            host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+            since_baseline=compare(before, after),
+            since_previous=compare(previous, after) if previous else None,
+            earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=before,
+            previous_snapshot=previous, official=official,
+        )  # fmt: skip
+        found = [f for f in run_checks(context)[0] if f.check == "software.packages"]
+        return {(f.variant, f.summary, f.band) for f in found}, context.gaps
+
+    # walker was there at the baseline (and stays medium while it is); yay is new and has an
+    # Omarchy name too: medium, not the low "foreign" one.
+    found, gaps = judged({"omarchy_names": {"taken": ["walker", "yay"]}})
+    assert found == {
+        ("omarchy_name", "1: walker 1-1", "medium"), ("omarchy_name", "1: yay 12-1", "medium")
+    }  # fmt: skip
+    assert not [g for g in gaps if "Omarchy's package names" in g]
+    # Unread, or not checked at all: a gap says so, and yay is the ordinary new local build.
+    for official, why in (
+        ({"omarchy_names": {"unread": "no network", "transient": True}}, "no network"),
+        (None, "weren't checked against Omarchy's"),
+    ):
+        found, gaps = judged(official)
+        assert found == {("foreign", "1: yay 12-1", "low")}
+        [said] = [g for g in gaps if g.startswith("local builds under Omarchy's package names")]
+        assert why in said
+    # Not Omarchy: not asked, nothing said.
+    found, gaps = judged(None, os_id="arch")
+    assert found == {("foreign", "1: yay 12-1", "low")}
+    assert not [g for g in gaps if "Omarchy's package names" in g]

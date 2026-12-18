@@ -2801,3 +2801,47 @@ def test_only_well_formed_repositories_give_the_order():
         "[none]": {}, "junk": {"position": 0}, "[options]": {"position": 0}, "[bad]": "x",
     })  # fmt: skip
     assert official._repositories(taken) == ("core", "extra")
+
+
+def test_local_builds_under_omarchy_s_names_are_recorded():
+    class Names(FakeVerifier):
+        def __init__(self, names):
+            super().__init__({ARCH_UNIX: {"sha256": GOOD}})
+            self.names, self.lists = names, 0
+
+        def omarchy_names(self):
+            self.lists += 1
+            return self.names
+
+    def taken(os=("omarchy", "4.6.1"), names=frozenset({"walker-bin", "pam"}), foreign=True):
+        after = arch_snap("1.7.0-3", GOOD, 100, os=os)
+        if foreign:
+            after.sections["packages"].items["walker-bin x86_64"] = {
+                "version": "2-1",
+                "manager": "pacman",
+            }
+            after.sections["packages"].items["yay x86_64"] = {
+                "version": "12-1",
+                "manager": "pacman",
+            }
+            after.live["package_builds"]["walker-bin x86_64"] = {"built": 1, "validation": "none"}
+            after.live["package_builds"]["yay x86_64"] = {"built": 1, "validation": "none"}
+        verifier = Names(names)
+        before = arch_snap("1.7.0-3", GOOD, 100, os=os)
+        found = official.verify_pam(after, before, compare(before, after), verifier, "b0")
+        return found.get("omarchy_names"), verifier.lists  # fmt: skip
+
+    # Only the packages built on the machine count (pam is a signed one).
+    assert taken() == ({"taken": ["walker-bin"]}, 1)
+    # Not asked on Arch, or with nothing built on the machine.
+    assert taken(os=("arch", None)) == (None, 0)
+    assert taken(foreign=False) == (None, 0)
+    # Unread: said, and asked again when a verifier is at hand.
+    unread, _ = taken(names="Omarchy's package list couldn't be read: no network")
+    assert unread == {"unread": "Omarchy's package list couldn't be read: no network",
+                      "transient": True}  # fmt: skip
+    stored = {"version": official.OFFICIAL_VERSION, "baseline_id": "b0", "files": {},
+              "omarchy_names": unread}  # fmt: skip
+    assert not official.stored_is_current(stored, "b0", retrying=True)
+    assert official.stored_is_current(stored, "b0", retrying=False)
+    assert official.stored_is_current(dict(stored, omarchy_names={"taken": []}), "b0", True)

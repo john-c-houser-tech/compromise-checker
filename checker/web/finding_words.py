@@ -295,6 +295,10 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("software.packages", "omarchy_name"): (
+        "A program built on this server (from the AUR, say) or installed from a file has the name of one Omarchy provides. Nothing signed vouches for it, and it stands where Omarchy's own signed package would.",
+        "Check that someone you know installed it, and reinstall Omarchy's package if nobody did.",
+    ),
     ("software.packages", "replaced"): (
         "Software that came from a repository was replaced by a copy built on this server or installed from a file, under the same name. Nothing signed vouches for the new copy: that is how a backdoored build is put in place.",
         "Find out who replaced it and why, and reinstall it from the repository if nobody you know did.",

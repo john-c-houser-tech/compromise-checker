@@ -202,6 +202,17 @@ class Verifier:
         )
         self.rpm = rpm.Rpm(self.fetcher, rpm_mirrors, vaults=vaults)
         self.pacman = pacman.Pacman(self.fetcher, archive=vaults)
+        self._omarchy_names: frozenset[str] | str | None = None
+
+    def omarchy_names(self) -> frozenset[str] | str:
+        """The names in Omarchy's repository (pacman.Pacman.omarchy_names), once a run; a reason
+        instead when they can't be read."""
+        if self._omarchy_names is None:
+            try:
+                self._omarchy_names = self.pacman.omarchy_names()
+            except Exception as exc:  # noqa: BLE001 - the contract: a reason, never an error
+                self._omarchy_names = f"Omarchy's package list couldn't be read: {exc}"[:300]
+        return self._omarchy_names
 
     def package(self, lookup: Lookup) -> Official:
         try:

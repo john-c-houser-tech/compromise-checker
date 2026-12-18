@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from checker import authselect
+from checker import authselect, family
 from checker.packs.versions import VersionError, compare
 from checker.snapshot import Snapshot
 from checker.verify import Contents, Lookup, Verifier, compare_mode, package_paths
@@ -34,11 +34,12 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 12  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 13  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
 # rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
 # Omarchy's packages (the Arch and Omarchy plan, A.4b); 12: an Arch or Omarchy package that
-# doesn't check out at the source is a version_unverified finding, not only a note (#421)
+# doesn't check out at the source is a version_unverified finding, not only a note (#421); 13: the
+# packages built on an Omarchy machine under a name Omarchy's repository has (A.5b)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -569,7 +570,27 @@ def verify_pam(
         # Kept apart: the PAM checks read "files" as PAM modules (#250).
         "config_files": config,
         "mismatched": {path: sorted(keys) for path, keys in sorted(mismatched.items()) if keys},
+        **_omarchy_names(snapshot, verifier),
     }
+
+
+def _omarchy_names(snapshot: Snapshot, verifier: Any) -> dict[str, Any]:
+    """On Omarchy, which of the packages built on the machine (or installed from a file) take a
+    name Omarchy's repository has (the Arch and Omarchy plan, decision 3, A.5b):
+    {"omarchy_names": {"taken": [names]}}, or {"unread": reason, "transient": True} when its
+    package list couldn't be read (asked again next time). Nothing elsewhere, or with none."""
+    found = _os(snapshot)
+    foreign = family.foreign_packages(snapshot)
+    if found is None or found[0] != "omarchy" or not foreign:
+        return {}
+    ask = getattr(verifier, "omarchy_names", None)
+    if ask is None:
+        return {}
+    names = ask()
+    if isinstance(names, str):
+        return {"omarchy_names": {"unread": names, "transient": True}}
+    taken = sorted({key.rsplit(" ", 1)[0] for key in foreign} & names)
+    return {"omarchy_names": {"taken": taken}}
 
 
 MAX_MISMATCHED_PER_PATH = 20  # the server picks the hashes: kept bounded
@@ -1178,8 +1199,13 @@ def stored_is_current(
         and isinstance(stored.get("files"), dict)
     ):
         return False
+    asked = stored.get("omarchy_names")
     return not (
-        retrying and any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+        retrying
+        and (
+            any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+            or (isinstance(asked, dict) and asked.get("transient"))
+        )
     )
 
 

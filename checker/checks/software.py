@@ -183,7 +183,15 @@ def _grouped(
     "software.packages",
     "Packages installed, removed or upgraded since the baseline",
     needs_baseline=True,
-    variants=("installed", "removed", "upgraded", "automatic", "foreign", "replaced"),
+    variants=(
+        "installed",
+        "removed",
+        "upgraded",
+        "automatic",
+        "foreign",
+        "replaced",
+        "omarchy_name",
+    ),  # fmt: skip
 )
 def packages(context: Context) -> list[Finding]:
     diff = context.changes("packages")
@@ -210,12 +218,20 @@ def packages(context: Context) -> list[Finding]:
             " they were installed (a new baseline does)"
         )
     items = context.items("packages")
+    # On Omarchy, one built on the machine under a name Omarchy's repository has: an unsigned
+    # package in the place of one Omarchy signs (decision 3, A.5b). Medium, while it is there;
+    # the names come from the controller (checker.official), since the server's copy of the list
+    # is its own to change.
+    taken, unread = _omarchy_taken(context, foreign)
+    if unread:
+        context.gaps.append(unread)
+    named = sorted(k for k in foreign if _name(k) in taken and k not in replaced)
     # One finding a package, so a rule naming one hides that one only (a rule for these must
     # name the package: checker.whitelist).
     # A package already there under another key (its architecture changed, x86_64 to any) isn't
     # newly installed: only a replacement of a signed one is said then (just above).
     removed_names = {_name(k) for k in diff["removed"]}
-    added = (k for k in diff["added"] if k in foreign and k not in replaced)
+    added = (k for k in diff["added"] if k in foreign and k not in replaced and k not in named)
     for k in sorted(k for k in added if _name(k) not in removed_names):
         findings.append(
             _grouped(
@@ -252,6 +268,25 @@ def packages(context: Context) -> list[Finding]:
                 labels=[_labelled(k, foreign)],
                 # Its validation, kept apart from the compared records, may be all that changed:
                 # new unless the previous collection had it built on the machine already.
+                new=_name(k) not in foreign_before,
+            )
+        )
+    for k in named:
+        findings.append(
+            _grouped(
+                "software.packages",
+                "A package built on the machine or installed from a file under a name Omarchy's"
+                " repository has",
+                "medium",
+                "omarchy_name",
+                [_name(k)],
+                [context.change_ref("packages", k, "added")]
+                if k in diff["added"]
+                else [{"item": ["packages", k]}],
+                [t] if (t := _time((items.get(k) or {}).get("installed"))) else [],
+                context,
+                [k],
+                labels=[_labelled(k, foreign)],
                 new=_name(k) not in foreign_before,
             )
         )
@@ -318,6 +353,24 @@ def packages(context: Context) -> list[Finding]:
             )
         )
     return findings
+
+
+def _omarchy_taken(context: Context, foreign: dict[str, str | None]) -> tuple[set[str], str]:
+    """(the foreign packages' names Omarchy's repository has, why that couldn't be judged) on an
+    Omarchy machine with packages built on it; nothing to judge elsewhere."""
+    host = context.snapshot.sections.get("host")
+    os_item = (host.items.get("os") if host is not None else None) or {}
+    if not foreign or not isinstance(os_item, dict) or os_item.get("id") != "omarchy":
+        return set(), ""
+    asked = (context.official or {}).get("omarchy_names")
+    if isinstance(asked, dict) and isinstance(asked.get("taken"), list):
+        return {n for n in asked["taken"] if isinstance(n, str)}, ""
+    why = (
+        str(asked.get("unread"))[:200]
+        if isinstance(asked, dict) and asked.get("unread")
+        else "packages weren't checked against Omarchy's for this collection"
+    )
+    return set(), f"local builds under Omarchy's package names not judged: {why}"
 
 
 def _labelled(key: str, foreign: dict[str, str | None]) -> str:

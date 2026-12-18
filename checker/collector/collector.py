@@ -6282,12 +6282,18 @@ def pacman_matches(patterns, absolute):
 # and pacman's hook after each install, and Postfix's own table, which `postfix set-permissions`
 # applies. Sent only when the file is its package's own, by the SHA-256 the package lists for it,
 # read once: then the check can explain a mode or owner it declares.
-DECLARED_STATE_FILES = re.compile(
-    r"^(?:/usr/lib/tmpfiles\.d/[^/]+\.conf|/etc/postfix/postfix-files)$"
-)
+# A tmpfiles file of the same name here replaces the package's (tmpfiles.d(5)).
+TMPFILES_OVERRIDES = ("/etc/tmpfiles.d", "/run/tmpfiles.d")
+DECLARED_STATE_FILES = re.compile(r"/usr/lib/tmpfiles\.d/[^/]+\.conf|/etc/postfix/postfix-files")
 MAX_DECLARED_BYTES = 256 * 1024
 MAX_DECLARED_LINES = 20000
 MAX_DECLARED_LINE = 512
+
+
+def _pacman_state(info):
+    """A file's whole state now, with each mode, owner or group difference: what a package's
+    declaration must match all of (the controller's declared.py)."""
+    return {"now_mode": format(info.st_mode, "o"), "uid": info.st_uid, "gid": info.st_gid}
 
 
 def record_declared_states(run, module, entries):
@@ -6296,11 +6302,16 @@ def record_declared_states(run, module, entries):
     left = MAX_DECLARED_LINES
     for package, absolute, entry, is_config in entries:
         kind_name, digest, algorithm = entry[0], entry[4], entry[5]
-        if is_config or kind_name != "file" or not DECLARED_STATE_FILES.match(absolute):
+        if is_config or kind_name != "file" or not DECLARED_STATE_FILES.fullmatch(absolute):
             continue
         if not digest or algorithm != "sha256":
             continue
-        run.check_time()
+        if run.out_of_time():
+            break  # what was checked stands; the rest explains nothing
+        if absolute.startswith("/usr/lib/tmpfiles.d/") and any(
+            os.path.lexists(path(_join(d, absolute.rsplit("/", 1)[1]))) for d in TMPFILES_OVERRIDES
+        ):
+            continue
         try:
             raw, info = open_regular_file(absolute)
         except (OSError, ValueError):
@@ -6421,6 +6432,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_mode=format(kind | (mode or 0), "o"),
                 mode=format(info.st_mode, "o"),
+                **_pacman_state(info),
             )
             continue
         if uid is not None and info.st_uid != uid:
@@ -6434,7 +6446,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_owner=uid_names.get(uid, str(uid)),
                 owner=uid_names.get(info.st_uid),
-                uid=info.st_uid,
+                **_pacman_state(info),
             )
         if gid is not None and info.st_gid != gid:
             counts["group"] += 1
@@ -6447,7 +6459,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_group=gid_names.get(gid, str(gid)),
                 group=gid_names.get(info.st_gid),
-                gid=info.st_gid,
+                **_pacman_state(info),
             )
         if kind == stat.S_IFLNK:
             try:
@@ -6469,6 +6481,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_mode=format(kind | mode, "o"),
                 mode=format(info.st_mode, "o"),
+                **_pacman_state(info),
             )
         if kind != stat.S_IFREG:
             continue

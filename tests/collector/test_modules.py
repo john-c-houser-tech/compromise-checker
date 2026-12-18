@@ -6207,6 +6207,23 @@ class PacmanVerifyTests(FixtureRoot):
                 "lines": ["z /var/log/journal 2755 root systemd-journal - -"],
             },
         )
+        # An administrator's file of the same name replaces the package's: it explains nothing.
+        self.write("etc/tmpfiles.d/systemd.conf", b"")
+        records = collect(self.root, ["package_verify"])
+        sent = {r["path"] for r in records_named(records, "declared_state_file")}
+        self.assertEqual(sent, {"/etc/postfix/postfix-files"})
+
+    def test_a_pacman_mode_difference_carries_the_file_s_whole_state(self):
+        self.pacman_fixture()
+        records = collect(self.root, ["package_verify"])
+        plugin = [
+            r
+            for r in records_named(records, "package_file_changed")
+            if r["path"].endswith("plugin.so")
+        ][0]
+        self.assertEqual(
+            (plugin["now_mode"], plugin["uid"], plugin["gid"]), ("100666", os.getuid(), os.getgid())
+        )
 
     def test_a_package_with_an_epoch_is_checked(self):
         self.write("usr/bin/go", b"trojaned")

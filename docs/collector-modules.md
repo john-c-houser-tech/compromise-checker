@@ -565,8 +565,11 @@ When every file was checked, the collector also sends what packages declare abou
 modes and owners beyond their lists (`declared_state_file`: the path, the package, and its lines
 without comments): each systemd-tmpfiles file under `/usr/lib/tmpfiles.d` and Postfix's
 `/etc/postfix/postfix-files`, only when it is a package's own, not a configuration file, and its
-SHA-256 is the one the package lists (read once, up to 256 KiB; at most 20,000 lines in all, a
-line over 512 characters left out).
+SHA-256 is the one the package lists, and (for a tmpfiles file) no file of the same name is in
+`/etc/tmpfiles.d` or `/run/tmpfiles.d`; read once, up to 256 KiB, at most 20,000 lines in all, a
+line over 512 characters left out, and not past the time limit. Each mode, owner or group
+difference also carries the file's whole state now (`now_mode`, `uid`, `gid`), which a
+declaration must match all of.
 
 **Limit: the checksums live on the same server.** rpm's database, dpkg's
 lists and pacman's are all files root can rewrite along with the program they

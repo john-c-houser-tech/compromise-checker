@@ -50,6 +50,8 @@ SNAPSHOT_VERSION = 35
 # declarations of their files' modes and owners (live "declared_states": tmpfiles.d, Postfix's
 # postfix-files, each exactly its package's, A.6)
 
+MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
+MAX_DECLARED_LINES = 20000
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
 # authselect (#250): its settings, and the directory of the files it generates from them.
@@ -2273,11 +2275,21 @@ class SnapshotBuilder:
 
     def _on_package_verify(self, name: str, data: dict[str, Any]) -> None:
         if name == "declared_state_file":
-            where, lines = data.get("path"), data.get("lines")
-            if isinstance(where, str) and where.startswith("/") and isinstance(lines, list):
-                self.live.setdefault("declared_states", {})[where] = {
-                    "package": str(data.get("package") or ""),
-                    "lines": [line for line in lines if isinstance(line, str)],
+            where, lines, package = data.get("path"), data.get("lines"), data.get("package")
+            states = self.live.setdefault("declared_states", {})
+            kept = sum(len(s["lines"]) for s in states.values())
+            if (
+                isinstance(where, str)
+                and where.startswith("/")
+                and isinstance(package, str)
+                and isinstance(lines, list)
+                and len(states) < MAX_DECLARED_FILES
+            ):
+                states[where] = {
+                    "package": package,
+                    "lines": [line for line in lines if isinstance(line, str) and len(line) <= 512][
+                        : max(0, MAX_DECLARED_LINES - kept)
+                    ],
                 }
             return
         if name in ("package_file_changed", "conffile_changed") and data.get("path"):

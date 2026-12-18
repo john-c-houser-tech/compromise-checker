@@ -191,7 +191,20 @@ def packages(context: Context) -> list[Finding]:
     # backs them, so they are said apart, and no updater's run or maintenance window explains
     # them (the Arch and Omarchy plan, decision 3).
     foreign = family.foreign_packages(context.snapshot)
-    added_foreign = sorted(k for k in diff["added"] if k in foreign)
+    # A package that came from a repository at the baseline and is now one built on the machine,
+    # under the same name (pacman knows a package by its name: a rebuild for "any" replaces the
+    # x86_64 one): an unsigned package replaced a signed one (pacman -U of a rebuilt openssh,
+    # say). Medium, and said whether or not its version changed.
+    was = context.baseline_snapshot
+    signed_then = {_name(k) for k in _signed(was)} if was is not None else set()
+    replaced = sorted(k for k in foreign if _name(k) in signed_then)
+    if was is not None and foreign and not (was.live or {}).get("package_builds"):
+        # A baseline from a collector that didn't record them: a replacement can't be seen.
+        context.gaps.append(
+            "packages replaced by local builds not judged: the baseline doesn't record how its"
+            " packages were installed (a new baseline does)"
+        )
+    added_foreign = sorted(k for k in diff["added"] if k in foreign and k not in replaced)
     if added_foreign:
         findings.append(
             _grouped(
@@ -204,15 +217,9 @@ def packages(context: Context) -> list[Finding]:
                 [t for k in added_foreign if (t := _time(diff["added"][k].get("installed")))],
                 context,
                 added_foreign,
-                labels=[f"{_name(k)} {foreign[k] or ''}".strip() for k in added_foreign],
+                labels=[_labelled(k, foreign) for k in added_foreign],
             )
         )
-    # A package that came from a repository at the baseline and is now one built on the machine,
-    # under the same name: an unsigned package replaced a signed one (pacman -U of a rebuilt
-    # openssh, say). Medium, and said whether or not its version changed.
-    was = context.baseline_snapshot
-    signed_then = _signed(was) if was is not None else set()
-    replaced = sorted(k for k in foreign if k in signed_then)
     if replaced:
         items = context.items("packages")
         findings.append(
@@ -224,15 +231,21 @@ def packages(context: Context) -> list[Finding]:
                 "replaced",
                 [_name(k) for k in replaced],
                 [
-                    context.change_ref("packages", k, "changed")
-                    if k in diff["changed"]
+                    context.change_ref("packages", k, how)
+                    if (
+                        how := "changed"
+                        if k in diff["changed"]
+                        else "added"
+                        if k in diff["added"]
+                        else None
+                    )
                     else {"item": ["packages", k]}
                     for k in replaced
-                ],
+                ],  # fmt: skip
                 [t for k in replaced if (t := _time((items.get(k) or {}).get("installed")))],
                 context,
                 replaced,
-                labels=[f"{_name(k)} {foreign[k] or ''}".strip() for k in replaced],
+                labels=[_labelled(k, foreign) for k in replaced],
             )
         )
     installed = [
@@ -298,6 +311,17 @@ def packages(context: Context) -> list[Finding]:
             )
         )
     return findings
+
+
+def _labelled(key: str, foreign: dict[str, str | None]) -> str:
+    """A package as a summary shows it: its name and version, what pacman never puts in either
+    shown as "?" (a version of "1 and 40 more" mustn't read as the checker's own count)."""
+    version = foreign.get(key)
+    return (
+        f"{family.plain(_name(key))} {family.plain(version)}"
+        if version
+        else family.plain(_name(key))
+    )
 
 
 def _signed(snapshot) -> set[str]:

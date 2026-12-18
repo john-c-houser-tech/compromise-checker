@@ -20,7 +20,7 @@ import pyrage
 import yaml
 from pydantic import ValidationError
 
-from checker import __version__
+from checker import __version__, family
 from checker.advisor.keys import (
     KeySourceError,
     key_places,
@@ -2379,7 +2379,8 @@ def _print_assessment(assessment: dict, args: argparse.Namespace) -> None:
     for gap in coverage["gaps"]:
         print(f"  gap: {visible(gap, 200)}")
     for package in coverage.get("foreign_packages") or []:  # every one: the gap names a few
-        print(f"  unsigned: {visible(package['package'], 128)} {visible(package['version'], 64)}")
+        name, version = package.get("package"), package.get("version")
+        print(f"  unsigned: {family.plain(str(name))} {family.plain(str(version or '?'))}")
     for c in assessment["checks"]:
         if c["status"].startswith("failed"):
             print(f"  check {c['check']} {c['status']}")

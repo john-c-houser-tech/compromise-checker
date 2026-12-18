@@ -489,7 +489,56 @@ def test_a_foreign_install_stays_low_in_an_updater_run_or_a_window():
 
 
 def test_a_broad_rule_doesnt_hide_software_nothing_signed_backs():
-    from checker.whitelist import NAMED_ONLY
+    from pydantic import ValidationError
+
+    from checker.whitelist import NAMED_ONLY, Match, matches
 
     assert ("software.packages", "foreign") in NAMED_ONLY
     assert ("software.packages", "replaced") in NAMED_ONLY
+    for variant in ("foreign", "replaced"):
+        with pytest.raises(ValidationError, match="must name the package"):
+            Match(check="software.packages", variant=variant)
+    # One naming the package hides that package's finding, not another's.
+    before = _arch(bash=("pgp", "5.3-1"))
+    found = of(run([], _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1")), baseline=before),
+               "software.packages")  # fmt: skip
+    shown = found[0].as_dict()
+    assert matches(Match(check="software.packages", variant="foreign", package="yay"), shown)
+    assert not matches(Match(check="software.packages", variant="foreign", package="paru"), shown)
+    # It names the variant too: one for software.packages' every variant doesn't hide these.
+    assert not matches(Match(check="software.packages", package="yay"), shown)
+
+
+def test_a_replacement_is_seen_when_the_arch_changes_too():
+    before = _arch(openssh=("pgp", "10.2p1-1"))
+    after = snap(packages={"openssh any": {"manager": "pacman", "version": "10.2p1-1",
+                                           "installed": AT}})  # fmt: skip
+    after.live["package_builds"] = {"openssh any": {"built": 2, "validation": "none"}}
+    found = {
+        f.variant: f
+        for f in of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    }
+    assert found["replaced"].band == "medium" and found["replaced"].summary == "1: openssh 10.2p1-1"
+    assert "foreign" not in found  # said once, as the replacement
+
+
+def test_an_older_baseline_says_replacements_werent_judged():
+    from test_checks import Context, compare, run_checks  # noqa: F401
+
+    before = snap(packages=_arch(openssh=("pgp", "1-1")).sections["packages"].items)
+    after = _arch(openssh=("none", "1-1"))
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=compare(before, after), since_previous=None,
+        earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=before,
+    )  # fmt: skip
+    findings, _ = run_checks(context)
+    assert not [f for f in findings if f.variant == "replaced"]
+    assert any(g.startswith("packages replaced by local builds not judged") for g in context.gaps)
+
+
+def test_a_version_cant_read_as_the_checkers_own_count():
+    before = _arch(bash=("pgp", "5.3-1"))
+    after = _arch(bash=("pgp", "5.3-1"), evil=("none", "1 and 40 more"))
+    [found] = of(run([], after, baseline=before), "software.packages")
+    assert found.summary == "1: evil 1?and?40?more"

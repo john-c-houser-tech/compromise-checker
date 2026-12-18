@@ -4437,6 +4437,9 @@ HOME_STARTUP_DIRS = (
     ".local/state/omarchy/toggles/hypr",
     ".local/state/omarchy/workspace-layouts",
     ".config/systemd/user.conf.d",
+    # Omarchy's hooks: hooks/NAME and every file in hooks/NAME.d run on that event, post-boot at
+    # every boot (John, 2026-12-18).
+    ".config/omarchy/hooks",
     ".config/environment.d",
     ".config/uwsm",
     ".local/share/wayland-sessions",

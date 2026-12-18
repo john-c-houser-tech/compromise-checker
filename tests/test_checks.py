@@ -1112,6 +1112,11 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     now["dirs"] += [".local/state/hypr", ".local/state/omarchy/toggles/hypr"]
     assert found("/home/amy/.local/state/hypr/autostart.lua")[0] == ["medium"]
     assert found("/home/amy/.local/state/omarchy/toggles/hypr/evil.lua")[0] == ["medium"]
+    # Omarchy's hooks: a hook runs; an example (.sample) doesn't.
+    now["dirs"] += [".config/omarchy/hooks"]
+    assert found("/home/amy/.config/omarchy/hooks/post-boot.d/evil")[0] == ["medium"]
+    assert found("/home/amy/.config/omarchy/hooks/post-update")[0] == ["medium"]
+    assert found("/home/amy/.config/omarchy/hooks/post-boot.d/weather.sample")[0] == []
     # A baseline from before these were read: not judged new, said so; changed since: judged.
     for path, home in (("/home/amy/.config/hypr/hyprland.lua", True),
                        ("/usr/share/wayland-sessions/hyprland.desktop", False)):  # fmt: skip

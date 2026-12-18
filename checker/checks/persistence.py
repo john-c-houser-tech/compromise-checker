@@ -139,15 +139,17 @@ FIRST_SYSTEM = (
 )  # fmt: skip
 
 
-# Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded.
-_BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$")
+# Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded. And
+# the examples it puts in its hooks folder: omarchy-hook skips a file ending in .sample.
+_BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$|/\.config/omarchy/hooks/.*\.sample$")
 
 
 def _not_loaded(section: str, path: str, item: dict) -> bool:
     """A backup Omarchy keeps of a home's Hyprland file when it rewrites it: nothing loads it by
     that name (only a configuration file that names it would, and that file's change is
     judged). Told by its name, wherever ~/.config/hypr leads (a dotfiles link). Anything else
-    there, a script the configuration runs included, is judged."""
+    there, a script the configuration runs included, is judged. Also an example in Omarchy's
+    hooks folder (.sample), which omarchy-hook never runs."""
     return section == "startup" and _in_home(path, item) and bool(_BACKUP.search(path))
 
 

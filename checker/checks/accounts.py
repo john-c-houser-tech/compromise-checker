@@ -2060,6 +2060,17 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
     return found
 
 
+def _root_with_mode(item: dict | None) -> bool:
+    """The PAM file as collected now has a mode and is root's: a package match is only enough
+    to lower a pam_exec line with both known (a changed file's own check compares the mode
+    only when one was collected; #431's review)."""
+    return (
+        isinstance(item, dict)
+        and isinstance(item.get("mode"), str)
+        and all(item.get(f) == 0 for f in ("uid", "gid"))
+    )
+
+
 @check(
     "pam.changes",
     "PAM: pam_exec lines, configuration changes, unknown modules",
@@ -2102,7 +2113,7 @@ def pam_changes(context: Context) -> list[Finding]:
             # and files.unowned cover it, from the package records on the server.
             path = item.get("path") if isinstance(item.get("path"), str) else None
             result = config_result(context, "pam", path) if path else None
-            if package_own(result):
+            if package_own(result) and _root_with_mode(context.items("pam").get(path)):
                 findings.append(
                     Finding(
                         "pam.changes",

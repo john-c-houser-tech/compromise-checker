@@ -2990,3 +2990,23 @@ def test_a_result_that_isn_t_the_package_s_own_now_keeps_the_line_medium():
     assert edited(older_than_seen=True) == medium  # a downgrade
     assert edited(sha256=BAD) == medium  # a result for another content than the file's now
     assert edited(generated_by="authselect") == medium  # no package ships it as written
+
+
+def test_a_package_match_without_a_collected_mode_or_root_owner_doesn_t_lower_it():
+    # A file that changed in another line is checked as changed, where a missing mode isn't
+    # compared: the check holds the collected file to a mode and a root owner too (#431).
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    now = exec_snap()
+    good = official.verify_pam(
+        now, None, None, FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}}), None
+    )
+    for item in ({"mode": None}, {"uid": None}, {"gid": 1000}):
+        changed = exec_snap(**item)
+        assert exec_findings(changed, good) == medium, item
+
+
+def test_the_web_page_says_what_a_package_s_own_pam_exec_line_is():
+    from checker.web.finding_words import BY_VARIANT
+
+    what, todo = BY_VARIANT[("pam.changes", "package_exec")]
+    assert "signed package" in what and todo.startswith("Nothing to do")

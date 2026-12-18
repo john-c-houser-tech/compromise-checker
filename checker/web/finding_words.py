@@ -347,6 +347,10 @@ BY_VARIANT = {
         "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and blocks none. Programs often make or leave them, such as a container tool that stopped or wasn't started again after a restart.",
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
+    ("pam.changes", "package_exec"): (
+        "A login rule runs a program when someone logs in, exactly as the system's own signed package ships it: Omarchy's login files do this, for example. The file is the same as in the package, so nobody changed it.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
     ("pam.changes", "unexamined"): (
         "A file that says how a service checks logins, or the folder they're in, couldn't be read: a link that loops or leads onto a network or automounted drive, a file with a second name elsewhere (a hard link), a pipe or a device, or too many files to list. The login rules there can't be seen, and could be anything.",
         "Find out why the file is like that, and make it an ordinary file in /etc/pam.d.",

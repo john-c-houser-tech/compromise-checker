@@ -266,6 +266,16 @@ machine is usually someone's own computer, so an install there is a different sh
   releases. For O.1c's docs: the hook is in /etc/pacman.d/hooks, which the checker reads as a
   hooks folder, so a check of this computer would show it; and taking the tool away means
   removing it too (it does nothing once the tool is gone).
+  O.1b: the menu entry is /usr/local/share/applications/compromise-checker.desktop, with the
+  tool's icon in /usr/local/share/icons; it opens the page in a window of its own as Omarchy's
+  web apps do (omarchy-launch-webapp, which needs a Chromium-based browser), or in the default
+  browser if that doesn't work. The page's words about "this machine" already fit a personal
+  computer (a check missed while it's asleep runs late; the address warning names a PC), so
+  they stay. Taking the tool away removes these two files as well (O.1c's docs). To see on
+  John's laptop in O.1c: whether the menu shows the entry at once, as
+  /usr/local/share/applications is new there (Omarchy's shell may not watch a folder made after
+  it started: then omarchy-restart-shell or a new login, and the docs say so); and without a
+  Chromium-based browser, Omarchy's own notice says so before the default browser opens.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each

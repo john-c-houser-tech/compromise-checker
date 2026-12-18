@@ -381,6 +381,52 @@ class PersonalComputer(unittest.TestCase):
         self.assertIn("When = PostTransaction", hook)
         self.assertIn(f"exec /usr/bin/python3 -I -B {kept}/install.py --repair --from {kept}", hook)
 
+    def test_the_menu_entry_opens_the_page_as_omarchy_s_web_apps_open(self):
+        entry = installer.menu_entry()
+        self.assertTrue(entry.startswith("[Desktop Entry]\n"))
+        self.assertIn("Name=Compromise Checker\n", entry)
+        self.assertIn(
+            'Exec=sh -c "omarchy-launch-webapp http://127.0.0.1:8088/'
+            ' || xdg-open http://127.0.0.1:8088/"\n',
+            entry,
+        )
+        self.assertIn("Icon=compromise-checker\n", entry)
+        self.assertIn("Type=Application\n", entry)
+        # The class Chromium gives that window, as omarchy-webapp-window-class works it out.
+        self.assertIn("StartupWMClass=chrome-127.0.0.1__-Default\n", entry)
+        class_script = Path("/usr/share/omarchy/bin/omarchy-webapp-window-class")
+        if class_script.is_file():  # on an Omarchy machine: Omarchy's own answer
+            done = subprocess.run(
+                [str(class_script), "http://127.0.0.1:8088/"], capture_output=True, text=True
+            )
+            self.assertIn(f"StartupWMClass={done.stdout.strip()}\n", entry)
+
+    def test_the_entry_and_icon_are_written_from_the_installed_version(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        purelib = folder / "site-packages"
+        static = purelib / "checker" / "web" / "static"
+        static.mkdir(parents=True)
+        (static / "favicon.svg").write_text("<svg>the tool's</svg>", encoding="utf-8")
+        share = folder / "usr-local-share"
+        for name, value in (
+            ("MENU_ENTRY", share / "applications" / "compromise-checker.desktop"),
+            ("MENU_ICON", share / "icons/hicolor/scalable/apps/compromise-checker.svg"),
+            ("_run", lambda *c, **k: subprocess.CompletedProcess(c, 0, f"{purelib}\n", "")),
+        ):
+            self.addCleanup(setattr, installer, name, getattr(installer, name))
+            setattr(installer, name, value)
+        installer.write_menu_entry()
+        self.assertEqual(installer.MENU_ENTRY.read_text(encoding="utf-8"), installer.menu_entry())
+        self.assertEqual(installer.MENU_ICON.read_text(encoding="utf-8"), "<svg>the tool's</svg>")
+        for written in (installer.MENU_ENTRY, installer.MENU_ICON):
+            self.assertEqual(written.stat().st_mode & 0o777, 0o644)
+        self.assertFalse([p for p in share.rglob(".*.new")], "no temporary file left")
+
+    def test_the_icon_is_the_tool_s_own(self):
+        icon = ROOT / "checker" / "web" / "static" / "favicon.svg"
+        self.assertTrue(icon.read_text(encoding="utf-8").startswith("<svg"))
+
     def test_pacman_failing_to_answer_stops(self):
         self.pacman(1)
         with self.assertRaisesRegex(installer.Stop, "couldn't say"):

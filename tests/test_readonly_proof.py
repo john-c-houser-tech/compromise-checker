@@ -28,8 +28,6 @@ SYSCALLS = {
     (X86, "82"): "rename",
     (X86, "83"): "mkdir",
     (X86, "91"): "fchmod",
-    (X86, "93"): "fchown",
-    (X86, "190"): "fsetxattr",
     (X86, "257"): "openat",
     (X86, "258"): "mkdirat",
     (X86, "259"): "mknodat",
@@ -224,26 +222,6 @@ def test_relative_symlink_destinations_are_resolved_and_judged():
 def test_pathless_permission_changes_count_only_from_the_session_manager():
     verdict = judge(SESSION + event("sshd", SSHD, "fchmod"))
     assert verdict.unexpected == ["sshd (/usr/sbin/sshd) fchmod (no path)"]
-
-
-def test_an_open_file_s_attributes_count_only_on_a_file_in_memory():
-    # Arch's login: sshd-session, sudo and systemd-executor change an open file's owner or
-    # attributes; the kernel records its device, not its name.
-    def unnamed(exe, syscall, dev):
-        text = event("x", exe, syscall)
-        serial = text.split("msg=audit(")[1].split(")")[0]
-        return (
-            text + f"type=PATH msg=audit({serial}): item=0 name=(null) dev={dev} nametype=UNKNOWN\n"
-        )
-
-    sshd = "/usr/lib/ssh/sshd-session"
-    verdict = judge(unnamed(sshd, "fchown", MEMORY) + unnamed("/usr/bin/sudo", "fsetxattr", MEMORY))
-    assert verdict.unexpected == [] and len(verdict.disclosed) == 2
-    assert all("in memory" in line for line in verdict.disclosed)
-    # On a disk, or with no device at all: not excused.
-    assert judge(unnamed(sshd, "fchown", DISK)).unexpected
-    assert judge(event("x", sshd, "fchown")).unexpected
-    assert judge(unnamed(sshd, "fchown", MEMORY), memory=frozenset()).unexpected
 
 
 def test_dot_dot_cannot_climb_out_of_a_disclosed_prefix():

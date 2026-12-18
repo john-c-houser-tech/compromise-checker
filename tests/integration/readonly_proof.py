@@ -116,9 +116,6 @@ _SOCKET_CALLS = {"bind", "connect", "sendto", "sendmsg"}
 # Accepted only from systemd's per-user session manager, which creates and
 # then locks down its own runtime sockets and directories at login.
 _FD_ATTRIBUTE_CALLS = {"fchmod", "fchown", "fsetxattr"}
-# From any other program (the collector apart, judged first), only on a file in memory, by the
-# device the kernel records with it.
-OPEN_IN_MEMORY = "session setup: owner or attributes of a file it had open, in memory"
 _SESSION_MANAGER = "/usr/lib/systemd/systemd"
 # systemd 256 and later: at login the user's session manager makes the
 # placeholder nodes it masks paths with (InaccessiblePaths=) inside its own
@@ -638,12 +635,9 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
         event = records[serial]
         if event["syscall"] is None:
             raise ValueError(f"audit event {serial} has no SYSCALL record")
-        paths, unnamed = [], []
+        paths = []
         for raw, kind, dev in event["paths"]:
             if raw is None:
-                # The file a call on an open file changed (fchown, fsetxattr): the kernel
-                # records its device, not its name.
-                unnamed.append(dev)
                 continue
             name = raw
             if not raw.startswith("/") and kind != "UNKNOWN" and event["cwd"]:
@@ -656,7 +650,6 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
                 "exe": event["exe"],
                 "cwd": event["cwd"],
                 "paths": paths,
-                "unnamed": unnamed,
             }
         )
     return events
@@ -746,15 +739,6 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
                 verdict.disclosed.append(
                     f"{who} (open file)  — session setup: permissions on its own runtime files"
                 )
-            elif (
-                event["syscall"] in _FD_ATTRIBUTE_CALLS
-                and event.get("unnamed")
-                and all(_in_memory({"dev": dev}, memory or set()) for dev in event["unnamed"])
-            ):
-                # Arch's login (2026-12-18): sshd-session on the session's terminal, sudo, and
-                # systemd-executor change an open file's owner or attributes. On a filesystem
-                # in memory (a terminal, /run, control groups), it is gone at the next boot.
-                verdict.disclosed.append(f"{who} (open file)  — {OPEN_IN_MEMORY}")
             elif event["exe"] in _OWN_FILE_WRITERS and event["syscall"] in _OWN_FILE_CALLS:
                 verdict.disclosed.append(f"{who} (open file)  — {_OWN_FILE_WRITERS[event['exe']]}")
             else:

@@ -8,7 +8,8 @@ package's, so an Omarchy build is never judged against Arch's build of the same 
 other way round. A package is tried at Arch's mirror (current versions), then Arch's archive
 (older ones, back to about 2019: what is older has moved to archive.org, which isn't asked);
 Omarchy's repository keeps what it keeps, so an old Omarchy build can be gone. Omarchy's repository
-and keys count only on an Omarchy machine, or one whose pacman.conf lists it.
+and keys count only on an Omarchy machine (os-release's ID): a pacman.conf is the server's word, and
+the cache is shared by every server with the same package.
 """
 
 from __future__ import annotations
@@ -110,6 +111,9 @@ class Pacman:
             raise _missing(f"{show(name)} {show(version)} isn't a version pacman takes")
         if arch not in ARCHES:
             raise _missing(f"{show(arch)} packages aren't covered", "")
+        if lookup.built is None:
+            # Without it any signed build of the version would do, Omarchy's for Arch's: never.
+            raise _missing("which build of it is installed isn't known", "")
         problems: list[str] = []
         other_builds: dict[tuple, str] = {}
         failed: FetchError | None = None
@@ -125,6 +129,8 @@ class Pacman:
                 try:
                     found = self._from(url, keys, lookup)
                 except PackageError as exc:
+                    if getattr(exc, "transient", False):
+                        raise  # this machine's (its Python can't read the archive): asked again
                     problems.append(str(exc))
                     continue
                 except FetchError as exc:
@@ -153,11 +159,12 @@ class Pacman:
 
     @staticmethod
     def _order(lookup) -> list[str]:
-        """The server's repositories first, in its order; then Arch's, and Omarchy's only on an
-        Omarchy machine (as pacman on a plain Arch one never takes Omarchy's keys)."""
-        listed = [r for r in lookup.repositories or () if r in REPOSITORIES]
-        rest = REPOSITORIES if lookup.system == "omarchy" else ARCH_REPOSITORIES
-        return list(dict.fromkeys([*listed, *rest]))
+        """The server's repositories first, in its order; then the rest. Omarchy's only on an
+        Omarchy machine, whatever the server's pacman.conf lists, so a result (found or not) is
+        the same for every server that shares it from the cache."""
+        allowed = REPOSITORIES if lookup.system == "omarchy" else ARCH_REPOSITORIES
+        listed = [r for r in lookup.repositories or () if r in allowed]
+        return list(dict.fromkeys([*listed, *allowed]))
 
     def _places(self, repository: str, name: str, version: str, arch: str):
         """(address, the keys its signature must be by), in the order tried."""
@@ -196,6 +203,6 @@ class Pacman:
         said = (info.get("pkgname"), info.get("pkgver"), info.get("arch"))
         if said != (lookup.package, lookup.version, lookup.arch):
             raise PackageError(f"{url} is another package than its name says")
-        if lookup.built is not None and info.get("builddate") != str(lookup.built):
+        if info.get("builddate") != str(lookup.built):
             return _when(info.get("builddate"))
         return files, url, signer

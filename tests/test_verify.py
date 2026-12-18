@@ -1841,9 +1841,10 @@ def test_an_omarchy_build_is_never_judged_against_arch_s_build_of_the_same_versi
     arch_build = verifier.package(bash(system="omarchy"))
     assert arch_build.found and arch_build.files[BASH]["sha256"] == sha(UNIX_BYTES)
     # The installed build is Omarchy's.
-    found = verifier.package(bash(built=1781500000, repositories=("omarchy", "core")))
-    # ...which a plain Arch machine that doesn't list Omarchy's repository never takes.
+    found = verifier.package(bash("omarchy", built=1781500000, repositories=("omarchy", "core")))
+    # ...which a plain Arch machine never takes, even one whose pacman.conf lists Omarchy's.
     assert not verifier.package(bash(built=1781500000)).found
+    assert not verifier.package(bash(built=1781500000, repositories=("omarchy",))).found
     assert found.found and found.files[BASH]["sha256"] == sha(TROJAN)
     assert found.signer == two_keys.fpr["other"]
     # A build neither has: not the installed one, and the reason says what was found.
@@ -1973,3 +1974,17 @@ def test_omarchy_s_keys_count_only_for_omarchy():
 
     assert pinned_for("arch", "") == gpg.fingerprints(pacman.ARCH_KEYS)
     assert pinned_for("omarchy", "4.6.1") == gpg.fingerprints(pacman.KEY_NAMES)
+
+
+def test_a_pacman_lookup_needs_the_installed_build_and_this_machine_s_trouble_is_said(
+    two_keys, monkeypatch
+):
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    # Without a build date, any signed build would do: nothing is asked.
+    unknown = Verifier(None, fetcher=site).package(bash(built=None))
+    assert not unknown.found and "which build" in unknown.reason and not site.asked
+    # A Python whose tarfile can't be held to the reader: asked again, never remembered.
+    monkeypatch.setattr(deb, "_strict", lambda: False)
+    unfit = Verifier(None, fetcher=site).package(bash())
+    assert not unfit.found and unfit.transient and "reads tar archives another way" in unfit.reason

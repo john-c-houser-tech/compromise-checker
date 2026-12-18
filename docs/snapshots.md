@@ -72,7 +72,10 @@ from the numbered copies), and what fail2ban's database showed
 rules in fail2ban's `f2b-` chains that fail2ban doesn't write (`f2b_chain_rules`:
 the listing, where, why, the rule), with the listings read whole that they were
 looked for in (`f2b_chain_sources`: nft's JSON, `iptables-legacy-save`,
-`ip6tables-legacy-save`). The
+`ip6tables-legacy-save`), and each pacman package's build date and how pacman validated it
+(`package_builds`: `pgp` for a repository package whose signature pacman checked, `none` for
+one built on the machine), which pick out the installed build for the check against Arch's and
+Omarchy's signed packages. The
 checks read it (DESIGN.md §8.5, §8.7); it is never compared. Logins are
 events.
 

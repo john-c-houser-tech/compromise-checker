@@ -111,6 +111,7 @@ def test_dpkg_tilde_chain():
         ("dpkg", "999999999999999999999999:0-1"), ("dpkg", "9" * 5000 + ":1"),
         ("dpkg", "1.0_1"), ("dpkg", "1.0-1:2"),
         ("rpm", "9" * 5000 + ":1"), ("dpkg", None), ("rpm", 3),
+        ("pacman", ""), ("pacman", " 1.0"), ("pacman", "1\u00e90"), ("pacman", None),
     ],
 )  # fmt: skip
 def test_what_isnt_a_version(family, text):
@@ -150,7 +151,7 @@ def test_rpm_splits_as_rpm_does():
 
 def test_an_unknown_family():
     with pytest.raises(ValueError, match="no version ordering"):
-        compare("pacman", "1", "2")
+        compare("apk", "1", "2")
 
 
 def golden_versions():
@@ -164,7 +165,7 @@ def golden_versions():
         case = golden.load_case(path)
         items = case["snapshots"][case["target"]]["sections"]["packages"]["items"]
         for item in items.values():
-            found[item["manager"]].add(item["version"])
+            found.setdefault(item["manager"], set()).add(item["version"])
     return found
 
 
@@ -212,3 +213,64 @@ def test_matches_dpkg_itself_where_it_is_installed():
         for op, want in (("lt", expected < 0), ("eq", expected == 0), ("gt", expected > 0)):
             done = subprocess.run([dpkg, "--compare-versions", a, op, b], check=False)
             assert (done.returncode == 0) == want, (a, op, b)
+
+
+# pacman's own cases (test/util/vercmptest.sh in pacman's source): (a, b, vercmp's answer).
+PACMAN = [
+    ("1.5.0", "1.5.0", 0), ("1.5.1", "1.5.0", 1), ("1.5.1", "1.5", 1),
+    ("1.5.0-1", "1.5.0-1", 0), ("1.5.0-1", "1.5.0-2", -1), ("1.5.0-1", "1.5.1-1", -1),
+    ("1.5.0-2", "1.5.1-1", -1), ("1.5-1", "1.5.1-1", -1), ("1.5-2", "1.5.1-1", -1),
+    ("1.5-2", "1.5.1-2", -1), ("1.5", "1.5-1", 0), ("1.5.1", "1.5-1", 1),
+    ("1.5b-1", "1.5-1", -1), ("1.5b", "1.5", -1), ("1.5b-1", "1.5", -1), ("1.5b", "1.5.1", -1),
+    ("1.0a", "1.0alpha", -1), ("1.0alpha", "1.0b", -1), ("1.0b", "1.0beta", -1),
+    ("1.0beta", "1.0rc", -1), ("1.0rc", "1.0", -1),
+    ("1.5.a", "1.5", 1), ("1.5.b", "1.5.a", 1), ("1.5.1", "1.5.b", 1),
+    ("1.5.b-1", "1.5.b", 0), ("1.5-1", "1.5.b", -1),
+    ("2.0", "2_0", 0), ("2.0_a", "2_0.a", 0), ("2.0a", "2.0.a", -1), ("2___a", "2_a", 1),
+    ("0:1.0", "0:1.0", 0), ("0:1.0", "0:1.1", -1), ("1:1.0", "0:1.0", 1), ("1:1.0", "0:1.1", 1),
+    ("1:1.0", "2:1.1", -1), ("1:1.0", "0:1.0-1", 1), ("1:1.0-1", "0:1.1-1", 1),
+    ("0:1.0", "1.0", 0), ("0:1.0", "1.1", -1), ("0:1.1", "1.0", 1), ("1:1.0", "1.0", 1),
+    ("1:1.0", "1.1", 1), ("1:1.1", "1.1", 1),
+    # libalpm's own rule: a longer run of separators is newer ("1..0" after "1.0")
+    ("1.0", "1..0", -1), ("1..0", "1.0", 1),
+    # what Arch and Omarchy really ship
+    ("5.3.9-1", "5.3.10-1", -1), ("20260616-1", "20261203-2", -1), ("2.4.62-1", "2.4.62-1.1", -1),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("a", "b", "expected"), PACMAN)
+def test_pacman(a, b, expected):
+    assert compare("pacman", a, b) == expected
+    assert compare("pacman", b, a) == -expected
+
+
+def test_matches_pacman_itself_where_it_is_installed():
+    """Where this machine has pacman's vercmp, its answers agree with ours: the table, and a few
+    thousand made-up versions of digits, letters and separators."""
+    import shutil
+
+    vercmp = shutil.which("vercmp")
+    if vercmp is None:
+        pytest.skip("no vercmp on this machine")
+    pick = random.Random(7)  # noqa: S311 - made-up versions, the same each run
+    made = [
+        "".join(pick.choice("0123456789abz._-:+") for _ in range(pick.randint(1, 7)))
+        for _ in range(4000)
+    ]
+    pairs = [(a, b) for a, b, _ in PACMAN] + list(zip(made[::2], made[1::2], strict=True))
+    script = 'while IFS=$(printf "\\t") read -r a b; do "$0" "$a" "$b"; done'
+    lines = "".join(f"{a}\t{b}\n" for a, b in pairs)
+    answers = subprocess.run(
+        [shutil.which("bash") or "/bin/bash", "-c", script, vercmp],
+        input=lines,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert len(answers) == len(pairs)
+    for (a, b), answer in zip(pairs, answers, strict=True):
+        try:
+            ours = compare("pacman", a, b)
+        except VersionError:
+            continue  # not a version: refused, never ordered
+        assert ours == (int(answer) > 0) - (int(answer) < 0), (a, b)

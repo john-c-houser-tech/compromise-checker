@@ -46,7 +46,7 @@ _NOT_HIDING = (
     "threat pack ",
     "login hours not judged",
     "system not tested",
-    "Arch family checks in progress",
+    "Arch family checks in progress",  # analyses from before A.4b
 )
 
 # Why an analysis can't be read, in words for whoever is looking.

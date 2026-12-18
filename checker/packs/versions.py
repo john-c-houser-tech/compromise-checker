@@ -1,11 +1,12 @@
 """Package version ordering, as each distribution's own tools order them:
-dpkg's (Debian, Ubuntu) and rpm's (RHEL, Rocky Linux, AlmaLinux). A threat
+dpkg's (Debian, Ubuntu), rpm's (RHEL, Rocky Linux, AlmaLinux) and pacman's (Arch, Omarchy). A threat
 pack's fixed versions are in the vendor's own numbering, and a backported
 fix changes only the vendor's part of a version, so comparing upstream
 version strings would get it wrong (DESIGN.md §8.14).
 
-Written from dpkg's `verrevcmp` (lib/dpkg/version.c) and rpm's
-`rpmvercmp` (rpmio/rpmvercmp.c); no new dependency. Like the pack format,
+Written from dpkg's `verrevcmp` (lib/dpkg/version.c), rpm's
+`rpmvercmp` (rpmio/rpmvercmp.c) and libalpm's `alpm_pkg_vercmp`
+(lib/libalpm/version.c); no new dependency. Like the pack format,
 this module imports nothing else from the tool.
 """
 
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-Family = Literal["dpkg", "rpm"]
+Family = Literal["dpkg", "rpm", "pacman"]
 
 
 class VersionError(ValueError):
@@ -35,6 +36,8 @@ def compare(family: Family, a: str, b: str) -> int:
         return dpkg_compare(a, b)
     if family == "rpm":
         return rpm_compare(a, b)
+    if family == "pacman":
+        return pacman_compare(a, b)
     raise ValueError(f"no version ordering for {family!r}")
 
 
@@ -230,4 +233,83 @@ def rpm_compare(a: str, b: str) -> int:
         _epoch_compare(ea, eb)
         or rpmvercmp(va, vb)
         or (rpmvercmp(ra, rb) if ra is not None and rb is not None else 0)
+    )
+
+
+# --- pacman -------------------------------------------------------------------------------------
+
+
+def alpm_vercmp(a: str, b: str) -> int:
+    """libalpm's rpmvercmp: rpm's older one, without `~` and `^`, and with one rule of its own: when
+    two segments are reached past separators of different lengths, the shorter run of separators is
+    older ("1.0" before "1..0")."""
+    if a == b:
+        return 0
+    i = j = 0
+    while i < len(a) and j < len(b):
+        start_i, start_j = i, j
+        while i < len(a) and not _alnum(a[i]):
+            i += 1
+        while j < len(b) and not _alnum(b[j]):
+            j += 1
+        if i >= len(a) or j >= len(b):
+            break
+        if i - start_i != j - start_j:
+            return -1 if i - start_i < j - start_j else 1
+        si, sj = i, j
+        numeric = _digit(a[i])
+        same = _digit if numeric else (lambda c: c.isascii() and c.isalpha())
+        while i < len(a) and same(a[i]):
+            i += 1
+        while j < len(b) and same(b[j]):
+            j += 1
+        one, two = a[si:i], b[sj:j]
+        if not two:  # different kinds of segment: a number is newer
+            return 1 if numeric else -1
+        if numeric:
+            one, two = one.lstrip("0"), two.lstrip("0")
+            if len(one) != len(two):
+                return 1 if len(one) > len(two) else -1
+        if one != two:
+            return 1 if one > two else -1
+    if i >= len(a) and j >= len(b):
+        return 0
+    # What is left: a remaining alpha segment never beats the end ("1.0a" is older than "1.0").
+    rest_a, rest_b = a[i : i + 1], b[j : j + 1]
+    if (not rest_a and not (rest_b.isascii() and rest_b.isalpha())) or (
+        rest_a.isascii() and rest_a.isalpha()
+    ):
+        return -1
+    return 1
+
+
+def _pacman_parts(version: object) -> tuple[str, str, str | None]:
+    """(epoch, version, release): `[epoch:]version[-release]`, split as libalpm's parseEVR splits
+    it (digits then a colon for the epoch, else epoch 0; the last hyphen for the release)."""
+    text = _text(version, "pacman")
+    if text != version or not text.isascii():
+        # libalpm counts bytes and trims nothing: what it would read another way isn't ordered.
+        raise VersionError(f"not a pacman version: {str(version)[:100]!r}")
+    digits = len(text) - len(text.lstrip("0123456789"))
+    rest = text[digits:]
+    epoch, upstream = "0", text
+    if rest.startswith(":"):
+        epoch, upstream = text[:digits] or "0", rest[1:]
+    upstream, hyphen, release = upstream.rpartition("-")
+    if not hyphen:
+        return epoch, release, None  # no hyphen: rpartition leaves it all in the last part
+    return epoch, upstream, release
+
+
+def pacman_compare(a: str, b: str) -> int:
+    """`[epoch:]version[-release]`, as pacman (vercmp) orders them; a release is compared only when
+    both have one, as libalpm does."""
+    ea, va, ra = _pacman_parts(a)
+    eb, vb, rb = _pacman_parts(b)
+    if a.strip() == b.strip():
+        return 0
+    return (
+        alpm_vercmp(ea, eb)
+        or alpm_vercmp(va, vb)
+        or (alpm_vercmp(ra, rb) if ra is not None and rb is not None else 0)
     )

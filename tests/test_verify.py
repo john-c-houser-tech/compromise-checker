@@ -1866,7 +1866,9 @@ def test_pacman_attacks(two_keys):
     # packages are held to its own keys.
     refused = asked(make_pkg(), key="other")
     assert not refused.found and "signature" in refused.reason
-    assert not refused.transient and refused.unlisted == ""  # asked again after a day
+    # Asked again after a day, and a finding: the server named a version that can't be checked
+    # (an old one signed by a packager since retired, say).
+    assert not refused.transient and refused.unlisted == "version"
     assert not asked(make_pkg(), url=f"{OMARCHY_REPO}/{file}").found
     # A package changed after it was signed.
     site = Site()
@@ -1988,3 +1990,22 @@ def test_a_pacman_lookup_needs_the_installed_build_and_this_machine_s_trouble_is
     monkeypatch.setattr(deb, "_strict", lambda: False)
     unfit = Verifier(None, fetcher=site).package(bash())
     assert not unfit.found and unfit.transient and "reads tar archives another way" in unfit.reason
+
+
+def test_an_old_unmarked_pacman_marker_is_asked_again(two_keys, tmp_path):
+    import json
+    import time
+
+    cache = tmp_path / "cache"
+    cache.mkdir(mode=0o700)
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg(), "other")
+    refused = Verifier(cache, fetcher=site).package(bash())
+    assert refused.unlisted == "version"
+    marker = next(cache.rglob("*.missing"))
+    kept = json.loads(marker.read_text())
+    assert Verifier(cache, fetcher=Site()).package(bash()).cached  # remembered for a day
+    # One kept before #421, unmarked: not reused, so the package is asked about again.
+    marker.write_text(json.dumps(dict(kept, unlisted="", at=time.time())))
+    again = Verifier(cache, fetcher=site).package(bash())
+    assert not again.cached and again.unlisted == "version"

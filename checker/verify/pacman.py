@@ -146,10 +146,12 @@ class Pacman:
         if failed is not None:
             raise failed
         if problems:
-            # Something at the source didn't check out (a signature, say by a key that expired,
-            # or a package that doesn't unpack): not the server's doing. Asked again after a day,
-            # not every run, since a package can be large.
-            raise _missing(f"{wanted}: {problems[0]}", "")
+            # Something at the source didn't check out (a signature by a key that has expired,
+            # or a package that doesn't unpack or is over the limit). Asked again after a day, not
+            # every run, since a package can be large. The server named the version, though, so
+            # one it chose because it can't be checked is a finding (version_unverified), never
+            # only a note.
+            raise _missing(f"{wanted}: {problems[0]}")
         if other_builds:
             raise _missing(
                 f"{wanted} was found, but as another build than the installed one"

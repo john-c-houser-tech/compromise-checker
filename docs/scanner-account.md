@@ -40,15 +40,17 @@ Replace `203.0.113.10` with the controller's address and the key with the
 controller's public key.
 
 ```sh
-# 1. The account: no password, so it can only log in with the key.
+# 1. The account: no password, so it can only log in with the key. Where a
+#    "scanner" group is already there (Arch and Omarchy have one, for image
+#    scanners), useradd refuses: add --no-user-group, so it isn't in that group.
 sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
 sudo passwd -l scanner
 
 # 2. Its key, locked to the controller's address and to one command.
-sudo install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+sudo install -d -m 700 -o scanner -g "$(id -gn scanner)" /home/scanner/.ssh
 echo 'restrict,from="203.0.113.10",command="sudo -n -- python3 -I -B -" ssh-ed25519 AAAA... checker@controller' \
   | sudo tee /home/scanner/.ssh/authorized_keys > /dev/null
-sudo chown scanner:scanner /home/scanner/.ssh/authorized_keys
+sudo chown scanner: /home/scanner/.ssh/authorized_keys
 sudo chmod 600 /home/scanner/.ssh/authorized_keys
 
 # 3. The sudo rule: exactly this interpreter with exactly these arguments.
@@ -77,7 +79,8 @@ of sudo.
 **On Arch Linux and Omarchy,** do two things first, since a fresh install may
 lack both: install Python and SSH's server, and start the server. Arch has no
 partial upgrades, so the system is brought up to date with them. Arch's
-`/etc/sudoers` already reads `/etc/sudoers.d`.
+`/etc/sudoers` already reads `/etc/sudoers.d`. Arch already has a `scanner`
+group, for image scanners, so step 1 there takes `--no-user-group`.
 
 ```sh
 sudo pacman -Syu --needed python openssh

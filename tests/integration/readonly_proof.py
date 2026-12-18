@@ -481,12 +481,14 @@ if ! command -v ufw >/dev/null 2>&1; then
              printf '%s\n' "$said" | tail -5 | sed 's/^/proof setup:   /' >&2; }
 fi
 # The scanner account, exactly as docs/scanner-account.md sets it up.
-useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
+# Arch has a "scanner" group already (image scanners): no group of its own then.
+own=; getent group scanner >/dev/null && own=--no-user-group
+useradd --create-home --shell /bin/sh --comment "Compromise Checker" $own scanner
 passwd -l scanner >/dev/null
-install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+install -d -m 700 -o scanner -g "$(id -gn scanner)" /home/scanner/.ssh
 printf '%s\n' 'restrict,from="{controller}",command="sudo -n -- python3 -I -B -" {scanner_key}' \
     > /home/scanner/.ssh/authorized_keys
-chown scanner:scanner /home/scanner/.ssh/authorized_keys
+chown scanner: /home/scanner/.ssh/authorized_keys
 chmod 600 /home/scanner/.ssh/authorized_keys
 echo 'scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' > /etc/sudoers.d/compromise-checker
 chmod 440 /etc/sudoers.d/compromise-checker

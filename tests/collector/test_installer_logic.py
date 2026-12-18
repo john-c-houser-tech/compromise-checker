@@ -401,6 +401,28 @@ class PersonalComputer(unittest.TestCase):
             )
             self.assertIn(f"StartupWMClass={done.stdout.strip()}\n", entry)
 
+    def test_the_entry_and_icon_are_written_from_the_installed_version(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        purelib = folder / "site-packages"
+        static = purelib / "checker" / "web" / "static"
+        static.mkdir(parents=True)
+        (static / "favicon.svg").write_text("<svg>the tool's</svg>", encoding="utf-8")
+        share = folder / "usr-local-share"
+        for name, value in (
+            ("MENU_ENTRY", share / "applications" / "compromise-checker.desktop"),
+            ("MENU_ICON", share / "icons/hicolor/scalable/apps/compromise-checker.svg"),
+            ("_run", lambda *c, **k: subprocess.CompletedProcess(c, 0, f"{purelib}\n", "")),
+        ):
+            self.addCleanup(setattr, installer, name, getattr(installer, name))
+            setattr(installer, name, value)
+        installer.write_menu_entry()
+        self.assertEqual(installer.MENU_ENTRY.read_text(encoding="utf-8"), installer.menu_entry())
+        self.assertEqual(installer.MENU_ICON.read_text(encoding="utf-8"), "<svg>the tool's</svg>")
+        for written in (installer.MENU_ENTRY, installer.MENU_ICON):
+            self.assertEqual(written.stat().st_mode & 0o777, 0o644)
+        self.assertFalse([p for p in share.rglob(".*.new")], "no temporary file left")
+
     def test_the_icon_is_the_tool_s_own(self):
         icon = ROOT / "checker" / "web" / "static" / "favicon.svg"
         self.assertTrue(icon.read_text(encoding="utf-8").startswith("<svg"))

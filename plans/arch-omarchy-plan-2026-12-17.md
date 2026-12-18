@@ -219,6 +219,19 @@ machine is usually someone's own computer, so an install there is a different sh
   laptop install, not by this proof. To expect: Omarchy's `/etc/skel` seeds the setup's later
   accounts (the scanner's included) with its start-up files, and Omarchy's pacman hook refuses a
   direct `pacman -Syu`, so a deploy-day run on Omarchy needs `OMARCHY_ALLOW_DIRECT_PACMAN=1`.
+- **A.6 on Omarchy PASSED** (2026-12-18). The read-only proof, on its fourth run: the collector
+  wrote nothing. On the way: Omarchy's packages need Omarchy's own copy of Arch (#429); the
+  collector's `sudo -n -ll -U scanner` labels its connections to systemd's user database, an
+  attribute on a socket in memory, traced on an Omarchy laptop (#430, #432). The detection proof:
+  every planted attack found, both chains, the repository planted above `[omarchy]` found as
+  above the others; golden cases `fresh-omarchy` and `detection-omarchy` written (host
+  `omarchy-proof`). The fresh server's findings: Linode's image's group-writable
+  `/var/cache/pacman`, the planted `.user.ini`, processes on libraries the setup's upgrade
+  replaced, and Omarchy's two pam_exec lines (medium in the proofs, which run no package check;
+  information with it, below). Seen in the detection run: Omarchy's `/etc/skel` gives each new
+  account about 16 start-up files (autostart entries, Hyprland's Lua), each a medium "new
+  startup file" (the proof's `ccadmin`), where a plain copy of `/etc/skel` is meant to be one
+  finding (`skel_copy`); the collector's walk of `/etc/skel` left 15 folders unentered. Next: O.1.
 - **Omarchy's own pam_exec lines** (John, 2026-12-18): the Omarchy read-only run's fresh server
   had two medium "PAM runs a program" findings from Omarchy's own login files
   (`/etc/pam.d/greetd-greeter` runs `/usr/bin/rm`, `/etc/pam.d/omarchy-login` runs `/bin/sh -c`

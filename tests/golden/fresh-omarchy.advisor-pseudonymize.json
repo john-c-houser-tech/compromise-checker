@@ -1,0 +1,1643 @@
+{
+ "case_format": 1,
+ "redaction": "pseudonymize",
+ "host": {
+  "name": "HOST-1-0000",
+  "group": null,
+  "os": "omarchy 4.6.1",
+  "kernel": "7.3.6-arch1-1"
+ },
+ "assessment": {
+  "probability": 0.7967,
+  "band": "High",
+  "prior": 0.02,
+  "prior_source": "golden",
+  "hygiene_and_exposure": {
+   "band": "medium",
+   "counts": {
+    "exposure": {
+     "medium": 1
+    },
+    "hygiene": {
+     "low": 7,
+     "info": 29
+    }
+   }
+  },
+  "top_contributors": [
+   "F-1",
+   "F-4",
+   "F-5",
+   "F-6",
+   "F-9"
+  ]
+ },
+ "findings": [
+  {
+   "id": "F-1",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-1-0000 UID 1000",
+    "entities": [
+     "account:USER-1-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-18T20:20:53",
+      "where": "auth_journal",
+      "text": "new user: name=USER-1-0000, UID=1000, GID=1000, home=/home/USER-1-0000, shell=/bin/bash, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:20:53.358835+00:00",
+    "last_seen": "2026-12-18T20:20:53.358835+00:00"
+   }
+  },
+  {
+   "id": "F-4",
+   "check": "package.changed",
+   "variant": "permissions",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 1.3863,
+   "suppressed_by": null,
+   "title": "A package file became writable by its group or everyone",
+   "from_host": {
+    "summary": "/var/cache/pacman (pacman): mode 40755 → 40775",
+    "entities": [
+     "path:/var/cache/pacman",
+     "package:pacman"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/var/cache/pacman: configuration=False expected_mode=40755 gid=0 mode=40775 now_mode=40775 package=pacman results=['mode'] uid=0"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-5",
+   "check": "pam.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 1.3863,
+   "suppressed_by": null,
+   "title": "PAM runs a program (pam_exec)",
+   "from_host": {
+    "summary": "/etc/pam.d/greetd-greeter: session optional pam_exec.so quiet /usr/bin/rm -f /run/omarchy-splash-progress /run/omarchy-splash-scale",
+    "entities": [
+     "path:/etc/pam.d/greetd-greeter"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "pam_rules",
+      "text": "/etc/pam.d/greetd-greeter: session optional pam_exec.so quiet /usr/bin/rm -f /run/omarchy-splash-progress /run/omarchy-splash-scale: path=/etc/pam.d/greetd-greeter"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-6",
+   "check": "pam.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.6931,
+   "suppressed_by": null,
+   "title": "PAM runs a program (pam_exec)",
+   "from_host": {
+    "summary": "/etc/pam.d/omarchy-login: auth [success=ignore ignore=ignore default=1] pam_exec.so quiet quiet_log /bin/sh -c [PATH=/usr/bin; test -n \"$PAM_USER\" && home=$(getent passwd \"$PAM_USER\" | cut -d: -f6) && test -n \"$home\" && test -f \"$home/.local/share/keyrings/login.keyring\"]",
+    "entities": [
+     "path:/etc/pam.d/omarchy-login"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "pam_rules",
+      "text": "/etc/pam.d/omarchy-login: auth [success=ignore ignore=ignore default=1] pam_exec.so quiet quiet_log /bin/sh -c [PATH=/usr/bin; test -n \"$PAM_USER\" && home=$(getent passwd \"$PAM_USER\" | cut -d: -f6) && test -n \"$home\" && test -f \"$home/.local/share/keyrings/login.keyring\"]: path=/etc/pam.d/omarchy-login"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-8",
+   "check": "files.web",
+   "variant": "secrets",
+   "band": "medium",
+   "category": "exposure",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A secrets or repository file inside a web root",
+   "from_host": {
+    "summary": "/var/www/proof/.user.ini: a web server may serve it",
+    "entities": [
+     "path:/var/www/proof/.user.ini"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "web_files",
+      "text": "/var/www/proof/.user.ini: ctime=2026-12-18T20:21:17.551263+00:00 gid=0 inode=826987 mode=0644 mtime=2026-12-18T20:21:17.551263+00:00 name_flags=['hidden'] nlink=1 place=/var/www setgid=False setuid=False size=56 type=- uid=0"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-9",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.4055,
+   "suppressed_by": null,
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: group compromise-checker",
+    "entities": [
+     "group:compromise-checker"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-18T20:21:05",
+      "where": "auth_journal",
+      "text": "new group: name=compromise-checker, GID=959"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:21:05.746446+00:00",
+    "last_seen": "2026-12-18T20:21:05.746446+00:00"
+   }
+  },
+  {
+   "id": "F-10",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "dbus-broker-lau (pid 272): /usr/lib/libexpat.so.1.13.1 (deleted)",
+    "entities": [
+     "program:dbus-broker-lau",
+     "pid:272",
+     "exe:/usr/bin/dbus-broker-launch"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=272 ppid=1 comm=dbus-broker-lau exe=/usr/bin/dbus-broker-launch cmdline=/usr/bin/dbus-broker-launch --scope system --audit uids=[81, 81, 81, 81] start_time=2026-12-18T20:18:42.320000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:42.320000+00:00",
+    "last_seen": "2026-12-18T20:18:42.320000+00:00"
+   }
+  },
+  {
+   "id": "F-11",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "sshd-session (pid 365): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "entities": [
+     "program:sshd-session",
+     "pid:365",
+     "exe:/usr/lib/ssh/sshd-session"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=365 ppid=1 comm=sshd-session exe=/usr/lib/ssh/sshd-session cmdline=sshd-session: root [postauth] uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:48.820000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:48.820000+00:00",
+    "last_seen": "2026-12-18T20:18:48.820000+00:00"
+   }
+  },
+  {
+   "id": "F-12",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "sshd-session (pid 382): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "entities": [
+     "program:sshd-session",
+     "pid:382",
+     "exe:/usr/lib/ssh/sshd-session"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=382 ppid=365 comm=sshd-session exe=/usr/lib/ssh/sshd-session cmdline=sshd-session: root@notty uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:49.520000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:49.520000+00:00",
+    "last_seen": "2026-12-18T20:18:49.520000+00:00"
+   }
+  },
+  {
+   "id": "F-13",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "systemd (pid 1): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "entities": [
+     "program:systemd",
+     "pid:1",
+     "exe:/usr/lib/systemd/systemd"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=1 ppid=0 comm=systemd exe=/usr/lib/systemd/systemd cmdline=/usr/lib/systemd/systemd --switched-root --system --deserialize=55 uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:36.110000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:36.110000+00:00",
+    "last_seen": "2026-12-18T20:18:36.110000+00:00"
+   }
+  },
+  {
+   "id": "F-14",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "systemd-journal (pid 210): /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "entities": [
+     "program:systemd-journal",
+     "pid:210",
+     "exe:/usr/lib/systemd/systemd-journald"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=210 ppid=1 comm=systemd-journal exe=/usr/lib/systemd/systemd-journald cmdline=/usr/lib/systemd/systemd-journald uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:41.040000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:41.040000+00:00",
+    "last_seen": "2026-12-18T20:18:41.040000+00:00"
+   }
+  },
+  {
+   "id": "F-15",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "systemd-network (pid 297): /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "entities": [
+     "program:systemd-network",
+     "pid:297",
+     "exe:/usr/lib/systemd/systemd-networkd"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=297 ppid=1 comm=systemd-network exe=/usr/lib/systemd/systemd-networkd cmdline=/usr/lib/systemd/systemd-networkd uids=[977, 977, 977, 977] start_time=2026-12-18T20:18:46.170000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:46.170000+00:00",
+    "last_seen": "2026-12-18T20:18:46.170000+00:00"
+   }
+  },
+  {
+   "id": "F-16",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A process still uses replaced system libraries (restart it after the update)",
+   "from_host": {
+    "summary": "systemd-udevd (pid 211): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
+    "entities": [
+     "program:systemd-udevd",
+     "pid:211",
+     "exe:/usr/bin/udevadm"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "running process",
+      "text": "pid=211 ppid=1 comm=systemd-udevd exe=/usr/bin/udevadm cmdline=/usr/lib/systemd/systemd-udevd uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:41.050000+00:00 cwd=/"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:41.050000+00:00",
+    "last_seen": "2026-12-18T20:18:41.050000+00:00"
+   }
+  },
+  {
+   "id": "F-17",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-1-0000/.config/autostart/limine-snapper-notify.desktop",
+    "entities": [
+     "path:/home/USER-1-0000/.config/autostart/limine-snapper-notify.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-1-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-1-0000'] ctime=2026-12-18T20:20:55.900940+00:00 gid=1000 home=/home/USER-1-0000 inode=898146 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-18",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-1-0000/.config/autostart/org.fcitx.Fcitx5.desktop",
+    "entities": [
+     "path:/home/USER-1-0000/.config/autostart/org.fcitx.Fcitx5.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-1-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-1-0000'] ctime=2026-12-18T20:20:55.900940+00:00 gid=1000 home=/home/USER-1-0000 inode=898147 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-19",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-1-0000/.config/autostart/print-applet.desktop",
+    "entities": [
+     "path:/home/USER-1-0000/.config/autostart/print-applet.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-1-0000/.config/autostart/print-applet.desktop: accounts=['USER-1-0000'] ctime=2026-12-18T20:20:55.901941+00:00 gid=1000 home=/home/USER-1-0000 inode=898148 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-20",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-2-0000/.config/autostart/limine-snapper-notify.desktop",
+    "entities": [
+     "path:/home/USER-2-0000/.config/autostart/limine-snapper-notify.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-2-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.945516+00:00 gid=1002 home=/home/USER-2-0000 inode=920543 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-21",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-2-0000/.config/autostart/org.fcitx.Fcitx5.desktop",
+    "entities": [
+     "path:/home/USER-2-0000/.config/autostart/org.fcitx.Fcitx5.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-2-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.945516+00:00 gid=1002 home=/home/USER-2-0000 inode=920544 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-22",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-2-0000/.config/autostart/print-applet.desktop",
+    "entities": [
+     "path:/home/USER-2-0000/.config/autostart/print-applet.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-2-0000/.config/autostart/print-applet.desktop: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.945516+00:00 gid=1002 home=/home/USER-2-0000 inode=920545 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-23",
+   "check": "persistence.homes",
+   "variant": "unit",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's own systemd unit",
+   "from_host": {
+    "summary": "/home/USER-2-0000/.config/systemd/user/proof.service",
+    "entities": [
+     "path:/home/USER-2-0000/.config/systemd/user/proof.service"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "systemd",
+      "text": "/home/USER-2-0000/.config/systemd/user/proof.service: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.971928+00:00 gid=0 home=/home/USER-2-0000 inode=920572 mode=0644 mtime=2026-12-18T20:21:08.971928+00:00 nlink=1 record=file sha256=e60d856a4702104ded06244a7ff06f71e2cc2aacc378e7fbba20762a507d56fd size=34 type=- uid=0"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-24",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-3-0000/.config/autostart/limine-snapper-notify.desktop",
+    "entities": [
+     "path:/home/USER-3-0000/.config/autostart/limine-snapper-notify.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-3-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-3-0000'] ctime=2026-12-18T20:21:06.990583+00:00 gid=959 home=/home/USER-3-0000 inode=909949 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-25",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-3-0000/.config/autostart/org.fcitx.Fcitx5.desktop",
+    "entities": [
+     "path:/home/USER-3-0000/.config/autostart/org.fcitx.Fcitx5.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-3-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-3-0000'] ctime=2026-12-18T20:21:06.990583+00:00 gid=959 home=/home/USER-3-0000 inode=909950 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-26",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A user's autostart entry",
+   "from_host": {
+    "summary": "/home/USER-3-0000/.config/autostart/print-applet.desktop",
+    "entities": [
+     "path:/home/USER-3-0000/.config/autostart/print-applet.desktop"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "startup",
+      "text": "/home/USER-3-0000/.config/autostart/print-applet.desktop: accounts=['USER-3-0000'] ctime=2026-12-18T20:21:06.990583+00:00 gid=959 home=/home/USER-3-0000 inode=909951 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-27",
+   "check": "web.exploit",
+   "variant": "refused",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A traversal attack refused",
+   "from_host": {
+    "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
+    "entities": [
+     "address:127.0.0.0/24"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-18T20:21:17",
+      "where": "web_logs:/var/log/nginx/access.log",
+      "text": "127.0.0.1 - - [18/Dec/2026:20:21:17 +0000] \"GET /x?f=[MASKED:exploit:traversal] HTTP/1.1\" 404 153 \"https://ref.example/[MASKED:referrer]\" \"curl/8.23.0\""
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:21:17.015540+00:00",
+    "last_seen": "2026-12-18T20:21:17.015540+00:00"
+   }
+  },
+  {
+   "id": "F-28",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/bluetooth/main.conf (bluez): changed",
+    "entities": [
+     "path:/etc/bluetooth/main.conf",
+     "package:bluez"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/bluetooth/main.conf: configuration=True package=bluez results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-29",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/conf.d/snapper (snapper): changed",
+    "entities": [
+     "path:/etc/conf.d/snapper",
+     "package:snapper"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/conf.d/snapper: configuration=True package=snapper results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-30",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/cups/cups-files.conf (cups): changed",
+    "entities": [
+     "path:/etc/cups/cups-files.conf",
+     "package:cups"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/cups/cups-files.conf: configuration=True package=cups results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-31",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/default/grub (grub): changed",
+    "entities": [
+     "path:/etc/default/grub",
+     "package:grub"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/default/grub: configuration=True package=grub results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-32",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/fstab (filesystem): changed",
+    "entities": [
+     "path:/etc/fstab",
+     "package:filesystem"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/fstab: configuration=True package=filesystem results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-33",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/greetd/config.toml (greetd): changed",
+    "entities": [
+     "path:/etc/greetd/config.toml",
+     "package:greetd"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/greetd/config.toml: configuration=True package=greetd results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-34",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/locale.gen (glibc): changed",
+    "entities": [
+     "path:/etc/locale.gen",
+     "package:glibc"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/locale.gen: configuration=True package=glibc results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-35",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/mkinitcpio.conf (mkinitcpio): changed",
+    "entities": [
+     "path:/etc/mkinitcpio.conf",
+     "package:mkinitcpio"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/mkinitcpio.conf: configuration=True package=mkinitcpio results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-36",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/nginx/nginx.conf (nginx): changed",
+    "entities": [
+     "path:/etc/nginx/nginx.conf",
+     "package:nginx"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/nginx/nginx.conf: configuration=True package=nginx results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-37",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/nsswitch.conf (filesystem): changed",
+    "entities": [
+     "path:/etc/nsswitch.conf",
+     "package:filesystem"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/nsswitch.conf: configuration=True package=filesystem results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-38",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/pacman.conf (pacman): changed",
+    "entities": [
+     "path:/etc/pacman.conf",
+     "package:pacman"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/pacman.conf: configuration=True package=pacman results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-39",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/pacman.d/mirrorlist (pacman-mirrorlist): changed",
+    "entities": [
+     "path:/etc/pacman.d/mirrorlist",
+     "package:pacman-mirrorlist"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/pacman.d/mirrorlist: configuration=True package=pacman-mirrorlist results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-40",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/pam.d/system-auth (pambase): changed",
+    "entities": [
+     "path:/etc/pam.d/system-auth",
+     "package:pambase"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/pam.d/system-auth: configuration=True package=pambase results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-41",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/plymouth/plymouthd.conf (plymouth): changed",
+    "entities": [
+     "path:/etc/plymouth/plymouthd.conf",
+     "package:plymouth"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/plymouth/plymouthd.conf: configuration=True package=plymouth results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-42",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/postfix/main.cf (postfix): changed",
+    "entities": [
+     "path:/etc/postfix/main.cf",
+     "package:postfix"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/postfix/main.cf: configuration=True package=postfix results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-43",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/resolv.conf (filesystem): mode",
+    "entities": [
+     "path:/etc/resolv.conf",
+     "package:filesystem"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/resolv.conf: configuration=True expected_mode=100644 gid=0 mode=120777 now_mode=120777 package=filesystem results=['mode'] uid=0"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-44",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/security/faillock.conf (pam): changed",
+    "entities": [
+     "path:/etc/security/faillock.conf",
+     "package:pam"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/security/faillock.conf: configuration=True package=pam results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-45",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/security/pam_env.conf (pam): changed",
+    "entities": [
+     "path:/etc/security/pam_env.conf",
+     "package:pam"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/security/pam_env.conf: configuration=True package=pam results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-46",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/shells (filesystem): changed",
+    "entities": [
+     "path:/etc/shells",
+     "package:filesystem"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/shells: configuration=True package=filesystem results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-47",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/skel/.bashrc (bash): changed",
+    "entities": [
+     "path:/etc/skel/.bashrc",
+     "package:bash"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/skel/.bashrc: configuration=True package=bash results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-48",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/ssh/sshd_config (openssh): changed",
+    "entities": [
+     "path:/etc/ssh/sshd_config",
+     "package:openssh"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/ssh/sshd_config: configuration=True package=openssh results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-49",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/subgid (filesystem): changed",
+    "entities": [
+     "path:/etc/subgid",
+     "package:filesystem"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/subgid: configuration=True package=filesystem results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-50",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/subuid (filesystem): changed",
+    "entities": [
+     "path:/etc/subuid",
+     "package:filesystem"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/subuid: configuration=True package=filesystem results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-51",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/ufw/after.rules (ufw): changed",
+    "entities": [
+     "path:/etc/ufw/after.rules",
+     "package:ufw"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/ufw/after.rules: configuration=True package=ufw results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-52",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/ufw/after6.rules (ufw): changed",
+    "entities": [
+     "path:/etc/ufw/after6.rules",
+     "package:ufw"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/ufw/after6.rules: configuration=True package=ufw results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-53",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/ufw/ufw.conf (ufw): changed",
+    "entities": [
+     "path:/etc/ufw/ufw.conf",
+     "package:ufw"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/ufw/ufw.conf: configuration=True package=ufw results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-54",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/ufw/user.rules (ufw): changed",
+    "entities": [
+     "path:/etc/ufw/user.rules",
+     "package:ufw"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/ufw/user.rules: configuration=True package=ufw results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-55",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/etc/ufw/user6.rules (ufw): changed",
+    "entities": [
+     "path:/etc/ufw/user6.rules",
+     "package:ufw"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/etc/ufw/user6.rules: configuration=True package=ufw results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-56",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed_by": null,
+   "title": "A package's configuration file was edited",
+   "from_host": {
+    "summary": "/var/spool/atd/.SEQ (at): changed",
+    "entities": [
+     "path:/var/spool/atd/.SEQ",
+     "package:at"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "where": "package_changes",
+      "text": "/var/spool/atd/.SEQ: configuration=True package=at results=['changed']"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": null,
+    "last_seen": null
+   }
+  },
+  {
+   "id": "F-2",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0,
+   "suppressed_by": "proof-USER-2-0000-account",
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-2-0000 UID 1002",
+    "entities": [
+     "account:USER-2-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-18T20:21:07",
+      "where": "auth_journal",
+      "text": "new user: name=USER-2-0000, UID=1002, GID=1002, home=/home/USER-2-0000, shell=/bin/bash, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:21:07.807408+00:00",
+    "last_seen": "2026-12-18T20:21:07.807408+00:00"
+   }
+  },
+  {
+   "id": "F-3",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0,
+   "suppressed_by": "proof-USER-3-0000-account",
+   "title": "An account or group was changed (from the logs)",
+   "from_host": {
+    "summary": "created: USER-3-0000 UID 1001",
+    "entities": [
+     "account:USER-3-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-18T20:21:05",
+      "where": "auth_journal",
+      "text": "new user: name=USER-3-0000, UID=1001, GID=959, home=/home/USER-3-0000, shell=/bin/sh, from=none"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:21:05.758083+00:00",
+    "last_seen": "2026-12-18T20:21:05.758083+00:00"
+   }
+  },
+  {
+   "id": "F-7",
+   "check": "ssh.login",
+   "variant": "root_login",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0,
+   "suppressed_by": "proof-root-login",
+   "title": "A direct root login over SSH",
+   "from_host": {
+    "summary": "root from IP-1-0000 (publickey)",
+    "entities": [
+     "account:root",
+     "address:IP-1-0000"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-18T20:18:47",
+      "where": "auth_journal",
+      "text": "Accepted publickey for root from IP-1-0000 port 27544 ssh2: ED25519 KEY-1-0000"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-18T20:18:47.980230+00:00",
+    "last_seen": "2026-12-18T20:18:47.980230+00:00"
+   }
+  }
+ ],
+ "omitted": null,
+ "chains": [],
+ "whitelist_rules": [
+  {
+   "id": "proof-root-login",
+   "layer": "host HOST-1-0000",
+   "match": {
+    "check": "ssh.login",
+    "variant": "root_login",
+    "account": "root"
+   },
+   "reason": "The proof logs in as root to set the server up.",
+   "expires": "never"
+  },
+  {
+   "id": "proof-USER-2-0000-account",
+   "layer": "host HOST-1-0000",
+   "match": {
+    "check": "account.log_changes",
+    "account": "USER-2-0000"
+   },
+   "reason": "The proof creates USER-2-0000 to give the persistence modules something to find.",
+   "expires": "never"
+  },
+  {
+   "id": "proof-USER-3-0000-account",
+   "layer": "host HOST-1-0000",
+   "match": {
+    "check": "account.log_changes",
+    "account": "USER-3-0000"
+   },
+   "reason": "The proof creates the USER-3-0000 account, as docs/USER-3-0000-account.md sets it up.",
+   "expires": "never"
+  }
+ ],
+ "from_host": {
+  "coverage_gaps": [],
+  "log_reach_days": {},
+  "notes": []
+ },
+ "address_kinds": {
+  "IP-1-0000": "private or reserved"
+ }
+}

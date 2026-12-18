@@ -1369,8 +1369,9 @@ ICON = "/usr/local/share/icons/hicolor/scalable/apps/compromise-checker.svg"
 # failures can't compare equal; sleep's targets answer "masked" or "static" with a status of 1.
 LEFT_ALONE = (
     "set -eo pipefail; ufw status verbose;"
-    " cat /etc/ssh/sshd_config $(find /etc/ssh/sshd_config.d -type f | sort) | sha256sum;"
-    " systemctl is-enabled suspend.target sleep.target || true; pacman -Q | sha256sum"
+    " find /etc/ssh -path '/etc/ssh/sshd_config*' -type f -exec sha256sum {} + | sort;"
+    " systemctl is-enabled sleep.target suspend.target hibernate.target hybrid-sleep.target"
+    " suspend-then-hibernate.target || true; pacman -Q | sha256sum"
 )
 HEALTHY = "Compromise Checker still starts with this machine's Python: nothing to repair."
 # The installed version and the running service: neither changes when nothing should.
@@ -1403,7 +1404,10 @@ def prove_omarchy(node: "Node", checks, release: Path) -> None:
     # Omarchy turns ufw on at boot, letting nothing in: SSH is let in and ufw turned on now, as
     # the read-only proof's setup does, so the reboot below doesn't lock the proof out (and the
     # install is seen to leave a firewall that's on as it was).
-    node.run("ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null")
+    firewall = node.run("ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null")
+    checks("SSH let in and ufw on", firewall.returncode == 0, firewall.stdout + firewall.stderr)
+    if firewall.returncode:
+        return
     baseline = node.run(LEFT_ALONE)
     checks("what's left alone can be read", baseline.returncode == 0, baseline.stderr)
     if baseline.returncode:
@@ -1892,7 +1896,20 @@ def main() -> int:
     )
     parser.add_argument("--work", type=Path, help="a folder to keep the servers' keys in")
     arguments = parser.parse_args()
-    if any(route.startswith("public-") for route in arguments.route):
+    systems = SYSTEMS if "all" in arguments.distro else []
+    systems += [system for system in arguments.distro if system not in (*systems, "all")]
+    runs = [  # Omarchy, someone's own computer, has only the local route (decision 5)
+        (system, route)
+        for system in systems
+        for route in arguments.route
+        if system != OMARCHY or route == "local"
+    ]
+    if not runs:
+        parser.error("omarchy has only the local route: add --route local")
+    if OMARCHY in systems and "local" not in arguments.route:
+        print("omarchy: only the local route applies there (decision 5); not run")
+    routes = {route for _, route in runs}
+    if any(route.startswith("public-") for route in routes):
         if not (arguments.public_version and arguments.installer_sha256):
             parser.error("the public- routes need --public-version and --installer-sha256")
         if not re.fullmatch(r"\d+\.\d+\.\d+", arguments.public_version):
@@ -1905,33 +1922,22 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    systems = SYSTEMS if "all" in arguments.distro else arguments.distro
-    runs = [  # Omarchy, someone's own computer, has only the local route (decision 5)
-        (system, route)
-        for system in systems
-        for route in arguments.route
-        if system != OMARCHY or route == "local"
-    ]
-    if not runs:
-        parser.error("omarchy has only the local route: add --route local")
-    if OMARCHY in systems and "local" not in arguments.route:
-        print("omarchy: only the local route applies there (decision 5); not run")
     api = proof.Linode(proof.linode_token())
     proof.sweep(api)
     try:
         with tempfile.TemporaryDirectory(prefix="cc-install-", dir=arguments.work) as work:
             key = ProofKey()
             release = None  # the public routes use the published release, not one built here
-            if any(not route.startswith("public-") for route in arguments.route):
+            if any(not route.startswith("public-") for route in routes):
                 release = build_release(Path(work), key=key)
                 sign_release(release, key)
             more = {}
-            if any(route.startswith("public-") for route in arguments.route):
+            if any(route.startswith("public-") for route in routes):
                 more["public"] = {
                     "version": arguments.public_version,
                     "sha256": arguments.installer_sha256,
                 }
-            if "update" in arguments.route:
+            if "update" in routes:
                 more["newer"] = build_release(Path(work), "9.9.10", key)
                 more["broken"] = build_release(Path(work), "9.9.11", key, broken=True)
                 for built in (more["newer"], more["broken"]):

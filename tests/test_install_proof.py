@@ -12,7 +12,10 @@ import install_proof  # noqa: E402
 import readonly_proof  # noqa: E402
 
 
-@pytest.mark.skipif(shutil.which("script") is None, reason="needs util-linux's script")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or shutil.which("script") is None,
+    reason="needs util-linux's script (macOS's takes other options)",
+)
 def test_answers_reach_a_prompt_that_needs_a_terminal():
     asks = (
         "python3 -I -c \"import sys; assert sys.stdin.isatty(), 'no terminal';"
@@ -28,7 +31,10 @@ def test_answers_reach_a_prompt_that_needs_a_terminal():
     assert "first yes" in done.stdout and "second no" in done.stdout
 
 
-@pytest.mark.skipif(shutil.which("script") is None, reason="needs util-linux's script")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or shutil.which("script") is None,
+    reason="needs util-linux's script (macOS's takes other options)",
+)
 def test_the_command_s_exit_status_comes_back():
     done = subprocess.run(  # noqa: S603
         ["/bin/sh", "-c", install_proof.with_terminal("exit 3", "")],

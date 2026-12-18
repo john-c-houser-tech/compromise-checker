@@ -28,6 +28,8 @@ SYSCALLS = {
     (X86, "82"): "rename",
     (X86, "83"): "mkdir",
     (X86, "91"): "fchmod",
+    (X86, "93"): "fchown",
+    (X86, "190"): "fsetxattr",
     (X86, "257"): "openat",
     (X86, "258"): "mkdirat",
     (X86, "259"): "mknodat",
@@ -222,6 +224,20 @@ def test_relative_symlink_destinations_are_resolved_and_judged():
 def test_pathless_permission_changes_count_only_from_the_session_manager():
     verdict = judge(SESSION + event("sshd", SSHD, "fchmod"))
     assert verdict.unexpected == ["sshd (/usr/sbin/sshd) fchmod (no path)"]
+
+
+def test_arch_s_login_changes_on_open_files_are_disclosed_by_program_and_call():
+    login = (
+        event("sshd-session", "/usr/lib/ssh/sshd-session", "fchown")
+        + event("sshd-session", "/usr/lib/ssh/sshd-session", "fsetxattr")
+        + event("(sd-pam)", "/usr/lib/systemd/systemd-executor", "fsetxattr")
+        + event("sudo", "/usr/bin/sudo", "fsetxattr")
+    )
+    verdict = judge(login)
+    assert verdict.unexpected == [] and len(verdict.disclosed) == 4
+    # Another call by the same programs, or the same call by another: not excused.
+    assert judge(event("sudo", "/usr/bin/sudo", "fchown")).unexpected
+    assert judge(event("x", "/tmp/x", "fsetxattr")).unexpected
 
 
 def test_dot_dot_cannot_climb_out_of_a_disclosed_prefix():

@@ -117,6 +117,16 @@ _SOCKET_CALLS = {"bind", "connect", "sendto", "sendmsg"}
 # then locks down its own runtime sockets and directories at login.
 _FD_ATTRIBUTE_CALLS = {"fchmod", "fchown", "fsetxattr"}
 _SESSION_MANAGER = "/usr/lib/systemd/systemd"
+# Arch's login (2026-12-18): these too, each on a file it had open, with no path and no
+# device in the audit log, before the collector starts (which is judged first, by its own
+# name): OpenSSH's per-session process (the session's terminal), systemd's executor starting
+# the user's session manager, and sudo itself, before it starts Python.
+_LOGIN_ATTRIBUTE_CHANGES = {
+    ("/usr/lib/ssh/sshd-session", "fchown"): "sshd: the session's terminal",
+    ("/usr/lib/ssh/sshd-session", "fsetxattr"): "sshd: the session's terminal",
+    ("/usr/lib/systemd/systemd-executor", "fsetxattr"): "systemd starting the user's manager",
+    ("/usr/bin/sudo", "fsetxattr"): "sudo, before it starts the collector",
+}
 # systemd 256 and later: at login the user's session manager makes the
 # placeholder nodes it masks paths with (InaccessiblePaths=) inside its own
 # runtime area, through a directory handle, so the audit log has only the
@@ -739,6 +749,9 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
                 verdict.disclosed.append(
                     f"{who} (open file)  — session setup: permissions on its own runtime files"
                 )
+            elif (event["exe"], event["syscall"]) in _LOGIN_ATTRIBUTE_CHANGES:
+                why = _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])]
+                verdict.disclosed.append(f"{who} (open file)  — session setup: {why}")
             elif event["exe"] in _OWN_FILE_WRITERS and event["syscall"] in _OWN_FILE_CALLS:
                 verdict.disclosed.append(f"{who} (open file)  — {_OWN_FILE_WRITERS[event['exe']]}")
             else:

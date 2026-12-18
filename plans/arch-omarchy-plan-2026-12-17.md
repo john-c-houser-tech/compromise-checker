@@ -177,6 +177,16 @@ machine is usually someone's own computer, so an install there is a different sh
   (brought up to date, not the kernel), wire PHP into nginx as `http`, add a repository above
   `core` and a key to pacman's keyring, and expect no SELinux or AppArmor finding. Next: John
   runs `readonly_proof.py --distro arch`, then `detection_proof.py --distro arch --golden`.
+- **A.6's declared state** (John, 2026-12-18): the read-only proof's fresh Arch server had 37
+  findings, most of them modes and owners a package sets after installing (Postfix's
+  `postfix-files`, systemd's `tmpfiles.d`, nginx's temporary folders). `package.changed` no longer
+  reports what a repository's package declares so; the declarations are checked against pacman's
+  database on the server, the same trust as the modes they explain (CHECKS_VERSION 44,
+  SNAPSHOT_VERSION 35). Linode's image `/etc` and `/var/cache/pacman` at 775 stay findings.
+- **Later: package files against the signed packages.** The expected mode, owner and hash of each
+  pacman file come from the database on the server, which root can rewrite; checking them, and the
+  declarations, against the packages fetched and verified off the server (A.4's download) would
+  close that.
 - **O.1** The Omarchy install (decision 5) and its docs.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 

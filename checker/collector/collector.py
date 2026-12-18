@@ -6277,6 +6277,57 @@ def pacman_matches(patterns, absolute):
     return taken
 
 
+# Where a package declares the owner and mode its files take after installing, beyond its file
+# list (the Arch and Omarchy plan, A.6): systemd-tmpfiles' rules, which systemd applies at boot
+# and pacman's hook after each install, and Postfix's own table, which `postfix set-permissions`
+# applies. Sent only when the file is its package's own, by the SHA-256 the package lists for it,
+# read once: then the check can explain a mode or owner it declares.
+DECLARED_STATE_FILES = re.compile(
+    r"^(?:/usr/lib/tmpfiles\.d/[^/]+\.conf|/etc/postfix/postfix-files)$"
+)
+MAX_DECLARED_BYTES = 256 * 1024
+MAX_DECLARED_LINES = 20000
+MAX_DECLARED_LINE = 512
+
+
+def record_declared_states(run, module, entries):
+    """A `declared_state_file` record (path, package, its lines without comments) for each
+    declaration file above that is exactly its package's."""
+    left = MAX_DECLARED_LINES
+    for package, absolute, entry, is_config in entries:
+        kind_name, digest, algorithm = entry[0], entry[4], entry[5]
+        if is_config or kind_name != "file" or not DECLARED_STATE_FILES.match(absolute):
+            continue
+        if not digest or algorithm != "sha256":
+            continue
+        run.check_time()
+        try:
+            raw, info = open_regular_file(absolute)
+        except (OSError, ValueError):
+            continue
+        with raw:
+            if run.refusal(absolute, info, key_file=True):
+                continue
+            try:
+                data = raw.read(MAX_DECLARED_BYTES + 1)
+            except OSError:
+                continue
+        if len(data) > MAX_DECLARED_BYTES or hashlib.sha256(data).hexdigest() != digest:
+            continue  # not its package's: its own difference is reported, and it explains nothing
+        lines = []
+        for line in data.decode("utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and len(line) <= MAX_DECLARED_LINE:
+                lines.append(line)
+        lines = lines[:left]
+        left -= len(lines)
+        run.stream.record(
+            module, "declared_state_file", {"path": absolute, "package": package, "lines": lines}
+        )
+        if left <= 0:
+            break
+
+
 def verify_pacman(run, module):
     """pacman -Qkk's checks, done here from pacman's own database: each installed file's type,
     mode, owner and group (as numbers, as pacman records them), a link's target and a file's
@@ -6439,6 +6490,8 @@ def verify_pacman(run, module):
             else:
                 tally["changed"] += 1
                 report_package_change(run, module, package, absolute, "changed", is_config)
+    if cut is None:
+        record_declared_states(run, module, entries)
     run.stream.record(
         module,
         "package_verify_summary",

@@ -561,6 +561,13 @@ malformed line, and a file with no checksum (`no_digest`) make `complete`
 false. A package folder whose `files` can't be read is not checked at all,
 since its configuration files couldn't be told from its programs.
 
+When every file was checked, the collector also sends what packages declare about their files'
+modes and owners beyond their lists (`declared_state_file`: the path, the package, and its lines
+without comments): each systemd-tmpfiles file under `/usr/lib/tmpfiles.d` and Postfix's
+`/etc/postfix/postfix-files`, only when it is a package's own, not a configuration file, and its
+SHA-256 is the one the package lists (read once, up to 256 KiB; at most 20,000 lines in all, a
+line over 512 characters left out).
+
 **Limit: the checksums live on the same server.** rpm's database, dpkg's
 lists and pacman's are all files root can rewrite along with the program they
 describe, so a clean result means "unchanged, or changed and covered up",

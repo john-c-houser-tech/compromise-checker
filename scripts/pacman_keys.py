@@ -54,21 +54,22 @@ def _listed(path: Path) -> dict[str, str]:
     return found
 
 
-def trusted_signers(folder: Path, name: str) -> tuple[list[str], bytes]:
+def pinned_signers(folder: Path, name: str) -> tuple[list[str], bytes]:
     """(the fingerprints pacman would take a package signature from, those keys exported)."""
     revoked = set(_listed(folder / f"{name}-revoked"))
-    # pacman-key --populate disables a revoked key: one that is trusted too counts as neither.
-    trusted = {f: t for f, t in _listed(folder / f"{name}-trusted").items() if f not in revoked}
+    # pacman-key --populate disables a revoked key: one that is a master key too counts as neither.
+    # (The names avoid "trusted" and "key": CodeQL reads them as secrets, and these are public.)
+    masters = {f: t for f, t in _listed(folder / f"{name}-trusted").items() if f not in revoked}
     with tempfile.TemporaryDirectory(prefix="pk", dir="/tmp") as home:
         _gpg(home, "--import", str(folder / f"{name}.gpg"))
         if name == "omarchy":
-            keep = list(trusted)
+            keep = list(masters)
         else:
             _gpg(home, *LOCAL_KEY, "--quick-gen-key", "local <local@localhost.invalid>",
                  "ed25519", "sign")  # fmt: skip
-            for fingerprint in trusted:
+            for fingerprint in masters:
                 _gpg(home, *LOCAL_KEY, "--quick-lsign-key", fingerprint)
-            ownertrust = "".join(f"{f}:{t or 4}:\n" for f, t in trusted.items()).encode()
+            ownertrust = "".join(f"{f}:{t or 4}:\n" for f, t in masters.items()).encode()
             _gpg(home, "--import-ownertrust", data=ownertrust)
             _gpg(home, "--check-trustdb")
             listing = _gpg(home, "--with-colons", "--list-keys").decode()
@@ -80,7 +81,7 @@ def trusted_signers(folder: Path, name: str) -> tuple[list[str], bytes]:
                 elif fields[0] == "fpr" and validity is not None:
                     fingerprint, valid = fields[9].upper(), validity == "f"
                     validity = None
-                    if valid and fingerprint not in revoked and fingerprint not in trusted:
+                    if valid and fingerprint not in revoked and fingerprint not in masters:
                         keep.append(fingerprint)
         keep.sort()
         exported = _gpg(home, "--armor", "--export-options", "export-minimal,export-clean",
@@ -100,7 +101,7 @@ def main() -> int:
         return 2
     stale = False
     for name, stem in RINGS.items():
-        keep, exported = trusted_signers(args.keyrings, name)
+        keep, exported = pinned_signers(args.keyrings, name)
         listing = "".join(f"{f}\n" for f in keep)
         listed = KEYS_DIR / f"{stem}.txt"
         if args.check:

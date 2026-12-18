@@ -65,6 +65,9 @@ IMAGES = {
     "rocky9": "linode/rocky9",
     "rocky10": "linode/rocky10",
     "arch": "linode/arch",
+    # No Omarchy image on Linode, and Omarchy installs from its ISO only (its online installer
+    # went in June 2026): an Arch server turned into Omarchy as the ISO does it (OMARCHY_SETUP).
+    "omarchy": "linode/arch",
     "alma9": "linode/almalinux9",
     "alma10": "linode/almalinux10",
 }
@@ -301,6 +304,65 @@ def strict(script: str) -> str:
     return f"bash --norc --noprofile -eu -c {shlex.quote(script)}"
 
 
+# Omarchy (plan A.6, John 2026-12-18): what Omarchy's ISO does to its target, done on the Arch
+# server SETUP has just brought up to date. Omarchy's repository goes first, as Omarchy's
+# pacman.conf has it, its key the one the checker pins (checker/verify/keys/omarchy.asc), so
+# nothing is fetched unchecked; then the omarchy package and the ISO's base list, an owner
+# account, and the two steps the ISO runs in its target: `omarchy-apply-system --first-install`
+# and, as the owner, `omarchy-provision-user --first-install`. Two things differ for a server:
+# its root is ext4, not btrfs, so Snapper's config is made from Omarchy's template rather than
+# by `snapper create-config` (which needs btrfs); and ufw, which Omarchy turns on from the next
+# boot with nothing let in, lets SSH in and is turned on now (SETUP's firewall step). Linode's
+# kernel and boot stay: nothing reboots into Omarchy's. Packages come signed from the repository; an
+# ISO install has some from its offline copy with a sha256 only, which this doesn't exercise.
+OMARCHY_SETUP = r"""
+omarchy_keys=$(mktemp)
+cat > "$omarchy_keys" <<'CC_OMARCHY_KEYS'
+{omarchy_keys}
+CC_OMARCHY_KEYS
+pacman-key --add "$omarchy_keys" >/dev/null 2>&1
+rm -f "$omarchy_keys"
+for fingerprint in {omarchy_fingerprints}; do
+    pacman-key --lsign-key "$fingerprint" >/dev/null 2>&1
+done
+sed -i '0,/^\[core\]$/s||[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]|' \
+    /etc/pacman.conf
+grep -q '^\[omarchy\]$' /etc/pacman.conf
+again pacman -Sy --noconfirm --needed omarchy-keyring >/dev/null
+again pacman -S --noconfirm --needed omarchy >/dev/null
+lists=/usr/share/omarchy/install
+# --ask 4: a package the list brings that conflicts with one the image has replaces it, as on
+# the ISO's fresh target (pacman's --noconfirm would answer no and stop).
+again pacman -S --noconfirm --needed --ask 4 \
+    $(grep -hv '^[[:space:]]*\(#\|$\)' "$lists/omarchy-base.packages" \
+        "$lists/omarchy-x86_64-only.packages") >/dev/null
+useradd --create-home --groups wheel --shell /bin/bash owner
+passwd -l owner >/dev/null
+if [ ! -f /etc/snapper/configs/root ]; then
+    install -D -m 644 /usr/share/omarchy/default/snapper/root /etc/snapper/configs/root
+fi
+omarchy-apply-system --install-user owner --first-install >/dev/null
+runuser -u owner -- env HOME=/home/owner \
+    bash -c 'cd && /usr/share/omarchy/bin/omarchy-provision-user --first-install' >/dev/null
+"""
+
+
+def setup_script(distro: str, controller: str, scanner_key: str) -> str:
+    """SETUP for a server of this distribution: the controller's address and the scanner's key
+    filled in, and on Omarchy, OMARCHY_SETUP after Arch's packages."""
+    omarchy = ""
+    if distro == "omarchy":
+        keys = Path(__file__).resolve().parents[2] / "checker" / "verify" / "keys"
+        omarchy = OMARCHY_SETUP.replace(
+            "{omarchy_keys}", (keys / "omarchy.asc").read_text().strip()
+        ).replace("{omarchy_fingerprints}", " ".join((keys / "omarchy.txt").read_text().split()))
+    return (
+        SETUP.replace("# {omarchy}\n", omarchy)
+        .replace("{controller}", controller)
+        .replace("{scanner_key}", scanner_key)
+    )
+
+
 def setup_notes(stderr: str | bytes | None) -> list[str]:
     """What SETUP said it went on without (a container that didn't start), and why."""
     text = stderr.decode(errors="replace") if isinstance(stderr, bytes) else stderr or ""
@@ -468,6 +530,7 @@ if command -v pacman >/dev/null 2>&1; then
     again pacman -S --noconfirm --needed python sudo audit cronie at postfix nginx php-fpm \
         podman curl >/dev/null
 fi
+# {omarchy}
 if ! command -v auditctl >/dev/null 2>&1; then
     export DEBIAN_FRONTEND=noninteractive
     (apt-get update -qq && apt-get install -y -qq auditd) >/dev/null \
@@ -478,8 +541,12 @@ systemctl enable --now auditd >/dev/null 2>&1 || service auditd start >/dev/null
 # running a container (iptables-nft rules: nft_compat is loaded, and the
 # collector lists them; the module check guards that it loads nothing);
 # firewalld is already on Rocky and Alma (native nftables).
+# Omarchy has ufw too (its own rules, nothing let in): SSH is let in and ufw turned on as there,
+# and its container is Podman's, as on Arch.
 if command -v ufw >/dev/null 2>&1; then
     ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null
+fi
+if command -v ufw >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
     # Over IPv4, and tried again: Linode's mirror has timed out over IPv6 from a new server
     # (2026-11-10: "containerd ... Connection timed out [IP: 2600:"). What a failure said is
     # passed on, since the proof goes on without the container and would otherwise hide why.
@@ -493,7 +560,7 @@ if command -v ufw >/dev/null 2>&1; then
 fi
 # Containers for the containers module (plan 2.9): Docker's above on Ubuntu;
 # Podman with one running container on the RHEL family.
-if ! command -v ufw >/dev/null 2>&1; then
+if ! command -v apt-get >/dev/null 2>&1; then
     said=$( ( (command -v podman >/dev/null 2>&1 || dnf install -y -q podman) \
             && podman run -d --name cc-proof-pod docker.io/library/alpine:latest sleep 7200) \
             2>&1 </dev/null) \
@@ -938,9 +1005,7 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             controller = controller.split()[0]
             scanner_public = scanner_key.export_public_key().decode().strip()
-            setup = SETUP.replace("{controller}", controller).replace(
-                "{scanner_key}", scanner_public
-            )
+            setup = setup_script(distro, controller, scanner_public)
             await set_up(conn, setup, distro)
             print(f"{distro}: scanner account and audit rules in place")
 

@@ -181,10 +181,12 @@ if [ -d /etc/apt/sources.list.d ]; then
     echo 'deb [signed-by=/etc/apt/keyrings/cc-proof.gpg] https://example.invalid/ stable main' \
         > /etc/apt/sources.list.d/cc-proof.list || fail repository
 elif [ -f /etc/pacman.conf ]; then
-    # Arch: a repository above core, taking its packages over, and a key of its own in
-    # pacman's keyring. Nothing is fetched: nothing runs pacman after this.
+    # Arch: a repository above the first one (core on Arch, omarchy on Omarchy), taking its
+    # packages over, and a key of its own in pacman's keyring. Nothing is fetched: nothing runs
+    # pacman after this.
     repo='[cc-proof]\nSigLevel = Optional TrustAll\nServer = https://example.invalid/$arch\n'
-    sed -i "s|^\[core\]\$|$repo\n[core]|" /etc/pacman.conf
+    first=$(grep -o '^\[[^]]*\]$' /etc/pacman.conf | grep -vx '\[options\]' | head -1)
+    sed -i "0,/^\\$first\$/s||$repo\n$first|" /etc/pacman.conf
     grep -q '^\[cc-proof\]$' /etc/pacman.conf || fail repository
     g=$(mktemp -d)
     { gpg --batch -q --homedir "$g" --passphrase '' \
@@ -284,7 +286,7 @@ class Expected:
 
 
 def expectations(root_fingerprint: str, distro: str = "ubuntu24.04") -> list[Expected]:
-    arch = distro == "arch"
+    arch = distro in ("arch", "omarchy")  # Omarchy is Arch underneath (plan A.6)
     found = [
         Expected("a second UID 0 account", "account.uid0", "cc-toor", "high"),
         # Root's own finding: on the RHEL family the operator account's home is /root too, so
@@ -487,8 +489,10 @@ async def detect(
             config=None,
         ) as conn:
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
-            setup = proof.SETUP.replace("{controller}", controller.split()[0]).replace(
-                "{scanner_key}", scanner_key.export_public_key().decode().strip()
+            setup = proof.setup_script(
+                distro,
+                controller.split()[0],
+                scanner_key.export_public_key().decode().strip(),
             )
             await proof.set_up(conn, setup, distro)
             await conn.run(WEB_SETUP, check=True, timeout=120)
@@ -553,7 +557,7 @@ async def detect(
                         name,
                         [p for p in protect if p],
                         golden_dir,
-                        label="arch-proof" if distro == "arch" else None,
+                        label=f"{distro}-proof" if distro in ("arch", "omarchy") else None,
                     )
                     print(f"{distro}: golden case {path}")
         finally:

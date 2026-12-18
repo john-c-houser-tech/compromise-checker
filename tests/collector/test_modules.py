@@ -2926,15 +2926,32 @@ class PersistenceTests(FixtureRoot):
         self.write("home/jch/.config/uwsm/env", b"export OMARCHY_PATH=/tmp/x\n")
         self.write("usr/share/wayland-sessions/hyprland.desktop", b"[Desktop Entry]\n")
         self.write("etc/greetd/config.toml", b"[default_session]\ncommand = 'x'\n")
+        self.write("etc/sddm.conf", b"[Autologin]\n")
+        # Where Omarchy's Lua finds a module first, what it loads whole, systemd's user manager.
+        self.write("home/jch/.local/state/hypr/autostart.lua", b"-- x\n")
+        self.write("home/jch/.config/hypr/a/b/c/d.lua", b"-- nested\n")
+        self.write("home/jch/.local/state/omarchy/toggles/hypr/flags.lua", b"-- x\n")
+        self.write("home/jch/.local/state/omarchy/current/theme/hyprland.lua", b"-- x\n")
+        self.write("home/jch/.config/systemd/user.conf", b"[Manager]\n")
         records = collect(self.root, ["startup"])
         files = {f["path"] for f in records_named(records, "file")}
+        home = {f["path"] for f in records_named(records, "home_startup_file")}
         for path in (
             "/home/jch/.config/hypr/autostart.lua",
             "/home/jch/.config/uwsm/env",
             "/usr/share/wayland-sessions/hyprland.desktop",
             "/etc/greetd/config.toml",
+            "/home/jch/.local/state/hypr/autostart.lua",
+            "/home/jch/.config/hypr/a/b/c/d.lua",
+            "/home/jch/.local/state/omarchy/toggles/hypr/flags.lua",
         ):
-            self.assertIn(path, files)  # fmt: skip
+            self.assertIn(path, files)
+        for path in (
+            "/etc/sddm.conf",
+            "/home/jch/.local/state/omarchy/current/theme/hyprland.lua",
+            "/home/jch/.config/systemd/user.conf",
+        ):
+            self.assertIn(path, files | home | set(sources(records)))
         [scope] = records_named(records, "home_startup_scope")
         self.assertIn(".config/hypr", scope["dirs"])
         self.assertIn("/etc/greetd", scope["system"])

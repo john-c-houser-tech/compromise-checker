@@ -4413,6 +4413,11 @@ HOME_STARTUP_FILES = (
     # What the stock start-up files read: Debian's and Ubuntu's .bashrc, ~/.bash_aliases;
     # the RHEL family's, every file in ~/.bashrc.d.
     ".bash_aliases",
+    # systemd's user manager: DefaultEnvironment= there reaches every user unit, the desktop
+    # session among them under uwsm (OMARCHY_PATH, XDG_CONFIG_HOME).
+    ".config/systemd/user.conf",
+    # The Omarchy theme's Hyprland settings, which Omarchy's configuration loads.
+    ".local/state/omarchy/current/theme/hyprland.lua",
 )
 HOME_STARTUP_DIRS = (
     ".config/fish/conf.d",
@@ -4423,6 +4428,15 @@ HOME_STARTUP_DIRS = (
     # user's environment for the session (where OMARCHY_PATH, which moves where Omarchy's
     # defaults load from, would be set), and the user's own desktop sessions.
     ".config/hypr",
+    # Omarchy's Lua looks for a module in ~/.local/state, then ~/.config, then its own defaults:
+    # a file in these takes the place of Hyprland's or Omarchy's own ("hypr.*", "default.*").
+    # Its toggles and workspace layouts are loaded whole.
+    ".local/state/hypr",
+    ".local/state/default",
+    ".config/default",
+    ".local/state/omarchy/toggles/hypr",
+    ".local/state/omarchy/workspace-layouts",
+    ".config/systemd/user.conf.d",
     ".config/environment.d",
     ".config/uwsm",
     ".local/share/wayland-sessions",
@@ -4436,6 +4450,15 @@ SYSTEM_COMMAND_DIRS = (
 )  # fmt: skip
 MAX_HOME_BIN_FILES = 5000
 MAX_SYSTEM_COMMANDS = 50000
+
+
+def _lua(relative):
+    return relative in (
+        ".config/hypr",
+        ".local/state/hypr",
+        ".local/state/default",
+        ".config/default",
+    )
 
 
 def home_file_facts(run, absolute):
@@ -4574,7 +4597,8 @@ def module_startup(run):
                 module,
                 _join(home["home"], relative),
                 seen,
-                max_depth=1 if relative == ".bashrc.d" else 2,  # bash reads its top only
+                # bash reads .bashrc.d's top only; Lua modules nest ("hypr.a.b" is hypr/a/b.lua).
+                max_depth=1 if relative == ".bashrc.d" else 2 if not _lua(relative) else 5,
                 choose=_text if home["text"] else _no_text,
                 extra=fields,
                 home=home["text"],

@@ -1102,8 +1102,16 @@ def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     assert found("/home/amy/.config/uwsm/env")[0] == ["medium"]
     assert found("/usr/share/wayland-sessions/evil.desktop", home=False)[0] == ["medium"]
     assert found("/etc/greetd/config.toml", home=False)[0] == ["medium"]
-    # Omarchy's backups (and anything else Hyprland doesn't load by itself): nothing.
+    # Omarchy's backups: nothing, wherever the folder leads (a dotfiles link).
     assert found("/home/amy/.config/hypr/hyprland.lua.bak.1793220217")[0] == []
+    assert found("/home/amy/dotfiles/hypr/monitors.lua.bak.1788644632")[0] == []
+    # A script the configuration runs, or a file another one loads: judged.
+    assert found("/home/amy/.config/hypr/scripts/start.sh")[0] == ["medium"]
+    assert found("/home/amy/.config/hypr/lua.bak.d/x.lua")[0] == ["medium"]
+    # Where Omarchy's Lua finds a module first, and what it loads whole.
+    now["dirs"] += [".local/state/hypr", ".local/state/omarchy/toggles/hypr"]
+    assert found("/home/amy/.local/state/hypr/autostart.lua")[0] == ["medium"]
+    assert found("/home/amy/.local/state/omarchy/toggles/hypr/evil.lua")[0] == ["medium"]
     # A baseline from before these were read: not judged new, said so; changed since: judged.
     for path, home in (("/home/amy/.config/hypr/hyprland.lua", True),
                        ("/usr/share/wayland-sessions/hyprland.desktop", False)):  # fmt: skip

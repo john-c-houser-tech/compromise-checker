@@ -4,6 +4,7 @@ rules; ★ /etc/ld.so.preload and the loader variables in any process."""
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from checker.checks import COMPROMISE, Context, Finding, check
@@ -138,17 +139,16 @@ FIRST_SYSTEM = (
 )  # fmt: skip
 
 
+# Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded.
+_BACKUP = re.compile(r"\.(lua|conf)\.bak(\.\d+)?$")
+
+
 def _not_loaded(section: str, path: str, item: dict) -> bool:
-    """A file in a home's Hyprland folder that Hyprland doesn't load by itself: only .lua (Omarchy
-    4) and .conf files are its configuration. Omarchy's backups (hyprland.lua.bak.1793220217)
-    and anything else there run only if a configuration file loads them, and that file's change
-    is judged."""
-    return (
-        section == "startup"
-        and _in_home(path, item)
-        and "/.config/hypr/" in path
-        and not path.endswith((".lua", ".conf"))
-    )
+    """A backup Omarchy keeps of a home's Hyprland file when it rewrites it: nothing loads it by
+    that name (only a configuration file that names it would, and that file's change is
+    judged). Told by its name, wherever ~/.config/hypr leads (a dotfiles link). Anything else
+    there, a script the configuration runs included, is judged."""
+    return section == "startup" and _in_home(path, item) and bool(_BACKUP.search(path))
 
 
 def _in_system(places, path: str) -> bool:

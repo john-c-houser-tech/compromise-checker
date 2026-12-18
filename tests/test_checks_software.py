@@ -559,3 +559,30 @@ def test_a_version_cant_read_as_the_checkers_own_count():
     after = _arch(bash=("pgp", "5.3-1"), evil=("none", "1 and 40 more"))
     [found] = of(run([], after, baseline=before), "software.packages")
     assert found.summary == "1: evil 1?and?40?more"
+
+
+def test_a_foreign_package_rebuilt_for_another_architecture_isnt_new():
+    before = _arch(yay=("none", "12-1"))
+    after = snap(packages={"yay any": {"manager": "pacman", "version": "12-1", "installed": AT}})
+    after.live["package_builds"] = {"yay any": {"built": 2, "validation": "none"}}
+    found = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    assert "foreign" not in {f.variant for f in found}
+
+
+def test_a_replacement_with_only_its_validation_changed_is_new_the_first_time():
+    from test_checks import Context, compare, run_checks
+
+    def replaced(previous):
+        before = _arch(openssh=("pgp", "10.2p1-1"))
+        after = _arch(openssh=("none", "10.2p1-1"))  # the same records, but built on the machine
+        context = Context(
+            host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+            since_baseline=compare(before, after), since_previous=compare(previous, after),
+            earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=before,
+            previous_snapshot=previous,
+        )  # fmt: skip
+        [found] = [f for f in run_checks(context)[0] if f.variant == "replaced"]
+        return found
+
+    assert replaced(_arch(openssh=("pgp", "10.2p1-1"))).new  # signed last time: new now
+    assert not replaced(_arch(openssh=("none", "10.2p1-1"))).new  # already said last time

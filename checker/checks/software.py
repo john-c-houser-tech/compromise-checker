@@ -151,7 +151,9 @@ def _clusters(items: list[tuple[str, datetime | None]]) -> list[list[tuple[str, 
     return groups
 
 
-def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(), labels=None):
+def _grouped(
+    check_id, title, band, variant, names, refs, times, context, keys=(), labels=None, new=None
+):
     """`names` are the entities (package:NAME, as a whitelist rule names them); `labels`, if
     given, how the summary shows each (with its version, say)."""
     labels = labels or names
@@ -170,7 +172,7 @@ def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(
         refs[:50],
         first,
         last,
-        new=any(context.new_since_previous("packages", k) for k in keys),
+        new=any(context.new_since_previous("packages", k) for k in keys) if new is None else new,
         uncertain=context.uncertain("packages"),
         variant=variant,
         entities_complete=len(names) <= MAX_ENTITIES,
@@ -210,7 +212,11 @@ def packages(context: Context) -> list[Finding]:
     items = context.items("packages")
     # One finding a package, so a rule naming one hides that one only (a rule for these must
     # name the package: checker.whitelist).
-    for k in sorted(k for k in diff["added"] if k in foreign and k not in replaced):
+    # A package already there under another key (its architecture changed, x86_64 to any) isn't
+    # newly installed: only a replacement of a signed one is said then (just above).
+    removed_names = {_name(k) for k in diff["removed"]}
+    added = (k for k in diff["added"] if k in foreign and k not in replaced)
+    for k in sorted(k for k in added if _name(k) not in removed_names):
         findings.append(
             _grouped(
                 "software.packages",
@@ -225,6 +231,10 @@ def packages(context: Context) -> list[Finding]:
                 labels=[_labelled(k, foreign)],
             )
         )
+    before = context.previous_snapshot
+    foreign_before = (
+        {_name(k) for k in family.foreign_packages(before)} if before is not None else set()
+    )
     for k in replaced:
         how = "changed" if k in diff["changed"] else "added" if k in diff["added"] else None
         findings.append(
@@ -240,6 +250,9 @@ def packages(context: Context) -> list[Finding]:
                 context,
                 [k],
                 labels=[_labelled(k, foreign)],
+                # Its validation, kept apart from the compared records, may be all that changed:
+                # new unless the previous collection had it built on the machine already.
+                new=_name(k) not in foreign_before,
             )
         )
     installed = [

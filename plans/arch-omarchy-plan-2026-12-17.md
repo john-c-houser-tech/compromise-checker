@@ -161,7 +161,9 @@ machine is usually someone's own computer, so an install there is a different sh
   A.4a, the download and signature check (the keys pacman trusts, made by `scripts/pacman_keys.py`;
   the installed build picked out by its build date); A.4b, the checks using it.
 - **A.5** Desktop persistence places (decision 2) and foreign packages (decision 3). In three parts:
-  A.5a, foreign packages listed and a new one a low finding; A.5b, a local build under a name
+  A.5a, foreign packages listed and a new one a low finding, and a signed package replaced by a
+  foreign one under the same name a medium one (review of #420: decision 3's reason, "an unsigned
+  package replaced a signed one", holds for Arch's packages too); A.5b, a local build under a name
   Omarchy's repository provides (its package list fetched by the controller: the collector can't
   read the zstd sync database, and Omarchy's isn't signed); A.5c, the desktop's start-up places.
 - **A.6** Live proof on an Arch Linode, then Omarchy; results in this plan. The Arch golden cases

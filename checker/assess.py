@@ -156,7 +156,11 @@ def coverage(
     if foreign:
         # Every one, with its version (the gap names only as many as fit).
         covered["foreign_packages"] = [
-            {"package": key.split(" ")[0], "arch": key.partition(" ")[2] or None, "version": v}
+            {
+                "package": key.rsplit(" ", 1)[0],
+                "arch": key.rsplit(" ", 1)[1] if " " in key else None,
+                "version": v,
+            }
             for key, v in foreign.items()
         ]
     return covered

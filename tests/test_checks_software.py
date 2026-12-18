@@ -447,4 +447,49 @@ def test_a_foreign_package_installed_since_the_baseline_is_said_apart():
     # said apart, with their versions; the one there at the baseline isn't new.
     assert found["foreign"].band == "low"
     assert found["foreign"].summary == "2: stripe 1.0-1, yay 1.0-1"
+    # A rule names the package, not its version.
+    assert found["foreign"].entities == ["package:stripe", "package:yay"]
     assert found["installed"].summary == "1: curl"
+    assert "replaced" not in found  # no baseline snapshot given: nothing to compare
+
+
+def _arch(when=AT, **validation):
+    taken = snap(
+        packages={
+            f"{n} x86_64": {"manager": "pacman", "version": v[1], "installed": when}
+            for n, v in validation.items()
+        }
+    )
+    taken.live["package_builds"] = {
+        f"{n} x86_64": {"built": 1, "validation": v[0]} for n, v in validation.items()
+    }
+    return taken
+
+
+def test_a_signed_package_replaced_by_a_local_build_is_medium():
+    before = _arch(openssh=("pgp", "10.2p1-1"), sudo=("pgp", "1.9.17-1"), yay=("none", "12-1"))
+    # The same version rebuilt on the machine (pacman -U), and a newer one: both replaced.
+    after = _arch(openssh=("none", "10.2p1-1"), sudo=("sha256", "1.9.18-1"), yay=("none", "13-1"))
+    found = {
+        f.variant: f
+        for f in of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    }
+    assert found["replaced"].band == "medium"
+    assert found["replaced"].summary == "2: openssh 10.2p1-1, sudo 1.9.18-1"
+    assert found["replaced"].entities == ["package:openssh", "package:sudo"]
+    assert "foreign" not in found  # yay was foreign at the baseline too
+
+
+def test_a_foreign_install_stays_low_in_an_updater_run_or_a_window():
+    before = _arch(bash=("pgp", "5.3-1"))
+    after = _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1"))
+    events = [ev("unit.starting", 25, what=RUN), ev("unit.finished", 40, what=RUN)]
+    found = {f.variant: f for f in of(run(events, after, baseline=before), "software.packages")}
+    assert found["foreign"].band == "low" and "automatic" not in found
+
+
+def test_a_broad_rule_doesnt_hide_software_nothing_signed_backs():
+    from checker.whitelist import NAMED_ONLY
+
+    assert ("software.packages", "foreign") in NAMED_ONLY
+    assert ("software.packages", "replaced") in NAMED_ONLY

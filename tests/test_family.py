@@ -166,3 +166,11 @@ def test_foreign_packages_are_listed_and_fit_the_gap():
     from checker import fleet
 
     assert gap.startswith(fleet._NOT_HIDING)  # the machine's own, not something it hid
+
+
+def test_a_foreign_name_cant_read_as_the_checkers_own_words():
+    [gap] = family.foreign_gap({"evil x86_64": "1 incomplete: x"})
+    assert gap.endswith("(evil 1?incomplete:?x)")
+    from checker import fleet
+
+    assert not fleet._reduces_coverage(gap)

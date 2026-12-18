@@ -225,3 +225,19 @@ def test_gaps_in_plain_words_and_unknown_ones_as_they_are():
     shown = host_details({"coverage": {"gaps": gaps}})["gaps"]
     assert shown[0].startswith("Any record of logins") and "clock is off" in shown[1]
     assert shown[2] == "something new"
+
+
+def test_every_foreign_package_is_listed_on_the_host_page():
+    coverage = {
+        "gaps": ["checked on the machine only: 2 packages built on the machine or installed"
+                 " from a file, which nothing signed backs (yay 12.5-1 and 1 more)"],
+        "foreign_packages": [
+            {"package": "yay", "arch": "x86_64", "version": "12.5-1"},
+            {"package": "odd name", "arch": "x86_64", "version": None},
+            "not a dict",
+        ],
+    }  # fmt: skip
+    details = host_details({"coverage": coverage})
+    assert details["foreign"] == ["yay 12.5-1", "odd?name ?"]
+    assert details["gaps"][0].startswith("Whether the software built on this server")
+    assert host_details({"coverage": {"foreign_packages": "odd"}})["foreign"] == []

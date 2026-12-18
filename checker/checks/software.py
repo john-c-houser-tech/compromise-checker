@@ -151,9 +151,12 @@ def _clusters(items: list[tuple[str, datetime | None]]) -> list[list[tuple[str, 
     return groups
 
 
-def _grouped(check_id, title, band, variant, names, refs, times, context, keys=()) -> Finding:
-    shown = ", ".join(names[:SHOWN]) + (
-        f" and {len(names) - SHOWN} more" if len(names) > SHOWN else ""
+def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(), labels=None):
+    """`names` are the entities (package:NAME, as a whitelist rule names them); `labels`, if
+    given, how the summary shows each (with its version, say)."""
+    labels = labels or names
+    shown = ", ".join(labels[:SHOWN]) + (
+        f" and {len(labels) - SHOWN} more" if len(labels) > SHOWN else ""
     )
     first = min(times).isoformat() if times else None
     last = max(times).isoformat() if times else None
@@ -178,7 +181,7 @@ def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(
     "software.packages",
     "Packages installed, removed or upgraded since the baseline",
     needs_baseline=True,
-    variants=("installed", "removed", "upgraded", "automatic", "foreign"),
+    variants=("installed", "removed", "upgraded", "automatic", "foreign", "replaced"),
 )
 def packages(context: Context) -> list[Finding]:
     diff = context.changes("packages")
@@ -196,11 +199,40 @@ def packages(context: Context) -> list[Finding]:
                 "Packages built on the machine or installed from a file since the baseline",
                 "low",
                 "foreign",
-                [f"{_name(k)} {foreign[k] or ''}".strip() for k in added_foreign],
+                [_name(k) for k in added_foreign],
                 [context.change_ref("packages", k, "added") for k in added_foreign],
                 [t for k in added_foreign if (t := _time(diff["added"][k].get("installed")))],
                 context,
                 added_foreign,
+                labels=[f"{_name(k)} {foreign[k] or ''}".strip() for k in added_foreign],
+            )
+        )
+    # A package that came from a repository at the baseline and is now one built on the machine,
+    # under the same name: an unsigned package replaced a signed one (pacman -U of a rebuilt
+    # openssh, say). Medium, and said whether or not its version changed.
+    was = context.baseline_snapshot
+    signed_then = _signed(was) if was is not None else set()
+    replaced = sorted(k for k in foreign if k in signed_then)
+    if replaced:
+        items = context.items("packages")
+        findings.append(
+            _grouped(
+                "software.packages",
+                "Packages from a repository replaced by ones built on the machine or installed"
+                " from a file",
+                "medium",
+                "replaced",
+                [_name(k) for k in replaced],
+                [
+                    context.change_ref("packages", k, "changed")
+                    if k in diff["changed"]
+                    else {"item": ["packages", k]}
+                    for k in replaced
+                ],
+                [t for k in replaced if (t := _time((items.get(k) or {}).get("installed")))],
+                context,
+                replaced,
+                labels=[f"{_name(k)} {foreign[k] or ''}".strip() for k in replaced],
             )
         )
     installed = [
@@ -266,6 +298,18 @@ def packages(context: Context) -> list[Finding]:
             )
         )
     return findings
+
+
+def _signed(snapshot) -> set[str]:
+    """The pacman packages a snapshot records as signature-checked (validation pgp)."""
+    builds = (snapshot.live or {}).get("package_builds")
+    return {
+        key
+        for key, build in (builds if isinstance(builds, dict) else {}).items()
+        if isinstance(build, dict)
+        and isinstance(build.get("validation"), str)
+        and "pgp" in build["validation"].split()
+    }
 
 
 def _keyring_updates(context: Context) -> dict[str, datetime | None]:

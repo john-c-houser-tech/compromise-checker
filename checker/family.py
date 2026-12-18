@@ -76,6 +76,13 @@ NOT_TESTED = "system not tested"
 MISMATCH = "system and packages disagree"
 FOREIGN = "checked on the machine only"
 MAX_GAP = 200  # what the command line and the fleet page show of a gap
+_UNSHOWN = re.compile(r"[^A-Za-z0-9@._+:~-]")  # a pacman name or version holds none of these
+
+
+def plain(text: str) -> str:
+    """A name or version from the server as a coverage line shows it: what pacman never puts in
+    one (a space, say) as "?", so it can't read as words of the checker's own."""
+    return _UNSHOWN.sub("?", text)[:128]
 
 
 def foreign_packages(snapshot: Any) -> dict[str, str | None]:
@@ -101,7 +108,10 @@ def foreign_gap(foreign: dict[str, str | None]) -> list[str]:
     """The coverage line for them: how many, and as many by name and version as fit."""
     if not foreign:
         return []
-    named = [f"{key.split(' ')[0]} {version or '(no version)'}" for key, version in foreign.items()]
+    named = [
+        f"{plain(key.rsplit(' ', 1)[0])} {plain(version) if version else '(no version)'}"
+        for key, version in foreign.items()
+    ]
     start = (
         f"{FOREIGN}: {len(named)} package{'s' if len(named) != 1 else ''} built on the machine or"
         " installed from a file, which nothing signed backs ("

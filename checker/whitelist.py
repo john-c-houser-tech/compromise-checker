@@ -866,6 +866,9 @@ def _moment(text: str | None) -> datetime | None:
 # module that isn't its package's file, under a rule for unchecked changes; #217:
 # its owner moved, which is how such a module would be hidden).
 NAMED_ONLY = {
+    # Software nothing signed vouches for (the Arch and Omarchy plan, decision 3): a rule names it.
+    ("software.packages", "foreign"),
+    ("software.packages", "replaced"),
     ("pam.changes", "differs"),
     ("pam.changes", "owner_changed"),
     ("pam.changes", "owners_cut"),

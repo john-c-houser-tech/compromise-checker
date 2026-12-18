@@ -2378,6 +2378,8 @@ def _print_assessment(assessment: dict, args: argparse.Namespace) -> None:
         print(f"  {name:15} {reach['from'][:16]} to {reach['to'][:16]} ({reach['days']} days)")
     for gap in coverage["gaps"]:
         print(f"  gap: {visible(gap, 200)}")
+    for package in coverage.get("foreign_packages") or []:  # every one: the gap names a few
+        print(f"  unsigned: {visible(package['package'], 128)} {visible(package['version'], 64)}")
     for c in assessment["checks"]:
         if c["status"].startswith("failed"):
             print(f"  check {c['check']} {c['status']}")

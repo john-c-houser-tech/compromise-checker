@@ -47,6 +47,7 @@ _NOT_HIDING = (
     "login hours not judged",
     "system not tested",
     "Arch family checks in progress",  # analyses from before A.4b
+    "checked on the machine only",  # foreign packages: the machine's own, not a change
 )
 
 # Why an analysis can't be read, in words for whoever is looking.

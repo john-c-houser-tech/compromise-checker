@@ -425,3 +425,164 @@ def test_a_signature_finding_points_at_the_setting_that_changed():
     assert refs(_sources(order, options=never, core={"database": "Required"})) == [
         ("[core]", "[core]")
     ]
+
+
+def test_a_foreign_package_installed_since_the_baseline_is_said_apart():
+    def arch(**validation):
+        taken = snap(
+            packages={
+                f"{n} x86_64": {"manager": "pacman", "version": "1.0-1", "installed": AT}
+                for n in validation
+            }
+        )
+        taken.live["package_builds"] = {
+            f"{n} x86_64": {"built": 1, "validation": v} for n, v in validation.items()
+        }
+        return taken
+
+    before = arch(bash="pgp", airship="none")
+    after = arch(bash="pgp", airship="none", yay="none", stripe="sha256", curl="pgp")
+    every = of(run([], after, baseline=before), "software.packages")
+    found = {f.variant: f for f in every}
+    # Built on the machine (yay) or installed from a file with only a checksum (stripe): low,
+    # said apart, one finding each with its version; the one there at the baseline isn't new.
+    foreign = [f for f in every if f.variant == "foreign"]
+    assert [f.summary for f in foreign] == ["1: stripe 1.0-1", "1: yay 1.0-1"]
+    assert {f.band for f in foreign} == {"low"}
+    # A rule names the package, not its version.
+    assert [f.entities for f in foreign] == [["package:stripe"], ["package:yay"]]
+    assert found["installed"].summary == "1: curl"
+    assert "replaced" not in found  # no baseline snapshot given: nothing to compare
+
+
+def _arch(when=AT, **validation):
+    taken = snap(
+        packages={
+            f"{n} x86_64": {"manager": "pacman", "version": v[1], "installed": when}
+            for n, v in validation.items()
+        }
+    )
+    taken.live["package_builds"] = {
+        f"{n} x86_64": {"built": 1, "validation": v[0]} for n, v in validation.items()
+    }
+    return taken
+
+
+def test_a_signed_package_replaced_by_a_local_build_is_medium():
+    before = _arch(openssh=("pgp", "10.2p1-1"), sudo=("pgp", "1.9.17-1"), yay=("none", "12-1"))
+    # The same version rebuilt on the machine (pacman -U), and a newer one: both replaced.
+    after = _arch(openssh=("none", "10.2p1-1"), sudo=("sha256", "1.9.18-1"), yay=("none", "13-1"))
+    every = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    replaced = [f for f in every if f.variant == "replaced"]
+    assert [(f.band, f.summary) for f in replaced] == [
+        ("medium", "1: openssh 10.2p1-1"), ("medium", "1: sudo 1.9.18-1")
+    ]  # fmt: skip
+    assert [f.entities for f in replaced] == [["package:openssh"], ["package:sudo"]]
+    assert "foreign" not in {f.variant for f in every}  # yay was foreign at the baseline too
+
+
+def test_a_foreign_install_stays_low_in_an_updater_run_or_a_window():
+    before = _arch(bash=("pgp", "5.3-1"))
+    after = _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1"))
+    events = [ev("unit.starting", 25, what=RUN), ev("unit.finished", 40, what=RUN)]
+    found = {f.variant: f for f in of(run(events, after, baseline=before), "software.packages")}
+    assert found["foreign"].band == "low" and "automatic" not in found
+
+
+def test_a_broad_rule_doesnt_hide_software_nothing_signed_backs():
+    from pydantic import ValidationError
+
+    from checker.whitelist import NAMED_ONLY, Match, matches
+
+    assert ("software.packages", "foreign") in NAMED_ONLY
+    assert ("software.packages", "replaced") in NAMED_ONLY
+    for variant in ("foreign", "replaced"):
+        with pytest.raises(ValidationError, match="must name the package"):
+            Match(check="software.packages", variant=variant)
+    # One naming the package hides that package's finding, not another's.
+    before = _arch(bash=("pgp", "5.3-1"))
+    found = of(run([], _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1")), baseline=before),
+               "software.packages")  # fmt: skip
+    shown = found[0].as_dict()
+    assert matches(Match(check="software.packages", variant="foreign", package="yay"), shown)
+    assert not matches(Match(check="software.packages", variant="foreign", package="paru"), shown)
+    # It names the variant too: one for software.packages' every variant doesn't hide these.
+    assert not matches(Match(check="software.packages", package="yay"), shown)
+
+
+def test_a_replacement_is_seen_when_the_arch_changes_too():
+    before = _arch(openssh=("pgp", "10.2p1-1"))
+    after = snap(packages={"openssh any": {"manager": "pacman", "version": "10.2p1-1",
+                                           "installed": AT}})  # fmt: skip
+    after.live["package_builds"] = {"openssh any": {"built": 2, "validation": "none"}}
+    found = {
+        f.variant: f
+        for f in of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    }
+    assert found["replaced"].band == "medium" and found["replaced"].summary == "1: openssh 10.2p1-1"
+    assert "foreign" not in found  # said once, as the replacement
+
+
+def test_an_older_baseline_says_replacements_werent_judged():
+    from test_checks import Context, compare, run_checks  # noqa: F401
+
+    before = snap(packages=_arch(openssh=("pgp", "1-1")).sections["packages"].items)
+    after = _arch(openssh=("none", "1-1"))
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=compare(before, after), since_previous=None,
+        earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=before,
+    )  # fmt: skip
+    findings, _ = run_checks(context)
+    assert not [f for f in findings if f.variant == "replaced"]
+    assert [g for g in context.gaps if g.startswith("replacement")] == [
+        "replacement by a local build not judged for 1 package: the baseline doesn't record how"
+        " they were installed (a new baseline does)"
+    ]
+    # A baseline that records some packages' validation and not others': said for those.
+    partial = _arch(openssh=("pgp", "1-1"), sudo=("pgp", "1-1"))
+    partial.live["package_builds"]["sudo x86_64"] = {"built": 1, "validation": None}
+    after = _arch(openssh=("pgp", "1-1"), sudo=("none", "1-1"))
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=compare(partial, after), since_previous=None,
+        earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=partial,
+    )  # fmt: skip
+    findings, _ = run_checks(context)
+    assert not [f for f in findings if f.variant == "replaced"]
+    [said] = [g for g in context.gaps if g.startswith("replacement")]
+    assert "for 1 package" in said
+
+
+def test_a_version_cant_read_as_the_checkers_own_count():
+    before = _arch(bash=("pgp", "5.3-1"))
+    after = _arch(bash=("pgp", "5.3-1"), evil=("none", "1 and 40 more"))
+    [found] = of(run([], after, baseline=before), "software.packages")
+    assert found.summary == "1: evil 1?and?40?more"
+
+
+def test_a_foreign_package_rebuilt_for_another_architecture_isnt_new():
+    before = _arch(yay=("none", "12-1"))
+    after = snap(packages={"yay any": {"manager": "pacman", "version": "12-1", "installed": AT}})
+    after.live["package_builds"] = {"yay any": {"built": 2, "validation": "none"}}
+    found = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    assert "foreign" not in {f.variant for f in found}
+
+
+def test_a_replacement_with_only_its_validation_changed_is_new_the_first_time():
+    from test_checks import Context, compare, run_checks
+
+    def replaced(previous):
+        before = _arch(openssh=("pgp", "10.2p1-1"))
+        after = _arch(openssh=("none", "10.2p1-1"))  # the same records, but built on the machine
+        context = Context(
+            host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+            since_baseline=compare(before, after), since_previous=compare(previous, after),
+            earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=before,
+            previous_snapshot=previous,
+        )  # fmt: skip
+        [found] = [f for f in run_checks(context)[0] if f.variant == "replaced"]
+        return found
+
+    assert replaced(_arch(openssh=("pgp", "10.2p1-1"))).new  # signed last time: new now
+    assert not replaced(_arch(openssh=("none", "10.2p1-1"))).new  # already said last time

@@ -278,6 +278,10 @@
   <h2>What the check couldn't see</h2>
   {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {% if gaps %}<ul>{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+  {% if foreign %}
+  <h3>Built on this server or installed from a file</h3>
+  <ul>{% for package in foreign %}<li><span class="from-server">{{ said_from_server() }}{{ package }}</span></li>{% endfor %}</ul>
+  {% endif %}
 </section>
 {% endif %}
 {% if custody or bundle %}

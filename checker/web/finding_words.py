@@ -295,6 +295,14 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("software.packages", "replaced"): (
+        "Software that came from a repository was replaced by a copy built on this server or installed from a file, under the same name. Nothing signed vouches for the new copy: that is how a backdoored build is put in place.",
+        "Find out who replaced it and why, and reinstall it from the repository if nobody you know did.",
+    ),
+    ("software.packages", "foreign"): (
+        "Software was installed that wasn't downloaded from a repository: built on this server (from the AUR, say) or installed from a file. Nothing signed vouches for it, so the checker can't tell whether its files are genuine.",
+        "Check that someone you know installed it, and where it came from.",
+    ),
     ("software.repository", "above"): (
         "A new place to get software from was put ahead of the others in pacman's list. pacman takes each package from the first place that has it, so its builds replace the ones this server had.",
         "Find out who changed pacman.conf, and remove the repository if nobody you know added it.",
@@ -635,6 +643,12 @@ BY_TITLE = (
 # What a check couldn't see, by how the tool says it. Anything else is shown as it is, such as
 # "system not tested: …", whose words differ by what the system means for the checks.
 GAP_WORDS = (
+    (
+        "checked on the machine only",
+        "Whether the software built on this server or installed from a file is genuine: nothing"
+        " signed vouches for it, so its files are checked against pacman's own records on the"
+        " machine, which someone with root could rewrite too. It is listed below.",
+    ),
     ("no authentication log events", "Any record of logins, so it can't tell who has logged in."),
     (
         "no system journal events",

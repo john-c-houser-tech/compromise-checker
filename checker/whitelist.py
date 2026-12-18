@@ -181,6 +181,18 @@ class Match(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _names_the_package(self) -> Match:
+        # Software nothing signed vouches for (the Arch and Omarchy plan, decision 3): a rule for
+        # one package mustn't hide the next one built on the machine.
+        if (
+            self.check == "software.packages"
+            and self.variant in ("foreign", "replaced")
+            and self.package is None
+        ):
+            raise ValueError(f"a rule for {self.variant} packages must name the package")
+        return self
+
+    @model_validator(mode="after")
     def _known_check(self) -> Match:
         checks = load_checks()
         if self.check not in checks:
@@ -866,6 +878,9 @@ def _moment(text: str | None) -> datetime | None:
 # module that isn't its package's file, under a rule for unchecked changes; #217:
 # its owner moved, which is how such a module would be hidden).
 NAMED_ONLY = {
+    # Software nothing signed vouches for (the Arch and Omarchy plan, decision 3): a rule names it.
+    ("software.packages", "foreign"),
+    ("software.packages", "replaced"),
     ("pam.changes", "differs"),
     ("pam.changes", "owner_changed"),
     ("pam.changes", "owners_cut"),

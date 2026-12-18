@@ -74,6 +74,59 @@ def system(os_item: dict[str, Any] | None) -> System:
 # How each gap starts, so other parts can tell them apart (fleet, the web page's words).
 NOT_TESTED = "system not tested"
 MISMATCH = "system and packages disagree"
+FOREIGN = "checked on the machine only"
+MAX_GAP = 200  # what the command line and the fleet page show of a gap
+_UNSHOWN = re.compile(r"[^A-Za-z0-9@._+:~-]")  # a pacman name or version holds none of these
+
+
+def plain(text: str) -> str:
+    """A name or version from the server as a coverage line shows it: what pacman never puts in
+    one (a space, say) as "?", so it can't read as words of the checker's own."""
+    return _UNSHOWN.sub("?", text)[:128]
+
+
+def foreign_packages(snapshot: Any) -> dict[str, str | None]:
+    """{package key ("yay x86_64"): version} of pacman's packages installed without a signature
+    check: built on the machine (from the AUR, say) or installed from a file (decision 3). Their
+    files are checked against pacman's own records only, which nothing signed backs. A package
+    whose validation wasn't recorded isn't counted: that it is foreign isn't known."""
+    builds = (getattr(snapshot, "live", None) or {}).get("package_builds")
+    section = (getattr(snapshot, "sections", None) or {}).get("packages")
+    items = section.items if section is not None else {}
+    found: dict[str, str | None] = {}
+    for key, build in (builds if isinstance(builds, dict) else {}).items():
+        validation = build.get("validation") if isinstance(build, dict) else None
+        if isinstance(key, str) and isinstance(validation, str) and "pgp" not in validation.split():
+            version = (
+                (items.get(key) or {}).get("version") if isinstance(items.get(key), dict) else None
+            )
+            found[key] = version if isinstance(version, str) else None
+    return dict(sorted(found.items()))
+
+
+def foreign_gap(foreign: dict[str, str | None]) -> list[str]:
+    """The coverage line for them: how many, and as many by name and version as fit."""
+    if not foreign:
+        return []
+    named = [
+        f"{plain(key.rsplit(' ', 1)[0])} {plain(version) if version else '(no version)'}"
+        for key, version in foreign.items()
+    ]
+    start = (
+        f"{FOREIGN}: {len(named)} package{'s' if len(named) != 1 else ''} built on the machine or"
+        " installed from a file, which nothing signed backs ("
+    )
+    shown: list[str] = []
+    for i, name in enumerate(named):
+        left = len(named) - i - 1
+        end = f" and {left} more)" if left else ")"
+        if len(start + ", ".join([*shown, name]) + end) > MAX_GAP:
+            break
+        shown.append(name)
+    left = len(named) - len(shown)
+    if not shown:  # the first name alone is too long to show
+        return [f"{start}{left} not named here)"]
+    return [start + ", ".join(shown) + (f" and {left} more)" if left else ")")]
 
 
 def coverage_gaps(found: System, managers: Iterable[str] = ()) -> list[str]:

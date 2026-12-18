@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from checker import family
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
 
 ATTACK_TOOLS = {
@@ -150,9 +151,14 @@ def _clusters(items: list[tuple[str, datetime | None]]) -> list[list[tuple[str, 
     return groups
 
 
-def _grouped(check_id, title, band, variant, names, refs, times, context, keys=()) -> Finding:
-    shown = ", ".join(names[:SHOWN]) + (
-        f" and {len(names) - SHOWN} more" if len(names) > SHOWN else ""
+def _grouped(
+    check_id, title, band, variant, names, refs, times, context, keys=(), labels=None, new=None
+):
+    """`names` are the entities (package:NAME, as a whitelist rule names them); `labels`, if
+    given, how the summary shows each (with its version, say)."""
+    labels = labels or names
+    shown = ", ".join(labels[:SHOWN]) + (
+        f" and {len(labels) - SHOWN} more" if len(labels) > SHOWN else ""
     )
     first = min(times).isoformat() if times else None
     last = max(times).isoformat() if times else None
@@ -166,7 +172,7 @@ def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(
         refs[:50],
         first,
         last,
-        new=any(context.new_since_previous("packages", k) for k in keys),
+        new=any(context.new_since_previous("packages", k) for k in keys) if new is None else new,
         uncertain=context.uncertain("packages"),
         variant=variant,
         entities_complete=len(names) <= MAX_ENTITIES,
@@ -177,16 +183,83 @@ def _grouped(check_id, title, band, variant, names, refs, times, context, keys=(
     "software.packages",
     "Packages installed, removed or upgraded since the baseline",
     needs_baseline=True,
-    variants=("installed", "removed", "upgraded", "automatic"),
+    variants=("installed", "removed", "upgraded", "automatic", "foreign", "replaced"),
 )
 def packages(context: Context) -> list[Finding]:
     diff = context.changes("packages")
     findings = []
     runs = _updater_runs(context)
+    # pacman's packages built on the machine (the AUR's) or installed from a file: nothing signed
+    # backs them, so they are said apart, and no updater's run or maintenance window explains
+    # them (the Arch and Omarchy plan, decision 3).
+    foreign = family.foreign_packages(context.snapshot)
+    # A package that came from a repository at the baseline and is now one built on the machine,
+    # under the same name (pacman knows a package by its name: a rebuild for "any" replaces the
+    # x86_64 one): an unsigned package replaced a signed one (pacman -U of a rebuilt openssh,
+    # say). Medium, and said whether or not its version changed.
+    was = context.baseline_snapshot
+    signed_then, unknown_then = _signed(was) if was is not None else (set(), set())
+    replaced = sorted(k for k in foreign if _name(k) in signed_then)
+    unjudged = sorted(k for k in foreign if _name(k) in unknown_then and k not in replaced)
+    if unjudged:
+        # The baseline didn't record how these were installed (a collector from before, or a
+        # record without it): whether a signed package was replaced can't be seen.
+        context.gaps.append(
+            f"replacement by a local build not judged for {len(unjudged)} package"
+            f"{'s' if len(unjudged) != 1 else ''}: the baseline doesn't record how"
+            " they were installed (a new baseline does)"
+        )
+    items = context.items("packages")
+    # One finding a package, so a rule naming one hides that one only (a rule for these must
+    # name the package: checker.whitelist).
+    # A package already there under another key (its architecture changed, x86_64 to any) isn't
+    # newly installed: only a replacement of a signed one is said then (just above).
+    removed_names = {_name(k) for k in diff["removed"]}
+    added = (k for k in diff["added"] if k in foreign and k not in replaced)
+    for k in sorted(k for k in added if _name(k) not in removed_names):
+        findings.append(
+            _grouped(
+                "software.packages",
+                "A package built on the machine or installed from a file since the baseline",
+                "low",
+                "foreign",
+                [_name(k)],
+                [context.change_ref("packages", k, "added")],
+                [t] if (t := _time(diff["added"][k].get("installed"))) else [],
+                context,
+                [k],
+                labels=[_labelled(k, foreign)],
+            )
+        )
+    before = context.previous_snapshot
+    foreign_before = (
+        {_name(k) for k in family.foreign_packages(before)} if before is not None else set()
+    )
+    for k in replaced:
+        how = "changed" if k in diff["changed"] else "added" if k in diff["added"] else None
+        findings.append(
+            _grouped(
+                "software.packages",
+                "A package from a repository replaced by one built on the machine or installed"
+                " from a file",
+                "medium",
+                "replaced",
+                [_name(k)],
+                [context.change_ref("packages", k, how) if how else {"item": ["packages", k]}],
+                [t] if (t := _time((items.get(k) or {}).get("installed"))) else [],
+                context,
+                [k],
+                labels=[_labelled(k, foreign)],
+                # Its validation, kept apart from the compared records, may be all that changed:
+                # new unless the previous collection had it built on the machine already.
+                new=_name(k) not in foreign_before,
+            )
+        )
     installed = [
         (k, _time(item.get("installed")))
         for k, item in sorted(diff["added"].items())
         if _name(k) != "gpg-pubkey"  # a signing key: software.repository
+        and k not in foreign
     ]
     for group in _clusters(installed):
         keys = [k for k, _ in group]
@@ -245,6 +318,36 @@ def packages(context: Context) -> list[Finding]:
             )
         )
     return findings
+
+
+def _labelled(key: str, foreign: dict[str, str | None]) -> str:
+    """A package as a summary shows it: its name and version, what pacman never puts in either
+    shown as "?" (a version of "1 and 40 more" mustn't read as the checker's own count)."""
+    version = foreign.get(key)
+    return (
+        f"{family.plain(_name(key))} {family.plain(version)}"
+        if version
+        else family.plain(_name(key))
+    )
+
+
+def _signed(snapshot) -> tuple[set[str], set[str]]:
+    """The names of a snapshot's pacman packages recorded as signature-checked (validation pgp),
+    and of those whose validation isn't recorded (a collector from before kept none)."""
+    builds = (snapshot.live or {}).get("package_builds")
+    builds = builds if isinstance(builds, dict) else {}
+    section = snapshot.sections.get("packages")
+    signed, unknown = set(), set()
+    for key, item in (section.items if section is not None else {}).items():
+        if not isinstance(item, dict) or item.get("manager") != "pacman":
+            continue
+        build = builds.get(key)
+        validation = build.get("validation") if isinstance(build, dict) else None
+        if not isinstance(validation, str):
+            unknown.add(_name(key))
+        elif "pgp" in validation.split():
+            signed.add(_name(key))
+    return signed, unknown - signed
 
 
 def _keyring_updates(context: Context) -> dict[str, datetime | None]:

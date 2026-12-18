@@ -604,7 +604,14 @@ def _omarchy_names(snapshot: Snapshot, baseline: Snapshot | None, verifier: Any)
         return {}
     names = ask()
     if isinstance(names, str):
-        return {"omarchy_names": {"unread": names, "transient": True}}
+        flags = getattr(verifier, "omarchy_flags", None) or {}
+        return {
+            "omarchy_names": {
+                "unread": names,
+                "transient": True,
+                **{f: True for f in ("offline", "starved") if flags.get(f)},
+            }
+        }
     taken = sorted({key.rsplit(" ", 1)[0] for key in foreign} & names)
     return {"omarchy_names": {"taken": taken}}
 
@@ -1246,6 +1253,12 @@ def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
     unchanged_reasons: dict[str, int] = {}
     # The config files' results count for the run's time and the servers being out of reach
     # (#250); the counts and reasons below stay the PAM modules', as the notes word them.
+    asked = (stored or {}).get("omarchy_names")
+    if isinstance(asked, dict):
+        # Omarchy's package list (A.5b) counts for the run's time and reach like a package.
+        transient += bool(asked.get("transient"))
+        offline += bool(asked.get("offline"))
+        starved += bool(asked.get("starved"))
     for result in ((stored or {}).get("config_files") or {}).values():
         if isinstance(result, dict):
             transient += bool(result.get("transient"))

@@ -2862,3 +2862,18 @@ def _foreign_arch():
     taken.sections["packages"].items["yay x86_64"] = {"version": "12-1", "manager": "pacman"}
     taken.live["package_builds"]["yay x86_64"] = {"built": 1, "validation": "none"}
     return taken
+
+
+def test_an_unread_omarchy_list_counts_for_the_run_s_scheduling():
+    class Starved(FakeVerifier):
+        omarchy_flags = {"starved": True}
+
+        def omarchy_names(self):
+            return "Omarchy's package list couldn't be read: out of time"
+
+    after, before = _foreign_arch(), arch_snap("1.7.0-3", GOOD, 100)
+    after.sections["host"] = before.sections["host"]  # Omarchy
+    found = official.verify_pam(after, before, compare(before, after), Starved(), "b0")
+    assert found["omarchy_names"]["starved"] is True
+    counted = official.summary(found)
+    assert counted["starved"] >= 1 and counted["transient"] >= 1

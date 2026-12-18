@@ -2044,3 +2044,14 @@ def test_omarchy_s_package_names_from_its_repository_database():
     # A path that climbs out refuses the whole list.
     site.files[url] = _database({"yay-1-1/desc": b"", "../evil-1-1/desc": b""})
     assert "climbs out" in Verifier(None, fetcher=site).omarchy_names()
+
+
+def test_an_unread_omarchy_list_keeps_why_for_the_run():
+    url = f"{OMARCHY_REPO}/omarchy.db"
+    site = Site()
+    out_of_time = FetchError("out of time")
+    out_of_time.starved = True
+    site.errors[url] = out_of_time
+    verifier = Verifier(None, fetcher=site)
+    assert isinstance(verifier.omarchy_names(), str)
+    assert verifier.omarchy_flags == {"starved": True}

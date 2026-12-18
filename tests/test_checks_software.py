@@ -659,17 +659,19 @@ def test_an_omarchy_name_is_said_at_the_first_collection_too():
     from test_checks import Context, run_checks
     from test_checks_live import snap as live_snap
 
-    def first(official):
+    def first(official, previous=None):
         taken = _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1"))
         taken.sections["host"] = live_snap(host={"os": {"id": "omarchy"}}).sections["host"]
         context = Context(
             host="web01", bundle_id="b1", events=[], snapshot=taken, baseline_id=None,
             since_baseline=None, since_previous=None, earlier_events=lambda: [],
-            baseline_events=lambda: [], official=official,
+            baseline_events=lambda: [], official=official, previous_snapshot=previous,
         )  # fmt: skip
         findings, ran = run_checks(context)
         [status] = [r["status"] for r in ran if r["check"] == "software.packages"]
         found = [(f.variant, f.band, f.summary) for f in findings if f.check == "software.packages"]
+        if previous is not None:
+            return [f.new for f in findings if f.check == "software.packages"]
         return status, found, context.gaps
 
     status, found, _ = first({"omarchy_names": {"taken": ["yay"]}})
@@ -677,3 +679,8 @@ def test_an_omarchy_name_is_said_at_the_first_collection_too():
     # Nothing else needs a baseline: no installs or removals at the first collection.
     status, found, gaps = first({"omarchy_names": {"unread": "no network", "transient": True}})
     assert found == [] and any("no network" in g for g in gaps)
+
+    # A collection taken again as the baseline: what the previous one already had isn't new.
+    names = {"omarchy_names": {"taken": ["yay"]}}
+    assert first(names, previous=_arch(yay=("none", "12-1"))) == [False]
+    assert first(names, previous=_arch(yay=("pgp", "12-1"))) == [True]

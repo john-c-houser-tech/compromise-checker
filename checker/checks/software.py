@@ -202,8 +202,14 @@ def packages(context: Context) -> list[Finding]:
         taken, unread = _omarchy_taken(context, foreign)
         if unread:
             context.gaps.append(unread)
+        # Novelty against the previous collection, as later: a baseline taken again is
+        # reanalysed with no comparison, and what was said before isn't new.
+        before = context.previous_snapshot
+        foreign_before = (
+            {_name(k) for k in family.foreign_packages(before)} if before is not None else set()
+        )
         return [
-            _omarchy_named(context, k, foreign, None, set())
+            _omarchy_named(context, k, foreign, None, foreign_before)
             for k in sorted(k for k in foreign if _name(k) in taken)
         ]
     findings = []

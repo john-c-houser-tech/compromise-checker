@@ -145,6 +145,9 @@ def test_anything_but_mode_and_owner_is_reported_whatever_is_declared():
 def test_nginx_s_temporary_folders_may_belong_to_its_worker_account():
     proxy = {"/var/lib/nginx/proxy": change("nginx", ["owner"], "40700", 33, 0)}
     assert judged(proxy, {}, nginx="pgp") == []
+    # nginx leaves the group: a group changed too is reported (Copilot, #426).
+    both = {"/var/lib/nginx/proxy": change("nginx", ["group", "owner"], "40700", 33, 33)}
+    assert judged(both, {}, nginx="pgp")
     assert judged(proxy, {}, nginx="none")  # built on the machine
     assert judged({p: {**i, "uid": 1000} for p, i in proxy.items()}, {}, nginx="pgp")
     assert judged({"/var/lib/nginx/x": proxy["/var/lib/nginx/proxy"]}, {}, nginx="pgp")
@@ -241,3 +244,12 @@ def test_the_snapshot_keeps_each_declaration_file_by_its_path():
     for name in "bcd":
         assert "lines" not in states[f"/etc/tmpfiles.d/{name}.conf"], name
     assert "relative" not in states and "package_changes" not in builder.sections
+
+
+def test_a_quoted_or_escaped_path_leaves_tmpfiles_explaining_nothing():
+    for path in ('"/var/lib/x/private"', "/var/lib/x/\\x70rivate"):
+        files = {
+            "/etc/tmpfiles.d/00-local.conf": {"package": None, "lines": [f"z {path}"]},
+            SYSTEMD: {"package": "systemd", "lines": ["z /var/lib/x/private 0777 root root"]},
+        }
+        assert judged({"/var/lib/x/private": OPENED}, files, systemd="pgp"), path

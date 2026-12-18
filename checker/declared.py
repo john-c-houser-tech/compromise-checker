@@ -88,6 +88,11 @@ def _plain(where: str) -> bool:
     return all(part not in ("", ".", "..") for part in parts)
 
 
+def _quoted(line: Any) -> bool:
+    fields = line.split() if isinstance(line, str) else []
+    return len(fields) > 1 and any(c in fields[1] for c in "\"'\\")
+
+
 def _pattern(where: str) -> str:
     """A shell pattern for what a path with specifiers or globs could name."""
     return re.sub(r"%.", "*", where.rstrip("/") or "/")
@@ -199,6 +204,10 @@ def declarations(snapshot: Any) -> Declarations:
                 and TMPFILES.fullmatch(tmpfiles[name])
                 else None
             )
+            if any(_quoted(line) for line in entry["lines"]):
+                # A quoted or escaped path (none of Arch's files has one) isn't decoded here:
+                # which path it takes isn't known, so tmpfiles explains nothing.
+                return Declarations({}, [])
             for line in entry["lines"]:
                 parsed = tmpfiles_line(line, trusted) if isinstance(line, str) else None
                 if parsed is None:
@@ -271,8 +280,9 @@ def explained(
     package = item.get("package")
     if package not in signed:
         return False
-    if package in _NGINX and _NGINX_TEMP.fullmatch(path) and "mode" not in results:
-        return uid in _web_ids(snapshot, "accounts") and gid in _web_ids(snapshot, "groups")
+    if package in _NGINX and _NGINX_TEMP.fullmatch(path) and results == {"owner"}:
+        # nginx gives them its worker account and leaves the group (chown(path, user, -1)).
+        return uid in _web_ids(snapshot, "accounts")
     d = found.applying(path, package)
     if d is None:
         return False

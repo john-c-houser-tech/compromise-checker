@@ -250,6 +250,20 @@ machine is usually someone's own computer, so an install there is a different sh
 - **O.1** The Omarchy install (decision 5) and its docs.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 
+- **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each
+  new account's copies of Omarchy's `/etc/skel` (autostart entries, Hyprland's Lua, its toggles)
+  as a medium "new startup file" each: the collector walked all of `/etc/skel` three folders
+  deep, Omarchy's goes deeper (8,471 files on an Omarchy laptop), the walk was cut, the startup
+  section incomplete, and `skel_copy` needs it whole. The collector now reads `/etc/skel` for
+  the start-up files and folders a home is read for, at a home's depths, and sends those
+  files' owners. Checked on the detection golden case with the cut taken away: every copy but
+  the toggles file (beyond the old walk) became the one low `skel_copy` finding. The golden
+  cases keep the old collection; the next Omarchy detection run's will show it. Accepted (the
+  review of #434): against a baseline from the old collector, the skel files beyond its walk
+  (Omarchy's toggles, its hooks, Lua below `.config/hypr`) show as new start-up files once,
+  and a new home's copies of them as their own; only dev builds made such baselines, as Arch
+  and Omarchy came after 0.2.0.
+
 ## Sources
 
 - The Omarchy 4.6.1 laptop: `/etc/os-release`, `/etc/pacman.conf`, `/var/lib/pacman/local/`, `pacman -Q`.

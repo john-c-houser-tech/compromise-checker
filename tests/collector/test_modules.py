@@ -3099,6 +3099,71 @@ class PersistenceTests(FixtureRoot):
         self.assertNotIn("CanaryHomeStartup", raw)
         self.assertNotIn("Exec=/tmp/x", raw)
 
+    def test_etc_skel_is_read_as_a_home_is(self):
+        # Omarchy's /etc/skel: thousands of files, start-up ones deep (its toggles at depth 6).
+        # Only what a home is looked at for is read, at a home's depths, so the walk is whole.
+        for rel in (
+            "etc/skel/.bashrc",
+            "etc/skel/.config/hypr/hyprland.lua",
+            "etc/skel/.config/autostart/a.desktop",
+            "etc/skel/.local/state/omarchy/toggles/hypr/flags.lua",
+            "etc/skel/.config/omarchy/hooks/post-boot.d/x",
+            "etc/skel/.config/app/deep/more/x.conf",  # no start-up place: not read
+            "etc/skel/.local/bin/tool",  # a home's bin: matched by its hash as well
+        ):
+            self.write(rel, b"x\n")
+        records = collect(self.root, ["startup"])
+        self.assertEqual(
+            sorted(n for n in sources(records) if n.startswith("/etc/skel")),
+            [
+                "/etc/skel/.bashrc",
+                "/etc/skel/.config/autostart/a.desktop",
+                "/etc/skel/.config/hypr/hyprland.lua",
+                "/etc/skel/.config/omarchy/hooks/post-boot.d/x",
+                "/etc/skel/.local/bin/tool",
+                "/etc/skel/.local/state/omarchy/toggles/hypr/flags.lua",
+            ],
+        )
+        walks = [w for w in records_named(records, "walk_summary") if "skel" in w["top"]]
+        self.assertTrue(walks)
+        self.assertFalse(any(w["not_descended"]["depth"] or w["truncated"] for w in walks))
+        self.assertNotIn("/etc/skel", [w["top"] for w in walks])
+        # Listed and hashed as the walk of all /etc/skel did: a copy is matched by this hash.
+        listed = {f["path"]: f for f in records_named(records, "file")}
+        self.assertEqual(listed["/etc/skel/.bashrc"]["sha256"], hashlib.sha256(b"x\n").hexdigest())
+        self.assertEqual(listed["/etc/skel/.bashrc"]["type"], "-")
+        self.assertIn("sha256", listed["/etc/skel/.local/state/omarchy/toggles/hypr/flags.lua"])
+        [scope] = records_named(records, "home_startup_scope")
+        self.assertIn("/etc/skel/.bashrc", scope["system"])
+        self.assertIn("/etc/skel/.config/hypr", scope["system"])
+        self.assertNotIn("/etc/skel", scope["system"])
+
+    def test_etc_skel_links_are_listed_not_followed(self):
+        # A link in /etc/skel is listed as a link, its target neither hashed nor sent; a file
+        # reached through a linked folder isn't read (the walk of all /etc/skel never was).
+        self.write("etc/shadow-like", b"root:secret\n")
+        os.makedirs(Path(self.root, "etc/skel"), exist_ok=True)
+        os.symlink("/etc/shadow-like", Path(self.root, "etc/skel/.profile"))
+        self.write("opt/elsewhere/config.fish", b"echo hi\n")
+        self.write("opt/elsewhere/hyprland.lua", b"-- elsewhere\n")
+        os.makedirs(Path(self.root, "etc/skel/.config"), exist_ok=True)
+        os.symlink("/opt/elsewhere", Path(self.root, "etc/skel/.config/fish"))
+        os.symlink("/opt/elsewhere", Path(self.root, "etc/skel/.config/hypr"))
+        records = collect(self.root, ["startup"])
+        listed = {f["path"]: f for f in records_named(records, "file")}
+        self.assertEqual(listed["/etc/skel/.profile"]["type"], "l")
+        self.assertNotIn("sha256", listed["/etc/skel/.profile"])
+        self.assertNotIn("/etc/skel/.config/fish/config.fish", listed)
+        self.assertFalse([n for n in sources(records) if "skel" in n or "shadow" in n])
+        self.assertNotIn("root:secret", json.dumps(records))
+        unread = {r["path"]: r["reason"] for r in records_named(records, "not_examined")}
+        self.assertEqual(
+            unread["/etc/skel/.config/fish/config.fish"], "reached through a symbolic link"
+        )
+        # A linked start-up folder in /etc/skel isn't walked at its target either.
+        self.assertEqual(unread["/etc/skel/.config/hypr"], "reached through a symbolic link")
+        self.assertFalse([p for p in listed if p.startswith("/opt/")])
+
     def test_home_startup_file_linked_to_history_is_not_hashed(self):
         self.write("home/jch/.bash_history", b"ls\n")
         os.link(Path(self.root, "home/jch/.bash_history"), Path(self.root, "home/jch/.zshrc"))
@@ -4156,9 +4221,9 @@ class SystemFilesTests(FixtureRoot):
         )
 
     def test_skel_copies_dont_crowd_out_the_systems_config_owners(self):
-        # Omarchy's package puts thousands of files in /etc/skel: the limit cuts those.
+        # Omarchy's package puts many start-up files in /etc/skel: the limit cuts those.
         self.fixture()
-        skel = [f"/etc/skel/.config/app{i}.conf" for i in range(3)]
+        skel = [f"/etc/skel/.config/autostart/app{i}.desktop" for i in range(3)]
         self.write(
             "var/lib/dpkg/info/systemd:amd64.list",
             ("\n".join([*skel, "/etc/systemd/system.conf"]) + "\n").encode(),

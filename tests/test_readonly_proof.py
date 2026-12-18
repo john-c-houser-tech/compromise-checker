@@ -731,3 +731,31 @@ def test_omarchy_s_mirror_list_is_its_copy_of_arch_alone_and_matches_it(tmp_path
     assert setup.index("again pacman -Sy --noconfirm >/dev/null") > setup.index(
         "omarchy-apply-system"
     )
+
+
+def test_a_write_the_proof_doesn_t_know_says_which_command_made_it():
+    event = {
+        "syscall": "fsetxattr",
+        "comm": "sudo",
+        "exe": "/usr/bin/sudo",
+        "cwd": "/",
+        "proctitle": "sudo -n -ll -U scanner",
+        "pid": "812",
+        "ppid": "790",
+        "paths": [],
+    }
+    verdict = proof.classify([event])
+    assert verdict.unexpected == [
+        "sudo (/usr/bin/sudo) fsetxattr (no path)"
+        " [command: sudo -n -ll -U scanner; pid 812, parent 790]"
+    ]
+    # The login's own sudo is still login machinery.
+    login = {**event, "proctitle": proof.LOGIN_SUDO}
+    assert proof.classify([login]).unexpected == []
+    raw = (
+        "type=SYSCALL msg=audit(1.0:7): arch=c000003e syscall=190 success=yes exit=0 a0=3 "
+        'ppid=790 pid=812 auid=1001 uid=0 comm="sudo" exe="/usr/bin/sudo" key="cc-write"\n'
+        "type=PROCTITLE msg=audit(1.0:7): proctitle=7375646F002D6E\n"
+    )
+    [parsed] = proof.parse_audit(raw, {("c000003e", "190"): "fsetxattr"})
+    assert (parsed["pid"], parsed["ppid"], parsed["proctitle"]) == ("812", "790", "sudo -n")

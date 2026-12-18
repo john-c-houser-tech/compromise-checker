@@ -756,6 +756,7 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
             event["syscall"] = (syscalls or {}).get((fields.get("arch", ""), number), number)
             event["comm"] = fields.get("comm") or "?"
             event["exe"] = fields.get("exe") or "?"
+            event["pid"], event["ppid"] = fields.get("pid"), fields.get("ppid")
         elif kind == "CWD":
             event["cwd"] = fields.get("cwd")
         elif kind == "PROCTITLE":
@@ -783,6 +784,8 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
                 "exe": event["exe"],
                 "cwd": event["cwd"],
                 "proctitle": event["proctitle"],
+                "pid": event.get("pid"),
+                "ppid": event.get("ppid"),
                 "paths": paths,
             }
         )
@@ -846,6 +849,18 @@ def _in_memory_relative(info: dict, memory: set[str]) -> bool:
     return not info["raw"].startswith("/") and _in_memory(info, memory)
 
 
+def _whose(event: dict) -> str:
+    """For a write the proof doesn't know: the command line that made it and its process and
+    parent, so a run's report says which program to look at (Omarchy's first run, 2026-12-18,
+    had a sudo whose command line wasn't the login's, and nothing more to go on)."""
+    parts = []
+    if event.get("proctitle"):
+        parts.append(f"command: {event['proctitle']}")
+    if event.get("pid"):
+        parts.append(f"pid {event['pid']}, parent {event.get('ppid') or '?'}")
+    return f" [{'; '.join(parts)}]" if parts else ""
+
+
 def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
     """Every event lands in exactly one place; nothing is silently dropped.
     `memory`: the devices of the server's in-memory filesystems."""
@@ -882,7 +897,7 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
             elif event["exe"] in _OWN_FILE_WRITERS and event["syscall"] in _OWN_FILE_CALLS:
                 verdict.disclosed.append(f"{who} (open file)  — {_OWN_FILE_WRITERS[event['exe']]}")
             else:
-                verdict.unexpected.append(f"{who} (no path)")
+                verdict.unexpected.append(f"{who} (no path){_whose(event)}")
             continue
         if (
             event["exe"].startswith(_USER_GENERATORS)
@@ -929,7 +944,7 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
             if reason:
                 verdict.disclosed.append(f"{who} {path}  — {reason}")
             else:
-                verdict.unexpected.append(f"{who} {path}")
+                verdict.unexpected.append(f"{who} {path}{_whose(event)}")
     for name in ("collector", "unexpected", "disclosed", "sockets"):
         setattr(verdict, name, sorted(set(getattr(verdict, name))))
     return verdict

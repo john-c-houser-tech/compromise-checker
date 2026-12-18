@@ -68,6 +68,10 @@ LINK_COMMAND = Path("/usr/local/sbin/compromise-checker-link")
 # after an update moves Python to a new version (a pacman hook runs the kept installer).
 KEPT = "release"
 PYTHON_HOOK = Path("/etc/pacman.d/hooks/compromise-checker-python.hook")
+# Omarchy's menu lists the desktop entries in the system's data folders (decision 5): one that
+# opens the tool's page the way Omarchy opens its own web apps, and the tool's icon.
+MENU_ENTRY = Path("/usr/local/share/applications/compromise-checker.desktop")
+MENU_ICON = Path("/usr/local/share/icons/hicolor/scalable/apps/compromise-checker.svg")
 FINISHED = (
     PROGRAM / "installed"
 )  # written last, so an install that stopped part way can be run again
@@ -927,6 +931,42 @@ Description = Checking that Compromise Checker still runs on the new Python...
 When = PostTransaction
 Exec = /usr/bin/sh -c "{script}"
 """
+
+
+def menu_entry(address: str = ADDRESS) -> str:
+    """In a window of its own, as Omarchy's web apps open (its launcher needs a Chromium-based
+    browser, and says so); in the default browser if that doesn't work. StartupWMClass is the
+    name Chromium gives that window (omarchy-webapp-window-class), so it's shown as the tool."""
+    page = f"{address}/"
+    host = address.split("://", 1)[1].split(":", 1)[0].lower()
+    return f"""[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Compromise Checker
+Comment=Check your servers for signs that they were compromised
+Exec=sh -c "omarchy-launch-webapp {page} || xdg-open {page}"
+Icon=compromise-checker
+StartupWMClass=chrome-{host}__-Default
+Terminal=false
+StartupNotify=true
+Categories=System;Security;
+"""
+
+
+def write_menu_entry() -> None:
+    """The entry and its icon, the icon from the installed version's own copy."""
+    found = _run(
+        f"{PROGRAM}/current/bin/python",
+        "-I",
+        "-c",
+        "import sysconfig; print(sysconfig.get_paths()['purelib'])",
+    ).stdout.strip()
+    icon = Path(found) / "checker" / "web" / "static" / "favicon.svg"
+    for folder in (MENU_ENTRY.parent, MENU_ICON.parent):
+        folder.mkdir(mode=0o755, parents=True, exist_ok=True)
+    if icon.is_file():
+        _write_file(MENU_ICON, icon.read_text(encoding="utf-8"), 0o644)
+    _write_file(MENU_ENTRY, menu_entry(), 0o644)
 
 
 def write_python_hook(hook: Path = PYTHON_HOOK) -> None:
@@ -3447,8 +3487,12 @@ def install(
     _write_file(FINISHED, f"{version}\n", 0o644)
     if system.personal:
         write_python_hook()  # once installed: before, it would only report that nothing is
+        write_menu_entry()
     if system.personal:
-        say(f"\nCompromise Checker is installed. It answers only on this computer, at {ADDRESS}")
+        say(
+            f"\nCompromise Checker is installed. It answers only on this computer, at {ADDRESS},"
+            " and it's in the menu as Compromise Checker."
+        )
         where = "in a browser on this computer"
     elif web is None:
         say("\nCompromise Checker is installed, and it only answers on this machine for now.")

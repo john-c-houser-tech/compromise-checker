@@ -381,6 +381,30 @@ class PersonalComputer(unittest.TestCase):
         self.assertIn("When = PostTransaction", hook)
         self.assertIn(f"exec /usr/bin/python3 -I -B {kept}/install.py --repair --from {kept}", hook)
 
+    def test_the_menu_entry_opens_the_page_as_omarchy_s_web_apps_open(self):
+        entry = installer.menu_entry()
+        self.assertTrue(entry.startswith("[Desktop Entry]\n"))
+        self.assertIn("Name=Compromise Checker\n", entry)
+        self.assertIn(
+            'Exec=sh -c "omarchy-launch-webapp http://127.0.0.1:8088/'
+            ' || xdg-open http://127.0.0.1:8088/"\n',
+            entry,
+        )
+        self.assertIn("Icon=compromise-checker\n", entry)
+        self.assertIn("Type=Application\n", entry)
+        # The class Chromium gives that window, as omarchy-webapp-window-class works it out.
+        self.assertIn("StartupWMClass=chrome-127.0.0.1__-Default\n", entry)
+        class_script = Path("/usr/share/omarchy/bin/omarchy-webapp-window-class")
+        if class_script.is_file():  # on an Omarchy machine: Omarchy's own answer
+            done = subprocess.run(
+                [str(class_script), "http://127.0.0.1:8088/"], capture_output=True, text=True
+            )
+            self.assertIn(f"StartupWMClass={done.stdout.strip()}\n", entry)
+
+    def test_the_icon_is_the_tool_s_own(self):
+        icon = ROOT / "checker" / "web" / "static" / "favicon.svg"
+        self.assertTrue(icon.read_text(encoding="utf-8").startswith("<svg"))
+
     def test_pacman_failing_to_answer_stops(self):
         self.pacman(1)
         with self.assertRaisesRegex(installer.Stop, "couldn't say"):

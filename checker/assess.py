@@ -31,7 +31,13 @@ from checker.correlate import find_chains
 from checker.events import PARSER_VERSION, Event
 from checker.evidence import Config, EvidenceError, Store, open_text, seal_text
 from checker.inventory import Inventory
-from checker.official import authselect_targets, config_targets, stored_is_current, verify_pam
+from checker.official import (
+    authselect_targets,
+    config_targets,
+    stored_is_current,
+    verify_pam,
+    wants_omarchy_names,
+)
 from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
@@ -406,6 +412,7 @@ def official_results(
         official_targets(snapshot, since_baseline, every=True)
         or config_targets(snapshot, since_baseline)
         or authselect_targets(snapshot, since_baseline)
+        or wants_omarchy_names(snapshot, baseline_snapshot)
     ):
         return None
     previous_results = None

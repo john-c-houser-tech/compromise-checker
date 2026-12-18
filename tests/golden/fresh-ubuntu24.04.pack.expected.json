@@ -274,7 +274,8 @@
   },
   {
    "check": "software.packages",
-   "status": "this bundle is the baseline"
+   "findings": 0,
+   "status": "ran"
   },
   {
    "check": "software.repository",

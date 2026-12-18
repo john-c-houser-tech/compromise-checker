@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from checker import authselect
+from checker import authselect, family
 from checker.packs.versions import VersionError, compare
 from checker.snapshot import Snapshot
 from checker.verify import Contents, Lookup, Verifier, compare_mode, package_paths
@@ -34,11 +34,12 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 12  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 13  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
 # rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
 # Omarchy's packages (the Arch and Omarchy plan, A.4b); 12: an Arch or Omarchy package that
-# doesn't check out at the source is a version_unverified finding, not only a note (#421)
+# doesn't check out at the source is a version_unverified finding, not only a note (#421); 13: the
+# packages built on an Omarchy machine under a name Omarchy's repository has (A.5b)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -493,6 +494,8 @@ def verify_pam(
     not_checked) and what it was checked against, or the reason it wasn't.
     A result marked "transient" failed on this machine's side (network,
     time, gpgv) and is asked again the next time a verifier is given."""
+    # First, before any package's download can use up the time: the list is small.
+    names = _omarchy_names(snapshot, baseline, verifier)
     files = {}
     asked: dict[Lookup, Any] = {}  # one package update changes many modules: ask once
     seen = _newest_seen(previous, previous_results)
@@ -569,7 +572,48 @@ def verify_pam(
         # Kept apart: the PAM checks read "files" as PAM modules (#250).
         "config_files": config,
         "mismatched": {path: sorted(keys) for path, keys in sorted(mismatched.items()) if keys},
+        **names,
     }
+
+
+def omarchy_machine(snapshot: Snapshot, baseline: Snapshot | None = None) -> bool:
+    """Omarchy, by this collection's os-release or the baseline's: a server that now says it is
+    Arch is still judged as the Omarchy it was (a changed system is said elsewhere)."""
+    return any(
+        taken is not None and (_os(taken) or ("",))[0] == "omarchy"
+        for taken in (snapshot, baseline)
+    )
+
+
+def wants_omarchy_names(snapshot: Snapshot, baseline: Snapshot | None = None) -> bool:
+    """Whether this collection needs Omarchy's package list (checker.assess asks the verifier
+    for it even with no PAM module or config file to check)."""
+    return omarchy_machine(snapshot, baseline) and bool(family.foreign_packages(snapshot))
+
+
+def _omarchy_names(snapshot: Snapshot, baseline: Snapshot | None, verifier: Any) -> dict[str, Any]:
+    """On Omarchy, which of the packages built on the machine (or installed from a file) take a
+    name Omarchy's repository has (the Arch and Omarchy plan, decision 3, A.5b):
+    {"omarchy_names": {"taken": [names]}}, or {"unread": reason, "transient": True} when its
+    package list couldn't be read (asked again next time). Nothing elsewhere, or with none."""
+    if not wants_omarchy_names(snapshot, baseline):
+        return {}
+    foreign = family.foreign_packages(snapshot)
+    ask = getattr(verifier, "omarchy_names", None)
+    if ask is None:
+        return {}
+    names = ask()
+    if isinstance(names, str):
+        flags = getattr(verifier, "omarchy_flags", None) or {}
+        return {
+            "omarchy_names": {
+                "unread": names,
+                "transient": True,
+                **{f: True for f in ("offline", "starved") if flags.get(f)},
+            }
+        }
+    taken = sorted({key.rsplit(" ", 1)[0] for key in foreign} & names)
+    return {"omarchy_names": {"taken": taken}}
 
 
 MAX_MISMATCHED_PER_PATH = 20  # the server picks the hashes: kept bounded
@@ -1093,10 +1137,13 @@ def _build(snapshot: Snapshot, key: str) -> int | tuple[str, str]:
     ):
         return "the collection doesn't say which build of its package is installed", "version"
     validation = build.get("validation")
-    if not isinstance(validation, str) or "pgp" not in validation.split():
+    if not isinstance(validation, str) or family.local_build(validation):
         # Built on the machine (from the AUR, say) or installed from a file: no signed package.
+        # One a repository gave without a signature check ("sha256": Omarchy's offline installer)
+        # is checked against the signed one like any other.
         return (
-            "its package was installed without a signature check (built on the machine, say)",
+            "its package was built on the machine or installed from a file, so no signed package"
+            " backs it",
             "package",
         )
     return build["built"]
@@ -1178,8 +1225,13 @@ def stored_is_current(
         and isinstance(stored.get("files"), dict)
     ):
         return False
+    asked = stored.get("omarchy_names")
     return not (
-        retrying and any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+        retrying
+        and (
+            any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+            or (isinstance(asked, dict) and asked.get("transient"))
+        )
     )
 
 
@@ -1201,6 +1253,12 @@ def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
     unchanged_reasons: dict[str, int] = {}
     # The config files' results count for the run's time and the servers being out of reach
     # (#250); the counts and reasons below stay the PAM modules', as the notes word them.
+    asked = (stored or {}).get("omarchy_names")
+    if isinstance(asked, dict):
+        # Omarchy's package list (A.5b) counts for the run's time and reach like a package.
+        transient += bool(asked.get("transient"))
+        offline += bool(asked.get("offline"))
+        starved += bool(asked.get("starved"))
     for result in ((stored or {}).get("config_files") or {}).values():
         if isinstance(result, dict):
             transient += bool(result.get("transient"))

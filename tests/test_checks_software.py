@@ -444,14 +444,15 @@ def test_a_foreign_package_installed_since_the_baseline_is_said_apart():
     after = arch(bash="pgp", airship="none", yay="none", stripe="sha256", curl="pgp")
     every = of(run([], after, baseline=before), "software.packages")
     found = {f.variant: f for f in every}
-    # Built on the machine (yay) or installed from a file with only a checksum (stripe): low,
-    # said apart, one finding each with its version; the one there at the baseline isn't new.
+    # Built on the machine (yay): low, said apart, one finding each with its version; the one
+    # there at the baseline isn't new. A repository's package with only a checksum (stripe, as
+    # Omarchy's offline installer leaves hundreds) is an ordinary install.
     foreign = [f for f in every if f.variant == "foreign"]
-    assert [f.summary for f in foreign] == ["1: stripe 1.0-1", "1: yay 1.0-1"]
+    assert [f.summary for f in foreign] == ["1: yay 1.0-1"]
     assert {f.band for f in foreign} == {"low"}
     # A rule names the package, not its version.
-    assert [f.entities for f in foreign] == [["package:stripe"], ["package:yay"]]
-    assert found["installed"].summary == "1: curl"
+    assert [f.entities for f in foreign] == [["package:yay"]]
+    assert found["installed"].summary == "2: curl, stripe"
     assert "replaced" not in found  # no baseline snapshot given: nothing to compare
 
 
@@ -471,7 +472,7 @@ def _arch(when=AT, **validation):
 def test_a_signed_package_replaced_by_a_local_build_is_medium():
     before = _arch(openssh=("pgp", "10.2p1-1"), sudo=("pgp", "1.9.17-1"), yay=("none", "12-1"))
     # The same version rebuilt on the machine (pacman -U), and a newer one: both replaced.
-    after = _arch(openssh=("none", "10.2p1-1"), sudo=("sha256", "1.9.18-1"), yay=("none", "13-1"))
+    after = _arch(openssh=("none", "10.2p1-1"), sudo=("none", "1.9.18-1"), yay=("none", "13-1"))
     every = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
     replaced = [f for f in every if f.variant == "replaced"]
     assert [(f.band, f.summary) for f in replaced] == [
@@ -496,7 +497,8 @@ def test_a_broad_rule_doesnt_hide_software_nothing_signed_backs():
 
     assert ("software.packages", "foreign") in NAMED_ONLY
     assert ("software.packages", "replaced") in NAMED_ONLY
-    for variant in ("foreign", "replaced"):
+    assert ("software.packages", "omarchy_name") in NAMED_ONLY
+    for variant in ("foreign", "replaced", "omarchy_name"):
         with pytest.raises(ValidationError, match="must name the package"):
             Match(check="software.packages", variant=variant)
     # One naming the package hides that package's finding, not another's.
@@ -586,3 +588,99 @@ def test_a_replacement_with_only_its_validation_changed_is_new_the_first_time():
 
     assert replaced(_arch(openssh=("pgp", "10.2p1-1"))).new  # signed last time: new now
     assert not replaced(_arch(openssh=("none", "10.2p1-1"))).new  # already said last time
+
+
+def test_a_local_build_under_an_omarchy_name_is_medium():
+    from test_checks import Context, compare, run_checks
+    from test_checks_live import snap as live_snap
+
+    def judged(official, os_id="omarchy", previous=None, baseline_id=None, walker="none"):
+        before = _arch(bash=("pgp", "5.3-1"), walker=(walker, "1-1"))
+        after = _arch(bash=("pgp", "5.3-1"), walker=(walker, "1-1"), yay=("none", "12-1"))
+        if previous == "foreign":
+            previous = _arch(bash=("pgp", "5.3-1"), walker=(walker, "1-1"), yay=("none", "12-1"))
+        for taken, os in ((before, baseline_id or os_id), (after, os_id), (previous, os_id)):
+            if taken is not None:
+                taken.sections["host"] = live_snap(host={"os": {"id": os}}).sections["host"]
+        context = Context(
+            host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+            since_baseline=compare(before, after),
+            since_previous=compare(previous, after) if previous else None,
+            earlier_events=lambda: [], baseline_events=lambda: [], baseline_snapshot=before,
+            previous_snapshot=previous, official=official,
+        )  # fmt: skip
+        found = [f for f in run_checks(context)[0] if f.check == "software.packages"]
+        if previous is not None:
+            return {(f.variant, f.summary, f.band, f.new) for f in found}, context.gaps
+        return {(f.variant, f.summary, f.band) for f in found}, context.gaps
+
+    # walker was there at the baseline (and stays medium while it is); yay is new and has an
+    # Omarchy name too: medium, not the low "foreign" one.
+    found, gaps = judged({"omarchy_names": {"taken": ["walker", "yay"]}})
+    assert found == {
+        ("omarchy_name", "1: walker 1-1", "medium"), ("omarchy_name", "1: yay 12-1", "medium")
+    }  # fmt: skip
+    assert not [g for g in gaps if "Omarchy's package names" in g]
+    # Unread, or not checked at all: a gap says so, and yay is the ordinary new local build.
+    for official, why in (
+        ({"omarchy_names": {"unread": "no network", "transient": True}}, "no network"),
+        (None, "verify off, or not run"),
+    ):
+        found, gaps = judged(official)
+        assert found == {("foreign", "1: yay 12-1", "low")}
+        [said] = [g for g in gaps if g.startswith("local builds under Omarchy's package names")]
+        assert why in said
+    # Omarchy at the baseline, saying it is Arch now: still judged as Omarchy.
+    before_id = "omarchy"
+    found, gaps = judged({"omarchy_names": {"taken": ["yay"]}}, os_id="arch", baseline_id=before_id)
+    assert ("omarchy_name", "1: yay 12-1", "medium") in found
+    # Reported as a local build last time: not new now (the list is the controller's to read).
+    found, _ = judged({"omarchy_names": {"taken": ["yay"]}}, previous="foreign")
+    assert found >= {("omarchy_name", "1: yay 12-1", "medium", False)}
+    # A repository's package with only a checksum (Omarchy's offline installer) isn't a local
+    # build, so its Omarchy name raises nothing.
+    found, _ = judged({"omarchy_names": {"taken": ["walker", "yay"]}}, walker="sha256")
+    assert ("omarchy_name", "1: walker 1-1", "medium") not in found
+    # Not Omarchy: not asked, nothing said.
+    found, gaps = judged(None, os_id="arch")
+    assert found == {("foreign", "1: yay 12-1", "low")}
+    assert not [g for g in gaps if "Omarchy's package names" in g]
+
+
+def test_a_checksum_only_package_replaced_by_a_local_build_is_medium_too():
+    # Put in by Omarchy's offline installer (a repository's, checksum only), then rebuilt here.
+    before = _arch(sudo=("sha256", "1.9.17-1"))
+    after = _arch(sudo=("none", "1.9.17-1"))
+    found = of(run([], after, baseline=before, baseline_snapshot=before), "software.packages")
+    assert [(f.variant, f.band) for f in found] == [("replaced", "medium")]
+
+
+def test_an_omarchy_name_is_said_at_the_first_collection_too():
+    from test_checks import Context, run_checks
+    from test_checks_live import snap as live_snap
+
+    def first(official, previous=None):
+        taken = _arch(bash=("pgp", "5.3-1"), yay=("none", "12-1"))
+        taken.sections["host"] = live_snap(host={"os": {"id": "omarchy"}}).sections["host"]
+        context = Context(
+            host="web01", bundle_id="b1", events=[], snapshot=taken, baseline_id=None,
+            since_baseline=None, since_previous=None, earlier_events=lambda: [],
+            baseline_events=lambda: [], official=official, previous_snapshot=previous,
+        )  # fmt: skip
+        findings, ran = run_checks(context)
+        [status] = [r["status"] for r in ran if r["check"] == "software.packages"]
+        found = [(f.variant, f.band, f.summary) for f in findings if f.check == "software.packages"]
+        if previous is not None:
+            return [f.new for f in findings if f.check == "software.packages"]
+        return status, found, context.gaps
+
+    status, found, _ = first({"omarchy_names": {"taken": ["yay"]}})
+    assert status == "ran" and found == [("omarchy_name", "medium", "1: yay 12-1")]
+    # Nothing else needs a baseline: no installs or removals at the first collection.
+    status, found, gaps = first({"omarchy_names": {"unread": "no network", "transient": True}})
+    assert found == [] and any("no network" in g for g in gaps)
+
+    # A collection taken again as the baseline: what the previous one already had isn't new.
+    names = {"omarchy_names": {"taken": ["yay"]}}
+    assert first(names, previous=_arch(yay=("none", "12-1"))) == [False]
+    assert first(names, previous=_arch(yay=("pgp", "12-1"))) == [True]

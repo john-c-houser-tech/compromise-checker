@@ -85,18 +85,28 @@ def plain(text: str) -> str:
     return _UNSHOWN.sub("?", text)[:128]
 
 
+def local_build(validation: Any) -> bool:
+    """Whether pacman's VALIDATION for a package says it was built on the machine (from the AUR,
+    say) or installed from a file: "none", with no signature and no checksum from a repository's
+    database. "sha256" alone is a repository's package installed without a signature check
+    (Omarchy's offline installer puts in hundreds so): a repository's, checked against the signed
+    one off the server like any other."""
+    words = set(validation.split()) if isinstance(validation, str) else set()
+    return bool(words) and words <= {"none"}
+
+
 def foreign_packages(snapshot: Any) -> dict[str, str | None]:
-    """{package key ("yay x86_64"): version} of pacman's packages installed without a signature
-    check: built on the machine (from the AUR, say) or installed from a file (decision 3). Their
-    files are checked against pacman's own records only, which nothing signed backs. A package
-    whose validation wasn't recorded isn't counted: that it is foreign isn't known."""
+    """{package key ("yay x86_64"): version} of pacman's packages built on the machine (from the
+    AUR, say) or installed from a file (decision 3; local_build). Their files are checked against
+    pacman's own records only, which nothing signed backs. A package whose validation wasn't
+    recorded isn't counted: that it is foreign isn't known."""
     builds = (getattr(snapshot, "live", None) or {}).get("package_builds")
     section = (getattr(snapshot, "sections", None) or {}).get("packages")
     items = section.items if section is not None else {}
     found: dict[str, str | None] = {}
     for key, build in (builds if isinstance(builds, dict) else {}).items():
         validation = build.get("validation") if isinstance(build, dict) else None
-        if isinstance(key, str) and isinstance(validation, str) and "pgp" not in validation.split():
+        if isinstance(key, str) and local_build(validation):
             version = (
                 (items.get(key) or {}).get("version") if isinstance(items.get(key), dict) else None
             )

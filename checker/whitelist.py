@@ -186,7 +186,7 @@ class Match(BaseModel):
         # one package mustn't hide the next one built on the machine.
         if (
             self.check == "software.packages"
-            and self.variant in ("foreign", "replaced")
+            and self.variant in ("foreign", "replaced", "omarchy_name")
             and self.package is None
         ):
             raise ValueError(f"a rule for {self.variant} packages must name the package")
@@ -881,6 +881,7 @@ NAMED_ONLY = {
     # Software nothing signed vouches for (the Arch and Omarchy plan, decision 3): a rule names it.
     ("software.packages", "foreign"),
     ("software.packages", "replaced"),
+    ("software.packages", "omarchy_name"),
     ("pam.changes", "differs"),
     ("pam.changes", "owner_changed"),
     ("pam.changes", "owners_cut"),

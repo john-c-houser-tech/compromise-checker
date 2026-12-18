@@ -55,8 +55,10 @@ from checker.snapshot import Snapshot
 # 39: pacman's repository order and signature levels (software.repository's above, order and
 # signatures). 40: packages built on the machine or installed from a file (software.packages'
 # foreign and replaced, and the coverage's foreign_packages; the Arch and Omarchy plan, A.5a).
-# 42: a desktop's start-up places (Hyprland's configuration, the session's environment, display
-# managers' sessions and settings), judged new only once a collector reads them (A.5c).
+# 41: on Omarchy, those under a name Omarchy's repository has (omarchy_name, A.5b).
+# 42: a desktop's start-up places (Hyprland's configuration and where Omarchy's Lua loads from,
+# the session's environment, display managers' sessions and settings), judged new only once a
+# collector reads them (A.5c).
 CHECKS_VERSION = 42
 
 COMPROMISE = "compromise indicator"

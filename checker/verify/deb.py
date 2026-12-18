@@ -332,16 +332,29 @@ def deb_files(deb: bytes) -> dict[str, dict]:
     names = [n for n in members if n.startswith("data.tar")]
     if len(names) != 1:
         raise PackageError("a .deb without exactly one data archive")
+    readable(".deb")
+    return archive_files(decompress(members[names[0]], names[0], MAX_DATA))[0]
+
+
+def readable(kind: str) -> None:
+    """Refuses (for now, asked again later) when this Python's tarfile can't be held to _Member."""
     if not _strict():
         # The checker's machine, not the package: asked again, never kept.
         unfit = PackageError(
             "this Python reads tar archives another way than the checker knows:"
-            " .deb packages can't be read safely with it"
+            f" {kind} packages can't be read safely with it"
         )
         unfit.transient = True
         raise unfit
-    blob = decompress(members[names[0]], names[0], MAX_DATA)
+
+
+def archive_files(blob: bytes, wanted=()) -> tuple[dict[str, dict], dict[str, bytes]]:
+    """({absolute path: {"sha256": hex, "mode": "0644"} or {"link": target}}, {path: bytes} of
+    the `wanted` paths) for an unpacked tar archive held in memory (a .deb's data archive, a
+    pacman package): nothing is written out, no link is followed, and a path that climbs out
+    ("..") refuses it. The caller has called readable() first."""
     files: dict[str, dict] = {}
+    kept: dict[str, bytes] = {}
     read = 0
     try:
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:", tarinfo=_Member) as tar:
@@ -360,9 +373,11 @@ def deb_files(deb: bytes) -> dict[str, dict]:
                         # header or an extended header's size record that
                         # says 9 GiB is refused here, before it is read.
                         raise PackageError("files larger than the data archive that holds them")
-                    handle = tar.extractfile(member)
+                    content = tar.extractfile(member).read()
+                    if path in wanted:
+                        kept[path] = content
                     files[path] = {
-                        "sha256": hashlib.sha256(handle.read()).hexdigest(),
+                        "sha256": hashlib.sha256(content).hexdigest(),
                         "mode": f"{member.mode & 0o7777:04o}",
                     }
                 elif member.issym():
@@ -383,7 +398,7 @@ def deb_files(deb: bytes) -> dict[str, dict]:
     except RecursionError:
         # tarfile reads a run of long-name or pax headers by calling itself.
         raise PackageError("the data archive doesn't read: headers nested too deeply") from None
-    return files
+    return files, kept
 
 
 def _clean(name: str) -> str | None:

@@ -30,10 +30,19 @@ class FetchError(Exception):
     checker's own time or a server's answer: only that tells a run the
     servers are out of reach. `starved`: the run gave this host no time, or
     no more (its clock used up, or the servers out of reach): it goes first
-    next run. Never for a host's own `seconds_per_server` running out."""
+    next run. Never for a host's own `seconds_per_server` running out.
+    `redirected`: the server sent the request to another host, which isn't
+    followed (Arch's archive does so for every file it doesn't hold).
+    `too_large`: the file is larger than the limit asked for."""
 
     offline = False
     starved = False
+    redirected = False
+    too_large = False
+
+
+class _Refused(urllib.error.URLError):
+    """A redirect _SameHost won't follow."""
 
 
 def _offline(message: str) -> FetchError:
@@ -57,9 +66,9 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
         if new.scheme not in ("http", "https") or (old.scheme == "https" and new.scheme != "https"):
-            raise urllib.error.URLError(f"refused a redirect to {newurl[:200]}")
+            raise _Refused(f"refused a redirect to {newurl[:200]}")
         if (new.hostname or "").lower() != (old.hostname or "").lower():
-            raise urllib.error.URLError(f"refused a redirect to another host: {newurl[:200]}")
+            raise _Refused(f"refused a redirect to another host: {newurl[:200]}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -177,10 +186,14 @@ class HttpFetcher:
             # OSError; a slow or broken answer is a plain OSError (the server
             # was reached), and a refused redirect a plain reason.
             offline = isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, OSError)
-            raise (_offline if offline else FetchError)(f"{url[:200]}: {reason}") from None
+            error = (_offline if offline else FetchError)(f"{url[:200]}: {reason}")
+            error.redirected = isinstance(exc, _Refused)
+            raise error from None
         data = b"".join(chunks)
         if first is not None:
             return data[:first]
         if size > limit:
-            raise FetchError(f"{url[:200]}: larger than {limit} bytes")
+            error = FetchError(f"{url[:200]}: larger than {limit} bytes")
+            error.too_large = True
+            raise error
         return data

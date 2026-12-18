@@ -2098,7 +2098,8 @@ def pam_changes(context: Context) -> list[Finding]:
         if pam_module(key) == "pam_exec.so" and key not in added:
             # In its package's own file, the same as in the signed package: information, the
             # line and what it runs as the package ships them (Omarchy's login files run
-            # programs; John, 2026-12-18). The program itself is a package file, checked as one.
+            # programs; John, 2026-12-18). The program it runs isn't checked here: package.changed
+            # and files.unowned cover it, from the package records on the server.
             path = item.get("path") if isinstance(item.get("path"), str) else None
             result = config_result(context, "pam", path) if path else None
             if package_own(result):

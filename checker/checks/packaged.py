@@ -101,8 +101,13 @@ def package_own(result: dict[str, Any] | None) -> bool:
     """The file is its package's own as it is now: the same as in the signed package (content,
     mode, owner root), at a version not older than one seen before. Says nothing of when it
     came: for a line that was there already, such as a pam_exec line Omarchy's own login files
-    ship (John, 2026-12-18)."""
-    return _genuine(result)
+    ship (John, 2026-12-18). Not a file authselect builds (no package ships it as written),
+    nor one matched on content alone (its mode not known)."""
+    return (
+        _genuine(result)
+        and result.get("generated_by") != "authselect"
+        and not result.get("mode_unknown")
+    )
 
 
 def from_new_package(result: dict[str, Any] | None) -> bool:

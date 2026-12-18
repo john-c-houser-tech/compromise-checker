@@ -226,7 +226,9 @@ machine is usually someone's own computer, so an install there is a different sh
   is the same as in its signed package (fetched and checked off the server, on every check, the
   first included) is now information (`package_exec`); anywhere else it stays medium, and an
   added or changed one high. The program it runs isn't required to be the same package's (Omarchy's
-  run coreutils' and bash's): it is a package file, checked as one (CHECKS_VERSION 46,
+  run coreutils' and bash's): `package.changed` and `files.unowned` cover it, from the package
+  records on the server, until package files are checked against the signed packages (below).
+  Only with a known mode and a root owner; never an authselect-built file (CHECKS_VERSION 46,
   OFFICIAL_VERSION 14).
 - **Later: package files against the signed packages.** The expected mode, owner and hash of each
   pacman file come from the database on the server, which root can rewrite; checking them, and the

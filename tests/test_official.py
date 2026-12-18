@@ -2885,11 +2885,11 @@ LOGIN = "/etc/pam.d/login"
 EXEC_LINE = f"{LOGIN}: auth optional pam_exec.so quiet /usr/bin/rm -f /run/x"
 
 
-def exec_snap(owners=None, sha=GOOD, rules=None):
+def exec_snap(owners=None, sha=GOOD, rules=None, **item):
     found = config_snap({}, owners if owners is not None else {LOGIN: owner("systemd", "x86_64")})
-    found.sections["pam"] = Section(
-        {LOGIN: {"content_sha256": sha, "mode": "0644", "size": 9, "content_bytes": 9}}
-    )
+    fields = {"content_sha256": sha, "mode": "0644", "size": 9, "content_bytes": 9, "uid": 0}
+    fields["gid"] = 0
+    found.sections["pam"] = Section({LOGIN: {**fields, **item}})
     found.sections["pam_rules"] = Section(
         rules if rules is not None else {EXEC_LINE: {"path": LOGIN}}
     )
@@ -2951,3 +2951,42 @@ def test_only_pam_files_with_a_pam_exec_line_are_checked_when_unchanged():
     verifier = FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}})
     result = official.verify_pam(plain, None, None, verifier, None)
     assert result["config_files"] == {} and verifier.asked == []
+
+
+def test_a_pam_exec_line_is_lowered_only_on_positive_evidence():
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    package = {LOGIN: {"sha256": GOOD, "mode": "0644"}}
+    # Another owner than root, or an owner or mode the collection didn't say: not checked.
+    for item in ({"uid": 1000}, {"gid": 5}, {"uid": None}, {"mode": None}):
+        now = exec_snap(**item)
+        verifier = FakeVerifier(package)
+        result = official.verify_pam(now, None, None, verifier, None)
+        assert LOGIN not in result["config_files"] and verifier.asked == [], item
+        assert exec_findings(now, result) == medium, item
+    # A read in doubt (the walk's hash and the text's differ): never matched.
+    now = exec_snap(sha256=GOOD, content_sha256=BAD)
+    result = official.verify_pam(now, None, None, FakeVerifier(package), None)
+    assert result["config_files"][LOGIN]["outcome"] == "not_checked"
+    assert exec_findings(now, result) == medium
+    # The package's mode not known: matched on content alone, which doesn't lower it.
+    now = exec_snap()
+    result = official.verify_pam(now, None, None, FakeVerifier({LOGIN: {"sha256": GOOD}}), None)
+    assert result["config_files"][LOGIN]["mode_unknown"] is True
+    assert exec_findings(now, result) == medium
+
+
+def test_a_result_that_isn_t_the_package_s_own_now_keeps_the_line_medium():
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    now = exec_snap()
+    good = official.verify_pam(
+        now, None, None, FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}}), None
+    )
+    assert exec_findings(now, good)[0][0] == "info"
+
+    def edited(**fields):
+        result = dict(good, config_files={LOGIN: {**good["config_files"][LOGIN], **fields}})
+        return exec_findings(now, result)
+
+    assert edited(older_than_seen=True) == medium  # a downgrade
+    assert edited(sha256=BAD) == medium  # a result for another content than the file's now
+    assert edited(generated_by="authselect") == medium  # no package ships it as written

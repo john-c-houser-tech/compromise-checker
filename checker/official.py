@@ -158,7 +158,8 @@ def config_targets(
     owned = (snapshot.live.get("config_owners") or {}).get("owners") or {}
     found = {}
     if since_baseline is None:
-        return list(_pam_exec_targets(snapshot, owned, found).values())
+        found = _pam_exec_targets(snapshot, owned, found)
+        return [found[p] for p in sorted(found)]
     for section in CONFIG_SECTIONS:
         items = _items(snapshot, section)
         diff = since_baseline.get(section) or {}
@@ -223,10 +224,11 @@ def _pam_exec_targets(
         digest, doubtful = raw_hash(item)
         if digest is None:
             continue  # a link, or not read: nothing to hold to the package
-        mode = item.get("mode") if isinstance(item.get("mode"), str) else None
-        not_root = any(isinstance(item.get(f), int) and item[f] != 0 for f in ("uid", "gid"))
+        mode = item.get("mode")
+        if not isinstance(mode, str) or not all(item.get(f) == 0 for f in ("uid", "gid")):
+            continue  # lowered only on positive evidence: a known mode, owned by root
         found[path] = Target(
-            path, "unchanged", digest, None, "config_owners", mode, False, not_root, doubtful
+            path, "unchanged", digest, None, "config_owners", mode, False, False, doubtful
         )
     return found
 

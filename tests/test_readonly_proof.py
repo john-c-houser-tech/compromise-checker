@@ -499,3 +499,31 @@ def test_the_setup_script_is_shell_that_parses():
         check=False,
     )
     assert done.returncode == 0, done.stderr
+
+
+def test_a_failed_setup_says_its_last_lines_and_the_failing_command(capsys):
+    import subprocess
+
+    import asyncssh
+
+    # The trap names the command that stopped the setup.
+    script = proof.SETUP.split("\n")[1:3] + ["true", "false", "echo never"]
+    done = subprocess.run(
+        ["bash", "--norc", "--noprofile", "-c", "\n".join(script)],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1
+    assert "proof setup: failed (status 1) at line 4: false" in done.stderr
+
+    class Conn:
+        async def run(self, *args, **kwargs):
+            raise asyncssh.ProcessError(
+                None, "setup", None, 1, None, 1, "", "a\n" * 20 + "pacman: error\n"
+            )
+
+    with pytest.raises(asyncssh.ProcessError):
+        asyncio.run(proof.set_up(Conn(), "the setup", "arch"))
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 15 and printed[-1] == "arch: setup said: pacman: error"

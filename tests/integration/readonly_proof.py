@@ -294,7 +294,15 @@ def setup_notes(stderr: str | bytes | None) -> list[str]:
 async def set_up(conn, setup: str, name: str) -> None:
     """Run SETUP on a new server, and say what it went on without: a proof that needed that
     part then fails for a reason that was printed."""
-    done = await conn.run(setup, check=True, timeout=900)  # room for the fetch's three tries
+    try:
+        done = await conn.run(setup, check=True, timeout=900)  # room for the fetch's three tries
+    except asyncssh.ProcessError as exc:
+        # What it said last, the failing command among it (SETUP's ERR trap): the exit status
+        # alone doesn't say which step (the Arch run, 2026-12-18).
+        text = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr
+        for line in (text or "").splitlines()[-15:]:
+            print(f"{name}: setup said: {line}")
+        raise
     for line in setup_notes(done.stderr):
         print(f"{name}: {line}")
 
@@ -418,6 +426,7 @@ PROOF_SITE_SECRET = "proofsitesecret"
 
 SETUP = r"""
 set -eu
+trap 'echo "proof setup: failed (status $?) at line $LINENO: $BASH_COMMAND" >&2' ERR
 # Arch (plan A.6): everything the setup uses, in one go. Arch has no partial upgrades, so the
 # system is brought up to date with them (docs/scanner-account.md), its keyring first (an image
 # weeks old can't check newer packages otherwise). Not the kernel: a new one's modules replace

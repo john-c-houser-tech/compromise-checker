@@ -111,6 +111,7 @@ def test_dpkg_tilde_chain():
         ("dpkg", "999999999999999999999999:0-1"), ("dpkg", "9" * 5000 + ":1"),
         ("dpkg", "1.0_1"), ("dpkg", "1.0-1:2"),
         ("rpm", "9" * 5000 + ":1"), ("dpkg", None), ("rpm", 3),
+        ("pacman", ""), ("pacman", " 1.0"), ("pacman", "1\u00e90"), ("pacman", None),
     ],
 )  # fmt: skip
 def test_what_isnt_a_version(family, text):

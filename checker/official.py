@@ -794,8 +794,17 @@ def _against(
     built = None
     if SYSTEMS[system_id] == "pacman":
         build = _build(snapshot, installed[0])
-        if isinstance(build, str):
-            return dict(result, outcome="not_checked", reason=build)
+        if isinstance(build, tuple):
+            # The server's own records switch the check off here, so it is never only a note:
+            # marked, an unchanged module from it is a finding of its own (A.4b's review).
+            reason, kind = build
+            return dict(result, outcome="not_checked", reason=reason, unverified=kind)
+        then = _build(baseline, earlier[0]) if earlier and earlier[1] == version else None
+        if isinstance(then, int) and then != build:
+            # The same version, another build (Omarchy's for Arch's, both genuine): pacman
+            # doesn't do that in an update, so a match would explain nothing.
+            swapped = "its package is another build than the baseline's, at the same version"
+            return dict(result, outcome="not_checked", unverified="package", reason=swapped)
         built = build
     official = package(
         Lookup(system_id, release, owner["package"], version, arch, built=built,
@@ -875,7 +884,7 @@ def _at_baseline(target, official, package, system_id, release, owner, earlier, 
         # The baseline's build, which needn't be this one even at the same version (Omarchy's
         # build and Arch's): not known, or not from a repository, and nothing can be said.
         built = _build(baseline, earlier[0])
-        if isinstance(built, str):
+        if not isinstance(built, int):
             return None, None
     if earlier[1] != official.lookup.version or built != official.lookup.built:
         if not LOOKUP_FIELD.fullmatch(earlier[1]):
@@ -1070,18 +1079,25 @@ def _os(snapshot: Snapshot) -> tuple[str, str] | None:
     return None
 
 
-def _build(snapshot: Snapshot, key: str) -> int | str:
+def _build(snapshot: Snapshot, key: str) -> int | tuple[str, str]:
     """A pacman package's build date, which picks out the installed build among those of one
-    version (Omarchy's and Arch's); or why it can't be checked against a signed package."""
+    version (Omarchy's and Arch's); or why it can't be checked against a signed package, and
+    how it is marked (Official.unlisted's words)."""
     builds = snapshot.live.get("package_builds")
     build = builds.get(key) if isinstance(builds, dict) else None
-    if not isinstance(build, dict) or not isinstance(build.get("built"), int):
-        return "the collection doesn't say which build of its package is installed"
+    if (
+        not isinstance(build, dict)
+        or isinstance(build.get("built"), bool)
+        or not isinstance(build.get("built"), int)
+    ):
+        return "the collection doesn't say which build of its package is installed", "version"
     validation = build.get("validation")
     if not isinstance(validation, str) or "pgp" not in validation.split():
-        # Built on the machine (from the AUR, say) or installed from a file: foreign packages
-        # are A.5's.
-        return "its package was installed without a signature check (built on the machine, say)"
+        # Built on the machine (from the AUR, say) or installed from a file: no signed package.
+        return (
+            "its package was installed without a signature check (built on the machine, say)",
+            "package",
+        )
     return build["built"]
 
 

@@ -2744,8 +2744,10 @@ def test_a_package_built_on_the_machine_or_with_no_build_recorded_is_not_looked_
     before = arch_snap("1.7.0-3", GOOD, 100)
     local = arch_check(before, arch_snap("1.7.1-1", BAD, 200, validation="none"), verifier)
     assert local["outcome"] == "not_checked" and "without a signature check" in local["reason"]
+    assert local["unverified"] == "package"
     older = arch_check(before, arch_snap("1.7.1-1", BAD, 200, builds=False), verifier)
     assert older["outcome"] == "not_checked" and "which build" in older["reason"]
+    assert older["unverified"] == "version"
     assert verifier.asked == []
 
 
@@ -2768,3 +2770,34 @@ def test_the_baseline_s_build_is_the_one_asked_for_at_the_baseline():
         target, now, verifier.package, "omarchy", "", owner("pam", "x86_64"), earlier, "x86_64",
         after, unknown,
     ) == (None, None)  # fmt: skip
+
+
+def test_the_server_s_records_cant_quietly_switch_the_check_off():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": GOOD}})
+    # pam_unix.so swapped before the baseline: unchanged since, and not the package's.
+    before = arch_snap("1.7.1-1", BAD, 100)
+    # pacman's records then say its package wasn't signature-checked, or give no build: the
+    # result is marked, so the unchanged module is a finding of its own, not only a note.
+    local = arch_check(before, arch_snap("1.7.1-1", BAD, 100, validation="none"), verifier)
+    assert local["how"] == "unchanged" and local["outcome"] == "not_checked"
+    assert local["unverified"] == "package"
+    unknown = arch_check(before, arch_snap("1.7.1-1", BAD, 100, builds=False), verifier)
+    assert unknown["unverified"] == "version"
+    # The same version, another build than the baseline's (Omarchy's for Arch's, both genuine,
+    # the build date made to match): not an update, and not looked up.
+    swap = arch_check(before, arch_snap("1.7.1-1", GOOD, 200), verifier)
+    assert swap["outcome"] == "not_checked" and swap["unverified"] == "package"
+    assert "another build than the baseline's" in swap["reason"]
+    assert verifier.asked == []
+    # pacman can record more than one validation: pgp among them is enough.
+    both = arch_check(before, arch_snap("1.7.1-1", BAD, 100, validation="sha256 pgp"), verifier)
+    assert both["outcome"] == "differs"
+
+
+def test_only_well_formed_repositories_give_the_order():
+    taken = arch_snap("1.7.1-1", GOOD, 100)
+    taken.sections["package_sources"] = Section({
+        "[extra]": {"position": 2}, "[core]": {"position": 1}, "[odd]": {"position": "1"},
+        "[none]": {}, "junk": {"position": 0}, "[options]": {"position": 0}, "[bad]": "x",
+    })  # fmt: skip
+    assert official._repositories(taken) == ("core", "extra")

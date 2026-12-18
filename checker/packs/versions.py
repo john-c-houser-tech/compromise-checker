@@ -287,6 +287,9 @@ def _pacman_parts(version: object) -> tuple[str, str, str | None]:
     """(epoch, version, release): `[epoch:]version[-release]`, split as libalpm's parseEVR splits
     it (digits then a colon for the epoch, else epoch 0; the last hyphen for the release)."""
     text = _text(version, "pacman")
+    if text != version or not text.isascii():
+        # libalpm counts bytes and trims nothing: what it would read another way isn't ordered.
+        raise VersionError(f"not a pacman version: {str(version)[:100]!r}")
     digits = len(text) - len(text.lstrip("0123456789"))
     rest = text[digits:]
     epoch, upstream = "0", text

@@ -219,6 +219,17 @@ machine is usually someone's own computer, so an install there is a different sh
   laptop install, not by this proof. To expect: Omarchy's `/etc/skel` seeds the setup's later
   accounts (the scanner's included) with its start-up files, and Omarchy's pacman hook refuses a
   direct `pacman -Syu`, so a deploy-day run on Omarchy needs `OMARCHY_ALLOW_DIRECT_PACMAN=1`.
+- **Omarchy's own pam_exec lines** (John, 2026-12-18): the Omarchy read-only run's fresh server
+  had two medium "PAM runs a program" findings from Omarchy's own login files
+  (`/etc/pam.d/greetd-greeter` runs `/usr/bin/rm`, `/etc/pam.d/omarchy-login` runs `/bin/sh -c`
+  with its script in the file), both `omarchy-settings`'. A pam_exec line in a `pam.d` file that
+  is the same as in its signed package (fetched and checked off the server, on every check, the
+  first included) is now information (`package_exec`); anywhere else it stays medium, and an
+  added or changed one high. The program it runs isn't required to be the same package's (Omarchy's
+  run coreutils' and bash's): `package.changed` and `files.unowned` cover it, from the package
+  records on the server, until package files are checked against the signed packages (below).
+  Only with a known mode and a root owner; never an authselect-built file (CHECKS_VERSION 46,
+  OFFICIAL_VERSION 14).
 - **Later: package files against the signed packages.** The expected mode, owner and hash of each
   pacman file come from the database on the server, which root can rewrite; checking them, and the
   declarations, against the packages fetched and verified off the server (A.4's download) would

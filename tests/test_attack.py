@@ -100,6 +100,7 @@ def test_variants_pick_their_own_and_the_rest_fall_back():
     assert attack.techniques("history.disabled", COMPROMISE, "link") == ["T1690"]
     # A change the system's own packages explain is no sign of anyone.
     assert attack.techniques("pam.changes", COMPROMISE, "official_update") == []
+    assert attack.techniques("pam.changes", COMPROMISE, "package_exec") == []
     assert attack.techniques("pam.changes", COMPROMISE, "added") == ["T1556.003"]
     assert attack.techniques("persistence.changes", COMPROMISE, "skel_copy") == []
     assert attack.techniques("persistence.changes", COMPROMISE, "cron") == ["T1053.003"]

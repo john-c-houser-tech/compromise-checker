@@ -112,6 +112,15 @@ def test_a_newer_signed_release_is_installed_beside_the_old_and_switched_to(
     assert (machine.program / "versions" / "0.1.0").is_dir(), "the previous version is kept"
     new = machine.program / "versions" / "0.2.0"
     assert (new / releases.MANIFEST).exists() and (new / releases.SIGNATURE).exists()
+    # Its whole checked release is kept beside it, installer included, so a pacman hook can build
+    # it again after a Python update (Omarchy); not the wheels.
+    kept = new / update_service.KEPT
+    assert {p.name for p in kept.iterdir()} == {
+        releases.MANIFEST, releases.SIGNATURE, *releases.read_manifest(
+            (kept / releases.MANIFEST).read_bytes(), (kept / releases.SIGNATURE).read_bytes()
+        ).files
+    }  # fmt: skip
+    assert releases.INSTALLER in {p.name for p in kept.iterdir()}
     assert machine.status_script.read_text() == "# status of 0.2.0\n"
     assert not (machine.updates / "request").exists()
     assert (machine.updates / "incoming" / "0.2.0").is_dir(), "the account's folder is left to it"

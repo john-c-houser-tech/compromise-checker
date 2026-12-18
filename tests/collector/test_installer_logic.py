@@ -40,6 +40,8 @@ VECTORS = [
 UBUNTU = 'PRETTY_NAME="Ubuntu 24.04.5 LTS"\nID=ubuntu\nVERSION_ID="24.04"\n'
 ROCKY = 'ID="rocky"\nVERSION_ID="9.8"\nPRETTY_NAME="Rocky Linux 9.8 (Blue Onyx)"\n'
 MINT = 'PRETTY_NAME="Linux Mint 22"\nID=linuxmint\nVERSION_ID="22"\nID_LIKE="ubuntu debian"\n'
+OMARCHY = 'NAME="Omarchy"\nPRETTY_NAME="Omarchy"\nID=omarchy\nID_LIKE=arch\nVERSION_ID="4.6.1"\n'
+ARCH = 'NAME="Arch Linux"\nPRETTY_NAME="Arch Linux"\nID=arch\nBUILD_ID=rolling\n'
 
 
 class Signatures(unittest.TestCase):
@@ -133,6 +135,256 @@ class Systems(unittest.TestCase):
     def test_an_older_version_is_refused(self):
         with self.assertRaises(installer.Stop):
             installer.which_system(UBUNTU.replace("24.04", "22.04"))
+
+    def test_omarchy_is_someone_s_own_computer_whatever_its_version(self):
+        for text in (OMARCHY, OMARCHY.replace("4.6.1", "5.0")):
+            system = installer.which_system(text)
+            self.assertTrue(system.personal)
+            self.assertEqual(system.python, "python3")
+            self.assertEqual(system.install[:3], ("pacman", "-S", "--needed"))
+            self.assertNotIn("-y", system.install)  # never a database refresh, nor an upgrade
+            self.assertFalse(any(a.startswith("-Su") or a == "-u" for a in system.install))
+        self.assertFalse(installer.which_system(UBUNTU).personal)
+
+    def test_plain_arch_is_not_an_install_target(self):
+        with self.assertRaisesRegex(installer.Stop, "Arch Linux"):
+            installer.which_system(ARCH)
+
+
+class Repair(unittest.TestCase):
+    """After an update moves the system's Python on (Omarchy), the installed version is built
+    again from its kept release; the one there before stays until that works."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.program = self.folder / "opt"
+        self.target = self.program / "versions" / "1.2.3"
+        (self.target / "bin").mkdir(parents=True)
+        (self.target / "old-build").write_text("x")
+        (self.target / "release").mkdir()
+        (self.target / "release" / "install.py").write_text("# kept")
+        (self.program / "current").symlink_to(self.target)
+        self.ran = []
+        for name, value in (
+            ("PROGRAM", self.program),
+            ("say", lambda text: None),
+            ("get_release", lambda *a: {}),
+            ("_set_labels", lambda: None),
+            ("_note_the_machine", lambda: None),
+            ("write_python_hook", lambda *a: self.ran.append(("hook",))),
+            ("_run", self.fake_run),
+            ("tool_works", lambda *a: True),
+        ):
+            self.addCleanup(setattr, installer, name, getattr(installer, name))
+            setattr(installer, name, value)
+
+    def fake_run(self, *command, **_):
+        self.ran.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    def test_a_good_build_replaces_the_old_and_restarts_the_tool(self):
+        def build(system, version, staged):
+            (installer.PROGRAM / "versions" / version / "bin").mkdir(parents=True)
+
+        self.addCleanup(setattr, installer, "_install_program", installer._install_program)
+        installer._install_program = build
+        self.assertEqual(installer.repair(installer.OMARCHY, "1.2.3", None), 0)
+        self.assertFalse((self.target / "old-build").exists())
+        self.assertFalse(self.target.with_name(".1.2.3.before-repair").exists())
+        self.assertIn(("hook",), self.ran)
+        self.assertIn(("systemctl", "restart", installer.UNIT), self.ran)
+
+    def test_a_failed_build_puts_the_old_back_and_says_how_to_try_again(self):
+        def build(system, version, staged):
+            (installer.PROGRAM / "versions" / version).mkdir()
+            raise installer.Stop("This step failed: pip install ... no matching distribution")
+
+        self.addCleanup(setattr, installer, "_install_program", installer._install_program)
+        installer._install_program = build
+        with self.assertRaises(installer.Stop) as caught:
+            installer.repair(installer.OMARCHY, "1.2.3", None)
+        words = str(caught.exception)
+        self.assertIn("keys and evidence are untouched", words)
+        self.assertIn("no matching distribution", words)
+        kept = self.program / "current" / "release"
+        self.assertIn(f"sudo python3 -I -B {kept}/install.py --repair --from {kept}", words)
+        self.assertTrue((self.target / "old-build").exists())
+        self.assertNotIn(("systemctl", "restart", installer.UNIT), self.ran)
+
+    def test_whether_the_tool_still_starts_is_asked_of_its_own_python(self):
+        python = self.target / "bin" / "python"
+        installer._run = self.real_run
+        installer.tool_works = self.real_tool_works
+        self.assertFalse(installer.tool_works(self.program))  # no python there at all
+        for code, works in ((0, True), (1, False)):
+            python.write_text(f"#!/bin/sh\nexit {code}\n")
+            python.chmod(0o755)
+            self.assertEqual(installer.tool_works(self.program), works)
+
+    real_run = staticmethod(installer._run)
+    real_tool_works = staticmethod(installer.tool_works)
+
+    def test_what_a_run_does_about_an_installed_tool(self):
+        step = installer.repair_step
+        # Not starting: built again by its own version's installer, or replaced by a newer one.
+        self.assertEqual(step(True, False, False, "1.2.3", "1.2.3"), "repair")
+        self.assertEqual(step(True, False, True, "1.2.3", "1.2.3"), "repair")
+        self.assertEqual(step(True, False, False, "1.9.0", "1.10.0"), "repair")
+        self.assertEqual(step(True, False, False, None, "1.2.3"), "repair")
+        # An older installer never puts its code on the newer version's database.
+        self.assertEqual(step(True, False, False, "1.10.0", "1.9.0"), "other version")
+        self.assertEqual(step(True, False, True, "odd", "1.2.3"), "other version")
+        # --repair with nothing to do, including pacman's hook after an install taken away.
+        self.assertEqual(step(True, True, True, "1.2.3", "1.2.3"), "works")
+        self.assertEqual(step(False, True, True, None, "1.2.3"), "absent")
+        # Otherwise, as before.
+        self.assertIsNone(step(True, True, False, "1.2.3", "1.2.3"))
+        self.assertIsNone(step(False, True, False, None, "1.2.3"))
+
+    def test_a_repair_that_stopped_part_way_keeps_the_whole_copy(self):
+        # Stopped after moving the version aside: a part-built folder in its place.
+        before = self.target.with_name(".1.2.3.before-repair")
+        self.target.rename(before)
+        (self.target / "bin").mkdir(parents=True)
+        (self.target / "half-built").write_text("x")
+        seen = []
+
+        def build(system, version, staged):
+            seen.append(sorted(p.name for p in installer.PROGRAM.joinpath("versions").iterdir()))
+            raise installer.Stop("This step failed: no network")
+
+        self.addCleanup(setattr, installer, "_install_program", installer._install_program)
+        installer._install_program = build
+        with self.assertRaises(installer.Stop):
+            installer.repair(installer.OMARCHY, "1.2.3", None)
+        self.assertEqual(seen, [[".1.2.3.before-repair"]])  # the whole one moved aside again
+        self.assertTrue((self.target / "old-build").exists())
+        self.assertFalse((self.target / "half-built").exists())
+        self.assertFalse(before.exists())
+
+    def test_a_newer_version_that_fails_leaves_current_where_it_was(self):
+        def build(system, version, staged):
+            target = installer.PROGRAM / "versions" / version
+            (target / "bin").mkdir(parents=True)
+            installer.point_current(str(target))  # as _install_program does at its end
+
+        for name, value in (("_install_program", build), ("tool_works", lambda *a: False)):
+            self.addCleanup(setattr, installer, name, getattr(installer, name))
+            setattr(installer, name, value)
+        with self.assertRaises(installer.Stop):
+            installer.repair(installer.OMARCHY, "1.3.0", None)
+        self.assertEqual(os.readlink(self.program / "current"), str(self.target))
+        self.assertTrue((self.program / "current" / "release" / "install.py").is_file())
+        self.assertFalse((self.program / "versions" / "1.3.0").exists())
+
+    def test_a_build_that_does_not_start_is_taken_back(self):
+        def build(system, version, staged):
+            (installer.PROGRAM / "versions" / version / "bin").mkdir(parents=True)
+
+        for name, value in (("_install_program", build), ("tool_works", lambda *a: False)):
+            self.addCleanup(setattr, installer, name, getattr(installer, name))
+            setattr(installer, name, value)
+        with self.assertRaisesRegex(installer.Stop, "doesn't start either"):
+            installer.repair(installer.OMARCHY, "1.2.3", None)
+        self.assertTrue((self.target / "old-build").exists())
+
+    def test_the_hook_does_nothing_once_the_tool_is_taken_away(self):
+        hook = installer.python_hook(self.program)
+        command = hook.split("Exec = ", 1)[1].strip()
+        self.assertTrue(command.startswith('/usr/bin/sh -c "') and command.endswith('"'))
+        script = command[len('/usr/bin/sh -c "') : -1]
+        done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
+
+    def test_the_release_is_kept_beside_its_version_files_only(self):
+        staged = self.folder / "staged"
+        (staged / "sub").mkdir(parents=True)
+        for name in ("release.json", "install.py", "requirements.lock"):
+            (staged / name).write_text(name)
+        (staged / "link").symlink_to(staged / "install.py")
+        installer.keep_release(staged, self.folder / "kept")
+        kept = sorted(p.name for p in (self.folder / "kept").iterdir())
+        self.assertEqual(kept, ["install.py", "release.json", "requirements.lock"])
+        self.assertEqual((self.folder / "kept" / "install.py").stat().st_mode & 0o777, 0o644)
+
+
+class PersonalComputer(unittest.TestCase):
+    """Omarchy: someone's own computer (the Arch and Omarchy plan, decision 5)."""
+
+    def setUp(self):
+        self.said = []
+        real_say, real_run = installer.say, installer._run
+        installer.say = self.said.append
+        self.addCleanup(setattr, installer, "say", real_say)
+        self.ran = []
+        self.addCleanup(setattr, installer, "_run", real_run)
+
+    def answers(self, *typed):
+        left = list(typed)
+        return lambda: left.pop(0)
+
+    def pacman(self, code, listed=""):
+        def run(*command, **_):
+            self.ran.append(command)
+            if command[:2] == ("pacman", "-T"):
+                return subprocess.CompletedProcess(command, code, listed, "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        installer._run = run
+
+    def test_the_note_says_what_holding_the_keys_here_means_and_a_yes_goes_on(self):
+        installer.confirm_personal(self.answers("yes"))
+        note = "\n".join(self.said)
+        for words in ("administrator on every server", "Disk encryption", "screen lock",
+                      "omarchy-update", "firewall", "asleep"):  # fmt: skip
+            self.assertIn(words, note)
+
+    def test_no_or_nobody_to_ask_stops_before_anything(self):
+        for answer in (self.answers("no"), self.answers("")):
+            with self.assertRaisesRegex(installer.Stop, "changed nothing"):
+                installer.confirm_personal(answer)
+        with self.assertRaisesRegex(installer.Stop, "in a terminal"):
+            installer.confirm_personal(None)
+
+    def test_the_server_only_options_are_refused(self):
+        self.assertEqual(installer.personal_refusals(False, None, None, False), [])
+        web = installer.Web("checker.example.org", (), False)
+        refused = installer.personal_refusals(
+            True, web, installer.Choices(True, False, False), True
+        )
+        self.assertEqual(
+            refused, ["--new-machine", "--web-address", "the SSH options", "--console-notice"]
+        )
+
+    def test_nothing_missing_installs_nothing_and_asks_nothing(self):
+        self.pacman(0)
+        installer._install_pacman(installer.OMARCHY, self.answers())
+        self.assertEqual(self.ran, [("pacman", "-T", *installer.OMARCHY.packages)])
+
+    def test_the_command_is_shown_and_only_run_on_a_yes(self):
+        self.pacman(127, "pango\nharfbuzz\n")
+        with self.assertRaisesRegex(installer.Stop, "before installing anything"):
+            installer._install_pacman(installer.OMARCHY, self.answers("no"))
+        self.assertIn("\n  pacman -S --needed --noconfirm pango harfbuzz", "\n".join(self.said))
+        self.assertEqual(len(self.ran), 1)
+        self.ran.clear()
+        installer._install_pacman(installer.OMARCHY, self.answers("yes"))
+        self.assertEqual(
+            self.ran[-1], ("pacman", "-S", "--needed", "--noconfirm", "pango", "harfbuzz")
+        )
+
+    def test_the_python_hook_runs_the_kept_installer_after_a_python_upgrade(self):
+        hook = installer.python_hook(Path("/opt/compromise-checker"))
+        kept = "/opt/compromise-checker/current/release"
+        self.assertIn("Operation = Upgrade\nType = Package\nTarget = python\n", hook)
+        self.assertIn("When = PostTransaction", hook)
+        self.assertIn(f"exec /usr/bin/python3 -I -B {kept}/install.py --repair --from {kept}", hook)
+
+    def test_pacman_failing_to_answer_stops(self):
+        self.pacman(1)
+        with self.assertRaisesRegex(installer.Stop, "couldn't say"):
+            installer._install_pacman(installer.OMARCHY, self.answers())
 
 
 SS = """LISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:* users:(("systemd-resolve",pid=1,fd=1))

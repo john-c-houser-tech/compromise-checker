@@ -14439,7 +14439,10 @@ def test_the_password_chosen_on_the_server_is_kept_with_its_key(keyed, unconfirm
     assert trusted_now() == [], "refused before the key is trusted"
     assert 'id="f-key_server_password"' in said(missing) and pasted in said(missing)
     form = trust_form(pasted, keep="saved", server_password="Horse-battery-77")
-    done = client.post("/manage/server/trust-key", form)
+    typo = client.post("/manage/server/trust-key", form | {"server_password2": "Horse-battery-78"})
+    assert typo.status_code == 400 and "weren't the same" in said(typo) and trusted_now() == []
+    assert "Horse" not in typo.content.decode()
+    done = client.post("/manage/server/trust-key", form | {"server_password2": "Horse-battery-77"})
     assert done.status_code == 302 and trusted_now() == [offered["key"].get_fingerprint("sha256")]
     assert credentials.saved_password(hosts_now()["web01"], home[0]) == "Horse-battery-77"
     record = records_of("trusted a server's host key")[-1]
@@ -14463,5 +14466,21 @@ def test_a_password_isn_t_carried_onto_a_page(keyed, unconfirmed, offered):
     chose_its_password(unconfirmed, home)
     form = trust_form(printed(offered["key"]), keep="saved", server_password="Horse-battery-77")
     form.pop("confirm_password")
-    page = client.post("/manage/server/trust-key", form)
-    assert "Horse-battery-77" not in page.content.decode()
+    form |= {"from": "198.51.100.7", "where": "only"}
+    page = confirm_page(client.post("/manage/server/trust-key", form))
+    assert "Horse-battery-77" not in page.raw
+    # Back to step 2, where the commands ran, and not step 1.
+    back = dict(carried(page))["next"]
+    assert "where=only" in back and "from=198.51.100.7" in back
+    assert "step 2 of 2" in said(client.get(back.split("#")[0]))
+
+
+def test_the_password_box_says_when_saved_passwords_can_t_be_read(keyed, unconfirmed, offered):
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    (home[0] / "server-passwords.json").write_text("{not json")
+    assert "can&#x27;t be read" in connect_page(client) or "can't be read" in connect_page(client)
+    form = trust_form(printed(offered["key"]), keep="saved", server_password="pw",
+                      server_password2="pw")  # fmt: skip
+    refused = client.post("/manage/server/trust-key", form)
+    assert refused.status_code == 400 and trusted_now() == [], "refused before trusting"

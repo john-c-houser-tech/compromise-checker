@@ -319,10 +319,17 @@ def _new_account(host: Host, public: str, address: str, python: str) -> tuple[st
     chosen = (
         f"""
 # Its password, typed here twice and never shown, before anything is made.
-[ -r /dev/tty ] || stop "these need a terminal to ask for a password, $nothing"
+{{ : < /dev/tty; }} 2> /dev/null || stop "these need a terminal to ask for a password, $nothing"
 echo "Choose a password for {user}. You'll save it in {_COMMENT} next."
-IFS= read -r -s -p "Password for {user}: " pw < /dev/tty; echo
-IFS= read -r -s -p "The same again: " again < /dev/tty; echo
+# Asked again while empty: the Enter that ended the paste can be waiting. Both prompts look like
+# password prompts to sudo, so a server that records what's typed under sudo but leaves out
+# passwords leaves out both.
+pw=""
+for try in 1 2 3; do
+  [ -z "$pw" ] || break
+  IFS= read -r -s -p "Password for {user}: " pw < /dev/tty; echo
+done
+IFS= read -r -s -p "Password again: " again < /dev/tty; echo
 [ -n "$pw" ] || stop "no password was typed, $nothing"
 [ "$pw" = "$again" ] || stop "the two passwords weren't the same, $nothing"
 unset again

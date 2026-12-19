@@ -1287,6 +1287,13 @@ def _server_page_again(request) -> str:
     return f"{reverse('manage_server')}?{urlencode({'host': request.POST.get('host', '')})}"
 
 
+def _connect_step_again(request) -> str:
+    """Back to step 2 of Connect, with its where-from answer: not step 1, which would look like
+    starting again after the commands had run."""
+    posted = {key: request.POST.get(key, "") for key in ("host", "where", "from")}
+    return f"{reverse('manage_server')}?{urlencode(posted)}#connect-title"
+
+
 @action(
     "saved a server's password",
     consequential=True,
@@ -1412,10 +1419,10 @@ def server_key_ask(request) -> HttpResponse:
     "trusted a server's host key",
     consequential=True,
     target=_posted_host,
-    secret=("server_password",),
-    back=_server_page_again,
+    secret=("server_password", "server_password2"),
+    back=_connect_step_again,
 )
-@sensitive_post_parameters("server_password", "confirm_password")
+@sensitive_post_parameters("server_password", "server_password2", "confirm_password")
 def server_key_trust(request) -> HttpResponse:
     """The key is fetched again, and has to be the one the person pasted from the server itself:
     what a page showed them proves nothing, since whoever is in the middle would have sent that.
@@ -1475,12 +1482,25 @@ def _password_kept(request, host, name: str, pasted: str) -> str:
     ):
         return ""  # the page that sent it is older than the server's settings
     keep = request.POST["keep"]
-    if keep == "saved" and not request.POST.get("server_password"):
+    if keep != "saved":
+        return keep
+    typed = request.POST.get("server_password", "")
+    box = _password_box(host)
+    if box and box["unreadable"]:
+        words = "The saved passwords on this machine can't be read, so none can be saved now."
+        field = ""
+    elif not typed:
         words = "Type the password chosen on the server, or choose to be asked each time."
-        page = _server_page(request, name, key_problems=(Problem(words, "server_password"),),
-                            status=400, pasted=pasted)  # fmt: skip
-        raise ActionFailed(words, page=page)
-    return keep
+        field = "server_password"
+    elif typed != request.POST.get("server_password2", ""):
+        # A wrong one saved would fail every check's sudo, each failure a line in its logs.
+        words = "The two passwords typed here weren't the same. Type it in both boxes again."
+        field = "server_password2"
+    else:
+        return keep
+    page = _server_page(request, name, key_problems=(Problem(words, field),), status=400,
+                        pasted=pasted)  # fmt: skip
+    raise ActionFailed(words, page=page)
 
 
 def _posted_person(request, **kwargs) -> str:

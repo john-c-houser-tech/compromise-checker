@@ -82,7 +82,7 @@
   <li>
     <h3>Paste them on the server</h3>
     {% if connect.kind == "new-password" %}
-    <p>Paste them all at once and press Enter. Partway through they ask for a password for {{ host.user }}, twice: choose a strong one and keep it to hand for the next step. It isn't shown as it's typed. They end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
+    <p>Paste them all at once and press Enter. Partway through they ask for a password for {{ host.user }}, twice: choose a strong one and keep it to hand for the next step. It isn't shown as it's typed, but a server set to record what's typed under sudo records it too. They end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
     {% elif connect.kind == "new" %}
     <p>Paste them all at once and press Enter. They take a few seconds and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
     {% else %}
@@ -101,6 +101,7 @@
       {% if connect.takes_password %}
       {# Never filled in: a password doesn't go back into a page (John, 2026-12-19). #}
       <div class="field"><label for="f-key_server_password">The password you chose for {{ host.user }}</label> <small id="hint-key_server_password">The one typed on the server just now.</small>{{ parts.said(errors, "key_server_password") }} <input id="f-key_server_password" type="password" name="server_password" autocomplete="new-password" aria-describedby="hint-key_server_password{{ parts.also(errors, "key_server_password") }}"{{ parts.invalid(errors, "key_server_password") }}></div>
+      <div class="field"><label for="f-key_server_password2">The same again</label>{{ parts.said(errors, "key_server_password2") }} <input id="f-key_server_password2" type="password" name="server_password2" autocomplete="new-password"{{ parts.about(errors, "key_server_password2") }}></div>
       <fieldset>
         <legend>Keep the password</legend>
         <label class="tick"><input type="radio" name="keep" value="saved" checked> On this machine, so scheduled checks can run. It's kept in a file only this tool can read, beside this machine's key.</label>
@@ -161,7 +162,7 @@
 {% endif %}
 {% endif %}
 
-{% if password_box and not (connect and connect.takes_password) %}
+{% if password_box and not (connect and connect.takes_password and not password_box.unreadable) %}
 <section aria-labelledby="password-title">
 <h2 id="password-title">Its password</h2>
 {% if password_box.unreadable %}<p class="error">The saved passwords on this machine can't be read, so none can be saved or used until that's fixed.</p>

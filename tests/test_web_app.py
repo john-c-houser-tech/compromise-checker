@@ -14029,6 +14029,30 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
     assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)
 
 
+def test_removing_a_server_takes_the_password_of_the_entry_it_removed(web, inventory, monkeypatch):
+    """Moved by someone else just before the removal takes the list's lock: the password that goes
+    is the one the entry removed used, not one from a look at the list before it."""
+    from checker import credentials, settings
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="old"))
+    real = settings._remove_host
+    moved = {}
+
+    def moved_first(base, name):
+        form = page_form(client, "new01", address="192.0.2.51")
+        assert client.post("/manage/server/change", form).status_code == 302
+        moved["host"] = hosts_now()["new01"]
+        credentials.save_password(moved["host"], "new", home[0])
+        return real(base, name)
+
+    monkeypatch.setattr(settings, "_remove_host", moved_first)
+    settings.remove_host(home[0], "new01")
+    assert credentials.saved_password(moved["host"], home[0]) is None
+    assert not credentials._read_saved(home[0] / credentials.SAVED_FILE)
+
+
 # --- Connect, step 1: where it may sign in from (plans/server-setup-guide-plan-2026-12-19.md) ---
 
 

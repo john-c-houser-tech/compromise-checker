@@ -1094,8 +1094,8 @@ def _source_note(request, host, typed: str, suggested) -> str:
         )
     if why == "named":
         return (
-            f"{host.address} is a name, and this machine could reach it over IPv4 or IPv6, so the"
-            " address it sees can't be filled in for you."
+            f"{host.address} couldn't be looked up just now, and this machine could reach it over"
+            " IPv4 or IPv6, so the address it sees can't be filled in for you."
         )
     if why == "router":
         return (

@@ -117,6 +117,15 @@ def _strict_reading(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_dns_for_where_from(monkeypatch):
+    """Connect's step 1 looks a named server up: in tests, never in real DNS, unless a test says
+    what the name resolves to itself."""
+    from checker.web import where_from
+
+    monkeypatch.setattr(where_from, "_resolve", lambda name, port: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_http(monkeypatch):
     """No test reaches a real server over HTTP (the advisor's tests use mock
     transports): a request that would is an error, at once, instead of a

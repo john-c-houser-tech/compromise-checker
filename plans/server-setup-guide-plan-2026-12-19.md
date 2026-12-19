@@ -79,7 +79,9 @@ password", which many organizations require, and got no server-side steps at all
   that can't be deleted is said, not passed over.
 - Step 2 (2026-12-19): `checker/web/where_from.py`. An IPv6 address is filled in as its /64,
   since a desktop's IPv6 address is usually temporary; the note says any machine on that network
-  can use the key, and the choice reads "Only from this address or network" (John). A server given by name, which this machine
-  could reach over IPv4 or IPv6, gets an empty box saying why: no DNS on a page view. Behind a
+  can use the key, and the choice reads "Only from this address or network" (John). A server given by name is looked up when step 1
+  opens, the way a check looks it up (John, 2026-12-19: one DNS question on that page view, given up
+  after two seconds); only if that fails, and this machine could reach it over IPv4 or IPv6, does
+  the box start empty, saying why. Behind a
   router, one sentence says a home or office address can change (John). A form other than the
   paste-back one never counts as an answer to step 1.

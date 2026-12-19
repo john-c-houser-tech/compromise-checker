@@ -60,3 +60,41 @@ def test_a_named_server_reachable_both_ways_isn_t_guessed(monkeypatch):
     )
     found = where_from.suggestion("web-1.example.org")
     assert found == {"address": "", "behind_router": False, "why": "named"}
+
+
+def test_a_named_server_is_looked_up_and_its_address_used(monkeypatch):
+    monkeypatch.setattr(
+        where_from, "_resolve", lambda name, port: where_from._literal("2001:4860:9::1")
+    )
+    asked = []
+
+    def routing(target, port):
+        asked.append(str(target))
+        return where_from._literal("2001:4860:1:2::77")
+
+    monkeypatch.setattr(where_from, "_local_toward", routing)
+    found = where_from.suggestion("web-1.example.org")
+    assert asked == ["2001:4860:9::1"], "routed toward the address a check would use"
+    assert found["address"] == "2001:4860:1:2::/64"
+
+
+def test_a_lookup_gives_the_first_address_and_one_that_hangs_is_given_up():
+    import socket
+    import time
+
+    def answers(name, port, type):
+        assert type == socket.SOCK_STREAM
+        return [(socket.AF_INET6, type, 6, "", ("2001:4860:9::1", port, 0, 0)),
+                (socket.AF_INET, type, 6, "", ("9.9.9.9", port))]  # fmt: skip
+
+    def hangs(name, port, type):
+        time.sleep(5)
+
+    def fails(name, port, type):
+        raise socket.gaierror("no such name")
+
+    assert str(where_from.first_address("web-1", 22, answers)) == "2001:4860:9::1"
+    started = time.monotonic()
+    assert where_from.first_address("web-1", 22, hangs, wait=0.2) is None
+    assert time.monotonic() - started < 2
+    assert where_from.first_address("web-1", 22, fails) is None

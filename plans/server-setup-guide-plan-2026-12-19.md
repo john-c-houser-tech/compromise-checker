@@ -115,3 +115,14 @@ password", which many organizations require, and got no server-side steps at all
   an account with a sudo password; with none, what a check asks is tried as the account. With a
   password, sudo isn't tried (side-agent note): sudo would log the refusal, and the first check
   would report it as a failed sudo. A check itself says when sudo doesn't ask.
+- Step 3b (2026-12-19): choice 2. The commands ask for the new account's password on the
+  server, from the terminal (`read -s`, twice), before anything is made, set it with `chpasswd`,
+  and prove the rule with that password (`sudo -k -S`), so sudo logs a success and no failed
+  attempt for the first check to report. Its rule is `python3 -I -B -c *`, without NOPASSWD, and
+  its key has no fixed command, since each check's sudo prompt is its own. Where sshd lets
+  accounts sign in with a password, they say this one can too. The password is typed back with
+  what they printed, with the mockup's Keep the password choice: saved here, or the server set to
+  ask each time; it's refused before the key is trusted when it's missing. The policy's sentence
+  on a key that can't be limited now names a new account with a sudo password too. Proved in
+  Ubuntu 24.04 and Rocky 9 containers: mismatched passwords, set-up, a check's own sign-in, no
+  sudo failure logged, the password on no command line, rerun, removal, and the note.

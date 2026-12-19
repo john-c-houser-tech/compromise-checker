@@ -248,14 +248,14 @@ def _from_option(typed: str) -> tuple[str, str]:
 
 
 def kind_of(host: Host) -> str | None:
-    """Which setup commands suit it: "new" makes an account with one sudo rule, "existing" adds
-    this machine's key to an account already there, "root" adds it for root. None for a new
-    account that uses sudo with a password, which has no commands yet."""
+    """Which setup commands suit it: "new" makes an account with one sudo rule, "new-password" one
+    whose sudo rule needs its password, "existing" adds this machine's key to an account already
+    there, "root" adds it for root."""
     if host.sudo == "root":
         return "root"
     if host.account == "existing":
         return "existing"
-    return "new" if host.sudo == "nopasswd" else None
+    return "new" if host.sudo == "nopasswd" else "new-password"
 
 
 def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
@@ -288,7 +288,7 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
     if problem or not (public and plain and usable_python and kind):
         return context  # a refused address: not commands with no limit under the error
     python = f"/usr/bin/{host.python}" if named else host.python
-    if kind == "new":
+    if kind in ("new", "new-password"):
         commands, removal = _new_account(host, public, address, python)
     else:
         commands, removal = _key_added(host, kind, public, address)
@@ -297,19 +297,66 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
 
 
 def _new_account(host: Host, public: str, address: str, python: str) -> tuple[str, str]:
+    """A new account for this tool. With a sudo password (choice 2), the person pasting chooses it
+    on the server, before anything is made, and it's set with chpasswd: never on a command line."""
     user = host.user
+    asks = host.sudo == "password"
     options = ["restrict"]
     if address:
         options.append(f'from="{address}"')
-    # `sudo` finds the same interpreter by name, as the transport asks for it.
-    options.append(f'command="sudo -n -- {host.python} -I -B -"')
+    if not asks:
+        # `sudo` finds the same interpreter by name, as the transport asks for it.
+        options.append(f'command="sudo -n -- {host.python} -I -B -"')
+    # With a password no command can be fixed: what sudo is asked carries a prompt of its own for
+    # each check (checker.transport.remote_command), so the rule allows Python with -c instead.
     line = f"{','.join(options)} {public} compromise-checker"
-    rule = f"{user} ALL=(root) NOPASSWD: {python} -I -B -"
+    if asks:
+        rule = f"{user} ALL=(root) {python} -I -B -c *"
+    else:
+        rule = f"{user} ALL=(root) NOPASSWD: {python} -I -B -"
     rule_file = f"/etc/sudoers.d/compromise-checker-{user}"
+    needed = "visudo useradd passwd getent su ssh-keygen" + (" chpasswd" if asks else "")
+    chosen = (
+        f"""
+# Its password, typed here twice and never shown, before anything is made.
+[ -r /dev/tty ] || stop "these need a terminal to ask for a password, $nothing"
+echo "Choose a password for {user}. You'll save it in {_COMMENT} next."
+IFS= read -r -s -p "Password for {user}: " pw < /dev/tty; echo
+IFS= read -r -s -p "The same again: " again < /dev/tty; echo
+[ -n "$pw" ] || stop "no password was typed, $nothing"
+[ "$pw" = "$again" ] || stop "the two passwords weren't the same, $nothing"
+unset again
+"""
+        if asks
+        else ""
+    )
+    if asks:
+        made = f"""# The account, with the password just chosen: sudo asks for it.
+useradd --create-home --shell /bin/sh --comment "{_COMMENT}" {user}
+printf '%s:%s\\n' {user} "$pw" | chpasswd \\
+  || stop "the password wasn't taken. Take this away again, then paste these with another."
+home=$(getent passwd {user} | cut -d: -f6)"""
+        proof = f"""asked='sudo -k -S -p "" -- {host.python} -I -B -c pass'
+printf '%s\\n' "$pw" | su -s /bin/sh {user} -c "$asked" > /dev/null 2>&1 \\
+  || stop "sudo refused it. Take this away again, and see Other set-ups in this tool's Help."
+unset pw
+# A password that signs in over SSH, where the server allows that, from any address.
+ways='tolower($1) ~ /^(password|kbdinteractive)authentication$/ {{ print tolower($2) }}'
+allows=$(sshd -T -C user={user} 2> /dev/null | awk "$ways" || true)
+case "$allows" in
+  *yes*) echo "Note: this server lets accounts sign in over SSH with a password: {user} can too." ;;
+esac"""
+    else:
+        made = f"""# The account: no password, so it can only log in with the key.
+useradd --create-home --shell /bin/sh --comment "{_COMMENT}" {user}
+passwd -l {user} > /dev/null
+home=$(getent passwd {user} | cut -d: -f6)"""
+        proof = f"""su -s /bin/sh {user} -c 'sudo -n -- {host.python} -I -B -' < /dev/null \\
+  || stop "sudo refused it. Take this away again, and see Other set-ups in this tool's Help.\""""
     commands = f"""sudo bash -eu <<'END_OF_SETUP'
 stop() {{ echo "STOPPED: $1"; exit 1; }}
 nothing="so nothing was changed."
-for needed in visudo useradd passwd getent su ssh-keygen; do
+for needed in {needed}; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
 done
 # Stop if this account is someone's, or a home is waiting for it with someone's files.
@@ -326,11 +373,8 @@ rule=$(mktemp)
 trap 'rm -f "$rule"' EXIT
 echo {shlex.quote(rule)} > "$rule"
 visudo -cf "$rule" > /dev/null || stop "the sudo rule didn't check out, $nothing"
-
-# The account: no password, so it can only log in with the key.
-useradd --create-home --shell /bin/sh --comment "{_COMMENT}" {user}
-passwd -l {user} > /dev/null
-home=$(getent passwd {user} | cut -d: -f6)
+{chosen}
+{made}
 
 # Its key.
 install -d -m 700 -o {user} -g {user} "$home/.ssh"
@@ -345,8 +389,7 @@ ssh-keygen -lf "$home/.ssh/authorized_keys" > /dev/null 2>&1 \\
 
 # The one thing it may run as an administrator, and proof that it can.
 install -m 440 -o root -g root "$rule" {rule_file}
-su -s /bin/sh {user} -c 'sudo -n -- {host.python} -I -B -' < /dev/null \\
-  || stop "sudo refused it. Take this away again, and see Other set-ups in this tool's Help."
+{proof}
 echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
 END_OF_SETUP

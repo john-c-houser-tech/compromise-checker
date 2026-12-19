@@ -9165,7 +9165,6 @@ def test_with_no_address_it_says_the_key_isn_t_limited(keyed):
     ("changes", "words"),
     [
         ({"sudo": "root"}, "log in as root"),
-        ({"sudo": "password"}, "sudo with a password"),
         ({"user": "DOMAIN\\\\jo"}, "can't use the account name"),
         ({"user": "root"}, "can't use the account name"),
         ({"python": "../../bin/sh"}, "can't use the Python"),
@@ -13683,7 +13682,7 @@ def test_pages_link_to_the_help_topic_they_raise(web, inventory, home):
         {},  # the usual case: the commands themselves
         {"user": "root"},
         {"sudo": "root"},
-        {"sudo": "password"},
+        {"sudo": "password", "commands": True},  # a new account with a sudo password
         {"auth": "agent", "key_path": None},
         {"auth": "password", "key_path": None},
     ],
@@ -13694,10 +13693,11 @@ def test_the_prepare_page_names_no_repository_file(keyed, unconfirmed, changes):
     client, home = keyed
     fields = {"name": "web01", "address": "192.0.2.1", "user": "scanner", "auth": "key",
               "key_path": str(key_file_of(home))}  # fmt: skip
+    commands = changes.pop("commands", not changes)
     unconfirmed(Host(**{**fields, **changes}))
     text = said(client.get("/manage/server/prepare?host=web01"))
     assert "docs/" not in text
-    if changes:  # each other set-up points to Help instead
+    if not commands:  # each other set-up points to Help instead
         assert 'href="/help#scanner-account"' in text
     else:  # the commands render, so what they say is covered too
         assert "Set up." in text
@@ -14361,12 +14361,22 @@ def test_root_gets_its_key_added_only_where_root_may_sign_in(keyed, unconfirmed)
     assert "useradd" not in text and "sudo -n -l" not in text
 
 
-def test_a_new_account_with_a_sudo_password_has_no_commands_yet(keyed, unconfirmed):
+def test_a_new_account_with_a_sudo_password_chooses_it_on_the_server(keyed, unconfirmed):
     client, home = keyed
-    kind_server(unconfirmed, home, user="scanner", sudo="password")
-    assert "Copy these commands" not in connect_page(client)
-    prepare = said(client.get("/manage/server/prepare?host=web01"))
-    assert "which these commands don&#x27;t do yet" in prepare or "don't do yet" in prepare
+    kind_server(unconfirmed, home, user="scanner", sudo="password", password_source="saved")
+    text = html.unescape(connect_page(client, **{"from": "198.51.100.7"}))
+    assert "echo 'scanner ALL=(root) /usr/bin/python3 -I -B -c *'" in text, "no NOPASSWD"
+    assert 'line=\'restrict,from="198.51.100.7" ssh-ed25519' not in text
+    assert """echo 'restrict,from="198.51.100.7" ssh-ed25519""" in text, "no command: sudo asks"
+    # Chosen twice before anything is made, and never on a command line.
+    assert text.index("read -r -s") < text.index("useradd --create-home")
+    assert "printf '%s:%s\\n' scanner \"$pw\" | chpasswd" in text
+    assert "passwd -l" not in text and "sudo -n" not in text
+    assert "ask for a password for scanner, twice" in text
+    assert 'name="server_password"' in text and "Connect and save the password" in text
+    assert "Its password</h2>" not in text, "one box for it, in the paste-back step"
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "userdel --remove scanner" in prepare and "ask for the new account's password" in prepare
 
 
 def test_the_password_saved_here_is_named_only_when_one_is(keyed, unconfirmed):
@@ -14411,3 +14421,47 @@ def test_the_commands_read_sshd_s_key_files_however_it_prints_them(tmp_path, pri
         assert done.returncode == 1 and stops in done.stdout, done.stdout + done.stderr
     else:
         assert done.returncode == 0, done.stdout + done.stderr
+
+
+def chose_its_password(unconfirmed, home, **changes):
+    kind_server(unconfirmed, home, user="scanner", sudo="password", password_source="saved",
+                **changes)  # fmt: skip
+
+
+def test_the_password_chosen_on_the_server_is_kept_with_its_key(keyed, unconfirmed, offered):
+    from checker import credentials
+
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    pasted = printed(offered["key"])
+    missing = client.post("/manage/server/trust-key", trust_form(pasted, keep="saved"))
+    assert missing.status_code == 400 and "Type the password chosen on the server" in said(missing)
+    assert trusted_now() == [], "refused before the key is trusted"
+    assert 'id="f-key_server_password"' in said(missing) and pasted in said(missing)
+    form = trust_form(pasted, keep="saved", server_password="Horse-battery-77")
+    done = client.post("/manage/server/trust-key", form)
+    assert done.status_code == 302 and trusted_now() == [offered["key"].get_fingerprint("sha256")]
+    assert credentials.saved_password(hosts_now()["web01"], home[0]) == "Horse-battery-77"
+    record = records_of("trusted a server's host key")[-1]
+    assert "Horse" not in record.detail and "its password saved" in record.detail
+
+
+def test_choosing_to_be_asked_keeps_no_password(keyed, unconfirmed, offered):
+    from checker import credentials
+
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    form = trust_form(printed(offered["key"]), keep="ask", server_password="Horse-battery-77")
+    assert client.post("/manage/server/trust-key", form).status_code == 302
+    host = hosts_now()["web01"]
+    assert host.password_source == "prompt" and trusted_now()
+    assert credentials.saved_password(host, home[0]) is None
+
+
+def test_a_password_isn_t_carried_onto_a_page(keyed, unconfirmed, offered):
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    form = trust_form(printed(offered["key"]), keep="saved", server_password="Horse-battery-77")
+    form.pop("confirm_password")
+    page = client.post("/manage/server/trust-key", form)
+    assert "Horse-battery-77" not in page.content.decode()

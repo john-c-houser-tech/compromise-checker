@@ -12,7 +12,8 @@
 <p class="warning">Whoever has this machine's key can run anything on the server as root. If someone looks after security at your organization, they should know about it and agree.</p>
 {% else %}
 <p>This makes a new account just for this tool, called {{ host.user }}. It must be a new one, not an account anyone logs in with: if it already exists, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
-<p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
+{% if kind == "new-password" %}<p>Partway through, the commands ask for the new account's password, twice, before they make anything. sudo asks for it too, so checks need it: save it on the server's page.</p>{% endif %}
+<p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key{% if kind == "new-password" %} and the account's password{% endif %} can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
 {% endif %}
 {% if not plain_account and kind == "root" %}
 <p class="error">This server is set to log in as root, so its account has to be root, not {{ host.user }}. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Change it</a>, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
@@ -20,8 +21,6 @@
 <p class="error">These commands can't use the account name {{ host.user }}: they need a plainly named account, and not root. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>, or <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">change it</a>.</p>
 {% elif not plain_account %}
 <p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Choose a plain one</a>, such as scanner, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
-{% elif not kind %}
-<p>This server is set up to make a new account that uses sudo with a password, which these commands don't do yet. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>, or <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">change it to sudo with no password</a>.</p>
 {% elif not usable_python %}
 <p class="error">These commands can't use the Python set for this server, {{ host.python }}: it has to be python3, python3.12 or a full path. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Change it</a>.</p>
 {% elif not public %}

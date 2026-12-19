@@ -36,6 +36,8 @@
           <button form="find-address" class="quiet" aria-describedby="about-find">Find it for me</button>
           <small id="about-find">Asks {{ connect.lookup_site }}, once, which address it sees this machine coming from. Nothing about you or your servers is sent.</small>
         </div>
+        {# Behind a router only: such an address can change (John, 2026-12-19). #}
+        <p class="warning">A home or office address can change. If it does, the server refuses this machine until you set the address again.</p>
         {% endif %}
         <small id="note-from">One address, such as 198.51.100.7, or a range written with a slash, such as 198.51.100.0/24.</small>
         <details class="formats">

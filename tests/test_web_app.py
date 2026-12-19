@@ -14056,7 +14056,7 @@ def test_connect_first_asks_where_from_with_this_machine_s_address_filled_in(key
     assert '<input id="f-from" name="from" value="198.51.100.7"' in text
     assert "Filled in for you: the address this machine uses to reach 192.0.2.1." in text
     assert "From any address (not recommended)" in text and "What else can I type?" in text
-    assert "Find it for me" not in text
+    assert "Find it for me" not in text and "address can change" not in text
 
 
 def test_connect_s_step_1_takes_a_range_and_its_change_link_comes_back(keyed, monkeypatch):
@@ -14094,6 +14094,7 @@ def test_behind_a_router_it_offers_to_find_the_address(keyed, monkeypatch, uncon
     assert "behind a router" in text and '<input id="f-from" name="from" value=""' in text
     assert 'action="/manage/server/find-address"' in text and "Find it for me" in text
     assert "Asks api.ipify.org, once" in text
+    assert "A home or office address can change." in text
     asked = []
     monkeypatch.setattr(where_from, "fetch", lambda url, limit: asked.append(url) or b"9.9.9.9\n")
     found = client.post("/manage/server/find-address", {"host": "web01"})

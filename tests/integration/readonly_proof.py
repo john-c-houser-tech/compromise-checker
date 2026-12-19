@@ -381,19 +381,31 @@ systemctl disable --now limine-snapper-sync.service >/dev/null 2>&1 || true
 """
 
 
+def _omarchy_setup() -> str:
+    keys = Path(__file__).resolve().parents[2] / "checker" / "verify" / "keys"
+    return OMARCHY_SETUP.replace(
+        "{omarchy_keys}", (keys / "omarchy.asc").read_text().strip()
+    ).replace("{omarchy_fingerprints}", " ".join((keys / "omarchy.txt").read_text().split()))
+
+
 def setup_script(distro: str, controller: str, scanner_key: str) -> str:
     """SETUP for a server of this distribution: the controller's address and the scanner's key
     filled in, and on Omarchy, OMARCHY_SETUP after Arch's packages."""
     omarchy = mirror = ""
     if distro == "omarchy":
         mirror = f"ARCH_MIRROR='{OMARCHY_ARCH_MIRROR}'\n"
-        keys = Path(__file__).resolve().parents[2] / "checker" / "verify" / "keys"
-        omarchy = OMARCHY_SETUP.replace(
-            "{omarchy_keys}", (keys / "omarchy.asc").read_text().strip()
-        ).replace("{omarchy_fingerprints}", " ".join((keys / "omarchy.txt").read_text().split()))
+        omarchy = _omarchy_setup()
     return mirror + SETUP.replace("# {omarchy}\n", omarchy).replace(
         "{controller}", controller
     ).replace("{scanner_key}", scanner_key)
+
+
+def omarchy_only_script() -> str:
+    """An Arch server made Omarchy by its own setup steps, and only SETUP's Arch part before
+    them (its packages installed, none started; no scanner account, audit rules or planted
+    services): the install proof's someone's own computer (plan O.1c)."""
+    head = SETUP.split("# {omarchy}\n", 1)[0]
+    return f"ARCH_MIRROR='{OMARCHY_ARCH_MIRROR}'\n" + head + _omarchy_setup()
 
 
 def setup_timeout(distro: str) -> int:

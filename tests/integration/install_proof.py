@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import socket
 import ssl
@@ -1357,6 +1358,237 @@ def wait_for_status(node: "Node", url: str, extra: str, wanted: str, seconds: in
     return status
 
 
+# --- Omarchy: someone's own computer (the Arch and Omarchy plan, decision 5; O.1c) ----------------
+OMARCHY = "omarchy"
+OMARCHY_INSTALL = "cd /root/release && umask 077 && python3 -I install.py --from /root/release"
+HOOK = "/etc/pacman.d/hooks/compromise-checker-python.hook"
+MENU = "/usr/local/share/applications/compromise-checker.desktop"
+ICON = "/usr/local/share/icons/hicolor/scalable/apps/compromise-checker.svg"
+# What decision 5 leaves as it was: the firewall, SSH's settings, sleep, and the packages (pango,
+# taken away to see pacman asked, is put back at the same version). Each part must answer, so two
+# failures can't compare equal; sleep's targets answer "masked" or "static" with a status of 1.
+LEFT_ALONE = (
+    "set -eo pipefail; ufw status verbose;"
+    " find /etc/ssh -path '/etc/ssh/sshd_config*' -type f -exec sha256sum {} + | sort;"
+    " systemctl is-enabled sleep.target suspend.target hibernate.target hybrid-sleep.target"
+    " suspend-then-hibernate.target || true; pacman -Q | sha256sum"
+)
+HEALTHY = "Compromise Checker still starts with this machine's Python: nothing to repair."
+# The installed version and the running service: neither changes when nothing should.
+AS_IT_IS = f"readlink {PROGRAM}/current; systemctl show -p MainPID --value {UNIT}"
+
+
+def with_terminal(command: str, answers: str) -> str:
+    """`command` on a terminal of its own (util-linux's script), `answers` typed into it: the
+    Omarchy install asks for a yes and stops without a terminal."""
+    typed = answers.replace("\n", "\\n")
+    return f"printf '{typed}' | script -qefc {shlex.quote(command)} /dev/null"
+
+
+def boot_id(node: "Node") -> str:
+    return node.out("cat /proc/sys/kernel/random/boot_id")
+
+
+def prove_omarchy(node: "Node", checks, release: Path) -> None:
+    """The install on an Arch server made Omarchy by its own setup steps."""
+    # A file run with nothing on its standard input: sent on stdin to `bash -s`, a step that
+    # reads stdin (omarchy-apply-system, gum, mise) would swallow the rest and bash end with 0.
+    node.run("cat > /root/omarchy-setup.sh", input=proof.omarchy_only_script())
+    setup = node.run(
+        "bash /root/omarchy-setup.sh </dev/null && grep -qx ID=omarchy /etc/os-release",
+        timeout=proof.setup_timeout(OMARCHY),
+    )
+    checks("Omarchy's setup, and it's Omarchy", setup.returncode == 0, setup.stderr[-3000:])
+    if setup.returncode:
+        return
+    # Omarchy turns ufw on at boot, letting nothing in: SSH is let in and ufw turned on now, as
+    # the read-only proof's setup does, so the reboot below doesn't lock the proof out (and the
+    # install is seen to leave a firewall that's on as it was).
+    firewall = node.run("ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null")
+    checks("SSH let in and ufw on", firewall.returncode == 0, firewall.stdout + firewall.stderr)
+    if firewall.returncode:
+        return
+    baseline = node.run(LEFT_ALONE)
+    checks("what's left alone can be read", baseline.returncode == 0, baseline.stderr)
+    if baseline.returncode:
+        return
+    before = baseline.stdout
+
+    def left_alone() -> bool:
+        now = node.run(LEFT_ALONE)
+        if now.returncode or now.stdout != before:
+            print(f"[omarchy] changed:\n{before}\n---\n{now.stdout}{now.stderr}")
+            return False
+        return True
+
+    def nothing_changed() -> bool:
+        return left_alone() and untouched(node)
+
+    node.copy(release, "/root/release")
+    node.run("cp -r /root/release /root/bad && sed -i '1s/^./X/' /root/bad/requirements.lock")
+    done = node.run("python3 /root/bad/install.py --from /root/bad")
+    checks(
+        "a changed file is refused, with nothing changed",
+        done.returncode == 1
+        and "isn't the file that was signed" in done.stderr
+        and nothing_changed(),
+        done.stdout + done.stderr,
+    )
+    node.run("rm -rf /root/bad")
+    done = node.run(OMARCHY_INSTALL)
+    checks(
+        "with nobody to say yes, it stops, with nothing changed",
+        done.returncode == 1 and "in a terminal" in done.stderr and nothing_changed(),
+        done.stdout + done.stderr,
+    )
+    done = node.run(OMARCHY_INSTALL + " --new-machine")
+    checks(
+        "a server's options are refused, with nothing changed",
+        done.returncode == 1 and "--new-machine" in done.stderr and nothing_changed(),
+        done.stdout + done.stderr,
+    )
+    done = node.run(with_terminal(OMARCHY_INSTALL, "no\n"))
+    checks(
+        "the note on the keys is shown, and a no stops it, with nothing changed",
+        done.returncode == 1
+        and "administrator on every server" in done.stdout
+        and "changed nothing" in done.stdout
+        and nothing_changed(),
+        done.stdout + done.stderr,
+    )
+
+    # --- pacman's command: pango taken away first, so there is one to ask about ---------------
+    node.run("pacman -Rdd --noconfirm pango >/dev/null")
+    missing = "pacman -Q pango >/dev/null 2>&1 || echo missing"
+    done = node.run(with_terminal(OMARCHY_INSTALL, "yes\nno\n"))
+    checks(
+        "pacman's command is shown, and a no to it stops before it runs",
+        done.returncode == 1
+        and "pacman -S --needed --noconfirm pango" in done.stdout
+        and "Stopped before installing anything" in done.stdout
+        and node.out(missing) == "missing"
+        and untouched(node),
+        done.stdout + done.stderr,
+    )
+    started = time.monotonic()
+    done = node.run(with_terminal(OMARCHY_INSTALL, "yes\nyes\n"), timeout=1800)
+    print(f"[omarchy] install took {round(time.monotonic() - started)}s")
+    said = done.stdout
+    checks("it installs, after two yeses", done.returncode == 0, said + done.stderr)
+    checks("pango was installed", node.out(missing) == "", said)
+    checks("and nothing else on the computer changed", left_alone())
+    links = _LINK_LINE.findall(said)
+    checks("it hands over a link", len(links) == 1, said)
+    checks("and says it's in the menu", "in the menu as Compromise Checker" in said, said)
+    if done.returncode or not links:
+        print(node.out(f"journalctl -u {UNIT} -n 40 --no-pager"))
+        return
+    checks("the link opens", status_of(node, links[0]) == "200", links[0])
+    pid = node.out(f"systemctl show -p MainPID --value {UNIT}")
+    checks(
+        "the service runs as the tool's own account", node.out(f"ps -o user= -p {pid}") == ACCOUNT
+    )
+    listening = node.out("ss -Hltn | grep ':8088 '")
+    checks(
+        "only on this computer",
+        [line.split()[3] for line in listening.splitlines()] == ["127.0.0.1:8088"],
+        listening,
+    )
+    checks(
+        "its folder and key are private",
+        node.out(f"stat -c '%a %U' {HOME} {DATA} {DATA}/keys/evidence-identity.txt").split("\n")
+        == [f"700 {ACCOUNT}"] * 2 + [f"600 {ACCOUNT}"],
+    )
+    found = node.run(
+        f"cd / && runuser -u {ACCOUNT} -- find {PROGRAM}/ -writable -not -type l -print -quit"
+    )
+    checks(
+        "the tool can't change its own program",
+        found.returncode == 0 and found.stdout.strip() == "",
+        found.stdout + found.stderr,
+    )
+    checks(
+        "the menu entry, its icon and pacman's hook are root's, readable by all",
+        node.out(f"stat -c '%a %U' {MENU} {ICON} {HOOK}").split("\n") == ["644 root"] * 3,
+    )
+    valid = node.run(
+        f"command -v desktop-file-validate >/dev/null || exit 0; desktop-file-validate {MENU}"
+    )
+    checks("the menu entry is valid", valid.returncode == 0, valid.stdout + valid.stderr)
+    checks(
+        "the version keeps its release, installer included",
+        node.out(f"ls {PROGRAM}/current/release/install.py") != "",
+    )
+    pdf = node.run(
+        f"runuser -u {ACCOUNT} -- {PROGRAM}/current/bin/python -I -c"
+        " \"from weasyprint import HTML; print(len(HTML(string='<p>x</p>').write_pdf()))\""
+    )
+    checks(
+        "a PDF can be made with Omarchy's pango",
+        pdf.returncode == 0 and pdf.stdout.strip().isdigit(),
+        pdf.stdout + pdf.stderr,
+    )
+    as_it_was = node.out(AS_IT_IS)
+    done = node.run(OMARCHY_INSTALL)
+    checks(
+        "running it again changes nothing",
+        done.returncode == 0
+        and "already installed" in done.stdout
+        and node.out(AS_IT_IS) == as_it_was,
+        done.stdout + done.stderr,
+    )
+
+    # --- A Python update: the tool's folder no longer fits, and pacman's hook builds it again ---
+    kept = f"{PROGRAM}/current/release"
+    repair = f"python3 -I -B {kept}/install.py --repair --from {kept}"
+    done = node.run(repair)
+    checks(
+        "--repair with nothing wrong does nothing",
+        done.returncode == 0 and HEALTHY in done.stdout and node.out(AS_IT_IS) == as_it_was,
+        done.stdout + done.stderr,
+    )
+    starts = f"{PROGRAM}/current/bin/python -I -c 'import checker'"
+    node.run(f"mkdir -p /root/moved && mv {PROGRAM}/current/lib/python3.* /root/moved/")
+    checks("with its Python folder gone, the tool doesn't start", node.run(starts).returncode != 0)
+    done = node.run("pacman -S --noconfirm python 2>&1", timeout=1800)
+    checks(
+        "pacman's hook builds it again after Python is installed",
+        "Building version 9.9.9 again" in done.stdout
+        and "Compromise Checker 9.9.9 runs." in done.stdout,
+        done.stdout[-3000:],
+    )
+    checks("and it starts", node.run(starts).returncode == 0)
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline and status_of(node, "http://127.0.0.1:8088/login") != "200":
+        time.sleep(3)
+    checks("and the page answers", status_of(node, "http://127.0.0.1:8088/login") == "200")
+
+    # --- A reboot -------------------------------------------------------------------------------
+    # The units Omarchy's setup left stopped (readonly_proof: NetworkManager, systemd-resolved and
+    # greetd would take over Linode's network and console) stay off through it: a laptop has
+    # them, a Linode can't.
+    node.run("systemctl mask NetworkManager.service systemd-resolved.service greetd.service")
+    booted = boot_id(node)
+    node.run("systemctl reboot")
+    node.close()
+    time.sleep(15)
+    try:
+        node.wait()
+    except RuntimeError as exc:
+        checks("it answers after a reboot", False, exc)
+        return
+    now = boot_id(node)
+    checks("it rebooted", bool(now) and now != booted, f"{booted} -> {now}")
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline and status_of(node, "http://127.0.0.1:8088/login") != "200":
+        time.sleep(3)
+    checks(
+        "after a reboot the page is back", status_of(node, "http://127.0.0.1:8088/login") == "200"
+    )
+    after = _LINK_LINE.findall(node.out(LINK))
+    checks("a link can still be made", len(after) == 1 and status_of(node, after[0]) == "200")
+
+
 def prove(
     api,
     distro: str,
@@ -1394,6 +1626,9 @@ def prove(
     try:
         node = Node(made["ipv4"][0], key, place / "known")
         node.wait()
+        if distro == OMARCHY:
+            prove_omarchy(node, checks, release)
+            return results
         if route in ("public-local", "public-web"):
             prove_public(node, checks, distro, route == "public-web", more["public"])
             return results
@@ -1635,7 +1870,14 @@ def prove(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--distro", nargs="+", default=SYSTEMS, choices=[*SYSTEMS, "all"])
+    parser.add_argument(
+        "--distro",
+        nargs="+",
+        default=SYSTEMS,
+        choices=[*SYSTEMS, OMARCHY, "all"],
+        help="all: the servers' systems; omarchy (someone's own computer, the local route only)"
+        " is proved when named",
+    )
     parser.add_argument("--region", default="us-sea")
     parser.add_argument(
         "--route",
@@ -1654,7 +1896,20 @@ def main() -> int:
     )
     parser.add_argument("--work", type=Path, help="a folder to keep the servers' keys in")
     arguments = parser.parse_args()
-    if any(route.startswith("public-") for route in arguments.route):
+    systems = SYSTEMS if "all" in arguments.distro else []
+    systems += [system for system in arguments.distro if system not in (*systems, "all")]
+    runs = [  # Omarchy, someone's own computer, has only the local route (decision 5)
+        (system, route)
+        for system in systems
+        for route in arguments.route
+        if system != OMARCHY or route == "local"
+    ]
+    if not runs:
+        parser.error("omarchy has only the local route: add --route local")
+    if OMARCHY in systems and "local" not in arguments.route:
+        print("omarchy: only the local route applies there (decision 5); not run")
+    routes = {route for _, route in runs}
+    if any(route.startswith("public-") for route in routes):
         if not (arguments.public_version and arguments.installer_sha256):
             parser.error("the public- routes need --public-version and --installer-sha256")
         if not re.fullmatch(r"\d+\.\d+\.\d+", arguments.public_version):
@@ -1667,28 +1922,26 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    systems = SYSTEMS if "all" in arguments.distro else arguments.distro
     api = proof.Linode(proof.linode_token())
     proof.sweep(api)
     try:
         with tempfile.TemporaryDirectory(prefix="cc-install-", dir=arguments.work) as work:
             key = ProofKey()
             release = None  # the public routes use the published release, not one built here
-            if any(not route.startswith("public-") for route in arguments.route):
+            if any(not route.startswith("public-") for route in routes):
                 release = build_release(Path(work), key=key)
                 sign_release(release, key)
             more = {}
-            if any(route.startswith("public-") for route in arguments.route):
+            if any(route.startswith("public-") for route in routes):
                 more["public"] = {
                     "version": arguments.public_version,
                     "sha256": arguments.installer_sha256,
                 }
-            if "update" in arguments.route:
+            if "update" in routes:
                 more["newer"] = build_release(Path(work), "9.9.10", key)
                 more["broken"] = build_release(Path(work), "9.9.11", key, broken=True)
                 for built in (more["newer"], more["broken"]):
                     sign_release(built, key)
-            runs = [(system, route) for system in systems for route in arguments.route]
             with ThreadPoolExecutor(len(runs)) as pool:
                 futures = {
                     f"{system} {route}": pool.submit(

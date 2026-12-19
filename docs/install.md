@@ -2,7 +2,9 @@
 
 Compromise Checker needs a machine of its own: it holds keys that act as an administrator on every server it
 checks. It installs on x86 machines running Ubuntu 24.04 or 26.04, or Rocky Linux 9 or 10. Close relatives of
-those, such as Linux Mint, aren't supported yet, and the installer stops with a message.
+those, such as Linux Mint, aren't supported yet, and the installer stops with a message. It also installs on
+[Omarchy](#on-omarchy), which is usually someone's own computer, so that install works differently. Plain Arch
+Linux isn't supported as a machine for the tool, though the tool can check Arch servers.
 
 It needs at least 1 GB of memory and 5 GB of free disk. Measured on new 1 GB servers (the smallest Linode),
 right after install: 285 to 485 MB of the memory was in use on the whole machine, 65 to 180 MB more than before,
@@ -241,6 +243,68 @@ the boot messages, so give the machine a few minutes first. If the console looks
 `/usr/local/sbin/compromise-checker-link`, which prints a fresh link on a line of its own.
 
 This route isn't advertised until it has been tried by a few people outside NouriLoop.
+
+## On Omarchy
+
+Omarchy is usually someone's own computer, not a machine kept for this tool alone, so the install there is
+different. The same line from the install page runs it, in a terminal, since it needs answers from you:
+
+1. **Checks the release's signature,** as above.
+2. **Says what holding the keys on this computer means,** in place of the look for other use. The keys act as
+   an administrator on every server you add. They're kept in a system account of the tool's own, which
+   programs running as you can't read, but anyone or anything that gets administrator rights on this computer
+   can. If the computer is lost, stolen or taken over, treat those servers' keys as lost too, and change them.
+   Disk encryption (Omarchy's installer sets it up), a screen lock, and keeping the computer updated
+   (`omarchy-update`) all help. It goes on only if you type yes, and with no terminal to answer it stops.
+3. **Installs Python and the PDF libraries with pacman,** if any are missing. It shows the `pacman` command
+   first and runs it only if you type yes.
+4. **Makes the same account and installs the tool** in `/opt/compromise-checker`, as on a server, and starts the
+   web interface, answering only on this computer at <http://127.0.0.1:8088>. There's no web address to choose,
+   and the options for one, for SSH and for the console notice are refused.
+5. **Adds Compromise Checker to Omarchy's menu,** with its icon. It opens the page in a window of its own, as
+   Omarchy's web apps open, which needs a Chromium-based browser (Omarchy's own message says so if there isn't
+   one); otherwise it opens in your default browser. If the entry doesn't show in the menu straight away,
+   restart the shell (`omarchy-restart-shell`) or log in again.
+6. **Adds a pacman hook,** described below.
+7. **Gives you the link** for the first account.
+
+It leaves the firewall, updates, SSH and sleep as they are. A daily check missed while the computer is off or
+asleep runs when it's next on. Updates come from the tool's Updates page, as on a server.
+
+### When Omarchy updates Python
+
+The tool runs on the system's Python, and a new Python version (3.14 to 3.15, say) leaves its installed
+libraries behind, so it would no longer start. The installer adds a pacman hook,
+`/etc/pacman.d/hooks/compromise-checker-python.hook`, for this. After each update of the `python` package it
+checks that the tool still starts. If it doesn't, the hook builds the installed version again for the new
+Python, from the release kept beside it, checking every file against the signature as the install did. The
+version that was there stays until the new build starts. If the build fails, the old one is put back, the
+message says why, and it gives the command to try again. When the installed version can't be built for the new
+Python, a newer release's installer, run the usual way, takes its place.
+
+The hook is a start-up file the tool itself reads: a check of this computer lists
+`compromise-checker-python.hook` among pacman's hooks.
+
+### Taking it away
+
+Nothing does this for you yet. The evidence key is in `/var/lib/compromise-checker`, so
+[back it up](#backing-up-the-evidence-key) first if you'll want to read the evidence later. Then:
+
+    sudo systemctl disable --now compromise-checker-web compromise-checker-update.path \
+        compromise-checker-status.timer
+    sudo loginctl disable-linger compromise-checker
+    sudo rm /etc/systemd/system/compromise-checker-{web,update,status}.* \
+        /etc/pacman.d/hooks/compromise-checker-python.hook \
+        /usr/local/share/applications/compromise-checker.desktop \
+        /usr/local/share/icons/hicolor/scalable/apps/compromise-checker.svg \
+        /usr/local/sbin/compromise-checker-link
+    sudo rm -r /opt/compromise-checker /var/lib/compromise-checker-status
+    sudo systemctl stop "user@$(id -u compromise-checker).service"
+    sudo userdel -r compromise-checker
+    sudo systemctl daemon-reload
+
+`userdel -r` removes `/var/lib/compromise-checker` and everything in it, the keys and evidence included. The
+packages pacman installed stay, since other programs may use them.
 
 ## Updating
 

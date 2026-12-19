@@ -14325,8 +14325,12 @@ def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unco
     assert "the password saved here can do anything checks can" in text
     assert "nothing was changed" in text
     prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
-    assert "beside any keys it has" in prepare and 'grep -vF "$mine" "$keys"' in prepare
-    assert "userdel" not in prepare
+    assert "beside any keys it has" in prepare and "userdel" not in prepare
+    # The keys are changed as the account, never through a link it made, and read as bytes.
+    assert 'runuser -u checks -- sh -eu -c "$edit" sh remove' in prepare
+    assert 'LC_ALL=C grep -a -vF -- "$mine" "$keys"' in prepare
+    # sudo has to ask for the password, or a check would wait for a prompt that never comes.
+    assert "runs python3 through sudo with no password" in text
 
 
 def test_an_existing_account_with_no_sudo_password_gets_a_fixed_command(keyed, unconfirmed):
@@ -14334,7 +14338,8 @@ def test_an_existing_account_with_no_sudo_password_gets_a_fixed_command(keyed, u
     kind_server(unconfirmed, home, sudo="nopasswd", account="existing")
     text = html.unescape(connect_page(client))
     assert ',command="sudo -n -- python3 -I -B -" ssh-ed25519 ' in text
-    assert "sudo -n -l -U checks -- python3 -I -B - " in text
+    assert "runuser -u checks -- sudo -k -n -- python3 -I -B -)" in text
+    assert "can't run python3 through sudo without a password" in text
     assert "and the password saved here" not in text
 
 

@@ -365,37 +365,45 @@ END_OF_REMOVAL
     return commands, removal
 
 
-# The same for every set-up that adds this machine's key: checked whole before anything changes,
-# any earlier line for it taken out, so the one limit in force is the one just chosen.
-_ADD_KEY = """# This machine's key, checked whole before anything is changed.
-line={line}
-mine={mine}
-checked=$(mktemp)
-kept=$(mktemp)
-trap 'rm -f "$checked" "$kept"' EXIT
-printf '%s\\n' "$line" > "$checked"
-ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
-  || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
-
-# Added beside its other keys. An earlier line for this machine's key goes first.
-install -d -m 700 -o {user} -g "$group" "$home/.ssh"
+# The account's keys are changed by the account itself, never by root, so a link it made (its
+# .ssh folder to /etc, say) can't send root's writes anywhere else. Every stop comes before the
+# one change, which swaps in the new file whole. grep reads the file as bytes (-a, LC_ALL=C), so
+# a comment in another encoding can't make it print less, and a read error stops.
+_EDIT_KEYS = """edit=$(cat <<'END_OF_EDIT'
+stop() { echo "STOPPED: $1"; exit 1; }
+nothing="so nothing was changed."
+how=$1 home=$2 line=$3 mine=$4
 keys="$home/.ssh/authorized_keys"
-touch "$keys"
-grep -vF "$mine" "$keys" > "$kept" || true
-cat "$kept" > "$keys"
-printf '%s\\n' "$line" >> "$keys"
-chown {user}:"$group" "$keys"
-chmod 600 "$keys"
-# Where SELinux is on, sshd can only read these with the right label.
-if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
-echo "Set up. Copy from this line to the end into the server's page in {product}:"
-for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
-END_OF_SETUP
+kept=$(mktemp)
+trap 'rm -f "$kept"' EXIT
+if [ -e "$keys" ]; then
+  [ -f "$keys" ] && [ -r "$keys" ] && [ -w "$keys" ] \\
+    || stop "$keys isn't a file this account can change, $nothing"
+  rc=0
+  LC_ALL=C grep -a -vF -- "$mine" "$keys" > "$kept" || rc=$?
+  [ "$rc" -le 1 ] || stop "$keys couldn't be read, $nothing"
+elif [ "$how" = remove ]; then
+  stop "this machine's key isn't in $keys, $nothing"
+fi
+if [ "$how" = remove ]; then
+  LC_ALL=C grep -a -qF -- "$mine" "$keys" || stop "this machine's key isn't in $keys, $nothing"
+else
+  printf '%s\\n' "$line" >> "$kept"
+  [ -d "$home/.ssh" ] || mkdir -m 700 "$home/.ssh"
+fi
+new=$(mktemp "$home/.ssh/.authorized_keys.XXXXXX")
+cat "$kept" > "$new"
+chmod 600 "$new"
+mv -f "$new" "$keys"
+END_OF_EDIT
+)
 """
 
 
 def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, str]:
-    """This machine's key for an account that's already there: someone's own, or root."""
+    """This machine's key for an account that's already there: someone's own, or root. Added
+    beside its other keys, and an earlier line for it taken out first, so the one limit in force
+    is the one just chosen."""
     user = host.user
     options = ["restrict"]
     if address:
@@ -408,9 +416,8 @@ def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, s
     # own for each check (checker.transport.remote_command).
     mine = f"{public} compromise-checker"
     line = f"{','.join(options)} {mine}"
-    asks = "-I -B -" if host.sudo == "nopasswd" else "-I -B -c pass"
     if kind == "root":
-        checks = f"""for needed in sshd getent ssh-keygen; do
+        checks = f"""for needed in sshd getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
 done
 # Root has to be allowed to sign in with a key. These commands don't change that setting.
@@ -418,45 +425,58 @@ allowed=$(sshd -T 2> /dev/null | sed -n 's/^permitrootlogin //p')
 [ -n "$allowed" ] || stop "this server's SSH settings couldn't be read, $nothing"
 [ "$allowed" != "no" ] \\
   || stop "this server doesn't let root sign in over SSH (PermitRootLogin no), $nothing"
-command -v {host.python} > /dev/null || stop "there's no {host.python} here, $nothing"
-home=$(getent passwd root | cut -d: -f6)
-group=$(id -gn root)"""
+command -v {host.python} > /dev/null || stop "there's no {host.python} here, $nothing\""""
     else:
-        checks = f"""for needed in sudo getent ssh-keygen; do
+        # What a check asks sudo, run as the account: with no password it has to work as it is,
+        # and with one it has to ask, or a check would wait for a prompt that never comes.
+        if host.sudo == "nopasswd":
+            sudo_check = f"""as_it=(runuser -u {user} -- sudo -k -n -- {host.python} -I -B -)
+"${{as_it[@]}}" < /dev/null > /dev/null 2>&1 \\
+  || stop "{user} can't run {host.python} through sudo without a password here.\\
+ Ask who runs it, or set this server to sudo with a password in this tool, $nothing\""""
+        else:
+            sudo_check = f"""sudo -n -l -U {user} -- {host.python} -I -B -c pass > /dev/null 2>&1 \\
+  || stop "{user} can't run {host.python} as an administrator here. Ask who runs it, $nothing"
+as_it=(runuser -u {user} -- sudo -k -n -- {host.python} -I -B -c pass)
+! "${{as_it[@]}}" < /dev/null > /dev/null 2>&1 \\
+  || stop "{user} runs {host.python} through sudo with no password, so a check's password\\
+ would never be asked for. Set this server to sudo with no password in this tool, $nothing\""""
+        checks = f"""for needed in sudo getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
 done
 id {user} > /dev/null 2>&1 || stop "there's no account called {user} here, $nothing"
 [ "$(id -u {user})" != 0 ] \\
   || stop "{user} is root. Set this server up as root instead, $nothing"
-# It has to be allowed to run Python as an administrator, the way a check asks sudo to.
-sudo -n -l -U {user} -- {host.python} {asks} > /dev/null 2>&1 \\
-  || stop "{user} can't run {host.python} as an administrator here. Ask who runs it, $nothing"
-home=$(getent passwd {user} | cut -d: -f6)
-[ -d "$home" ] || stop "the home folder of {user}, $home, isn't there, $nothing"
-group=$(id -gn {user})"""
-    commands = (
-        """sudo bash -eu <<'END_OF_SETUP'
-stop() { echo "STOPPED: $1"; exit 1; }
+{sudo_check}"""
+    head = """stop() { echo "STOPPED: $1"; exit 1; }
 nothing="so nothing was changed."
 """
-        + checks
-        + "\n\n"
-        + _ADD_KEY.format(
-            line=shlex.quote(line), mine=shlex.quote(mine), user=user, product=_COMMENT
-        )
-    )
+    where = f"""home=$(getent passwd {user} | cut -d: -f6)
+[ -d "$home" ] || stop "the home folder of {user}, $home, isn't there, $nothing"
+"""
+    commands = f"""sudo bash -eu <<'END_OF_SETUP'
+{head}{checks}
+{where}
+# This machine's key, checked whole before anything is changed.
+line={shlex.quote(line)}
+mine={shlex.quote(mine)}
+checked=$(mktemp)
+trap 'rm -f "$checked"' EXIT
+printf '%s\\n' "$line" > "$checked"
+ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
+  || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
+
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$mine" || exit 1
+# Where SELinux is on, sshd can only read these with the right label.
+if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
+echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
+for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
+END_OF_SETUP
+"""
     removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
 # Only this machine's key: {user} and its other keys stay as they are.
-keys="$(getent passwd {user} | cut -d: -f6)/.ssh/authorized_keys"
-mine={shlex.quote(mine)}
-if ! grep -qF "$mine" "$keys" 2> /dev/null; then
-  echo "STOPPED: this machine's key isn't in $keys, so nothing was changed."
-  exit 1
-fi
-kept=$(mktemp)
-trap 'rm -f "$kept"' EXIT
-grep -vF "$mine" "$keys" > "$kept" || true
-cat "$kept" > "$keys"
+{head}{where}mine={shlex.quote(mine)}
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$mine" || exit 1
 echo "Taken away."
 END_OF_REMOVAL
 """

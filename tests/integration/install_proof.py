@@ -1570,10 +1570,29 @@ def prove_omarchy(node: "Node", checks, release: Path) -> None:
     checks("and the page answers", status_of(node, "http://127.0.0.1:8088/login") == "200")
 
     # --- A reboot -------------------------------------------------------------------------------
-    # The units Omarchy's setup left stopped (readonly_proof: NetworkManager, systemd-resolved and
-    # greetd would take over Linode's network and console) stay off through it: a laptop has
-    # them, a Linode can't.
-    node.run("systemctl mask NetworkManager.service systemd-resolved.service greetd.service")
+    # NetworkManager and greetd, which Omarchy's setup left stopped (readonly_proof: they would
+    # take over Linode's network and console), stay off through it: a laptop has them, a Linode
+    # can't. systemd-resolved, only names, runs as Omarchy has it. Omarchy's setup also turns off
+    # systemd-networkd, which Linode's Arch image brings its network up with
+    # (install/hardware/network.sh), so it's turned back on: with neither, the Linode came back
+    # with no network (the second run, 2026-12-19).
+    network = node.run(
+        "systemctl mask NetworkManager.service greetd.service"
+        " && systemctl enable systemd-networkd.service"
+        # Omarchy moves a stock DHCP file aside (omarchy-networkd-retired-*): put back if needed.
+        " && { ls /etc/systemd/network/*.network >/dev/null 2>&1"
+        " || cp /etc/systemd/network/omarchy-networkd-retired-*/*.network /etc/systemd/network/; }"
+        " && ls /etc/systemd/network/*.network"
+        " && { ls -d /etc/systemd/network/omarchy-networkd-retired-* 2>/dev/null; true; }"
+        " && { readlink /etc/resolv.conf; true; }"
+    )
+    checks(
+        "Linode's own network is set to come back",
+        network.returncode == 0,
+        network.stdout + network.stderr,
+    )
+    if network.returncode:
+        return
     booted = boot_id(node)
     node.run("systemctl reboot")
     node.close()

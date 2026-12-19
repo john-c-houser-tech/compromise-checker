@@ -4,6 +4,7 @@ key (security and privacy policy §6; John, 2026-12-19)."""
 
 import getpass
 import json
+import os
 from pathlib import Path
 
 from checker.files import atomic_write, locked
@@ -31,6 +32,9 @@ def _saved_path(base: Path | None) -> Path:
 
 def _read_saved(path: Path) -> dict[str, str]:
     try:
+        # A copy put back with wider permissions, such as from a backup, is only the owner's again.
+        if path.stat().st_mode & 0o077:
+            os.chmod(path, 0o600)
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
@@ -49,23 +53,25 @@ def saved_password(host: Host, base: Path | None = None) -> str | None:
     return _read_saved(_saved_path(base)).get(keyring_username(host))
 
 
-def save_password(host: Host, password: str, base: Path | None = None) -> None:
+def save_password(host: Host, password: str | None, base: Path | None = None) -> str | None:
+    """Save it, or with None take it away. What was saved before, so a caller whose change
+    doesn't go through can put it back as it was."""
     path = _saved_path(base)
     with locked(path):
         saved = _read_saved(path)
-        saved[keyring_username(host)] = password
-        atomic_write(path, json.dumps(saved, indent=1, sort_keys=True) + "\n", mode=0o600)
+        before = saved.get(keyring_username(host))
+        if password is None:
+            saved.pop(keyring_username(host), None)
+        else:
+            saved[keyring_username(host)] = password
+        if saved.get(keyring_username(host)) != before:
+            atomic_write(path, json.dumps(saved, indent=1, sort_keys=True) + "\n", mode=0o600)
+        return before
 
 
 def forget_password(host: Host, base: Path | None = None) -> bool:
     """Whether there was one to forget."""
-    path = _saved_path(base)
-    with locked(path):
-        saved = _read_saved(path)
-        if saved.pop(keyring_username(host), None) is None:
-            return False
-        atomic_write(path, json.dumps(saved, indent=1, sort_keys=True) + "\n", mode=0o600)
-        return True
+    return save_password(host, None, base) is not None
 
 
 def password_for(host: Host) -> str:

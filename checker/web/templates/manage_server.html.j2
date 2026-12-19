@@ -94,6 +94,24 @@
 {% endif %}
 {% endif %}
 
+{% if password_box %}
+<section aria-labelledby="password-title">
+<h2 id="password-title">Its password</h2>
+{% if password_box.unreadable %}<p class="error">The saved passwords on this machine can't be read, so none can be saved or used until that's fixed.</p>
+{% elif password_box.saved %}<p>A password is saved for it on this machine, so scheduled checks can run. To change it, type the new one.</p>
+{% else %}<p>No password is saved for it yet. Scheduled checks need one, and a check you start asks for it.</p>{% endif %}
+{% if not password_box.unreadable %}
+<form method="post" action="{{ url('server_password_save') }}">
+  {{ csrf_input }}
+  <input type="hidden" name="host" value="{{ host.name }}">
+  {# Never filled in: a password doesn't go back into a page (John, 2026-12-19). #}
+  <div class="field"><label for="f-server_password">The password for {{ host.user }}</label> <small id="hint-server_password">Kept in a file only this tool can read, beside this machine's key.</small> <input id="f-server_password" type="password" aria-describedby="hint-server_password" name="server_password" autocomplete="new-password" required></div>
+  <button>Save the password</button>
+</form>
+{% endif %}
+</section>
+{% endif %}
+
 {% if stops %}
 <h2>What would stop a check</h2>
 <ul>{% for stop in stops %}<li>{{ stop }}</li>{% endfor %}</ul>

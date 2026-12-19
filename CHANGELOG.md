@@ -14,7 +14,8 @@ reviewed.
 - **A server password can now be saved, so scheduled checks can run (a change to the security and
   privacy policy, §6).** It's kept in a file only the tool's account can read, beside this
   machine's key, for one account at one address and port, and deleted when its server is removed
-  or moves. Before, the policy said passwords were never stored.
+  or moves. The server's page saves or changes it. Before, the policy said passwords were never
+  stored.
 - **Add a server asks which set-up fits the server first.** Four choices, each its name and one
   sentence, with what it's good for and what it costs folded under More about this choice: a new
   account for this tool with sudo and no password (recommended), a new account that needs a

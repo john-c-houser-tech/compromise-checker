@@ -27,6 +27,7 @@ urlpatterns = [
     path("manage", views.manage_page, name="manage"),
     path("manage/add", views.manage_add, name="manage_add"),
     path("manage/adding", views.server_add, name="server_add"),
+    path("manage/server/password", views.server_password_save, name="server_password_save"),
     path("manage/server", views.manage_server, name="manage_server"),
     path("manage/server/change", views.server_change, name="server_change"),
     path("manage/server/remove", views.server_remove, name="server_remove"),

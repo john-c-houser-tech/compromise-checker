@@ -67,3 +67,7 @@ password", which many organizations require, and got no server-side steps at all
   one in the keyring, and say "No password is saved for it yet" when there's none. The command
   line's `add-host` still offers prompt and keyring only. Until step 3, choices 2, 3 and 4 add
   the server but its page has no commands for them yet.
+- The server page's "Its password" box, planned for step 3, came into step 1 after its review: a
+  saved password goes when the server moves, and without the box only removing and adding it
+  again would bring one back. A failed add puts back whatever was saved for that account before,
+  and a password stays while another entry for the same account, address and port still uses it.

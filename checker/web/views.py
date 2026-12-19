@@ -29,6 +29,7 @@ from django.shortcuts import render
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django_otp import login as otp_login
 from markupsafe import escape
@@ -1022,11 +1023,23 @@ def _server_page(
         "code_needed": two_factor.code_needed(request),
         "trusted": trusted,
         "connect": _connect_box(request, host, trusted, offer),
+        "password_box": _password_box(host),
     }
     context["errors"] = beside_fields(
         [*context["problems"], *context["key_problems"], *context["remove_problems"]]
     )
     return render(request, "manage_server.html.j2", context, status=status)
+
+
+def _password_box(host) -> dict | None:
+    """For a server set to use a saved password: whether there is one, so the page can say so and
+    take one. None for any other server."""
+    if not (host.needs_password() and host.password_source == "saved"):  # noqa: S105
+        return None
+    try:
+        return {"saved": credentials.saved_password(host, home()) is not None, "unreadable": False}
+    except credentials.SavedPasswordsUnreadable:
+        return {"saved": False, "unreadable": True}
 
 
 def _connect_box(request, host, trusted: str, offer) -> dict | None:
@@ -1098,13 +1111,14 @@ NO_SERVER_PASSWORD = Problem(
     secret=("server_password",),
     back=_add_form_again,
 )
+@sensitive_post_parameters("server_password", "confirm_password")
 def server_add(request) -> HttpResponse:
     """Password again: every later check connects to what this names, as root. An existing
     account's password, typed on its short form, is saved before the server is added, and taken
     away again if it can't be (John, 2026-12-19)."""
     values = manage.form_values(request.POST)
     typed = request.POST.get("server_password", "")
-    saved = None
+    saved, before = None, None
     try:
         host = manage.host_from_form(request.POST)
         saving = host.password_source == "saved"  # noqa: S105 - a source name
@@ -1112,7 +1126,7 @@ def server_add(request) -> HttpResponse:
         if to_save and not typed:
             raise manage.FormProblem(problems=[NO_SERVER_PASSWORD])
         if to_save:
-            credentials.save_password(host, typed, home())
+            before = credentials.save_password(host, typed, home())
             saved = host
         manage.add(home(), host, same_server=request.POST.get("same_server") == "on")
         saved = None
@@ -1127,19 +1141,72 @@ def server_add(request) -> HttpResponse:
         print(f"checker web: adding a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     finally:
-        if saved is not None:  # not added: its password isn't kept for a server that isn't there
-            _forget_quietly(saved)
+        # Not added: what was saved for that account before, if anything, is put back as it was,
+        # since another server, or this one from a first click, may be using it.
+        if saved is not None:
+            _put_back_quietly(saved, before)
     return _back_to_server(host.name)
 
 
-def _forget_quietly(host) -> None:
+def _put_back_quietly(host, password: str | None) -> None:
     try:
-        credentials.forget_password(host, home())
+        credentials.save_password(host, password, home())
     except (OSError, credentials.SavedPasswordsUnreadable) as exc:
         print(
-            f"checker web: a saved password couldn't be taken away: {type(exc).__name__}",
+            f"checker web: a saved password couldn't be put back: {type(exc).__name__}",
             file=sys.stderr,
         )
+
+
+def _forget_unless_used(host) -> None:
+    """Take its saved password away, unless a server still on the list uses the same account at
+    the same address and port with a saved password: several entries can name one server."""
+    try:
+        others = load_inventory().hosts
+    except Exception as exc:  # noqa: BLE001 - kept, rather than another server's taken away
+        print(f"checker web: can't read the servers: {type(exc).__name__}", file=sys.stderr)
+        return
+    entry = credentials.keyring_username(host)
+    if any(
+        other.password_source == "saved" and credentials.keyring_username(other) == entry  # noqa: S105
+        for other in others
+    ):
+        return
+    _put_back_quietly(host, None)
+
+
+def _server_page_again(request) -> str:
+    return f"{reverse('manage_server')}?{urlencode({'host': request.POST.get('host', '')})}"
+
+
+@action(
+    "saved a server's password",
+    consequential=True,
+    target=_posted_host,
+    secret=("server_password",),
+    back=_server_page_again,
+)
+@sensitive_post_parameters("server_password", "confirm_password")
+def server_password_save(request) -> HttpResponse:
+    """The password a check gives sudo, or signs in with, saved so scheduled checks can run: in a
+    file only this tool's account can read, beside its key (John, 2026-12-19). It's never shown
+    again, and the record says only that it was saved."""
+    name = _listed(request)
+    try:
+        host = load_inventory().get(name)
+    except KeyError:
+        raise ActionFailed(GONE) from None
+    if not (host.needs_password() and host.password_source == "saved"):  # noqa: S105
+        raise ActionFailed("That server isn't set to use a saved password, so nothing was saved.")
+    typed = request.POST.get("server_password", "")
+    if not typed:
+        raise ActionFailed("There was no password to save, so nothing was saved.")
+    try:
+        credentials.save_password(host, typed, home())
+    except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+        print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
+        raise ActionFailed("That couldn't be done: the saved passwords can't be written.") from None
+    return _back_to_server(name)
 
 
 def _listed(request) -> str:
@@ -1161,9 +1228,6 @@ def server_change(request) -> HttpResponse:
     values = manage.form_values(request.POST)
     try:
         before = load_inventory().get(name)
-    except KeyError:
-        before = None
-    try:
         version = request.POST.get("version", "")
         changed = manage.change(home(), name, request.POST, version)
     except manage.ChangedMeanwhile as exc:
@@ -1184,18 +1248,11 @@ def server_change(request) -> HttpResponse:
         print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     request.action_detail = manage.changes_in_words(changed)
-    _forget_if_moved(before, load_inventory().get(name))
+    if before.password_source == "saved":  # noqa: S105 - a source name
+        # For one account at one address and port: once the settings point elsewhere, or stop
+        # using it, it isn't kept for a server that may now be someone else's.
+        _forget_unless_used(before)
     return _back_to_server(name)
-
-
-def _forget_if_moved(before, after) -> None:
-    """A saved password is for one account at one address and port: once the server's settings
-    point elsewhere, or stop using it, it isn't kept for a server that may now be another's."""
-    if before is None or before.password_source != "saved":  # noqa: S105 - a source name
-        return
-    same = credentials.keyring_username(before) == credentials.keyring_username(after)
-    if not (same and after.password_source == "saved"):  # noqa: S105
-        _forget_quietly(before)
 
 
 @action("removed a server", consequential=True, target=_posted_host)
@@ -1205,7 +1262,7 @@ def server_remove(request) -> HttpResponse:
         host = load_inventory().get(name)
         request.action_detail = manage.settings_in_words(host)
         remove_host(home(), name)
-        _forget_quietly(host)
+        _forget_unless_used(host)
     except KeyError:
         raise ActionFailed(GONE) from None
     except MANAGE_FAILURES as exc:

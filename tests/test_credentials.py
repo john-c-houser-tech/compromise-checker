@@ -89,3 +89,14 @@ def test_a_saved_password_lets_a_scheduled_check_run_and_a_missing_one_is_said(
     credentials.save_password(host, "pw")
     assert schedule.host_problems(host, environ={}) == []
     assert schedule.unattended_password(host) == "pw"
+
+
+def test_a_saved_passwords_file_put_back_with_wider_permissions_is_the_owner_s_again(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("CHECKER_HOME", str(tmp_path))
+    credentials.save_password(saved_host(), "pw")
+    stored = tmp_path / credentials.SAVED_FILE
+    stored.chmod(0o644)  # as a backup tool might restore it
+    assert credentials.saved_password(saved_host()) == "pw"
+    assert stored.stat().st_mode & 0o777 == 0o600

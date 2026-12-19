@@ -6125,7 +6125,7 @@ def test_unlisted_servers_can_t_be_acted_on(web, unconfirmed, monkeypatch):
     monkeypatch.setattr(manage, "fetch_host_key", must_not)
     client, _ = signed_in(web)
     form = {"host": "nope", "confirm_password": PASSWORD, "pasted": "x"}
-    for path in ("ask-key", "trust-key", "remove", "change"):
+    for path in ("ask-key", "trust-key", "remove", "change", "password"):
         assert client.post(f"/manage/server/{path}", form).status_code == 400
     assert client.get("/manage/server", {"host": "nope"}).status_code == 404
 
@@ -8890,6 +8890,11 @@ def test_an_existing_account_s_password_is_saved_for_it_alone(web, inventory):
     assert "no password is saved" not in said(client.get("/manage/server?host=new01")).lower()
 
 
+def save_on_its_page(client, server="new01", password="pw2"):  # noqa: S107 - a test's
+    form = {"host": server, "server_password": password, "confirm_password": PASSWORD}
+    return client.post("/manage/server/password", form)
+
+
 def test_a_saved_password_goes_when_its_server_moves_or_goes(web, inventory):
     from checker import credentials
 
@@ -8901,11 +8906,50 @@ def test_a_saved_password_goes_when_its_server_moves_or_goes(web, inventory):
     assert client.post("/manage/server/change", form).status_code == 302
     assert credentials.saved_password(host, home[0]) is None  # never sent to the new address
     moved = hosts_now()["new01"]
-    credentials.save_password(moved, "pw2", home[0])
     page = said(client.get("/manage/server?host=new01"))
-    assert "No password is saved for it yet." not in page
-    assert client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
+    assert "No password is saved for it yet." in page and 'id="f-server_password"' in page
+    assert save_on_its_page(client).status_code == 302
+    assert credentials.saved_password(moved, home[0]) == "pw2"
+    page = said(client.get("/manage/server?host=new01"))
+    assert "A password is saved for it on this machine" in page and "pw2" not in page
+    assert "pw2" not in records_of("saved a server's password")[-1].detail
+    removed = client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
+    assert removed.status_code == 302
     assert credentials.saved_password(moved, home[0]) is None
+
+
+def test_a_password_is_saved_on_its_page_only_for_a_server_set_to_use_one(web, inventory):
+    client, home = signed_in(web)
+    assert save_on_its_page(client, "web01").status_code == 400  # web01 uses no password
+    assert not (home[0] / "server-passwords.json").exists()
+    assert 'id="f-server_password"' not in said(client.get("/manage/server?host=web01"))
+
+
+def test_a_failed_add_leaves_the_password_another_server_uses(web, inventory):
+    """A second click on Add this server: the first added it and saved its password; the second
+    is refused, and mustn't take that password away with it."""
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = existing_account(client, server_password="pw")
+    assert client.post("/manage/adding", form).status_code == 302
+    again = client.post("/manage/adding", {**form, "server_password": "typo"})
+    assert again.status_code == 400
+    assert credentials.saved_password(hosts_now()["new01"], home[0]) == "pw"
+
+
+def test_one_entry_s_password_stays_while_another_for_the_same_account_goes(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    twin = existing_account(client, name="new02", password_source="prompt")
+    assert client.post("/manage/adding", twin).status_code == 302
+    gone = client.post("/manage/server/remove", {"host": "new02", "confirm_password": PASSWORD})
+    assert gone.status_code == 302
+    assert credentials.saved_password(hosts_now()["new01"], home[0]) == "pw"
 
 
 def test_an_existing_account_needs_its_password_unless_it_s_asked_each_time(web, inventory):

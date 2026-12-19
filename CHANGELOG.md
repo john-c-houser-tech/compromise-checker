@@ -9,6 +9,21 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.1 (2026-12-19)
+
+- **The password is asked for once, on a page of its own, and lasts three minutes.** No form has
+  password or code boxes now. An action that needs them, outside the three minutes since they were
+  last given, opens a Confirm it's you page that says what it's for, asks for the password (and a
+  code with two-factor on), then does what was asked. Signing in counts. Adding a server and
+  connecting it take one password and code. Changing your password outside the three minutes asks
+  for the current one first, then you type the new one: a new password never goes into a page.
+- **A new server is connected from its own page in three steps.** Its page shows Connect this
+  server: copy the setup commands, paste them on the server, paste back what they print. The
+  commands now end by printing the server's fingerprints, and pasting them back confirms its key in
+  the same step. If the output is lost, or the server was set up already, the box gives the one
+  command that prints them.
+- **The setup page's Python note names Arch Linux and Omarchy.**
+
 ## 0.3.0 (2026-12-19)
 
 - **Arch Linux and Omarchy servers can be checked.** A machine whose `os-release` says it's Arch, or

@@ -385,7 +385,10 @@ def two_factor_page(request) -> HttpResponse:
                     request.session.cycle_key()
                     how = "with a recovery code" if two_factor.used_recovery_code(device) else ""
                     record(request, "signed in", detail=how)
-                    confirmed.mark(request, with_code=True)
+                    # The password counts only if it was given in the last minutes, not by a
+                    # session left at this step for a while.
+                    if confirmed.still_open(request):
+                        confirmed.mark(request, with_code=True)
             except Exception:
                 request.user = AnonymousUser()  # the error page mustn't look signed in
                 raise

@@ -117,6 +117,7 @@ _ASKING = {
     "set": "set", "stopped": "stop", "deleted": "delete", "started": "start", "made": "make",
     "turned": "turn", "invited": "invite", "accepted": "accept", "approved": "approve",
     "refused": "refuse", "retired": "retire", "showed": "see", "discarded": "discard",
+    "asked": "ask",
 }  # fmt: skip
 
 

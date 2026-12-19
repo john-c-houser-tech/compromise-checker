@@ -23,6 +23,14 @@ def mark(request, with_code: bool) -> None:
     request.session[_WITH_CODE] = with_code
 
 
+def still_open(request) -> bool:
+    """Whether the minutes since the password was last given are still running, code or not."""
+    until = getattr(request, "session", {}).get(_KEY)
+    if not isinstance(until, (int, float)) or isinstance(until, bool):
+        return False
+    return 0 < until - timezone.now().timestamp() <= WINDOW.total_seconds()
+
+
 def minutes_left(request) -> int:
     """Whole minutes, rounded up, before this session has to confirm again; 0 once it has to."""
     session = getattr(request, "session", None)

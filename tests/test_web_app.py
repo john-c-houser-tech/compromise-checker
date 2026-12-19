@@ -2598,13 +2598,33 @@ def test_when_the_minutes_are_up_it_asks_and_nothing_counts_as_a_wrong_try(web, 
     assert view(request_for(user, {"confirm_password": PASSWORD}, session=key)).status_code == 200
 
 
-def test_a_new_password_is_carried_hidden_and_never_shown(web):
+def test_a_new_password_is_never_carried_and_is_typed_again_once_confirmed(web, monkeypatch):
+    """A new password never goes into a page: outside the minutes, the page asks for the current
+    one, then goes back to the form (John, 2026-12-19)."""
+    from django.contrib.auth import authenticate
+
+    three_minutes(monkeypatch)
     client, _ = signed_in(web)
     form = {"password": PASSWORD + "new", "password2": PASSWORD + "new"}
     page = confirm_page(client.post("/sign-in/password", form))
-    assert ("password", PASSWORD + "new") in carried(page)
-    shown = html.unescape(re.sub(r'<input type="hidden"[^>]*>', "", page.raw))
-    assert PASSWORD + "new" not in shown
+    assert PASSWORD + "new" not in page.raw
+    assert 'action="/confirm"' in page and carried(page) == [("next", "/two-factor/manage")]
+    assert "type your new password" in page
+    wrong = confirm_page(
+        client.post("/confirm", {"next": "/two-factor/manage", "confirm_password": "no"})
+    )
+    assert carried(wrong) == [("next", "/two-factor/manage")]
+    back = client.post("/confirm", {"next": "/two-factor/manage", "confirm_password": PASSWORD})
+    assert back.status_code == 302 and back["Location"] == "/two-factor/manage"
+    assert authenticate(username="jo", password=PASSWORD), "nothing changed yet"
+    done = client.post("/sign-in/password", form)
+    assert done.status_code == 302 and authenticate(username="jo", password=PASSWORD + "new")
+
+
+def test_confirming_alone_goes_back_only_to_this_tools_pages(web):
+    client, _ = signed_in(web)
+    sent = {"next": "https://elsewhere.example/", "confirm_password": PASSWORD}
+    assert client.post("/confirm", sent)["Location"] == "/"
 
 
 def test_once_confirmed_the_same_session_isnt_asked_again_for_three_minutes(web, monkeypatch):
@@ -9052,6 +9072,7 @@ VIEW_ONLY_MAY_USE = {
     "two_factor_codes_saved",
     "two_factor_turn_off",
     "password_change",
+    "confirm_only",  # confirming for a password change, which a viewer makes too
     # Open before anyone is known to be anyone.
     "help",
     "login",

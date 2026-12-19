@@ -4,7 +4,11 @@
 {% block body_class %}auth{% endblock %}
 {% block main %}
 <h1>Confirm it's you</h1>
+{% if retype %}
+<p>Then you'll go back to the form to type your new password. You won't be asked again for {{ minutes }} minutes.</p>
+{% else %}
 <p>Then it goes ahead. You won't be asked again for {{ minutes }} minutes.</p>
+{% endif %}
 {{ parts.problem_list(problems) }}
 <form method="post" action="{{ action_path }}">
   {{ csrf_input }}

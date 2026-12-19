@@ -536,10 +536,20 @@ def _usable_new_password(request) -> None:
 
 
 @for_viewers
+@action("confirmed it's them", consequential=True)
+def confirm_only(request) -> HttpResponse:
+    """Only the password, and a code with two-factor on, for a form that can't be carried to the
+    page asking for them: back to that form, where nothing asks again for three minutes."""
+    return HttpResponseRedirect(_safe_next(request))
+
+
+@for_viewers
 @action(
     "changed their password",
     consequential=True,
     check=_usable_new_password,
+    secret=("password", "password2"),
+    back="two_factor_manage",
 )
 def password_change(request) -> HttpResponse:
     """Most people here have no way to the command line, so this has to be a page."""

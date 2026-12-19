@@ -23,6 +23,7 @@ from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.db import connection, transaction
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from markupsafe import escape
@@ -111,20 +112,28 @@ def confirmation_refused(request, action: str, target: str) -> Problem | None:
 ASK = Problem("", "confirm_password")  # not refused: asked for the password for the first time
 
 
-def _confirm_page(request, problem: Problem):
+def _confirm_page(request, problem: Problem, secret=(), back: str = ""):
     """The form as it was sent, again, with the boxes to confirm it: what the person chose is
     carried in hidden fields, and the page isn't kept by the browser, since those can be anything
-    a form takes."""
-    carried = [  # escaped here, whole: the pages' filter would cut or change a long value
-        (escape(key), escape(value))
-        for key, values in request.POST.lists()
-        if key not in ("csrfmiddlewaretoken", "confirm_password", "confirm_code")
-        for value in values
-    ]
+    a form takes. A form with a `secret` field, such as a new password, is never carried: the page
+    only confirms, then goes `back` to the form, to be filled in again (John, 2026-12-19)."""
+    retype = any(request.POST.get(field) for field in secret)
+    if retype:
+        posted = [("next", reverse(back))]
+    else:
+        posted = [
+            (key, value)
+            for key, values in request.POST.lists()
+            if key not in ("csrfmiddlewaretoken", "confirm_password", "confirm_code")
+            for value in values
+        ]
+    # Escaped here, whole: the pages' filter would cut or change a long value.
+    carried = [(escape(key), escape(value)) for key, value in posted]
     problems = () if problem is ASK else (problem,)
     context = {
         "carried": carried,
-        "action_path": request.path,
+        "action_path": reverse("confirm_only") if retype else request.path,
+        "retype": retype,
         "code_needed": two_factor.code_needed(request),
         "problems": problems,
         "errors": beside_fields(problems),
@@ -153,9 +162,15 @@ def action(
     consequential: bool = False,
     target=lambda request, **kwargs: "",
     check=None,
+    secret=(),
+    back: str = "",
 ):
     """Make a view an action. `target` says what it acts on, for the record. `check` raises
-    ActionFailed for a form that can't work, before a code is used up confirming it."""
+    ActionFailed for a form that can't work, before a code is used up confirming it. `secret`
+    names fields never carried to the page that asks for the password, and `back` the page their
+    form is on, to go back to once it's given."""
+    if secret and not back:
+        raise TypeError(f"{name}: a form with secret fields needs a page to go back to")
 
     def decorate(view):
         if getattr(view, "csrf_exempt", False):
@@ -186,7 +201,7 @@ def action(
                 if refused and not request.user.is_authenticated:  # too many tries: signed out
                     return _refused_page(request, refused.words)
                 if refused:
-                    return _confirm_page(request, refused)
+                    return _confirm_page(request, refused, secret, back)
             record(request, name, on, "started")  # if this fails, nothing has happened
             # Before as well as after: a page the view draws itself, such as what a purge says
             # when it's done, reads the answer afresh, after the change.

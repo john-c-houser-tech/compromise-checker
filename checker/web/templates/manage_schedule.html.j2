@@ -27,7 +27,6 @@
 {% if not another_home %}<form method="post" action="{{ url('schedule_save') }}">
   {{ csrf_input }}
   <div class="field"><label for="f-at">Time of day</label> <small id="hint-at">This machine's time.</small>{{ parts.said(errors, "at") }} <input id="f-at" aria-describedby="hint-at{{ parts.also(errors, "at") }}" type="time" name="at" value="{{ at }}" required{{ parts.invalid(errors, "at") }}></div>
-  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>{% if installed %}Save this time{% else %}Check every day at this time{% endif %}</button>
 </form>{% endif %}
 {% if uses_agent %}<p class="note">A server that logs in with an SSH agent needs its key already unlocked when the check runs, since nobody is there to type a passphrase.</p>{% endif %}
@@ -37,7 +36,6 @@
 {% if problems_for == "stop_" %}{{ parts.problem_list(problems, level=3) }}{% endif %}
 <form method="post" action="{{ url('schedule_stop') }}">
   {{ csrf_input }}
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="stop_") }}
   <button>Stop the daily check</button>
 </form>
 {% endif %}

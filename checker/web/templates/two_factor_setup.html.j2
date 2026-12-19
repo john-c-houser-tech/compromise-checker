@@ -20,7 +20,6 @@
 <p>Signing in will take your password and a six-digit code from an app on your phone, so a stolen password isn't enough. Any authenticator app works: 1Password, Google Authenticator, Authy, or the Passwords app on an iPhone.</p>
 <form method="post" action="{{ url('two_factor_start') }}">
   {{ csrf_input }}
-  {{ parts.confirm(errors=errors) }}
   <button>Get started</button>
 </form>
 {% else %}

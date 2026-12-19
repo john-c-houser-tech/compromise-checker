@@ -1,0 +1,17 @@
+{% extends "base.html.j2" %}
+{% block title %}Confirm it's you: {{ product_name() }}{% endblock %}
+{% import "parts.html.j2" as parts %}
+{% block body_class %}auth{% endblock %}
+{% block main %}
+<h1>Confirm it's you</h1>
+<p>Then it goes ahead. You won't be asked again for {{ minutes }} minutes.</p>
+{{ parts.problem_list(problems) }}
+<form method="post" action="{{ action_path }}">
+  {{ csrf_input }}
+  {% for key, value in carried %}<input type="hidden" name="{{ key }}" value="{{ value }}">
+  {% endfor %}
+  <div class="field"><label for="f-confirm_password">Your password</label>{{ parts.said(errors, "confirm_password") }} <input id="f-confirm_password" name="confirm_password" type="password" autocomplete="{{ "current-password" if code_needed else "new-password" }}" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "confirm_password") }}></div>
+  {% if code_needed %}<div class="field"><label for="f-confirm_code">A code from your authenticator app, or a recovery code</label>{{ parts.said(errors, "confirm_code") }} <input id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" inputmode="numeric" required{{ parts.about(errors, "confirm_code") }}></div>{% endif %}
+  <button>Confirm</button>
+</form>
+{% endblock %}

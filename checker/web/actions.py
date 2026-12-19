@@ -3,14 +3,16 @@
 Viewing pages read. Anything else goes through `action`: signed in, POST, CSRF-checked by the
 middleware, and recorded from start to finish. If it can't be recorded as started, it doesn't
 happen. A consequential action, one that changes what later findings mean or removes data, also
-needs the password again, and a code if two-factor is on, however recently its user signed in:
-someone with a stolen session or at a browser left open has to know them. Once confirmed, the
-same session isn't asked again for ten minutes (`confirmed`), so a page of steps takes one. A
-password manager is asked to fill the password in only when a code is asked for too: then the
-phone is what a browser left open lacks. (Getting signed threat updates is the exception:
-whoever holds a session can't choose what comes in, from where, or which version, and nothing goes
-out.) Actions call what the command line calls; no logic of their own lives here. They should keep
-their transactions short, since every page that records something waits for them."""
+needs the password, and a code if two-factor is on, given in the last three minutes (`confirmed`;
+signing in counts): someone with a stolen session or at a browser left open has to know them.
+Forms don't carry the boxes: a consequential action asked for outside those minutes gets a page
+of its own asking for them, which sends the same form on once they're given (John, 2026-12-19:
+asked once, and the boxes only when they're needed). A password manager is asked to fill the
+password in only when a code is asked for too: then the phone is what a browser left open lacks.
+(Getting signed threat updates is the exception: whoever holds a session can't choose what comes
+in, from where, or which version, and nothing goes out.) Actions call what the command line
+calls; no logic of their own lives here. They should keep their transactions short, since every
+page that records something waits for them."""
 
 from __future__ import annotations
 
@@ -23,11 +25,12 @@ from django.db import connection, transaction
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from markupsafe import escape
 
 from checker.report import visible
 from checker.web import accounts, alerts, confirmed, two_factor
 from checker.web.models import ActionRecord
-from checker.web.problems import Problem
+from checker.web.problems import Problem, beside_fields
 
 GATED = set()  # every view `action` made: no attribute a view could set by hand gets in here
 
@@ -74,11 +77,8 @@ def confirmation_refused(request, action: str, target: str) -> Problem | None:
     a wrong password and a wrong code get the same words."""
     if confirmed.minutes_left(request):
         return None
-    if "confirm_password" not in request.POST:  # a form drawn while the ten minutes were running
-        code = " and a code" if two_factor.code_needed(request) else ""
-        record_if_possible(request, action, target, "refused", "no password given")
-        words = f"Confirm with your password{code}: the ten minutes since you last did are up."
-        return Problem(words, "confirm_password")
+    if "confirm_password" not in request.POST:  # asked for now: nothing typed, nothing to count
+        return ASK
     session = request.session.session_key
     if not accounts.begin_confirmation(session):
         return Problem(_signed_out(request, action, target))
@@ -108,6 +108,33 @@ def confirmation_refused(request, action: str, target: str) -> Problem | None:
     return Problem("That password didn't work, so nothing was changed.", "confirm_password")
 
 
+ASK = Problem("", "confirm_password")  # not refused: asked for the password for the first time
+
+
+def _confirm_page(request, problem: Problem):
+    """The form as it was sent, again, with the boxes to confirm it: what the person chose is
+    carried in hidden fields, and the page isn't kept by the browser, since those can be anything
+    a form takes."""
+    carried = [  # escaped here, whole: the pages' filter would cut or change a long value
+        (escape(key), escape(value))
+        for key, values in request.POST.lists()
+        if key not in ("csrfmiddlewaretoken", "confirm_password", "confirm_code")
+        for value in values
+    ]
+    problems = () if problem is ASK else (problem,)
+    context = {
+        "carried": carried,
+        "action_path": request.path,
+        "code_needed": two_factor.code_needed(request),
+        "problems": problems,
+        "errors": beside_fields(problems),
+        "minutes": int(confirmed.WINDOW.total_seconds() // 60),
+    }
+    response = render(request, "confirm.html.j2", context, status=403)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 def _signed_out(request, action: str, target: str) -> str:
     record_if_possible(request, action, target, "refused", "too many wrong tries: signed out")
     logout(request)
@@ -121,31 +148,14 @@ def _refused_page(request, words: str, status: int = 403):
     return render(request, "problem.html.j2", context, status=status)
 
 
-def _form_again(form, request, problem: Problem):
-    """Signed out by too many wrong tries, there's no form to go back to."""
-    if form is None or not problem.field or not request.user.is_authenticated:
-        return None
-    try:
-        page = form(request, (problem,))
-    except Exception as exc:  # noqa: BLE001 - the refusal's own page says what happened
-        print(f"checker web: can't show the form again: {type(exc).__name__}", file=sys.stderr)
-        return None
-    if page is not None:
-        page.status_code = 403  # refused, as on the refusal's own page
-    return page
-
-
 def action(
     name: str,
     consequential: bool = False,
     target=lambda request, **kwargs: "",
     check=None,
-    form=None,
 ):
     """Make a view an action. `target` says what it acts on, for the record. `check` raises
-    ActionFailed for a form that can't work, before a code is used up confirming it. `form` shows
-    the form again, with what was typed and a tuple of Problems, when the password or code to
-    confirm it is wrong; it returns None if it can't, and the refusal gets a page of its own."""
+    ActionFailed for a form that can't work, before a code is used up confirming it."""
 
     def decorate(view):
         if getattr(view, "csrf_exempt", False):
@@ -173,9 +183,10 @@ def action(
                     raise
             if consequential:
                 refused = confirmation_refused(request, name, on)
+                if refused and not request.user.is_authenticated:  # too many tries: signed out
+                    return _refused_page(request, refused.words)
                 if refused:
-                    again = _form_again(form, request, refused)
-                    return again or _refused_page(request, refused.words)
+                    return _confirm_page(request, refused)
             record(request, name, on, "started")  # if this fails, nothing has happened
             # Before as well as after: a page the view draws itself, such as what a purge says
             # when it's done, reads the answer afresh, after the change.

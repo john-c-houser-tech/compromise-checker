@@ -164,14 +164,17 @@ disk, since you may need them most then. That leaves a line on the tool's standa
 out goes ahead too, but on a full disk it only clears this browser: the session stays valid on the server
 until it expires, up to 8 hours, and the page says so. `checker web-password` ends it once there's space.
 
-Anything that changes what later findings mean, or removes data, asks for your password again, even
-when you're signed in. Once you've given it, the same browser session isn't asked again for ten
-minutes, so a page of steps, such as adding a server and confirming its key, takes it once; signing
-out ends those minutes. Five wrong passwords sign that session out. With two-factor sign-in on, it asks
-for a code from your phone too, and your browser's password manager may fill the password in for
-you. Without two-factor, the password is all that stands between a signed-in browser left open and
-these actions, so password managers are asked not to fill it in; but some still do, so don't leave a
-signed-in browser open.
+Anything that changes what later findings mean, or removes data, needs your password again, even
+when you're signed in: given in the last three minutes, in this browser. Signing in counts. Outside
+those minutes, the button you pressed takes you to a page that asks for it, then does what you
+asked; for three minutes after, nothing asks again, so adding a server and connecting it takes it
+once. Forms don't carry password boxes of their own. Signing out ends those minutes. Five wrong
+passwords sign that session out. With two-factor sign-in on, it asks for a code from your phone too,
+and your browser's password manager may fill the password in for you. Without two-factor, the
+password is all that stands between a signed-in browser left open and these actions, so password
+managers are asked not to fill it in; but some still do, so don't leave a signed-in browser open.
+For three minutes after you give it, nothing stands in the way, so sign out or lock the screen when
+you step away.
 
 ## Two-factor sign-in
 

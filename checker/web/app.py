@@ -207,7 +207,6 @@ def django_settings(
             "django.contrib.auth.middleware.AuthenticationMiddleware",
             "django_otp.middleware.OTPMiddleware",
             "checker.web.middleware.name_the_person",
-            "checker.web.confirmed.remember_request",
             "checker.web.middleware.TwoFactorGate",
             "checker.web.middleware.AccessGate",
         ],

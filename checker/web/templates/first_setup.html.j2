@@ -54,7 +54,6 @@
         {{ csrf_input }}
         <input type="hidden" name="version" value="{{ choices.version }}">
         {% for field in choices.fields %}{{ parts.setting_field(field, errors) }}{% endfor %}
-        {{ parts.confirm(with_code=code_needed, errors=errors) }}
         <button>Save these choices</button>
       </form>
     {% endcall %}
@@ -83,7 +82,6 @@
       <p>The tool makes it for you:</p>
       <form method="post" action="{{ url('first_setup_make_key') }}">
         {{ csrf_input }}
-        {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
         <button>Make this machine's key</button>
       </form>
     {% endcall %}

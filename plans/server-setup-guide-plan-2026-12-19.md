@@ -101,3 +101,9 @@ password", which many organizations require, and got no server-side steps at all
   this machine's key. The step 2 warning says the key can run anything as root for each of
   them. Proved in Ubuntu 24.04 and Rocky 9 containers: set up, a check's own sign-in, a rerun,
   a refused account, PermitRootLogin no, and the removal. 3b: choice 2's commands and password.
+  After the agent review: the account's keys are changed as the account itself (`runuser`),
+  never by root, so a link it made can't send root's writes elsewhere; grep reads them as bytes;
+  and sudo is tried as the account, the way a check uses it, so a setting that doesn't match
+  (sudo with a password where none is asked, or the reverse) stops with which to change. After
+  the alternate-model review: this machine's key is found by the key itself, whatever its options
+  or comment, and the commands stop unless sshd reads `.ssh/authorized_keys`.

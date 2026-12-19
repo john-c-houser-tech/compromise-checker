@@ -14322,13 +14322,17 @@ def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unco
     assert "sudo -n -l -U checks -- python3 -I -B -c pass" in text
     assert 'line=\'restrict,from="198.51.100.7" ssh-ed25519 ' in text, "no command: sudo asks"
     assert "useradd" not in text and "sudoers" not in text
-    assert "the password saved here can do anything checks can" in text
+    assert "and its password can do anything checks can" in text, "none saved here"
     assert "nothing was changed" in text
     prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
     assert "beside any keys it has" in prepare and "userdel" not in prepare
     # The keys are changed as the account, never through a link it made, and read as bytes.
     assert 'runuser -u checks -- sh -eu -c "$edit" sh remove' in prepare
-    assert 'LC_ALL=C grep -a -vF -- "$mine" "$keys"' in prepare
+    # Found by the key itself, whatever its comment, so a line added by hand is replaced too.
+    assert 'LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]"' in prepare
+    assert "compromise-checker" not in prepare.split("blob=")[1].split("\n")[0]
+    # Nothing is written where sshd won't read it.
+    assert "authorizedkeysfile" in text and "not .ssh/authorized_keys" in text
     # sudo has to ask for the password, or a check would wait for a prompt that never comes.
     assert "runs python3 through sudo with no password" in text
 
@@ -14349,6 +14353,9 @@ def test_root_gets_its_key_added_only_where_root_may_sign_in(keyed, unconfirmed)
     text = html.unescape(connect_page(client))
     assert 'line=\'restrict,command="python3 -I -B -" ssh-ed25519 ' in text
     assert "PermitRootLogin no" in text and "leave out the word sudo" in text
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "leave out the word sudo" in prepare and "this tool needs it" not in prepare
+    assert 'run "Taking this away again" below' not in prepare
     assert "useradd" not in text and "sudo -n -l" not in text
 
 
@@ -14358,3 +14365,10 @@ def test_a_new_account_with_a_sudo_password_has_no_commands_yet(keyed, unconfirm
     assert "Copy these commands" not in connect_page(client)
     prepare = said(client.get("/manage/server/prepare?host=web01"))
     assert "which these commands don&#x27;t do yet" in prepare or "don't do yet" in prepare
+
+
+def test_the_password_saved_here_is_named_only_when_one_is(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, sudo="password", account="existing", password_source="saved")
+    text = html.unescape(connect_page(client))
+    assert "and the password saved here can do anything checks can" in text

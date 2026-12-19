@@ -366,27 +366,33 @@ END_OF_REMOVAL
 
 
 # The account's keys are changed by the account itself, never by root, so a link it made (its
-# .ssh folder to /etc, say) can't send root's writes anywhere else. Every stop comes before the
-# one change, which swaps in the new file whole. grep reads the file as bytes (-a, LC_ALL=C), so
-# a comment in another encoding can't make it print less, and a read error stops.
+# .ssh folder to /etc, say) can't send root's writes anywhere else (agent review of #453,
+# 2026-12-19). Every stop comes before the one change, which swaps in the new file whole. A line
+# is this machine's key by the key itself, whatever its options or comment, so one added by hand
+# is replaced too. grep reads the file as bytes (-a, LC_ALL=C), so a comment in another encoding
+# can't make it print less, and a read error stops.
 _EDIT_KEYS = """edit=$(cat <<'END_OF_EDIT'
 stop() { echo "STOPPED: $1"; exit 1; }
 nothing="so nothing was changed."
-how=$1 home=$2 line=$3 mine=$4
+how=$1 home=$2 line=$3 blob=$4
 keys="$home/.ssh/authorized_keys"
+new=""
 kept=$(mktemp)
-trap 'rm -f "$kept"' EXIT
+trap 'rm -f "$kept" "$new"' EXIT
+others() {
+  LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$keys"
+}
 if [ -e "$keys" ]; then
   [ -f "$keys" ] && [ -r "$keys" ] && [ -w "$keys" ] \\
     || stop "$keys isn't a file this account can change, $nothing"
   rc=0
-  LC_ALL=C grep -a -vF -- "$mine" "$keys" > "$kept" || rc=$?
+  others -v > "$kept" || rc=$?
   [ "$rc" -le 1 ] || stop "$keys couldn't be read, $nothing"
 elif [ "$how" = remove ]; then
   stop "this machine's key isn't in $keys, $nothing"
 fi
 if [ "$how" = remove ]; then
-  LC_ALL=C grep -a -qF -- "$mine" "$keys" || stop "this machine's key isn't in $keys, $nothing"
+  others -q || stop "this machine's key isn't in $keys, $nothing"
 else
   printf '%s\\n' "$line" >> "$kept"
   [ -d "$home/.ssh" ] || mkdir -m 700 "$home/.ssh"
@@ -414,8 +420,8 @@ def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, s
         options.append(f'command="sudo -n -- {host.python} -I -B -"')
     # With a sudo password, no command can be fixed: what sudo is asked carries a prompt of its
     # own for each check (checker.transport.remote_command).
-    mine = f"{public} compromise-checker"
-    line = f"{','.join(options)} {mine}"
+    line = f"{','.join(options)} {public} compromise-checker"
+    blob = public.split()[1]  # base64: nothing in it is special to grep
     if kind == "root":
         checks = f"""for needed in sshd getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
@@ -441,7 +447,7 @@ as_it=(runuser -u {user} -- sudo -k -n -- {host.python} -I -B -c pass)
 ! "${{as_it[@]}}" < /dev/null > /dev/null 2>&1 \\
   || stop "{user} runs {host.python} through sudo with no password, so a check's password\\
  would never be asked for. Set this server to sudo with no password in this tool, $nothing\""""
-        checks = f"""for needed in sudo getent runuser ssh-keygen; do
+        checks = f"""for needed in sudo sshd getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
 done
 id {user} > /dev/null 2>&1 || stop "there's no account called {user} here, $nothing"
@@ -454,19 +460,27 @@ nothing="so nothing was changed."
     where = f"""home=$(getent passwd {user} | cut -d: -f6)
 [ -d "$home" ] || stop "the home folder of {user}, $home, isn't there, $nothing"
 """
+    # sshd has to read the file these change. Its settings for every account, since one Match
+    # block's can't be read without the address a check will come from.
+    reads = """files=" $(sshd -T 2> /dev/null | sed -n 's/^authorizedkeysfile //p') "
+case "$files" in
+  *" .ssh/authorized_keys "* | *" %h/.ssh/authorized_keys "*) ;;
+  *) stop "this server's SSH reads keys from${files% }, not .ssh/authorized_keys, $nothing" ;;
+esac
+"""
     commands = f"""sudo bash -eu <<'END_OF_SETUP'
 {head}{checks}
-{where}
+{where}{reads}
 # This machine's key, checked whole before anything is changed.
 line={shlex.quote(line)}
-mine={shlex.quote(mine)}
+blob={shlex.quote(blob)}
 checked=$(mktemp)
 trap 'rm -f "$checked"' EXIT
 printf '%s\\n' "$line" > "$checked"
 ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
   || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
 
-{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$mine" || exit 1
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" || exit 1
 # Where SELinux is on, sshd can only read these with the right label.
 if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
 echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
@@ -475,8 +489,8 @@ END_OF_SETUP
 """
     removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
 # Only this machine's key: {user} and its other keys stay as they are.
-{head}{where}mine={shlex.quote(mine)}
-{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$mine" || exit 1
+{head}{where}blob={shlex.quote(blob)}
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$blob" || exit 1
 echo "Taken away."
 END_OF_REMOVAL
 """

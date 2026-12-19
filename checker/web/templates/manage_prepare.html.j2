@@ -6,7 +6,7 @@
 <h1 class="page-title">What to set up on {{ host.name }}</h1>
 {% if kind == "existing" %}
 <p>This adds this machine's key to {{ host.user }}, an account already on the server, beside any keys it has, making its .ssh folder if there isn't one. It changes nothing else, and makes that change as {{ host.user }} itself: if {{ host.user }} isn't there or can't act as an administrator, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
-<p class="warning">Whoever has this machine's key{% if host.sudo == "password" %} and the password saved here{% endif %} can do anything {{ host.user }} can on the server, including run anything as root. If someone looks after security at your organization, they should know about it and agree.</p>
+<p class="warning">Whoever has this machine's key{% if host.sudo == "password" %} and {% if host.password_source == "saved" %}the password saved here{% else %}its password{% endif %}{% endif %} can do anything {{ host.user }} can on the server, including run anything as root. If someone looks after security at your organization, they should know about it and agree.</p>
 {% elif kind == "root" %}
 <p>This adds this machine's key for root, beside any keys it has, making root's .ssh folder if there isn't one. It changes nothing else: if the server doesn't let root sign in over SSH, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
 <p class="warning">Whoever has this machine's key can run anything on the server as root. If someone looks after security at your organization, they should know about it and agree.</p>
@@ -40,7 +40,11 @@
 {% if not address %}<p class="note">These commands don't limit where the key can be used from.</p>{% endif %}
 <h2>On the server</h2>
 <pre class="command">{{ commands }}</pre>
+{% if kind == "new" %}
 <p>It should end by saying "Set up". If it says STOPPED, it says why. If it stops with any other error, run "Taking this away again" below, then try again. If it says "sudo: command not found", install sudo on the server first: this tool needs it.</p>
+{% else %}
+<p>It should end by saying "Set up". If it says STOPPED, it says why, and nothing was changed. If it stops with any other error, paste it again once that's fixed: it never adds the key twice.{% if kind == "root" %} If it says "sudo: command not found" and you're signed in as root, leave out the word sudo at the start.{% else %} If it says "sudo: command not found", install sudo on the server first: this tool needs it.{% endif %}</p>
+{% endif %}
 {% if usual_python and kind == "new" %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux, Ubuntu 22.04 or later, Arch Linux and Omarchy.</p>{% endif %}
 <h2>Next</h2>
 <p><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Confirm it's really this server</a>, then <a href="{{ url('check_new') }}?host={{ host.name | urlencode }}">run a check</a>.</p>

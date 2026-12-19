@@ -10,6 +10,7 @@
 <section class="connect" aria-labelledby="connect-title">
 <h2 id="connect-title">Connect this server</h2>
 <p>You'll need to sign in to the server as an administrator: from its provider's web console, or over SSH from a machine that already knows the server's own key.</p>
+<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run anything there. If someone looks after security at your organization, they should know and agree.</p>
 <ol class="steps">
   <li>
     <h3>Copy these commands</h3>
@@ -20,12 +21,12 @@
     <pre class="command select-all" tabindex="0" role="group" aria-label="Commands to paste on the server">{{ connect.commands }}</pre>
     {% endif %}
     <details{% if connect.address or connect.from_problem %} open{% endif %}>
-      <summary>Optional: let the key in only from your internet address{% if connect.address %} (now {{ connect.address }}){% endif %}</summary>
-      <p>Then a copy of the key is no use from anywhere else. A "what is my IP" site shows your address.</p>
+      <summary>Optional: let the key in only from {% if connect.local_pc %}your internet address{% else %}this tool's address{% endif %}{% if connect.address %} (now {{ connect.address }}){% endif %}</summary>
+      <p>Then a copy of the key is no use from anywhere else.{% if connect.local_pc %} A "what is my IP" site, opened on this machine, shows your address.{% else %} Type the address your servers see the machine {{ product_name() }} runs on connecting from, not your own computer's.{% endif %}</p>
       {% if connect.local_pc %}<p class="warning">A home or office address can change. If it does, the server refuses this machine until someone updates the address on the server, or takes the account away and sets it up again.</p>{% endif %}
       <form method="get" action="{{ url('manage_server') }}">
         <input type="hidden" name="host" value="{{ host.name }}">
-        <div class="field"><label for="f-from">Your internet address</label> <input id="f-from" name="from" value="{{ connect.typed_from }}"{% if connect.from_problem %} aria-describedby="error-from" aria-invalid="true"{% endif %}></div>
+        <div class="field"><label for="f-from">{% if connect.local_pc %}Your internet address{% else %}The address it connects from{% endif %}</label> <input id="f-from" name="from" value="{{ connect.typed_from }}"{% if connect.from_problem %} aria-describedby="error-from" aria-invalid="true"{% endif %}></div>
         <button>Put it in the commands</button>
       </form>
     </details>

@@ -1148,7 +1148,8 @@ def _key_offered(request, name: str):
         return host, manage.ask_for_key(host)
     except manage.KeyUnavailable as exc:
         words = visible(str(exc), 800)
-        page = _server_page(request, name, key_problems=words, status=400)
+        pasted = request.POST.get("pasted", "")  # kept: what was pasted can be sent again
+        page = _server_page(request, name, key_problems=words, status=400, pasted=pasted)
         raise ActionFailed(words, page=page) from None
 
 

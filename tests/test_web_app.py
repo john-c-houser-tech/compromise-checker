@@ -8953,6 +8953,31 @@ def test_a_paste_from_a_browser_comes_back_as_lines(keyed, offered):
     assert "Set up.\n256 SHA256:" in text and "\\u000d" not in text
 
 
+def test_a_paste_survives_a_server_that_cant_be_reached(keyed, monkeypatch):
+    from checker.web import manage
+
+    def unreachable(host):
+        raise manage.KeyUnavailable("web01 didn't answer.")
+
+    monkeypatch.setattr(manage, "ask_for_key", unreachable)
+    client, _ = keyed
+    pasted = "Set up.\n256 SHA256:" + "A" * 43 + " root@web01 (ED25519)"
+    text = said(client.post("/manage/server/trust-key", trust_form(pasted)))
+    assert "didn't answer" in text and pasted in text
+
+
+def test_the_box_warns_what_the_account_can_do_and_says_whose_address(keyed, monkeypatch):
+    from checker import machine_status
+
+    client, _ = keyed
+    monkeypatch.setattr(machine_status, "install_route", lambda: "local")
+    text = connect_page(client)
+    assert "can act as an administrator" in text and '"what is my IP" site' in text
+    monkeypatch.setattr(machine_status, "install_route", lambda: "web")
+    text = connect_page(client)
+    assert "what is my IP" not in text and "not your own computer" in text
+
+
 def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
     from checker.inventory import Host
 

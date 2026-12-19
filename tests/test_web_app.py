@@ -6125,7 +6125,7 @@ def test_unlisted_servers_can_t_be_acted_on(web, unconfirmed, monkeypatch):
     monkeypatch.setattr(manage, "fetch_host_key", must_not)
     client, _ = signed_in(web)
     form = {"host": "nope", "confirm_password": PASSWORD, "pasted": "x"}
-    for path in ("ask-key", "trust-key", "remove", "change"):
+    for path in ("ask-key", "trust-key", "remove", "change", "password"):
         assert client.post(f"/manage/server/{path}", form).status_code == 400
     assert client.get("/manage/server", {"host": "nope"}).status_code == 404
 
@@ -8785,10 +8785,291 @@ def test_this_machine_s_key_is_confirmed_private_and_never_replaced(web, invento
 
 def test_the_add_form_starts_with_this_machine_s_key(web, inventory):
     client, home = signed_in(web)
-    assert 'value="scanner"' not in client.get("/manage/add").content.decode()
+    assert 'value="scanner"' not in client.get("/manage/add?setup=custom").content.decode()
+    # A chosen set-up needs this machine's key, and says where to make it.
+    text = client.get("/manage/add?setup=new-account").content.decode()
+    assert 'href="/first-setup"' in text and 'action="/manage/adding"' not in text
     client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
-    text = client.get("/manage/add").content.decode()
-    assert 'value="scanner"' in text and str(key_file_of(home)) in text
+    for setup in ("custom", "new-account"):
+        text = client.get(f"/manage/add?setup={setup}").content.decode()
+        assert 'value="scanner"' in text and str(key_file_of(home)) in text
+
+
+# --- Add a server asks which set-up fits first (plans/server-setup-guide-plan-2026-12-19.md) ---
+
+
+def short_form(client, setup, **typed):
+    """What a set-up's short form sends: its hidden settings as the page has them, and `typed`."""
+    page = client.get(f"/manage/add?setup={setup}").content.decode()
+    form = page.split('action="/manage/adding"')[1].split("</form>")[0]
+    hidden = dict(re.findall(r'<input type="hidden" name="([a-z_]+)" value="([^"]*)">', form))
+    shown = dict(re.findall(r'<input id="f-([a-z_]+)"[^>]* name="\1" value="([^"]*)"', form))
+    hidden.pop("csrfmiddlewaretoken", None)
+    return {**shown, **hidden, "port_scan": "on", "confirm_password": PASSWORD, **typed}
+
+
+def test_add_a_server_first_asks_which_set_up_fits(web, inventory):
+    client, _ = signed_in(web)
+    page = said(client.get("/manage/add"))
+    assert 'action="/manage/adding"' not in page  # nothing to fill in before choosing
+    chooser = page.split('<form method="get" action="/manage/add">')[1].split("</form>")[0]
+    assert "<legend>Which of these fits your server?</legend>" in chooser
+    radios = re.findall(r'<input type="radio" name="setup" value="([a-z-]+)"( checked)?', chooser)
+    assert radios == [
+        ("new-account", " checked"),
+        ("new-account-password", ""),
+        ("existing-account", ""),
+        ("root", ""),
+    ]
+    assert '<span class="setup-tag best">Recommended</span>' in chooser
+    assert '<span class="setup-tag">Not recommended</span>' in chooser
+    # Its one sentence is read with each choice; the rest waits, folded, for whoever wants it.
+    for setup, _ in radios:
+        assert f'aria-describedby="about-{setup}"' in chooser
+        assert f'<p id="about-{setup}">' in chooser
+    assert chooser.count("<summary>More about this choice</summary>") == 4
+    assert "<details open" not in chooser
+    assert "protects less than it seems" in chooser
+    assert 'href="/manage/add?setup=custom"' in page
+    # Something else in the address is the question again, not an error.
+    assert 'name="setup" value="new-account" checked' in said(client.get("/manage/add?setup=x"))
+
+
+@pytest.mark.parametrize(
+    ("setup", "user", "sudo", "source"),
+    [
+        ("new-account", "scanner", "nopasswd", "prompt"),
+        ("new-account-password", "scanner", "password", "saved"),
+        ("root", "root", "root", "prompt"),
+    ],
+)
+def test_each_set_up_adds_a_server_that_signs_in_with_this_machine_s_key(
+    web, inventory, setup, user, sudo, source
+):
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(client.get(f"/manage/add?setup={setup}"))
+    # Only what the set-up leaves open is asked.
+    for hidden in ("auth", "sudo", "key_path", "password_source", "server_password"):
+        assert f'id="f-{hidden}"' not in page
+    assert ('id="f-user"' in page) == (setup != "root")
+    assert 'href="/manage/add">Choose another way</a>' in page
+    form = short_form(client, setup, name="new01", address="192.0.2.50")
+    added = client.post("/manage/adding", form)
+    assert added.status_code == 302 and added["Location"] == "/manage/server?host=new01"
+    host = hosts_now()["new01"]
+    assert (host.user, host.sudo, host.auth, host.password_source) == (user, sudo, "key", source)
+    assert host.key_path == str(key_file_of(home)) and host.port_scan
+    assert not (home[0] / "server-passwords.json").exists()  # chosen on the server, saved later
+
+
+def existing_account(client, **typed):
+    chosen = {"name": "new01", "address": "192.0.2.50", "user": "checks"}
+    chosen["password_source"] = "saved"
+    return short_form(client, "existing-account", **(chosen | typed))
+
+
+def test_an_existing_account_s_password_is_saved_for_it_alone(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(client.get("/manage/add?setup=existing-account"))
+    assert '<input id="f-server_password" type="password"' in page and 'id="f-user"' in page
+    assert 'name="password_source" value="saved" checked' in page
+    added = client.post("/manage/adding", existing_account(client, server_password="s3cret pw"))
+    assert added.status_code == 302
+    host = hosts_now()["new01"]
+    assert (host.user, host.sudo, host.password_source) == ("checks", "password", "saved")
+    stored = home[0] / "server-passwords.json"
+    assert stored.stat().st_mode & 0o777 == 0o600
+    assert credentials.saved_password(host, home[0]) == "s3cret pw"
+    assert credentials.password_for(host) == "s3cret pw"
+    # It isn't in the record, and the server's page doesn't say a password is missing.
+    assert "s3cret" not in records_of("added a server")[-1].detail
+    assert "no password is saved" not in said(client.get("/manage/server?host=new01")).lower()
+
+
+def save_on_its_page(client, server="new01", password="pw2"):  # noqa: S107 - a test's
+    form = {"host": server, "server_password": password, "confirm_password": PASSWORD}
+    return client.post("/manage/server/password", form)
+
+
+def test_a_saved_password_goes_when_its_server_moves_or_goes(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    host = hosts_now()["new01"]
+    form = page_form(client, "new01", address="192.0.2.51")
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert credentials.saved_password(host, home[0]) is None  # never sent to the new address
+    moved = hosts_now()["new01"]
+    page = said(client.get("/manage/server?host=new01"))
+    assert "No password is saved for it yet." in page and 'id="f-server_password"' in page
+    assert save_on_its_page(client).status_code == 302
+    assert credentials.saved_password(moved, home[0]) == "pw2"
+    page = said(client.get("/manage/server?host=new01"))
+    assert "A password is saved for it on this machine" in page and "pw2" not in page
+    assert (
+        records_of("saved a server's password")[-1].detail == "saved; the password isn't recorded"
+    )
+    removed = client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
+    assert removed.status_code == 302
+    assert credentials.saved_password(moved, home[0]) is None
+
+
+def test_a_password_is_saved_on_its_page_only_for_a_server_set_to_use_one(web, inventory):
+    client, home = signed_in(web)
+    assert save_on_its_page(client, "web01").status_code == 400  # web01 uses no password
+    assert not (home[0] / "server-passwords.json").exists()
+    assert 'id="f-server_password"' not in said(client.get("/manage/server?host=web01"))
+
+
+def test_a_failed_add_leaves_the_password_another_server_uses(web, inventory):
+    """A second click on Add this server: the first added it and saved its password; the second
+    is refused, and mustn't take that password away with it."""
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = existing_account(client, server_password="pw")
+    assert client.post("/manage/adding", form).status_code == 302
+    again = client.post("/manage/adding", {**form, "server_password": "typo"})
+    assert again.status_code == 400
+    assert credentials.saved_password(hosts_now()["new01"], home[0]) == "pw"
+
+
+def test_one_entry_s_password_stays_while_another_for_the_same_account_goes(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    twin = existing_account(client, name="new02", password_source="prompt")
+    assert client.post("/manage/adding", twin).status_code == 302
+    gone = client.post("/manage/server/remove", {"host": "new02", "confirm_password": PASSWORD})
+    assert gone.status_code == 302
+    assert credentials.saved_password(hosts_now()["new01"], home[0]) == "pw"
+
+
+def test_an_existing_account_needs_its_password_unless_it_s_asked_each_time(web, inventory):
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(client.post("/manage/adding", existing_account(client)))
+    assert '<a href="#f-server_password">' in page and "new01" not in hosts_now()
+    assert 'name="setup" value="existing-account"' in page
+    asked = existing_account(client, password_source="prompt", server_password="ignored")
+    assert client.post("/manage/adding", asked).status_code == 302
+    assert hosts_now()["new01"].password_source == "prompt"
+    assert not (home[0] / "server-passwords.json").exists()
+
+
+def test_a_typed_server_password_never_reaches_the_page_that_asks_for_yours(web, inventory):
+    from checker.web import confirmed
+
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = existing_account(client, server_password="s3cret pw")
+    del form["confirm_password"]
+    session = client.session
+    session.pop(confirmed._KEY, None)  # the minutes since the key was made have run out
+    session.save()
+    asked = client.post("/manage/adding", form)
+    page = asked.content.decode()
+    assert asked.status_code == 403 and "s3cret" not in page
+    assert 'value="/manage/add?setup=existing-account"' in page
+    assert "new01" not in hosts_now()
+
+
+def test_a_short_form_s_problem_brings_it_back_unless_the_box_is_one_it_hasn_t_got(web, inventory):
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = short_form(client, "new-account-password", name="new01", address="192.0.2.50")
+    page = said(client.post("/manage/adding", {**form, "port": "x"}))
+    assert 'name="setup" value="new-account-password"' in page and 'id="f-sudo"' not in page
+    assert '<a href="#f-port">' in page and 'value="192.0.2.50"' in page
+    assert "new01" not in hosts_now()
+
+
+def test_a_set_up_s_own_settings_are_its_own_whatever_the_form_sends(web, inventory):
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    sent = existing_account(client, server_password="pw", sudo="nopasswd", auth="agent")
+    sent |= {"key_path": "/elsewhere/key", "setup": "existing-account"}
+    assert client.post("/manage/adding", sent).status_code == 302
+    host = hosts_now()["new01"]
+    assert (host.auth, host.sudo, host.key_path) == ("key", "password", str(key_file_of(home)))
+    root = short_form(client, "root", name="new02", address="192.0.2.51", user="scanner")
+    assert client.post("/manage/adding", {**root, "sudo": "nopasswd"}).status_code == 302
+    assert (hosts_now()["new02"].user, hosts_now()["new02"].sudo) == ("root", "root")
+
+
+def test_a_typed_server_password_isn_t_on_the_page_that_says_what_else_is_wrong(web, inventory):
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(
+        client.post(
+            "/manage/adding", existing_account(client, server_password="s3cret pw", port="x")
+        )
+    )
+    assert '<a href="#f-port">' in page and "s3cret" not in page
+    assert 'name="setup" value="existing-account"' in page
+
+
+def test_a_password_isn_t_saved_for_a_server_set_to_take_it_another_way(web, unconfirmed):
+    from checker.inventory import Host
+
+    client, home = signed_in(web)
+    for source in ("keyring", "prompt"):
+        unconfirmed(Host(name="web01", address="192.0.2.1", user="u", sudo="password",
+                         password_source=source))  # fmt: skip
+        assert save_on_its_page(client, "web01").status_code == 400
+    assert not (home[0] / "server-passwords.json").exists()
+
+
+def test_removing_a_server_from_the_command_line_takes_its_password_too(web, inventory):
+    from checker import credentials
+    from checker.settings import remove_host
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    host = hosts_now()["new01"]
+    remove_host(home[0], "new01")
+    assert credentials.saved_password(host, home[0]) is None
+
+
+def test_a_password_that_can_t_be_deleted_is_said_once_its_server_is_gone(
+    web, inventory, monkeypatch
+):
+    from checker import credentials
+
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+
+    def stuck(*args, **kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(credentials, "forget_password", stuck)
+    gone = client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
+    assert gone.status_code == 400 and "couldn" in gone.content.decode()
+    assert "saved password couldn" in html.unescape(gone.content.decode())
+    assert "new01" not in hosts_now()
+
+
+def test_a_password_only_one_entry_needed_goes_once_it_needs_none(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    host = hosts_now()["new01"]
+    form = page_form(client, "new01", sudo="nopasswd")
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert credentials.saved_password(host, home[0]) is None
 
 
 def prepared(client, host="web01", **query):
@@ -11129,7 +11410,7 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
     from checker.inventory import Host
 
     client, _ = signed_in(web)
-    page = client.get("/manage/add").content.decode()
+    page = client.get("/manage/add?setup=custom").content.decode()
     box = (
         '<input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox"'
         ' name="port_scan" value="on" checked>'
@@ -11266,7 +11547,7 @@ def test_a_field_hint_describes_its_field_and_isnt_part_of_its_name():
 
 def test_a_hint_is_read_in_place_and_as_its_fields_description(web):
     client, _ = signed_in(web)
-    page = client.get("/manage/add").content.decode()
+    page = client.get("/manage/add?setup=custom").content.decode()
     field = page.split('<label for="f-address">')[1].split("</div>")[0]
     assert field.startswith("Address</label>")
     assert '<small id="hint-address">Its host name or IP address.</small>' in field
@@ -11402,7 +11683,7 @@ def test_a_problem_in_the_rarely_needed_settings_opens_them(web, unconfirmed):
     client, _ = signed_in(web)
     page = said(client.post("/manage/adding", server_form(prior="lots")))
     assert "<details open>" in page and '<a href="#f-prior">' in page
-    page = said(client.get("/manage/add"))
+    page = said(client.get("/manage/add?setup=custom"))
     assert "<details>" in page and "<details open>" not in page
 
 
@@ -13448,7 +13729,7 @@ def test_the_server_form_is_in_three_groups_in_the_problem_list_s_order(web, unc
     from checker.web.views import SERVER_FORM
 
     client, _ = signed_in(web)
-    page = said(client.get("/manage/add"))
+    page = said(client.get("/manage/add?setup=custom"))
     legends = re.findall(r'<fieldset class="form-group">\s*<legend>([^<]+)</legend>', page)
     assert legends == ["Connection", "Authentication", "Administrator access"]
     # Where the password comes from is with how it logs in, beside the key file.
@@ -13743,3 +14024,27 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
     assert title(soon).split(", ", 1)[1] != title(run).split(", ", 1)[1], "to the second"
     # Said at each reload of a running check: twenty names would be read out every time.
     assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)
+
+
+def test_removing_a_server_takes_the_password_of_the_entry_it_removed(web, inventory, monkeypatch):
+    """Moved by someone else just before the removal takes the list's lock: the password that goes
+    is the one the entry removed used, not one from a look at the list before it."""
+    from checker import credentials, settings
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="old"))
+    real = settings._remove_host
+    moved = {}
+
+    def moved_first(base, name):
+        form = page_form(client, "new01", address="192.0.2.51")
+        assert client.post("/manage/server/change", form).status_code == 302
+        moved["host"] = hosts_now()["new01"]
+        credentials.save_password(moved["host"], "new", home[0])
+        return real(base, name)
+
+    monkeypatch.setattr(settings, "_remove_host", moved_first)
+    settings.remove_host(home[0], "new01")
+    assert credentials.saved_password(moved["host"], home[0]) is None
+    assert not credentials._read_saved(home[0] / credentials.SAVED_FILE)

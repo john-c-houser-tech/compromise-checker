@@ -164,6 +164,36 @@ def blank_form(key_path: str = "") -> dict[str, str]:
     }
 
 
+# The set-ups Add a server offers first, each with this machine's key (John, 2026-12-19,
+# plans/server-setup-guide-plan-2026-12-19.md): each settles how a check signs in.
+SETUPS: dict[str, dict[str, str]] = {
+    "new-account": {"user": "scanner", "auth": "key", "sudo": "nopasswd"},
+    # The password is chosen on the server, as its commands run, and saved on its page after.
+    "new-account-password": {
+        "user": "scanner",
+        "auth": "key",
+        "sudo": "password",
+        "password_source": "saved",
+    },
+    # The account is someone else's to name, and its password is typed on the short form.
+    "existing-account": {"user": "", "auth": "key", "sudo": "password", "password_source": "saved"},
+    "root": {"user": "root", "auth": "key", "sudo": "root"},
+}
+
+
+def hidden_by(setup: str) -> set[str]:
+    """What a set-up's short form keeps out of sight. A problem with one of these brings back the
+    full form, so the list of problems never links to a box that isn't there."""
+    hidden = {"auth", "key_path", "sudo"}
+    if setup != "existing-account":
+        hidden.add("password_source")  # chosen on the short form only for an existing account
+    return hidden | {"user"} if setup == "root" else hidden
+
+
+def setup_form(setup: str, key_path: str) -> dict[str, str]:
+    return blank_form(key_path) | SETUPS[setup]
+
+
 def _percent(prior: float | None) -> str:
     return "" if prior is None else f"{prior * 100:.6g}"
 

@@ -510,7 +510,12 @@ def _pictured(pages: list[str], fresh: bool) -> list[tuple[str, str]]:
     hosts = [path for path in pages if path.startswith("/hosts/") and path.count("/") == 2]
     if fresh:  # the long-named server's
         hosts = [path for path in hosts if path.endswith(LONG)]
-    chosen = [("fleet", "/"), ("add", "/manage/add"), ("first-setup", "/first-setup")]
+    chosen = [
+        ("fleet", "/"),
+        ("add", "/manage/add"),
+        ("add-custom", "/manage/add?setup=custom"),
+        ("first-setup", "/first-setup"),
+    ]
     return chosen + ([("host", hosts[0])] if hosts else [])
 
 
@@ -694,7 +699,7 @@ def add_a_server(c) -> None:
     page, base, password, device, failures = c.page, c.base, c.password, c.device, c.failures
     key_file = c.key_file
     label = "task: adding a server"
-    page.goto(f"{base}/manage/add")
+    page.goto(f"{base}/manage/add?setup=custom")  # every setting, typed in turn
     typed = {
         "name": "kb-added",
         "address": "127.0.0.1",
@@ -870,7 +875,7 @@ def fix_a_refused_form(c) -> None:
     field, and what was typed is still there (the review's acceptance check)."""
     page, base, failures = c.page, c.base, c.failures
     label = "task: fixing a refused form"
-    page.goto(f"{base}/manage/add")
+    page.goto(f"{base}/manage/add?setup=custom")  # every setting, typed in turn
     typed = {"name": "kb-refused", "address": "not an address!", "user": "scanner"}
     for name, value in typed.items():
         if tab_to(page, f"main form [name={name}]", failures, label):

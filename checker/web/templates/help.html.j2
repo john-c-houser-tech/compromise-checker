@@ -27,12 +27,22 @@
   <p>This tool logs in to each server over SSH with an account made just for it, usually called scanner. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
   <p class="warning">That account can act as an administrator. Whoever has this machine's key can run anything as an administrator on every server set up this way, so keep this machine and its key as safe as an administrator's password. If someone looks after security at your organization, they should know about the account and agree.</p>
   <p>What limits it: the account has no password, so it can only log in with this machine's key. The key can run only the one command, and only from this machine's address if you give one. The server's own logs record every use, and the tool never removes those records.</p>
+  <h3>Which set-up to choose</h3>
+  <p>Add a server asks this first. If you aren't sure, choose the first.</p>
+  <ol>
+    <li><strong>Create an account for this tool (recommended).</strong> It signs in only with this machine's key, and the key can run only the one program a check needs. Administrator rights need no password, so there's no password to store, guess or steal. This is the safest choice.</li>
+    <li><strong>Create an account that needs a password for administrator rights.</strong> For organizations whose rules require one. The key can't be limited to one program, and scheduled checks need the password saved on this machine.</li>
+    <li><strong>Use an account that already exists and needs a password.</strong> For an account your administrator already made. This tool can do whatever that account can, and the password is saved here as above.</li>
+    <li><strong>Sign in as root (not recommended).</strong> Most organizations forbid root logins over SSH, and the records can't tell this tool's logins from anyone else's.</li>
+  </ol>
+  <h3>Why the password choices aren't safer</h3>
+  <p>A password for administrator rights usually stops someone who steals a key. Here it doesn't: a scheduled check has to give the password with nobody there to type it, so it's saved on this machine, beside the key, in a file only this tool can read. Anyone who gets one gets both. Meanwhile the key loses its one-program limit, because sudo's password prompt is different on every check. So choose a password set-up only when a rule requires one.</p>
   <h3>How to set it up</h3>
   <ol>
-    <li>Add the server under Manage.</li>
-    <li>Its page then shows "Connect this server": commands for someone who can already be an administrator on the server to paste there, all at once, from its provider's console or an SSH session.</li>
-    <li>They make the account, its key and its one sudo rule. If an account by that name already exists, they stop without changing anything.</li>
-    <li>They end by printing the server's fingerprints. Pasting those back on its page confirms it's really your server (below). Then run a check.</li>
+    <li>Under Manage, choose Add a server, answer the question, and fill in the short form.</li>
+    <li>The server's page shows Connect this server: commands for someone who can already be an administrator on the server. They paste them there all at once, from the server provider's web console or an SSH session.</li>
+    <li>The commands stop without changing anything if something isn't right, and say why. When they work, they end by printing the server's fingerprints.</li>
+    <li>Paste those back on the server's page. That confirms it's really your server (below). Then run a check.</li>
   </ol>
   <p>The same page has the commands that take the account away again.</p>
   <h3>Other set-ups</h3>

@@ -134,9 +134,11 @@ them by), never to the account or the time alone (docs/events.md).
 
 ### 3.3 Credentials
 
-- SSH keys are used through an SSH agent wherever possible. Key files and
-  passwords are never stored by the tool in plain text.
-- Passwords (SSH or sudo) come from an interactive prompt, the OS keyring, or
+- SSH keys are used through an SSH agent wherever possible, or a key file
+  readable only by the tool's account.
+- A password is stored by the tool only when someone chooses to save one, so
+  scheduled checks can run: in a file only the tool's account can read, beside
+  its key (John, 2026-12-19). Otherwise passwords (SSH or sudo) come from an interactive prompt, the OS keyring, or
   the organization's secrets manager. They are held in memory for the run
   only, never written to logs, and never placed on a command line (where
   they would show in process lists and audit records). The sudo password

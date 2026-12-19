@@ -471,8 +471,10 @@ def two_factor_turn_on(request) -> HttpResponse:
         device, codes = done
         otp_login(request, device)
         request.session.cycle_key()
-        # The password was given to start this, in this session, and the code just now.
-        confirmed.mark(request, with_code=True)
+        # The code was given just now; the password counts only if it was given in the last
+        # minutes, not when a setup started long ago and left open is finished by someone else.
+        if confirmed.still_open(request):
+            confirmed.mark(request, with_code=True)
         # Made to set it up before anything else opens: saving the codes is the last step, and
         # the servers come next. Someone who chose to turn it on goes back to Sign-in security.
         then = "servers" if settings.CHECKER_TWO_FACTOR_REQUIRED else ""

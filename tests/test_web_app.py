@@ -2584,6 +2584,21 @@ def test_with_two_factor_required_a_new_account_is_asked_once(
     assert added.status_code == 302 and "new01" in hosts_now(), "nor asked for the code again"
 
 
+def test_a_two_factor_setup_left_open_doesnt_open_the_minutes_when_finished(
+    web, monkeypatch, unconfirmed
+):
+    """Started, then left: whoever finishes it later with their own phone still needs the password
+    (Copilot's review of #445)."""
+    three_minutes(monkeypatch)
+    client, _ = signed_in(web)
+    client.post("/two-factor/start", {"confirm_password": PASSWORD})
+    confirmed_until(client.session.session_key, time.time() - 1)  # long ago
+    device = pending_device()
+    assert client.post("/two-factor/turn-on", {"code": code_from(device)}).status_code == 200
+    confirm_page(client.post("/manage/adding", without_password(server_form(name="new01"))))
+    assert "new01" not in hosts_now()
+
+
 def test_the_confirm_page_says_what_it_is_for(web, unconfirmed):
     from checker.web.actions import asked_to
 

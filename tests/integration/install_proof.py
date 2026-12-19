@@ -1401,10 +1401,16 @@ def prove_omarchy(node: "Node", checks, release: Path) -> None:
     checks("Omarchy's setup, and it's Omarchy", setup.returncode == 0, setup.stderr[-3000:])
     if setup.returncode:
         return
-    # Omarchy turns ufw on at boot, letting nothing in: SSH is let in and ufw turned on now, as
-    # the read-only proof's setup does, so the reboot below doesn't lock the proof out (and the
-    # install is seen to leave a firewall that's on as it was).
-    firewall = node.run("ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null")
+    # Omarchy turns ufw on at boot, letting nothing in: SSH is let in and ufw turned on now, so
+    # the reboot below doesn't lock the proof out (and the install is seen to leave a firewall
+    # that's on as it was). Omarchy's setup writes ENABLED=yes for the next boot with nothing
+    # loaded yet, and ufw then tries to change rules that aren't there ("problem running", the
+    # first run, 2026-12-19): it's set to what's true first.
+    firewall = node.run(
+        "sed -i 's/^ENABLED=.*/ENABLED=no/' /etc/ufw/ufw.conf"
+        " && ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null"
+        " && ufw status | grep -q '^Status: active'"
+    )
     checks("SSH let in and ufw on", firewall.returncode == 0, firewall.stdout + firewall.stderr)
     if firewall.returncode:
         return

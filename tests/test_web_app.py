@@ -2599,6 +2599,23 @@ def test_a_two_factor_setup_left_open_doesnt_open_the_minutes_when_finished(
     assert "new01" not in hosts_now()
 
 
+def test_a_code_given_long_after_the_password_opens_no_minutes(web, monkeypatch, unconfirmed):
+    """Left at the second sign-in step: the code alone doesn't stand for a password given long
+    ago (Copilot's second review of #445)."""
+    from checker.web import two_factor
+
+    three_minutes(monkeypatch)
+    client, _ = web
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    confirmed_until(client.session.session_key, time.time() - 1)  # long ago
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    confirm_page(client.post("/manage/adding", without_password(server_form(name="new01"))))
+    assert "new01" not in hosts_now()
+
+
 def test_the_confirm_page_says_what_it_is_for(web, unconfirmed):
     from checker.web.actions import asked_to
 
@@ -2608,6 +2625,7 @@ def test_the_confirm_page_says_what_it_is_for(web, unconfirmed):
     assert asked_to("changed their password") == "change your password"
     assert asked_to("showed the evidence key") == "see the evidence key"
     assert asked_to("confirmed it's them") == ""
+    assert asked_to("asked the AI advisor for rules") == "ask the AI advisor for rules"
 
 
 def test_signing_out_ends_the_minutes(web, monkeypatch):

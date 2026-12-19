@@ -89,3 +89,29 @@ password", which many organizations require, and got no server-side steps at all
   change (John). A form other than the paste-back one never counts as an answer to step 1, and a
   box sent empty stays empty. Only the forms the page lists are taken: no netmask, and no IPv4
   address written as IPv6.
+- Step 3, split in two (2026-12-19). 3a: a server's "Its account" setting, `account: new` or
+  `existing` in `checker/inventory.py` (John: a setting, not a question on the commands step).
+  Add a server sets it from the choice, and the full form and the server's settings show it.
+  Choice 3 (an existing account) and choice 4 (root) get commands that add this machine's key
+  beside the account's other keys, after checking, before any change, that the account is there
+  and sudo lets it run Python (`sudo -l -U`), or that root may sign in over SSH (`sshd -T`); an
+  earlier line for the same key goes first, so the one limit in force is the one just chosen.
+  Root's key, and an existing account's with no sudo password, get a fixed command; one with a
+  sudo password can't, since each check's sudo prompt is its own. Their removal takes out only
+  this machine's key. The step 2 warning says the key can run anything as root for each of
+  them. Proved in Ubuntu 24.04 and Rocky 9 containers: set up, a check's own sign-in, a rerun,
+  a refused account, PermitRootLogin no, and the removal. 3b: choice 2's commands and password.
+  After the agent review: the account's keys are changed as the account itself (`runuser`),
+  never by root, so a link it made can't send root's writes elsewhere; grep reads them as bytes;
+  and sudo is tried as the account, the way a check uses it, so a setting that doesn't match
+  (sudo with a password where none is asked, or the reverse) stops with which to change. After
+  the alternate-model review: this machine's key is found by the key itself, whatever its options
+  or comment, and the commands stop unless sshd reads `.ssh/authorized_keys`.
+  After the re-review: sshd's settings are read for the account (`sshd -T -C user=`, so a Match
+  User block counts; a Match block that needs the connecting address can't be read, so that check
+  is best effort) and without regard to case, since newer OpenSSH prints the names in mixed case;
+  the commands stop unless sshd reads `.ssh/authorized_keys`, and nothing besides it and
+  `authorized_keys2`, from both of which this machine's key is taken out. `sudo -l -U` is only for
+  an account with a sudo password; with none, what a check asks is tried as the account. With a
+  password, sudo isn't tried (side-agent note): sudo would log the refusal, and the first check
+  would report it as a failed sudo. A check itself says when sudo doesn't ask.

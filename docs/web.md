@@ -274,15 +274,20 @@ warning stays in sight.
 - **This machine's key** is made only when you ask, in `keys/scanner_ed25519`, readable only by the tool's
   account. It has no passphrase, so daily checks can use it, which makes that file a credential for
   acting as an administrator on every server that accepts it. It's never replaced by the page.
-- **The commands** are for a new, plainly named account logging in with a key file, using one sudo rule, and
-  stop without changing anything if that account already exists. For anything else, the page says so and
+- **The commands** depend on the server's "Its account" setting, which Add a server fills in. For a new,
+  plainly named account logging in with a key file, they make it with one sudo rule, and stop without
+  changing anything if that account already exists. For an account already on the server, or root, they
+  add this machine's key beside its other keys, after checking that the account can run Python through
+  sudo, or that root may sign in over SSH; taking it away removes only that key. A new account that needs
+  a sudo password has no commands yet. For anything else, the page says so and
   points to its Help page, which has the steps for setting the account up by hand (and
   [setting up a scanner account](scanner-account.md) has them in full).
   They can limit the key to this machine's address. On a machine the installer set up for use from itself
   alone, usually a PC, the page warns that such an address can change, and that every server limited to it
   then refuses the key until an administrator there changes the address in the key's line in the account's
-  `authorized_keys` file, or takes the account away and sets it up again; the setup commands alone stop
-  when the account already exists.
+  `authorized_keys` file, or takes the account away and sets it up again; the new-account setup commands
+  alone stop when the account already exists, while those for an account already on the server, or root,
+  replace this machine's key's line when run again with the new address.
 
 `tests/integration/first_setup_proof.py` runs the whole path against a real sshd in a container.
 

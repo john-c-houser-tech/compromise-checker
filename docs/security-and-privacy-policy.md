@@ -144,6 +144,11 @@ findings.
   It is acceptable here because the program run is published, fixed, and
   fingerprinted with every collection, but your security team should know it
   and decide.
+- The setup commands can also add the tool's key to an account already on the
+  server, or to root, where an organization's rules call for one of those. For
+  an existing account whose sudo needs a password, the key can't be limited to
+  one program, so whoever holds both the key and that password can do anything
+  the account can.
 
 ## 7. What is collected
 

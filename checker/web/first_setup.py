@@ -247,17 +247,31 @@ def _from_option(typed: str) -> tuple[str, str]:
     return str(network.network_address if network.num_addresses == 1 else network), ""
 
 
+def kind_of(host: Host) -> str | None:
+    """Which setup commands suit it: "new" makes an account with one sudo rule, "existing" adds
+    this machine's key to an account already there, "root" adds it for root. None for a new
+    account that uses sudo with a password, which has no commands yet."""
+    if host.sudo == "root":
+        return "root"
+    if host.account == "existing":
+        return "existing"
+    return "new" if host.sudo == "nopasswd" else None
+
+
 def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
-    """What to paste on the server, for what's supported here: a new, plain account, logging in with
-    one key, with one sudo rule. One block that stops at the first thing wrong, since pasting line
-    by line would carry on past a failure. Anything else is for the full guide, rather than a
-    command that does harm. Everything shown is escaped here, since the pages' filter would cut
-    these long lines."""
+    """What to paste on the server, for the set-ups it has commands for (`kind_of`). One block that
+    stops at the first thing wrong, since pasting line by line would carry on past a failure.
+    Anything else is for the full guide, rather than a command that does harm. Everything shown is
+    escaped here, since the pages' filter would cut these long lines."""
     address, problem = _from_option(typed_from)
     public = _public_key(host)
     named = _PYTHON_NAME.fullmatch(host.python)
     usable_python = bool(named or _PYTHON_PATH.fullmatch(host.python))
-    plain = bool(_PLAIN_ACCOUNT.fullmatch(host.user)) and host.user != "root"
+    kind = kind_of(host)
+    if kind == "root":
+        plain = host.user == "root"
+    else:
+        plain = bool(_PLAIN_ACCOUNT.fullmatch(host.user)) and host.user != "root"
     context: dict[str, Any] = {
         "typed_from": escape(typed_from.strip()),
         "from_problem": problem,
@@ -266,14 +280,23 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
         "plain_account": plain,
         "usable_python": usable_python,
         "usual_python": host.python == "python3",
-        "uses_sudo_rule": host.sudo == "nopasswd",
+        "kind": kind,
         "python": "",
         "commands": "",
         "removal": "",
     }
-    if problem or not (public and plain and usable_python and context["uses_sudo_rule"]):
+    if problem or not (public and plain and usable_python and kind):
         return context  # a refused address: not commands with no limit under the error
     python = f"/usr/bin/{host.python}" if named else host.python
+    if kind == "new":
+        commands, removal = _new_account(host, public, address, python)
+    else:
+        commands, removal = _key_added(host, kind, public, address)
+    context.update(commands=escape(commands), removal=escape(removal), python=python)
+    return context
+
+
+def _new_account(host: Host, public: str, address: str, python: str) -> tuple[str, str]:
     user = host.user
     options = ["restrict"]
     if address:
@@ -339,5 +362,171 @@ userdel --remove {user}
 echo "Taken away."
 END_OF_REMOVAL
 """
-    context.update(commands=escape(commands), removal=escape(removal), python=python)
-    return context
+    return commands, removal
+
+
+# The account's keys are changed by the account itself, never by root, so a link it made (its
+# .ssh folder to /etc, say) can't send root's writes anywhere else (agent review of #453,
+# 2026-12-19). Every stop comes before the changes, each of which swaps in a new file whole. A
+# line is this machine's key by the key itself, whatever its options or comment, so one added by
+# hand is replaced too, in authorized_keys2 as well, which sshd reads by default. grep reads the
+# files as bytes (-a, LC_ALL=C), so a comment in another encoding can't make it print less, and a
+# read error stops.
+_EDIT_KEYS = """edit=$(cat <<'END_OF_EDIT'
+stop() { echo "STOPPED: $1"; exit 1; }
+nothing="so nothing was changed."
+how=$1 home=$2 line=$3 blob=$4
+main="$home/.ssh/authorized_keys"
+more="$home/.ssh/authorized_keys2"
+new=""
+kept=$(mktemp)
+kept2=$(mktemp)
+trap 'rm -f "$kept" "$kept2" "$new"' EXIT
+mine() {
+  LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$2"
+}
+without() {
+  [ -f "$1" ] && [ -r "$1" ] && [ -w "$1" ] \\
+    || stop "$1 isn't a file this account can change, $nothing"
+  rc=0
+  mine -v "$1" > "$2" || rc=$?
+  [ "$rc" -le 1 ] || stop "$1 couldn't be read, $nothing"
+}
+swap() {
+  new=$(mktemp "$home/.ssh/.authorized_keys.XXXXXX")
+  cat "$1" > "$new"
+  chmod 600 "$new"
+  mv -f "$new" "$2" || return 1
+  new=""
+}
+in_main=no
+in_more=no
+if [ -e "$main" ]; then without "$main" "$kept"; if mine -q "$main"; then in_main=yes; fi; fi
+if [ -e "$more" ]; then
+  rc=0
+  mine -q "$more" || rc=$?
+  [ "$rc" -le 1 ] || stop "$more couldn't be read, $nothing"
+  if [ "$rc" = 0 ]; then without "$more" "$kept2"; in_more=yes; fi
+fi
+if [ "$how" = remove ]; then
+  [ "$in_main$in_more" != nono ] || stop "this machine's key isn't in $main, $nothing"
+else
+  printf '%s\\n' "$line" >> "$kept"
+  [ -d "$home/.ssh" ] || mkdir -m 700 "$home/.ssh"
+fi
+if [ "$how" = add ] || [ "$in_main" = yes ]; then swap "$kept" "$main"; fi
+if [ "$in_more" = yes ]; then
+  swap "$kept2" "$more" || stop "$more couldn't be changed. Paste these again to finish."
+fi
+END_OF_EDIT
+)
+"""
+
+
+def sshd_settings(user: str) -> str:
+    """sshd's settings for the account, so a Match User block counts. Where a Match block needs
+    the address a check comes from, sshd can't say, and only the server-wide ones are read. Newer
+    OpenSSH prints the names in mixed case (alternate-model review of #453, 2026-12-19)."""
+    return f"""command -v sshd > /dev/null || stop "sshd isn't installed here, $nothing"
+settings=$(sshd -T -C user={user} 2> /dev/null || sshd -T 2> /dev/null || true)
+[ -n "$settings" ] || stop "this server's SSH settings couldn't be read, $nothing"
+setting() {{
+  printf '%s\\n' "$settings" | awk -v k="$1" 'tolower($1) == k {{ $1 = ""; print substr($0, 2) }}'
+}}
+"""
+
+
+# sshd has to read the files the commands change, and no other.
+SSHD_READS = """reads=no
+set -f
+for file in $(setting authorizedkeysfile); do
+  case "$file" in
+    .ssh/authorized_keys | %h/.ssh/authorized_keys) reads=yes ;;
+    .ssh/authorized_keys2 | %h/.ssh/authorized_keys2 | none) ;;
+    *) stop "this server's SSH also reads keys from $file, which these don't change, $nothing" ;;
+  esac
+done
+set +f
+[ "$reads" = yes ] || stop "this server's SSH doesn't read .ssh/authorized_keys, $nothing"
+"""
+
+
+def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, str]:
+    """This machine's key for an account that's already there: someone's own, or root. Added
+    beside its other keys, and an earlier line for it taken out first, so the one limit in force
+    is the one just chosen."""
+    user = host.user
+    options = ["restrict"]
+    if address:
+        options.append(f'from="{address}"')
+    if kind == "root":
+        options.append(f'command="{host.python} -I -B -"')
+    elif host.sudo == "nopasswd":
+        options.append(f'command="sudo -n -- {host.python} -I -B -"')
+    # With a sudo password, no command can be fixed: what sudo is asked carries a prompt of its
+    # own for each check (checker.transport.remote_command).
+    line = f"{','.join(options)} {public} compromise-checker"
+    blob = public.split()[1]  # base64: nothing in it is special to grep
+    if kind == "root":
+        checks = f"""for needed in sshd getent runuser ssh-keygen; do
+  command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
+done
+# Root has to be allowed to sign in with a key. These commands don't change that setting.
+allowed=$(setting permitrootlogin | tr '[:upper:]' '[:lower:]')
+[ "$allowed" != "no" ] \\
+  || stop "this server doesn't let root sign in over SSH (PermitRootLogin no), $nothing"
+command -v {host.python} > /dev/null || stop "there's no {host.python} here, $nothing\""""
+    else:
+        # With no password, what a check asks sudo is tried as the account: it works, logged as a
+        # check's own would be, or the commands stop. With a password it isn't tried: sudo would
+        # log the refusal, and a check reports that as a failed sudo. A check says itself when
+        # sudo doesn't ask (transport._run).
+        if host.sudo == "nopasswd":
+            sudo_check = f"""as_it=(runuser -u {user} -- sudo -k -n -- {host.python} -I -B -)
+"${{as_it[@]}}" < /dev/null > /dev/null 2>&1 \\
+  || stop "{user} can't run {host.python} through sudo without a password here.\\
+ Ask who runs it, or set this server to sudo with a password in this tool, $nothing\""""
+        else:
+            sudo_check = f"""sudo -n -l -U {user} -- {host.python} -I -B -c pass > /dev/null 2>&1 \\
+  || stop "{user} can't run {host.python} as an administrator here. Ask who runs it, $nothing\""""
+        checks = f"""for needed in sudo sshd getent runuser ssh-keygen; do
+  command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
+done
+id {user} > /dev/null 2>&1 || stop "there's no account called {user} here, $nothing"
+[ "$(id -u {user})" != 0 ] \\
+  || stop "{user} is root. Set this server up as root instead, $nothing"
+{sudo_check}"""
+    head = """stop() { echo "STOPPED: $1"; exit 1; }
+nothing="so nothing was changed."
+"""
+    where = f"""home=$(getent passwd {user} | cut -d: -f6)
+[ -d "$home" ] || stop "the home folder of {user}, $home, isn't there, $nothing"
+"""
+    settings, reads = sshd_settings(user), SSHD_READS
+    commands = f"""sudo bash -eu <<'END_OF_SETUP'
+{head}{settings}{checks}
+{where}{reads}
+# This machine's key, checked whole before anything is changed.
+line={shlex.quote(line)}
+blob={shlex.quote(blob)}
+checked=$(mktemp)
+trap 'rm -f "$checked"' EXIT
+printf '%s\\n' "$line" > "$checked"
+ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
+  || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
+
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" || exit 1
+# Where SELinux is on, sshd can only read these with the right label.
+if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
+echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
+for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
+END_OF_SETUP
+"""
+    removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
+# Only this machine's key: {user} and its other keys stay as they are.
+{head}{where}blob={shlex.quote(blob)}
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$blob" || exit 1
+echo "Taken away."
+END_OF_REMOVAL
+"""
+    return commands, removal

@@ -55,6 +55,9 @@ class Host(BaseModel):
     key_path: str | None = None
     # root: log in as root, no sudo; nopasswd: `sudo -n`; password: sudo asks.
     sudo: Literal["root", "nopasswd", "password"] = "nopasswd"
+    # Whether the web page's setup commands make the account or use one already on the server
+    # (John, 2026-12-19): only those commands read it, so a check never does.
+    account: Literal["new", "existing"] = "new"
     # saved: in this tool's own file, readable only by its account (John, 2026-12-19).
     password_source: Literal["prompt", "keyring", "saved"] = "prompt"  # noqa: S105 - not a password
     group: str | None = None

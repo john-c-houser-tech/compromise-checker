@@ -47,10 +47,9 @@
   </ol>
   <p>The same page has the commands that take the account away again.</p>
   <h3>Other set-ups</h3>
-  <p>The commands cover a new account that logs in with this machine's key and uses sudo with no password. A server set up another way needs the account made by hand:</p>
+  <p>The commands cover three set-ups with this machine's key: a new account that uses sudo with no password, an account already on the server, and root. Root's key can start only the program a check runs, and the commands stop if the server doesn't let root sign in over SSH, rather than change that. A server set up another way needs the account made by hand:</p>
   <ul>
-    <li><strong>Logging in as root</strong> works, but most organizations forbid it, and it gives up the separate record of what the scanner account did.</li>
-    <li><strong>Sudo with a password</strong> suits an administrator's own account. Its sudo rule must let it run python3, and the key can't be limited to one command.</li>
+    <li><strong>A new account that uses sudo with a password</strong> doesn't have commands yet. Its sudo rule must let it run python3, and the key can't be limited to one command.</li>
     <li><strong>A key in an SSH agent</strong> isn't on this machine, so the commands can't include it: make the same account by hand with that key's public half.</li>
     <li><strong>Logging in with a password</strong> works, but isn't recommended.</li>
   </ul>

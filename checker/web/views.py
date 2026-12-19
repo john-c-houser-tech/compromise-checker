@@ -34,7 +34,7 @@ from django_otp import login as otp_login
 from markupsafe import escape
 from pydantic import ValidationError as InvalidSettings
 
-from checker import machine_status, schedule, updates
+from checker import credentials, machine_status, schedule, updates
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, load_config
 from checker.fleet import read_evidence, read_fleet, read_host, read_threats
@@ -907,6 +907,7 @@ SERVER_FORM = (
     "auth",
     "key_path",
     "password_source",
+    "server_password",
     "sudo",
     "group",
     "web_roots",
@@ -942,17 +943,27 @@ def _add_form(
     status: int = 200,
     ask_same: bool = False,
     same_ticked: bool = False,
+    setup: str = "",
 ):
+    """With no `setup`, the question of which set-up fits the server (John, 2026-12-19); with one,
+    the short form for it; with "custom", every setting."""
     try:
         groups = manage.group_names(home())
     except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
         return _unreadable_inventory(request, exc)
+    if setup not in (*manage.SETUPS, "custom"):
+        setup = ""
+    if setup in manage.SETUPS and {p.field for p in as_problems(problems)} & manage.hidden_by(
+        setup
+    ):
+        setup = "custom"  # what's wrong is in a box the short form hasn't got
+    key = first_setup.key_path_if_made(home())
+    if values is None:
+        values = manage.setup_form(setup, key) if setup in manage.SETUPS else manage.blank_form(key)
     context = {
-        "values": manage.for_the_page(
-            values
-            if values is not None
-            else manage.blank_form(first_setup.key_path_if_made(home()))
-        ),
+        "setup": setup,
+        "has_key": bool(key),
+        "values": manage.for_the_page(values),
         **_form_problems(problems, SERVER_FORM),
         "ask_same": ask_same,
         "same_ticked": same_ticked,
@@ -965,7 +976,7 @@ def _add_form(
 @login_required
 @require_GET
 def manage_add(request) -> HttpResponse:
-    return _add_form(request)
+    return _add_form(request, setup=request.GET.get("setup", ""))
 
 
 def _server_page(
@@ -1067,23 +1078,68 @@ def _posted_name(request, **kwargs) -> str:
     return request.POST.get("name", "")
 
 
-@action("added a server", consequential=True, target=_posted_name)
+def _add_form_again(request) -> str:
+    """Where a form with a typed server password goes back to once the person has confirmed: its
+    own short form, to type it again, since it's never carried to the page that asks."""
+    setup = request.POST.get("setup", "")
+    known = setup in (*manage.SETUPS, "custom")
+    return reverse("manage_add") + (f"?{urlencode({'setup': setup})}" if known else "")
+
+
+NO_SERVER_PASSWORD = Problem(
+    "type its password, or choose to be asked for it each time", "server_password", "Its password"
+)
+
+
+@action(
+    "added a server",
+    consequential=True,
+    target=_posted_name,
+    secret=("server_password",),
+    back=_add_form_again,
+)
 def server_add(request) -> HttpResponse:
-    """Password again: every later check connects to what this names, as root."""
+    """Password again: every later check connects to what this names, as root. An existing
+    account's password, typed on its short form, is saved before the server is added, and taken
+    away again if it can't be (John, 2026-12-19)."""
     values = manage.form_values(request.POST)
+    typed = request.POST.get("server_password", "")
+    saved = None
     try:
         host = manage.host_from_form(request.POST)
+        saving = host.password_source == "saved"  # noqa: S105 - a source name
+        to_save = request.POST.get("setup") == "existing-account" and saving
+        if to_save and not typed:
+            raise manage.FormProblem(problems=[NO_SERVER_PASSWORD])
+        if to_save:
+            credentials.save_password(host, typed, home())
+            saved = host
         manage.add(home(), host, same_server=request.POST.get("same_server") == "on")
+        saved = None
         request.action_detail = manage.settings_in_words(host)
     except manage.FormProblem as exc:
         words = visible(str(exc), 800)
         same = isinstance(exc, manage.EarlierResults)
-        page = _add_form(request, values, exc.problems, 400, ask_same=same)
+        setup = request.POST.get("setup", "custom")
+        page = _add_form(request, values, exc.problems, 400, ask_same=same, setup=setup)
         raise ActionFailed(words, page=page) from None
-    except MANAGE_FAILURES as exc:
+    except (*MANAGE_FAILURES, credentials.SavedPasswordsUnreadable) as exc:
         print(f"checker web: adding a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
+    finally:
+        if saved is not None:  # not added: its password isn't kept for a server that isn't there
+            _forget_quietly(saved)
     return _back_to_server(host.name)
+
+
+def _forget_quietly(host) -> None:
+    try:
+        credentials.forget_password(host, home())
+    except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+        print(
+            f"checker web: a saved password couldn't be taken away: {type(exc).__name__}",
+            file=sys.stderr,
+        )
 
 
 def _listed(request) -> str:
@@ -1103,6 +1159,10 @@ def server_change(request) -> HttpResponse:
     """Password again: its group, for one, decides which rules hide its findings."""
     name = _listed(request)
     values = manage.form_values(request.POST)
+    try:
+        before = load_inventory().get(name)
+    except KeyError:
+        before = None
     try:
         version = request.POST.get("version", "")
         changed = manage.change(home(), name, request.POST, version)
@@ -1124,15 +1184,28 @@ def server_change(request) -> HttpResponse:
         print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     request.action_detail = manage.changes_in_words(changed)
+    _forget_if_moved(before, load_inventory().get(name))
     return _back_to_server(name)
+
+
+def _forget_if_moved(before, after) -> None:
+    """A saved password is for one account at one address and port: once the server's settings
+    point elsewhere, or stop using it, it isn't kept for a server that may now be another's."""
+    if before is None or before.password_source != "saved":  # noqa: S105 - a source name
+        return
+    same = credentials.keyring_username(before) == credentials.keyring_username(after)
+    if not (same and after.password_source == "saved"):  # noqa: S105
+        _forget_quietly(before)
 
 
 @action("removed a server", consequential=True, target=_posted_host)
 def server_remove(request) -> HttpResponse:
     name = _listed(request)
     try:
-        request.action_detail = manage.settings_in_words(load_inventory().get(name))
+        host = load_inventory().get(name)
+        request.action_detail = manage.settings_in_words(host)
         remove_host(home(), name)
+        _forget_quietly(host)
     except KeyError:
         raise ActionFailed(GONE) from None
     except MANAGE_FAILURES as exc:

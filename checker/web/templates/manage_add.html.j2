@@ -1,16 +1,108 @@
 {% extends "base.html.j2" %}
 {% import "parts.html.j2" as parts %}
 {% block title %}Add a server: {{ product_name() }}{% endblock %}
+{# Which set-up fits the server comes first, for someone who doesn't know what any of the
+   settings mean; each choice is its name and one sentence, the rest folded (John, 2026-12-19,
+   plans/server-setup-guide-plan-2026-12-19.md). #}
+{% macro choice(value, name, sentence, checked=False, tag="") %}
+<div class="setup-choice">
+  <label class="tick"><input type="radio" name="setup" value="{{ value }}"{% if checked %} checked{% endif %} aria-describedby="about-{{ value }}"> <strong>{{ name }}</strong>{% if tag %} <span class="setup-tag{% if tag == "Recommended" %} best{% endif %}">{{ tag }}</span>{% endif %}</label>
+  <p id="about-{{ value }}">{{ sentence }}</p>
+  <details>
+    <summary>More about this choice</summary>
+    <dl class="setup-more">{{ caller() }}</dl>
+  </details>
+</div>
+{% endmacro %}
 {% block main %}
+{% set names = {
+  "new-account": "Create an account for this tool",
+  "new-account-password": "Create an account for this tool that needs a password for administrator rights",
+  "existing-account": "Use an account that already exists and needs a password for administrator rights",
+  "root": "Sign in as root",
+} %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Add a server</h1>
-<p>An account on the server made just for this tool is safest: <a href="{{ url('help') }}#scanner-account">setting up a server for checks</a>.</p>
+{% if not setup %}
+<p>First, how should this tool sign in to the server? If someone looks after the server for you, ask them which fits. If that's you and you aren't sure, choose the first one.</p>
+<form method="get" action="{{ url('manage_add') }}">
+  <fieldset class="setup-choices">
+    <legend>Which of these fits your server?</legend>
+    {% call choice("new-account", names["new-account"], "Commands you paste on the server make an account called scanner, which can sign in only with this machine's key and run only what a check needs.", checked=True, tag="Recommended") %}
+      <dt>Good for</dt><dd>The safest choice. There's no password to store, guess or steal, and the server's records show this tool's logins under their own name.</dd>
+      <dt>The catch</dt><dd>Some organizations don't allow any account to act as an administrator without typing a password.</dd>
+      <dt>Choose it if</dt><dd>Your organization has no such rule, or you aren't sure.</dd>
+    {% endcall %}
+    {% call choice("new-account-password", names["new-account-password"], "The same, but the new account needs a password to act as an administrator. Whoever pastes the commands chooses it there.") %}
+      <dt>Good for</dt><dd>Meeting a rule that every administrator action needs a password. This tool's logins still show under their own name.</dd>
+      <dt>The catch</dt><dd>It protects less than it seems. Scheduled checks need the password saved on this machine, beside the key, so anyone who takes this machine has both. The key can't be limited to one program either.</dd>
+      <dt>Choose it if</dt><dd>Your organization requires a password for administrator rights, and allows a new account for this tool.</dd>
+    {% endcall %}
+    {% call choice("existing-account", names["existing-account"], "For an account your Linux administrator already made. The commands only add this machine's key to it.") %}
+      <dt>Good for</dt><dd>Servers where nobody may make a new account without approval, but an account for this is already there.</dd>
+      <dt>The catch</dt><dd>This tool can do anything that account can. If a person also signs in with it, the server's records mix their logins with this tool's. The password is saved here, as with the choice above.</dd>
+      <dt>Choose it if</dt><dd>Your administrator gave you an account and its password to use.</dd>
+    {% endcall %}
+    {% call choice("root", names["root"], "The commands add this machine's key to root, the server's main administrator account.", tag="Not recommended") %}
+      <dt>Good for</dt><dd>Servers with no sudo, or a single server of your own.</dd>
+      <dt>The catch</dt><dd>Most organizations don't allow root to sign in over SSH, and the server's records can't tell this tool's logins from anyone else's as root. If the server refuses root logins, the commands stop and say so.</dd>
+      <dt>Choose it if</dt><dd>None of the others will work on this server.</dd>
+    {% endcall %}
+  </fieldset>
+  <button>Next</button>
+</form>
+<p class="note">Know exactly what you need? <a href="{{ url('manage_add') }}?setup=custom">Set every detail yourself</a>: for an SSH agent, signing in with a password, or a key of your own.</p>
+
+{% elif setup == "custom" %}
+<p>An account on the server made just for this tool is safest: <a href="{{ url('help') }}#scanner-account">setting up a server for checks</a>. <a href="{{ url('manage_add') }}">Choose a set-up instead</a>.</p>
 {{ parts.problem_list(problems) }}
 <form method="post" action="{{ url('server_add') }}">
   {{ csrf_input }}
+  <input type="hidden" name="setup" value="custom">
   <div class="field"><label for="f-name">Name</label> <small id="hint-name">Your own short name for it. It can't be changed later, since its results are kept under it.</small>{{ parts.said(errors, "name") }} <input id="f-name" aria-describedby="hint-name{{ parts.also(errors, "name") }}"{{ parts.invalid(errors, "name") }} name="name" value="{{ values.name }}" required></div>
   {{ parts.server_fields(values, groups, errors) }}
   {% if ask_same %}<label class="tick"><input type="checkbox" name="same_server"{% if same_ticked %} checked{% endif %}> This is the same server as the earlier results under this name</label>{% endif %}
   <button>Add this server</button>
 </form>
+
+{% elif not has_key %}
+<p>You chose: <strong>{{ names[setup] }}</strong>. <a href="{{ url('manage_add') }}">Choose another way</a></p>
+<p class="warning">This machine doesn't have its own key yet, and this way of signing in needs it. <a href="{{ url('first_setup') }}">Make this machine's key</a>, then come back to Add a server.</p>
+
+{% else %}
+<p>You chose: <strong>{{ names[setup] }}</strong>. <a href="{{ url('manage_add') }}">Choose another way</a></p>
+{% if setup == "root" %}<p class="warning">Not recommended. If your organization has rules about root, check them before you go on.</p>{% endif %}
+{{ parts.problem_list(problems) }}
+<form method="post" action="{{ url('server_add') }}">
+  {{ csrf_input }}
+  <input type="hidden" name="setup" value="{{ setup }}">
+  <input type="hidden" name="auth" value="{{ values.auth }}">
+  <input type="hidden" name="key_path" value="{{ values.key_path }}">
+  <input type="hidden" name="sudo" value="{{ values.sudo }}">
+  {% if setup != "existing-account" %}<input type="hidden" name="password_source" value="{{ values.password_source }}">{% endif %}
+  {% if setup == "root" %}<input type="hidden" name="user" value="root">{% endif %}
+  <div class="field"><label for="f-name">Name</label> <small id="hint-name">Your own short name for it, such as web-1. It can't be changed later, since its results are kept under it.</small>{{ parts.said(errors, "name") }} <input id="f-name" aria-describedby="hint-name{{ parts.also(errors, "name") }}"{{ parts.invalid(errors, "name") }} name="name" value="{{ values.name }}" required></div>
+  {{ parts.connection_fields(values, errors) }}
+  {% if setup == "existing-account" %}
+  <fieldset class="form-group">
+    <legend>The account</legend>
+    <div class="field"><label for="f-user">Account name</label> <small id="hint-user">The one your administrator made, exactly as they wrote it.</small>{{ parts.said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ parts.also(errors, "user") }}"{{ parts.invalid(errors, "user") }} name="user" value="{{ values.user }}" autocomplete="off" required></div>
+    {# Never filled in again: a password doesn't go back into a page (John, 2026-12-19). #}
+    <div class="field"><label for="f-server_password">Its password</label> <small id="hint-server_password">The one it types for sudo.</small>{{ parts.said(errors, "server_password") }} <input id="f-server_password" type="password" aria-describedby="hint-server_password{{ parts.also(errors, "server_password") }}"{{ parts.invalid(errors, "server_password") }} name="server_password" autocomplete="new-password"></div>
+    <fieldset class="keep-password">
+      <legend>Keep the password</legend>
+      <div class="keep-choice"><label class="tick"><input type="radio" name="password_source" value="saved"{% if values.password_source != "prompt" %} checked{% endif %} aria-describedby="about-keep-saved"> On this machine, so scheduled checks can run</label> <small id="about-keep-saved">It's kept in a file only this tool can read, beside this machine's key.</small></div>
+      <div class="keep-choice"><label class="tick"><input type="radio" name="password_source" value="prompt"{% if values.password_source == "prompt" %} checked{% endif %} aria-describedby="about-keep-prompt"> Nowhere: ask me each time I start a check</label> <small id="about-keep-prompt">Scheduled checks can't run.</small></div>
+    </fieldset>
+  </fieldset>
+  {% elif setup != "root" %}
+  <div class="field"><label for="f-user">Account name</label> <small id="hint-user">The new account the commands make on the server. Keep scanner unless the server already has an account by that name.</small>{{ parts.said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ parts.also(errors, "user") }}"{{ parts.invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
+  {% endif %}
+  {{ parts.group_field(values, groups, errors) }}
+  {{ parts.rarely_needed(values, errors) }}
+  {% if ask_same %}<label class="tick"><input type="checkbox" name="same_server"{% if same_ticked %} checked{% endif %}> This is the same server as the earlier results under this name</label>{% endif %}
+  <button>Add this server</button>
+</form>
+<p class="note">{% if setup == "root" %}Next, the server's page gives you the commands that add this machine's key to root.{% elif setup == "existing-account" %}Next, the server's page gives you the commands that add this machine's key to that account.{% elif setup == "new-account-password" %}Next, the server's page gives you the commands to paste on the server. They ask whoever pastes them to choose the account's password, and you save it on the same page.{% else %}Next, the server's page gives you the commands to paste on the server.{% endif %}</p>
+{% endif %}
 {% endblock %}

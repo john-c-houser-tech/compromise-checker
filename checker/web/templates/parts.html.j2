@@ -59,12 +59,7 @@
    so a link from the problem list never lands on a closed one. No script: a closed one's field
    is still sent. #}
 {% set uses_password = values.auth == "password" or values.sudo == "password" %}
-<fieldset class="form-group">
-  <legend>Connection</legend>
-  <div class="field"><label for="f-address">Address</label> <small id="hint-address">Its host name or IP address.</small>{{ said(errors, "address") }} <input id="f-address" aria-describedby="hint-address{{ also(errors, "address") }}"{{ invalid(errors, "address") }} name="address" value="{{ values.address }}" required></div>
-  <div class="field"><label for="f-port">SSH port</label>{{ said(errors, "port") }} <input id="f-port"{{ about(errors, "port") }} name="port" value="{{ values.port }}" inputmode="numeric" required></div>
-  <div class="field"><label class="tick"><input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check</label> <small id="hint-port_scan">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></div>
-</fieldset>
+{{ connection_fields(values, errors) }}
 <fieldset class="form-group">
   <legend>Authentication</legend>
   <div class="field"><label for="f-user">Account</label> <small id="hint-user">The account that logs in, usually one made just for this.</small>{{ said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ also(errors, "user") }}"{{ invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
@@ -80,11 +75,12 @@
     <div class="field"><label for="f-key_path">Key file</label> <small id="hint-key_path">The full path on this machine.</small>{{ said(errors, "key_path") }} <input id="f-key_path" aria-describedby="hint-key_path{{ also(errors, "key_path") }}"{{ invalid(errors, "key_path") }} name="key_path" value="{{ values.key_path }}"></div>
   </details>
   {# One password serves both: for logging in with one, for sudo with one, or for both. #}
-  <details class="method"{% if uses_password or values.password_source == "keyring" or errors.get("password_source") %} open{% endif %}>
+  <details class="method"{% if uses_password or values.password_source in ("keyring", "saved") or errors.get("password_source") %} open{% endif %}>
     <summary>With a password, to log in or for sudo: where it comes from</summary>
-    <div class="field"><label for="f-password_source">Where the password comes from</label> <small id="hint-password_source">A scheduled check can't type a password, so it needs the keyring.</small>{{ said(errors, "password_source") }} <select id="f-password_source" aria-describedby="hint-password_source{{ also(errors, "password_source") }}"{{ invalid(errors, "password_source") }} name="password_source">
+    <div class="field"><label for="f-password_source">Where the password comes from</label> <small id="hint-password_source">A scheduled check can't type a password, so it needs one saved here or in the keyring.</small>{{ said(errors, "password_source") }} <select id="f-password_source" aria-describedby="hint-password_source{{ also(errors, "password_source") }}"{{ invalid(errors, "password_source") }} name="password_source">
         <option value="prompt"{% if values.password_source == "prompt" %} selected{% endif %}>Typed when a check starts</option>
         <option value="keyring"{% if values.password_source == "keyring" %} selected{% endif %}>This machine's keyring</option>
+        <option value="saved"{% if values.password_source == "saved" %} selected{% endif %}>Saved on this machine, by this tool</option>
       </select>
     </div>
   </details>
@@ -99,8 +95,23 @@
     </select>
   </div>
 </fieldset>
+{{ group_field(values, groups, errors) }}
+{{ rarely_needed(values, errors) }}
+{% endmacro %}
+{# The server form's parts that the short forms for a chosen set-up use too (2026-12-19). #}
+{% macro connection_fields(values, errors={}) %}
+<fieldset class="form-group">
+  <legend>Connection</legend>
+  <div class="field"><label for="f-address">Address</label> <small id="hint-address">Its host name or IP address.</small>{{ said(errors, "address") }} <input id="f-address" aria-describedby="hint-address{{ also(errors, "address") }}"{{ invalid(errors, "address") }} name="address" value="{{ values.address }}" required></div>
+  <div class="field"><label for="f-port">SSH port</label>{{ said(errors, "port") }} <input id="f-port"{{ about(errors, "port") }} name="port" value="{{ values.port }}" inputmode="numeric" required></div>
+  <div class="field"><label class="tick"><input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox" name="port_scan" value="on"{% if values.port_scan == "on" %} checked{% endif %}> Try every port from outside before each check</label> <small id="hint-port_scan">Finds a listening port the server hides from its own records. Turn it off if a scan would set off an intrusion detection system on the way to this server.</small></div>
+</fieldset>
+{% endmacro %}
+{% macro group_field(values, groups, errors={}) %}
 <div class="field"><label for="f-group">Group (optional)</label> <small id="hint-group">Type a new name, or one you already use.</small>{{ said(errors, "group") }} <input id="f-group" aria-describedby="hint-group{{ also(errors, "group") }}"{{ invalid(errors, "group") }} name="group" value="{{ values.group }}" list="known-groups"></div>
 <datalist id="known-groups">{% for group in groups %}<option value="{{ group }}"></option>{% endfor %}</datalist>
+{% endmacro %}
+{% macro rarely_needed(values, errors={}) %}
 {# Open when something in it needs changing, or the link to it would go nowhere. #}
 <details{% if errors and (errors.get("web_roots") or errors.get("python") or errors.get("prior")) %} open{% endif %}>
   <summary>Rarely needed</summary>

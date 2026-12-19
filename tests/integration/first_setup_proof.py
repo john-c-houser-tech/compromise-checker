@@ -147,6 +147,9 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     checks("the key is made, for its owner only", key.stat().st_mode & 0o777 == 0o600)
     page.click("text=Add a server")
     page.wait_for_load_state()
+    # It asks which set-up fits first; the recommended one is already chosen (2026-12-19).
+    page.click("button:text-is('Next')")
+    page.wait_for_load_state()
     page.fill("[name=name]", "web-1")
     page.fill("[name=address]", "127.0.0.1")
     page.fill("[name=port]", str(SSH_PORT))

@@ -120,14 +120,19 @@ findings.
   the tool makes when you ask it to. That key has no passphrase, so daily checks
   can use it, and is kept in a file only the tool's account can read. It can act
   as an administrator on every server that accepts it, so protect the machine
-  accordingly. The tool never stores passwords in readable form.
+  accordingly.
 - If you keep the index in PostgreSQL, the address in the settings never holds
   a password: the tool refuses one that does. The password, if there is one,
   stays in your own `.pgpass` file.
 - Passwords come from a prompt, a page of the web interface, the operating
-  system's keyring, or your secrets manager. They are kept in memory only for the run, never written to
-  logs, and never placed on a command line, where other users and audit logs
-  could see them. A sudo password travels inside the encrypted SSH session.
+  system's keyring, your secrets manager, or a file this tool keeps. A typed one is kept in memory
+  only for the run. None is ever written to logs or placed on a command line, where other users
+  and audit logs could see it. A sudo password travels inside the encrypted SSH session.
+- A server password you choose to save, so scheduled checks can run, is kept in a file only the
+  tool's account can read, next to this machine's key. It isn't encrypted: a key kept on the same
+  machine would protect it no better. Anyone who can read the key can read the password, so it
+  protects a server no more than the key alone. Each one is saved for one account at one address
+  and port, and is deleted when that server is removed or its settings point somewhere else.
 - Every server's identity is checked on every connection. Someone has to
   accept a server's key the first time: on the command line by comparing the
   fingerprint it shows, and in the web interface by pasting the fingerprint from

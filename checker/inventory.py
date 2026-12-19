@@ -55,7 +55,8 @@ class Host(BaseModel):
     key_path: str | None = None
     # root: log in as root, no sudo; nopasswd: `sudo -n`; password: sudo asks.
     sudo: Literal["root", "nopasswd", "password"] = "nopasswd"
-    password_source: Literal["prompt", "keyring"] = "prompt"  # noqa: S105 - not a password
+    # saved: in this tool's own file, readable only by its account (John, 2026-12-19).
+    password_source: Literal["prompt", "keyring", "saved"] = "prompt"  # noqa: S105 - not a password
     group: str | None = None
     python: str = "python3"
     # Web roots to list for web shells instead of the common defaults.

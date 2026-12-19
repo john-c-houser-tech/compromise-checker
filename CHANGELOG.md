@@ -9,6 +9,20 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- **A server password can now be saved, so scheduled checks can run (a change to the security and
+  privacy policy, §6).** It's kept in a file only the tool's account can read, beside this
+  machine's key, for one account at one address and port, and deleted when its server is removed
+  or moves. Before, the policy said passwords were never stored.
+- **Add a server asks which set-up fits the server first.** Four choices, each its name and one
+  sentence, with what it's good for and what it costs folded under More about this choice: a new
+  account for this tool with sudo and no password (recommended), a new account that needs a
+  password for sudo, an existing account that needs one, or signing in as root. Then a short form
+  asks only for what that choice leaves open, with this machine's key. Help compares the four, and
+  says why the password choices aren't safer. The full form is still there, under Set every
+  detail yourself.
+
 ## 0.3.1 (2026-12-19)
 
 - **The password is asked for once, on a page of its own, and lasts three minutes.** No form has

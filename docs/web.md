@@ -293,6 +293,15 @@ password again, and a code if two-factor sign-in is on, and goes in the activity
 a server's settings also goes in `checker config history`, as `hosts.<name>` with what changed, and
 so do adding and removing one, with its settings.
 
+Add a server first asks which set-up fits the server: a new account just for this tool, with sudo
+and no password (recommended); a new account that needs a password for sudo; an account that already
+exists and needs one; or signing in as root. Each is its name and one sentence, with what it's good
+for and what it costs under More about this choice, and Help compares them. Then it asks only for what
+that set-up leaves open, with this machine's key. For an existing account that's its name and
+password, and whether to save the password on this machine, in a file only the tool's account can
+read, so scheduled checks can run, or to be asked at each check. "Set every detail yourself" is the
+full form, for an SSH agent, a password login or a key of your own.
+
 A server's name can't change, since its results are filed under it. Adding a name that has earlier
 results takes saying it's the same server, because new results would be compared with the old ones.
 Removing a server stops its checks and keeps its results, until a purge after their retention period or

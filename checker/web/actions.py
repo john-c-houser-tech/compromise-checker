@@ -137,7 +137,7 @@ def _confirm_page(request, problem: Problem, secret=(), back: str = "", name="",
     retype = any(request.POST.get(field) for field in secret)
     again = request.path == reverse("confirm_only")  # a wrong password there: still to retype
     if retype:
-        posted = [("next", reverse(back))]
+        posted = [("next", back(request) if callable(back) else reverse(back))]
     else:
         posted = [
             (key, value)
@@ -188,7 +188,8 @@ def action(
     """Make a view an action. `target` says what it acts on, for the record. `check` raises
     ActionFailed for a form that can't work, before a code is used up confirming it. `secret`
     names fields never carried to the page that asks for the password, and `back` the page their
-    form is on, to go back to once it's given."""
+    form is on, to go back to once it's given: a URL name, or a function of the request that gives
+    the path."""
     if secret and not back:
         raise TypeError(f"{name}: a form with secret fields needs a page to go back to")
 

@@ -1,0 +1,69 @@
+# Guiding a new user through server setup (2026-12-19)
+
+Draft 2. From John's UI test of 2026-12-19, playing a user who doesn't know what a key, a
+passphrase or sudo is. Every decision below is John's, settled on 2026-12-19, one at a time. The
+mockups he approved are on the design canvas "Compromise Checker: guided server setup mockups"
+(Claude design artifact 29RLn8NJPHAViXhe9NhkaY).
+
+## The problem
+
+Add a server was a form of SSH settings: how it logs in, a key file path, how it gets
+administrator rights. Nothing said which to pick, or why. The server's page then showed the
+"Connect this server" commands for one combination only (a new account, this machine's key,
+sudo with no password). Any other choice dropped them without a word. John chose "sudo, with a
+password", which many organizations require, and got no server-side steps at all.
+
+## Decisions
+
+1. **Add a server starts with one question: which of these fits your server?** The full form stays
+   behind "Set every detail yourself".
+2. **Four choices.** Create an account for this tool, sudo with no password (recommended); create
+   one that needs a password for sudo; use an existing account that needs a password for sudo;
+   sign in as root (not recommended). Each shows its name and one sentence; Good for, The catch
+   and Choose it if are folded under "More about this choice". Help keeps the full comparison and
+   says why the password choices aren't safer.
+3. **Every choice gets commands to paste on the server**, root included (its key is forced to the
+   one program a check runs as root, and the commands stop if the server refuses root logins).
+4. **A password choice gets a box to save the password.** For a new account the administrator
+   chooses it while the commands run, and it's saved on the server's page; for an existing account
+   it's typed on the short form.
+5. **A saved password lives in a file only the tool's account can read, beside this machine's
+   key** (`server-passwords.json`, mode 0600, one entry per account, address and port). No keyring:
+   a web install runs as a background service with none to open. Not encrypted: a key on the same
+   machine adds nothing. The security and privacy policy (§6) changes to say so.
+6. **The address limit is its own page, step 1 of 2 of Connect this server.** "Where may it sign
+   in from?", filled in with this machine's address: the local address it uses to reach that
+   server, from the system's routing, with no outside service. One address or a range with a slash
+   (/16 at widest, /48 for IPv6); the full list of what it takes sits behind "What else can I
+   type?". 198.51.100.7/24 is taken as 198.51.100.0/24. "From any address" is the other choice,
+   marked not recommended, with nothing to type.
+7. **On a PC behind a router** the address can't be known locally, so the box starts empty, says
+   why, and offers "Find it for me", which asks one named outside site, only on that click.
+8. **Step 2 of 2 is the commands**, with the chosen address and a Change link at the top.
+
+## Steps (one pull request each)
+
+1. **The chooser, short forms, Help, and saved passwords.** `/manage/add` asks the question;
+   `/manage/add?setup=<choice>` is its short form; `?setup=custom` is the full form. The short
+   forms use this machine's key; without one they say to make it first. An existing account's
+   password is saved before the server is added, and taken away if adding fails. A saved
+   password goes when its server is removed or its settings point somewhere else. A form with a
+   typed server password follows the rule for secret fields: after "Confirm it's you" it goes back
+   to its short form, to type again.
+2. **Connect, step 1: where it may sign in from.** Its own page, the routing address filled in,
+   Find it for me on a PC behind a router, the accepted formats.
+3. **Connect, step 2: commands for choices 2, 3 and 4**, and the password box on the server's
+   page for choice 2.
+4. **Never silent.** An unconfirmed server always shows Connect this server, with the next step
+   even when no commands fit.
+5. **Locked keys and SSH agents** for the full form: read `<key>.pub` when the key file has a
+   passphrase; let an agent user paste the public half of their key.
+
+## As built
+
+- Step 1 (2026-12-19): set-ups `new-account`, `new-account-password`, `existing-account`, `root`
+  in `checker/web/manage.py`; `password_source: saved` in `checker/inventory.py`; the file in
+  `checker/credentials.py`. A scheduled check and the server's page treat a saved password like
+  one in the keyring, and say "No password is saved for it yet" when there's none. The command
+  line's `add-host` still offers prompt and keyring only. Until step 3, choices 2, 3 and 4 add
+  the server but its page has no commands for them yet.

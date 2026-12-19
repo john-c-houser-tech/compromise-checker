@@ -6190,7 +6190,10 @@ def printed(key):
 
 
 def trust_form(pasted, **changes):
-    return {"host": "web01", "pasted": pasted, "confirm_password": PASSWORD, **changes}
+    """What step 2's paste-back form sends, with the where-from answer it carries."""
+    where = "only" if changes.get("from") else "any"
+    form = {"host": "web01", "pasted": pasted, "confirm_password": PASSWORD, "where": where}
+    return form | changes
 
 
 def trusted_now(name="web01"):
@@ -14066,11 +14069,13 @@ def routing_says(monkeypatch, local):
 
 def test_connect_first_asks_where_from_with_this_machine_s_address_filled_in(keyed, monkeypatch):
     from checker.packs import pull
+    from checker.web import where_from
 
     def must_not(*args, **kwargs):
         raise AssertionError("asked an outside site on a page view")
 
     monkeypatch.setattr(pull, "fetch", must_not)
+    monkeypatch.setattr(where_from, "fetch", must_not)  # the name it was imported under
     routing_says(monkeypatch, "198.51.100.7")
     client, _ = keyed
     text = where_page(client)
@@ -14142,3 +14147,39 @@ def test_find_it_for_me_says_so_when_the_site_can_t_be_asked(keyed, monkeypatch)
     assert "api.ipify.org couldn't be asked just now" in html.unescape(failed.content.decode())
     monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"10.0.0.1")
     assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 400
+
+
+def test_a_refused_settings_save_asks_where_from_rather_than_taking_any(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    refused = client.post("/manage/server/change", page_form(client, port="99999"))
+    text = said(refused)
+    assert refused.status_code == 400 and "step 1 of 2" in text
+    assert "useradd" not in text and "from any address." not in text
+
+
+def test_find_it_for_me_failing_says_so_on_step_1(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.packs.pull import PullError
+    from checker.web import where_from
+
+    routing_says(monkeypatch, "192.168.8.20")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+
+    def down(url, limit):
+        raise PullError("no network")
+
+    monkeypatch.setattr(where_from, "fetch", down)
+    text = html.unescape(said(client.post("/manage/server/find-address", {"host": "web01"})))
+    assert "step 1 of 2" in text and 'id="error-find"' in text
+    assert 'aria-describedby="error-find about-find"' in text
+
+
+def test_a_found_address_that_won_t_do_points_at_no_missing_note(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, found="1", step="1", **{"from": "junk"})
+    for target in re.search(r'id="f-from"[^>]*aria-describedby="([^"]+)"', text).group(1).split():
+        assert f'id="{target}"' in text

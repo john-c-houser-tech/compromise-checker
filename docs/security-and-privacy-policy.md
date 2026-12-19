@@ -501,8 +501,9 @@ version, are on until you turn them off):
   change is reported as it always was, with a note saying it couldn't be checked.
 - when someone presses "Find it for me" while connecting a server (a machine behind a router, whose address
   the servers see can't be known locally), one HTTPS request to api.ipify.org, which answers with the address
-  it sees the request coming from. Nothing else is sent: no server's name or address. It's only asked on that
-  press, never on its own. Otherwise the address is filled in from this machine's own routing table, which
+  it sees the request coming from. Nothing else is sent: no server's name or address. Like the tool's other
+  requests it names itself `compromise-checker`, so that site can tell the address runs this tool. It's only
+  asked on that press, never on its own. Otherwise the address is filled in from this machine's own routing table, which
   contacts nothing.
 - a request to GitHub once a day for the public list of this tool's releases, and for the newest one's signed
   description, from the web interface when someone with full access opens a page. It carries nothing about your

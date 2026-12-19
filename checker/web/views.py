@@ -1064,11 +1064,45 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     if connect["step"] == 1:
         suggested = where_from.suggestion(host.address, host.port)
         connect["behind_router"] = suggested["behind_router"]
-        connect["filled_in"] = not typed and bool(suggested["address"])
         connect["box"] = connect["typed_from"] if typed else suggested["address"]
         connect["lookup_site"] = where_from.LOOKUP_SITE
+        connect["lookup_problem"] = getattr(request, "lookup_problem", "")
+        connect["source_note"] = _source_note(request, host, typed, suggested)
     connect["any_key_command"] = manage.ANY_KEY_COMMAND
     return connect
+
+
+def _source_note(request, host, typed: str, suggested) -> str:
+    """The words beside the box saying where what's in it came from, or why it's empty: only
+    when they're true of what the page shows."""
+    if typed:
+        found = request.GET.get("found") == "1"
+        return (
+            f"Filled in by {where_from.LOOKUP_SITE}, if you pressed Find it for me: the address it"
+            " saw this machine coming from."
+            if found
+            else ""
+        )
+    why = suggested["why"]
+    if why == "routed":
+        return f"Filled in for you: the address this machine uses to reach {host.address}."
+    if why == "network6":
+        return (
+            f"Filled in for you: the network this machine uses to reach {host.address}. Its own"
+            " IPv6 address changes now and then, and the network stays."
+        )
+    if why == "named":
+        return (
+            f"{host.address} is a name, and this machine could reach it over IPv4 or IPv6, so the"
+            " address it sees can't be filled in for you."
+        )
+    if why == "router":
+        return (
+            "This machine is behind a router, so the address your servers see can't be filled in"
+            " for you. If the server is on this machine's own network, type this machine's address"
+            " on that network instead."
+        )
+    return ""
 
 
 NO_FROM = "Type the address it connects from, or choose From any address."
@@ -1080,9 +1114,7 @@ def _where(request, typed: str) -> str:
     chosen = request.GET.get("where", "") or request.POST.get("where", "")
     if chosen in ("only", "any"):
         return chosen
-    if typed:
-        return "only"
-    return "any" if request.method == "POST" else ""
+    return "only" if typed else ""
 
 
 @login_required
@@ -1208,10 +1240,12 @@ def server_find_address(request) -> HttpResponse:
         seen = where_from.ask_outside()
     except where_from.LookupFailed as exc:
         print(f"checker web: asking for this machine's address failed: {exc}", file=sys.stderr)
-        raise ActionFailed(
+        words = (
             f"{where_from.LOOKUP_SITE} couldn't be asked just now. Type the address instead: a"
             ' "what is my IP" site opened on this machine shows it.'
-        ) from None
+        )
+        request.lookup_problem = words  # said on step 1, beside the button
+        raise ActionFailed(words, page=_server_page(request, name, status=400)) from None
     request.action_detail = f"asked {where_from.LOOKUP_SITE}"
     query = urlencode({"host": name, "from": seen, "found": "1", "step": "1"})
     return HttpResponseRedirect(f"{reverse('manage_server')}?{query}#connect-title")

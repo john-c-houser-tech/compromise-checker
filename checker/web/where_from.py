@@ -42,21 +42,44 @@ def _local_toward(target, port: int):
 
 
 def suggestion(server_address: str, port: int = 22) -> dict[str, object]:
-    """What step 1 starts with: {"address": what to fill in, or "", "behind_router": whether
-    only an outside site can tell}. A server on this machine itself gets nothing to fill in."""
+    """What step 1 starts with: {"address": what to fill in, or "", "behind_router": whether only
+    an outside site can tell, "why": which note goes with it}. "why" is "routed" (this machine's
+    address), "network6" (its IPv6 network: the address itself changes now and then), "router",
+    "named" (a server given by name that this machine could reach over IPv4 or IPv6, so which
+    address it sees can't be told), or "" (nothing to say: a server on this machine itself)."""
     target = _literal(server_address)
-    public_server = target is None or target.is_global
     if target is None:
-        local = _local_toward(_literal(_PUBLIC_V4), port) or _local_toward(
-            _literal(_PUBLIC_V6), port
-        )
-    else:
-        local = _local_toward(target, port)
+        return _for_a_name(port)
+    local = _local_toward(target, port)
     if local is None or local.is_loopback:
-        return {"address": "", "behind_router": False}
-    if public_server and not local.is_global:
-        return {"address": "", "behind_router": True}
-    return {"address": str(local), "behind_router": False}
+        return {"address": "", "behind_router": False, "why": ""}
+    if target.is_global and not local.is_global:
+        return {"address": "", "behind_router": True, "why": "router"}
+    return _filled(local)
+
+
+def _for_a_name(port: int) -> dict[str, object]:
+    # No DNS on a page view, so the name's addresses aren't known: only which ways out there are.
+    four = _local_toward(_literal(_PUBLIC_V4), port)
+    six = _local_toward(_literal(_PUBLIC_V6), port)
+    if six is not None and six.version == 6 and six.is_global:
+        if four is None:
+            return _filled(six)
+        return {"address": "", "behind_router": not four.is_global, "why": "named"}
+    if four is None or four.is_loopback:
+        return {"address": "", "behind_router": False, "why": ""}
+    if not four.is_global:
+        return {"address": "", "behind_router": True, "why": "router"}
+    return _filled(four)
+
+
+def _filled(local) -> dict[str, object]:
+    """This machine's own address; for an IPv6 one, its /64, since a desktop's IPv6 address is
+    usually a temporary one that changes within hours or days, and the network stays."""
+    if local.version == 6 and local.is_global:
+        network = ipaddress.ip_network(f"{local}/64", strict=False)
+        return {"address": str(network), "behind_router": False, "why": "network6"}
+    return {"address": str(local), "behind_router": False, "why": "routed"}
 
 
 class LookupFailed(RuntimeError):

@@ -12,6 +12,7 @@
 <p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
 <h2 id="connect-title" aria-describedby="connect-step">Where may it sign in from?</h2>
 <p>Limit this machine's key to the address it connects from. Then a copy of the key is no use to anyone, anywhere else.</p>
+{{ parts.problem_list(key_problems, level=3, name="key-problems") }}
 {% if connect.behind_router %}
 <form method="post" action="{{ url('server_find_address') }}" id="find-address">
   {{ csrf_input }}
@@ -27,13 +28,12 @@
       <div class="field">
         <label for="f-from">Address or range</label>
         {% if connect.from_problem %}<p class="error" id="error-from">{{ connect.from_problem }}</p>{% endif %}
-        {% if connect.filled_in %}<small id="note-from-source">Filled in for you: the address this machine uses to reach {{ host.address }}.</small>
-        {% elif request.GET.get("found") and not connect.from_problem %}<small id="note-from-source">Filled in by {{ connect.lookup_site }}: the address it saw this machine coming from.</small>
-        {% elif connect.behind_router %}<small id="note-from-source">This machine is behind a router, so the address your servers see can't be filled in for you.</small>{% endif %}
-        <input id="f-from" name="from" value="{{ connect.box }}" autocomplete="off" spellcheck="false" aria-describedby="{% if connect.from_problem %}error-from {% endif %}{% if connect.filled_in or connect.behind_router or request.GET.get('found') %}note-from-source {% endif %}note-from"{% if connect.from_problem %} aria-invalid="true"{% endif %}>
+        {% if connect.source_note %}<small id="note-from-source">{{ connect.source_note }}</small>{% endif %}
+        {% if connect.lookup_problem %}<p class="error" id="error-find">{{ connect.lookup_problem }}</p>{% endif %}
+        <input id="f-from" name="from" value="{{ connect.box }}" autocomplete="off" spellcheck="false" aria-describedby="{% if connect.from_problem %}error-from {% endif %}{% if connect.source_note %}note-from-source {% endif %}note-from"{% if connect.from_problem %} aria-invalid="true"{% endif %}>
         {% if connect.behind_router %}
         <div class="find-address">
-          <button form="find-address" class="quiet" aria-describedby="about-find">Find it for me</button>
+          <button form="find-address" class="quiet" aria-describedby="{% if connect.lookup_problem %}error-find {% endif %}about-find">Find it for me</button>
           <small id="about-find">Asks {{ connect.lookup_site }}, once, which address it sees this machine coming from. Nothing about you or your servers is sent.</small>
         </div>
         {# Behind a router only: such an address can change (John, 2026-12-19). #}

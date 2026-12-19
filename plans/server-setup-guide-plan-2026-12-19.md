@@ -77,3 +77,8 @@ password", which many organizations require, and got no server-side steps at all
   sends. A check started from a page asks for a password not saved yet, and a scheduled one says
   it's missing. Removing a server on the command line deletes its password too, and a password
   that can't be deleted is said, not passed over.
+- Step 2 (2026-12-19): `checker/web/where_from.py`. An IPv6 address is filled in as its /64,
+  since a desktop's IPv6 address is usually temporary. A server given by name, which this machine
+  could reach over IPv4 or IPv6, gets an empty box saying why: no DNS on a page view. Behind a
+  router, one sentence says a home or office address can change (John). A form other than the
+  paste-back one never counts as an answer to step 1.

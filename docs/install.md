@@ -2,9 +2,10 @@
 
 Compromise Checker needs a machine of its own: it holds keys that act as an administrator on every server it
 checks. It installs on x86 machines running Ubuntu 24.04 or 26.04, or Rocky Linux 9 or 10. Close relatives of
-those, such as Linux Mint, aren't supported yet, and the installer stops with a message. It also installs on
-[Omarchy](#on-omarchy), which is usually someone's own computer, so that install works differently. Plain Arch
-Linux isn't supported as a machine for the tool, though the tool can check Arch servers.
+those, such as Linux Mint, aren't supported yet, and the installer stops with a message. From the release
+after 0.2.0 it also installs on [Omarchy](#on-omarchy), which is usually someone's own computer, so that install
+works differently. Plain Arch Linux isn't supported as a machine for the tool, though the tool can check Arch
+servers.
 
 It needs at least 1 GB of memory and 5 GB of free disk. Measured on new 1 GB servers (the smallest Linode),
 right after install: 285 to 485 MB of the memory was in use on the whole machine, 65 to 180 MB more than before,
@@ -247,7 +248,8 @@ This route isn't advertised until it has been tried by a few people outside Nour
 ## On Omarchy
 
 Omarchy is usually someone's own computer, not a machine kept for this tool alone, so the install there is
-different. The same line from the install page runs it, in a terminal, since it needs answers from you:
+different. This needs the release after 0.2.0: 0.2.0's installer refuses Omarchy. The same line from that
+release's install page runs it, in a terminal, since it needs answers from you:
 
 1. **Checks the release's signature,** as above.
 2. **Says what holding the keys on this computer means,** in place of the look for other use. The keys act as
@@ -290,8 +292,9 @@ The hook is a start-up file the tool itself reads: a check of this computer list
 Nothing does this for you yet. The evidence key is in `/var/lib/compromise-checker`, so
 [back it up](#backing-up-the-evidence-key) first if you'll want to read the evidence later. Then:
 
-    sudo systemctl disable --now compromise-checker-web compromise-checker-update.path \
-        compromise-checker-status.timer
+    sudo systemctl disable --now compromise-checker-update.path compromise-checker-status.timer
+    sudo systemctl stop compromise-checker-update.service compromise-checker-status.service
+    sudo systemctl disable --now compromise-checker-web
     sudo loginctl disable-linger compromise-checker
     sudo rm /etc/systemd/system/compromise-checker-{web,update,status}.* \
         /etc/pacman.d/hooks/compromise-checker-python.hook \

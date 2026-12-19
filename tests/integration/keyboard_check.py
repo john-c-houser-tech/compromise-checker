@@ -713,11 +713,16 @@ def add_a_server(c) -> None:
         )
         failures.add(label, f"not added, at {page.url} {problems[:200]!r}")
         return
-    # Asking it for its key: refused at once, since nothing listens there; the problem is said,
-    # and focus goes to it.
-    label = "task: asking a server for its key"
-    if tab_to(page, "form[action='/manage/server/ask-key'] button", failures, label):
-        _enter(page)
+    # Connecting it, by pasting what its setup printed: refused at once, since nothing listens
+    # there to compare with; the problem is said, and focus goes to it.
+    label = "task: connecting a server"
+    if tab_to(page, "form[action='/manage/server/trust-key'] [name=pasted]", failures, label):
+        page.keyboard.type("Set up.\n256 SHA256:" + "A" * 43 + " root@kb-added (ED25519)")
+        page.keyboard.press("Tab")
+        if page.evaluate("() => document.activeElement.textContent") == "Connect":
+            _confirm_if_asked(page, _enter(page), password, device, failures, label)
+        else:
+            failures.add(label, "Tab from the box didn't reach Connect")
     focused = page.evaluate("() => document.activeElement && document.activeElement.className")
     if not page.locator(".problems").count():
         failures.add(label, "no problem said when the server couldn't be reached")

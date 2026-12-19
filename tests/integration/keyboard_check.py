@@ -718,6 +718,16 @@ def add_a_server(c) -> None:
         )
         failures.add(label, f"not added, at {page.url} {problems[:200]!r}")
         return
+    # Step 1 of Connect this server: where the key may sign in from, chosen with the arrow keys
+    # (a radio group takes one Tab), then on to the commands.
+    label = "task: choosing where a server's key works"
+    if tab_to(page, "form.where-from input[name=where]", failures, label):
+        page.keyboard.press("ArrowDown")
+        if tab_to(page, "form.where-from > button", failures, label):
+            page.keyboard.press("Enter")
+            page.wait_for_load_state()
+    if "step 2 of 2" not in page.inner_text("main"):
+        failures.add(label, "didn't reach the commands")
     # Connecting it, by pasting what its setup printed: refused at once, since nothing listens
     # there to compare with; the problem is said, and focus goes to it.
     label = "task: connecting a server"

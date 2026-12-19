@@ -221,15 +221,19 @@ def _from_option(typed: str) -> tuple[str, str]:
     text = typed.strip()
     if not text:
         return "", ""
-    wrong = "That isn't one IP address. Type one, such as 203.0.113.10."
+    wrong = (
+        "That isn't an address or a range. Type one address, such as 198.51.100.7, or a range"
+        " with a slash, such as 198.51.100.0/24."
+    )
     try:
-        network = ipaddress.ip_network(text, strict=True)
+        # 198.51.100.7/24 means the range it's in, 198.51.100.0/24 (John, 2026-12-19).
+        network = ipaddress.ip_network(text, strict=False)
     except ValueError:
         return "", wrong
     if getattr(network.network_address, "ipv4_mapped", None) or "%" in text:
         return "", wrong
     if network.prefixlen < (SHORTEST_V4 if network.version == 4 else SHORTEST_V6):
-        return "", "That range is too wide to limit anything. Type this machine's address."
+        return "", "That range is too wide to limit anything: /16 is the widest, or /48 for IPv6."
     return str(network.network_address if network.num_addresses == 1 else network), ""
 
 

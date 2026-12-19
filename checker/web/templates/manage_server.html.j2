@@ -8,53 +8,93 @@
 
 {% if connect %}
 <section class="connect" aria-labelledby="connect-title">
-<h2 id="connect-title">Connect this server</h2>
-<p>You'll need to sign in to the server as an administrator: from its provider's web console, or over SSH from a machine that already knows the server's own key.</p>
-<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run anything there. If someone looks after security at your organization, they should know and agree.</p>
+{% if connect.step == 1 %}
+<p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
+<h2 id="connect-title" aria-describedby="connect-step">Where may it sign in from?</h2>
+<p>Limit this machine's key to the address it connects from. Then a copy of the key is no use to anyone, anywhere else.</p>
+{% if connect.behind_router %}
+<form method="post" action="{{ url('server_find_address') }}" id="find-address">
+  {{ csrf_input }}
+  <input type="hidden" name="host" value="{{ host.name }}">
+</form>
+{% endif %}
+<form method="get" action="{{ url('manage_server') }}#connect-title" class="where-from">
+  <input type="hidden" name="host" value="{{ host.name }}">
+  <fieldset>
+    <legend>Where the key works</legend>
+    <div class="where-choice">
+      <label class="tick"><input type="radio" name="where" value="only"{% if connect.where != "any" %} checked{% endif %}> Only from this address (recommended)</label>
+      <div class="field">
+        <label for="f-from">Address or range</label>
+        {% if connect.from_problem %}<p class="error" id="error-from">{{ connect.from_problem }}</p>{% endif %}
+        {% if connect.filled_in %}<small id="note-from-source">Filled in for you: the address this machine uses to reach {{ host.address }}.</small>
+        {% elif request.GET.get("found") and not connect.from_problem %}<small id="note-from-source">Filled in by {{ connect.lookup_site }}: the address it saw this machine coming from.</small>
+        {% elif connect.behind_router %}<small id="note-from-source">This machine is behind a router, so the address your servers see can't be filled in for you.</small>{% endif %}
+        <input id="f-from" name="from" value="{{ connect.box }}" autocomplete="off" spellcheck="false" aria-describedby="{% if connect.from_problem %}error-from {% endif %}{% if connect.filled_in or connect.behind_router or request.GET.get('found') %}note-from-source {% endif %}note-from"{% if connect.from_problem %} aria-invalid="true"{% endif %}>
+        {% if connect.behind_router %}
+        <div class="find-address">
+          <button form="find-address" class="quiet" aria-describedby="about-find">Find it for me</button>
+          <small id="about-find">Asks {{ connect.lookup_site }}, once, which address it sees this machine coming from. Nothing about you or your servers is sent.</small>
+        </div>
+        {% endif %}
+        <small id="note-from">One address, such as 198.51.100.7, or a range written with a slash, such as 198.51.100.0/24.</small>
+        <details class="formats">
+          <summary>What else can I type?</summary>
+          <ul>
+            <li>An IPv6 address, such as 2001:db8::7.</li>
+            <li>A range: an address, a slash and a number. A bigger number is a smaller range: /24 is 256 addresses, /28 is 16, /32 is one. 198.51.100.7/24 works too, and means 198.51.100.0/24.</li>
+            <li>The widest range allowed is /16, or /48 for IPv6.</li>
+            <li>Not accepted: dashes (198.51.100.10-20), stars (198.51.100.*), host names, or more than one entry.</li>
+            <li>Your internet provider or network administrator can give you your range written this way.</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+    <div class="where-choice">
+      <label class="tick"><input type="radio" name="where" value="any"{% if connect.where == "any" %} checked{% endif %}> From any address (not recommended)</label>
+    </div>
+  </fieldset>
+  <button>Next: the commands</button>
+</form>
+</section>
+{% else %}
+<p class="step-of" id="connect-step">Connect this server · step 2 of 2</p>
+<h2 id="connect-title" aria-describedby="connect-step">Set up the server</h2>
+<p class="where-chosen">{% if connect.address %}The key works only from {{ connect.address }}.{% else %}The key works from any address.{% endif %} <a href="{{ url('manage_server') }}?{{ {"host": host.name, "where": connect.where, "from": connect.typed_from if connect.address else ""} | urlencode }}&amp;step=1#connect-title">Change<span class="visually-hidden"> where it may sign in from</span></a></p>
+<p>You'll need someone who can already act as an administrator on the server, signed in from the server provider's web console or over SSH. They paste the commands there once.</p>
+<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run that one program there as root. If someone looks after security at your organization, they should know and agree.</p>
 <ol class="steps">
   <li>
     <h3>Copy these commands</h3>
-    {% if connect.from_problem %}
-    <p class="error" id="error-from">{{ connect.from_problem }}</p>
-    {% else %}
     <p class="note">One click selects all of them.</p>
     <pre class="command select-all" tabindex="0" role="group" aria-label="Commands to paste on the server">{{ connect.commands }}</pre>
-    {% endif %}
-    <details{% if connect.address or connect.from_problem %} open{% endif %}>
-      <summary>Optional: let the key in only from {% if connect.local_pc %}your internet address{% else %}this tool's address{% endif %}{% if connect.address %} (now {{ connect.address }}){% endif %}</summary>
-      <p>Then a copy of the key is no use from anywhere else.{% if connect.local_pc %} A "what is my IP" site, opened on this machine, shows your address.{% else %} Type the address your servers see the machine {{ product_name() }} runs on connecting from, not your own computer's.{% endif %}</p>
-      {% if connect.local_pc %}<p class="warning">A home or office address can change. If it does, the server refuses this machine until someone updates the address on the server, or takes the account away and sets it up again.</p>{% endif %}
-      <form method="get" action="{{ url('manage_server') }}">
-        <input type="hidden" name="host" value="{{ host.name }}">
-        <div class="field"><label for="f-from">{% if connect.local_pc %}Your internet address{% else %}The address it connects from{% endif %}</label> <input id="f-from" name="from" value="{{ connect.typed_from }}"{% if connect.from_problem %} aria-describedby="error-from" aria-invalid="true"{% endif %}></div>
-        <button>Put it in the commands</button>
-      </form>
-    </details>
   </li>
   <li>
     <h3>Paste them on the server</h3>
-    <p>Paste them all at once and press Enter. It should end with "Set up." and a few lines with SHA256 in them. If it says STOPPED, it says why. If it stops with any other error, take it away again (the link below) and try once more. If it says "sudo: command not found", install sudo on the server first.</p>
+    <p>Paste them all at once and press Enter. They take a few seconds and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and nothing was changed. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
   </li>
   <li>
-    <h3>Paste back what it printed</h3>
+    <h3>Paste back what they printed</h3>
     {{ parts.problem_list(key_problems, level=4, name="key-problems") }}
     <form method="post" action="{{ url('server_key_trust') }}">
       {{ csrf_input }}
       <input type="hidden" name="host" value="{{ host.name }}">
-      <input type="hidden" name="from" value="{{ connect.typed_from }}">
+      <input type="hidden" name="where" value="{{ connect.where }}">
+      <input type="hidden" name="from" value="{{ connect.typed_from if connect.address else "" }}">
       <div class="field"><label for="f-key_pasted">From "Set up." to the end</label>{{ parts.said(errors, "key_pasted") }} <textarea id="f-key_pasted" name="pasted" rows="5" autocomplete="off" spellcheck="false" required{{ parts.about(errors, "key_pasted") }}>{{ pasted }}</textarea></div>
       <button>Connect</button>
     </form>
-    <p class="note">This checks that this machine reaches your real server, not something pretending to be it.</p>
+    <p class="note">This checks that this machine reaches your real server, and not something pretending to be it.</p>
     <details>
-      <summary>Already set up, or lost what it printed?</summary>
+      <summary>Already set up, or lost what they printed?</summary>
       <p>Run this on the server and paste what it prints instead:</p>
       <pre class="command select-all" tabindex="0" role="group" aria-label="Command that prints the server's fingerprints">{{ connect.any_key_command }}</pre>
     </details>
   </li>
 </ol>
-<p class="note"><a href="{{ url('manage_prepare') }}?{{ {"host": host.name, "from": connect.typed_from} | urlencode }}">What these commands set up, and how to take it away</a></p>
+<p class="note"><a href="{{ url('manage_prepare') }}?{{ {"host": host.name, "from": connect.typed_from if connect.address else ""} | urlencode }}">What these commands set up, and how to take it away</a></p>
 </section>
+{% endif %}
 {% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>
 

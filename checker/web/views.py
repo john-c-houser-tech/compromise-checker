@@ -55,6 +55,7 @@ from checker.web import (
     templating,
     threat_updates,
     two_factor,
+    where_from,
     wording,
 )
 from checker.web.actions import ActionFailed, action, record, record_if_possible
@@ -1048,14 +1049,40 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     the page offers asking the server for its key instead. A key that changed is never here."""
     if trusted != "none" or (offer and offer["status"] == "changed"):
         return None
-    typed = request.GET.get("from", "") or request.POST.get("from", "")
-    connect = first_setup.commands_for(home(), host, typed)
+    typed = (request.GET.get("from", "") or request.POST.get("from", "")).strip()
+    where = _where(request, typed)
+    connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
     if not (suits and connect["uses_sudo_rule"]):
         return None  # whatever was typed: the commands aren't for this server
+    if where == "only" and not typed:
+        connect["from_problem"] = NO_FROM
+    # Step 1, where it may sign in from, until that's chosen and fits; then step 2, the commands.
+    connect["where"] = where
+    again = request.method == "GET" and request.GET.get("step") == "1"  # its Change link
+    connect["step"] = 2 if where and not connect["from_problem"] and not again else 1
+    if connect["step"] == 1:
+        suggested = where_from.suggestion(host.address, host.port)
+        connect["behind_router"] = suggested["behind_router"]
+        connect["filled_in"] = not typed and bool(suggested["address"])
+        connect["box"] = connect["typed_from"] if typed else suggested["address"]
+        connect["lookup_site"] = where_from.LOOKUP_SITE
     connect["any_key_command"] = manage.ANY_KEY_COMMAND
-    connect["local_pc"] = machine_status.install_route() == "local"
     return connect
+
+
+NO_FROM = "Type the address it connects from, or choose From any address."
+
+
+def _where(request, typed: str) -> str:
+    """ "only" or "any" once step 1 is answered, else "". A form sent from step 2 (pasting back
+    what the commands printed) is answered already: with no address, it was from any address."""
+    chosen = request.GET.get("where", "") or request.POST.get("where", "")
+    if chosen in ("only", "any"):
+        return chosen
+    if typed:
+        return "only"
+    return "any" if request.method == "POST" else ""
 
 
 @login_required
@@ -1170,6 +1197,24 @@ STILL_SAVED = (
     "That was done, but the server's saved password couldn't be deleted from this machine: the"
     " file of saved passwords can't be written. Fix that, then remove the server's entry from it."
 )
+
+
+@action("asked which address this machine connects from", target=_posted_host)
+def server_find_address(request) -> HttpResponse:
+    """Find it for me: one request to an outside site, only when someone asks, for the address
+    this machine connects from as the internet sees it. Back to step 1 with it in the box."""
+    name = _listed(request)
+    try:
+        seen = where_from.ask_outside()
+    except where_from.LookupFailed as exc:
+        print(f"checker web: asking for this machine's address failed: {exc}", file=sys.stderr)
+        raise ActionFailed(
+            f"{where_from.LOOKUP_SITE} couldn't be asked just now. Type the address instead: a"
+            ' "what is my IP" site opened on this machine shows it.'
+        ) from None
+    request.action_detail = f"asked {where_from.LOOKUP_SITE}"
+    query = urlencode({"host": name, "from": seen, "found": "1", "step": "1"})
+    return HttpResponseRedirect(f"{reverse('manage_server')}?{query}#connect-title")
 
 
 def _server_page_again(request) -> str:

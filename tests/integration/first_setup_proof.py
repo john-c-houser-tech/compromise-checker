@@ -168,8 +168,13 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     done = run("docker", "exec", "-i", CONTAINER, "bash", check=False, given=commands)
     said = done.stdout + done.stderr
     checks("the page's commands run on a server", done.returncode == 0 and "Set up." in said, said)
+    # Its page asks where the key may sign in from first (step 1 of 2), then has the steps.
     page.goto(f"{base}/manage/server?host=web-1")
-    checks("its page shows the steps", "Connect this server" in page.inner_text("main"))
+    checks("its page asks where from first", "step 1 of 2" in page.inner_text("main"))
+    page.fill("[name=from]", gateway)
+    page.click("text=Next: the commands")
+    page.wait_for_load_state()
+    checks("its page shows the steps", "step 2 of 2" in page.inner_text("main"))
     printed = said[said.find("Set up.") :]
     checks("the commands print fingerprints", "SHA256:" in printed, said)
     page.fill("[name=pasted]", printed)

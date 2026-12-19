@@ -11,6 +11,12 @@ reviewed.
 
 ## Unreleased
 
+- **Connect this server asks where the key may sign in from first.** Step 1 of 2 fills in this
+  machine's address as the server will see it, from the system's routing and with nothing sent
+  anywhere, and takes one address or a range (198.51.100.7/24 now means 198.51.100.0/24). It says
+  exactly which forms are accepted, and From any address is there, marked not recommended. On a
+  machine behind a router, Find it for me asks api.ipify.org once, only when pressed (security
+  and privacy policy §10). Step 2 is the commands, with the chosen address and a Change link.
 - **A server password can now be saved, so scheduled checks can run (a change to the security and
   privacy policy, §6).** It's kept in a file only the tool's account can read, beside this
   machine's key, for one account at one address and port, and deleted when its server is removed

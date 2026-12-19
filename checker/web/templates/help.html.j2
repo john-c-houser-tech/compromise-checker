@@ -40,7 +40,8 @@
   <h3>How to set it up</h3>
   <ol>
     <li>Under Manage, choose Add a server, answer the question, and fill in the short form.</li>
-    <li>The server's page shows Connect this server: commands for someone who can already be an administrator on the server. They paste them there all at once, from the server provider's web console or an SSH session.</li>
+    <li>The server's page shows Connect this server. First it asks where this machine's key may sign in from: only from this machine's address, filled in for you when it can be, or a range of addresses. Then a copy of the key is no use anywhere else. "From any address" is there too, but not recommended.</li>
+    <li>Then come the commands, for someone who can already be an administrator on the server. They paste them there all at once, from the server provider's web console or an SSH session.</li>
     <li>The commands stop without changing anything if something isn't right, and say why. When they work, they end by printing the server's fingerprints.</li>
     <li>Paste those back on the server's page. That confirms it's really your server (below). Then run a check.</li>
   </ol>

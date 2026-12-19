@@ -1245,12 +1245,20 @@ def server_find_address(request) -> HttpResponse:
     """Find it for me: one request to an outside site, only when someone asks, for the address
     this machine connects from as the internet sees it. Back to step 1 with it in the box."""
     name = _listed(request)
-    host = load_inventory().get(name)
-    if any(target.version == 6 for target in where_from.targets(host.address, host.port)):
-        # It answers with an IPv4 address, which an IPv6 connection wouldn't come from.
+    try:
+        host = load_inventory().get(name)
+    except KeyError:  # taken off the list since the look above
+        raise ActionFailed(GONE) from None
+    found = where_from.targets(host.address, host.port)
+    if not found or any(target.version != 4 for target in found):
+        # It answers with an IPv4 address, which an IPv6 connection wouldn't come from; and for
+        # a name that can't be looked up just now, which it would be isn't known.
         request.lookup_problem = (
             f"Find it for me only finds IPv4 addresses, and {host.address} is reached over IPv6."
             " Type this machine's IPv6 address or network instead."
+            if found
+            else f"{host.address} couldn't be looked up just now, so Find it for me can't tell"
+            " which address it would see. Type the address instead, or try again in a moment."
         )
         raise ActionFailed(request.lookup_problem, page=_server_page(request, name, status=400))
     try:

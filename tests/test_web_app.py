@@ -14243,3 +14243,48 @@ def test_the_steps_don_t_promise_more_than_they_do(keyed, monkeypatch):
     second = connect_page(client)
     assert "can run anything there as root" in second and "that one program" not in second
     assert "and nothing was changed" not in second
+    help_page = html.unescape(said(client.get("/help")))
+    assert (
+        "no use anywhere else" not in help_page and "outside the addresses you choose" in help_page
+    )
+    assert "stop without changing anything if something" not in help_page
+    assert "the few that stop later say what to take away" in help_page
+
+
+def test_find_it_for_me_isn_t_used_for_a_name_that_can_t_be_looked_up(
+    keyed, monkeypatch, unconfirmed
+):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    def must_not(url, limit):
+        raise AssertionError("asked without knowing the server's address family")
+
+    monkeypatch.setattr(where_from, "fetch", must_not)
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="web-1.example.org", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    refused = client.post("/manage/server/find-address", {"host": "web01"})
+    assert refused.status_code == 400
+    assert "couldn't be looked up just now" in html.unescape(refused.content.decode())
+
+
+def test_find_it_for_me_for_a_server_gone_meanwhile_says_so(keyed, monkeypatch):
+    from checker.web import views
+
+    client, _ = keyed
+    monkeypatch.setattr(views, "_listed", lambda request: "gone01")
+    refused = client.post("/manage/server/find-address", {"host": "gone01"})
+    assert refused.status_code == 400
+    assert "isn't in the list of servers any more" in html.unescape(refused.content.decode())
+
+
+def test_find_it_for_me_works_for_an_ipv4_server_written_as_ipv6(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"9.9.9.9")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="::ffff:8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 302

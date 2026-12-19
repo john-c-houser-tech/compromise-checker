@@ -25,10 +25,13 @@ RESOLVE_SECONDS = 2.0  # a page waits no longer for DNS than this
 
 
 def _literal(address: str):
+    """The address, with an IPv4 one written as IPv6 (::ffff:198.51.100.7) as the IPv4 one it is:
+    that's what a server sees, and what a from= line must name."""
     try:
-        return ipaddress.ip_address(address.strip("[]"))
+        found = ipaddress.ip_address(address.strip("[]"))
     except ValueError:
         return None
+    return getattr(found, "ipv4_mapped", None) or found
 
 
 def _local_toward(target, port: int):

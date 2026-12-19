@@ -109,3 +109,21 @@ def test_the_outside_answer_must_be_one_ipv4_internet_address():
                    b"2001:4860:1:2::77", None):  # fmt: skip
         with pytest.raises(where_from.LookupFailed):
             where_from.ask_outside(lambda url, limit, answer=answer: answer)
+
+
+@pytest.mark.parametrize(
+    ("local", "expected"),
+    [("::ffff:45.33.1.7", {"address": "45.33.1.7", "why": "routed"}),
+     ("::ffff:192.168.1.5", {"address": "", "behind_router": True, "why": "router"})],
+)  # fmt: skip
+def test_an_ipv4_address_written_as_ipv6_is_the_ipv4_one(monkeypatch, local, expected):
+    asked = []
+
+    def toward(target, port):
+        asked.append(target)
+        return where_from._literal(local)
+
+    monkeypatch.setattr(where_from, "_local_toward", toward)
+    found = where_from.suggestion("::ffff:8.8.8.8")
+    assert {key: found[key] for key in expected} == expected
+    assert [str(target) for target in asked] == ["8.8.8.8"], "routed as the IPv4 address it is"

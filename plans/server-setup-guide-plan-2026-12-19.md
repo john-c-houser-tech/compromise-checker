@@ -77,3 +77,15 @@ password", which many organizations require, and got no server-side steps at all
   sends. A check started from a page asks for a password not saved yet, and a scheduled one says
   it's missing. Removing a server on the command line deletes its password too, and a password
   that can't be deleted is said, not passed over.
+- Step 2 (2026-12-19): `checker/web/where_from.py`. An IPv6 address is filled in as its /64,
+  since a desktop's IPv6 address is usually temporary; the note says any machine on that network
+  can use the key, and the choice reads "Only from this address or network" (John). A server given by name is looked up when step 1
+  opens (John, 2026-12-19: one DNS question on that page view, given up after two seconds). It's
+  filled in only when every address the name has is reached from the same address of this
+  machine's, since a connection tries the next when one fails; a name that doesn't resolve, or
+  whose addresses disagree, starts empty, saying why, and nothing is guessed from the routing
+  alone (alternate-model review). Find it for me is for an IPv4 server only, since its site
+  answers with an IPv4 address. Behind a router, one sentence says a home or office address can
+  change (John). A form other than the paste-back one never counts as an answer to step 1, and a
+  box sent empty stays empty. Only the forms the page lists are taken: no netmask, and no IPv4
+  address written as IPv6.

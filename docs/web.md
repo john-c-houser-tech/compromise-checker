@@ -302,6 +302,19 @@ password, and whether to save the password on this machine, in a file only the t
 read, so scheduled checks can run, or to be asked at each check. "Set every detail yourself" is the
 full form, for an SSH agent, a password login or a key of your own.
 
+A server not connected yet shows Connect this server on its page, in two steps. The first asks where
+this machine's key may sign in from. It's filled in with the address this machine uses to reach that
+server, from the system's own routing (an IPv6 address as its /64, since that address changes now
+and then). A server given by name is looked up first, so that's one question to this machine's DNS
+resolver; nothing else is contacted. It's filled in only when all of the name's addresses are
+reached from the same address of this machine's, and otherwise starts empty and says why. It takes
+one address or a range
+written with a slash (the widest is /16, or /48 for IPv6). "From any address" is the other choice,
+marked not recommended. On a machine behind a router the address can't be known locally, so the box
+starts empty and, for a server reached over IPv4, Find it for me asks api.ipify.org, once, only when
+pressed. The second step is the
+commands to paste on the server, with that address in them.
+
 A server's name can't change, since its results are filed under it. Adding a name that has earlier
 results takes saying it's the same server, because new results would be compared with the old ones.
 Removing a server stops its checks and keeps its results, until a purge after their retention period or

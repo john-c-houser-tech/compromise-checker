@@ -55,6 +55,7 @@ from checker.web import (
     templating,
     threat_updates,
     two_factor,
+    where_from,
     wording,
 )
 from checker.web.actions import ActionFailed, action, record, record_if_possible
@@ -1048,14 +1049,81 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     the page offers asking the server for its key instead. A key that changed is never here."""
     if trusted != "none" or (offer and offer["status"] == "changed"):
         return None
-    typed = request.GET.get("from", "") or request.POST.get("from", "")
-    connect = first_setup.commands_for(home(), host, typed)
+    typed = (request.GET.get("from", "") or request.POST.get("from", "")).strip()
+    where = _where(request, typed)
+    connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
     if not (suits and connect["uses_sudo_rule"]):
         return None  # whatever was typed: the commands aren't for this server
+    if where == "only" and not typed:
+        connect["from_problem"] = NO_FROM
+    # Step 1, where it may sign in from, until that's chosen and fits; then step 2, the commands.
+    connect["where"] = where
+    again = request.method == "GET" and request.GET.get("step") == "1"  # its Change link
+    connect["step"] = 2 if where and not connect["from_problem"] and not again else 1
+    if connect["step"] == 1:
+        suggested = where_from.suggestion(host.address, host.port)
+        connect["behind_router"] = suggested["behind_router"]
+        # A box sent empty stays empty: what someone cleared isn't filled in again behind them.
+        sent = "from" in request.GET or "from" in request.POST
+        connect["box"] = connect["typed_from"] if sent else suggested["address"]
+        connect["lookup_site"] = where_from.LOOKUP_SITE
+        connect["lookup_problem"] = getattr(request, "lookup_problem", "")
+        connect["source_note"] = _source_note(request, host, typed, sent, suggested)
     connect["any_key_command"] = manage.ANY_KEY_COMMAND
-    connect["local_pc"] = machine_status.install_route() == "local"
     return connect
+
+
+def _source_note(request, host, typed: str, sent: bool, suggested) -> str:
+    """The words beside the box saying where what's in it came from, or why it's empty: only
+    when they're true of what the page shows."""
+    if sent:
+        found = typed and request.GET.get("found") == "1"
+        return (
+            f"Filled in by {where_from.LOOKUP_SITE}, if you pressed Find it for me: the address it"
+            " saw this machine coming from."
+            if found
+            else ""
+        )
+    why = suggested["why"]
+    if why == "routed":
+        return f"Filled in for you: the address this machine uses to reach {host.address}."
+    if why == "network6":
+        # The /64, said as what it lets in (John, 2026-12-19).
+        return (
+            "Filled in for you: the network this machine is on. Any machine on that network can"
+            " use the key, because this machine's own IPv6 address changes now and then."
+        )
+    if why == "unresolved":
+        return (
+            f"{host.address} couldn't be looked up just now, so the address it sees can't be"
+            " filled in for you."
+        )
+    if why == "several":
+        return (
+            f"{host.address} has several addresses, and this machine reaches them from different"
+            " addresses of its own, so which one it sees can't be filled in for you."
+        )
+    if why == "router":
+        return (
+            "This machine is behind a router, so the address your servers see can't be filled in"
+            " for you. If the server is on this machine's own network, type this machine's address"
+            " on that network instead."
+        )
+    return ""
+
+
+NO_FROM = "Type the address it connects from, or choose From any address."
+
+
+def _where(request, typed: str) -> str:
+    """ "only" or "any" once step 1 is answered, else "". Pasting back what the commands printed
+    sends the answer with it; any other form (Settings refused, say) hasn't answered it, so it's
+    asked, rather than taken to be from any address."""
+    chosen = request.GET.get("where", "") or request.POST.get("where", "")
+    if chosen in ("only", "any"):
+        return chosen
+    return "only" if typed else ""
 
 
 @login_required
@@ -1170,6 +1238,42 @@ STILL_SAVED = (
     "That was done, but the server's saved password couldn't be deleted from this machine: the"
     " file of saved passwords can't be written. Fix that, then remove the server's entry from it."
 )
+
+
+@action("asked which address this machine connects from", target=_posted_host)
+def server_find_address(request) -> HttpResponse:
+    """Find it for me: one request to an outside site, only when someone asks, for the address
+    this machine connects from as the internet sees it. Back to step 1 with it in the box."""
+    name = _listed(request)
+    try:
+        host = load_inventory().get(name)
+    except KeyError:  # taken off the list since the look above
+        raise ActionFailed(GONE) from None
+    found = where_from.targets(host.address, host.port)
+    if not found or any(target.version != 4 for target in found):
+        # It answers with an IPv4 address, which an IPv6 connection wouldn't come from; and for
+        # a name that can't be looked up just now, which it would be isn't known.
+        request.lookup_problem = (
+            f"Find it for me only finds IPv4 addresses, and {host.address} is reached over IPv6."
+            " Type this machine's IPv6 address or network instead."
+            if found
+            else f"{host.address} couldn't be looked up just now, so Find it for me can't tell"
+            " which address it would see. Type the address instead, or try again in a moment."
+        )
+        raise ActionFailed(request.lookup_problem, page=_server_page(request, name, status=400))
+    try:
+        seen = where_from.ask_outside()
+    except where_from.LookupFailed as exc:
+        print(f"checker web: asking for this machine's address failed: {exc}", file=sys.stderr)
+        words = (
+            f"{where_from.LOOKUP_SITE} couldn't be asked just now. Type the address instead: a"
+            ' "what is my IP" site opened on this machine shows it.'
+        )
+        request.lookup_problem = words  # said on step 1, beside the button
+        raise ActionFailed(words, page=_server_page(request, name, status=400)) from None
+    request.action_detail = f"asked {where_from.LOOKUP_SITE}"
+    query = urlencode({"host": name, "from": seen, "found": "1", "step": "1"})
+    return HttpResponseRedirect(f"{reverse('manage_server')}?{query}#connect-title")
 
 
 def _server_page_again(request) -> str:

@@ -226,6 +226,7 @@ def pages_of(home: Path) -> list[str]:
         pages += [
             f"/decide?host={first}",
             f"/manage/server?host={first}",
+            f"/manage/server?host={first}&where=any",
             f"/manage/server/prepare?host={first}",
         ]
     pages += [f"/checks/{run.pk}" for run in CheckRun.objects.order_by("-started_at")[:1]]

@@ -6190,7 +6190,10 @@ def printed(key):
 
 
 def trust_form(pasted, **changes):
-    return {"host": "web01", "pasted": pasted, "confirm_password": PASSWORD, **changes}
+    """What step 2's paste-back form sends, with the where-from answer it carries."""
+    where = "only" if changes.get("from") else "any"
+    form = {"host": "web01", "pasted": pasted, "confirm_password": PASSWORD, "where": where}
+    return form | changes
 
 
 def trusted_now(name="web01"):
@@ -9141,13 +9144,13 @@ def test_the_command_is_what_the_transport_really_sends(keyed):
 
 @pytest.mark.parametrize(
     "typed",
-    ["not an address", "1.2.3.4\"; rm -rf /", '1.1.1.1",command="evil', "10.1.2.3/24",
+    ["not an address", "1.2.3.4\"; rm -rf /", '1.1.1.1",command="evil', "10.1.2.3-9",
      "::ffff:1.2.3.4"],
 )  # fmt: skip
 def test_a_bad_address_goes_nowhere_near_the_commands(keyed, typed):
     client, _ = keyed
     text = prepared(client, **{"from": typed})
-    assert "That isn't one IP address" in text and "On the server" not in text
+    assert "That isn't an address or a range" in text and "On the server" not in text
     assert "useradd" not in text, "not commands with no limit, under the error"
 
 
@@ -9183,6 +9186,13 @@ def test_what_these_commands_don_t_suit_says_so_instead(keyed, unconfirmed, chan
 
 
 def connect_page(client, **query):
+    """Step 2 of Connect this server, the commands: from any address unless `query` says."""
+    where = {"where": "only"} if query.get("from") else {"where": "any"}
+    return said(client.get("/manage/server", {"host": "web01", **where, **query}))
+
+
+def where_page(client, **query):
+    """Step 1 of Connect this server: where the key may sign in from."""
     return said(client.get("/manage/server", {"host": "web01", **query}))
 
 
@@ -9196,7 +9206,7 @@ def test_a_server_not_connected_yet_shows_the_three_steps_on_its_own_page(keyed,
     client, _ = keyed
     text = connect_page(client)
     assert "Connect this server" in text
-    for step in ("Copy these commands", "Paste them on the server", "Paste back what it printed"):
+    for step in ("Copy these commands", "Paste them on the server", "Paste back what they printed"):
         assert step in text
     assert 'class="command select-all"' in text and "useradd" in text
     assert "Ask the server for its key" not in text, "one way to connect, not two"
@@ -9240,7 +9250,7 @@ def test_a_key_file_ssh_keygen_cant_read_doesnt_stop_the_rest(keyed, tmp_path):
 def test_a_server_already_set_up_can_still_be_connected(keyed):
     client, _ = keyed
     text = html.unescape(connect_page(client))
-    assert "Already set up, or lost what it printed?" in text
+    assert "Already set up, or lost what they printed?" in text
     assert 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' in text
 
 
@@ -9265,16 +9275,11 @@ def test_a_paste_survives_a_server_that_cant_be_reached(keyed, monkeypatch):
     assert "didn't answer" in text and pasted in text
 
 
-def test_the_box_warns_what_the_account_can_do_and_says_whose_address(keyed, monkeypatch):
-    from checker import machine_status
-
+def test_the_commands_step_warns_what_the_account_can_do(keyed):
     client, _ = keyed
-    monkeypatch.setattr(machine_status, "install_route", lambda: "local")
     text = connect_page(client)
-    assert "can act as an administrator" in text and '"what is my IP" site' in text
-    monkeypatch.setattr(machine_status, "install_route", lambda: "web")
-    text = connect_page(client)
-    assert "what is my IP" not in text and "not your own computer" in text
+    assert "can act as an administrator" in text and "step 2 of 2" in text
+    assert "The key works from any address." in text
 
 
 def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
@@ -9289,9 +9294,10 @@ def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed
 def test_an_address_goes_into_the_commands_on_the_server_page(keyed):
     client, _ = keyed
     text = html.unescape(connect_page(client, **{"from": "203.0.113.9"}))
-    assert 'from="203.0.113.9"' in text and "(now 203.0.113.9)" in text
+    assert 'from="203.0.113.9"' in text and "The key works only from 203.0.113.9." in text
     refused = connect_page(client, **{"from": "not an address"})
-    assert "That isn't one IP address" in refused and "useradd" not in refused
+    assert "That isn't an address or a range" in refused and "useradd" not in refused
+    assert "step 1 of 2" in refused and 'value="not an address"' in refused
 
 
 def test_pasting_back_what_the_commands_printed_connects_it(keyed, offered):
@@ -14048,3 +14054,237 @@ def test_removing_a_server_takes_the_password_of_the_entry_it_removed(web, inven
     settings.remove_host(home[0], "new01")
     assert credentials.saved_password(moved["host"], home[0]) is None
     assert not credentials._read_saved(home[0] / credentials.SAVED_FILE)
+
+
+# --- Connect, step 1: where it may sign in from (plans/server-setup-guide-plan-2026-12-19.md) ---
+
+
+def routing_says(monkeypatch, local):
+    from checker.web import where_from
+
+    monkeypatch.setattr(
+        where_from, "_local_toward", lambda target, port: where_from._literal(local)
+    )
+
+
+def test_connect_first_asks_where_from_with_this_machine_s_address_filled_in(keyed, monkeypatch):
+    from checker.packs import pull
+    from checker.web import where_from
+
+    def must_not(*args, **kwargs):
+        raise AssertionError("asked an outside site on a page view")
+
+    monkeypatch.setattr(pull, "fetch", must_not)
+    monkeypatch.setattr(where_from, "fetch", must_not)  # the name it was imported under
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client)
+    assert "step 1 of 2" in text and "Where may it sign in from?" in text
+    assert "useradd" not in text and 'action="/manage/server/trust-key"' not in text
+    assert 'name="where" value="only" checked' in text
+    assert '<input id="f-from" name="from" value="198.51.100.7"' in text
+    assert "Filled in for you: the address this machine uses to reach 192.0.2.1." in text
+    assert "From any address (not recommended)" in text and "What else can I type?" in text
+    assert "Find it for me" not in text and "address can change" not in text
+
+
+def test_connect_s_step_1_takes_a_range_and_its_change_link_comes_back(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = html.unescape(connect_page(client, where="only", **{"from": "198.51.100.7/24"}))
+    assert 'from="198.51.100.0/24"' in text and "The key works only from 198.51.100.0/24." in text
+    change = re.search(r'href="(/manage/server\?[^"]+)">Change', text).group(1)
+    back = said(client.get(html.unescape(change)))
+    assert "step 1 of 2" in back and 'value="198.51.100.7/24"' in back
+
+
+def test_connect_s_step_1_needs_an_address_unless_any_is_chosen(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, where="only", **{"from": ""})
+    assert "Type the address it connects from, or choose From any address." in text
+    assert 'aria-invalid="true"' in text and "useradd" not in text
+    wide = where_page(client, where="only", **{"from": "198.51.0.0/15"})
+    assert "/16 is the widest" in wide
+    anywhere = html.unescape(connect_page(client, where="any", **{"from": "junk"}))
+    assert "useradd" in anywhere and "from=" not in anywhere.split("<pre", 1)[1].split("</pre>")[0]
+
+
+def test_behind_a_router_it_offers_to_find_the_address(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    routing_says(monkeypatch, "192.168.8.20")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    text = where_page(client)
+    assert "192.168.8.20" not in text, "not the address a router hides"
+    assert "behind a router" in text and '<input id="f-from" name="from" value=""' in text
+    assert 'action="/manage/server/find-address"' in text and "Find it for me" in text
+    assert "Asks api.ipify.org, once" in text
+    assert "A home or office address can change." in text
+    asked = []
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: asked.append(url) or b"9.9.9.9\n")
+    found = client.post("/manage/server/find-address", {"host": "web01"})
+    assert asked == ["https://api.ipify.org"] and found.status_code == 302
+    text = said(client.get(found["Location"]))
+    assert 'value="9.9.9.9"' in text and "Filled in by api.ipify.org" in text
+    assert "step 1 of 2" in text  # still to be chosen: it isn't taken for them
+
+
+def test_find_it_for_me_says_so_when_the_site_can_t_be_asked(keyed, monkeypatch):
+    from checker.packs.pull import PullError
+    from checker.web import where_from
+
+    def down(url, limit):
+        raise PullError("no network")
+
+    monkeypatch.setattr(where_from, "fetch", down)
+    client, _ = keyed
+    failed = client.post("/manage/server/find-address", {"host": "web01"})
+    assert failed.status_code == 400
+    assert "api.ipify.org couldn't be asked just now" in html.unescape(failed.content.decode())
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"10.0.0.1")
+    assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 400
+
+
+def test_a_refused_settings_save_asks_where_from_rather_than_taking_any(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    refused = client.post("/manage/server/change", page_form(client, port="99999"))
+    text = said(refused)
+    assert refused.status_code == 400 and "step 1 of 2" in text
+    assert "useradd" not in text and "from any address." not in text
+
+
+def test_find_it_for_me_failing_says_so_on_step_1(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.packs.pull import PullError
+    from checker.web import where_from
+
+    routing_says(monkeypatch, "192.168.8.20")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+
+    def down(url, limit):
+        raise PullError("no network")
+
+    monkeypatch.setattr(where_from, "fetch", down)
+    text = html.unescape(said(client.post("/manage/server/find-address", {"host": "web01"})))
+    assert "step 1 of 2" in text and 'id="error-find"' in text
+    assert 'aria-describedby="error-find about-find"' in text
+
+
+def test_a_found_address_that_won_t_do_points_at_no_missing_note(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, found="1", step="1", **{"from": "junk"})
+    for target in re.search(r'id="f-from"[^>]*aria-describedby="([^"]+)"', text).group(1).split():
+        assert f'id="{target}"' in text
+
+
+def test_an_ipv6_network_filled_in_says_what_it_lets_in(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+
+    routing_says(monkeypatch, "2001:4860:1:2::77")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="2001:4860:9::1", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    text = html.unescape(where_page(client))
+    assert 'value="2001:4860:1:2::/64"' in text
+    assert "Any machine on that network can use the key" in text
+    assert "Only from this address or network (recommended)" in text
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["::ffff:198.51.100.7/64", "::ffff:198.51.100.7", "198.51.100.7/255.255.255.0",
+     "198.51.100.7/0.0.0.255", "198.51.100.7/ 24", "198.51.100.7/024x"],
+)  # fmt: skip
+def test_only_the_written_forms_the_page_lists_are_taken(keyed, typed):
+    client, _ = keyed
+    text = connect_page(client, where="only", **{"from": typed})
+    assert "That isn&#x27;t an address or a range" in text or "That isn't an address" in text
+    assert "useradd" not in text
+
+
+def test_a_box_cleared_on_purpose_stays_empty(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, where="only", **{"from": ""})
+    assert '<input id="f-from" name="from" value=""' in text
+    assert "Filled in for you" not in text and "Type the address it connects from" in text
+
+
+def test_find_it_for_me_isn_t_used_for_a_server_reached_over_ipv6(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    def must_not(url, limit):
+        raise AssertionError("asked for an IPv4 address for an IPv6 server")
+
+    monkeypatch.setattr(where_from, "fetch", must_not)
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="2001:4860:9::1", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    refused = client.post("/manage/server/find-address", {"host": "web01"})
+    assert refused.status_code == 400
+    assert "only finds IPv4 addresses" in html.unescape(refused.content.decode())
+
+
+def test_the_steps_don_t_promise_more_than_they_do(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    first = where_page(client)
+    assert "no use to anyone, anywhere else" not in first
+    assert "outside the addresses you choose" in first
+    second = connect_page(client)
+    assert "can run anything there as root" in second and "that one program" not in second
+    assert "and nothing was changed" not in second
+    help_page = html.unescape(said(client.get("/help")))
+    assert (
+        "no use anywhere else" not in help_page and "outside the addresses you choose" in help_page
+    )
+    assert "stop without changing anything if something" not in help_page
+    assert "the few that stop later say what to take away" in help_page
+
+
+def test_find_it_for_me_isn_t_used_for_a_name_that_can_t_be_looked_up(
+    keyed, monkeypatch, unconfirmed
+):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    def must_not(url, limit):
+        raise AssertionError("asked without knowing the server's address family")
+
+    monkeypatch.setattr(where_from, "fetch", must_not)
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="web-1.example.org", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    refused = client.post("/manage/server/find-address", {"host": "web01"})
+    assert refused.status_code == 400
+    assert "couldn't be looked up just now" in html.unescape(refused.content.decode())
+
+
+def test_find_it_for_me_for_a_server_gone_meanwhile_says_so(keyed, monkeypatch):
+    from checker.web import views
+
+    client, _ = keyed
+    monkeypatch.setattr(views, "_listed", lambda request: "gone01")
+    refused = client.post("/manage/server/find-address", {"host": "gone01"})
+    assert refused.status_code == 400
+    assert "isn't in the list of servers any more" in html.unescape(refused.content.decode())
+
+
+def test_find_it_for_me_works_for_an_ipv4_server_written_as_ipv6(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"9.9.9.9")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="::ffff:8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 302

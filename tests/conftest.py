@@ -48,7 +48,7 @@ def _small_port_scan(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _confirm_every_time(monkeypatch):
-    """No ten minutes without asking (checker.web.confirmed): tests of confirming see every
+    """No three minutes without asking (checker.web.confirmed): tests of confirming see every
     action ask. tests/test_web_app.py's tests of the window turn it back on."""
     from datetime import timedelta
 

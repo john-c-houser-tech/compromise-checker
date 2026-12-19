@@ -426,8 +426,13 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                 # The evidence key, shown after confirming.
                 page.goto(f"{base}/manage/evidence-key")
                 form = page.locator('main form[action="/manage/evidence-key/show"]')
-                form.locator("button").last.click()  # signed in just now: not asked again
+                form.locator("button").last.click()
                 page.wait_for_load_state()
+                if page.locator("main [name=confirm_password]").count():  # a slow run's minutes up
+                    page.fill("main [name=confirm_password]", password)
+                    page.fill("main [name=confirm_code]", _now_code(device))
+                    page.click("main form button")
+                    page.wait_for_load_state()
                 if "AGE-SECRET-KEY-" not in page.content():
                     sys.exit("axe_check: the evidence key wasn't shown")
                 results.append(check(page, base, None, scheme, source, "evidence key shown"))

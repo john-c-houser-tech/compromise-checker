@@ -4,10 +4,11 @@
 {% block body_class %}auth{% endblock %}
 {% block main %}
 <h1>Confirm it's you</h1>
+{% if asked_to %}<p class="lead">To {{ asked_to }}{% if target %}: <strong>{{ target }}</strong>{% endif %}.</p>{% endif %}
 {% if retype %}
-<p>Then you'll go back to the form to type your new password. You won't be asked again for {{ minutes }} minutes.</p>
+<p>Once you've confirmed, you'll go back to the form to type your new password. You won't be asked again for {{ minutes }} minutes.</p>
 {% else %}
-<p>Then it goes ahead. You won't be asked again for {{ minutes }} minutes.</p>
+<p>Once you've confirmed, it goes ahead. You won't be asked again for {{ minutes }} minutes.</p>
 {% endif %}
 {{ parts.problem_list(problems) }}
 <form method="post" action="{{ action_path }}">
@@ -15,7 +16,7 @@
   {% for key, value in carried %}<input type="hidden" name="{{ key }}" value="{{ value }}">
   {% endfor %}
   <div class="field"><label for="f-confirm_password">Your password</label>{{ parts.said(errors, "confirm_password") }} <input id="f-confirm_password" name="confirm_password" type="password" autocomplete="{{ "current-password" if code_needed else "new-password" }}" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "confirm_password") }}></div>
-  {% if code_needed %}<div class="field"><label for="f-confirm_code">A code from your authenticator app, or a recovery code</label>{{ parts.said(errors, "confirm_code") }} <input id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" inputmode="numeric" required{{ parts.about(errors, "confirm_code") }}></div>{% endif %}
+  {% if code_needed %}<div class="field"><label for="f-confirm_code">A code from your authenticator app, or a recovery code</label>{{ parts.said(errors, "confirm_code") }} <input id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" inputmode="text" required{{ parts.about(errors, "confirm_code") }}></div>{% endif %}
   <button>Confirm</button>
 </form>
 {% endblock %}

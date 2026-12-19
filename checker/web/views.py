@@ -223,6 +223,7 @@ def setup_page(request, token: str) -> HttpResponse:
                     if user is not None:
                         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
                         record(request, "created the first account")
+                        confirmed.mark(request, with_code=False)  # the password just chosen
             except Exception:
                 request.user = AnonymousUser()  # the error page mustn't look signed in
                 raise
@@ -254,6 +255,7 @@ def join_page(request, token: str) -> HttpResponse:
                     if user is not None:
                         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
                         record(request, "joined")
+                        confirmed.mark(request, with_code=False)  # the password just chosen
             except Exception:
                 request.user = AnonymousUser()  # the error page mustn't look signed in
                 raise
@@ -307,8 +309,9 @@ def login_page(request) -> HttpResponse:
                         to_come = two_factor.is_on(user) or settings.CHECKER_TWO_FACTOR_REQUIRED
                         words = "password accepted" if to_come else "signed in"
                         record(request, words)
-                        if not to_come:  # signing in counts as confirming, for three minutes
-                            confirmed.mark(request, with_code=False)
+                        # Signing in counts as confirming, for three minutes: with a code to come,
+                        # only until one is needed, which is straight away once two-factor is on.
+                        confirmed.mark(request, with_code=False)
                 except Exception:
                     request.user = AnonymousUser()  # the error page mustn't look signed in
                     raise
@@ -468,6 +471,8 @@ def two_factor_turn_on(request) -> HttpResponse:
         device, codes = done
         otp_login(request, device)
         request.session.cycle_key()
+        # The password was given to start this, in this session, and the code just now.
+        confirmed.mark(request, with_code=True)
         # Made to set it up before anything else opens: saving the codes is the last step, and
         # the servers come next. Someone who chose to turn it on goes back to Sign-in security.
         then = "servers" if settings.CHECKER_TWO_FACTOR_REQUIRED else ""

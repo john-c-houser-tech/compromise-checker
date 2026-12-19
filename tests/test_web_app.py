@@ -2566,6 +2566,34 @@ def test_signing_in_counts_as_confirming_for_three_minutes(web, monkeypatch, unc
     assert hosts_now()["web01"].address == "192.0.2.77"
 
 
+def test_with_two_factor_required_a_new_account_is_asked_once(
+    web, monkeypatch, settings_override, unconfirmed
+):
+    """Signing in, setting up two-factor and adding a server: the password once, at sign-in,
+    and the code once, turning it on (the review of the confirm page)."""
+    three_minutes(monkeypatch)
+    settings_override(CHECKER_TWO_FACTOR_REQUIRED=True)
+    client, _ = web
+    account()
+    past_the_password(client)
+    assert client.post("/two-factor/start", {"go": "1"}).status_code == 200, "not asked again"
+    device = pending_device()
+    assert client.post("/two-factor/turn-on", {"code": code_from(device)}).status_code == 200
+    added = client.post("/manage/adding", without_password(server_form(name="new01")))
+    assert added.status_code == 302 and "new01" in hosts_now(), "nor asked for the code again"
+
+
+def test_the_confirm_page_says_what_it_is_for(web, unconfirmed):
+    from checker.web.actions import asked_to
+
+    client, _ = signed_in(web)
+    page = confirm_page(client.post("/manage/server/remove", {"host": "web01"}))
+    assert "To remove a server: <strong>web01</strong>." in page
+    assert asked_to("changed their password") == "change your password"
+    assert asked_to("showed the evidence key") == "see the evidence key"
+    assert asked_to("confirmed it's them") == ""
+
+
 def test_signing_out_ends_the_minutes(web, monkeypatch):
     three_minutes(monkeypatch)
     view, done = an_action(consequential=True)
@@ -2613,7 +2641,7 @@ def test_a_new_password_is_never_carried_and_is_typed_again_once_confirmed(web, 
     wrong = confirm_page(
         client.post("/confirm", {"next": "/two-factor/manage", "confirm_password": "no"})
     )
-    assert carried(wrong) == [("next", "/two-factor/manage")]
+    assert carried(wrong) == [("next", "/two-factor/manage")] and "type your new password" in wrong
     back = client.post("/confirm", {"next": "/two-factor/manage", "confirm_password": PASSWORD})
     assert back.status_code == 302 and back["Location"] == "/two-factor/manage"
     assert authenticate(username="jo", password=PASSWORD), "nothing changed yet"
@@ -2648,7 +2676,7 @@ def test_a_window_the_tool_didnt_write_isnt_taken(web, monkeypatch):
     first = request_for(user)
     first.session.save()
     key = first.session.session_key
-    for until in (time.time() + 600, "soon", True, None):  # beyond ten minutes, or not a time
+    for until in (time.time() + 600, "soon", True, None):  # beyond three minutes, or not a time
         confirmed_until(key, until)
         assert view(request_for(user, session=key)).status_code == 403
     assert not done

@@ -111,13 +111,30 @@ def confirmation_refused(request, action: str, target: str) -> Problem | None:
 
 ASK = Problem("", "confirm_password")  # not refused: asked for the password for the first time
 
+# What the record says was done, as what the person asked to do, for the page asking to confirm it.
+_ASKING = {
+    "added": "add", "changed": "change", "removed": "remove", "trusted": "trust", "put": "put",
+    "set": "set", "stopped": "stop", "deleted": "delete", "started": "start", "made": "make",
+    "turned": "turn", "invited": "invite", "accepted": "accept", "approved": "approve",
+    "refused": "refuse", "retired": "retire", "showed": "see", "discarded": "discard",
+}  # fmt: skip
 
-def _confirm_page(request, problem: Problem, secret=(), back: str = ""):
+
+def asked_to(name: str) -> str:
+    """ "remove a server" for "removed a server"; empty for a name it can't turn round."""
+    verb, _, rest = name.partition(" ")
+    if verb not in _ASKING or not rest:
+        return ""
+    return f"{_ASKING[verb]} {rest.replace('their ', 'your ')}"
+
+
+def _confirm_page(request, problem: Problem, secret=(), back: str = "", name="", target=""):
     """The form as it was sent, again, with the boxes to confirm it: what the person chose is
     carried in hidden fields, and the page isn't kept by the browser, since those can be anything
     a form takes. A form with a `secret` field, such as a new password, is never carried: the page
     only confirms, then goes `back` to the form, to be filled in again (John, 2026-12-19)."""
     retype = any(request.POST.get(field) for field in secret)
+    again = request.path == reverse("confirm_only")  # a wrong password there: still to retype
     if retype:
         posted = [("next", reverse(back))]
     else:
@@ -133,7 +150,9 @@ def _confirm_page(request, problem: Problem, secret=(), back: str = ""):
     context = {
         "carried": carried,
         "action_path": reverse("confirm_only") if retype else request.path,
-        "retype": retype,
+        "retype": retype or again,
+        "asked_to": asked_to(name),
+        "target": target,
         "code_needed": two_factor.code_needed(request),
         "problems": problems,
         "errors": beside_fields(problems),
@@ -201,7 +220,7 @@ def action(
                 if refused and not request.user.is_authenticated:  # too many tries: signed out
                     return _refused_page(request, refused.words)
                 if refused:
-                    return _confirm_page(request, refused, secret, back)
+                    return _confirm_page(request, refused, secret, back, name, on)
             record(request, name, on, "started")  # if this fails, nothing has happened
             # Before as well as after: a page the view draws itself, such as what a purge says
             # when it's done, reads the answer afresh, after the change.

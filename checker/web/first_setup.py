@@ -396,13 +396,18 @@ swap() {
   new=$(mktemp "$home/.ssh/.authorized_keys.XXXXXX")
   cat "$1" > "$new"
   chmod 600 "$new"
-  mv -f "$new" "$2"
+  mv -f "$new" "$2" || return 1
   new=""
 }
 in_main=no
 in_more=no
 if [ -e "$main" ]; then without "$main" "$kept"; if mine -q "$main"; then in_main=yes; fi; fi
-if [ -e "$more" ] && mine -q "$more"; then without "$more" "$kept2"; in_more=yes; fi
+if [ -e "$more" ]; then
+  rc=0
+  mine -q "$more" || rc=$?
+  [ "$rc" -le 1 ] || stop "$more couldn't be read, $nothing"
+  if [ "$rc" = 0 ]; then without "$more" "$kept2"; in_more=yes; fi
+fi
 if [ "$how" = remove ]; then
   [ "$in_main$in_more" != nono ] || stop "this machine's key isn't in $main, $nothing"
 else
@@ -410,7 +415,9 @@ else
   [ -d "$home/.ssh" ] || mkdir -m 700 "$home/.ssh"
 fi
 if [ "$how" = add ] || [ "$in_main" = yes ]; then swap "$kept" "$main"; fi
-if [ "$in_more" = yes ]; then swap "$kept2" "$more"; fi
+if [ "$in_more" = yes ]; then
+  swap "$kept2" "$more" || stop "$more couldn't be changed. Paste these again to finish."
+fi
 END_OF_EDIT
 )
 """
@@ -435,7 +442,7 @@ set -f
 for file in $(setting authorizedkeysfile); do
   case "$file" in
     .ssh/authorized_keys | %h/.ssh/authorized_keys) reads=yes ;;
-    .ssh/authorized_keys2 | %h/.ssh/authorized_keys2) ;;
+    .ssh/authorized_keys2 | %h/.ssh/authorized_keys2 | none) ;;
     *) stop "this server's SSH also reads keys from $file, which these don't change, $nothing" ;;
   esac
 done

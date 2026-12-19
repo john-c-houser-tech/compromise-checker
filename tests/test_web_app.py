@@ -14334,7 +14334,8 @@ def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unco
     # Nothing is written where sshd won't read it.
     assert "setting authorizedkeysfile" in text and "doesn't read .ssh/authorized_keys" in text
     # sudo has to ask for the password, or a check would wait for a prompt that never comes.
-    # sudo isn't tried with the password left out: its logged refusal would be a finding.
+    # With a sudo password, sudo isn't tried as the account: its logged refusal would be the
+    # first check's "sudo failed" finding.
     assert "sudo -k -n" not in text
 
 
@@ -14384,6 +14385,7 @@ def test_the_password_saved_here_is_named_only_when_one_is(keyed, unconfirmed):
         ("authorizedkeysfile /etc/ssh/keys/%u", "reads keys from /etc/ssh/keys/%u"),
         ("authorizedkeysfile .ssh/authorized_keys /etc/ssh/keys/%u", "reads keys from /etc"),
         ("authorizedkeysfile .ssh/authorized_keys2", "doesn't read .ssh/authorized_keys"),
+        ("authorizedkeysfile none", "doesn't read .ssh/authorized_keys"),
         ("", "settings couldn't be read"),
     ],
 )  # fmt: skip

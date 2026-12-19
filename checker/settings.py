@@ -590,10 +590,8 @@ def remove_host(home: Path, name: str) -> None:
     it (security and privacy policy §6). PasswordNotDeleted if it's off the list but that couldn't
     be done."""
     from checker import credentials
-    from checker.inventory import hosts_file, load_inventory
 
-    removed = load_inventory(hosts_file(home)).get(name)
-    _remove_host(home, name)
+    removed = _remove_host(home, name)  # the entry as it was under the lock, not read before it
     if removed.password_source != "saved":  # noqa: S105 - a source name
         return
     try:
@@ -602,10 +600,10 @@ def remove_host(home: Path, name: str) -> None:
         raise credentials.PasswordNotDeleted(f"{type(exc).__name__}: {exc}") from exc
 
 
-def _remove_host(home: Path, name: str) -> None:
-    """Take a host out of the inventory; its own threat-pack rule, if it
-    had one, is recorded as gone (`hosts.<name>.packs`), so a host added
-    again under the name doesn't lose it unseen."""
+def _remove_host(home: Path, name: str):
+    """Take a host out of the inventory, and give back the one taken out; its own threat-pack
+    rule, if it had one, is recorded as gone (`hosts.<name>.packs`), so a host added again under
+    the name doesn't lose it unseen."""
     from checker.inventory import hosts_file, load_inventory, save_inventory
 
     path = hosts_file(home)
@@ -617,7 +615,7 @@ def _remove_host(home: Path, name: str) -> None:
         inventory.remove(name)
         if not store_exists(home):  # not set up yet, so nothing to keep the record in
             save_inventory(inventory, path)
-            return
+            return host
         before = path.read_text(encoding="utf-8")
         store = Store(database_file(home))
         try:
@@ -631,6 +629,7 @@ def _remove_host(home: Path, name: str) -> None:
             )
         finally:
             store.close()
+    return host
 
 
 def add_host(home: Path, new, refuse_if_listed) -> None:

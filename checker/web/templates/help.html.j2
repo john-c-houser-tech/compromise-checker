@@ -30,9 +30,9 @@
   <h3>How to set it up</h3>
   <ol>
     <li>Add the server under Manage.</li>
-    <li>On its page, choose "What to set up on this server". It gives commands for someone who can already be an administrator on the server to paste there, all at once, from its provider's console or an SSH session.</li>
+    <li>Its page then shows "Connect this server": commands for someone who can already be an administrator on the server to paste there, all at once, from its provider's console or an SSH session.</li>
     <li>They make the account, its key and its one sudo rule. If an account by that name already exists, they stop without changing anything.</li>
-    <li>Then confirm it's really your server, below, and run a check.</li>
+    <li>They end by printing the server's fingerprints. Pasting those back on its page confirms it's really your server (below). Then run a check.</li>
   </ol>
   <p>The same page has the commands that take the account away again.</p>
   <h3>Other set-ups</h3>
@@ -84,12 +84,8 @@ END_OF_SETUP</pre>
 <section class="help-topic" id="host-key" aria-labelledby="host-key-title">
   <h2 id="host-key-title">Confirming it's really your server</h2>
   <p>Every server has a key of its own that proves which machine it is. Before the first check, you confirm that key, so a check never sends anything to a machine pretending to be your server.</p>
-  <ol>
-    <li>On the server's page under Manage, ask the server for its key.</li>
-    <li>Run the command shown on the server itself, from its provider's console or through someone who already looks after it, and paste what it prints.</li>
-    <li>The tool compares the two. If they match, the key is confirmed and checks can start.</li>
-  </ol>
-  <p>Don't run that command over the connection you're checking: something in between could answer for the server both times.</p>
+  <p>For a new server, the setup commands on its page print the server's fingerprints at the end: paste them back there. For a server set up another way, or one whose key changed, ask the server for its key on its page, run the command shown on the server, and paste what it prints. Either way, the tool asks the server for its key itself and compares: if it's among what you pasted, the key is confirmed and checks can start.</p>
+  <p>Get what you paste from the server's provider's console, or over SSH from a machine that already knows the server's own key. Not over a connection that has to trust whatever answers: something in between could answer for the server both times.</p>
   <p>If a server later offers a different key, its checks stop. It may have been rebuilt, or something between here and the server may be pretending to be it. Find out which before you replace the key, for example by asking whoever rebuilt it, then confirm the new key the same way.</p>
 </section>
 

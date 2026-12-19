@@ -989,6 +989,7 @@ def _server_page(
     except Exception as exc:  # noqa: BLE001 - only a link depends on it
         print(f"checker web: can't read the results: {type(exc).__name__}", file=sys.stderr)
         earlier = False
+    trusted = manage.trust_of(host)
     context = {
         "host": host,
         "values": manage.for_the_page(values if values is not None else manage.form_of(host)),
@@ -999,18 +1000,38 @@ def _server_page(
         "key_problems": in_form(as_problems(key_problems), "key_"),
         "remove_problems": in_form(as_problems(remove_problems), "remove_"),
         "offer": offer,
-        "pasted": escape(_shown(pasted)) if len(pasted) <= manage.LONGEST_PASTE else "",
+        # A browser sends a box's lines ending \r\n: shown as lines, not as escapes.
+        "pasted": escape(_shown(pasted.replace("\r\n", "\n")))
+        if len(pasted) <= manage.LONGEST_PASTE
+        else "",
         "replace_ticked": bool(pasted) and request.POST.get("replace") == "on",
-        "trusted": manage.trust_of(host),
         "stops": schedule.host_problems_in_plain_words(host),
         "earlier": earlier,
         "groups": manage.groups_for_the_page(manage.group_names(home())),
         "code_needed": two_factor.code_needed(request),
+        "trusted": trusted,
+        "connect": _connect_box(request, host, trusted, offer),
     }
     context["errors"] = beside_fields(
         [*context["problems"], *context["key_problems"], *context["remove_problems"]]
     )
     return render(request, "manage_server.html.j2", context, status=status)
+
+
+def _connect_box(request, host, trusted: str, offer) -> dict | None:
+    """A server not confirmed yet gets its setup commands on its own page, and one box for what
+    they print at the end, which confirms it: None where the commands can't be made for it, and
+    the page offers asking the server for its key instead. A key that changed is never here."""
+    if trusted != "none" or (offer and offer["status"] == "changed"):
+        return None
+    typed = request.GET.get("from", "") or request.POST.get("from", "")
+    connect = first_setup.commands_for(home(), host, typed)
+    suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
+    if not (suits and connect["uses_sudo_rule"]):
+        return None  # whatever was typed: the commands aren't for this server
+    connect["any_key_command"] = manage.ANY_KEY_COMMAND
+    connect["local_pc"] = machine_status.install_route() == "local"
+    return connect
 
 
 @login_required
@@ -1130,7 +1151,8 @@ def _key_offered(request, name: str):
         return host, manage.ask_for_key(host)
     except manage.KeyUnavailable as exc:
         words = visible(str(exc), 800)
-        page = _server_page(request, name, key_problems=words, status=400)
+        pasted = request.POST.get("pasted", "")  # kept: what was pasted can be sent again
+        page = _server_page(request, name, key_problems=words, status=400, pasted=pasted)
         raise ActionFailed(words, page=page) from None
 
 

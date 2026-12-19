@@ -166,13 +166,11 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     said = done.stdout + done.stderr
     checks("the page's commands run on a server", done.returncode == 0 and "Set up." in said, said)
     page.goto(f"{base}/manage/server?host=web-1")
-    page.click("text=Ask the server for its key")
-    page.wait_for_load_state()
-    command = re.search(r"ssh-keygen -lf \S+", page.inner_text("main"))
-    checks("the page names the key file", bool(command), page.inner_text("main"))
-    printed = run("docker", "exec", CONTAINER, "bash", "-c", command.group(0)).stdout.strip()
+    checks("its page shows the steps", "Connect this server" in page.inner_text("main"))
+    printed = said[said.find("Set up.") :]
+    checks("the commands print fingerprints", "SHA256:" in printed, said)
     page.fill("[name=pasted]", printed)
-    page.click("text=Compare and confirm")
+    page.click("button:text-is('Connect')")
     page.wait_for_load_state()
     confirm_if_asked(page)
     checks("its identity is confirmed", "identity is confirmed" in page.inner_text("main"))

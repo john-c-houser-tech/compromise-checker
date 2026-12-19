@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -8898,6 +8899,153 @@ def test_what_these_commands_don_t_suit_says_so_instead(keyed, unconfirmed, chan
     unconfirmed(Host(**fields))
     text = prepared(client)
     assert words in text and "useradd" not in text
+
+
+def connect_page(client, **query):
+    return said(client.get("/manage/server", {"host": "web01", **query}))
+
+
+def test_a_server_not_connected_yet_shows_the_three_steps_on_its_own_page(keyed, monkeypatch):
+    from checker.web import manage
+
+    def must_not(host):
+        raise AssertionError("contacted a server")
+
+    monkeypatch.setattr(manage, "fetch_host_key", must_not)
+    client, _ = keyed
+    text = connect_page(client)
+    assert "Connect this server" in text
+    for step in ("Copy these commands", "Paste them on the server", "Paste back what it printed"):
+        assert step in text
+    assert 'class="command select-all"' in text and "useradd" in text
+    assert "Ask the server for its key" not in text, "one way to connect, not two"
+    assert 'action="/manage/server/trust-key"' in text and "<textarea" in text
+    assert "from=" not in text.split("<pre", 1)[1].split("</pre>", 1)[0]
+
+
+def test_the_commands_end_by_printing_what_to_paste_back(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    commands = text.split('<pre class="command select-all"', 1)[1].split("</pre>", 1)[0]
+    lines = commands.rstrip().splitlines()
+    assert lines[-1] == "END_OF_SETUP"
+    assert lines[-3].startswith('echo "Set up. Copy from this line to the end')
+    loop = lines[-2]
+    assert loop.startswith("for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf")
+
+
+@pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="needs ssh-keygen")
+def test_a_key_file_ssh_keygen_cant_read_doesnt_stop_the_rest(keyed, tmp_path):
+    """An old DSA key that OpenSSH 10 no longer reads sorts first: the others still print, and the
+    commands still end well under bash -e."""
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    commands = text.split('<pre class="command select-all"', 1)[1].split("</pre>", 1)[0]
+    loop = commands.rstrip().splitlines()[-2].replace("/etc/ssh", str(tmp_path))
+    (tmp_path / "ssh_host_dsa_key.pub").write_text("ssh-dss not a key\n")
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key.convert_to_public().write_public_key(tmp_path / "ssh_host_ed25519_key.pub")
+    bash = shutil.which("bash")
+    done = subprocess.run([bash, "-eu", "-c", loop], capture_output=True, text=True)
+    assert done.returncode == 0 and key.get_fingerprint("sha256") in done.stdout
+    empty = tmp_path / "none"
+    empty.mkdir()
+    nothing = subprocess.run(
+        [bash, "-eu", "-c", loop.replace(str(tmp_path), str(empty))], capture_output=True
+    )
+    assert nothing.returncode == 0
+
+
+def test_a_server_already_set_up_can_still_be_connected(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    assert "Already set up, or lost what it printed?" in text
+    assert 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' in text
+
+
+def test_a_paste_from_a_browser_comes_back_as_lines(keyed, offered):
+    client, _ = keyed
+    stranger = asyncssh.generate_private_key("ssh-ed25519")
+    form = trust_form("Set up.\r\n" + printed(stranger) + "\r\n")
+    text = said(client.post("/manage/server/trust-key", form))
+    assert "Set up.\n256 SHA256:" in text and "\\u000d" not in text
+
+
+def test_a_paste_survives_a_server_that_cant_be_reached(keyed, monkeypatch):
+    from checker.web import manage
+
+    def unreachable(host):
+        raise manage.KeyUnavailable("web01 didn't answer.")
+
+    monkeypatch.setattr(manage, "ask_for_key", unreachable)
+    client, _ = keyed
+    pasted = "Set up.\n256 SHA256:" + "A" * 43 + " root@web01 (ED25519)"
+    text = said(client.post("/manage/server/trust-key", trust_form(pasted)))
+    assert "didn't answer" in text and pasted in text
+
+
+def test_the_box_warns_what_the_account_can_do_and_says_whose_address(keyed, monkeypatch):
+    from checker import machine_status
+
+    client, _ = keyed
+    monkeypatch.setattr(machine_status, "install_route", lambda: "local")
+    text = connect_page(client)
+    assert "can act as an administrator" in text and '"what is my IP" site' in text
+    monkeypatch.setattr(machine_status, "install_route", lambda: "web")
+    text = connect_page(client)
+    assert "what is my IP" not in text and "not your own computer" in text
+
+
+def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
+    from checker.inventory import Host
+
+    client, _ = keyed
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
+    text = connect_page(client, **{"from": "junk"})
+    assert "Connect this server" not in text and "Ask the server for its key" in text
+
+
+def test_an_address_goes_into_the_commands_on_the_server_page(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client, **{"from": "203.0.113.9"}))
+    assert 'from="203.0.113.9"' in text and "(now 203.0.113.9)" in text
+    refused = connect_page(client, **{"from": "not an address"})
+    assert "That isn't one IP address" in refused and "useradd" not in refused
+
+
+def test_pasting_back_what_the_commands_printed_connects_it(keyed, offered):
+    client, _ = keyed
+    key = offered["key"]
+    other = asyncssh.generate_private_key("ecdsa-sha2-nistp256")
+    pasted = (
+        "Set up. Copy from this line to the end into the server's page in Compromise Checker:\n"
+        f"256 {other.get_fingerprint('sha256')} root@web01 (ECDSA)\n{printed(key)}\n"
+    )
+    response = client.post("/manage/server/trust-key", trust_form(pasted, **{"from": ""}))
+    assert response.status_code == 302
+    assert trusted_now() == [key.get_fingerprint("sha256")]
+    text = connect_page(client)
+    assert "Connect this server" not in text and "identity is confirmed" in text
+
+
+def test_a_paste_from_another_server_keeps_the_steps_and_says_why(keyed, offered):
+    client, _ = keyed
+    stranger = asyncssh.generate_private_key("ssh-ed25519")
+    form = trust_form("Set up.\n" + printed(stranger), **{"from": "203.0.113.9"})
+    response = client.post("/manage/server/trust-key", form)
+    text = html.unescape(said(response))
+    assert response.status_code == 400 and trusted_now() == []
+    assert "That is not the key this server is offering" in text
+    assert "Connect this server" in text and 'from="203.0.113.9"' in text
+
+
+def test_a_server_the_commands_don_t_suit_keeps_asking_for_its_key(keyed, unconfirmed):
+    from checker.inventory import Host
+
+    client, _ = keyed
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
+    text = connect_page(client)
+    assert "Connect this server" not in text and "Ask the server for its key" in text
 
 
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):

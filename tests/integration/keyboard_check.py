@@ -661,9 +661,8 @@ def set_up_two_factor_by_keyboard(c) -> None:
     page.keyboard.type(made["newcomer"])
     _enter(page)
     page.goto(f"{base}/two-factor/setup")
-    if tab_to(page, "form[action='/two-factor/start'] [name=confirm_password]", failures, label):
-        page.keyboard.type(made["newcomer"])
-        _enter(page)
+    if tab_to(page, "form[action='/two-factor/start'] button", failures, label):
+        _enter(page)  # signed in just now: not asked for the password again
     if not page.locator(".qr").count():
         failures.add(label, "no code to scan after the password")
         newcomer.close()
@@ -678,12 +677,17 @@ def set_up_two_factor_by_keyboard(c) -> None:
     newcomer.close()
 
 
-def _confirm_by_keyboard(page, form: str, password, device, failures, label) -> None:
-    if tab_to(page, f"{form} [name=confirm_password]", failures, label):
+def _confirm_if_asked(page, status: int, password, device, failures, label) -> int:
+    """The page asking for the password and a code, where an action is asked for outside the
+    minutes since they were last given: answered by keyboard, and the action's own answer."""
+    if not page.locator("main [name=confirm_password]").count():
+        return status
+    if tab_to(page, "main [name=confirm_password]", failures, label):
         page.keyboard.type(password)
-    if page.locator(f"{form} [name=confirm_code]").count():
+    if page.locator("main [name=confirm_code]").count():
         page.keyboard.press("Tab")
         page.keyboard.type(_fresh_code(device))
+    return _enter(page)
 
 
 def add_a_server(c) -> None:
@@ -702,10 +706,7 @@ def add_a_server(c) -> None:
         if tab_to(page, f"main form [name={name}]", failures, label):
             page.keyboard.press("Control+A")
             page.keyboard.type(value)
-    _confirm_by_keyboard(
-        page, "main form[action='/manage/adding']", password, device, failures, label
-    )
-    _enter(page)
+    _confirm_if_asked(page, _enter(page), password, device, failures, label)
     if "/manage/server" not in page.url:
         problems = (
             page.locator(".problems").inner_text() if page.locator(".problems").count() else ""
@@ -847,9 +848,7 @@ def accept_a_baseline(c) -> str | None:
         return "skipped (no server here has a change to accept as its baseline)"
     if tab_to(page, f"{form} [name=reason]", failures, label):
         page.keyboard.type("Expected: the keyboard check's own run.")
-    if page.locator(f"{form} [name=confirm_password]").count():
-        _confirm_by_keyboard(page, form, password, device, failures, label)
-    status = _enter(page)
+    status = _confirm_if_asked(page, _enter(page), password, device, failures, label)
     # Accepted, it comes back to the server's decide page, with no problem said: a refusal is a
     # problem list there, or a page of its own (a server not in the list, a store not readable).
     if page.locator(".problems").count():
@@ -864,7 +863,7 @@ def fix_a_refused_form(c) -> None:
     """Add a server with an address that can't be one: refused before anything is saved or sent
     anywhere, so on a dataset too. Focus goes to the problems, a problem's link takes focus to its
     field, and what was typed is still there (the review's acceptance check)."""
-    page, base, password, device, failures = c.page, c.base, c.password, c.device, c.failures
+    page, base, failures = c.page, c.base, c.failures
     label = "task: fixing a refused form"
     page.goto(f"{base}/manage/add")
     typed = {"name": "kb-refused", "address": "not an address!", "user": "scanner"}
@@ -872,10 +871,7 @@ def fix_a_refused_form(c) -> None:
         if tab_to(page, f"main form [name={name}]", failures, label):
             page.keyboard.press("Control+A")
             page.keyboard.type(value)
-    _confirm_by_keyboard(
-        page, "main form[action='/manage/adding']", password, device, failures, label
-    )
-    status = _enter(page)
+    status = _enter(page)  # refused for its address before any password is asked
     focused = page.evaluate("() => document.activeElement && document.activeElement.className")
     if status == 200 and "/manage/server" in page.url:
         failures.add(label, "the address was taken")

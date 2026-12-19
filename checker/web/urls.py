@@ -65,6 +65,7 @@ urlpatterns = [
     path("join/<str:token>", views.join_page, name="join"),
     path("login", views.login_page, name="login"),
     path("logout", views.logout_page, name="logout"),
+    path("confirm", views.confirm_only, name="confirm_only"),
     path("two-factor", views.two_factor_page, name="two_factor"),
     path("two-factor/setup", views.two_factor_setup, name="two_factor_setup"),
     path("two-factor/start", views.two_factor_start, name="two_factor_start"),

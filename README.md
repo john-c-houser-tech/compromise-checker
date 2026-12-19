@@ -33,7 +33,7 @@ today. [How to install it](https://nouriloop.com/work/compromise-checker/install
 | | |
 | --- | --- |
 | **Servers to check** | Red Hat Enterprise Linux 9 or later (tested on Rocky Linux and AlmaLinux), or Ubuntu 22.04 or later. No software is installed on them. Each needs a login account that can use sudo: [how to set one up](docs/scanner-account.md). |
-| **A machine for the tool** | One of its own, since it holds keys that act as an administrator on every server it checks. x86, running Ubuntu 24.04 or 26.04 or Rocky Linux 9 or 10, with at least 1 GB of memory and 5 GB of free disk. It also installs on Omarchy, someone's own computer, where it says first what holding the keys there means: [on Omarchy](docs/install.md#on-omarchy). The [install page](https://nouriloop.com/work/compromise-checker/install/) has the line to paste, and [installing](docs/install.md) says what it does. Developers can run it from source on a Linux or macOS machine with Python 3.12 or later. |
+| **A machine for the tool** | One of its own, since it holds keys that act as an administrator on every server it checks. x86, running Ubuntu 24.04 or 26.04 or Rocky Linux 9 or 10, with at least 1 GB of memory and 5 GB of free disk. From the release after 0.2.0, it also installs on Omarchy, someone's own computer, where it says first what holding the keys there means: [on Omarchy](docs/install.md#on-omarchy). The [install page](https://nouriloop.com/work/compromise-checker/install/) has the line to paste, and [installing](docs/install.md) says what it does. Developers can run it from source on a Linux or macOS machine with Python 3.12 or later. |
 
 ## How a check works
 

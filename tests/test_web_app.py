@@ -14196,3 +14196,50 @@ def test_an_ipv6_network_filled_in_says_what_it_lets_in(keyed, monkeypatch, unco
     assert 'value="2001:4860:1:2::/64"' in text
     assert "Any machine on that network can use the key" in text
     assert "Only from this address or network (recommended)" in text
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["::ffff:198.51.100.7/64", "::ffff:198.51.100.7", "198.51.100.7/255.255.255.0",
+     "198.51.100.7/0.0.0.255", "198.51.100.7/ 24", "198.51.100.7/024x"],
+)  # fmt: skip
+def test_only_the_written_forms_the_page_lists_are_taken(keyed, typed):
+    client, _ = keyed
+    text = connect_page(client, where="only", **{"from": typed})
+    assert "That isn&#x27;t an address or a range" in text or "That isn't an address" in text
+    assert "useradd" not in text
+
+
+def test_a_box_cleared_on_purpose_stays_empty(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, where="only", **{"from": ""})
+    assert '<input id="f-from" name="from" value=""' in text
+    assert "Filled in for you" not in text and "Type the address it connects from" in text
+
+
+def test_find_it_for_me_isn_t_used_for_a_server_reached_over_ipv6(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    def must_not(url, limit):
+        raise AssertionError("asked for an IPv4 address for an IPv6 server")
+
+    monkeypatch.setattr(where_from, "fetch", must_not)
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="2001:4860:9::1", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    refused = client.post("/manage/server/find-address", {"host": "web01"})
+    assert refused.status_code == 400
+    assert "only finds IPv4 addresses" in html.unescape(refused.content.decode())
+
+
+def test_the_steps_don_t_promise_more_than_they_do(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    first = where_page(client)
+    assert "no use to anyone, anywhere else" not in first
+    assert "outside the addresses you choose" in first
+    second = connect_page(client)
+    assert "can run anything there as root" in second and "that one program" not in second
+    assert "and nothing was changed" not in second

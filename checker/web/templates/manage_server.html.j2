@@ -11,7 +11,7 @@
 {% if connect.step == 1 %}
 <p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
 <h2 id="connect-title" aria-describedby="connect-step">Where may it sign in from?</h2>
-<p>Limit this machine's key to the address it connects from. Then a copy of the key is no use to anyone, anywhere else.</p>
+<p>Limit this machine's key to the address it connects from. Then a copy of the key can't sign in from anywhere outside the addresses you choose.</p>
 {{ parts.problem_list(key_problems, level=3, name="key-problems") }}
 {% if connect.behind_router %}
 <form method="post" action="{{ url('server_find_address') }}" id="find-address">
@@ -64,7 +64,7 @@
 <h2 id="connect-title" aria-describedby="connect-step">Set up the server</h2>
 <p class="where-chosen">{% if connect.address %}The key works only from {{ connect.address }}.{% else %}The key works from any address.{% endif %} <a href="{{ url('manage_server') }}?{{ {"host": host.name, "where": connect.where, "from": connect.typed_from if connect.address else ""} | urlencode }}&amp;step=1#connect-title">Change<span class="visually-hidden"> where it may sign in from</span></a></p>
 <p>You'll need someone who can already act as an administrator on the server, signed in from the server provider's web console or over SSH. They paste the commands there once.</p>
-<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run that one program there as root. If someone looks after security at your organization, they should know and agree.</p>
+<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run anything there as root. If someone looks after security at your organization, they should know and agree.</p>
 <ol class="steps">
   <li>
     <h3>Copy these commands</h3>
@@ -73,7 +73,7 @@
   </li>
   <li>
     <h3>Paste them on the server</h3>
-    <p>Paste them all at once and press Enter. They take a few seconds and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and nothing was changed. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
+    <p>Paste them all at once and press Enter. They take a few seconds and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
   </li>
   <li>
     <h3>Paste back what they printed</h3>

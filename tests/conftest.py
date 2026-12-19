@@ -122,7 +122,7 @@ def _no_real_dns_for_where_from(monkeypatch):
     what the name resolves to itself."""
     from checker.web import where_from
 
-    monkeypatch.setattr(where_from, "_resolve", lambda name, port: None)
+    monkeypatch.setattr(where_from, "_resolve", lambda name, port: [])
 
 
 @pytest.fixture(autouse=True)

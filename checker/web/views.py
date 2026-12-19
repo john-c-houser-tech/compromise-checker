@@ -1064,19 +1064,21 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     if connect["step"] == 1:
         suggested = where_from.suggestion(host.address, host.port)
         connect["behind_router"] = suggested["behind_router"]
-        connect["box"] = connect["typed_from"] if typed else suggested["address"]
+        # A box sent empty stays empty: what someone cleared isn't filled in again behind them.
+        sent = "from" in request.GET or "from" in request.POST
+        connect["box"] = connect["typed_from"] if sent else suggested["address"]
         connect["lookup_site"] = where_from.LOOKUP_SITE
         connect["lookup_problem"] = getattr(request, "lookup_problem", "")
-        connect["source_note"] = _source_note(request, host, typed, suggested)
+        connect["source_note"] = _source_note(request, host, typed, sent, suggested)
     connect["any_key_command"] = manage.ANY_KEY_COMMAND
     return connect
 
 
-def _source_note(request, host, typed: str, suggested) -> str:
+def _source_note(request, host, typed: str, sent: bool, suggested) -> str:
     """The words beside the box saying where what's in it came from, or why it's empty: only
     when they're true of what the page shows."""
-    if typed:
-        found = request.GET.get("found") == "1"
+    if sent:
+        found = typed and request.GET.get("found") == "1"
         return (
             f"Filled in by {where_from.LOOKUP_SITE}, if you pressed Find it for me: the address it"
             " saw this machine coming from."
@@ -1092,10 +1094,15 @@ def _source_note(request, host, typed: str, suggested) -> str:
             "Filled in for you: the network this machine is on. Any machine on that network can"
             " use the key, because this machine's own IPv6 address changes now and then."
         )
-    if why == "named":
+    if why == "unresolved":
         return (
-            f"{host.address} couldn't be looked up just now, and this machine could reach it over"
-            " IPv4 or IPv6, so the address it sees can't be filled in for you."
+            f"{host.address} couldn't be looked up just now, so the address it sees can't be"
+            " filled in for you."
+        )
+    if why == "several":
+        return (
+            f"{host.address} has several addresses, and this machine reaches them from different"
+            " addresses of its own, so which one it sees can't be filled in for you."
         )
     if why == "router":
         return (
@@ -1110,8 +1117,9 @@ NO_FROM = "Type the address it connects from, or choose From any address."
 
 
 def _where(request, typed: str) -> str:
-    """ "only" or "any" once step 1 is answered, else "". A form sent from step 2 (pasting back
-    what the commands printed) is answered already: with no address, it was from any address."""
+    """ "only" or "any" once step 1 is answered, else "". Pasting back what the commands printed
+    sends the answer with it; any other form (Settings refused, say) hasn't answered it, so it's
+    asked, rather than taken to be from any address."""
     chosen = request.GET.get("where", "") or request.POST.get("where", "")
     if chosen in ("only", "any"):
         return chosen
@@ -1237,6 +1245,14 @@ def server_find_address(request) -> HttpResponse:
     """Find it for me: one request to an outside site, only when someone asks, for the address
     this machine connects from as the internet sees it. Back to step 1 with it in the box."""
     name = _listed(request)
+    host = load_inventory().get(name)
+    if any(target.version == 6 for target in where_from.targets(host.address, host.port)):
+        # It answers with an IPv4 address, which an IPv6 connection wouldn't come from.
+        request.lookup_problem = (
+            f"Find it for me only finds IPv4 addresses, and {host.address} is reached over IPv6."
+            " Type this machine's IPv6 address or network instead."
+        )
+        raise ActionFailed(request.lookup_problem, page=_server_page(request, name, status=400))
     try:
         seen = where_from.ask_outside()
     except where_from.LookupFailed as exc:

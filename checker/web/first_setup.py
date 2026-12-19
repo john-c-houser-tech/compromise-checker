@@ -225,12 +225,22 @@ def _from_option(typed: str) -> tuple[str, str]:
         "That isn't an address or a range. Type one address, such as 198.51.100.7, or a range"
         " with a slash, such as 198.51.100.0/24."
     )
+    # An address, and a slash and a number of bits if it's a range: no netmask (255.255.255.0)
+    # or host mask, which ip_network would also take, since the page says what's accepted.
+    address, slash, bits = text.partition("/")
+    if slash and not (bits.isascii() and bits.isdigit() and len(bits) <= 3):
+        return "", wrong
     try:
+        given = ipaddress.ip_address(address)
         # 198.51.100.7/24 means the range it's in, 198.51.100.0/24 (John, 2026-12-19).
         network = ipaddress.ip_network(text, strict=False)
     except ValueError:
         return "", wrong
-    if getattr(network.network_address, "ipv4_mapped", None) or "%" in text:
+    # An IPv4 address written as IPv6 (::ffff:198.51.100.7), with a range or without: what the
+    # server sees is the IPv4 one, so the line wouldn't let it in.
+    if getattr(given, "ipv4_mapped", None) or getattr(network.network_address, "ipv4_mapped", None):
+        return "", wrong
+    if "%" in text:
         return "", wrong
     if network.prefixlen < (SHORTEST_V4 if network.version == 4 else SHORTEST_V6):
         return "", "That range is too wide to limit anything: /16 is the widest, or /48 for IPv6."

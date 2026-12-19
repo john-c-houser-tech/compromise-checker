@@ -32,7 +32,8 @@ signed and published.
 ## Sponsor a distribution
 
 Today the tool checks servers running Red Hat Enterprise Linux 9 or later
-(tested on Rocky Linux and AlmaLinux) and Ubuntu 22.04 or later. Your
+(tested on Rocky Linux and AlmaLinux), Ubuntu 22.04 or later, and Arch Linux
+and Omarchy. Your
 sponsorship adds one more distribution to that list.
 
 - **What you get:** the collector and the checks made to work on the

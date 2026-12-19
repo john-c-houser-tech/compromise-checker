@@ -2,9 +2,8 @@
 
 Compromise Checker needs a machine of its own: it holds keys that act as an administrator on every server it
 checks. It installs on x86 machines running Ubuntu 24.04 or 26.04, or Rocky Linux 9 or 10. Close relatives of
-those, such as Linux Mint, aren't supported yet, and the installer stops with a message. From the release
-after 0.2.0 it also installs on [Omarchy](#on-omarchy), which is usually someone's own computer, so that install
-works differently. Plain Arch Linux isn't supported as a machine for the tool, though the tool can check Arch
+those, such as Linux Mint, aren't supported yet, and the installer stops with a message. It also installs
+on [Omarchy](#on-omarchy), which is usually someone's own computer, so that install works differently. Plain Arch Linux isn't supported as a machine for the tool, though the tool can check Arch
 servers.
 
 It needs at least 1 GB of memory and 5 GB of free disk. Measured on new 1 GB servers (the smallest Linode),
@@ -18,7 +17,7 @@ machine itself, for a browser there. If so, it needs [a web address](#a-web-addr
 
 ## What the installer does
 
-A release's install page gives one line to paste. For 0.2.0 it is at
+A release's install page gives one line to paste. For 0.3.0 it is at
 <https://nouriloop.com/work/compromise-checker/install/>. In a new private folder, it downloads `install.py`, checks it
 against a hash on the page, and runs it with `sudo python3 -I`, removing the folder afterwards. That hash is what protects the installer, since the file
 comes from the same place as the rest of the release. So the line has to be copied from the install page, not
@@ -248,8 +247,8 @@ This route isn't advertised until it has been tried by a few people outside Nour
 ## On Omarchy
 
 Omarchy is usually someone's own computer, not a machine kept for this tool alone, so the install there is
-different. This needs the release after 0.2.0: 0.2.0's installer refuses Omarchy. The same line from that
-release's install page runs it, in a terminal, since it needs answers from you:
+different. It needs 0.3.0 or later, since 0.2.0's installer refuses Omarchy. The same line from the install
+page runs it, in a terminal, since it needs answers from you:
 
 1. **Checks the release's signature,** as above.
 2. **Says what holding the keys on this computer means,** in place of the look for other use. The keys act as

@@ -27,6 +27,7 @@ collection, and advise on remediation.
 | Rocky Linux, AlmaLinux | 9.x, 10.x and later | Tested and supported |
 | Oracle Linux | 9.x, 10.x and later | Best effort: expected to work, not tested (Oracle's own kernel can differ); promoted if users ask |
 | Ubuntu | 22.04 LTS and later | LTS releases are the test matrix; interim releases best-effort |
+| Arch Linux, Omarchy | kept up to date (rolling) | Tested on Linode's Arch image, and on it made Omarchy by Omarchy's own setup; others of Arch's family best-effort |
 
 **Non-goals**
 
@@ -262,7 +263,7 @@ flowchart LR
         RE --> SC --> RP
         SC --> AI --> RP
     end
-    subgraph T["TARGET (RHEL 9+ / Ubuntu 22.04+)"]
+    subgraph T["TARGET (RHEL 9+ / Ubuntu 22.04+ / Arch)"]
         direction TB
         COL["sudo python3 -I -B -<br/>collector modules read logs,<br/>/proc, /etc, package DB"]
         NOD["Nothing written to disk"]
@@ -350,19 +351,19 @@ extended attributes with `os.getxattr`, so `getcap` is not needed.
 
 ### 5.5 Sources by distribution
 
-| What | RHEL 9+ | Ubuntu 22.04+ |
-|---|---|---|
-| Authentication | `/var/log/secure`, journal | `/var/log/auth.log`, journal |
-| System | `/var/log/messages`, journal | `/var/log/syslog`, journal |
-| Kernel | `journalctl -k` | `journalctl -k`, `/var/log/kern.log` |
-| Mail | `/var/log/maillog` | `/var/log/mail.log` |
-| Audit | `/var/log/audit/audit.log` (auditd on by default) | same, if auditd is installed (not default) |
-| Package history | dnf history database (SQLite, read with Python's `sqlite3`) | `/var/log/apt/history.log*`, `/var/log/dpkg.log*` |
-| Package integrity | `rpm -Va` | `/var/lib/dpkg/info/*.md5sums`, checked directly |
-| Logins | `wtmp`/`btmp`/`lastlog` (binary, parsed with `struct`) or `wtmpdb` where present | same |
-| Web | `/var/log/httpd/`, `/var/log/nginx/` | `/var/log/apache2/`, `/var/log/nginx/` |
-| PHP | `/var/log/php-fpm/` | `/var/log/php*-fpm.log*` |
-| Mandatory access control | SELinux (`sestatus`, AVC denials in audit log) | AppArmor (`aa-status`, kernel log) |
+| What | RHEL 9+ | Ubuntu 22.04+ | Arch, Omarchy |
+|---|---|---|---|
+| Authentication | `/var/log/secure`, journal | `/var/log/auth.log`, journal | journal |
+| System | `/var/log/messages`, journal | `/var/log/syslog`, journal | journal |
+| Kernel | `journalctl -k` | `journalctl -k`, `/var/log/kern.log` | `journalctl -k` |
+| Mail | `/var/log/maillog` | `/var/log/mail.log` | journal |
+| Audit | `/var/log/audit/audit.log` (auditd on by default) | same, if auditd is installed (not default) | same, if auditd is installed (not default) |
+| Package history | dnf history database (SQLite, read with Python's `sqlite3`) | `/var/log/apt/history.log*`, `/var/log/dpkg.log*` | `/var/log/pacman.log` |
+| Package integrity | `rpm -Va` | `/var/lib/dpkg/info/*.md5sums`, checked directly | pacman's database (`/var/lib/pacman/local`, each package's `mtree`), checked directly |
+| Logins | `wtmp`/`btmp`/`lastlog` (binary, parsed with `struct`) or `wtmpdb` where present | same | same |
+| Web | `/var/log/httpd/`, `/var/log/nginx/` | `/var/log/apache2/`, `/var/log/nginx/` | `/var/log/httpd/`, `/var/log/nginx/` |
+| PHP | `/var/log/php-fpm/` | `/var/log/php*-fpm.log*` | `/var/log/php-fpm.log*` |
+| Mandatory access control | SELinux (`sestatus`, AVC denials in audit log) | AppArmor (`aa-status`, kernel log) | none by default |
 
 ---
 

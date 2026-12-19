@@ -586,6 +586,23 @@ def change_many(home: Path, texts: dict[str, str], expected: str) -> dict[str, t
 
 
 def remove_host(home: Path, name: str) -> None:
+    """Take a host out of the inventory, and its saved password with it unless another entry uses
+    it (security and privacy policy §6). PasswordNotDeleted if it's off the list but that couldn't
+    be done."""
+    from checker import credentials
+    from checker.inventory import hosts_file, load_inventory
+
+    removed = load_inventory(hosts_file(home)).get(name)
+    _remove_host(home, name)
+    if removed.password_source != "saved":  # noqa: S105 - a source name
+        return
+    try:
+        credentials.forget_unless_used(removed, home)
+    except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+        raise credentials.PasswordNotDeleted(f"{type(exc).__name__}: {exc}") from exc
+
+
+def _remove_host(home: Path, name: str) -> None:
     """Take a host out of the inventory; its own threat-pack rule, if it
     had one, is recorded as gone (`hosts.<name>.packs`), so a host added
     again under the name doesn't lose it unseen."""

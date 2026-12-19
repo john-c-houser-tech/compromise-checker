@@ -207,12 +207,22 @@ def cmd_hosts_packs(args: argparse.Namespace) -> int:
     return 0
 
 
+from checker.credentials import SAVED_FILE, PasswordNotDeleted  # noqa: E402
+
+
 def cmd_hosts_remove(args: argparse.Namespace) -> int:
     try:
         remove_host(home(), args.name)
     except KeyError as exc:
         print(f"checker: {exc.args[0]}", file=sys.stderr)
         return 2
+    except PasswordNotDeleted as exc:
+        print(
+            f"checker: removed {args.name}, but its saved password couldn't be deleted"
+            f" ({visible(str(exc), 200)}): delete its entry from {SAVED_FILE} in the tool's folder",
+            file=sys.stderr,
+        )
+        return 1
     print(f"Removed {args.name}.")
     return 0
 

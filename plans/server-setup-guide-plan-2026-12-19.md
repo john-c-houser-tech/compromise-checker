@@ -71,3 +71,9 @@ password", which many organizations require, and got no server-side steps at all
   saved password goes when the server moves, and without the box only removing and adding it
   again would bring one back. A failed add puts back whatever was saved for that account before,
   and a password stays while another entry for the same account, address and port still uses it.
+- After the second review and Copilot: an existing account's password is saved once the server is
+  on the list, under the servers' lock, so a double click can't leave it without one. A set-up's
+  own settings (sign-in, key, sudo; root's account) are taken from the set-up, whatever the form
+  sends. A check started from a page asks for a password not saved yet, and a scheduled one says
+  it's missing. Removing a server on the command line deletes its password too, and a password
+  that can't be deleted is said, not passed over.

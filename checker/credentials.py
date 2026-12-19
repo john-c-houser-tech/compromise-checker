@@ -1,14 +1,15 @@
-"""Asking for passwords. A typed one is kept in memory for one run. One the person chose to save,
-so scheduled checks can run, is in a file only the tool's account can read, beside this machine's
-key (security and privacy policy §6; John, 2026-12-19)."""
+"""Asking for passwords. A typed one is kept in memory for one run. One that the person chose to
+save, so scheduled checks can run, is in a file only the tool's account can read, beside this
+machine's key (security and privacy policy §6; John, 2026-12-19)."""
 
 import getpass
 import json
 import os
+import sys
 from pathlib import Path
 
 from checker.files import atomic_write, locked
-from checker.inventory import Host, home
+from checker.inventory import Host, home, hosts_file, load_inventory
 
 KEYRING_SERVICE = "compromise-checker"
 SAVED_FILE = "server-passwords.json"
@@ -78,6 +79,11 @@ def password_for(host: Host) -> str:
     """The password for `host`: saved by this tool, from the OS keyring, or asked."""
     if host.password_source == "saved":  # noqa: S105 - a source name, not a password
         password = saved_password(host)
+        if password is None and sys.stdin.isatty():  # someone is there to type it
+            return getpass.getpass(
+                f"Password for {host.user}@{host.address}:{host.port} ({host.name}),"
+                " not saved yet: "
+            )
         if password is None:
             raise RuntimeError(
                 f"no password is saved for {keyring_username(host)}: save it on the server's"
@@ -100,3 +106,46 @@ def password_for(host: Host) -> str:
             )
         return password
     return getpass.getpass(f"Password for {host.user}@{host.address}:{host.port} ({host.name}): ")
+
+
+# --- Kept in step with the list of servers (John, 2026-12-19) -------------------------------------
+# Both hold the servers' lock, then this file's (always in that order), so an add, change or
+# removal happening at the same moment can't leave a password for a server that isn't there, or
+# take away one a server still uses.
+
+
+class PasswordNotDeleted(RuntimeError):
+    """The server was taken off the list, but its saved password couldn't be deleted."""
+
+
+def _uses(host: Host, entry: str) -> bool:
+    return (
+        host.password_source == "saved"  # noqa: S105 - a source name
+        and host.needs_password()
+        and keyring_username(host) == entry
+    )
+
+
+def forget_unless_used(host: Host, base: Path | None = None) -> bool:
+    """Delete `host`'s saved password unless a server on the list still uses it: several entries
+    can name one account at one address and port. Whether one was deleted."""
+    base = base or home()
+    listed = hosts_file(base)
+    with locked(listed):
+        entry = keyring_username(host)
+        if any(_uses(other, entry) for other in load_inventory(listed).hosts):
+            return False
+        return forget_password(host, base)
+
+
+def save_if_listed(host: Host, password: str, base: Path | None = None) -> bool:
+    """Save `host`'s password only while the list still has it, set to use a saved one."""
+    base = base or home()
+    listed = hosts_file(base)
+    with locked(listed):
+        entry = keyring_username(host)
+        still = [o for o in load_inventory(listed).hosts if o.name == host.name and _uses(o, entry)]
+        if not still:
+            return False
+        save_password(host, password, base)
+        return True

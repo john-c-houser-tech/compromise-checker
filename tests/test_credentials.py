@@ -81,12 +81,18 @@ def test_a_saved_password_lets_a_scheduled_check_run_and_a_missing_one_is_said(
 
     monkeypatch.setenv("CHECKER_HOME", str(tmp_path))
     host = saved_host()
-    assert not schedule.needs_typed_password(host)
-    assert schedule.host_problems_in_plain_words(host, environ={}) == [
-        "No password is saved for it yet."
+    # None saved yet: a check someone starts asks for it, and a scheduled one says what's missing.
+    assert schedule.needs_typed_password(host)
+    assert schedule.host_problems_in_plain_words(host, environ={}) == []
+    assert schedule.unattended_in_plain_words(host, environ={}) == [
+        "No password is saved for it yet. Save it on this page."
     ]
-    assert schedule.host_problems(host, environ={}) == ["h1: no password is saved for it yet"]
+    assert schedule.host_problems(host, environ={}) == [
+        "h1: no password is saved for it yet: save it on its Manage page"
+    ]
+    assert schedule.host_problems(host, environ={}, typed=True) == []
     credentials.save_password(host, "pw")
+    assert not schedule.needs_typed_password(host)
     assert schedule.host_problems(host, environ={}) == []
     assert schedule.unattended_password(host) == "pw"
 

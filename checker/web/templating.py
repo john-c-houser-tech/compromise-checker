@@ -9,6 +9,7 @@ from markupsafe import Markup, escape
 from checker.product import product_name
 from checker.report import _finalize, visible
 from checker.scoring import band_phrase, percent
+from checker.web import confirmed
 from checker.web.wording import when
 
 
@@ -218,4 +219,5 @@ def environment(**options) -> Environment:
     env.globals["full_access"] = full_access
     env.globals["host_url"] = host_url
     env.globals["alert_strip"] = alert_strip
+    env.globals["confirmed_minutes_left"] = confirmed.minutes_left_now
     return env

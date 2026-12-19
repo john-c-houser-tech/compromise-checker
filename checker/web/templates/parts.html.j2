@@ -56,7 +56,10 @@
 {# A form that lists its problems passes `errors`, and its boxes get ids for the list to link to.
    On a page with several forms, each passes its own `form`, which starts its boxes' names. #}
 {% macro confirm(with_code=False, errors=None, form="") %}
-{% if errors is none %}
+{% set left = confirmed_minutes_left() %}
+{% if left %}
+<p class="note">You confirmed with your password{% if with_code %} and a code{% endif %} a moment ago, so it isn't asked again for {{ left }} more minute{{ "s" if left != 1 }}.</p>
+{% elif errors is none %}
 <label>Your password, to confirm <input name="confirm_password" type="password" autocomplete="{{ "current-password" if with_code else "new-password" }}" required></label>
 {% if with_code %}<label>A code from your authenticator app, or a recovery code <input name="confirm_code" autocomplete="one-time-code" required></label>{% endif %}
 {% else %}

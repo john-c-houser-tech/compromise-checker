@@ -2436,6 +2436,106 @@ def test_the_first_account_cant_exist_without_its_line_in_the_record(web, monkey
     assert accounts.setup_token_valid(token)  # the link isn't spent on nothing
 
 
+def ten_minutes(monkeypatch):
+    """The window without asking again, as the tool has it (conftest turns it off)."""
+    from checker.web import confirmed
+
+    monkeypatch.setattr(confirmed, "WINDOW", timedelta(minutes=10))
+    return confirmed
+
+
+def confirmed_until(key, when, with_code=False):
+    from django.contrib.sessions.backends.db import SessionStore
+
+    from checker.web import confirmed
+
+    session = SessionStore(key)
+    session[confirmed._KEY] = when
+    session[confirmed._WITH_CODE] = with_code
+    session.save()
+
+
+def test_once_confirmed_the_same_session_isnt_asked_again_for_ten_minutes(web, monkeypatch):
+    ten_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user, {"confirm_password": PASSWORD})
+    assert view(first).status_code == 200
+    first.session.save()  # as the session middleware does after the page
+    key = first.session.session_key
+    assert view(request_for(user, session=key)).status_code == 200
+    assert done == [1, 1]
+    assert view(request_for(user)).status_code == 403  # another session still has to confirm
+    assert done == [1, 1]
+
+
+def test_the_ten_minutes_end_and_a_form_from_them_says_so(web, monkeypatch):
+    from checker.web import accounts
+
+    ten_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user, {"confirm_password": PASSWORD})
+    view(first)
+    first.session.save()
+    key = first.session.session_key
+    confirmed_until(key, time.time() - 1)  # the ten minutes are up
+    for _ in range(8):  # not counted as wrong tries: nobody guessed anything
+        response = view(request_for(user, session=key))
+        assert response.status_code == 403
+        assert "the ten minutes since you last did are up" in response.content.decode()
+    assert not accounts.confirmations_used_up(key)
+    assert done == [1]
+    assert [row[2] for row in the_record()][-1] == "refused"
+    assert view(request_for(user, {"confirm_password": PASSWORD}, session=key)).status_code == 200
+
+
+def test_a_window_the_tool_didnt_write_isnt_taken(web, monkeypatch):
+    ten_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user)
+    first.session.save()
+    key = first.session.session_key
+    for until in (time.time() + 3600, "soon", True, None):  # beyond ten minutes, or not a time
+        confirmed_until(key, until)
+        assert view(request_for(user, session=key)).status_code == 403
+    assert not done
+
+
+def test_a_window_opened_without_a_code_ends_when_one_is_needed(web, monkeypatch):
+    from checker.web import two_factor
+
+    ten_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user)
+    first.session.save()
+    key = first.session.session_key
+    confirmed_until(key, time.time() + 60)
+    monkeypatch.setattr(two_factor, "code_needed", lambda request: True)
+    assert view(request_for(user, session=key)).status_code == 403
+    confirmed_until(key, time.time() + 60, with_code=True)
+    assert view(request_for(user, session=key)).status_code == 200
+    assert done == [1]
+
+
+def test_the_pages_say_the_password_isnt_asked_and_signing_out_ends_it(web, monkeypatch):
+    ten_minutes(monkeypatch)
+    client, _ = web
+    jo = account()
+    client.force_login(jo)
+    page = client.get("/manage/settings").content.decode()
+    assert 'name="confirm_password"' in page
+    confirmed_until(client.session.session_key, time.time() + 4 * 60 + 30)
+    page = client.get("/manage/settings").content.decode()
+    assert 'name="confirm_password"' not in page
+    assert "a moment ago, so it isn't asked again for 5 more minutes" in page
+    client.post("/logout", {"from": "a form"})
+    client.force_login(jo)
+    assert 'name="confirm_password"' in client.get("/manage/settings").content.decode()
+
+
 def test_a_consequential_action_needs_the_password_again(web):
     view, done = an_action(consequential=True)
     user = account()

@@ -4,12 +4,13 @@ Viewing pages read. Anything else goes through `action`: signed in, POST, CSRF-c
 middleware, and recorded from start to finish. If it can't be recorded as started, it doesn't
 happen. A consequential action, one that changes what later findings mean or removes data, also
 needs the password again, and a code if two-factor is on, however recently its user signed in:
-someone with a stolen session or at a browser left open has to know them. A password manager is
-asked to fill the password in only when a code is asked for too: then the phone is what a browser
-left open lacks. (Getting signed threat updates is the exception: whoever holds a session can't
-choose what comes in, from where, or which version, and nothing goes out.) Actions call
-what the command line calls; no logic of their own lives here. They should keep their
-transactions short, since every page that records something waits for them."""
+someone with a stolen session or at a browser left open has to know them. Once confirmed, the
+same session isn't asked again for ten minutes (`confirmed`), so a page of steps takes one. A
+password manager is asked to fill the password in only when a code is asked for too: then the
+phone is what a browser left open lacks. (Getting signed threat updates is the exception:
+whoever holds a session can't choose what comes in, from where, or which version, and nothing goes
+out.) Actions call what the command line calls; no logic of their own lives here. They should keep
+their transactions short, since every page that records something waits for them."""
 
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from checker.report import visible
-from checker.web import accounts, alerts, two_factor
+from checker.web import accounts, alerts, confirmed, two_factor
 from checker.web.models import ActionRecord
 from checker.web.problems import Problem
 
@@ -71,6 +72,13 @@ def confirmation_refused(request, action: str, target: str) -> Problem | None:
     """Why a consequential action can't go ahead, for the page; None if it can. Too many wrong
     passwords end the session, so whoever is guessing has to sign in to go on. With two-factor on,
     a wrong password and a wrong code get the same words."""
+    if confirmed.minutes_left(request):
+        return None
+    if "confirm_password" not in request.POST:  # a form drawn while the ten minutes were running
+        code = " and a code" if two_factor.code_needed(request) else ""
+        record_if_possible(request, action, target, "refused", "no password given")
+        words = f"Confirm with your password{code}: the ten minutes since you last did are up."
+        return Problem(words, "confirm_password")
     session = request.session.session_key
     if not accounts.begin_confirmation(session):
         return Problem(_signed_out(request, action, target))
@@ -84,6 +92,7 @@ def confirmation_refused(request, action: str, target: str) -> Problem | None:
         return Problem(two_factor.wait_words(wait), "confirm_code")
     if right_password and (not code_needed or two_factor.check_code(user, code)):
         accounts.clear_confirmations(session)
+        confirmed.mark(request, with_code=code_needed)
         return None
     if accounts.confirmations_used_up(session):
         return Problem(_signed_out(request, action, target))

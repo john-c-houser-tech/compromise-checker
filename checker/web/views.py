@@ -995,7 +995,10 @@ def _server_page(
         "key_problems": in_form(as_problems(key_problems), "key_"),
         "remove_problems": in_form(as_problems(remove_problems), "remove_"),
         "offer": offer,
-        "pasted": escape(_shown(pasted)) if len(pasted) <= manage.LONGEST_PASTE else "",
+        # A browser sends a box's lines ending \r\n: shown as lines, not as escapes.
+        "pasted": escape(_shown(pasted.replace("\r\n", "\n")))
+        if len(pasted) <= manage.LONGEST_PASTE
+        else "",
         "replace_ticked": bool(pasted) and request.POST.get("replace") == "on",
         "stops": schedule.host_problems_in_plain_words(host),
         "earlier": earlier,
@@ -1018,8 +1021,10 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
         return None
     typed = request.GET.get("from", "") or request.POST.get("from", "")
     connect = first_setup.commands_for(home(), host, typed)
-    if not connect["commands"] and not connect["from_problem"]:
-        return None
+    suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
+    if not (suits and connect["uses_sudo_rule"]):
+        return None  # whatever was typed: the commands aren't for this server
+    connect["any_key_command"] = manage.ANY_KEY_COMMAND
     connect["local_pc"] = machine_status.install_route() == "local"
     return connect
 

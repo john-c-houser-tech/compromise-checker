@@ -9,7 +9,7 @@
 {% if connect %}
 <section class="connect" aria-labelledby="connect-title">
 <h2 id="connect-title">Connect this server</h2>
-<p>You'll need to sign in to the server as an administrator, the way you usually do: SSH, or the provider's web console.</p>
+<p>You'll need to sign in to the server as an administrator: from its provider's web console, or over SSH from a machine that already knows the server's own key.</p>
 <ol class="steps">
   <li>
     <h3>Copy these commands</h3>
@@ -17,7 +17,7 @@
     <p class="error" id="error-from">{{ connect.from_problem }}</p>
     {% else %}
     <p class="note">One click selects all of them.</p>
-    <pre class="command select-all" tabindex="0" aria-label="Commands to paste on the server">{{ connect.commands }}</pre>
+    <pre class="command select-all" tabindex="0" role="group" aria-label="Commands to paste on the server">{{ connect.commands }}</pre>
     {% endif %}
     <details{% if connect.address or connect.from_problem %} open{% endif %}>
       <summary>Optional: let the key in only from your internet address{% if connect.address %} (now {{ connect.address }}){% endif %}</summary>
@@ -32,7 +32,7 @@
   </li>
   <li>
     <h3>Paste them on the server</h3>
-    <p>Paste them all at once and press Enter. It should end with "Set up." and a few lines with SHA256 in them. If it says STOPPED, it says why, and nothing was changed.</p>
+    <p>Paste them all at once and press Enter. It should end with "Set up." and a few lines with SHA256 in them. If it says STOPPED, it says why. If it stops with any other error, take it away again (the link below) and try once more. If it says "sudo: command not found", install sudo on the server first.</p>
   </li>
   <li>
     <h3>Paste back what it printed</h3>
@@ -45,9 +45,14 @@
       <button>Connect</button>
     </form>
     <p class="note">This checks that this machine reaches your real server, not something pretending to be it.</p>
+    <details>
+      <summary>Already set up, or lost what it printed?</summary>
+      <p>Run this on the server and paste what it prints instead:</p>
+      <pre class="command select-all" tabindex="0" role="group" aria-label="Command that prints the server's fingerprints">{{ connect.any_key_command }}</pre>
+    </details>
   </li>
 </ol>
-<p class="note"><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What these commands set up, and how to take it away</a></p>
+<p class="note"><a href="{{ url('manage_prepare') }}?{{ {"host": host.name, "from": connect.typed_from} | urlencode }}">What these commands set up, and how to take it away</a></p>
 </section>
 {% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>

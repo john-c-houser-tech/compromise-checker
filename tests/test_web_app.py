@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -8896,7 +8897,54 @@ def test_the_commands_end_by_printing_what_to_paste_back(keyed):
     lines = commands.rstrip().splitlines()
     assert lines[-1] == "END_OF_SETUP"
     assert lines[-3].startswith('echo "Set up. Copy from this line to the end')
-    assert lines[-2] == 'for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key"; done'
+    loop = lines[-2]
+    assert loop.startswith("for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf")
+
+
+@pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="needs ssh-keygen")
+def test_a_key_file_ssh_keygen_cant_read_doesnt_stop_the_rest(keyed, tmp_path):
+    """An old DSA key that OpenSSH 10 no longer reads sorts first: the others still print, and the
+    commands still end well under bash -e."""
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    commands = text.split('<pre class="command select-all"', 1)[1].split("</pre>", 1)[0]
+    loop = commands.rstrip().splitlines()[-2].replace("/etc/ssh", str(tmp_path))
+    (tmp_path / "ssh_host_dsa_key.pub").write_text("ssh-dss not a key\n")
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key.convert_to_public().write_public_key(tmp_path / "ssh_host_ed25519_key.pub")
+    bash = shutil.which("bash")
+    done = subprocess.run([bash, "-eu", "-c", loop], capture_output=True, text=True)
+    assert done.returncode == 0 and key.get_fingerprint("sha256") in done.stdout
+    empty = tmp_path / "none"
+    empty.mkdir()
+    nothing = subprocess.run(
+        [bash, "-eu", "-c", loop.replace(str(tmp_path), str(empty))], capture_output=True
+    )
+    assert nothing.returncode == 0
+
+
+def test_a_server_already_set_up_can_still_be_connected(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    assert "Already set up, or lost what it printed?" in text
+    assert 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' in text
+
+
+def test_a_paste_from_a_browser_comes_back_as_lines(keyed, offered):
+    client, _ = keyed
+    stranger = asyncssh.generate_private_key("ssh-ed25519")
+    form = trust_form("Set up.\r\n" + printed(stranger) + "\r\n")
+    text = said(client.post("/manage/server/trust-key", form))
+    assert "Set up.\n256 SHA256:" in text and "\\u000d" not in text
+
+
+def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
+    from checker.inventory import Host
+
+    client, _ = keyed
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
+    text = connect_page(client, **{"from": "junk"})
+    assert "Connect this server" not in text and "Ask the server for its key" in text
 
 
 def test_an_address_goes_into_the_commands_on_the_server_page(keyed):

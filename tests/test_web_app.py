@@ -14322,7 +14322,7 @@ def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unco
     assert "sudo -n -l -U checks -- python3 -I -B -c pass" in text
     assert 'line=\'restrict,from="198.51.100.7" ssh-ed25519 ' in text, "no command: sudo asks"
     assert "useradd" not in text and "sudoers" not in text
-    assert "and its password can do anything checks can" in text, "none saved here"
+    assert "and the account's password can do anything checks can" in text, "none saved here"
     assert "nothing was changed" in text
     prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
     assert "beside any keys it has" in prepare and "userdel" not in prepare
@@ -14332,9 +14332,10 @@ def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unco
     assert 'LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]"' in prepare
     assert "compromise-checker" not in prepare.split("blob=")[1].split("\n")[0]
     # Nothing is written where sshd won't read it.
-    assert "authorizedkeysfile" in text and "not .ssh/authorized_keys" in text
+    assert "setting authorizedkeysfile" in text and "doesn't read .ssh/authorized_keys" in text
     # sudo has to ask for the password, or a check would wait for a prompt that never comes.
-    assert "runs python3 through sudo with no password" in text
+    # sudo isn't tried with the password left out: its logged refusal would be a finding.
+    assert "sudo -k -n" not in text
 
 
 def test_an_existing_account_with_no_sudo_password_gets_a_fixed_command(keyed, unconfirmed):
@@ -14372,3 +14373,39 @@ def test_the_password_saved_here_is_named_only_when_one_is(keyed, unconfirmed):
     kind_server(unconfirmed, home, sudo="password", account="existing", password_source="saved")
     text = html.unescape(connect_page(client))
     assert "and the password saved here can do anything checks can" in text
+
+
+@pytest.mark.parametrize(
+    ("printed", "stops"),
+    [
+        ("authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2", None),
+        ("AuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2", None),  # newer OpenSSH
+        ("authorizedkeysfile %h/.ssh/authorized_keys", None),
+        ("authorizedkeysfile /etc/ssh/keys/%u", "reads keys from /etc/ssh/keys/%u"),
+        ("authorizedkeysfile .ssh/authorized_keys /etc/ssh/keys/%u", "reads keys from /etc"),
+        ("authorizedkeysfile .ssh/authorized_keys2", "doesn't read .ssh/authorized_keys"),
+        ("", "settings couldn't be read"),
+    ],
+)  # fmt: skip
+def test_the_commands_read_sshd_s_key_files_however_it_prints_them(tmp_path, printed, stops):
+    """The commands' sshd part, run here with a stand-in sshd that prints `printed`."""
+    import subprocess
+
+    from checker.web import first_setup
+
+    sshd = tmp_path / "sshd"
+    sshd.write_text(f"#!/bin/sh\nprintf '%s\\n' '{printed}'\n")
+    sshd.chmod(0o755)
+    script = (
+        'stop() { echo "STOPPED: $1"; exit 1; }\nnothing="so nothing was changed."\n'
+        + first_setup.sshd_settings("checks")
+        + first_setup.SSHD_READS
+    )
+    bash = shutil.which("bash")
+    path = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    done = subprocess.run([bash, "-eu", "-c", script], capture_output=True, text=True,
+                          env=path, timeout=10, check=False)  # fmt: skip
+    if stops:
+        assert done.returncode == 1 and stops in done.stdout, done.stdout + done.stderr
+    else:
+        assert done.returncode == 0, done.stdout + done.stderr

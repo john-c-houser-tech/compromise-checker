@@ -285,8 +285,9 @@ warning stays in sight.
   They can limit the key to this machine's address. On a machine the installer set up for use from itself
   alone, usually a PC, the page warns that such an address can change, and that every server limited to it
   then refuses the key until an administrator there changes the address in the key's line in the account's
-  `authorized_keys` file, or takes the account away and sets it up again; the setup commands alone stop
-  when the account already exists.
+  `authorized_keys` file, or takes the account away and sets it up again; the new-account setup commands
+  alone stop when the account already exists, while those for an account already on the server, or root,
+  replace this machine's key's line when run again with the new address.
 
 `tests/integration/first_setup_proof.py` runs the whole path against a real sshd in a container.
 

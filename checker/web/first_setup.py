@@ -367,42 +367,80 @@ END_OF_REMOVAL
 
 # The account's keys are changed by the account itself, never by root, so a link it made (its
 # .ssh folder to /etc, say) can't send root's writes anywhere else (agent review of #453,
-# 2026-12-19). Every stop comes before the one change, which swaps in the new file whole. A line
-# is this machine's key by the key itself, whatever its options or comment, so one added by hand
-# is replaced too. grep reads the file as bytes (-a, LC_ALL=C), so a comment in another encoding
-# can't make it print less, and a read error stops.
+# 2026-12-19). Every stop comes before the changes, each of which swaps in a new file whole. A
+# line is this machine's key by the key itself, whatever its options or comment, so one added by
+# hand is replaced too, in authorized_keys2 as well, which sshd reads by default. grep reads the
+# files as bytes (-a, LC_ALL=C), so a comment in another encoding can't make it print less, and a
+# read error stops.
 _EDIT_KEYS = """edit=$(cat <<'END_OF_EDIT'
 stop() { echo "STOPPED: $1"; exit 1; }
 nothing="so nothing was changed."
 how=$1 home=$2 line=$3 blob=$4
-keys="$home/.ssh/authorized_keys"
+main="$home/.ssh/authorized_keys"
+more="$home/.ssh/authorized_keys2"
 new=""
 kept=$(mktemp)
-trap 'rm -f "$kept" "$new"' EXIT
-others() {
-  LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$keys"
+kept2=$(mktemp)
+trap 'rm -f "$kept" "$kept2" "$new"' EXIT
+mine() {
+  LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$2"
 }
-if [ -e "$keys" ]; then
-  [ -f "$keys" ] && [ -r "$keys" ] && [ -w "$keys" ] \\
-    || stop "$keys isn't a file this account can change, $nothing"
+without() {
+  [ -f "$1" ] && [ -r "$1" ] && [ -w "$1" ] \\
+    || stop "$1 isn't a file this account can change, $nothing"
   rc=0
-  others -v > "$kept" || rc=$?
-  [ "$rc" -le 1 ] || stop "$keys couldn't be read, $nothing"
-elif [ "$how" = remove ]; then
-  stop "this machine's key isn't in $keys, $nothing"
-fi
+  mine -v "$1" > "$2" || rc=$?
+  [ "$rc" -le 1 ] || stop "$1 couldn't be read, $nothing"
+}
+swap() {
+  new=$(mktemp "$home/.ssh/.authorized_keys.XXXXXX")
+  cat "$1" > "$new"
+  chmod 600 "$new"
+  mv -f "$new" "$2"
+  new=""
+}
+in_main=no
+in_more=no
+if [ -e "$main" ]; then without "$main" "$kept"; if mine -q "$main"; then in_main=yes; fi; fi
+if [ -e "$more" ] && mine -q "$more"; then without "$more" "$kept2"; in_more=yes; fi
 if [ "$how" = remove ]; then
-  others -q || stop "this machine's key isn't in $keys, $nothing"
+  [ "$in_main$in_more" != nono ] || stop "this machine's key isn't in $main, $nothing"
 else
   printf '%s\\n' "$line" >> "$kept"
   [ -d "$home/.ssh" ] || mkdir -m 700 "$home/.ssh"
 fi
-new=$(mktemp "$home/.ssh/.authorized_keys.XXXXXX")
-cat "$kept" > "$new"
-chmod 600 "$new"
-mv -f "$new" "$keys"
+if [ "$how" = add ] || [ "$in_main" = yes ]; then swap "$kept" "$main"; fi
+if [ "$in_more" = yes ]; then swap "$kept2" "$more"; fi
 END_OF_EDIT
 )
+"""
+
+
+def sshd_settings(user: str) -> str:
+    """sshd's settings for the account, so a Match User block counts. Where a Match block needs
+    the address a check comes from, sshd can't say, and only the server-wide ones are read. Newer
+    OpenSSH prints the names in mixed case (alternate-model review of #453, 2026-12-19)."""
+    return f"""command -v sshd > /dev/null || stop "sshd isn't installed here, $nothing"
+settings=$(sshd -T -C user={user} 2> /dev/null || sshd -T 2> /dev/null || true)
+[ -n "$settings" ] || stop "this server's SSH settings couldn't be read, $nothing"
+setting() {{
+  printf '%s\\n' "$settings" | awk -v k="$1" 'tolower($1) == k {{ $1 = ""; print substr($0, 2) }}'
+}}
+"""
+
+
+# sshd has to read the files the commands change, and no other.
+SSHD_READS = """reads=no
+set -f
+for file in $(setting authorizedkeysfile); do
+  case "$file" in
+    .ssh/authorized_keys | %h/.ssh/authorized_keys) reads=yes ;;
+    .ssh/authorized_keys2 | %h/.ssh/authorized_keys2) ;;
+    *) stop "this server's SSH also reads keys from $file, which these don't change, $nothing" ;;
+  esac
+done
+set +f
+[ "$reads" = yes ] || stop "this server's SSH doesn't read .ssh/authorized_keys, $nothing"
 """
 
 
@@ -427,14 +465,15 @@ def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, s
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
 done
 # Root has to be allowed to sign in with a key. These commands don't change that setting.
-allowed=$(sshd -T 2> /dev/null | sed -n 's/^permitrootlogin //p')
-[ -n "$allowed" ] || stop "this server's SSH settings couldn't be read, $nothing"
+allowed=$(setting permitrootlogin | tr '[:upper:]' '[:lower:]')
 [ "$allowed" != "no" ] \\
   || stop "this server doesn't let root sign in over SSH (PermitRootLogin no), $nothing"
 command -v {host.python} > /dev/null || stop "there's no {host.python} here, $nothing\""""
     else:
-        # What a check asks sudo, run as the account: with no password it has to work as it is,
-        # and with one it has to ask, or a check would wait for a prompt that never comes.
+        # With no password, what a check asks sudo is tried as the account: it works, logged as a
+        # check's own would be, or the commands stop. With a password it isn't tried: sudo would
+        # log the refusal, and a check reports that as a failed sudo. A check says itself when
+        # sudo doesn't ask (transport._run).
         if host.sudo == "nopasswd":
             sudo_check = f"""as_it=(runuser -u {user} -- sudo -k -n -- {host.python} -I -B -)
 "${{as_it[@]}}" < /dev/null > /dev/null 2>&1 \\
@@ -442,11 +481,7 @@ command -v {host.python} > /dev/null || stop "there's no {host.python} here, $no
  Ask who runs it, or set this server to sudo with a password in this tool, $nothing\""""
         else:
             sudo_check = f"""sudo -n -l -U {user} -- {host.python} -I -B -c pass > /dev/null 2>&1 \\
-  || stop "{user} can't run {host.python} as an administrator here. Ask who runs it, $nothing"
-as_it=(runuser -u {user} -- sudo -k -n -- {host.python} -I -B -c pass)
-! "${{as_it[@]}}" < /dev/null > /dev/null 2>&1 \\
-  || stop "{user} runs {host.python} through sudo with no password, so a check's password\\
- would never be asked for. Set this server to sudo with no password in this tool, $nothing\""""
+  || stop "{user} can't run {host.python} as an administrator here. Ask who runs it, $nothing\""""
         checks = f"""for needed in sudo sshd getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
 done
@@ -460,16 +495,9 @@ nothing="so nothing was changed."
     where = f"""home=$(getent passwd {user} | cut -d: -f6)
 [ -d "$home" ] || stop "the home folder of {user}, $home, isn't there, $nothing"
 """
-    # sshd has to read the file these change. Its settings for every account, since one Match
-    # block's can't be read without the address a check will come from.
-    reads = """files=" $(sshd -T 2> /dev/null | sed -n 's/^authorizedkeysfile //p') "
-case "$files" in
-  *" .ssh/authorized_keys "* | *" %h/.ssh/authorized_keys "*) ;;
-  *) stop "this server's SSH reads keys from${files% }, not .ssh/authorized_keys, $nothing" ;;
-esac
-"""
+    settings, reads = sshd_settings(user), SSHD_READS
     commands = f"""sudo bash -eu <<'END_OF_SETUP'
-{head}{checks}
+{head}{settings}{checks}
 {where}{reads}
 # This machine's key, checked whole before anything is changed.
 line={shlex.quote(line)}

@@ -107,3 +107,11 @@ password", which many organizations require, and got no server-side steps at all
   (sudo with a password where none is asked, or the reverse) stops with which to change. After
   the alternate-model review: this machine's key is found by the key itself, whatever its options
   or comment, and the commands stop unless sshd reads `.ssh/authorized_keys`.
+  After the re-review: sshd's settings are read for the account (`sshd -T -C user=`, so a Match
+  User block counts; a Match block that needs the connecting address can't be read, so that check
+  is best effort) and without regard to case, since newer OpenSSH prints the names in mixed case;
+  the commands stop unless sshd reads `.ssh/authorized_keys`, and nothing besides it and
+  `authorized_keys2`, from both of which this machine's key is taken out. `sudo -l -U` is only for
+  an account with a sudo password; with none, what a check asks is tried as the account. With a
+  password, sudo isn't tried (side-agent note): sudo would log the refusal, and the first check
+  would report it as a failed sudo. A check itself says when sudo doesn't ask.

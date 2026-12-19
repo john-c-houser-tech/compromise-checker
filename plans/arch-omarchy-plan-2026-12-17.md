@@ -283,6 +283,10 @@ machine is usually someone's own computer, so an install there is a different sh
   changed (firewall, SSH settings, sleep, packages), what it set up (account, local address,
   private keys, menu entry, icon, hook, kept release, a PDF), pacman's hook rebuilding the tool
   after Python is installed again, and a reboot.
+  PASSED 2026-12-19, 32 of 32 (the install itself 32 s), on the third run: the first found
+  Omarchy's ufw marked on with nothing loaded (#438), the second that the Linode lost its network
+  at the reboot, Omarchy having turned off systemd-networkd (#439). The install on John's laptop
+  waits for the next release: 0.2.0's installer refuses Omarchy.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each

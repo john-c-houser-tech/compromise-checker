@@ -380,8 +380,14 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                 if not page.locator("main form[action='/two-factor/codes-saved']").count():
                     sys.exit("axe_check: turning on two-factor sign-in showed no recovery codes")
                 results.append(check(page, base, None, scheme, source, "recovery codes"))
-                # Signed in with a password alone, so with two-factor on now, an action asks for
-                # both on a page of its own: as it first comes, and with a wrong password.
+                # The page asking for the password and a code, as it first comes and with a wrong
+                # password: with no minutes since the last time, every action asks.
+                from datetime import timedelta
+
+                from checker.web import confirmed  # Django is set up by now
+
+                no_minutes = confirmed.WINDOW
+                confirmed.WINDOW = timedelta(0)
                 page.goto(f"{base}/two-factor/manage")
                 page.click("main form[action='/two-factor/new-codes'] button")
                 page.wait_for_load_state()
@@ -395,6 +401,7 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                 if not page.locator(".problems").count():
                     sys.exit("axe_check: a wrong password on the confirm page said nothing")
                 results.append(check(page, base, None, scheme, source, "confirm it's you, wrong"))
+                confirmed.WINDOW = no_minutes
                 newcomer.close()
 
                 signed = context(scheme)

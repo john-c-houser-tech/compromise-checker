@@ -310,7 +310,8 @@ ssh-keygen -lf "$home/.ssh/authorized_keys" > /dev/null 2>&1 \\
 install -m 440 -o root -g root "$rule" {rule_file}
 su -s /bin/sh {user} -c 'sudo -n -- {host.python} -I -B -' < /dev/null \\
   || stop "sudo refused it. Take this away again, and see Other set-ups in this tool's Help."
-echo "Set up. Now confirm its identity on the server's page."
+echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
+for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key"; done
 END_OF_SETUP
 """
     removal = f"""sudo bash -eu <<'END_OF_REMOVAL'

@@ -29,7 +29,17 @@ from pathlib import Path
 
 import pytest
 
-from checker.verify import Lookup, Official, Verifier, compare, deb, gpg, package_paths, rpm
+from checker.verify import (
+    Lookup,
+    Official,
+    Verifier,
+    compare,
+    deb,
+    gpg,
+    package_paths,
+    pacman,
+    rpm,
+)
 from checker.verify.fetch import FetchError, HttpFetcher
 
 try:
@@ -182,14 +192,26 @@ class Site:
         self.files: dict[str, bytes] = {}
         self.asked: list[str] = []
         self.down = False
+        self.errors: dict[str, FetchError] = {}  # {url: what asking it raises}
+        self.redirect_missing: str | None = None  # a server that redirects what it doesn't hold
 
     def get(self, url, limit, first=None):
         self.asked.append(url)
         if self.down:
             raise FetchError("no network")
+        if url in self.errors:
+            raise self.errors[url]
         data = self.files.get(url)
+        if data is None and self.redirect_missing and url.startswith(self.redirect_missing):
+            refused = FetchError(f"{url}: refused a redirect to another host: https://archive.org")
+            refused.redirected = True
+            raise refused
         if data is None:
             return None
+        if len(data) > limit and first is None:
+            large = FetchError(f"{url}: larger than {limit} bytes")
+            large.too_large = True
+            raise large
         return data[:first] if first is not None else data
 
     def ubuntu(self, keys, base, suite, debs, key="good", inrelease=None, component="main"):
@@ -347,8 +369,17 @@ def test_every_pinned_key_file_holds_its_fingerprint(tmp_path):
             text=True,
             check=True,
         ).stdout
-        primary = [line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr")]
-        assert primary[0] == fingerprint, name
+        primary, after_pub = [], False  # each key's first fpr line after its pub line
+        for line in listing.splitlines():
+            if line.startswith(("pub", "sub")):
+                after_pub = line.startswith("pub")
+            elif line.startswith("fpr") and after_pub:
+                primary.append(line.split(":")[9])
+                after_pub = False
+        if isinstance(fingerprint, str):
+            assert primary[0] == fingerprint, name
+        else:  # a set of keys (Arch's packagers, Omarchy's): the file holds exactly those
+            assert sorted(primary) == sorted(fingerprint), name
 
 
 # === Ubuntu =============================================================================
@@ -1065,8 +1096,9 @@ def test_fetcher(web):
     assert fetcher.get(f"{web}/file", 100_000, first=25) == _Handler.body[:25]
     assert _Handler.seen[-1]["Range"] == "bytes=0-24"
     assert fetcher.get(f"{web}/missing", 100) is None
-    with pytest.raises(FetchError, match="larger than"):
+    with pytest.raises(FetchError, match="larger than") as large:
         fetcher.get(f"{web}/file", 100)
+    assert large.value.too_large and not large.value.redirected
     with pytest.raises(FetchError, match="500"):
         fetcher.get(f"{web}/broken", 100)
     with pytest.raises(FetchError, match="not a web address"):
@@ -1349,10 +1381,12 @@ def test_fetcher_deadline_redirects_and_partial(slow_web):
     fetcher = HttpFetcher(deadline=10)
     assert fetcher.get(f"{slow_web}/partial", 1000, first=3) == b"abc"
     assert fetcher.get(f"{slow_web}/to-same", 1000) == b"abc"
-    with pytest.raises(FetchError, match="another host"):
+    with pytest.raises(FetchError, match="another host") as other:
         fetcher.get(f"{slow_web}/to-other", 1000)
-    with pytest.raises(FetchError, match="refused a redirect"):
+    assert other.value.redirected and not other.value.too_large
+    with pytest.raises(FetchError, match="refused a redirect") as ftp:
         fetcher.get(f"{slow_web}/to-ftp", 1000)
+    assert ftp.value.redirected
 
 
 def test_only_failing_to_connect_counts_as_offline(web, slow_web):
@@ -1692,3 +1726,332 @@ def test_verified_contents_are_kept_and_held_to_the_pinned_key(tmp_path):
     # Ubuntu has no authselect: not asked.
     noble = Lookup("ubuntu", "24.04", "authselect-libs", "1", "amd64")
     assert not verifier.contents(noble, TEMPLATES).found
+
+
+# === Arch and Omarchy (pacman) ===========================================================
+
+PAMBASE = "pambase-20260616-1-any.pkg.tar.zst"
+OMARCHY_KEYRING = "omarchy-keyring-20261203-2-any.pkg.tar.zst"
+MIRROR_CORE = f"{pacman.MIRROR}/core/os/x86_64"
+OMARCHY_REPO = f"{pacman.OMARCHY}/x86_64"
+BASH = "/usr/bin/bash"
+
+
+@needs_gpgv
+def test_real_arch_and_omarchy_packages_verify_with_their_own_keys_only():
+    for file, keys, other in (
+        (PAMBASE, pacman.ARCH_KEYS, pacman.OMARCHY_KEYS),
+        (OMARCHY_KEYRING, pacman.OMARCHY_KEYS, pacman.ARCH_KEYS),
+    ):
+        package = (FIXTURES / file).read_bytes()
+        signature = (FIXTURES / f"{file}.sig").read_bytes()
+        assert gpg.verify_detached(signature, package, keys) in gpg.fingerprints(keys)
+        with pytest.raises(gpg.SignatureError):
+            gpg.verify_detached(signature, package, other)
+    info, files = pacman.package_files((FIXTURES / PAMBASE).read_bytes(), PAMBASE)
+    assert (info["pkgname"], info["pkgver"], info["arch"]) == ("pambase", "20260616-1", "any")
+    assert info["builddate"] == "1781584803"
+    assert files["/etc/pam.d/system-auth"]["mode"] == "0644"
+    assert not set(files) & pacman.METADATA  # .PKGINFO, .MTREE… aren't installed files
+
+
+@needs_gpgv
+def test_real_pambase_found_through_the_verifier():
+    site = Site()
+    site.files[f"{MIRROR_CORE}/{PAMBASE}"] = (FIXTURES / PAMBASE).read_bytes()
+    site.files[f"{MIRROR_CORE}/{PAMBASE}.sig"] = (FIXTURES / f"{PAMBASE}.sig").read_bytes()
+    lookup = Lookup("arch", "", "pambase", "20260616-1", "any", built=1781584803)
+    official = Verifier(None, fetcher=site).package(lookup)
+    assert official.found and official.source == f"{MIRROR_CORE}/{PAMBASE}"
+    assert "/etc/pam.d/system-login" in official.files
+
+
+def make_pkg(
+    name="bash", version="5.3.9-1", arch="x86_64", built=1781584803, files=None, info=None
+):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        text = (
+            info
+            if info is not None
+            else (
+                f"pkgname = {name}\npkgver = {version}\narch = {arch}\nbuilddate = {built}\n"
+            ).encode()
+        )
+        for path, data in {
+            "/.PKGINFO": text,
+            "/.MTREE": b"made up",
+            **(files if files is not None else {BASH: UNIX_BYTES}),
+        }.items():
+            member = tarfile.TarInfo(path.lstrip("/"))
+            member.size, member.mode = len(data), 0o755
+            tar.addfile(member, io.BytesIO(data))
+    return zstd.compress(raw.getvalue())  # fmt: skip
+
+
+@pytest.fixture
+def two_keys(keys, monkeypatch):
+    """Arch's packagers stand for the "good" key, Omarchy's for the "other"."""
+    names = {n: "good" for n in gpg.KEYS} | {"omarchy": "other"}
+    monkeypatch.setattr(gpg, "KEYS", {n: (keys.fpr[k], "-") for n, k in names.items()})
+    monkeypatch.setattr(
+        gpg, "_keyring", lambda wanted: b"".join(keys.public[names[n]] for n in wanted)
+    )
+    return keys
+
+
+def publish(site, keys, url, package, key="good"):
+    site.files[url] = package
+    site.files[url + ".sig"] = keys.detach(package, key)
+
+
+def bash(system="arch", **kw):
+    kw.setdefault("built", 1781584803)
+    return Lookup(system, "", "bash", "5.3.9-1", "x86_64", **kw)
+
+
+def test_pacman_package_at_the_mirror_then_the_archive(two_keys):
+    site = Site()
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    publish(site, two_keys, f"{pacman.ARCHIVE}/b/bash/{file}", make_pkg())
+    official = Verifier(None, fetcher=site).package(bash())
+    assert official.found and official.files[BASH]["sha256"] == sha(UNIX_BYTES)
+    assert official.source == f"{pacman.ARCHIVE}/b/bash/{file}"
+    # The mirror, then the archive, each asked for the signature first: no package is
+    # downloaded where there is no signature. A plain Arch machine never asks Omarchy's.
+    assert site.asked[0] == f"{MIRROR_CORE}/{file}.sig"
+    assert f"{MIRROR_CORE}/{file}" not in site.asked
+    assert not any(u.startswith(pacman.OMARCHY) for u in site.asked)
+    # Without the archive (verify.older_versions off) an old version isn't found.
+    old = Verifier(None, fetcher=site, vaults=False).package(bash())
+    assert not old.found and old.unlisted == "version" and not old.transient
+
+
+def test_an_omarchy_build_is_never_judged_against_arch_s_build_of_the_same_version(two_keys):
+    site = Site()
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    omarchy_build = make_pkg(built=1781500000, files={BASH: TROJAN})
+    publish(site, two_keys, f"{OMARCHY_REPO}/{file}", omarchy_build, key="other")
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg())
+    verifier = Verifier(None, fetcher=site)
+    # The installed build is Arch's: Omarchy's, though first, isn't it.
+    arch_build = verifier.package(bash(repositories=("omarchy", "core")))
+    assert arch_build.found and arch_build.files[BASH]["sha256"] == sha(UNIX_BYTES)
+    # On an Omarchy machine Omarchy's repository is asked even when pacman.conf isn't known.
+    arch_build = verifier.package(bash(system="omarchy"))
+    assert arch_build.found and arch_build.files[BASH]["sha256"] == sha(UNIX_BYTES)
+    # The installed build is Omarchy's.
+    found = verifier.package(bash("omarchy", built=1781500000, repositories=("omarchy", "core")))
+    # ...which a plain Arch machine never takes, even one whose pacman.conf lists Omarchy's.
+    assert not verifier.package(bash(built=1781500000)).found
+    assert not verifier.package(bash(built=1781500000, repositories=("omarchy",))).found
+    assert found.found and found.files[BASH]["sha256"] == sha(TROJAN)
+    assert found.signer == two_keys.fpr["other"]
+    # A build neither has: not the installed one, and the reason says what was found.
+    neither = verifier.package(bash(built=1781000000))
+    assert not neither.found and neither.unlisted == "version"
+    assert "another build than the installed one (built 2026-06-" in neither.reason
+
+
+def test_pacman_attacks(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+
+    def asked(package, url=f"{MIRROR_CORE}/{file}", key="good", lookup=None):
+        site = Site()
+        publish(site, two_keys, url, package, key)
+        return Verifier(None, fetcher=site).package(lookup or bash())
+
+    assert asked(make_pkg()).found
+    # Arch's package signed with Omarchy's key, or Omarchy's with Arch's: each repository's
+    # packages are held to its own keys.
+    refused = asked(make_pkg(), key="other")
+    assert not refused.found and "signature" in refused.reason
+    # Asked again after a day, and a finding: the server named a version that can't be checked
+    # (an old one signed by a packager since retired, say).
+    assert not refused.transient and refused.unlisted == "version"
+    assert not asked(make_pkg(), url=f"{OMARCHY_REPO}/{file}").found
+    # A package changed after it was signed.
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg())
+    site.files[f"{MIRROR_CORE}/{file}"] = make_pkg(files={BASH: TROJAN})
+    assert not Verifier(None, fetcher=site).package(bash()).found
+    # A genuine package served under another package's name.
+    renamed = asked(make_pkg(name="zsh"))
+    assert not renamed.found and "another package than its name says" in renamed.reason
+    # .PKGINFO naming the field twice.
+    twice = b"pkgname = bash\npkgname = zsh\npkgver = 5.3.9-1\narch = x86_64\n"
+    assert "twice" in asked(make_pkg(info=twice)).reason
+    # Names and versions pacman doesn't take never reach an address.
+    for lookup in (
+        Lookup("arch", "", "../../etc", "1-1", "x86_64"),
+        Lookup("arch", "", "bash", "5.3/../9-1", "x86_64"),
+    ):
+        site = Site()
+        assert not Verifier(None, fetcher=site).package(lookup).found and not site.asked
+    # A machine Arch doesn't build for.
+    arm = Verifier(None, fetcher=Site()).package(Lookup("arch", "", "bash", "5.3.9-1", "aarch64"))
+    assert not arm.found and arm.unlisted == "" and "aren't covered" in arm.reason
+
+
+def test_pacman_names_are_quoted_and_old_xz_packages_found(two_keys):
+    site = Site()
+    file = "gtk%2B-2%3A1.0-1-x86_64.pkg.tar.xz"
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        text = b"pkgname = gtk+\npkgver = 2:1.0-1\narch = x86_64\nbuilddate = 1\n"
+        member = tarfile.TarInfo(".PKGINFO")
+        member.size = len(text)
+        tar.addfile(member, io.BytesIO(text))
+    publish(site, two_keys, f"{pacman.ARCHIVE}/g/gtk%2B/{file}", lzma.compress(raw.getvalue()))
+    found = Verifier(None, fetcher=site).package(
+        Lookup("arch", "", "gtk+", "2:1.0-1", "x86_64", built=1)
+    )
+    assert found.found and found.files == {}
+
+
+def test_pacman_cache_keys(two_keys, tmp_path):
+    # An Ubuntu or rpm lookup's cache key is what it was before A.4.
+    assert NOBLE.key() == {
+        "system": "ubuntu", "release": "24.04", "package": "libpam-modules",
+        "version": "1.5.3-5ubuntu5.7", "arch": "amd64",
+    }  # fmt: skip
+    # A pacman one keeps its build date; the repositories' order isn't part of it.
+    assert bash(repositories=("core",)).key() == dict(bash().key())
+    assert bash().key()["built"] == 1781584803
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    cache = tmp_path / "cache"
+    cache.mkdir(mode=0o700)
+    assert Verifier(cache, fetcher=site).package(bash()).found
+    again = Verifier(cache, fetcher=Site()).package(bash(repositories=("omarchy",)))
+    assert again.found and again.cached
+    # Another build of the same version isn't the kept one.
+    assert not Verifier(cache, fetcher=Site()).package(bash(built=1)).cached
+
+
+def test_arch_s_archive_redirects_what_it_doesn_t_hold(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    site = Site()
+    site.redirect_missing = pacman.ARCHIVE
+    # A made-up version: no such package anywhere, remembered for a day, not asked every run.
+    missing = Verifier(None, fetcher=site).package(bash())
+    assert not missing.found and not missing.transient and missing.unlisted == "version"
+    # pacman.conf putting Arch's repositories first doesn't stop Omarchy's being asked.
+    publish(site, two_keys, f"{OMARCHY_REPO}/{file}", make_pkg(), key="other")
+    found = Verifier(None, fetcher=site).package(bash("omarchy", repositories=("core", "extra")))
+    assert found.found and found.source == f"{OMARCHY_REPO}/{file}"
+
+
+def test_one_server_s_trouble_doesn_t_stop_the_others(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    site = Site()
+    site.errors[f"{OMARCHY_REPO}/{file}.sig"] = FetchError("the server answered 500")
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg())
+    assert Verifier(None, fetcher=site).package(bash("omarchy")).found
+    # Found nowhere: this machine's trouble is said, and asked again.
+    del site.files[f"{MIRROR_CORE}/{file}"]
+    failed = Verifier(None, fetcher=site).package(bash("omarchy"))
+    assert not failed.found and failed.transient and "500" in failed.reason
+
+
+def test_a_package_too_large_is_remembered_not_downloaded_every_run(two_keys, monkeypatch):
+    monkeypatch.setattr(pacman, "MAX_PACKAGE", 100)
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    large = Verifier(None, fetcher=site).package(bash())
+    assert not large.found and not large.transient and "larger than the limit" in large.reason
+
+
+def test_another_build_at_the_mirror_isn_t_downloaded_again_from_the_archive(two_keys):
+    file = "bash-5.3.9-1-x86_64.pkg.tar.zst"
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/{file}", make_pkg(built=5))
+    publish(site, two_keys, f"{pacman.ARCHIVE}/b/bash/{file}", make_pkg(built=5))
+    assert not Verifier(None, fetcher=site).package(bash()).found
+    assert f"{pacman.ARCHIVE}/b/bash/{file}.sig" not in site.asked
+
+
+def test_omarchy_s_keys_count_only_for_omarchy():
+    from checker.verify import pinned_for
+
+    assert pinned_for("arch", "") == gpg.fingerprints(pacman.ARCH_KEYS)
+    assert pinned_for("omarchy", "4.6.1") == gpg.fingerprints(pacman.KEY_NAMES)
+
+
+def test_a_pacman_lookup_needs_the_installed_build_and_this_machine_s_trouble_is_said(
+    two_keys, monkeypatch
+):
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg())
+    # Without a build date, any signed build would do: nothing is asked.
+    unknown = Verifier(None, fetcher=site).package(bash(built=None))
+    assert not unknown.found and "which build" in unknown.reason and not site.asked
+    # A Python whose tarfile can't be held to the reader: asked again, never remembered.
+    monkeypatch.setattr(deb, "_strict", lambda: False)
+    unfit = Verifier(None, fetcher=site).package(bash())
+    assert not unfit.found and unfit.transient and "reads tar archives another way" in unfit.reason
+
+
+def test_an_old_unmarked_pacman_marker_is_asked_again(two_keys, tmp_path):
+    import json
+    import time
+
+    cache = tmp_path / "cache"
+    cache.mkdir(mode=0o700)
+    site = Site()
+    publish(site, two_keys, f"{MIRROR_CORE}/bash-5.3.9-1-x86_64.pkg.tar.zst", make_pkg(), "other")
+    refused = Verifier(cache, fetcher=site).package(bash())
+    assert refused.unlisted == "version"
+    marker = next(cache.rglob("*.missing"))
+    kept = json.loads(marker.read_text())
+    assert Verifier(cache, fetcher=Site()).package(bash()).cached  # remembered for a day
+    # One kept before #421, unmarked: not reused, so the package is asked about again.
+    marker.write_text(json.dumps(dict(kept, unlisted="", at=time.time())))
+    again = Verifier(cache, fetcher=site).package(bash())
+    assert not again.cached and again.unlisted == "version"
+
+
+def _database(entries: dict[str, bytes]) -> bytes:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w") as tar:
+        for name, data in entries.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return zstd.compress(raw.getvalue())
+
+
+def test_omarchy_s_package_names_from_its_repository_database():
+    url = f"{OMARCHY_REPO}/omarchy.db"
+    site = Site()
+    site.files[url] = _database({
+        "yay-12.5.0-1/desc": b"%NAME%\nyay\n", "omarchy-keyring-20261203-2/desc": b"",
+        "walker-bin-2.1.0-1/desc": b"", "walker-bin-2.1.0-1/files": b"",
+        "Not_A_Name-1-1/desc": b"", "odd/desc": b"",
+    })  # fmt: skip
+    verifier = Verifier(None, fetcher=site)
+    assert verifier.omarchy_names() == {"yay", "omarchy-keyring", "walker-bin"}
+    assert verifier.omarchy_names() and site.asked == [url]  # once a run
+    # Not there, cut off, or not a database: a reason, never an error.
+    for files, down in (({}, False), ({url: b"not zstd"}, False), ({}, True)):
+        site = Site()
+        site.files, site.down = dict(files), down
+        said = Verifier(None, fetcher=site).omarchy_names()
+        assert isinstance(said, str) and said.startswith("Omarchy's package list couldn't be read")
+    site = Site()
+    site.files[url] = _database({"odd/desc": b""})
+    assert "lists no packages" in Verifier(None, fetcher=site).omarchy_names()
+    # A path that climbs out refuses the whole list.
+    site.files[url] = _database({"yay-1-1/desc": b"", "../evil-1-1/desc": b""})
+    assert "climbs out" in Verifier(None, fetcher=site).omarchy_names()
+
+
+def test_an_unread_omarchy_list_keeps_why_for_the_run():
+    url = f"{OMARCHY_REPO}/omarchy.db"
+    site = Site()
+    out_of_time = FetchError("out of time")
+    out_of_time.starved = True
+    site.errors[url] = out_of_time
+    verifier = Verifier(None, fetcher=site)
+    assert isinstance(verifier.omarchy_names(), str)
+    assert verifier.omarchy_flags == {"starved": True}

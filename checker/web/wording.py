@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from checker import attack
+from checker import attack, family
 from checker.fleet import UNREADABLE, FleetHost, serious, sort_key
 from checker.report import OLDER_CHECKS, visible
 from checker.schedule import SERIOUS
@@ -539,6 +539,15 @@ def _host_details(assessment: dict) -> dict:
         "sections": sections,
         "suppressed": hidden,
         "gaps": list(dict.fromkeys(gap_words(g) for g in gaps)) if isinstance(gaps, list) else [],
+        # Every package nothing signed backs, by name and version (decision 3): the gap names only
+        # as many as fit in a line.
+        "foreign": [
+            f"{family.plain(str(p.get('package')))} {family.plain(str(p.get('version') or '?'))}"
+            for p in (coverage.get("foreign_packages") or [])
+            if isinstance(p, dict)
+        ]
+        if isinstance(coverage.get("foreign_packages"), list)
+        else [],
         "reach": _log_reach(coverage.get("log_reach")),
         "caveat": caveat,
     }

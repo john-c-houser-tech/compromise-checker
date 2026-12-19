@@ -27,7 +27,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from checker.verify import deb, gpg, rpm
+from checker.verify import deb, gpg, pacman, rpm
 from checker.verify.fetch import Fetcher, FetchError, HttpFetcher, RunClock
 from checker.verify.words import show
 
@@ -52,6 +52,21 @@ class Lookup:
     package: str
     version: str
     arch: str
+    # pacman's (A.4): the installed package's build date, which picks out the one build that is
+    # the installed one, and the server's repositories in pacman.conf's order, which only say
+    # where to look first. Neither is part of the cache key's form for other systems.
+    built: int | None = None
+    repositories: tuple[str, ...] = field(default=(), compare=False)
+
+    def key(self) -> dict:
+        """The lookup as the cache keeps it: the five claims, and the build date when there is
+        one (so an Ubuntu or rpm entry kept before A.4 is still found). The repositories' order
+        changes where a package is looked for, never which build is the answer."""
+        kept = asdict(self)
+        kept.pop("repositories")
+        if kept["built"] is None:
+            kept.pop("built")
+        return kept
 
 
 UNLISTED = ("", "package", "version", "arch")
@@ -186,6 +201,23 @@ class Verifier:
             self.fetcher, ubuntu_archive, ubuntu_snapshot or "", launchpad, lists_dir=lists_dir
         )
         self.rpm = rpm.Rpm(self.fetcher, rpm_mirrors, vaults=vaults)
+        self.pacman = pacman.Pacman(self.fetcher, archive=vaults)
+        self._omarchy_names: frozenset[str] | str | None = None
+        self.omarchy_flags: dict[str, bool] = {}  # why the list couldn't be read, for the run
+
+    def omarchy_names(self) -> frozenset[str] | str:
+        """The names in Omarchy's repository (pacman.Pacman.omarchy_names), asked once (a verifier
+        is made for each server's check); a reason instead when they can't be read."""
+        if self._omarchy_names is None:
+            try:
+                self._omarchy_names = self.pacman.omarchy_names()
+            except Exception as exc:  # noqa: BLE001 - the contract: a reason, never an error
+                self._omarchy_names = f"Omarchy's package list couldn't be read: {exc}"[:300]
+                # Kept for the run's scheduling, as a package's are (official.summary).
+                self.omarchy_flags = {
+                    flag: True for flag in ("offline", "starved") if getattr(exc, flag, False)
+                }
+        return self._omarchy_names
 
     def package(self, lookup: Lookup) -> Official:
         try:
@@ -214,6 +246,8 @@ class Verifier:
                 files, source, signer = self.rpm.files(
                     lookup.system, lookup.release, lookup.package, lookup.version, lookup.arch
                 )
+            elif lookup.system in pacman.SYSTEMS:
+                files, source, signer = self.pacman.files(lookup)
             elif lookup.system == "rhel":
                 return Official(lookup, reason="Red Hat's packages need a subscription to download")
             else:
@@ -294,7 +328,7 @@ class Verifier:
     def _contents_path(self, lookup: Lookup, prefix: str) -> Path | None:
         if self.cache_dir is None:
             return None
-        key = json.dumps([asdict(lookup), prefix, "contents"], sort_keys=True).encode()
+        key = json.dumps([lookup.key(), prefix, "contents"], sort_keys=True).encode()
         return self.cache_dir / f"{hashlib.sha256(key).hexdigest()}.contents.json"
 
     def _cached_contents(self, lookup: Lookup, prefix: str) -> Contents | None:
@@ -307,7 +341,7 @@ class Verifier:
             data = json.loads(path.read_text())
             if (
                 data.get("format") != CONTENTS_FORMAT
-                or data.get("lookup") != asdict(lookup)
+                or data.get("lookup") != lookup.key()
                 or data.get("prefix") != prefix
             ):
                 return None
@@ -330,7 +364,7 @@ class Verifier:
             return
         data = {
             "format": CONTENTS_FORMAT,
-            "lookup": asdict(contents.lookup),
+            "lookup": contents.lookup.key(),
             "prefix": contents.prefix,
             "files": contents.files,
             "source": contents.source,
@@ -360,7 +394,7 @@ class Verifier:
     def _path(self, lookup: Lookup) -> Path | None:
         if self.cache_dir is None:
             return None
-        key = json.dumps(asdict(lookup), sort_keys=True).encode()
+        key = json.dumps(lookup.key(), sort_keys=True).encode()
         return self.cache_dir / f"{hashlib.sha256(key).hexdigest()}.json"
 
     def _safe_folder(self) -> bool:
@@ -387,7 +421,7 @@ class Verifier:
             if not os.path.isfile(path):
                 return None
             data = json.loads(path.read_text())
-            if data.get("format") != CACHE_FORMAT or data.get("lookup") != asdict(lookup):
+            if data.get("format") != CACHE_FORMAT or data.get("lookup") != lookup.key():
                 return None
             signer = str(data["signer"])
             if signer not in pinned_for(lookup.system, lookup.release):
@@ -410,12 +444,17 @@ class Verifier:
         marker = path.with_suffix(".missing")
         try:
             data = json.loads(marker.read_text())
-            if data.get("lookup") != asdict(lookup):
+            if data.get("lookup") != lookup.key():
                 return None
             if time.time() - float(data["at"]) > MISSING_FOR:
                 return None
             if "unlisted" not in data:
                 return None  # made before #224 said why: asked again
+            if lookup.system in pacman.SYSTEMS and not data["unlisted"]:
+                # Made before a package that doesn't check out was marked "version" (#421): asked
+                # again. Only an architecture pacman's lookup refuses is still unmarked, and that
+                # is refused before anything is downloaded.
+                return None
             return Official(
                 lookup,
                 reason=str(data["reason"])[:300],
@@ -430,7 +469,7 @@ class Verifier:
         if path is None:
             return
         data = {
-            "lookup": asdict(official.lookup),
+            "lookup": official.lookup.key(),
             "reason": official.reason,
             "unlisted": official.unlisted,
             "at": time.time(),
@@ -452,7 +491,7 @@ class Verifier:
             return
         data = {
             "format": CACHE_FORMAT,
-            "lookup": asdict(official.lookup),
+            "lookup": official.lookup.key(),
             "files": official.files,
             "source": official.source,
             "signer": official.signer,
@@ -481,6 +520,10 @@ def pinned_for(system: str, release: str) -> set[str]:
     """The fingerprints a result for this system and release may be signed by."""
     if system == "ubuntu":
         names = deb.KEYS
+    elif system == "omarchy":
+        names = pacman.KEY_NAMES
+    elif system in pacman.SYSTEMS:
+        names = pacman.ARCH_KEYS
     else:
         names = rpm.SYSTEMS.get(system, {}).get("keys", {}).get(release.split(".")[0], ())
-    return {gpg.KEYS[name][0] for name in names if name in gpg.KEYS}
+    return gpg.fingerprints(names)

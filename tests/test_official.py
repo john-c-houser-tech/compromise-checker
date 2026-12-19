@@ -1665,6 +1665,13 @@ def test_owners_unread_is_low_for_honest_gaps():
                           baseline_id="b1", baseline_snapshot=baseline)  # fmt: skip
         found = [f for f in run_checks(context)[0] if f.variant == "owners_unread"]
         assert [f.band for f in found] == [band]
+    # An older collector's words for "no package manager" are the same gap after an upgrade.
+    current.live["pam_owners"]["problems"] = ["no dpkg, rpm or pacman records were found"]
+    baseline.live["pam_owners"]["problems"] = ["no dpkg or rpm records were found"]
+    context = Context(host="h", bundle_id="b2", events=[], snapshot=current,
+                      baseline_id="b1", baseline_snapshot=baseline)  # fmt: skip
+    found = [f for f in run_checks(context)[0] if f.variant == "owners_unread"]
+    assert [f.band for f in found] == ["low"]
 
 
 # --- Unhashed files and names without .so ---------------------------------------------------
@@ -2679,3 +2686,327 @@ def test_a_mode_put_back_to_its_packages_own_taking_permissions_away(fields, put
     assert not mode_put_back(dict(result, mode_unknown=True), fields)
     assert not mode_put_back(dict(result, version="252-67.el9"), fields)
     assert not mode_put_back({k: v for k, v in result.items() if k != "baseline_version"}, fields)
+
+
+# --- Arch and Omarchy (pacman, A.4b) -------------------------------------------------------------
+
+ARCH_UNIX = "/usr/lib/security/pam_unix.so"
+
+
+def arch_snap(version, sha256, built, os=("omarchy", "4.6.1"), validation="pgp", builds=True):
+    taken = snap(
+        os=os,
+        pam={ARCH_UNIX: {"sha256": sha256, "size": 1}},
+        owners={ARCH_UNIX: owner("pam", "x86_64")},
+        packages={"pam x86_64": {"version": version, "manager": "pacman"}},
+    )
+    if builds:
+        taken.live["package_builds"] = {"pam x86_64": {"built": built, "validation": validation}}
+    taken.sections["package_sources"] = Section(
+        {"[omarchy]": {"position": 0}, "[core]": {"position": 1}, "[options]": {"more": 0}}
+    )
+    return taken
+
+
+def arch_check(before, after, verifier):
+    return official.verify_pam(after, before, compare(before, after), verifier, "b0")["files"][
+        ARCH_UNIX
+    ]
+
+
+def test_arch_and_omarchy_files_are_checked_against_the_installed_build():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": BAD}})
+    before = arch_snap("1.7.0-3", GOOD, 100)
+    # Omarchy's version moves with an update: it isn't a release held to the baseline's.
+    after = arch_snap("1.7.1-1", BAD, 200, os=("omarchy", "4.6.2"))
+    result = arch_check(before, after, verifier)
+    assert result["outcome"] == "matched" and result["older_than_baseline"] is False
+    [asked] = verifier.asked
+    assert asked == Lookup("omarchy", "", "pam", "1.7.1-1", "x86_64", built=200)
+    assert asked.repositories == ("omarchy", "core")
+    # Arch has no VERSION_ID at all.
+    arch = arch_check(
+        arch_snap("1.7.0-3", GOOD, 100, os=("arch", None)),
+        arch_snap("1.7.1-1", BAD, 200, os=("arch", None)),
+        FakeVerifier({ARCH_UNIX: {"sha256": BAD}}),
+    )
+    assert arch["outcome"] == "matched"
+    # pacman's ordering: going back is a downgrade.
+    back = arch_check(arch_snap("1.7.1-1", GOOD, 100), arch_snap("1.7.0-3", BAD, 50), verifier)
+    assert back["older_than_baseline"] is True
+    # Arch turned into Omarchy (or the other way) isn't the baseline's system.
+    moved = arch_check(arch_snap("1.7.0-3", GOOD, 100, os=("arch", None)), after, verifier)
+    assert "isn't the baseline's" in moved["reason"]
+
+
+def test_a_package_built_on_the_machine_or_with_no_build_recorded_is_not_looked_up():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": BAD}})
+    before = arch_snap("1.7.0-3", GOOD, 100)
+    local = arch_check(before, arch_snap("1.7.1-1", BAD, 200, validation="none"), verifier)
+    assert local["outcome"] == "not_checked" and "built on the machine" in local["reason"]
+    assert local["unverified"] == "package"
+    # A repository's package pacman installed without a signature check (Omarchy's offline
+    # installer does, for hundreds): checked against the signed one like any other.
+    offline = arch_check(before, arch_snap("1.7.1-1", BAD, 200, validation="sha256"), verifier)
+    assert offline["outcome"] == "matched"
+    verifier.asked.clear()
+    older = arch_check(before, arch_snap("1.7.1-1", BAD, 200, builds=False), verifier)
+    assert older["outcome"] == "not_checked" and "which build" in older["reason"]
+    assert older["unverified"] == "version"
+    assert verifier.asked == []
+
+
+def test_the_baseline_s_build_is_the_one_asked_for_at_the_baseline():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": GOOD, "mode": "0644"}})
+    before, after = arch_snap("1.7.1-1", GOOD, 100), arch_snap("1.7.1-1", BAD, 200)
+    now = Official(Lookup("omarchy", "", "pam", "1.7.1-1", "x86_64", built=200), {}, "", "")
+    target = official.Target(ARCH_UNIX, "changed", BAD, baseline_sha256=GOOD, baseline_mode="0644")
+    earlier = ("pam x86_64", "1.7.1-1", "x86_64")
+    value, failed = official._at_baseline(
+        target, now, verifier.package, "omarchy", "", owner("pam", "x86_64"), earlier, "x86_64",
+        after, before,
+    )  # fmt: skip
+    # The same version, but another build (Omarchy's, then Arch's): the baseline's is asked for.
+    assert value is True and failed is None
+    assert [a.built for a in verifier.asked] == [100]
+    # A baseline that didn't record its build: nothing can be said.
+    unknown = arch_snap("1.7.1-1", GOOD, 100, builds=False)
+    assert official._at_baseline(
+        target, now, verifier.package, "omarchy", "", owner("pam", "x86_64"), earlier, "x86_64",
+        after, unknown,
+    ) == (None, None)  # fmt: skip
+
+
+def test_the_server_s_records_cant_quietly_switch_the_check_off():
+    verifier = FakeVerifier({ARCH_UNIX: {"sha256": GOOD}})
+    # pam_unix.so swapped before the baseline: unchanged since, and not the package's.
+    before = arch_snap("1.7.1-1", BAD, 100)
+    # pacman's records then say its package wasn't signature-checked, or give no build: the
+    # result is marked, so the unchanged module is a finding of its own, not only a note.
+    local = arch_check(before, arch_snap("1.7.1-1", BAD, 100, validation="none"), verifier)
+    assert local["how"] == "unchanged" and local["outcome"] == "not_checked"
+    assert local["unverified"] == "package"
+    unknown = arch_check(before, arch_snap("1.7.1-1", BAD, 100, builds=False), verifier)
+    assert unknown["unverified"] == "version"
+    # The same version, another build than the baseline's (Omarchy's for Arch's, both genuine,
+    # the build date made to match): not an update, and not looked up.
+    swap = arch_check(before, arch_snap("1.7.1-1", GOOD, 200), verifier)
+    assert swap["outcome"] == "not_checked" and swap["unverified"] == "package"
+    assert "another build than the baseline's" in swap["reason"]
+    assert verifier.asked == []
+    # pacman can record more than one validation: pgp among them is enough.
+    both = arch_check(before, arch_snap("1.7.1-1", BAD, 100, validation="sha256 pgp"), verifier)
+    assert both["outcome"] == "differs"
+
+
+def test_only_well_formed_repositories_give_the_order():
+    taken = arch_snap("1.7.1-1", GOOD, 100)
+    taken.sections["package_sources"] = Section({
+        "[extra]": {"position": 2}, "[core]": {"position": 1}, "[odd]": {"position": "1"},
+        "[none]": {}, "junk": {"position": 0}, "[options]": {"position": 0}, "[bad]": "x",
+    })  # fmt: skip
+    assert official._repositories(taken) == ("core", "extra")
+
+
+def test_local_builds_under_omarchy_s_names_are_recorded():
+    class Names(FakeVerifier):
+        def __init__(self, names):
+            super().__init__({ARCH_UNIX: {"sha256": GOOD}})
+            self.names, self.lists = names, 0
+
+        def omarchy_names(self):
+            self.lists += 1
+            return self.names
+
+    def taken(os=("omarchy", "4.6.1"), names=frozenset({"walker-bin", "pam"}), foreign=True):
+        after = arch_snap("1.7.0-3", GOOD, 100, os=os)
+        if foreign:
+            after.sections["packages"].items["walker-bin x86_64"] = {
+                "version": "2-1",
+                "manager": "pacman",
+            }
+            after.sections["packages"].items["yay x86_64"] = {
+                "version": "12-1",
+                "manager": "pacman",
+            }
+            after.live["package_builds"]["walker-bin x86_64"] = {"built": 1, "validation": "none"}
+            after.live["package_builds"]["yay x86_64"] = {"built": 1, "validation": "none"}
+        verifier = Names(names)
+        before = arch_snap("1.7.0-3", GOOD, 100, os=os)
+        found = official.verify_pam(after, before, compare(before, after), verifier, "b0")
+        return found.get("omarchy_names"), verifier.lists  # fmt: skip
+
+    # Only the packages built on the machine count (pam is a signed one).
+    assert taken() == ({"taken": ["walker-bin"]}, 1)
+    # Not asked on Arch, or with nothing built on the machine; Omarchy at the baseline that
+    # says it is Arch now is still asked.
+    assert taken(os=("arch", None)) == (None, 0)
+    assert official.wants_omarchy_names(
+        _foreign_arch(),
+        arch_snap("1.7.0-3", GOOD, 100),
+    )
+    assert taken(foreign=False) == (None, 0)
+    # Unread: said, and asked again when a verifier is at hand.
+    unread, _ = taken(names="Omarchy's package list couldn't be read: no network")
+    assert unread == {"unread": "Omarchy's package list couldn't be read: no network",
+                      "transient": True}  # fmt: skip
+    stored = {"version": official.OFFICIAL_VERSION, "baseline_id": "b0", "files": {},
+              "omarchy_names": unread}  # fmt: skip
+    assert not official.stored_is_current(stored, "b0", retrying=True)
+    assert official.stored_is_current(stored, "b0", retrying=False)
+    assert official.stored_is_current(dict(stored, omarchy_names={"taken": []}), "b0", True)
+
+
+def _foreign_arch():
+    taken = arch_snap("1.7.0-3", GOOD, 100, os=("arch", None))
+    taken.sections["packages"].items["yay x86_64"] = {"version": "12-1", "manager": "pacman"}
+    taken.live["package_builds"]["yay x86_64"] = {"built": 1, "validation": "none"}
+    return taken
+
+
+def test_an_unread_omarchy_list_counts_for_the_run_s_scheduling():
+    class Starved(FakeVerifier):
+        omarchy_flags = {"starved": True}
+
+        def omarchy_names(self):
+            return "Omarchy's package list couldn't be read: out of time"
+
+    after, before = _foreign_arch(), arch_snap("1.7.0-3", GOOD, 100)
+    after.sections["host"] = before.sections["host"]  # Omarchy
+    found = official.verify_pam(after, before, compare(before, after), Starved(), "b0")
+    assert found["omarchy_names"]["starved"] is True
+    counted = official.summary(found)
+    assert counted["starved"] >= 1 and counted["transient"] >= 1
+
+
+# --- pam_exec lines in their package's own PAM file (John, 2026-12-18) -------------------------
+
+LOGIN = "/etc/pam.d/login"
+EXEC_LINE = f"{LOGIN}: auth optional pam_exec.so quiet /usr/bin/rm -f /run/x"
+
+
+def exec_snap(owners=None, sha=GOOD, rules=None, **item):
+    found = config_snap({}, owners if owners is not None else {LOGIN: owner("systemd", "x86_64")})
+    fields = {"content_sha256": sha, "mode": "0644", "size": 9, "content_bytes": 9, "uid": 0}
+    fields["gid"] = 0
+    found.sections["pam"] = Section({LOGIN: {**fields, **item}})
+    found.sections["pam_rules"] = Section(
+        rules if rules is not None else {EXEC_LINE: {"path": LOGIN}}
+    )
+    return found
+
+
+def exec_findings(snapshot, results, baseline=None):
+    from checker.checks import Context, run_checks
+
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=snapshot,
+        baseline_id="b0" if baseline else None,
+        since_baseline=compare(baseline, snapshot) if baseline else None,
+        baseline_snapshot=baseline, official=results,
+    )  # fmt: skip
+    found, _ = run_checks(context)
+    return [(f.band, f.title, f.variant) for f in found if f.check == "pam.changes"]
+
+
+def test_a_pam_exec_line_its_signed_package_ships_is_information_from_the_first_check():
+    now = exec_snap()
+    package = {LOGIN: {"sha256": GOOD, "mode": "0644"}}
+    # The first check: no baseline, and the file is still checked against its package.
+    result = official.verify_pam(now, None, None, FakeVerifier(package), None)
+    assert result["config_files"][LOGIN]["outcome"] == "matched"
+    assert result["config_files"][LOGIN]["how"] == "unchanged"
+    assert exec_findings(now, result) == [
+        ("info", "PAM runs a program (pam_exec), as its package ships it", "package_exec")
+    ]
+    # Unchanged since a baseline: checked all the same.
+    result = official.verify_pam(
+        now, exec_snap(), compare(exec_snap(), now), FakeVerifier(package), "b0"
+    )
+    assert exec_findings(now, result, exec_snap())[0][0] == "info"
+
+
+def test_a_pam_exec_line_its_package_doesn_t_explain_stays_medium():
+    now = exec_snap()
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    # Not the package's content, nor its mode.
+    for package in (
+        {LOGIN: {"sha256": BAD, "mode": "0644"}},
+        {LOGIN: {"sha256": GOOD, "mode": "0600"}},
+    ):
+        result = official.verify_pam(now, None, None, FakeVerifier(package), None)
+        assert exec_findings(now, result) == medium
+    # No package owns the file, or the package couldn't be had: nothing to hold it to.
+    unowned = exec_snap(owners={})
+    result = official.verify_pam(unowned, None, None, FakeVerifier({}), None)
+    assert LOGIN not in result["config_files"] and exec_findings(unowned, result) == medium
+    result = official.verify_pam(now, None, None, FakeVerifier(None), None)
+    assert exec_findings(now, result) == medium
+    # Checks run without the results (verification off): as before.
+    assert exec_findings(now, None) == medium
+
+
+def test_only_pam_files_with_a_pam_exec_line_are_checked_when_unchanged():
+    plain = exec_snap(rules={f"{LOGIN}: auth required pam_unix.so": {"path": LOGIN}})
+    verifier = FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}})
+    result = official.verify_pam(plain, None, None, verifier, None)
+    assert result["config_files"] == {} and verifier.asked == []
+
+
+def test_a_pam_exec_line_is_lowered_only_on_positive_evidence():
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    package = {LOGIN: {"sha256": GOOD, "mode": "0644"}}
+    # Another owner than root, or an owner or mode the collection didn't say: not checked.
+    for item in ({"uid": 1000}, {"gid": 5}, {"uid": None}, {"mode": None}):
+        now = exec_snap(**item)
+        verifier = FakeVerifier(package)
+        result = official.verify_pam(now, None, None, verifier, None)
+        assert LOGIN not in result["config_files"] and verifier.asked == [], item
+        assert exec_findings(now, result) == medium, item
+    # A read in doubt (the walk's hash and the text's differ): never matched.
+    now = exec_snap(sha256=GOOD, content_sha256=BAD)
+    result = official.verify_pam(now, None, None, FakeVerifier(package), None)
+    assert result["config_files"][LOGIN]["outcome"] == "not_checked"
+    assert exec_findings(now, result) == medium
+    # The package's mode not known: matched on content alone, which doesn't lower it.
+    now = exec_snap()
+    result = official.verify_pam(now, None, None, FakeVerifier({LOGIN: {"sha256": GOOD}}), None)
+    assert result["config_files"][LOGIN]["mode_unknown"] is True
+    assert exec_findings(now, result) == medium
+
+
+def test_a_result_that_isn_t_the_package_s_own_now_keeps_the_line_medium():
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    now = exec_snap()
+    good = official.verify_pam(
+        now, None, None, FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}}), None
+    )
+    assert exec_findings(now, good)[0][0] == "info"
+
+    def edited(**fields):
+        result = dict(good, config_files={LOGIN: {**good["config_files"][LOGIN], **fields}})
+        return exec_findings(now, result)
+
+    assert edited(older_than_seen=True) == medium  # a downgrade
+    assert edited(sha256=BAD) == medium  # a result for another content than the file's now
+    assert edited(generated_by="authselect") == medium  # no package ships it as written
+
+
+def test_a_package_match_without_a_collected_mode_or_root_owner_doesn_t_lower_it():
+    # A file that changed in another line is checked as changed, where a missing mode isn't
+    # compared: the check holds the collected file to a mode and a root owner too (#431).
+    medium = [("medium", "PAM runs a program (pam_exec)", None)]
+    now = exec_snap()
+    good = official.verify_pam(
+        now, None, None, FakeVerifier({LOGIN: {"sha256": GOOD, "mode": "0644"}}), None
+    )
+    for item in ({"mode": None}, {"uid": None}, {"gid": 1000}):
+        changed = exec_snap(**item)
+        assert exec_findings(changed, good) == medium, item
+
+
+def test_the_web_page_says_what_a_package_s_own_pam_exec_line_is():
+    from checker.web.finding_words import BY_VARIANT
+
+    what, todo = BY_VARIANT[("pam.changes", "package_exec")]
+    assert "signed package" in what and todo.startswith("Nothing to do")

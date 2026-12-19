@@ -317,8 +317,8 @@ masked, and the protection rules below decide what may be read at all.
 |---|---|---|
 | `cron` | `/etc/crontab`, `/etc/anacrontab`, `cron.allow`/`deny`, `at.allow`/`deny`; `/etc/cron.d` and `/etc/cron.{hourly,daily,weekly,monthly,yearly}`; every user's crontab (`/var/spool/cron/<user>` on RHEL, `/var/spool/cron/crontabs/<user>` on Ubuntu); queued `at` jobs (`/var/spool/at`, `/var/spool/cron/atjobs`), without their environment (below) | Running `at` jobs' output (`/var/spool/at/spool`, `/var/spool/cron/atspool`): anything a job printed |
 | `systemd` | `/etc/systemd/system.conf`, `user.conf` and their `.d` directories; system and user unit directories in `/etc`, `/run` (including `transient` and the generators' output) and `/usr/local/lib`, `/usr/lib`, `/lib`; the `system.control` drop-in directories in `/etc` and `/run`; generator directories in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib`, `/lib` (scripts as text, programs by hash) | `/var/lib/systemd/linger` (users whose own units start at boot); `~/.config/systemd/user`, `~/.config/systemd/user.control` and `~/.local/share/systemd/user` in every home |
-| `startup` | `rc.local`, `/etc/init.d`, `/etc/rc.d`; `/etc/environment`, `/etc/security/pam_env.conf`; the system shell start-up files (`/etc/profile`, `profile.d`, `bashrc`/`bash.bashrc`, zsh, fish, csh) and `/etc/skel`; `/etc/update-motd.d`; `/etc/xdg/autostart`; `/etc/ld.so.preload`, `/etc/ld.so.conf` and `ld.so.conf.d` | `.config/fish/conf.d`, `.config/autostart` and `.bashrc.d` in every home; `bin` and `.local/bin` in every home (not a home of `/`, nor one leading into the system's command folders), each file listed as a `home_startup_file` with `home_bin`, hashed, never read; a `system_commands` record of the names in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/usr/local/sbin` and `/snap/bin` (and whether they were all read); plus a `home_startup_scope` record of what a home is looked at for; plus a `home_startup_file` record with the SHA-256 of each of `.profile`, `.bash_profile`, `.bash_login`, `.bashrc`, `.bash_logout`, zsh's, csh's and fish's start-up files, `.pam_environment`, `.xprofile`, `.xsession`, `.ssh/rc`, `.ssh/environment` and `.bash_aliases` (which Debian's and Ubuntu's `.bashrc` reads) — for one that is a link, the SHA-256 of the file it leads to (`resolved`, `target_sha256`), under the same checks |
-| `hooks` | `/etc/apt/apt.conf` and `apt.conf.d` (`DPkg::Pre-Invoke` and the like); `/etc/dpkg/dpkg.cfg` and `dpkg.cfg.d`; `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/plugins` (including `post-transaction-actions.d`), `/etc/yum/pluginconf.d`, libdnf5's plugin directories, and the Python dnf plugins; udev rules in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib` and `/lib` | — |
+| `startup` | `rc.local`, `/etc/init.d`, `/etc/rc.d`; `/etc/environment`, `/etc/security/pam_env.conf`; the system shell start-up files (`/etc/profile`, `profile.d`, `bashrc`/`bash.bashrc`, zsh, fish, csh); `/etc/skel` read as a home is, for the same start-up files and folders at the same depths (what `useradd -m` copies into a new home; Omarchy's thousands of other files there are left out, so the walk is whole); `/etc/update-motd.d`; `/etc/xdg/autostart`; `/etc/ld.so.preload`, `/etc/ld.so.conf` and `ld.so.conf.d`; a desktop's sessions and display managers' settings (`/usr/share/wayland-sessions`, `/usr/share/xsessions`, `/etc/greetd`, `/etc/sddm.conf` and `sddm.conf.d`, `/etc/lightdm`, gdm's `custom.conf`) | `.config/fish/conf.d`, `.config/autostart` and `.bashrc.d` in every home, and a desktop's start-up places: Hyprland's configuration (`.config/hypr`) and where Omarchy's Lua also loads modules (`.local/state/hypr`, `.local/state/default`, `.config/default`, `.local/state/omarchy/toggles/hypr`, `.local/state/omarchy/workspace-layouts`, the theme's `hyprland.lua`), Omarchy's hooks (`.config/omarchy/hooks`), the session's environment (`.config/environment.d`, `.config/uwsm`, systemd's `user.conf` and `user.conf.d`) and the user's own sessions (`.local/share/wayland-sessions`, `.local/share/xsessions`) — in these folders a link's target is hashed too, under the same checks as a named file's (`resolved`, `target_sha256`), and each entry says which folder it was found under (`startup_dir`), wherever a link to the folder leads; `bin` and `.local/bin` in every home (not a home of `/`, nor one leading into the system's command folders), each file listed as a `home_startup_file` with `home_bin`, hashed, never read; a `system_commands` record of the names in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/usr/local/sbin` and `/snap/bin` (and whether they were all read); plus a `home_startup_scope` record of what a home is looked at for, and of the system's start-up files and folders read (`system`), so a file in a place an older collector didn't read isn't judged new; plus a `home_startup_file` record with the SHA-256 of each of `.profile`, `.bash_profile`, `.bash_login`, `.bashrc`, `.bash_logout`, zsh's, csh's and fish's start-up files, `.pam_environment`, `.xprofile`, `.xsession`, `.ssh/rc`, `.ssh/environment` and `.bash_aliases` (which Debian's and Ubuntu's `.bashrc` reads) — for one that is a link, the SHA-256 of the file it leads to (`resolved`, `target_sha256`), under the same checks |
+| `hooks` | `/etc/apt/apt.conf` and `apt.conf.d` (`DPkg::Pre-Invoke` and the like); `/etc/dpkg/dpkg.cfg` and `dpkg.cfg.d`; `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/plugins` (including `post-transaction-actions.d`), `/etc/yum/pluginconf.d`, libdnf5's plugin directories, and the Python dnf plugins; `/etc/pacman.conf` and pacman's hooks: the `*.hook` files directly in `/etc/pacman.d/hooks`, `/usr/share/libalpm/hooks` and every `HookDir` pacman.conf or a file it includes names (each path on the line, as pacman splits it; absolute, without `..`; a folder outside the system locations is listed and hashed, its text not sent); udev rules in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib` and `/lib` | — |
 
 Homes are found as in `accounts` (including domain users' homes), and each
 of `systemd` and `startup` records the search's `homes` summary. Nothing in
@@ -532,8 +532,51 @@ leading to one) gets `refused`, and the file is not read. `%config` files on
 RHEL are reported the same way as dpkg's configuration files. No file
 content is sent.
 
-**Limit: the checksums live on the same server.** Both rpm's database and
-dpkg's lists are files root can rewrite along with the program they
+**Arch family** (pacman's database, `/var/lib/pacman/local`, is present):
+no pacman command is run. The collector does `pacman -Qkk`'s checks itself
+from each package's folder: `desc` (name, version, dates, how pacman
+validated it), `files` (only its `%BACKUP%` section is used) and `mtree`
+(gzip). Each file's type, mode, owner and group (as numbers, as pacman
+records them), a symbolic link's target and the file's SHA-256 (MD5 for an
+old package that recorded only that) are compared, critical paths first and
+data not hashed, as for dpkg. A directory several packages share is checked
+once. A file the package backs up, or one `pacman.conf`'s `NoUpgrade` names,
+is a configuration file, reported apart (`conffile_changed`). A missing file
+that `NoExtract` names was never installed and is counted as excluded. The
+database is listed two levels down with the SHA-256 of every file in it
+(`checksum_store`). Every folder and list is treated as possibly planted:
+- a folder that is a symbolic link, or whose name pacman wouldn't give, is
+  not read;
+- a list hard-linked to a protected file is neither read nor hashed;
+- `desc` is read up to 256 KiB, `files` up to 32 MiB and `mtree` up to
+  32 MiB decompressed, one line at a time (a line over 64 KiB is skipped);
+- `mtree` parsing keeps only the keywords the check uses, stops at the
+  500,000-file limit and watches the time limit;
+- a name pacman would never install (a NUL, an empty, `.` or `..` part) is
+  a malformed line.
+
+A folder not read, or a list that is unreadable, refused or cut short, is
+named in the summary (`lists_unreadable`, `lists_truncated`). Those, a
+malformed line, and a file with no checksum (`no_digest`) make `complete`
+false. A package folder whose `files` can't be read is not checked at all,
+since its configuration files couldn't be told from its programs.
+
+When every file was checked, the collector also sends what packages declare about their files'
+modes and owners beyond their lists (`declared_state_file`). Postfix's `/etc/postfix/postfix-files`
+and each systemd-tmpfiles file in `/usr/lib/tmpfiles.d` that is exactly its package's, by the
+SHA-256 the package lists, is sent with its package and, for each line, only the fields the check
+reads: type, path, mode, user and group, never the argument, where a secret could be. Every other
+tmpfiles file in `/etc/tmpfiles.d`, `/run/tmpfiles.d`, `/usr/local/lib/tmpfiles.d` and
+`/usr/lib/tmpfiles.d` is sent with each line's type and path only, since systemd-tmpfiles uses
+the first line for a path and an administrator's may come first; one linked to `/dev/null` is sent
+empty (it hides the package's file of that name). A file that couldn't be read, is over 256 KiB,
+or has a line over 512 characters, and a folder that couldn't be listed or the time limit, is sent
+as `unreadable`: the check then explains nothing from tmpfiles. At most 20,000 lines in all. Each
+mode, owner or group difference also carries the file's whole state now (`now_mode`, `uid`,
+`gid`), which a declaration must match all of.
+
+**Limit: the checksums live on the same server.** rpm's database, dpkg's
+lists and pacman's are all files root can rewrite along with the program they
 describe, so a clean result means "unchanged, or changed and covered up",
 not "proven untouched". The `checksum_store` listing makes a rewrite visible
 against the baseline (a changed hash or change time), and on a first check
@@ -557,7 +600,9 @@ metadata, read with `getxattr`; no `getcap` is run) and decodes it —
 revisions 1 to 3, with a revision-3 attribute's user-namespace root id —
 into `cap_to_text`'s form, e.g. `cap_net_admin,cap_net_raw=ep`. Which
 package installed each file comes from dpkg's `.list` files (and its
-diversions) or rpm's database (only names and paths are read); paths are
+diversions), rpm's database, or the `%FILES%` section of pacman's `files`
+lists, read under the same limits as `package_verify` (only names and paths
+are read); paths are
 mapped through the links of merged `/usr` (and Fedora's `/usr/sbin` →
 `bin`, and `/opt` and `/usr/local` moved under `/var` on image-based
 systems), so a package's `/bin/ls` and the walk's `/usr/bin/ls` are the
@@ -914,9 +959,23 @@ packages installed system-wide by hand.
   architecture and install time; and from dpkg's status file, where there
   is one too, name, version and architecture, with the modification time
   of the package's file list in `/var/lib/dpkg/info` as its install time;
+  and from pacman's database, where there is one, name, version (with its
+  epoch), architecture, install and build times, how pacman validated it
+  (`validation`: `pgp` for a signed repository package, `none` for one
+  built on the machine, such as from the AUR) and its install reason
+  (`reason`: 1 when installed as another package's dependency). The
+  packager isn't sent: on a package built on the machine it is whoever
+  built it. A folder that can't be read is counted (`malformed_header`);
+  the module ends with an error only when there is no rpm, dpkg or pacman
+  database at all;
 - the package history, for threat packs (plan 4.4: when a fix arrived,
   not only when a package was last updated): dpkg's log
-  (`/var/log/dpkg.log` and its rotated copies, `.gz` read here) or dnf's
+  (`/var/log/dpkg.log` and its rotated copies, `.gz` read here), pacman's
+  (`/var/log/pacman.log`, its rotated copies and any `LogFile` pacman.conf
+  names; its times carry their offset and are sent as UTC, lines in the
+  format before pacman 5.1 are skipped, a copy compressed in a format this
+  collector can't open (zstd) is recorded as not examined; pacman doesn't
+  log architectures) or dnf's
   history database (`/var/lib/dnf/history.sqlite`, opened immutable like
   rpm's), going back 400 days or the look-back window if longer, the
   newest 20,000 changes: each install, upgrade, downgrade, reinstall,
@@ -942,11 +1001,32 @@ packages installed system-wide by hand.
   masked): `/etc/apt/sources.list`, `sources.list.d`, `/etc/yum.repos.d`,
   `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/vars`, `/etc/yum/vars`
   (apt's `Dir::Etc::SourceParts` lives in `apt.conf.d`, which `hooks`
-  collects);
+  collects); `/etc/pacman.conf` (its repositories in the order pacman
+  searches them), `/etc/pacman.d/mirrorlist` and every file its `Include`
+  lines name, followed as pacman follows them (each read under the
+  protection rules, globs expanded, includes
+  inside includes up to pacman's depth of 10, at most 64 files; past that,
+  or a file cut short, is recorded as not examined). Then one
+  `pacman_repositories` record: the repositories in pacman's order (a
+  repository an included file names stands where the `Include` does; a
+  repeated name keeps its first place; a section's name is everything between
+  its brackets, as pacman reads it; at most 64, with `more` counting the rest,
+  and names past 256 characters cut and counted) and each section's
+  `SigLevel`, resolved word by word as pacman does (`package`, `package_trust`,
+  `database`, `database_trust`: only those it sets), `[options]`' as
+  `options`. Gaps in reading pacman.conf are named as the repositories' too;
 - signing keys as file facts and SHA-256 only, never their bytes (for a
   link, the SHA-256 of what it points to):
   `/etc/apt/trusted.gpg`, `trusted.gpg.d`, `/etc/apt/keyrings`,
-  `/usr/share/keyrings`, `/etc/pki/rpm-gpg`;
+  `/usr/share/keyrings`, `/etc/pki/rpm-gpg`, `/usr/share/pacman/keyrings`,
+  and pacman's `pubring.gpg` and `trustdb.gpg` in `/etc/pacman.d/gnupg`
+  or the `GPGDir` pacman.conf names. Nothing else in a GnuPG home is read,
+  and GnuPG's private keys and revocation certificates
+  (`private-keys-v1.d`, `openpgp-revocs.d`, `secring.gpg`) are refused
+  however a path leads to them (an `Include`, a `HookDir`, a link, a key
+  folder linked elsewhere: pacman's are also protected by inode): pacman's
+  keyring holds the machine's own signing key, kept as text with no
+  passphrase;
 - the names (and, for Python, versions) of packages installed
   system-wide by hand, from their folder names: `*.dist-info` and
   `*.egg-info` in `/usr/local/lib/python3*/dist-packages` and
@@ -1054,11 +1134,13 @@ exploit attempts that got an answer, error bursts.
   `/etc/nginx/nginx.conf`, `conf.d`, `sites-enabled`;
   `/etc/apache2/apache2.conf`, `envvars`, `sites-enabled`, `conf-enabled`;
   `/etc/httpd/conf/httpd.conf`, `conf.d`; `/etc/php-fpm.conf`,
-  `/etc/php-fpm.d`, `/etc/php/*/fpm/php-fpm.conf` and `pool.d`, and
+  `/etc/php-fpm.d`, `/etc/php/*/fpm/php-fpm.conf` and `pool.d`, Arch's
+  `/etc/php/php-fpm.conf` and `php-fpm.d`, and
   Remi's `/etc/opt/remi/php*/php-fpm.conf` and `php-fpm.d`;
 - PHP's own settings, for threat packs' mitigations (decision D4): each
   web-facing PHP's `php.ini` and `conf.d/*.ini` (`/etc/php/*/{fpm,apache2,cgi}`,
-  not the CLI's; `/etc/php.ini` and `/etc/php.d`; Remi's
+  not the CLI's; `/etc/php.ini` and `/etc/php.d`; Arch's `/etc/php/php.ini` and
+  `conf.d`, which its CLI shares; Remi's
   `/etc/opt/remi/php*/php.ini` and `php.d`), by file, never by running
   `php`. Only directive and `[section]` lines are sent, masked; comments and
   blank lines are left out. A directive whose value is or may hold a

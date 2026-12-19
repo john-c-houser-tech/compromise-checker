@@ -118,6 +118,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
                 "new_package",
                 "version_unknown",
                 "first_look",
+                "package_exec",  # a pam_exec line as its signed package ships it
             ),
             (),
         ),
@@ -245,7 +246,11 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     # Shutdown/Reboot only when nothing explains it; an unclean one is a crash or power loss.
     "system.reboot": {"unexplained": ("T1529",), "*": ()},
     "software.packages": (),
-    "software.repository": {"key": ("T1553",), "*": ()},  # Subvert Trust Controls
+    "software.repository": {
+        "key": ("T1553",),
+        "signatures": ("T1553",),
+        "*": (),
+    },  # Subvert Trust Controls
     "software.tools": {
         "attack_tool": ("T1105",),  # Ingress Tool Transfer
         "compiler": (),  # a compiler installed: nothing was compiled yet

@@ -224,7 +224,23 @@ def build(staged: Path, version: str, program: Path = PROGRAM) -> Path:
     for name in (releases.MANIFEST, releases.SIGNATURE):
         shutil.copyfile(staged / name, target / name)
         os.chmod(target / name, 0o644)
+    keep_release(staged, target / KEPT)
     return target
+
+
+KEPT = "release"  # as the installer keeps it (release/install.py): a version's whole release
+
+
+def keep_release(staged: Path, kept: Path) -> None:
+    """The release's checked files (the signed manifest and every file it lists, its installer
+    among them) beside the version built from them, so it can be built again from them: on
+    Omarchy, a pacman hook runs that installer after an update moves Python to a new version.
+    Not the dependencies' wheels, which the installer fetches against the signed hashes."""
+    kept.mkdir(mode=0o755)
+    for found in sorted(staged.iterdir()):
+        if found.is_file() and not found.is_symlink():
+            shutil.copyfile(found, kept / found.name)
+            os.chmod(kept / found.name, 0o644)
 
 
 def status_script_of(target: Path) -> Path:

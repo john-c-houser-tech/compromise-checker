@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 
+from checker import declared as declared_states
 from checker.checks import COMPROMISE, HYGIENE, Context, Finding, check
 
 # What an intruder replaces to hide or to keep access.
@@ -211,6 +212,9 @@ def _mode_change(path: str, item: dict, critical: bool) -> tuple[str, str, str]:
 def package_changed(context: Context) -> list[Finding]:
     findings = []
     uncertain = context.uncertain("package_changes")
+    # What a repository's package itself declares (Arch: tmpfiles.d, Postfix's table): not a change.
+    declared = declared_states.declarations(context.snapshot)
+    signed = declared_states.repository_packages(context.snapshot)
     for path, item in context.items("package_changes").items():
         package = item.get("package") or "?"
         results = set(item.get("results") or [item.get("result")])
@@ -228,6 +232,8 @@ def package_changed(context: Context) -> list[Finding]:
                         variant="config",
                     )
                 )
+            continue
+        if declared_states.explained(path, item, declared, context.snapshot, signed):
             continue
         found = _difference(path, item)
         if found is None:
@@ -252,7 +258,10 @@ def package_changed(context: Context) -> list[Finding]:
         touched = [(how, k) for how in ("added", "changed", "removed") for k in diff[how]]
         updated = _packages_changed(context)
         installed = {_name_arch(k) for k in context.items("packages")}
-        unexplained = [(how, k) for how, k in touched if not _list_explained(k, updated, installed)]
+        folders = _pacman_folders(context)
+        unexplained = [
+            (how, k) for how, k in touched if not _list_explained(k, updated, installed, folders)
+        ]
         if unexplained:
             names = ", ".join(k.rsplit("/", 1)[-1] for _, k in unexplained[:3])
             more = f" and {len(unexplained) - 3} more" if len(unexplained) > 3 else ""
@@ -288,6 +297,10 @@ def package_changed(context: Context) -> list[Finding]:
 
 DPKG_INFO = "/var/lib/dpkg/info"
 DPKG_OWN = frozenset({DPKG_INFO, "/var/lib/dpkg/status"})
+# pacman's database: a folder per package, NAME-[EPOCH:]VERSION-RELEASE, holding desc, files and
+# mtree. An update removes the old version's folder and adds the new one's.
+PACMAN_LOCAL = "/var/lib/pacman/local"
+PACMAN_OWN = frozenset({PACMAN_LOCAL, PACMAN_LOCAL + "/ALPM_DB_VERSION"})
 
 
 def _name_arch(key: str) -> tuple[str, str]:
@@ -311,10 +324,35 @@ def _packages_changed(context: Context) -> set[tuple[str, str]]:
     return {_name_arch(k) for k in keys}
 
 
+def _pacman_folders(context: Context) -> set[str]:
+    """pacman's database folders an update since the baseline accounts for: NAME-VERSION, for
+    each version of a package updated (the one before and the one after), and of one installed or
+    removed when both listings were whole."""
+    diff = context.changes("packages")
+    if diff is None:
+        return set()
+    folders = set()
+    for key, fields in diff["changed"].items():
+        versions = fields.get("version")
+        if isinstance(versions, list):
+            folders |= {f"{_name_arch(key)[0]}-{v}" for v in versions if isinstance(v, str)}
+    if diff.get("comparable", True):
+        for kind in ("added", "removed"):
+            for key, item in diff[kind].items():
+                if isinstance(item, dict) and isinstance(item.get("version"), str):
+                    folders.add(f"{_name_arch(key)[0]}-{item['version']}")
+    return folders
+
+
 def _list_explained(
-    path: str, updated: set[tuple[str, str]], installed: set[tuple[str, str]]
+    path: str,
+    updated: set[tuple[str, str]],
+    installed: set[tuple[str, str]],
+    folders: set[str] = frozenset(),
 ) -> bool:
-    """Whether a changed checksum list is one dpkg rewrote for its own package's update:
+    """Whether a changed checksum list is one dpkg or pacman rewrote for its own package's
+    update. pacman's: the package's folder or a list in it, NAME-VERSION for a version the update
+    took it from or to (`folders`), or the database's own folder and version file. dpkg's:
     <package>:<arch>.<kind> or <package>.<kind> in its info directory, matched by name and
     architecture (a list without one belongs to a package installed for a single
     architecture), or, with some package updated, the directory itself and its status
@@ -322,8 +360,11 @@ def _list_explained(
     to one."""
     if not updated:
         return False
-    if path in DPKG_OWN:
+    if path in DPKG_OWN or path in PACMAN_OWN:
         return True
+    if path.startswith(PACMAN_LOCAL + "/"):
+        # The package's folder, or a list inside it: named by the package and its version.
+        return path[len(PACMAN_LOCAL) + 1 :].split("/", 1)[0] in folders
     folder, _, name = path.rpartition("/")
     if folder != DPKG_INFO or "." not in name:
         return False

@@ -181,6 +181,18 @@ class Match(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _names_the_package(self) -> Match:
+        # Software nothing signed vouches for (the Arch and Omarchy plan, decision 3): a rule for
+        # one package mustn't hide the next one built on the machine.
+        if (
+            self.check == "software.packages"
+            and self.variant in ("foreign", "replaced", "omarchy_name")
+            and self.package is None
+        ):
+            raise ValueError(f"a rule for {self.variant} packages must name the package")
+        return self
+
+    @model_validator(mode="after")
     def _known_check(self) -> Match:
         checks = load_checks()
         if self.check not in checks:
@@ -866,6 +878,10 @@ def _moment(text: str | None) -> datetime | None:
 # module that isn't its package's file, under a rule for unchecked changes; #217:
 # its owner moved, which is how such a module would be hidden).
 NAMED_ONLY = {
+    # Software nothing signed vouches for (the Arch and Omarchy plan, decision 3): a rule names it.
+    ("software.packages", "foreign"),
+    ("software.packages", "replaced"),
+    ("software.packages", "omarchy_name"),
     ("pam.changes", "differs"),
     ("pam.changes", "owner_changed"),
     ("pam.changes", "owners_cut"),
@@ -876,6 +892,10 @@ NAMED_ONLY = {
     ("pam.changes", "unhashed"),
     ("pam.changes", "elsewhere"),
     ("pam.changes", "unexamined"),  # couldn't be read: how a change would go unseen
+    # pacman's repositories: one put above the others, or signatures turned off. A rule for a
+    # known edit of pacman.conf mustn't hide them.
+    ("software.repository", "above"),
+    ("software.repository", "signatures"),
     # A home's bin file named like a system command: a rule for a home's churn mustn't hide it.
     ("persistence.homes", "home_bin_shadow"),
     ("persistence.changes", "home_bin_system"),

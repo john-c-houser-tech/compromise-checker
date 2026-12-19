@@ -84,7 +84,7 @@ DIRECTORY_PORTS = {
     3269: ("LDAP GC", "medium"),
     88: ("Kerberos", "medium"),
 }
-WEB_USERS = {"www-data", "apache", "nginx", "httpd", "lighttpd", "wwwrun"}
+WEB_USERS = {"www-data", "apache", "nginx", "httpd", "http", "lighttpd", "wwwrun"}  # http: Arch
 TOR_PORTS = {9001, 9030}
 CAPTURE_TOOLS = {
     "tcpdump",

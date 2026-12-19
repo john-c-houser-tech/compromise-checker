@@ -16,16 +16,38 @@ import subprocess
 import tempfile
 from importlib import resources
 
-# The pinned keys: name -> (primary fingerprint, file in keys/). Each
+
+def _ring(stem: str) -> frozenset[str]:
+    """The primary fingerprints keys/<stem>.txt lists, one a line."""
+    text = (resources.files("checker.verify") / "keys" / f"{stem}.txt").read_text()
+    return frozenset(line.strip().upper() for line in text.splitlines() if line.strip())
+
+
+# The pinned keys: name -> (primary fingerprint, or a set of them, file in keys/). Each single
 # fingerprint was checked against two sources when it was added
-# (plans/pam-offserver-verify-plan-2026-11-21.md, V.1 and V.2).
-KEYS = {
+# (plans/pam-offserver-verify-plan-2026-11-21.md, V.1 and V.2). Arch's packages are signed by its
+# packagers' keys, which its master keys certify, and Omarchy's by its own two: both sets are what
+# pacman itself trusts, made by scripts/pacman_keys.py from the signed keyring packages
+# (plans/arch-omarchy-plan-2026-12-17.md, A.4).
+KEYS: dict[str, tuple[str | frozenset[str], str]] = {
     "ubuntu-2018": ("F6ECB3762474EDA9D21B7022871920D1991BC93C", "ubuntu-archive-2018.asc"),
     "rocky-9": ("21CB256AE16FC54C6E652949702D426D350D275D", "rocky-9.asc"),
     "rocky-10": ("FC226859C0860BF0DDB95B085B106C736FEDFC85", "rocky-10.asc"),
     "almalinux-9": ("BF18AC2876178908D6E71267D36CB86CB86B3716", "almalinux-9.asc"),
     "almalinux-10": ("EE6DB7B98F5BF5EDD9DA0DE5DEE5C11CC2A1E572", "almalinux-10.asc"),
+    "archlinux": (_ring("archlinux-packagers"), "archlinux-packagers.asc"),
+    "omarchy": (_ring("omarchy"), "omarchy.asc"),
 }
+
+
+def fingerprints(names) -> set[str]:
+    """Every primary fingerprint the pinned keys `names` stand for."""
+    found: set[str] = set()
+    for name in names:
+        pinned = KEYS[name][0] if name in KEYS else ()
+        found.update({pinned} if isinstance(pinned, str) else pinned)
+    return found
+
 
 TIMEOUT = 30  # seconds for one gpgv run
 MAX_SIGNED = 64 * 1024 * 1024  # what a clear-signed file may hold
@@ -115,7 +137,7 @@ def _run_in(gpgv, names, args, files):
 
 def _signer(status: str, names) -> str:
     """The pinned fingerprint that made the one valid signature, or SignatureError."""
-    allowed = {KEYS[name][0] for name in names}
+    allowed = fingerprints(names)
     valid, problems = [], []
     for line in status.splitlines():
         parts = line.split()

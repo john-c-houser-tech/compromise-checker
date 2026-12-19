@@ -28,6 +28,8 @@ SYSCALLS = {
     (X86, "82"): "rename",
     (X86, "83"): "mkdir",
     (X86, "91"): "fchmod",
+    (X86, "93"): "fchown",
+    (X86, "190"): "fsetxattr",
     (X86, "257"): "openat",
     (X86, "258"): "mkdirat",
     (X86, "259"): "mknodat",
@@ -164,6 +166,19 @@ def test_postdrop_s_queue_files_and_grub_s_open_file_are_disclosed():
     )
     assert len(judge(other).unexpected) == 2
     assert judge(event("evil", "/tmp/evil", "ftruncate")).unexpected
+    # Arch's postdrop is /usr/bin/postdrop (/usr/sbin links there): the same, and as kept in.
+    arch = event(
+        "postdrop",
+        "/usr/bin/postdrop",
+        "openat",
+        ("maildrop/883674.5178", "CREATE", "fd:01"),
+        cwd="/var/spool/postfix",
+    ) + event("postdrop", "/usr/bin/postdrop", "fchmod")
+    assert judge(arch).unexpected == []
+    elsewhere = event(
+        "postdrop", "/usr/bin/postdrop", "openat", ("maildrop/x", "CREATE", "fd:01"), cwd="/etc"
+    )
+    assert judge(elsewhere).unexpected
 
 
 def test_the_user_manager_clearing_generator_output_in_memory_is_disclosed():
@@ -209,6 +224,51 @@ def test_relative_symlink_destinations_are_resolved_and_judged():
 def test_pathless_permission_changes_count_only_from_the_session_manager():
     verdict = judge(SESSION + event("sshd", SSHD, "fchmod"))
     assert verdict.unexpected == ["sshd (/usr/sbin/sshd) fchmod (no path)"]
+
+
+def titled(text, command):
+    """An event with its PROCTITLE record: the command line, NUL-separated, hex-encoded."""
+    serial = text.split("msg=audit(")[1].split(")")[0]
+    title = command.replace(" ", "\0").encode().hex().upper()
+    return text + f"type=PROCTITLE msg=audit({serial}): proctitle={title}\n"
+
+
+COLLECTOR_COMMAND = "command: /usr/bin/sudo -n -ll -U scanner"
+
+
+def test_arch_s_login_changes_on_open_files_are_disclosed_by_program_and_call():
+    login = (
+        event("sshd-session", "/usr/lib/ssh/sshd-session", "fchown")
+        + event("sshd-session", "/usr/lib/ssh/sshd-session", "fsetxattr")
+        + event("(sd-pam)", "/usr/lib/systemd/systemd-executor", "fsetxattr")
+        + titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), proof.LOGIN_SUDO)
+    )
+    verdict = judge(login)
+    assert verdict.unexpected == [] and len(verdict.disclosed) == 4
+    # The sudo the collector starts (its sudo rules) labels its connections to systemd's user
+    # database the same way (Omarchy, traced 2026-12-18): that call, by that exact command line.
+    listing = titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), proof.COLLECTOR_SUDO)
+    assert proof.COLLECTOR_SUDO == "/usr/bin/sudo -n -ll -U scanner"
+    verdict = judge(listing)
+    assert verdict.unexpected == [] and "systemd's user database" in verdict.disclosed[0]
+    # Anything else by it is the collector's: not excused.
+    assert judge(titled(event("sudo", "/usr/bin/sudo", "fchown"), proof.COLLECTOR_SUDO)).unexpected
+    for other in ("sudo -n -ll -U scanner", "/usr/bin/sudo -n -ll -U root", "/usr/bin/sudo -l"):
+        assert judge(titled(event("sudo", "/usr/bin/sudo", "fsetxattr"), other)).unexpected
+    # The open file it changed, where the kernel records its type (a nameless PATH record):
+    # a socket is accepted; a regular file never, and the report says which.
+    stamp = listing.split("msg=audit(")[1].split(")")[0]
+
+    def on(mode):
+        return listing + f"type=PATH msg=audit({stamp}): item=0 name=(null) mode={mode}\n"
+
+    assert judge(on("0140777")).unexpected == []
+    [line] = judge(on("0100644")).unexpected
+    assert "open file's mode 0100644" in line and COLLECTOR_COMMAND in line
+    assert judge(event("sudo", "/usr/bin/sudo", "fsetxattr")).unexpected  # no command line
+    # Another call by the same programs, or the same call by another: not excused.
+    assert judge(event("sudo", "/usr/bin/sudo", "fchown")).unexpected
+    assert judge(event("x", "/tmp/x", "fsetxattr")).unexpected
 
 
 def test_dot_dot_cannot_climb_out_of_a_disclosed_prefix():
@@ -392,7 +452,12 @@ def docker_step(tmp_path, apt_ends: int):
     import re
     import subprocess
 
-    part = re.search(r"^if command -v ufw .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE).group(0)
+    # ufw turned on (Ubuntu's and Omarchy's), then Docker (Ubuntu's, where apt-get is).
+    part = re.search(
+        r"^if command -v ufw .*?^fi\nif command -v ufw .*?^fi$",
+        proof.SETUP,
+        re.DOTALL | re.MULTILINE,
+    ).group(0)
     tools = tmp_path / "bin"
     tools.mkdir()
     calls = tmp_path / "calls"
@@ -449,14 +514,14 @@ def test_a_podman_container_that_couldnt_start_says_why_too(tmp_path):
     import re
     import subprocess
 
-    part = re.search(r"^if ! command -v ufw .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE).group(
-        0
-    )
+    part = re.search(
+        r"^if ! command -v apt-get .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE
+    ).group(0)
     import shutil
 
     tools = tmp_path / "bin"
     tools.mkdir()
-    for name in ("tail", "sed"):  # what the step uses, and nothing else this machine has (ufw)
+    for name in ("tail", "sed"):  # what the step uses, and nothing else this machine has (apt-get)
         (tools / name).symlink_to(shutil.which(name))
     (tools / "dnf").write_text("#!/bin/sh\necho 'Error: Failed to download metadata' >&2\nexit 1\n")
     (tools / "dnf").chmod(0o755)
@@ -486,3 +551,231 @@ def test_the_setup_script_is_shell_that_parses():
         check=False,
     )
     assert done.returncode == 0, done.stderr
+
+
+def test_a_failed_setup_says_its_last_lines_and_the_failing_command(capsys):
+    import subprocess
+
+    import asyncssh
+
+    # The trap names the command that stopped the setup.
+    head = proof.SETUP.split("\n")[1:4]
+    for body, line in ((["true", "false"], 5), (["f() { true; false; }", "f"], 4)):
+        # The second fails inside a function, as `again` does when its last try fails.
+        done = subprocess.run(
+            ["bash", "--norc", "--noprofile", "-c", "\n".join([*head, *body, "echo never"])],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 1 and "never" not in done.stdout
+        assert done.stderr.count("proof setup: failed") == 1
+        assert f"proof setup: failed (status 1) at line {line}: false" in done.stderr
+
+    class Conn:
+        async def run(self, *args, **kwargs):
+            raise asyncssh.ProcessError(
+                None, "setup", None, 1, None, 1, "", "a\n" * 20 + "pacman: error\n"
+            )
+
+    with pytest.raises(asyncssh.ProcessError):
+        asyncio.run(proof.set_up(Conn(), "the setup", "arch"))
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 15 and printed[-1] == "arch: setup said: pacman: error"
+
+
+def test_arch_s_setup_tries_pacman_again_from_arch_s_own_mirror(tmp_path):
+    import re
+    import shutil
+    import subprocess
+
+    # The Arch block alone, with a pacman that times out twice and a mirrorlist of one.
+    block = re.search(r"^if command -v pacman .*?^fi$", proof.SETUP, re.DOTALL | re.MULTILINE)[0]
+    mirrors = tmp_path / "mirrorlist"
+    mirrors.write_text("Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch\n")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("sed", "grep", "cat", "mv"):
+        (tools / name).symlink_to(shutil.which(name))
+    calls = tmp_path / "calls"
+    fakes = {
+        # Fails its first two upgrades, as a mirror timing out would.
+        "pacman": f'echo "pacman $*" >> {calls}\n'
+        f'case "$*" in *-Su*) [ "$(grep -c -- -Su {calls})" -ge 3 ] || exit 1;; esac\n',
+        "sleep": "",
+        "systemctl": "",
+        "pacman-key": "",
+    }
+    for name, body in fakes.items():
+        (tools / name).write_text("#!/bin/sh\n" + body)
+        (tools / name).chmod(0o755)
+    script = block.replace("/etc/pacman.d/mirrorlist", str(mirrors)).replace(
+        "/etc/pacman.d/gnupg/pubring.gpg", str(mirrors)
+    )
+    done = subprocess.run(  # noqa: S603
+        [shutil.which("bash"), "--norc", "--noprofile", "-eu", "-c", script],
+        env={"PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    first, *rest = mirrors.read_text().splitlines()
+    assert first == "Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch"
+    assert rest == ["Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch"]
+    upgrades = [c for c in calls.read_text().splitlines() if "-Su" in c]
+    assert len(upgrades) == 3 and "--ignore linux,linux-lts,linux-firmware*" in upgrades[0]
+
+
+# --- Omarchy: an Arch server turned into Omarchy as Omarchy's ISO does it (plan A.6) ----------
+
+
+def test_omarchy_is_an_arch_server_and_its_setup_comes_after_arch_s_packages():
+    assert proof.IMAGES["omarchy"] == "linode/arch"
+    setup = proof.setup_script("omarchy", "192.0.2.7", "ssh-ed25519 AAAAscanner")
+    assert "{" + "omarchy" not in setup and "{controller}" not in setup
+    assert 'from="192.0.2.7"' in setup and "ssh-ed25519 AAAAscanner" in setup
+    # After Arch's packages (the `again` helper and an up-to-date system), before the scanner.
+    arch_packages = setup.index("podman curl >/dev/null")
+    omarchy = setup.index("omarchy-apply-system --install-user owner --first-install")
+    assert arch_packages < omarchy < setup.index("useradd --create-home --shell /bin/sh")
+    # Omarchy's key is the one the checker pins, trusted locally: nothing fetched unchecked.
+    keys = proof.Path(proof.__file__).resolve().parents[2] / "checker" / "verify" / "keys"
+    assert (keys / "omarchy.asc").read_text().strip() in setup
+    for fingerprint in (keys / "omarchy.txt").read_text().split():
+        assert fingerprint in setup.split("for fingerprint in ", 1)[1].split(";", 1)[0]
+    assert "--first-install" in setup.split("omarchy-provision-user", 1)[1].split("\n", 1)[0]
+
+
+def test_the_other_distributions_setup_has_no_omarchy_in_it():
+    for distro in ("arch", "ubuntu24.04", "rocky9"):
+        setup = proof.setup_script(distro, "192.0.2.7", "k")
+        assert "omarchy-apply-system" not in setup and "pkgs.omarchy.org" not in setup
+        assert setup == proof.SETUP.replace("# {omarchy}\n", "").replace(
+            "{controller}", "192.0.2.7"
+        ).replace("{scanner_key}", "k")
+
+
+def test_omarchy_s_setup_puts_its_repository_first_and_takes_its_lists(tmp_path):
+    import re
+    import subprocess
+
+    conf = tmp_path / "pacman.conf"
+    conf.write_text("[options]\nSigLevel = Required\n#[core-testing]\n[core]\nInclude = m\n")
+    [edit] = re.findall(r"^sed -i '0,.*?/etc/pacman.conf$", proof.OMARCHY_SETUP, re.M | re.S)
+    done = subprocess.run(
+        ["bash", "-euc", edit.replace("/etc/pacman.conf", str(conf))],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert conf.read_text().splitlines()[3:7] == [
+        "[omarchy]",
+        "Server = https://pkgs.omarchy.org/stable/$arch",
+        "",
+        "[core]",
+    ]
+    lists = tmp_path / "base.packages"
+    lists.write_text("# a comment\nhyprland\n\n   \n  # indented\nwaybar\n")
+    [pick] = re.findall(r"grep -hv '[^']*'", proof.OMARCHY_SETUP)
+    done = subprocess.run(
+        ["bash", "-euc", f"{pick} {lists}"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.stdout.split() == ["hyprland", "waybar"]
+
+
+def test_omarchy_s_setup_has_longer_and_its_mirror_and_services_after_omarchy_s_steps():
+    assert proof.setup_timeout("omarchy") == 3600 and proof.setup_timeout("arch") == 1800
+    setup = proof.setup_script("omarchy", "192.0.2.7", "k")
+    apply = setup.index("omarchy-apply-system")
+    # Omarchy's own copy of Arch from the first upgrade on, and never Arch's live mirror after
+    # it: Omarchy's packages are built against that copy (the first run, 2026-12-18).
+    assert setup.startswith(f"ARCH_MIRROR='{proof.OMARCHY_ARCH_MIRROR}'\n")
+    assert "geo.mirror.pkgbuild.com" not in setup[apply:]
+    assert setup.index("docker.socket", apply) > apply  # the detection proof's container
+    assert "disable --now limine-snapper-sync.service" in setup
+    assert "tail -n 40 /var/log/omarchy-install.log" in setup
+
+
+def test_the_setup_s_first_mirror_is_omarchy_s_only_on_omarchy():
+    import re
+    import subprocess
+
+    [pick] = re.findall(r"^    mirror=.*$", proof.SETUP, re.M)
+    for distro, server in (
+        ("arch", "https://geo.mirror.pkgbuild.com/$repo/os/$arch"),
+        ("omarchy", proof.OMARCHY_ARCH_MIRROR),
+    ):
+        head = proof.setup_script(distro, "192.0.2.7", "k").split("\n", 1)[0]
+        prefix = head + "\n" if head.startswith("ARCH_MIRROR=") else ""
+        done = subprocess.run(
+            ["bash", "-euc", f'{prefix}{pick}\necho "$mirror"'],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.stdout.strip() == server, done.stderr
+
+
+def test_omarchy_s_mirror_list_is_its_copy_of_arch_alone_and_matches_it(tmp_path):
+    import re
+    import subprocess
+
+    [block] = re.findall(r"^    list=/etc/pacman.d/mirrorlist.*?^    fi$", proof.SETUP, re.M | re.S)
+    for distro, expected in (
+        ("arch", ["Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch", "Server = old"]),
+        ("omarchy", [f"Server = {proof.OMARCHY_ARCH_MIRROR}"]),
+    ):
+        mirrors = tmp_path / f"{distro}-mirrorlist"
+        mirrors.write_text("Server = old\n")
+        head = proof.setup_script(distro, "192.0.2.7", "k").split("\n", 1)[0]
+        prefix = head + "\n" if head.startswith("ARCH_MIRROR=") else ""
+        [pick] = re.findall(r"^    mirror=.*$", proof.SETUP, re.M)
+        script = prefix + pick + "\n" + block.replace("/etc/pacman.d/mirrorlist", str(mirrors))
+        done = subprocess.run(
+            ["bash", "-euc", script],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,  # noqa: S607
+        )
+        assert done.returncode == 0, done.stderr
+        assert mirrors.read_text().splitlines() == expected
+    # -uu on Omarchy only: the image's newer packages go back to Omarchy's copy of Arch.
+    assert "pacman -Su${ARCH_MIRROR:+u} " in proof.SETUP
+    setup = proof.setup_script("omarchy", "192.0.2.7", "k")
+    assert setup.index("again pacman -Sy --noconfirm >/dev/null") > setup.index(
+        "omarchy-apply-system"
+    )
+
+
+def test_a_write_the_proof_doesn_t_know_says_which_command_made_it():
+    event = {
+        "syscall": "fsetxattr",
+        "comm": "sudo",
+        "exe": "/usr/bin/sudo",
+        "cwd": "/",
+        "proctitle": "sudo -n -ll -U scanner",
+        "pid": "812",
+        "ppid": "790",
+        "paths": [],
+    }
+    verdict = proof.classify([event])
+    assert verdict.unexpected == [
+        "sudo (/usr/bin/sudo) fsetxattr (no path)"
+        " [command: sudo -n -ll -U scanner; pid 812, parent 790]"
+    ]
+    # The login's own sudo is still login machinery.
+    login = {**event, "proctitle": proof.LOGIN_SUDO}
+    assert proof.classify([login]).unexpected == []
+    raw = (
+        "type=SYSCALL msg=audit(1.0:7): arch=c000003e syscall=190 success=yes exit=0 a0=3 "
+        'ppid=790 pid=812 auid=1001 uid=0 comm="sudo" exe="/usr/bin/sudo" key="cc-write"\n'
+        "type=PROCTITLE msg=audit(1.0:7): proctitle=7375646F002D6E\n"
+    )
+    [parsed] = proof.parse_audit(raw, {("c000003e", "190"): "fsetxattr"})
+    assert (parsed["pid"], parsed["ppid"], parsed["proctitle"]) == ("812", "790", "sudo -n")

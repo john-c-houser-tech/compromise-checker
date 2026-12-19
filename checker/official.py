@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from checker import authselect
+from checker import authselect, family
 from checker.packs.versions import VersionError, compare
 from checker.snapshot import Snapshot
 from checker.verify import Contents, Lookup, Verifier, compare_mode, package_paths
@@ -34,11 +34,15 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 10  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 14  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
-# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b)
+# rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
+# Omarchy's packages (the Arch and Omarchy plan, A.4b); 12: an Arch or Omarchy package that
+# doesn't check out at the source is a version_unverified finding, not only a note (#421); 13: the
+# packages built on an Omarchy machine under a name Omarchy's repository has (A.5b); 14: a PAM
+# file with a pam_exec line, checked whether it changed or not (Omarchy's login files)
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
-# A package name, version or architecture as dpkg and rpm make them.
+# A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
 # The machine's own architectures by uname, and 32-bit ones beside them in
 # their own directories (multilib): an architecture the checker doesn't
@@ -53,7 +57,15 @@ NATIVE = {
 MULTILIB = re.compile(r"/(?:usr/)?lib/(?:i386-linux-gnu/)?security/")
 # Outcomes where the signed package contradicts the server's file.
 MISMATCHES = ("differs", "absent", "link")
-SYSTEMS = {"ubuntu": "dpkg", "rocky": "rpm", "almalinux": "rpm", "rhel": "rpm"}
+SYSTEMS = {
+    "ubuntu": "dpkg",
+    "rocky": "rpm",
+    "almalinux": "rpm",
+    "rhel": "rpm",
+    # Arch and Omarchy (the plan's A.4): rolling, so there's no release to hold to the baseline's.
+    "arch": "pacman",
+    "omarchy": "pacman",
+}
 # The PAM module directories the collector walks (PAM_MODULE_DIRS), one or two
 # levels down: /etc/security/ (configuration) is not one of them.
 MODULE_PATH = re.compile(r"/(?:usr/)?(?:lib64|lib(?:/[^/]+)?)/security/[^/]+(?:/[^/]+)?")
@@ -143,10 +155,11 @@ def config_targets(
     since the baseline, in CONFIG_SECTIONS, that a package is recorded as owning now. Regular
     files by the hash of what was collected (the text's, when no other was sent: the raw
     file's when nothing in it was masked), links by their target."""
-    if since_baseline is None:
-        return []
     owned = (snapshot.live.get("config_owners") or {}).get("owners") or {}
     found = {}
+    if since_baseline is None:
+        found = _pam_exec_targets(snapshot, owned, found)
+        return [found[p] for p in sorted(found)]
     for section in CONFIG_SECTIONS:
         items = _items(snapshot, section)
         diff = since_baseline.get(section) or {}
@@ -182,7 +195,42 @@ def config_targets(
                 elif item.get("type") == "l" and isinstance(link, str) and link:
                     found[path] = Target(path, how, None, link, "config_owners",
                                          owner_changed=owner_changed)  # fmt: skip
+    _pam_exec_targets(snapshot, owned, found)
     return [found[p] for p in sorted(found)]
+
+
+def _pam_exec_targets(
+    snapshot: Snapshot, owned: dict[str, Any], found: dict[str, Target]
+) -> dict[str, Target]:
+    """Every PAM file with a pam_exec line that a package owns, changed or not (John,
+    2026-12-18): a pam_exec line in its package's own file, unchanged, is information, not a
+    compromise indicator (Omarchy's login files run programs), so each is checked against the
+    signed package on every check, the first included. Added to `found`, which keeps a file
+    already there (added or changed since the baseline, checked as such)."""
+    from checker.checks.accounts import pam_module
+
+    items = _items(snapshot, "pam")
+    for key, rule in _items(snapshot, "pam_rules").items():
+        path = rule.get("path") if isinstance(rule, dict) else None
+        if (
+            not isinstance(path, str)
+            or path in found
+            or path not in owned
+            or path.startswith(GENERATED)
+            or pam_module(key) != "pam_exec.so"
+        ):
+            continue
+        item = items.get(path) or {}
+        digest, doubtful = raw_hash(item)
+        if digest is None:
+            continue  # a link, or not read: nothing to hold to the package
+        mode = item.get("mode")
+        if not isinstance(mode, str) or not all(item.get(f) == 0 for f in ("uid", "gid")):
+            continue  # lowered only on positive evidence: a known mode, owned by root
+        found[path] = Target(
+            path, "unchanged", digest, None, "config_owners", mode, False, False, doubtful
+        )
+    return found
 
 
 AUTHSELECT_PACKAGE = "authselect-libs"
@@ -483,6 +531,8 @@ def verify_pam(
     not_checked) and what it was checked against, or the reason it wasn't.
     A result marked "transient" failed on this machine's side (network,
     time, gpgv) and is asked again the next time a verifier is given."""
+    # First, before any package's download can use up the time: the list is small.
+    names = _omarchy_names(snapshot, baseline, verifier)
     files = {}
     asked: dict[Lookup, Any] = {}  # one package update changes many modules: ask once
     seen = _newest_seen(previous, previous_results)
@@ -559,7 +609,48 @@ def verify_pam(
         # Kept apart: the PAM checks read "files" as PAM modules (#250).
         "config_files": config,
         "mismatched": {path: sorted(keys) for path, keys in sorted(mismatched.items()) if keys},
+        **names,
     }
+
+
+def omarchy_machine(snapshot: Snapshot, baseline: Snapshot | None = None) -> bool:
+    """Omarchy, by this collection's os-release or the baseline's: a server that now says it is
+    Arch is still judged as the Omarchy it was (a changed system is said elsewhere)."""
+    return any(
+        taken is not None and (_os(taken) or ("",))[0] == "omarchy"
+        for taken in (snapshot, baseline)
+    )
+
+
+def wants_omarchy_names(snapshot: Snapshot, baseline: Snapshot | None = None) -> bool:
+    """Whether this collection needs Omarchy's package list (checker.assess asks the verifier
+    for it even with no PAM module or config file to check)."""
+    return omarchy_machine(snapshot, baseline) and bool(family.foreign_packages(snapshot))
+
+
+def _omarchy_names(snapshot: Snapshot, baseline: Snapshot | None, verifier: Any) -> dict[str, Any]:
+    """On Omarchy, which of the packages built on the machine (or installed from a file) take a
+    name Omarchy's repository has (the Arch and Omarchy plan, decision 3, A.5b):
+    {"omarchy_names": {"taken": [names]}}, or {"unread": reason, "transient": True} when its
+    package list couldn't be read (asked again next time). Nothing elsewhere, or with none."""
+    if not wants_omarchy_names(snapshot, baseline):
+        return {}
+    foreign = family.foreign_packages(snapshot)
+    ask = getattr(verifier, "omarchy_names", None)
+    if ask is None:
+        return {}
+    names = ask()
+    if isinstance(names, str):
+        flags = getattr(verifier, "omarchy_flags", None) or {}
+        return {
+            "omarchy_names": {
+                "unread": names,
+                "transient": True,
+                **{f: True for f in ("offline", "starved") if flags.get(f)},
+            }
+        }
+    taken = sorted({key.rsplit(" ", 1)[0] for key in foreign} & names)
+    return {"omarchy_names": {"taken": taken}}
 
 
 MAX_MISMATCHED_PER_PATH = 20  # the server picks the hashes: kept bounded
@@ -782,7 +873,25 @@ def _against(
         # Never sent to the distribution's servers: no real package is named so.
         return dict(result, outcome="not_checked", reason="an odd package name, version or "
                     "architecture", unverified="version")  # fmt: skip
-    official = package(Lookup(system_id, release, owner["package"], version, arch))
+    built = None
+    if SYSTEMS[system_id] == "pacman":
+        build = _build(snapshot, installed[0])
+        if isinstance(build, tuple):
+            # The server's own records switch the check off here, so it is never only a note:
+            # marked, an unchanged module from it is a finding of its own (A.4b's review).
+            reason, kind = build
+            return dict(result, outcome="not_checked", reason=reason, unverified=kind)
+        then = _build(baseline, earlier[0]) if earlier and earlier[1] == version else None
+        if isinstance(then, int) and then != build:
+            # The same version, another build (Omarchy's for Arch's, both genuine): pacman
+            # doesn't do that in an update, so a match would explain nothing.
+            swapped = "its package is another build than the baseline's, at the same version"
+            return dict(result, outcome="not_checked", unverified="package", reason=swapped)
+        built = build
+    official = package(
+        Lookup(system_id, release, owner["package"], version, arch, built=built,
+               repositories=_repositories(snapshot))
+    )  # fmt: skip
     if official.cached:
         result["cached"] = True  # answered from this machine's cache, no download
     if not official.found:
@@ -832,8 +941,9 @@ def _against(
         # deleted, to turn it off, was put back): #261's reviews.
         key = "baseline_was_package" if target.how == "changed" else "baseline_lacked"
         value, failed = _at_baseline(
-            target, official, package, system_id, release, owner, earlier, arch, snapshot
-        )
+            target, official, package, system_id, release, owner, earlier, arch, snapshot,
+            baseline,
+        )  # fmt: skip
         result[key] = value
         if failed is not None:  # this machine's failure: asked again, and counted, as any
             for flag in ("transient", "offline", "starved"):
@@ -843,7 +953,7 @@ def _against(
 
 
 def _at_baseline(target, official, package, system_id, release, owner, earlier, arch,
-                 snapshot) -> tuple[bool | None, Any]:  # fmt: skip
+                 snapshot, baseline) -> tuple[bool | None, Any]:  # fmt: skip
     """(what the package for the baseline's version says, the lookup when it failed on this
     machine's side). For a changed file: whether its baseline copy (hash and mode) was that
     package's own file. For an added one: whether that version had no such file at all.
@@ -851,10 +961,20 @@ def _at_baseline(target, official, package, system_id, release, owner, earlier, 
     if earlier is None:
         return None, None
     then = official
-    if earlier[1] != official.lookup.version:
+    built = None
+    if SYSTEMS[system_id] == "pacman":
+        # The baseline's build, which needn't be this one even at the same version (Omarchy's
+        # build and Arch's): not known, or not from a repository, and nothing can be said.
+        built = _build(baseline, earlier[0])
+        if not isinstance(built, int):
+            return None, None
+    if earlier[1] != official.lookup.version or built != official.lookup.built:
         if not LOOKUP_FIELD.fullmatch(earlier[1]):
             return None, None
-        then = package(Lookup(system_id, release, owner["package"], earlier[1], arch))
+        then = package(
+            Lookup(system_id, release, owner["package"], earlier[1], arch, built=built,
+                   repositories=_repositories(baseline))
+        )  # fmt: skip
         if not then.found:
             return None, then if then.transient else None
     merged = _merged_dirs(snapshot)
@@ -1033,9 +1153,49 @@ def _complete(snapshot: Snapshot, section: str) -> bool:
 def _os(snapshot: Snapshot) -> tuple[str, str] | None:
     os_item = _items(snapshot, "host").get("os") or {}
     system, release = os_item.get("id"), os_item.get("version_id")
+    if isinstance(system, str) and SYSTEMS.get(system) == "pacman":
+        # Arch is rolling and has no VERSION_ID; Omarchy's is its own, and moves with an update.
+        return system, ""
     if isinstance(system, str) and isinstance(release, str) and system and release:
         return system, release
     return None
+
+
+def _build(snapshot: Snapshot, key: str) -> int | tuple[str, str]:
+    """A pacman package's build date, which picks out the installed build among those of one
+    version (Omarchy's and Arch's); or why it can't be checked against a signed package, and
+    how it is marked (Official.unlisted's words)."""
+    builds = snapshot.live.get("package_builds")
+    build = builds.get(key) if isinstance(builds, dict) else None
+    if (
+        not isinstance(build, dict)
+        or isinstance(build.get("built"), bool)
+        or not isinstance(build.get("built"), int)
+    ):
+        return "the collection doesn't say which build of its package is installed", "version"
+    validation = build.get("validation")
+    if not isinstance(validation, str) or family.local_build(validation):
+        # Built on the machine (from the AUR, say) or installed from a file: no signed package.
+        # One a repository gave without a signature check ("sha256": Omarchy's offline installer)
+        # is checked against the signed one like any other.
+        return (
+            "its package was built on the machine or installed from a file, so no signed package"
+            " backs it",
+            "package",
+        )
+    return build["built"]
+
+
+def _repositories(snapshot: Snapshot) -> tuple[str, ...]:
+    """pacman's repositories in pacman.conf's order: only where a package is looked for first."""
+    items = _items(snapshot, "package_sources")
+    placed = [
+        (item["position"], key[1:-1])
+        for key, item in items.items()
+        if key.startswith("[") and key.endswith("]") and key != "[options]"
+        and isinstance(item, dict) and isinstance(item.get("position"), int)
+    ]  # fmt: skip
+    return tuple(name for _, name in sorted(placed))
 
 
 def _owner(snapshot: Snapshot, path: str, key: str = "pam_owners") -> dict[str, Any] | None:
@@ -1102,8 +1262,13 @@ def stored_is_current(
         and isinstance(stored.get("files"), dict)
     ):
         return False
+    asked = stored.get("omarchy_names")
     return not (
-        retrying and any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+        retrying
+        and (
+            any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
+            or (isinstance(asked, dict) and asked.get("transient"))
+        )
     )
 
 
@@ -1125,6 +1290,12 @@ def summary(stored: dict[str, Any] | None) -> dict[str, Any]:
     unchanged_reasons: dict[str, int] = {}
     # The config files' results count for the run's time and the servers being out of reach
     # (#250); the counts and reasons below stay the PAM modules', as the notes word them.
+    asked = (stored or {}).get("omarchy_names")
+    if isinstance(asked, dict):
+        # Omarchy's package list (A.5b) counts for the run's time and reach like a package.
+        transient += bool(asked.get("transient"))
+        offline += bool(asked.get("offline"))
+        starved += bool(asked.get("starved"))
     for result in ((stored or {}).get("config_files") or {}).values():
         if isinstance(result, dict):
             transient += bool(result.get("transient"))

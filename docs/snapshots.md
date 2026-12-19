@@ -51,6 +51,7 @@ added.
 | `packages` | name and architecture (and version, for packages installed side by side: rpm's imported keys, `gpg-pubkey`, and kernels): the package manager, version and install time | `software` |
 | `software_files` | path: repository files (and the SHA-256 of their masked text) and signing keys (their SHA-256; `record: signing_key`) | `software` |
 | `global_packages` | `python: <name>` or `node: <name>`: version and folder | `software` |
+| `package_sources` | `[<repository>]`: its place in pacman's order and the signature levels its own `SigLevel` sets; `[options]`: the levels for what a repository doesn't set, and how many repositories weren't sent (`more`). Arch family only | `software` |
 | `containers` | runtime and name (`docker: web`): image, privileged, capabilities, host PID/network/IPC namespaces, devices, mounts (`source:destination:rw`), security options; the ID, process and running state are in the uncompared `live` part, with the summary | `containers` |
 | `web_config` | path: nginx, Apache and PHP-FPM configuration files, and the SHA-256 of their (masked) text; the logs' summary, the program starts' summary and the counted requests (`web_requests`) are in the uncompared `live` part | `web_logs` |
 | `web_served` | `<file>: <directive> <folder>`: each folder an nginx (`root`, `alias`) or Apache (`DocumentRoot`, `Alias`, `ScriptAlias`, `AliasMatch`, `ScriptAliasMatch`) configuration file serves, and each file it includes (`include`, `Include`, `IncludeOptional`), as written | `web_logs` |
@@ -71,7 +72,13 @@ from the numbered copies), and what fail2ban's database showed
 rules in fail2ban's `f2b-` chains that fail2ban doesn't write (`f2b_chain_rules`:
 the listing, where, why, the rule), with the listings read whole that they were
 looked for in (`f2b_chain_sources`: nft's JSON, `iptables-legacy-save`,
-`ip6tables-legacy-save`). The
+`ip6tables-legacy-save`), and each pacman package's build date and how pacman validated it
+(`package_builds`: `pgp` for a repository package whose signature pacman checked, `none` for
+one built on the machine), which pick out the installed build for the check against Arch's and
+Omarchy's signed packages, and what pacman packages declare about their files' modes and owners
+(`declared_states`: each systemd-tmpfiles file under `/usr/lib/tmpfiles.d` and Postfix's
+`/etc/postfix/postfix-files`, sent only when its SHA-256 is the one pacman's database on the
+server lists for it, with its package and its lines). The
 checks read it (DESIGN.md §8.5, §8.7); it is never compared. Logins are
 events.
 

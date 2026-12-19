@@ -1,0 +1,1393 @@
+{
+ "case_format": 1,
+ "redaction": "strict",
+ "assessment": {
+  "probability": 1.0,
+  "band": "Critical",
+  "prior": 0.02,
+  "hygiene_and_exposure": {
+   "band": "medium",
+   "counts": {
+    "exposure": {
+     "medium": 1
+    },
+    "hygiene": {
+     "low": 5,
+     "info": 31
+    }
+   }
+  },
+  "top_contributors": [
+   "F-1",
+   "F-2",
+   "F-3",
+   "F-4",
+   "F-5",
+   "F-7",
+   "F-8",
+   "F-9",
+   "F-10",
+   "F-12"
+  ]
+ },
+ "findings": [
+  {
+   "id": "F-1",
+   "check": "account.uid0",
+   "variant": null,
+   "band": "critical",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 4.6052,
+   "suppressed": false
+  },
+  {
+   "id": "F-2",
+   "check": "persistence.ld_preload",
+   "variant": null,
+   "band": "critical",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 4.6052,
+   "suppressed": false
+  },
+  {
+   "id": "F-3",
+   "check": "account.changes",
+   "variant": "root_group",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-4",
+   "check": "container.privileged",
+   "variant": "new",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-5",
+   "check": "files.privileged",
+   "variant": null,
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-7",
+   "check": "files.web",
+   "variant": "new_script",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-8",
+   "check": "history.disabled",
+   "variant": "link",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-9",
+   "check": "logs.cleared",
+   "variant": "truncated",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-10",
+   "check": "logs.stopped",
+   "variant": "not_running",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-12",
+   "check": "net.directory",
+   "variant": "smb_winrm",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-13",
+   "check": "pam.changes",
+   "variant": null,
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-15",
+   "check": "process.executable",
+   "variant": "deleted",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-17",
+   "check": "process.reverse_shell",
+   "variant": null,
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-18",
+   "check": "software.repository",
+   "variant": "above",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-20",
+   "check": "ssh.authorized_keys",
+   "variant": "new_key",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-23",
+   "check": "sshd.config",
+   "variant": "authentication",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-24",
+   "check": "sudo.rules",
+   "variant": null,
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-26",
+   "check": "web.worker_child",
+   "variant": "history",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 2.9957,
+   "suppressed": false
+  },
+  {
+   "id": "F-6",
+   "check": "files.scratch",
+   "variant": null,
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-11",
+   "check": "logs.stopped",
+   "variant": "audit_daemon",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-14",
+   "check": "persistence.changes",
+   "variant": "loader",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-16",
+   "check": "process.injected",
+   "variant": "scratch",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-25",
+   "check": "web.new_script_hit",
+   "variant": null,
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-19",
+   "check": "software.repository",
+   "variant": "signatures",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.36,
+   "suppressed": false
+  },
+  {
+   "id": "F-21",
+   "check": "ssh.authorized_keys",
+   "variant": "new_key",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3466,
+   "suppressed": false
+  },
+  {
+   "id": "F-22",
+   "check": "ssh.authorized_keys",
+   "variant": "new_key",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3466,
+   "suppressed": false
+  },
+  {
+   "id": "F-27",
+   "check": "web.worker_child",
+   "variant": "history",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3466,
+   "suppressed": false
+  },
+  {
+   "id": "F-28",
+   "check": "web.worker_child",
+   "variant": "history",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.3466,
+   "suppressed": false
+  },
+  {
+   "id": "F-32",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-34",
+   "check": "mail.domains",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-35",
+   "check": "mail.volume",
+   "variant": "deliveries",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-36",
+   "check": "mail.web_user",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-37",
+   "check": "net.config",
+   "variant": "file",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-39",
+   "check": "net.metadata",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-40",
+   "check": "net.tunnel",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-42",
+   "check": "package.changed",
+   "variant": "permissions",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-45",
+   "check": "persistence.changes",
+   "variant": "cron",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-67",
+   "check": "software.tools",
+   "variant": "attack_tool",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-68",
+   "check": "ssh.login",
+   "variant": "new_address",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-71",
+   "check": "web.exploit",
+   "variant": "answered",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 1.3863,
+   "suppressed": false
+  },
+  {
+   "id": "F-38",
+   "check": "net.config",
+   "variant": "firewall",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-41",
+   "check": "net.tunnel",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-66",
+   "check": "software.repository",
+   "variant": "key",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.6931,
+   "suppressed": false
+  },
+  {
+   "id": "F-33",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.5363,
+   "suppressed": false
+  },
+  {
+   "id": "F-43",
+   "check": "pam.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.3466,
+   "suppressed": false
+  },
+  {
+   "id": "F-44",
+   "check": "pam.changes",
+   "variant": null,
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.3466,
+   "suppressed": false
+  },
+  {
+   "id": "F-29",
+   "check": "account.changes",
+   "variant": "new",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-30",
+   "check": "account.changes",
+   "variant": "new",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-31",
+   "check": "account.changes",
+   "variant": "new",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-46",
+   "check": "persistence.changes",
+   "variant": "hooks",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.1666,
+   "suppressed": false
+  },
+  {
+   "id": "F-65",
+   "check": "software.repository",
+   "variant": "repository",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.1666,
+   "suppressed": false
+  },
+  {
+   "id": "F-47",
+   "check": "persistence.changes",
+   "variant": "systemd",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0693,
+   "suppressed": false
+  },
+  {
+   "id": "F-48",
+   "check": "persistence.changes",
+   "variant": "systemd",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0693,
+   "suppressed": false
+  },
+  {
+   "id": "F-49",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-50",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-51",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-52",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-53",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-54",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-55",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-56",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-57",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-58",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-59",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-60",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-61",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-62",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-63",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-64",
+   "check": "persistence.changes",
+   "variant": "startup",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0347,
+   "suppressed": false
+  },
+  {
+   "id": "F-72",
+   "check": "files.web",
+   "variant": "secrets",
+   "band": "medium",
+   "category": "exposure",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-74",
+   "check": "container.new",
+   "variant": "new",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.4055,
+   "suppressed": false
+  },
+  {
+   "id": "F-75",
+   "check": "net.listener",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.4055,
+   "suppressed": false
+  },
+  {
+   "id": "F-79",
+   "check": "software.packages",
+   "variant": "installed",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.4055,
+   "suppressed": false
+  },
+  {
+   "id": "F-76",
+   "check": "net.listener",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-77",
+   "check": "net.listener",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-78",
+   "check": "net.listener",
+   "variant": null,
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
+   "suppressed": false
+  },
+  {
+   "id": "F-73",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "low",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.1569,
+   "suppressed": false
+  },
+  {
+   "id": "F-80",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-81",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-82",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-83",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-84",
+   "check": "process.injected",
+   "variant": "replaced",
+   "band": "low",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-85",
+   "check": "account.log_changes",
+   "variant": "group_created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-86",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-89",
+   "check": "package.changed",
+   "variant": "lists",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-90",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-91",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-92",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-93",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-94",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-95",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-96",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-97",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-98",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-99",
+   "check": "persistence.homes",
+   "variant": "unit",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-100",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-101",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-102",
+   "check": "persistence.homes",
+   "variant": "autostart",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-103",
+   "check": "web.exploit",
+   "variant": "refused",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-104",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-105",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-106",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-107",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-108",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-109",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-110",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-111",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-112",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-113",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-114",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-115",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-116",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-117",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-118",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-119",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-120",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-121",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-122",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-123",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-124",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-125",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-126",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-127",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-128",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-129",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-130",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-131",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-132",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-133",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-134",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-69",
+   "check": "ssh.login",
+   "variant": "root_login",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.0,
+   "suppressed": true
+  },
+  {
+   "id": "F-70",
+   "check": "ssh.login",
+   "variant": "root_login",
+   "band": "medium",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": true
+  },
+  {
+   "id": "F-87",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": true
+  },
+  {
+   "id": "F-88",
+   "check": "account.log_changes",
+   "variant": "created",
+   "band": "info",
+   "category": "compromise indicator",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": true
+  }
+ ],
+ "omitted": null,
+ "chains": [
+  {
+   "chain": "new-account-escalated-used",
+   "findings": [
+    "F-20",
+    "F-24"
+   ]
+  },
+  {
+   "chain": "web-shell-used",
+   "findings": [
+    "F-25",
+    "F-26"
+   ]
+  }
+ ],
+ "coverage_gaps": []
+}

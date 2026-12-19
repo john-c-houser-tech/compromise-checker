@@ -253,6 +253,21 @@ def test_sshd_lines_keep_their_match_block():
 # --- One snapshot -----------------------------------------------------------------------------
 
 
+def test_an_arch_derivative_keeps_its_id_like(tmp_path):
+    records = [
+        r
+        if (r.get("module"), r.get("name")) != ("host_facts", "os_release")
+        else rec("host_facts", "os_release", ID="omarchy", ID_LIKE="arch", VERSION_ID="4.6.1")
+        for r in host_records()
+    ]
+    snap = snapshot_of_records(records, tmp_path)
+    assert snap.sections["host"].items["os"] == {
+        "id": "omarchy",
+        "version_id": "4.6.1",
+        "id_like": "arch",
+    }
+
+
 def test_a_snapshot_holds_the_host_state(tmp_path):
     snap = snapshot_of_records(host_records(), tmp_path)
     s = snap.sections
@@ -1891,6 +1906,12 @@ def test_what_homes_are_looked_at_for_is_kept(tmp_path):
     snap = snapshot_of_records(host_records(extra=told), tmp_path)
     assert snap.live["home_startup_scope"] == {
         "files": [".bashrc", ".bash_aliases"], "dirs": [".bashrc.d"]}  # fmt: skip
+    # The system's places too (A.5c); only absolute paths.
+    told = [rec("startup", "home_startup_scope", files=[".bashrc"], dirs=[".config/hypr"],
+                system=["/etc/greetd", "relative", 3])]  # fmt: skip
+    (tmp_path / "2").mkdir()
+    snap = snapshot_of_records(host_records(extra=told), tmp_path / "2")
+    assert snap.live["home_startup_scope"]["system"] == ["/etc/greetd"]
 
 
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
@@ -1964,3 +1985,69 @@ def test_a_narrow_masking_change_marks_only_the_sections_it_touches():
     )
     diff = compare(old, new)
     assert diff["pam_rules"]["comparable"] and diff["pam_rules"]["removed"] == {"a": {}}
+
+
+def test_pacman_builds_are_kept_beside_the_package_list(tmp_path):
+    records = [
+        rec("software", "package", name="pam", version="1.7.1-1", arch="x86_64", manager="pacman",
+            installed=10, built=5, validation="pgp", reason=0),
+        rec("software", "package", name="yay", version="12.5-1", arch="x86_64", manager="pacman",
+            installed=10, built=None, validation="none", reason=0),
+        rec("software", "package", name="bash", version="5.2-1", arch="amd64", manager="dpkg",
+            installed=10),
+    ]  # fmt: skip
+    taken = snapshot_of_records(host_records(extra=records), tmp_path)
+    assert taken.live["package_builds"] == {
+        "pam x86_64": {"built": 5, "validation": "pgp"},
+        "yay x86_64": {"built": None, "validation": "none"},
+    }
+    # Not in the package list: a baseline from before isn't every package changed.
+    assert taken.sections["packages"].items["pam x86_64"] == {
+        "manager": "pacman", "version": "1.7.1-1", "installed": 10
+    }  # fmt: skip
+
+
+def test_pacman_repositories_become_package_sources(tmp_path):
+    conf = [rec("software", "file", path="/etc/pacman.conf", type="-", size=20)]
+    record = rec(
+        "software",
+        "pacman_repositories",
+        order=["omarchy", "core"],
+        more=2,
+        long_names=0,
+        sig_levels={"options": {"package": "Required"}, "omarchy": {"package": "Never"}},
+    )
+    taken = snapshot_of_records(host_records(extra=[*conf, record]), tmp_path)
+    section = taken.sections["package_sources"]
+    assert section.items == {
+        "[omarchy]": {"position": 0, "sig_level": {"package": "Never"}},
+        "[core]": {"position": 1, "sig_level": None},
+        "[options]": {"sig_level": {"package": "Required"}, "more": 2},
+    }
+    assert section.gaps == ["2 more of pacman's repositories not sent"]
+    # A gap in reading pacman.conf is one in the repositories too.
+    from checker.snapshot import _gap_sections
+
+    assert "package_sources" in _gap_sections(
+        "software", "not_examined", {"path": "/etc/x.conf", "section": "software_files"}
+    )
+    # An older collector read pacman.conf but sent no repositories: not looked for, not empty.
+    older = snapshot_of_records(host_records(extra=conf), tmp_path)
+    assert older.sections["package_sources"].gaps == [
+        "pacman's repositories weren't read (an older collector)"
+    ]
+    # A misshapen record is set aside, not believed (the tests make that an error).
+    odd = rec("software", "pacman_repositories", order="core", sig_levels={})
+    with pytest.raises(ValueError, match="pacman_repositories record not as the collector"):
+        snapshot_of_records(host_records(extra=[odd]), tmp_path)
+
+
+def test_pacman_gaps_land_in_their_sections():
+    from checker.snapshot import _gap_sections
+
+    gap = lambda **data: _gap_sections("software", "not_examined", data)  # noqa: E731
+    assert gap(path="/var/lib/pacman/local") == {"packages"}
+    assert gap(path="/var/log/pacman.log.1") == {"package_history"}
+    # A LogFile pacman.conf moves: the collector names its section.
+    assert gap(path="/srv/logs/pacman.log", section="package_history") == {"package_history"}
+    assert gap(path="/etc/pacman.d/mirrorlist") == {"software_files"}

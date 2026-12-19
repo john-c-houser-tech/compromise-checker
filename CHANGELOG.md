@@ -9,6 +9,32 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.0 (2026-12-19)
+
+- **Arch Linux and Omarchy servers can be checked.** A machine whose `os-release` says it's Arch, or
+  of Arch's family, is read with pacman's own records: every package's files against what pacman
+  installed, the packages themselves against Arch's and Omarchy's signatures (their keys pinned in
+  the tool), pacman's hooks, repositories, repository order, signature levels, keyring and log. A
+  package that doesn't check out is a finding; packages built locally or from the AUR are listed,
+  a new one said apart, and one named like a package in Omarchy's repository is medium (A.1 to A.5b
+  of `plans/arch-omarchy-plan-2026-12-17.md`).
+- **A desktop's start-up places are start-up files.** Hyprland's configuration, where Omarchy's Lua
+  loads from, Omarchy's hooks, the session's environment, desktop sessions and display managers'
+  settings are read as start-up files, so a change there is a finding (A.5c).
+- **`/etc/skel` is read as a home is,** its start-up files hashed, so a new account's copies of them
+  count into one low finding, not one each.
+- **`pam_exec` lines as their signed package ships them are information,** not a warning.
+- **The tool installs on Omarchy,** usually someone's own computer, so the install there is
+  different. It says first what holding the servers' keys on this computer means and goes on only
+  on a typed yes; shows pacman's command before installing Python and the PDF libraries; answers
+  only on this computer; leaves the firewall, updates, SSH and sleep as they are; adds Compromise
+  Checker to Omarchy's menu; and adds a pacman hook that builds the tool again when Omarchy
+  updates Python. Plain Arch isn't supported as a machine for the tool (O.1;
+  [installing on Omarchy](docs/install.md#on-omarchy)).
+- **Dependencies:** anthropic 2.23.0, asgiref 3.14.0, asyncssh 2.25.0, jiter 0.21.0,
+  opentelemetry-api 1.46.2, PyYAML 6.0.5. asyncssh 2.25.0 turns SHA-1 RSA signatures off unless
+  asked for, as OpenSSH does; the tool's own key is Ed25519.
+
 ## 0.2.0 (2026-12-13)
 
 - **A Help page.** Short answers on setting up a server for checks, confirming it's really your

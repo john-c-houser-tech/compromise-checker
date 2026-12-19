@@ -24,6 +24,7 @@ from checker.checks.packaged import (
     config_result,
     explains,
     from_new_package,
+    package_own,
     unverified_note,
     updated,
 )
@@ -1343,8 +1344,11 @@ def _owner_changes(context: Context, reported: set[str]) -> list[Finding]:
 # servers have too (collector.OUT_OF_TIME, collector.NO_PACKAGE_RECORDS).
 HONEST_GAPS = (
     "the package records couldn't be read in the time allowed",
-    "no dpkg or rpm records were found",
+    "no dpkg, rpm or pacman records were found",
+    "no dpkg or rpm records were found",  # collectors before pacman's
 )
+# Older collectors' words for the same gap, so an upgrade doesn't make it look new.
+SAME_GAP = {"no dpkg or rpm records were found": "no dpkg, rpm or pacman records were found"}
 PACKAGES_CUT = "the package list wasn't collected whole"  # checker.official's reason
 
 
@@ -1590,7 +1594,8 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
         honest = (
             bool(problems)
             and all(p in HONEST_GAPS for p in problems)
-            and set(problems) <= {str(p) for p in before}
+            and {SAME_GAP.get(p, p) for p in problems}
+            <= {SAME_GAP.get(str(p), str(p)) for p in before}
         )
         found.append(
             Finding(
@@ -1709,8 +1714,8 @@ def _pam_owner_records(context: Context, reported: set[str]) -> list[Finding]:
 # update's leftovers, never a package's own file.
 ALTERNATIVE_SERVICES = frozenset({"smtp"})
 LEFTOVER_SUFFIXES = frozenset(
-    {"rpmsave", "rpmnew", "rpmorig", "dpkg-old", "dpkg-dist", "dpkg-new", "dpkg-bak", "bak",
-     "orig", "old", "save"}
+    {"rpmsave", "rpmnew", "rpmorig", "dpkg-old", "dpkg-dist", "dpkg-new", "dpkg-bak", "pacnew",
+     "pacsave", "pacorig", "bak", "orig", "old", "save"}
 )  # fmt: skip
 
 
@@ -2055,6 +2060,17 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
     return found
 
 
+def _root_with_mode(item: dict | None) -> bool:
+    """The PAM file as collected now has a mode and is root's: a package match is only enough
+    to lower a pam_exec line with both known (a changed file's own check compares the mode
+    only when one was collected; #431's review)."""
+    return (
+        isinstance(item, dict)
+        and isinstance(item.get("mode"), str)
+        and all(item.get(f) == 0 for f in ("uid", "gid"))
+    )
+
+
 @check(
     "pam.changes",
     "PAM: pam_exec lines, configuration changes, unknown modules",
@@ -2081,6 +2097,7 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
         "changed",
         "include_only",
         "first_look",
+        "package_exec",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
@@ -2090,6 +2107,27 @@ def pam_changes(context: Context) -> list[Finding]:
     added = diff["added"] if diff else {}
     for key, item in rules.items():
         if pam_module(key) == "pam_exec.so" and key not in added:
+            # In its package's own file, the same as in the signed package: information, the
+            # line and what it runs as the package ships them (Omarchy's login files run
+            # programs; John, 2026-12-18). The program it runs isn't checked here: package.changed
+            # and files.unowned cover it, from the package records on the server.
+            path = item.get("path") if isinstance(item.get("path"), str) else None
+            result = config_result(context, "pam", path) if path else None
+            if package_own(result) and _root_with_mode(context.items("pam").get(path)):
+                findings.append(
+                    Finding(
+                        "pam.changes",
+                        "PAM runs a program (pam_exec), as its package ships it",
+                        COMPROMISE,
+                        "info",
+                        f"{key} (from {result.get('package') or 'its package'}, the same as in "
+                        "the signed package)",
+                        [f"path:{path}"],
+                        [{"item": ["pam_rules", key]}],
+                        variant="package_exec",
+                    )
+                )
+                continue
             findings.append(
                 Finding(
                     "pam.changes",

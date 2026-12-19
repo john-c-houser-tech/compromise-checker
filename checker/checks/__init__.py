@@ -49,8 +49,25 @@ from checker.snapshot import Snapshot
 # differs, sshd.config by what a setting governs, and persistence.homes' units, autostart entries
 # and lingering users, so each can carry its own ATT&CK techniques. 36: findings carry them
 # (`attack`), so an assessment from before has to be analysed again to show them. 37: ports that
-# answer the outside port scan with no listener on the server (net.hidden_listener).
-CHECKS_VERSION = 37
+# answer the outside port scan with no listener on the server (net.hidden_listener). 38: Arch:
+# pacman's lists explained by their own update, keyring updates, pacman's repository files read,
+# .pacnew leftovers, and the system-and-packages-disagree gap (the Arch and Omarchy plan, A.3).
+# 39: pacman's repository order and signature levels (software.repository's above, order and
+# signatures). 40: packages built on the machine or installed from a file (software.packages'
+# foreign and replaced, and the coverage's foreign_packages; the Arch and Omarchy plan, A.5a).
+# 41: on Omarchy, those under a name Omarchy's repository has (omarchy_name, A.5b).
+# 42: a desktop's start-up places (Hyprland's configuration and where Omarchy's Lua loads from,
+# the session's environment, display managers' sessions and settings), judged new only once a
+# collector reads them (A.5c).
+# 43: Arch's web account (http) is a web account for the network checks, and Arch's PHP
+# set-up (/etc/php itself) is judged for a pack's mitigations (A.6).
+# 44: a pacman package file's mode or owner its package declares (tmpfiles.d, Postfix's
+# postfix-files, nginx's temporary folders) isn't a change (A.6).
+# 45: set-group-ID that Arch's postfix declares in its own tmpfiles line, when Postfix's table
+# says the same with a group (A.6's detection proof).
+# 46: a pam_exec line in its package's own PAM file, the same as in the signed package, is
+# information (Omarchy's login files run programs; John, 2026-12-18).
+CHECKS_VERSION = 46
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

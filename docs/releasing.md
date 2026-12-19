@@ -42,6 +42,18 @@ Read what moved before committing it. This needs [uv](https://docs.astral.sh/uv/
 `pip install --require-hashes --only-binary :all:`, so a dependency is never built from source on them.
 That works on Python 3.12 to 3.14; on 3.15, PyYAML has no wheel yet.
 
+## Arch's and Omarchy's keys
+
+Arch's packages are signed by its packagers, whose keys Arch's master keys certify; Omarchy's by its own
+keys. The checker pins the keys pacman itself would take a package from, made by `scripts/pacman_keys.py`
+from the keyrings an up-to-date Arch or Omarchy machine has (installed from the signed `archlinux-keyring`
+and `omarchy-keyring` packages). A package signed by a packager who joined after the release is "not
+checked" until the next one, so refresh them before each release, from an up-to-date machine, and read the
+change like code:
+
+    python3 scripts/pacman_keys.py --check   # says whether the pinned keys are current
+    python3 scripts/pacman_keys.py           # writes checker/verify/keys/archlinux-packagers.* and omarchy.*
+
 ## Version numbers
 
 `__version__` in `checker/__init__.py` and `COLLECTOR_VERSION` in the collector have to agree, and be plain
@@ -53,7 +65,7 @@ pre-release of `0.1.0`, the next final is `0.1.1` or later.
 
 From the newest commit on `main`, after the change that sets the version has been merged:
 
-1. Refresh and audit the lists, as above, and merge any change first.
+1. Refresh and audit the lists, and refresh Arch's and Omarchy's keys, as above, and merge any change first.
 2. Tag the commit, and don't push the tag yet: `git switch main && git pull --ff-only && git tag vVERSION`.
 3. Build it. Use `--final` instead of `--prerelease` for a final release, and add `--security-fix` for one
    that machines should be told to hurry with:

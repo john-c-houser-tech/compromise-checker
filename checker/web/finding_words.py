@@ -295,6 +295,30 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("software.packages", "omarchy_name"): (
+        "A program built on this server (from the AUR, say) or installed from a file has the name of one Omarchy provides. Nothing signed vouches for it, and it stands where Omarchy's own signed package would.",
+        "Check that someone you know installed it, and reinstall Omarchy's package if nobody did.",
+    ),
+    ("software.packages", "replaced"): (
+        "Software that came from a repository was replaced by a copy built on this server or installed from a file, under the same name. Nothing signed vouches for the new copy: that is how a backdoored build is put in place.",
+        "Find out who replaced it and why, and reinstall it from the repository if nobody you know did.",
+    ),
+    ("software.packages", "foreign"): (
+        "Software was installed that wasn't downloaded from a repository: built on this server (from the AUR, say) or installed from a file. Nothing signed vouches for it, so the checker can't tell whether its files are genuine.",
+        "Check that someone you know installed it, and where it came from.",
+    ),
+    ("software.repository", "above"): (
+        "A new place to get software from was put ahead of the others in pacman's list. pacman takes each package from the first place that has it, so its builds replace the ones this server had.",
+        "Find out who changed pacman.conf, and remove the repository if nobody you know added it.",
+    ),
+    ("software.repository", "order"): (
+        "The order of the places pacman installs software from changed. pacman takes each package from the first place that has it, so the order decides whose build every update installs.",
+        "Check that someone you know changed pacman.conf on purpose.",
+    ),
+    ("software.repository", "signatures"): (
+        "This server's package manager, pacman, was set to install software from a repository without a valid signature. Anyone who can change what that repository serves could then install anything.",
+        "Find out who changed pacman.conf, and put the signature check back.",
+    ),
     ("pam.changes", "authselect_config"): (
         "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",
         "Check that someone you know changed these settings on purpose.",
@@ -321,6 +345,10 @@ BY_VARIANT = {
     ),
     ("net.config", "empty_chain"): (
         "Parts of the firewall that held no rules and let every packet through appeared or went away. That lets no traffic through and blocks none. Programs often make or leave them, such as a container tool that stopped or wasn't started again after a restart.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
+    ("pam.changes", "package_exec"): (
+        "A login rule runs a program when someone logs in, exactly as the system's own signed package ships it: Omarchy's login files do this, for example. The file is the same as in the package, so nobody changed it.",
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
     ("pam.changes", "unexamined"): (
@@ -620,8 +648,15 @@ BY_TITLE = (
         ),
     ),
 )
-# What a check couldn't see, by how the tool says it. Anything else is shown as it is.
+# What a check couldn't see, by how the tool says it. Anything else is shown as it is, such as
+# "system not tested: …", whose words differ by what the system means for the checks.
 GAP_WORDS = (
+    (
+        "checked on the machine only",
+        "Whether the software built on this server or installed from a file is genuine: nothing"
+        " signed vouches for it, so its files are checked against pacman's own records on the"
+        " machine, which someone with root could rewrite too. It is listed below.",
+    ),
     ("no authentication log events", "Any record of logins, so it can't tell who has logged in."),
     (
         "no system journal events",
@@ -632,6 +667,17 @@ GAP_WORDS = (
     ("the host's time zone", "This server's time zone, so times in some logs may be off by hours."),
     ("the bundle is", "All of this server: the last check only saw part of it."),
     ("mail logs not collected", "Its outgoing mail, since mail logs weren't collected."),
+    (  # in analyses from before the check against Arch's signed packages (A.4b)
+        "Arch family checks in progress",
+        "Whether its packages match Arch's and Omarchy's signed ones: their files are checked"
+        " against pacman's own records on the machine, which someone with root could rewrite"
+        " too. Checking against the signed packages is still being built.",
+    ),
+    (
+        "system and packages disagree",
+        "Which checks fit this machine: it says it's one system, but its packages are another's."
+        " Its files were checked against the package records it has.",
+    ),
 )
 FALLBACK = ("The check noticed something worth a look.", "Ask whoever runs this server about it.")
 BAND_WORDS = {

@@ -94,6 +94,10 @@ Any login leaves records. The tool's runs leave these:
   rules: the directory service may refresh its cache of those rules as it
   answers, and if `sudo` can't reach it, `sudo` may mail the administrators
   about it (for the tool's own `sudo` as well as the look-up);
+- where the server looks accounts up through systemd's user database (as Arch
+  Linux and Omarchy do), `sudo` labels each of its own short-lived connections
+  to that database: an attribute on the connection, held in memory; it leaves
+  no record and nothing on disk;
 - the system's ordinary session setup for the account: a per-login runtime
   area in memory (`/run/user/…`) and, on Ubuntu, its login-message files,
   including one small marker file (`.cache/motd.legal-displayed`) in the
@@ -470,12 +474,18 @@ version, are on until you turn them off):
   before the first check shows. A package version is downloaded once, the first time any server has it, so
   after the first check of a fleet a request goes out only for a version not seen before. A package the
   distribution doesn't have (another vendor's, say) is asked about too, by its name and version, at most
-  once a day: on Rocky Linux and AlmaLinux by asking their repositories and vaults for that file, on Ubuntu
+  once a day: on Rocky Linux and AlmaLinux by asking their repositories and vaults for that file, on Arch and
+  Omarchy by asking their repositories and Arch's archive for its signature, on Ubuntu
   only by reading the archive's lists (Launchpad isn't asked about a package that isn't in them).
   The requests go to Ubuntu's archive, and to Rocky Linux's and AlmaLinux's current repositories, or to mirrors
-  you name for those (`verify.ubuntu_archive`, `verify.rocky`, `verify.almalinux`). For a version no longer in
+  you name for those (`verify.ubuntu_archive`, `verify.rocky`, `verify.almalinux`). For Arch and Omarchy they
+  go to Arch's mirror (geo.mirror.pkgbuild.com) and, on Omarchy, to Omarchy's repository
+  (pkgs.omarchy.org), whose package list is also downloaded once for each check of a server that has packages
+  built on it (to see which take a name Omarchy's repository has); on Arch and Omarchy a file's whole package is
+  downloaded, since its signature covers the whole file. For a version no longer in
   the current lists they also go to Ubuntu's dated copies (snapshot.ubuntu.com), with a question to Launchpad
-  (api.launchpad.net) about when that version was published, and to the Rocky Linux and AlmaLinux vaults; a
+  (api.launchpad.net) about when that version was published, to the Rocky Linux and AlmaLinux vaults, and to
+  Arch's archive (archive.archlinux.org); a
   mirror you name doesn't replace these, and `verify.older_versions` turns them off. Each request names a public
   package file or list, and its release, version and architecture, and says it comes from `compromise-checker`
   and its version. Whoever runs those servers can therefore see that someone fetched, say, a given version of

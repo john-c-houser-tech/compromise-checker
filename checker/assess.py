@@ -15,7 +15,7 @@ from typing import Any
 import pyrage
 from pyrage import x25519
 
-from checker import attack, record_shapes
+from checker import attack, family, record_shapes
 from checker.analysis import (
     load_events,
     load_official,
@@ -31,7 +31,13 @@ from checker.correlate import find_chains
 from checker.events import PARSER_VERSION, Event
 from checker.evidence import Config, EvidenceError, Store, open_text, seal_text
 from checker.inventory import Inventory
-from checker.official import authselect_targets, config_targets, stored_is_current, verify_pam
+from checker.official import (
+    authselect_targets,
+    config_targets,
+    stored_is_current,
+    verify_pam,
+    wants_omarchy_names,
+)
 from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
@@ -76,6 +82,7 @@ def coverage(
     trailer = summary.get("trailer") or {}
     planned = set(manifest.get("modules_planned") or [])
     gaps: list[str] = []
+    gaps += system_gaps(snapshot)
     if row["status"] != "complete":
         gaps.append(f"the bundle is {row['status']}")
     missing = sorted((FULL | set(LOG_SOURCES) | {"boots"}) - planned) if planned else []
@@ -150,7 +157,34 @@ def coverage(
             "this tool's own SSH login was not recognised (NAT?): it and what followed from"
             " it are listed as findings"
         )
-    return {"gaps": gaps, "log_reach": reach}
+    covered = {"gaps": gaps, "log_reach": reach}
+    foreign = family.foreign_packages(snapshot)
+    if foreign:
+        # Every one, with its version (the gap names only as many as fit).
+        covered["foreign_packages"] = [
+            {
+                "package": key.rsplit(" ", 1)[0],
+                "arch": key.rsplit(" ", 1)[1] if " " in key else None,
+                "version": v,
+            }
+            for key, v in foreign.items()
+        ]
+    return covered
+
+
+def system_gaps(snapshot: Snapshot) -> list[str]:
+    """What the checked machine's system means for the checks (checker.family)."""
+    host = snapshot.sections.get("host")
+    packages = snapshot.sections.get("packages")
+    managers = {
+        str(item.get("manager"))
+        for item in (packages.items.values() if packages else ())
+        if isinstance(item, dict) and item.get("manager")
+    }
+    found = family.system(host.items.get("os") if host else None)
+    return family.coverage_gaps(found, managers) + family.foreign_gap(
+        family.foreign_packages(snapshot)
+    )
 
 
 def web_gaps(snapshot: Snapshot) -> list[str]:
@@ -378,6 +412,7 @@ def official_results(
         official_targets(snapshot, since_baseline, every=True)
         or config_targets(snapshot, since_baseline)
         or authselect_targets(snapshot, since_baseline)
+        or wants_omarchy_names(snapshot, baseline_snapshot)
     ):
         return None
     previous_results = None

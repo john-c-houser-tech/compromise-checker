@@ -64,6 +64,10 @@ IMAGES = {
     "ubuntu26.04": "linode/ubuntu26.04",
     "rocky9": "linode/rocky9",
     "rocky10": "linode/rocky10",
+    "arch": "linode/arch",
+    # No Omarchy image on Linode, and Omarchy installs from its ISO only (its online installer
+    # went in June 2026): an Arch server turned into Omarchy as the ISO does it (OMARCHY_SETUP).
+    "omarchy": "linode/arch",
     "alma9": "linode/almalinux9",
     "alma10": "linode/almalinux10",
 }
@@ -116,6 +120,33 @@ _SOCKET_CALLS = {"bind", "connect", "sendto", "sendmsg"}
 # then locks down its own runtime sockets and directories at login.
 _FD_ATTRIBUTE_CALLS = {"fchmod", "fchown", "fsetxattr"}
 _SESSION_MANAGER = "/usr/lib/systemd/systemd"
+# Arch's login (2026-12-18): these too, each on a file it had open, with no path and no
+# device in the audit log, before the collector starts (which is judged first, by its own
+# name): OpenSSH's per-session process (the session's terminal), systemd's executor starting
+# the user's session manager, and sudo itself, before it starts Python. sudo only as the
+# login's command runs it (its command line, the audit's PROCTITLE): the collector starts
+# sudo too (`sudo -n -ll -U <account>`, its sudo rules), and any other change by that one is
+# the collector's.
+LOGIN_SUDO = "sudo -n -- python3 -I -B -"
+# Omarchy (2026-12-18, traced on an Omarchy laptop): where accounts are looked up through
+# systemd's user database (nsswitch's `systemd`), libsystemd labels each of its own varlink
+# connections, `fsetxattr(<socket>, "user.varlink", "client")`, and probes once with
+# "user.testxxx": an attribute on a socket, in memory, gone when it closes; no file. The
+# collector's sudo listing looks the account up several times, so this one is accepted from it
+# too, and only this call: no other write by it.
+COLLECTOR_SUDO = "/usr/bin/sudo -n -ll -U scanner"
+_LOGIN_ATTRIBUTE_CHANGES = {
+    ("/usr/lib/ssh/sshd-session", "fchown"): ("sshd: the session's terminal", None),
+    ("/usr/lib/ssh/sshd-session", "fsetxattr"): ("sshd: the session's terminal", None),
+    ("/usr/lib/systemd/systemd-executor", "fsetxattr"): (
+        "systemd starting the user's manager",
+        None,
+    ),
+    ("/usr/bin/sudo", "fsetxattr"): (
+        "sudo labelling a connection to systemd's user database (a socket, memory)",
+        (LOGIN_SUDO, COLLECTOR_SUDO),
+    ),
+}
 # systemd 256 and later: at login the user's session manager makes the
 # placeholder nodes it masks paths with (InaccessiblePaths=) inside its own
 # runtime area, through a directory handle, so the audit log has only the
@@ -284,16 +315,123 @@ def strict(script: str) -> str:
     return f"bash --norc --noprofile -eu -c {shlex.quote(script)}"
 
 
+# Omarchy (plan A.6, John 2026-12-18): what Omarchy's ISO does to its target, done on the Arch
+# server SETUP has just brought up to date. Omarchy's repository goes first, as Omarchy's
+# pacman.conf has it, its key the one the checker pins (checker/verify/keys/omarchy.asc), so
+# nothing is fetched unchecked; then the omarchy package and the ISO's base list, an owner
+# account, and the two steps the ISO runs in its target: `omarchy-apply-system --first-install`
+# and, as the owner, `omarchy-provision-user --first-install`. Two things differ for a server:
+# its root is ext4, not btrfs, so Snapper's config is made from Omarchy's template rather than
+# by `snapper create-config` (which needs btrfs); and ufw, which Omarchy turns on from the next
+# boot with nothing let in, lets SSH in and is turned on now (SETUP's firewall step). Linode's
+# kernel and boot stay: nothing reboots into Omarchy's. Packages come signed from the repository; an
+# ISO install has some from its offline copy with a sha256 only, which this doesn't exercise.
+# Omarchy's packages are built against its own copy of Arch, frozen at each Omarchy release, and
+# every Omarchy machine's mirror list names it (Omarchy's mirrorlist-stable): Arch's live mirror
+# was already past it on the first run (2026-12-18: Arch's hyprgraphics had moved to .so 7,
+# Omarchy's hyprland needed .so 6). So the Omarchy server's Arch packages come from it too,
+# from SETUP's first upgrade on; Linode's Arch image is older than it.
+OMARCHY_ARCH_MIRROR = "https://stable-mirror.omarchy.org/$repo/os/$arch"
+OMARCHY_SETUP = r"""
+omarchy_keys=$(mktemp)
+cat > "$omarchy_keys" <<'CC_OMARCHY_KEYS'
+{omarchy_keys}
+CC_OMARCHY_KEYS
+pacman-key --add "$omarchy_keys" >/dev/null 2>&1
+rm -f "$omarchy_keys"
+for fingerprint in {omarchy_fingerprints}; do
+    pacman-key --lsign-key "$fingerprint" >/dev/null 2>&1
+done
+sed -i '0,/^\[core\]$/s||[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]|' \
+    /etc/pacman.conf
+grep -q '^\[omarchy\]$' /etc/pacman.conf
+# Lists and system brought up together with Omarchy's keyring: no partial upgrade between.
+again pacman -Syu --noconfirm --needed --ignore 'linux,linux-lts,linux-firmware*' \
+    omarchy-keyring >/dev/null
+# --ask 4: a package that conflicts with one the image has replaces it, as on the ISO's fresh
+# target (pacman's --noconfirm would answer no and stop).
+again pacman -S --noconfirm --needed --ask 4 omarchy >/dev/null
+lists=/usr/share/omarchy/install
+again pacman -S --noconfirm --needed --ask 4 \
+    $(grep -hv '^[[:space:]]*\(#\|$\)' "$lists/omarchy-base.packages" \
+        "$lists/omarchy-x86_64-only.packages") >/dev/null
+useradd --create-home --groups wheel --shell /bin/bash owner
+passwd -l owner >/dev/null
+if [ ! -f /etc/snapper/configs/root ]; then
+    install -D -m 644 /usr/share/omarchy/default/snapper/root /etc/snapper/configs/root
+fi
+# Each step logs to Omarchy's install log: what it said last goes with a failure.
+omarchy-apply-system --install-user owner --first-install >/dev/null \
+    || { tail -n 40 /var/log/omarchy-install.log >&2; false; }
+# As the ISO runs it: the owner's own environment (not root's session and bus), mise offline.
+runuser -u owner -- env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME=/home/owner \
+    MISE_OFFLINE=1 MISE_LOG_LEVEL=error \
+    bash -c 'cd && /usr/share/omarchy/bin/omarchy-provision-user --first-install' >/dev/null
+# Omarchy's pacman.conf, which omarchy-apply-system put in place, has [multilib], which Arch's
+# leaves out: its list is fetched (from the same copy of Arch) before the proofs install more.
+again pacman -Sy --noconfirm >/dev/null
+# What a booted Omarchy runs, started now since nothing reboots: Omarchy only enables them.
+# Not NetworkManager, systemd-resolved or greetd, which would take over Linode's network and
+# console. Limine's snapshot sync goes: with no ESP and no btrfs it would restart forever.
+for unit in docker.socket cups.socket avahi-daemon.service systemd-oomd.service \
+        power-profiles-daemon.service; do
+    systemctl start "$unit" 2>/dev/null || echo "proof setup: $unit not started" >&2
+done
+systemctl disable --now limine-snapper-sync.service >/dev/null 2>&1 || true
+"""
+
+
+def _omarchy_setup() -> str:
+    keys = Path(__file__).resolve().parents[2] / "checker" / "verify" / "keys"
+    return OMARCHY_SETUP.replace(
+        "{omarchy_keys}", (keys / "omarchy.asc").read_text().strip()
+    ).replace("{omarchy_fingerprints}", " ".join((keys / "omarchy.txt").read_text().split()))
+
+
+def setup_script(distro: str, controller: str, scanner_key: str) -> str:
+    """SETUP for a server of this distribution: the controller's address and the scanner's key
+    filled in, and on Omarchy, OMARCHY_SETUP after Arch's packages."""
+    omarchy = mirror = ""
+    if distro == "omarchy":
+        mirror = f"ARCH_MIRROR='{OMARCHY_ARCH_MIRROR}'\n"
+        omarchy = _omarchy_setup()
+    return mirror + SETUP.replace("# {omarchy}\n", omarchy).replace(
+        "{controller}", controller
+    ).replace("{scanner_key}", scanner_key)
+
+
+def omarchy_only_script() -> str:
+    """An Arch server made Omarchy by its own setup steps, and only SETUP's Arch part before
+    them (its packages installed, none started; no scanner account, audit rules or planted
+    services): the install proof's someone's own computer (plan O.1c)."""
+    head = SETUP.split("# {omarchy}\n", 1)[0]
+    return f"ARCH_MIRROR='{OMARCHY_ARCH_MIRROR}'\n" + head + _omarchy_setup()
+
+
+def setup_timeout(distro: str) -> int:
+    """Seconds SETUP may take: Omarchy's adds about 900 packages (6.5 GiB) and their hooks."""
+    return 3600 if distro == "omarchy" else 1800
+
+
 def setup_notes(stderr: str | bytes | None) -> list[str]:
     """What SETUP said it went on without (a container that didn't start), and why."""
     text = stderr.decode(errors="replace") if isinstance(stderr, bytes) else stderr or ""
     return [line for line in text.splitlines() if line.startswith("proof setup:")]
 
 
-async def set_up(conn, setup: str, name: str) -> None:
+async def set_up(conn, setup: str, name: str, timeout: int = 1800) -> None:
     """Run SETUP on a new server, and say what it went on without: a proof that needed that
     part then fails for a reason that was printed."""
-    done = await conn.run(setup, check=True, timeout=900)  # room for the fetch's three tries
+    try:
+        # Room for the fetches' three tries: Arch's upgrade, its pacman steps, Docker's.
+        done = await conn.run(setup, check=True, timeout=timeout)
+    except asyncssh.ProcessError as exc:
+        # What it said last, the failing command among it (SETUP's ERR trap): the exit status
+        # alone doesn't say which step (the Arch run, 2026-12-18).
+        text = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr
+        for line in (text or "").splitlines()[-15:]:
+            print(f"{name}: setup said: {line}")
+        raise
     for line in setup_notes(done.stderr):
         print(f"{name}: {line}")
 
@@ -416,7 +554,43 @@ PROOF_WEB_SECRET = "proofwebsecret"
 PROOF_SITE_SECRET = "proofsitesecret"
 
 SETUP = r"""
-set -eu
+# -E: the trap also fires in a function (again, when its last try fails).
+set -Eeu
+trap 'echo "proof setup: failed (status $?) at line $LINENO: $BASH_COMMAND" >&2' ERR
+# Arch (plan A.6): everything the setup uses, in one go. Arch has no partial upgrades, so the
+# system is brought up to date with them (docs/scanner-account.md), its keyring first (an image
+# weeks old can't check newer packages otherwise). Not the kernel: a new one's modules replace
+# the running one's, and Podman and nftables then can't load theirs until a reboot.
+if command -v pacman >/dev/null 2>&1; then
+    # A keyring the image left to its first boot is made here, not raced.
+    [ -s /etc/pacman.d/gnupg/pubring.gpg ] || { pacman-key --init && pacman-key --populate; } \
+        >/dev/null
+    # Arch's own worldwide mirror first: the image's one (mirrors.kernel.org) timed out from
+    # a new Linode (2026-12-18), and each step is tried again, pacman keeping what it fetched.
+    # Omarchy's server takes Omarchy's own copy of Arch instead (ARCH_MIRROR, from
+    # setup_script), and only it, as Omarchy's own list has it: a fetch that failed there once
+    # would otherwise take Arch's live lists from the next mirror, newer than Omarchy's packages.
+    mirror=${ARCH_MIRROR:-'https://geo.mirror.pkgbuild.com/$repo/os/$arch'}
+    list=/etc/pacman.d/mirrorlist  # put first, an empty list included
+    if [ -n "${ARCH_MIRROR:-}" ]; then
+        echo "Server = $mirror" > "$list"
+    else
+        { echo "Server = $mirror"; cat "$list"; } > "$list.cc"
+        mv "$list.cc" "$list"
+    fi
+    again() { "$@" && return 0; sleep 15; "$@" && return 0; sleep 15; "$@"; }
+    again pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null
+    # Nor the firmware: a virtual machine loads none, and it is most of what an upgrade fetches.
+    # On Omarchy, -uu: a package the image has newer than Omarchy's copy of Arch goes back to it.
+    again pacman -Su${ARCH_MIRROR:+u} --noconfirm --needed \
+        --ignore 'linux,linux-lts,linux-firmware*' >/dev/null
+    # A new OpenSSH refuses new connections until sshd restarts (Arch's 9.8p1 news); its unit
+    # kills only the listener, so this session stays.
+    systemctl try-restart sshd
+    again pacman -S --noconfirm --needed python sudo audit cronie at postfix nginx php-fpm \
+        podman curl >/dev/null
+fi
+# {omarchy}
 if ! command -v auditctl >/dev/null 2>&1; then
     export DEBIAN_FRONTEND=noninteractive
     (apt-get update -qq && apt-get install -y -qq auditd) >/dev/null \
@@ -427,8 +601,12 @@ systemctl enable --now auditd >/dev/null 2>&1 || service auditd start >/dev/null
 # running a container (iptables-nft rules: nft_compat is loaded, and the
 # collector lists them; the module check guards that it loads nothing);
 # firewalld is already on Rocky and Alma (native nftables).
+# Omarchy has ufw too (its own rules, nothing let in): SSH is let in and ufw turned on as there,
+# and its container is Podman's, as on Arch.
 if command -v ufw >/dev/null 2>&1; then
     ufw allow 22/tcp >/dev/null && ufw --force enable >/dev/null
+fi
+if command -v ufw >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
     # Over IPv4, and tried again: Linode's mirror has timed out over IPv6 from a new server
     # (2026-11-10: "containerd ... Connection timed out [IP: 2600:"). What a failure said is
     # passed on, since the proof goes on without the container and would otherwise hide why.
@@ -442,20 +620,28 @@ if command -v ufw >/dev/null 2>&1; then
 fi
 # Containers for the containers module (plan 2.9): Docker's above on Ubuntu;
 # Podman with one running container on the RHEL family.
-if ! command -v ufw >/dev/null 2>&1; then
-    said=$( (dnf install -y -q podman \
+if ! command -v apt-get >/dev/null 2>&1; then
+    said=$( ( (command -v podman >/dev/null 2>&1 || dnf install -y -q podman) \
             && podman run -d --name cc-proof-pod docker.io/library/alpine:latest sleep 7200) \
             2>&1 </dev/null) \
         || { echo "proof setup: Podman container not started" >&2
              printf '%s\n' "$said" | tail -5 | sed 's/^/proof setup:   /' >&2; }
 fi
 # The scanner account, exactly as docs/scanner-account.md sets it up.
-useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
+# Arch has a "scanner" group already (image scanners): no group of its own then.
+# Arch has a "scanner" group already (image scanners): a group of its own under another name
+# then, as docs/scanner-account.md says (not useradd's default group, a person's on Arch).
+own=
+if getent group scanner >/dev/null; then
+    groupadd --system compromise-checker
+    own="--gid compromise-checker"
+fi
+useradd --create-home --shell /bin/sh --comment "Compromise Checker" $own scanner
 passwd -l scanner >/dev/null
-install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+install -d -m 700 -o scanner -g "$(id -gn scanner)" /home/scanner/.ssh
 printf '%s\n' 'restrict,from="{controller}",command="sudo -n -- python3 -I -B -" {scanner_key}' \
     > /home/scanner/.ssh/authorized_keys
-chown scanner:scanner /home/scanner/.ssh/authorized_keys
+chown scanner: /home/scanner/.ssh/authorized_keys
 chmod 600 /home/scanner/.ssh/authorized_keys
 echo 'scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' > /etc/sudoers.d/compromise-checker
 chmod 440 /etc/sudoers.d/compromise-checker
@@ -473,6 +659,7 @@ if ! command -v at >/dev/null 2>&1 || ! command -v crontab >/dev/null 2>&1; then
     (apt-get install -y -qq cron at) >/dev/null 2>&1 || dnf install -y -q cronie at >/dev/null
 fi
 systemctl enable --now atd >/dev/null 2>&1 || true
+systemctl enable --now cronie >/dev/null 2>&1 || true  # Arch's cron
 useradd --create-home --shell /bin/bash proofuser
 echo '*/30 * * * * /usr/bin/true proof' | crontab -u proofuser -
 (cd /tmp && echo 'echo proof' | PROOF_SECRET=not-for-the-checker at now + 2 hours >/dev/null 2>&1)
@@ -485,8 +672,15 @@ if command -v apt-get >/dev/null 2>&1; then
     echo "postfix postfix/main_mailer_type select Local only" | debconf-set-selections
     echo "postfix postfix/mailname string proof.example" | debconf-set-selections
     apt-get install -y -qq postfix >/dev/null
-else
+elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q postfix >/dev/null
+else
+    # Arch's (installed above): local only, as Ubuntu's "Local only" is (nothing taken in from
+    # outside, nothing sent out: mail for elsewhere bounces), a name of its own (the server's
+    # may have no domain), and its aliases database, which it won't start without.
+    postconf -e myhostname=proof.example inet_interfaces=loopback-only \
+        default_transport=error relay_transport=error
+    newaliases
 fi
 systemctl enable --now postfix >/dev/null 2>&1
 printf 'Subject: proof\n\nproof\n' \
@@ -499,13 +693,13 @@ sleep 5
 # program started by the web account.
 if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx php-fpm >/dev/null
-else
+elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q nginx php-fpm >/dev/null
 fi
 systemctl enable --now nginx >/dev/null 2>&1
 fpm=$(systemctl list-unit-files 'php*-fpm.service' --no-legend | awk '{print $1; exit}')
 [ -n "$fpm" ] && systemctl enable --now "$fpm" >/dev/null 2>&1 || true
-for account in www-data apache nginx; do
+for account in www-data apache nginx http; do
     if id -u "$account" >/dev/null 2>&1; then
         for arch in b64 b32; do
             auditctl -a always,exit -F arch=$arch -S execve,execveat \
@@ -522,7 +716,8 @@ mkdir -p /var/www/proof
 printf 'upload_max_filesize = 9M\nmail.api_key = proofsitesecret\n' > /var/www/proof/.user.ini
 printf 'RewriteRule ^x$ /proofsitesecret\nphp_flag session.upload_progress.enabled off\n' \
     > /var/www/proof/.htaccess
-web=$(id -u www-data >/dev/null 2>&1 && echo www-data || echo nginx)
+# The web account: Ubuntu's www-data, Rocky's nginx, Arch's http.
+for web in www-data nginx http; do id -u "$web" >/dev/null 2>&1 && break; done
 runuser -u "$web" -- /usr/bin/date >/dev/null  # recorded, and nothing a check flags
 # Something for the collector to find in the authentication log.
 logger -p authpriv.notice "compromise-checker read-only proof: marker" || true
@@ -572,11 +767,11 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
         if not match:
             continue
         kind, serial, rest = match.groups()
-        if kind not in ("SYSCALL", "PATH", "CWD"):
-            continue  # e.g. CONFIG_CHANGE from adding the audit rules, PROCTITLE, EOE
+        if kind not in ("SYSCALL", "PATH", "CWD", "PROCTITLE"):
+            continue  # e.g. CONFIG_CHANGE from adding the audit rules, EOE
         fields = {key: _value(key, raw) for key, raw in _FIELD.findall(rest)}
         if serial not in records:
-            records[serial] = {"syscall": None, "paths": [], "cwd": None}
+            records[serial] = {"syscall": None, "paths": [], "cwd": None, "proctitle": None}
             order.append(serial)
         event = records[serial]
         if kind == "SYSCALL":
@@ -584,18 +779,27 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
             event["syscall"] = (syscalls or {}).get((fields.get("arch", ""), number), number)
             event["comm"] = fields.get("comm") or "?"
             event["exe"] = fields.get("exe") or "?"
+            event["pid"], event["ppid"] = fields.get("pid"), fields.get("ppid")
         elif kind == "CWD":
             event["cwd"] = fields.get("cwd")
+        elif kind == "PROCTITLE":
+            # The command line, its arguments NUL-separated.
+            event["proctitle"] = (fields.get("proctitle") or "").replace("\x00", " ").strip()
         elif kind == "PATH":
-            event["paths"].append((fields.get("name"), fields.get("nametype"), fields.get("dev")))
+            event["paths"].append(
+                (fields.get("name"), fields.get("nametype"), fields.get("dev"), fields.get("mode"))
+            )
     events = []
     for serial in order:
         event = records[serial]
         if event["syscall"] is None:
             raise ValueError(f"audit event {serial} has no SYSCALL record")
         paths = []
-        for raw, kind, dev in event["paths"]:
+        fd_modes = []  # a call on an open file: a PATH record with no name, its mode only
+        for raw, kind, dev, mode in event["paths"]:
             if raw is None:
+                if mode is not None:
+                    fd_modes.append(mode)
                 continue
             name = raw
             if not raw.startswith("/") and kind != "UNKNOWN" and event["cwd"]:
@@ -607,6 +811,10 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
                 "comm": event["comm"],
                 "exe": event["exe"],
                 "cwd": event["cwd"],
+                "proctitle": event["proctitle"],
+                "pid": event.get("pid"),
+                "ppid": event.get("ppid"),
+                "fd_modes": fd_modes,
                 "paths": paths,
             }
         )
@@ -670,6 +878,36 @@ def _in_memory_relative(info: dict, memory: set[str]) -> bool:
     return not info["raw"].startswith("/") and _in_memory(info, memory)
 
 
+def _by_command(commands: str | tuple[str, ...] | None, event: dict) -> bool:
+    """Whether an accepted change's command line is the event's: any, one, or one of several."""
+    if commands is None:
+        return True
+    return event.get("proctitle") in ((commands,) if isinstance(commands, str) else commands)
+
+
+def _sockets_only(event: dict) -> bool:
+    """For sudo's label: the open file the call changed is a socket, by the mode its nameless
+    PATH record carries (the kernel's audit of an fd call; S_IFSOCK is 0140000). None recorded:
+    accepted as before, and the report shows no type (#432's review)."""
+    if event["exe"] != "/usr/bin/sudo":
+        return True
+    return all(str(mode).startswith("0140") for mode in event.get("fd_modes") or [])
+
+
+def _whose(event: dict) -> str:
+    """For a write the proof doesn't know: the command line that made it and its process and
+    parent, so a run's report says which program to look at (Omarchy's first run, 2026-12-18,
+    had a sudo whose command line wasn't the login's, and nothing more to go on)."""
+    parts = []
+    if event.get("proctitle"):
+        parts.append(f"command: {event['proctitle']}")
+    if event.get("pid"):
+        parts.append(f"pid {event['pid']}, parent {event.get('ppid') or '?'}")
+    if event.get("fd_modes"):
+        parts.append(f"open file's mode {', '.join(event['fd_modes'])}")
+    return f" [{'; '.join(parts)}]" if parts else ""
+
+
 def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
     """Every event lands in exactly one place; nothing is silently dropped.
     `memory`: the devices of the server's in-memory filesystems."""
@@ -697,10 +935,19 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
                 verdict.disclosed.append(
                     f"{who} (open file)  — session setup: permissions on its own runtime files"
                 )
+            elif (
+                (event["exe"], event["syscall"]) in _LOGIN_ATTRIBUTE_CHANGES
+                and _by_command(
+                    _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][1], event
+                )
+                and _sockets_only(event)
+            ):
+                why = _LOGIN_ATTRIBUTE_CHANGES[(event["exe"], event["syscall"])][0]
+                verdict.disclosed.append(f"{who} (open file)  — session setup: {why}")
             elif event["exe"] in _OWN_FILE_WRITERS and event["syscall"] in _OWN_FILE_CALLS:
                 verdict.disclosed.append(f"{who} (open file)  — {_OWN_FILE_WRITERS[event['exe']]}")
             else:
-                verdict.unexpected.append(f"{who} (no path)")
+                verdict.unexpected.append(f"{who} (no path){_whose(event)}")
             continue
         if (
             event["exe"].startswith(_USER_GENERATORS)
@@ -747,7 +994,7 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
             if reason:
                 verdict.disclosed.append(f"{who} {path}  — {reason}")
             else:
-                verdict.unexpected.append(f"{who} {path}")
+                verdict.unexpected.append(f"{who} {path}{_whose(event)}")
     for name in ("collector", "unexpected", "disclosed", "sockets"):
         setattr(verdict, name, sorted(set(getattr(verdict, name))))
     return verdict
@@ -860,10 +1107,8 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             controller = controller.split()[0]
             scanner_public = scanner_key.export_public_key().decode().strip()
-            setup = SETUP.replace("{controller}", controller).replace(
-                "{scanner_key}", scanner_public
-            )
-            await set_up(conn, setup, distro)
+            setup = setup_script(distro, controller, scanner_public)
+            await set_up(conn, setup, distro, setup_timeout(distro))
             print(f"{distro}: scanner account and audit rules in place")
 
             home = work / f"{distro}-home"
@@ -1085,8 +1330,10 @@ DIRECTORY_SUDO = r"""
 set -eu
 if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libsss-sudo >/dev/null
-else
+elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q libsss_sudo >/dev/null
+else
+    pacman -S --noconfirm --needed sssd >/dev/null  # Arch's libsss_sudo
 fi
 nss=$(readlink -f /etc/nsswitch.conf)
 sed -i '/^[[:space:]]*sudoers[[:space:]]*:/d' "$nss"
@@ -1099,11 +1346,16 @@ echo 'sudoers: files sss' >> "$nss"
 _OWN_FILE_WRITERS = {
     "/usr/sbin/grub2-set-bootflag": "RHEL session: GRUB's boot-success flag (disk)",
     "/usr/sbin/postdrop": "sudo's mail to the administrators, queued for local delivery (disk)",
+    # Arch's: /usr/sbin is a link to /usr/bin, and the audit records name the real path.
+    "/usr/bin/postdrop": "sudo's mail to the administrators, queued for local delivery (disk)",
 }
 _OWN_FILE_CALLS = {"ftruncate", "fchmod", "fchown", "fsync", "write"}
 # Programs that work relative to a folder of their own (postdrop changes to
 # Postfix's queue directory): their relative names are read against it.
-_CWD_RELATIVE = {("/usr/sbin/postdrop", "/var/spool/postfix")}
+_CWD_RELATIVE = {
+    ("/usr/sbin/postdrop", "/var/spool/postfix"),
+    ("/usr/bin/postdrop", "/var/spool/postfix"),  # Arch's
+}
 
 
 def _queued_mail(audit) -> bool:

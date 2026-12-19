@@ -19,7 +19,6 @@
   {{ csrf_input }}
   <div class="field"><label for="f-password">New password</label> <small id="hint-password">At least 12 characters, not used anywhere else.</small> {{ parts.said(errors, "password") }} <input id="f-password" aria-describedby="hint-password{{ parts.also(errors, "password") }}" name="password" type="password" autocomplete="new-password" required{{ parts.invalid(errors, "password") }}></div>
   <div class="field"><label for="f-password2">New password again</label>{{ parts.said(errors, "password2") }} <input id="f-password2" name="password2" type="password" autocomplete="new-password" required{{ parts.about(errors, "password2") }}></div>
-  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>Change your password</button>
 </form>
 <h2>Two-factor sign-in</h2>
@@ -38,7 +37,6 @@
 {% if problems_for == "codes_" %}{{ parts.problem_list(problems, level=4) }}{% endif %}
 <form method="post" action="{{ url('two_factor_new_codes') }}">
   {{ csrf_input }}
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="codes_") }}
   <button>Make new recovery codes</button>
 </form>
 <h3>Moving to a new phone</h3>
@@ -47,7 +45,6 @@
 {% if problems_for == "off_" %}{{ parts.problem_list(problems, level=4) }}{% endif %}
 <form method="post" action="{{ url('two_factor_turn_off') }}">
   {{ csrf_input }}
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="off_") }}
   <button>Turn off two-factor sign-in</button>
 </form>
 {% endif %}

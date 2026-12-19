@@ -571,7 +571,8 @@ new release of the tool.
   description the release key signed, refuses anything not newer than the running version or signed by another
   key, installs it beside the old version from those files alone, without contacting the network, and restarts
   the web interface, going back to the old version if the new one doesn't answer. Asking for an update from a
-  page needs full access, the password again and a code if two-factor sign-in is on, and is recorded. It says
+  page needs full access, the password again and a code if two-factor sign-in is on (given in the last three
+  minutes: signing in counts), and is recorded. It says
   what it's doing at each step.
 - Text collected from a server is treated as hostile, since a compromised
   server can write anything into its logs. In reports and the web interface it

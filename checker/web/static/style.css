@@ -823,12 +823,13 @@ p.error::before, p.warning::before, .nudge::before {
 }
 p.error::before { content: "!"; content: "!" / ""; border-radius: 50%; background: var(--critical); }
 p.warning::before, .nudge.warning::before { content: "!"; content: "!" / ""; padding-block-start: 0.2rem; box-sizing: border-box; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; background: var(--elevated); font-family: inherit; font-style: normal; }
+.select-all { user-select: all; -webkit-user-select: all; cursor: text; }
 .command { overflow-x: auto; padding: 0.875rem 1rem; background: var(--code); border: 1px solid var(--rule); border-radius: 10px; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .steps { list-style: none; counter-reset: step; padding: 0; max-width: 70ch; }
 .steps > li { counter-increment: step; position: relative; padding: 1rem 1.125rem 1rem 3.75rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); }
 .steps > li::before { content: counter(step); position: absolute; inset-inline-start: 1rem; top: 1rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent); color: var(--on-accent); }
 .steps > li + li { margin-top: 0.875rem; }
-.steps > li > h2 { font-size: 1.125rem; margin: 0 0 0.25rem; }
+.steps > li > h2, .steps > li > h3 { font-size: 1.125rem; margin: 0 0 0.25rem; }
 .steps .done { color: var(--quiet); font-weight: 400; }
 /* A step's three parts (U.9-3): a small label over each, the action in the middle. */
 .step-parts { margin: 0.5rem 0 0; }

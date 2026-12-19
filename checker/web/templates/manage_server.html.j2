@@ -6,6 +6,56 @@
 <h1 class="page-title">{{ host.name }}</h1>
 {% if earlier %}<p><a href="{{ url('host', name=host.name) }}">See its results</a></p>{% endif %}
 
+{% if connect %}
+<section class="connect" aria-labelledby="connect-title">
+<h2 id="connect-title">Connect this server</h2>
+<p>You'll need to sign in to the server as an administrator: from its provider's web console, or over SSH from a machine that already knows the server's own key.</p>
+<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run anything there. If someone looks after security at your organization, they should know and agree.</p>
+<ol class="steps">
+  <li>
+    <h3>Copy these commands</h3>
+    {% if connect.from_problem %}
+    <p class="error" id="error-from">{{ connect.from_problem }}</p>
+    {% else %}
+    <p class="note">One click selects all of them.</p>
+    <pre class="command select-all" tabindex="0" role="group" aria-label="Commands to paste on the server">{{ connect.commands }}</pre>
+    {% endif %}
+    <details{% if connect.address or connect.from_problem %} open{% endif %}>
+      <summary>Optional: let the key in only from {% if connect.local_pc %}your internet address{% else %}this tool's address{% endif %}{% if connect.address %} (now {{ connect.address }}){% endif %}</summary>
+      <p>Then a copy of the key is no use from anywhere else.{% if connect.local_pc %} A "what is my IP" site, opened on this machine, shows your address.{% else %} Type the address your servers see the machine {{ product_name() }} runs on connecting from, not your own computer's.{% endif %}</p>
+      {% if connect.local_pc %}<p class="warning">A home or office address can change. If it does, the server refuses this machine until someone updates the address on the server, or takes the account away and sets it up again.</p>{% endif %}
+      <form method="get" action="{{ url('manage_server') }}">
+        <input type="hidden" name="host" value="{{ host.name }}">
+        <div class="field"><label for="f-from">{% if connect.local_pc %}Your internet address{% else %}The address it connects from{% endif %}</label> <input id="f-from" name="from" value="{{ connect.typed_from }}"{% if connect.from_problem %} aria-describedby="error-from" aria-invalid="true"{% endif %}></div>
+        <button>Put it in the commands</button>
+      </form>
+    </details>
+  </li>
+  <li>
+    <h3>Paste them on the server</h3>
+    <p>Paste them all at once and press Enter. It should end with "Set up." and a few lines with SHA256 in them. If it says STOPPED, it says why. If it stops with any other error, take it away again (the link below) and try once more. If it says "sudo: command not found", install sudo on the server first.</p>
+  </li>
+  <li>
+    <h3>Paste back what it printed</h3>
+    {{ parts.problem_list(key_problems, level=4, name="key-problems") }}
+    <form method="post" action="{{ url('server_key_trust') }}">
+      {{ csrf_input }}
+      <input type="hidden" name="host" value="{{ host.name }}">
+      <input type="hidden" name="from" value="{{ connect.typed_from }}">
+      <div class="field"><label for="f-key_pasted">From "Set up." to the end</label>{{ parts.said(errors, "key_pasted") }} <textarea id="f-key_pasted" name="pasted" rows="5" autocomplete="off" spellcheck="false" required{{ parts.about(errors, "key_pasted") }}>{{ pasted }}</textarea></div>
+      <button>Connect</button>
+    </form>
+    <p class="note">This checks that this machine reaches your real server, not something pretending to be it.</p>
+    <details>
+      <summary>Already set up, or lost what it printed?</summary>
+      <p>Run this on the server and paste what it prints instead:</p>
+      <pre class="command select-all" tabindex="0" role="group" aria-label="Command that prints the server's fingerprints">{{ connect.any_key_command }}</pre>
+    </details>
+  </li>
+</ol>
+<p class="note"><a href="{{ url('manage_prepare') }}?{{ {"host": host.name, "from": connect.typed_from} | urlencode }}">What these commands set up, and how to take it away</a></p>
+</section>
+{% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>
 
 <h2>Confirm it's really this server</h2>
@@ -28,7 +78,6 @@
   <input type="hidden" name="host" value="{{ host.name }}">
   <div class="field"><label for="f-key_pasted">What it printed</label>{{ parts.said(errors, "key_pasted") }} <input id="f-key_pasted" name="pasted" value="{{ pasted }}" autocomplete="off" required{{ parts.about(errors, "key_pasted") }}></div>
   {% if offer.status == "changed" %}<div class="field">{{ parts.said(errors, "key_replace") }}<label class="tick"><input id="f-key_replace" type="checkbox" name="replace"{% if replace_ticked %} checked{% endif %}{{ parts.about(errors, "key_replace") }}> I know why the key changed. Replace the old one.</label></div>{% endif %}
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="key_") }}
   <button>Compare and confirm</button>
 </form>
 {% else %}
@@ -42,6 +91,7 @@
   <input type="hidden" name="host" value="{{ host.name }}">
   <button>Ask the server for its key</button>
 </form>
+{% endif %}
 {% endif %}
 
 {% if stops %}
@@ -57,7 +107,6 @@
   <input type="hidden" name="host" value="{{ host.name }}">
   <input type="hidden" name="version" value="{{ version }}">
   {{ parts.server_fields(values, groups, errors) }}
-  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>Save these settings</button>
 </form>
 
@@ -70,7 +119,6 @@
 <form method="post" action="{{ url('server_remove') }}">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ host.name }}">
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="remove_") }}
   <button class="danger">Remove {{ host.name }}</button>
 </form>
 {% endblock %}

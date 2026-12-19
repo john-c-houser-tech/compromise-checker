@@ -47,6 +47,17 @@ def _small_port_scan(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _confirm_every_time(monkeypatch):
+    """No three minutes without asking (checker.web.confirmed): tests of confirming see every
+    action ask. tests/test_web_app.py's tests of the window turn it back on."""
+    from datetime import timedelta
+
+    from checker.web import confirmed
+
+    monkeypatch.setattr(confirmed, "WINDOW", timedelta(0))
+
+
+@pytest.fixture(autouse=True)
 def _analysis_in_process(monkeypatch):
     """Analyses run in the test's own process, so that the test's fakes and
     patches apply; tests/test_analysis_limit.py runs them as the tool does, each

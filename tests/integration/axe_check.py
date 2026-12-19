@@ -230,18 +230,12 @@ def pages_of(home: Path) -> list[str]:
 
 
 # Forms sent back with something to fix: the page, the form's action, and what's typed in it
-# (PASSWORD and CODE stand for the account's own, so a form gets past its confirmation and is
-# refused for its fields). The browser's own checks are set aside, so an empty field reaches the
-# server and comes back.
+# (signed in just now, nothing asks for the password again). The browser's own checks are set
+# aside, so an empty field reaches the server and comes back.
 REFUSED = (
-    (
-        "/manage/add",
-        "/manage/adding",
-        {"address": "not an address!", "confirm_password": "PASSWORD", "confirm_code": "CODE"},
-    ),
-    ("/manage/settings", "/manage/settings/save", {"confirm_password": "x"}),
-    ("/first-setup", "/first-setup/choices", {"confirm_password": "x"}),
-    ("/two-factor/manage", "/sign-in/password", {"confirm_password": "x"}),
+    ("/manage/add", "/manage/adding", {"address": "not an address!"}),
+    ("/manage/settings", "/manage/settings/save", {"retention_days": "lots"}),
+    ("/two-factor/manage", "/sign-in/password", {"password": "short", "password2": "short"}),
 )
 # What a form refused for its fields has to show: the field itself marked, not only a problem.
 MARKED = {"/manage/add": '#f-address[aria-invalid="true"]'}
@@ -375,10 +369,6 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                 who = f"newcomer-{scheme}"
                 signs_in(page, who, made["newcomer"], "the newcomer signed in")
                 results.append(check(page, base, "/two-factor/setup", scheme, source))
-                page.fill(
-                    "main form[action='/two-factor/start'] [name=confirm_password]",
-                    made["newcomer"],
-                )
                 page.click("main form[action='/two-factor/start'] button")
                 page.wait_for_load_state()
                 if not page.locator(".qr").count():
@@ -390,6 +380,28 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                 if not page.locator("main form[action='/two-factor/codes-saved']").count():
                     sys.exit("axe_check: turning on two-factor sign-in showed no recovery codes")
                 results.append(check(page, base, None, scheme, source, "recovery codes"))
+                # The page asking for the password and a code, as it first comes and with a wrong
+                # password: with no minutes since the last time, every action asks.
+                from datetime import timedelta
+
+                from checker.web import confirmed  # Django is set up by now
+
+                no_minutes = confirmed.WINDOW
+                confirmed.WINDOW = timedelta(0)
+                page.goto(f"{base}/two-factor/manage")
+                page.click("main form[action='/two-factor/new-codes'] button")
+                page.wait_for_load_state()
+                if not page.locator("main [name=confirm_code]").count():
+                    sys.exit("axe_check: an action after turning on two-factor didn't ask")
+                results.append(check(page, base, None, scheme, source, "confirm it's you"))
+                page.fill("main [name=confirm_password]", "not the password")
+                page.fill("main [name=confirm_code]", "000000")
+                page.click("main form button")
+                page.wait_for_load_state()
+                if not page.locator(".problems").count():
+                    sys.exit("axe_check: a wrong password on the confirm page said nothing")
+                results.append(check(page, base, None, scheme, source, "confirm it's you, wrong"))
+                confirmed.WINDOW = no_minutes
                 newcomer.close()
 
                 signed = context(scheme)
@@ -421,10 +433,13 @@ def scan(home: Path, source: str, args, key_saved: bool = True) -> int:
                 # The evidence key, shown after confirming.
                 page.goto(f"{base}/manage/evidence-key")
                 form = page.locator('main form[action="/manage/evidence-key/show"]')
-                form.locator('[name="confirm_password"]').fill(password)
-                form.locator('[name="confirm_code"]').fill(_now_code(device))
                 form.locator("button").last.click()
                 page.wait_for_load_state()
+                if page.locator("main [name=confirm_password]").count():  # a slow run's minutes up
+                    page.fill("main [name=confirm_password]", password)
+                    page.fill("main [name=confirm_code]", _now_code(device))
+                    page.click("main form button")
+                    page.wait_for_load_state()
                 if "AGE-SECRET-KEY-" not in page.content():
                     sys.exit("axe_check: the evidence key wasn't shown")
                 results.append(check(page, base, None, scheme, source, "evidence key shown"))

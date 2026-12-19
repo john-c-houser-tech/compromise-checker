@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 # configuration and docs, never in code (DESIGN.md §19, decision 1).
 name = "checker"
 dynamic = ["version"]
-description = "Agentless, read-only compromise checker for RHEL and Ubuntu servers"
+description = "Agentless, read-only compromise checker for RHEL, Ubuntu and Arch Linux servers"
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]

@@ -44,6 +44,7 @@ from checker.settings import remove_host
 from checker.web import (
     accounts,
     alerts,
+    confirmed,
     decide,
     first_setup,
     manage,
@@ -222,6 +223,7 @@ def setup_page(request, token: str) -> HttpResponse:
                     if user is not None:
                         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
                         record(request, "created the first account")
+                        confirmed.mark(request, with_code=False)  # the password just chosen
             except Exception:
                 request.user = AnonymousUser()  # the error page mustn't look signed in
                 raise
@@ -253,6 +255,7 @@ def join_page(request, token: str) -> HttpResponse:
                     if user is not None:
                         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
                         record(request, "joined")
+                        confirmed.mark(request, with_code=False)  # the password just chosen
             except Exception:
                 request.user = AnonymousUser()  # the error page mustn't look signed in
                 raise
@@ -306,6 +309,9 @@ def login_page(request) -> HttpResponse:
                         to_come = two_factor.is_on(user) or settings.CHECKER_TWO_FACTOR_REQUIRED
                         words = "password accepted" if to_come else "signed in"
                         record(request, words)
+                        # Signing in counts as confirming, for three minutes: with a code to come,
+                        # only until one is needed, which is straight away once two-factor is on.
+                        confirmed.mark(request, with_code=False)
                 except Exception:
                     request.user = AnonymousUser()  # the error page mustn't look signed in
                     raise
@@ -379,6 +385,10 @@ def two_factor_page(request) -> HttpResponse:
                     request.session.cycle_key()
                     how = "with a recovery code" if two_factor.used_recovery_code(device) else ""
                     record(request, "signed in", detail=how)
+                    # The password counts only if it was given in the last minutes, not by a
+                    # session left at this step for a while.
+                    if confirmed.still_open(request):
+                        confirmed.mark(request, with_code=True)
             except Exception:
                 request.user = AnonymousUser()  # the error page mustn't look signed in
                 raise
@@ -441,13 +451,8 @@ def two_factor_setup(request) -> HttpResponse:
     return _setup_page(request)
 
 
-def _start_again(request, problems):
-    """The form that asks for the password, and no secret: that goes out only in answer to it."""
-    return None if two_factor.is_on(request.user) else _setup_page(request, problems=problems)
-
-
 @setting_it_up
-@action("started setting up two-factor", consequential=True, form=_start_again)
+@action("started setting up two-factor", consequential=True)
 def two_factor_start(request) -> HttpResponse:
     if two_factor.is_on(request.user):
         raise ActionFailed("Two-factor sign-in is already on.")
@@ -469,6 +474,10 @@ def two_factor_turn_on(request) -> HttpResponse:
         device, codes = done
         otp_login(request, device)
         request.session.cycle_key()
+        # The code was given just now; the password counts only if it was given in the last
+        # minutes, not when a setup started long ago and left open is finished by someone else.
+        if confirmed.still_open(request):
+            confirmed.mark(request, with_code=True)
         # Made to set it up before anything else opens: saving the codes is the last step, and
         # the servers come next. Someone who chose to turn it on goes back to Sign-in security.
         then = "servers" if settings.CHECKER_TWO_FACTOR_REQUIRED else ""
@@ -536,8 +545,12 @@ def _usable_new_password(request) -> None:
         raise ActionFailed("The new password can't be used.", page=page)
 
 
-def _security_again(form: str):
-    return lambda request, problems: _security_page(request, problems, form=form)
+@for_viewers
+@action("confirmed it's them", consequential=True)
+def confirm_only(request) -> HttpResponse:
+    """Only the password, and a code with two-factor on, for a form that can't be carried to the
+    page asking for them: back to that form, where nothing asks again for three minutes."""
+    return HttpResponseRedirect(_safe_next(request))
 
 
 @for_viewers
@@ -545,7 +558,8 @@ def _security_again(form: str):
     "changed their password",
     consequential=True,
     check=_usable_new_password,
-    form=_security_again(""),
+    secret=("password", "password2"),
+    back="two_factor_manage",
 )
 def password_change(request) -> HttpResponse:
     """Most people here have no way to the command line, so this has to be a page."""
@@ -563,7 +577,7 @@ def password_change(request) -> HttpResponse:
 
 
 @for_viewers
-@action("made new recovery codes", consequential=True, form=_security_again("codes_"))
+@action("made new recovery codes", consequential=True)
 def two_factor_new_codes(request) -> HttpResponse:
     if not two_factor.is_on(request.user):
         raise ActionFailed("Two-factor sign-in is off, so there are no recovery codes to replace.")
@@ -581,7 +595,7 @@ def two_factor_codes_saved(request) -> HttpResponse:
 
 
 @for_viewers
-@action("turned off two-factor", consequential=True, form=_security_again("off_"))
+@action("turned off two-factor", consequential=True)
 def two_factor_turn_off(request) -> HttpResponse:
     two_factor.turn_off(request.user)
     return HttpResponseRedirect(reverse("two_factor_manage"))
@@ -921,11 +935,6 @@ def _placed(problems, form: str, present: bool) -> tuple[tuple[Problem, ...], st
     return tuple(Problem(problem.words, label=problem.label) for problem in problems), ""
 
 
-def _again(page):
-    """For `action(form=...)`: the page again, with the problems from a wrong password or code."""
-    return lambda request, problems: page(request, problems)
-
-
 def _add_form(
     request,
     values=None,
@@ -980,6 +989,7 @@ def _server_page(
     except Exception as exc:  # noqa: BLE001 - only a link depends on it
         print(f"checker web: can't read the results: {type(exc).__name__}", file=sys.stderr)
         earlier = False
+    trusted = manage.trust_of(host)
     context = {
         "host": host,
         "values": manage.for_the_page(values if values is not None else manage.form_of(host)),
@@ -990,18 +1000,38 @@ def _server_page(
         "key_problems": in_form(as_problems(key_problems), "key_"),
         "remove_problems": in_form(as_problems(remove_problems), "remove_"),
         "offer": offer,
-        "pasted": escape(_shown(pasted)) if len(pasted) <= manage.LONGEST_PASTE else "",
+        # A browser sends a box's lines ending \r\n: shown as lines, not as escapes.
+        "pasted": escape(_shown(pasted.replace("\r\n", "\n")))
+        if len(pasted) <= manage.LONGEST_PASTE
+        else "",
         "replace_ticked": bool(pasted) and request.POST.get("replace") == "on",
-        "trusted": manage.trust_of(host),
         "stops": schedule.host_problems_in_plain_words(host),
         "earlier": earlier,
         "groups": manage.groups_for_the_page(manage.group_names(home())),
         "code_needed": two_factor.code_needed(request),
+        "trusted": trusted,
+        "connect": _connect_box(request, host, trusted, offer),
     }
     context["errors"] = beside_fields(
         [*context["problems"], *context["key_problems"], *context["remove_problems"]]
     )
     return render(request, "manage_server.html.j2", context, status=status)
+
+
+def _connect_box(request, host, trusted: str, offer) -> dict | None:
+    """A server not confirmed yet gets its setup commands on its own page, and one box for what
+    they print at the end, which confirms it: None where the commands can't be made for it, and
+    the page offers asking the server for its key instead. A key that changed is never here."""
+    if trusted != "none" or (offer and offer["status"] == "changed"):
+        return None
+    typed = request.GET.get("from", "") or request.POST.get("from", "")
+    connect = first_setup.commands_for(home(), host, typed)
+    suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
+    if not (suits and connect["uses_sudo_rule"]):
+        return None  # whatever was typed: the commands aren't for this server
+    connect["any_key_command"] = manage.ANY_KEY_COMMAND
+    connect["local_pc"] = machine_status.install_route() == "local"
+    return connect
 
 
 @login_required
@@ -1037,13 +1067,7 @@ def _posted_name(request, **kwargs) -> str:
     return request.POST.get("name", "")
 
 
-def _add_again(request, problems):
-    values = manage.form_values(request.POST)
-    same = request.POST.get("same_server") == "on"
-    return _add_form(request, values, problems, 400, ask_same=same, same_ticked=same)
-
-
-@action("added a server", consequential=True, target=_posted_name, form=_add_again)
+@action("added a server", consequential=True, target=_posted_name)
 def server_add(request) -> HttpResponse:
     """Password again: every later check connects to what this names, as root."""
     values = manage.form_values(request.POST)
@@ -1074,16 +1098,7 @@ def _listed(request) -> str:
     return name
 
 
-def _change_again(request, problems):
-    name = request.POST.get("host", "")
-    if not _known_host(name):
-        return None
-    values = manage.form_values(request.POST)
-    version = request.POST.get("version", "")
-    return _server_page(request, name, values, version, problems, status=400)
-
-
-@action("changed a server's settings", consequential=True, target=_posted_host, form=_change_again)
+@action("changed a server's settings", consequential=True, target=_posted_host)
 def server_change(request) -> HttpResponse:
     """Password again: its group, for one, decides which rules hide its findings."""
     name = _listed(request)
@@ -1112,12 +1127,7 @@ def server_change(request) -> HttpResponse:
     return _back_to_server(name)
 
 
-def _remove_again(request, problems):
-    name = request.POST.get("host", "")
-    return _server_page(request, name, remove_problems=problems) if _known_host(name) else None
-
-
-@action("removed a server", consequential=True, target=_posted_host, form=_remove_again)
+@action("removed a server", consequential=True, target=_posted_host)
 def server_remove(request) -> HttpResponse:
     name = _listed(request)
     try:
@@ -1141,7 +1151,8 @@ def _key_offered(request, name: str):
         return host, manage.ask_for_key(host)
     except manage.KeyUnavailable as exc:
         words = visible(str(exc), 800)
-        page = _server_page(request, name, key_problems=words, status=400)
+        pasted = request.POST.get("pasted", "")  # kept: what was pasted can be sent again
+        page = _server_page(request, name, key_problems=words, status=400, pasted=pasted)
         raise ActionFailed(words, page=page) from None
 
 
@@ -1154,17 +1165,7 @@ def server_key_ask(request) -> HttpResponse:
     return _server_page(request, name, offer=manage.offer_of(check))
 
 
-def _trust_again(request, problems):
-    """The form is shown only with the key the server offers, and without the password nothing is
-    contacted: the problem is listed above the button that asks it again."""
-    name = request.POST.get("host", "")
-    if not _known_host(name):
-        return None
-    unlinked = tuple(Problem(problem.words) for problem in problems)
-    return _server_page(request, name, key_problems=unlinked)
-
-
-@action("trusted a server's host key", consequential=True, target=_posted_host, form=_trust_again)
+@action("trusted a server's host key", consequential=True, target=_posted_host)
 def server_key_trust(request) -> HttpResponse:
     """The key is fetched again, and has to be the one the person pasted from the server itself:
     what a page showed them proves nothing, since whoever is in the middle would have sent that."""
@@ -1268,12 +1269,6 @@ def manage_person(request) -> HttpResponse:
     return page or HttpResponseRedirect(reverse("manage_people"))
 
 
-def _person_again(form: str):
-    return lambda request, problems: _person_page(
-        request, request.POST.get("name", ""), problems, form
-    )
-
-
 def _usable_new_name(request) -> None:
     problem = accounts.new_name_problem(accounts.normal_name(request.POST.get("name", "")))
     if problem:
@@ -1281,16 +1276,11 @@ def _usable_new_name(request) -> None:
         raise ActionFailed(problem, page=page)
 
 
-def _invite_again(request, problems):
-    return _people_page(request, problems, typed=True)
-
-
 @action(
     "invited someone",
     consequential=True,
     target=_posted_person,
     check=_usable_new_name,
-    form=_invite_again,
 )
 def person_invite(request) -> HttpResponse:
     name = accounts.normal_name(request.POST.get("name", ""))
@@ -1307,7 +1297,6 @@ def person_invite(request) -> HttpResponse:
     "changed someone's access",
     consequential=True,
     target=_posted_person,
-    form=_person_again("access_"),
 )
 def person_access(request) -> HttpResponse:
     full = request.POST.get("access") == "full"
@@ -1323,7 +1312,6 @@ def person_access(request) -> HttpResponse:
     "made a new sign-in link",
     consequential=True,
     target=_posted_person,
-    form=_person_again("link_"),
 )
 def person_new_link(request) -> HttpResponse:
     name = request.POST.get("name", "")
@@ -1334,7 +1322,7 @@ def person_new_link(request) -> HttpResponse:
     return _people_page(request, link=_join_link(request, token), link_for=name)
 
 
-@action("removed someone", consequential=True, target=_posted_person, form=_person_again("remove_"))
+@action("removed someone", consequential=True, target=_posted_person)
 def person_remove(request) -> HttpResponse:
     try:
         accounts.remove(request.user, request.POST.get("name", ""))
@@ -1417,19 +1405,10 @@ def _threat_refused(request, form: str, exc, words):
         return None
 
 
-def _threat_again(form: str):
-    def again(request, problems):
-        pack = request.POST.get("pack", "")
-        return _threats_page(request, problems=problems, form=f"{form}{pack}_")
-
-    return again
-
-
 @action(
     "retired a threat update",
     consequential=True,
     target=_posted_pack,
-    form=_threat_again("retire_"),
 )
 def threat_retire(request) -> HttpResponse:
     """Password again: what it looks for stops being looked for, on every server."""
@@ -1447,9 +1426,7 @@ def threat_retire(request) -> HttpResponse:
     return _back_to_threats()
 
 
-@action(
-    "put back a threat update", consequential=True, target=_posted_pack, form=_threat_again("back_")
-)
+@action("put back a threat update", consequential=True, target=_posted_pack)
 def threat_put_back(request) -> HttpResponse:
     try:
         threat_updates.put_back_by_hand(home(), request.POST.get("pack", ""))
@@ -1499,16 +1476,10 @@ def _posted_scope(request, **kwargs) -> str:
     return request.POST.get("for", "")
 
 
-def _rule_again(request, problems):
-    page = _rule_page(request, request.POST.get("for", ""), problems, typed=True)
-    return None if page.status_code == 404 else page
-
-
 @action(
     "changed which threat updates apply",
     consequential=True,
     target=_posted_scope,
-    form=_rule_again,
 )
 def threat_rule_save(request) -> HttpResponse:
     """Password again: keeping an update off a server stops it being looked for there."""
@@ -1555,12 +1526,7 @@ def manage_settings(request) -> HttpResponse:
         return _unavailable(request, "The settings file can't be read.")
 
 
-def _settings_again(request, problems):
-    version = request.POST.get("version", "")
-    return _settings_page(request, typed=request.POST, version=version, problems=problems)
-
-
-@action("changed settings", consequential=True, form=_settings_again)
+@action("changed settings", consequential=True)
 def settings_save(request) -> HttpResponse:
     """Password again: these decide what's collected, what's kept, and what leaves."""
     try:
@@ -1651,7 +1617,7 @@ def _timer_failed(request, words, field: str = "") -> ActionFailed:
         return ActionFailed(said)
 
 
-@action("set the daily check", consequential=True, form=_again(_schedule_page))
+@action("set the daily check", consequential=True)
 def schedule_save(request) -> HttpResponse:
     """Password again: from then on this machine connects to every server and deletes what's past
     its retention period, every day, with nobody there."""
@@ -1676,11 +1642,7 @@ def schedule_save(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("manage_schedule"))
 
 
-def _stop_again(request, problems):
-    return _schedule_page(request, problems, form="stop_")
-
-
-@action("stopped the daily check", consequential=True, form=_stop_again)
+@action("stopped the daily check", consequential=True)
 def schedule_stop(request) -> HttpResponse:
     """Password again: nobody would be told that checks had stopped."""
     try:
@@ -1744,11 +1706,7 @@ def _purge_target(request, **kwargs) -> str:
     return purging.named(request.POST)
 
 
-def _purge_again(request, problems):
-    return _purge_page(request, problems=problems)
-
-
-@action("deleted stored evidence", consequential=True, target=_purge_target, form=_purge_again)
+@action("deleted stored evidence", consequential=True, target=_purge_target)
 def purge_confirm(request) -> HttpResponse:
     """Password again and the word typed: this can't be undone."""
     try:
@@ -1831,7 +1789,7 @@ def _posted_version(request, **kwargs) -> str:
     return request.POST.get("version", "")[:40]
 
 
-@action("started an update", consequential=True, target=_posted_version, form=_again(_updates_page))
+@action("started an update", consequential=True, target=_posted_version)
 def update_start(request) -> HttpResponse:
     """Password again: this replaces the tool's code, through the root service."""
     version = _posted_version(request)
@@ -1942,15 +1900,10 @@ def manage_evidence_key(request) -> HttpResponse:
         return _unavailable(request, "The settings can't be read.")
 
 
-def _show_key_again(request, problems):
-    return _key_page(request, problems=problems)
-
-
 @action(
     first_setup.SHOWED_KEY,
     consequential=True,
     target=_evidence_key_named,
-    form=_show_key_again,
 )
 def evidence_key_show(request) -> HttpResponse:
     """Password again, and a code: this is the key to all the evidence. It's shown in the page, to
@@ -1971,11 +1924,7 @@ def evidence_key_show(request) -> HttpResponse:
     return _key_page(request, shown=line)
 
 
-def _choices_again(request, problems):
-    return _first_setup_page(request, problems, typed=True)
-
-
-@action(first_setup.CHOSE, consequential=True, form=_choices_again)
+@action(first_setup.CHOSE, consequential=True)
 def first_setup_choices(request) -> HttpResponse:
     """Password again, as on the settings page: it's the same settings, by the same code."""
     try:
@@ -1991,11 +1940,7 @@ def first_setup_choices(request) -> HttpResponse:
     return HttpResponseRedirect(reverse("first_setup"))
 
 
-def _make_key_again(request, problems):
-    return _first_setup_page(request, problems, form="key_")
-
-
-@action("made this machine's SSH key", consequential=True, form=_make_key_again)
+@action("made this machine's SSH key", consequential=True)
 def first_setup_make_key(request) -> HttpResponse:
     """Password again: it's a credential for every server that comes to accept it."""
     try:
@@ -2332,19 +2277,6 @@ def _decision_changed(request, form: str, choice, rules, prefixes) -> bool:
     return False
 
 
-def _decide_again(form):
-    """`form`, given the request: the prefix of the form that was sent."""
-
-    def again(request, problems):
-        name = request.POST.get("host", "")
-        if not _known_host(name):
-            return None
-        page = _decide_page(request, name, problems, form(request))
-        return page if page.status_code == 200 else None
-
-    return again
-
-
 def _approve_prefix(file: str, digest: str) -> str:
     """The same rule can be proposed in two files, so both name the form."""
     return "approve_" + hashlib.sha256(f"{file}\0{digest}".encode()).hexdigest()[:16] + "_"
@@ -2414,7 +2346,6 @@ def _reason_given(request) -> None:
     consequential=True,
     target=_posted_host,
     check=_reason_given,
-    form=_decide_again(lambda request: "accept_"),
 )
 def baseline_accept(request) -> HttpResponse:
     return _deciding(
@@ -2435,7 +2366,6 @@ def baseline_accept(request) -> HttpResponse:
     "approved a whitelist rule",
     consequential=True,
     target=_posted_rule,
-    form=_decide_again(_approve_form),
 )
 def rule_approve(request) -> HttpResponse:
     _, file, digest = _rule_from_form(request)
@@ -2465,7 +2395,6 @@ def rule_discard(request) -> HttpResponse:
     consequential=True,
     target=_posted_host,
     check=_not_too_many_starts,
-    form=_decide_again(lambda request: "ask_"),
 )
 def rules_ask(request) -> HttpResponse:
     """The password, since this spends the organization's money."""

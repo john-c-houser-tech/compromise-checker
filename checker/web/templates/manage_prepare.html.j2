@@ -29,7 +29,7 @@
 <h2>On the server</h2>
 <pre class="command">{{ commands }}</pre>
 <p>It should end by saying "Set up". If it says STOPPED, it says why. If it stops with any other error, run "Taking this away again" below, then try again. If it says "sudo: command not found", install sudo on the server first: this tool needs it.</p>
-{% if usual_python %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux and Ubuntu 22.04 or later.</p>{% endif %}
+{% if usual_python %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux, Ubuntu 22.04 or later, Arch Linux and Omarchy.</p>{% endif %}
 <h2>Next</h2>
 <p><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Confirm it's really this server</a>, then <a href="{{ url('check_new') }}?host={{ host.name | urlencode }}">run a check</a>.</p>
 <details>

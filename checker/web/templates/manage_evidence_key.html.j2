@@ -30,7 +30,6 @@
 <p>It appears here as one line to paste into a password manager. It's never offered as a file: a browser's downloads folder is a worse place for it than where it is. Showing it goes in the activity record, and you can show it again the same way.</p>
 <form method="post" action="{{ url('evidence_key_show') }}">
   {{ csrf_input }}
-  {{ parts.confirm(with_code=code_needed, errors=errors) }}
   <button>Show the key</button>
 </form>
 <p class="note">If you'd rather copy the file, it's at {{ evidence_key | visible(2000) }}, readable only by the tool's account. If this machine is somewhere else, whoever looks after it can copy it for you.</p>

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -2436,6 +2437,302 @@ def test_the_first_account_cant_exist_without_its_line_in_the_record(web, monkey
     assert accounts.setup_token_valid(token)  # the link isn't spent on nothing
 
 
+def three_minutes(monkeypatch):
+    """The window without asking again, as the tool has it (conftest turns it off)."""
+    from checker.web import confirmed
+
+    monkeypatch.setattr(confirmed, "WINDOW", timedelta(minutes=3))
+    return confirmed
+
+
+def confirmed_until(key, when, with_code=False):
+    from django.contrib.sessions.backends.db import SessionStore
+
+    from checker.web import confirmed
+
+    session = SessionStore(key)
+    session[confirmed._KEY] = when
+    session[confirmed._WITH_CODE] = with_code
+    session.save()
+
+
+class Page(str):
+    """A page as a person reads it, with its source as sent, for reading its hidden fields."""
+
+    raw = ""
+
+
+def confirm_page(response):
+    page = Page(said(response))
+    page.raw = response.content.decode()
+    assert response.status_code == 403 and "<h1>Confirm it" in page
+    assert response["Cache-Control"] == "no-store"
+    return page
+
+
+def without_password(form):
+    return {key: value for key, value in form.items() if key != "confirm_password"}
+
+
+def carried(page):
+    form = page.raw.split("<h1>Confirm it", 1)[1].split("</form>", 1)[0]
+    pairs = re.findall(r'<input type="hidden" name="([^"]*)" value="([^"]*)">', form)
+    return [(html.unescape(k), html.unescape(v)) for k, v in pairs if k != "csrfmiddlewaretoken"]
+
+
+def test_no_form_has_a_password_box_but_the_confirm_page(web):
+    """Asked for only when needed (John, 2026-12-19): no page's form carries the boxes."""
+    for path in sorted((Path(__file__).parents[1] / "checker/web/templates").glob("*.j2")):
+        text = path.read_text()
+        if path.name != "confirm.html.j2":
+            assert "confirm_password" not in text and "confirm_code" not in text, path.name
+
+
+def test_an_action_outside_the_minutes_asks_on_a_page_of_its_own_and_goes_on(web, unconfirmed):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    client, _ = signed_in(web)
+    form = without_password(page_form(client, address="192.0.2.88"))
+    page = confirm_page(client.post("/manage/server/change", form))
+    assert hosts_now()["web01"].address == "192.0.2.1", "nothing yet"
+    assert 'action="/manage/server/change"' in page
+    sent = dict(carried(page))
+    assert sent["address"] == "192.0.2.88" and sent["host"] == "web01"
+    assert '<div class="problems"' not in page, "asked, not refused"
+    assert 'autocomplete="new-password"' in page and "confirm_code" not in page
+    done = client.post("/manage/server/change", {**sent, "confirm_password": PASSWORD})
+    assert done.status_code == 302 and hosts_now()["web01"].address == "192.0.2.88"
+
+
+def test_a_wrong_password_asks_again_with_the_form_still_carried(web, unconfirmed):
+    client, _ = signed_in(web)
+    form = server_form(same_server="on", name="new01")
+    page = confirm_page(client.post("/manage/adding", {**form, "confirm_password": "wrong"}))
+    assert '<a href="#f-confirm_password">That password didn' in problems_listed(page)
+    assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in page
+    assert ("same_server", "on") in carried(page) and "new01" not in hosts_now()
+    assert all(key != "confirm_password" for key, _ in carried(page))
+
+
+def test_what_was_typed_is_carried_whole_and_unchanged(web, unconfirmed):
+    client, _ = signed_in(web)
+    odd = "line one\nline two " + "x" * 3000 + ' "quoted" <b>' + chr(0x202E)
+    page = confirm_page(
+        client.post("/manage/adding", {**without_password(server_form()), "note": odd})
+    )
+    assert ("note", odd) in carried(page)
+    view, _ = an_action(consequential=True)
+    asked = confirm_page(view(request_for(account_named("sam"), {"multi": ["a", "b"]})))
+    assert [v for k, v in carried(asked) if k == "multi"] == ["a", "b"]
+    assert "<b>" not in page.raw.split("<h1>Confirm it", 1)[1]
+
+
+def test_with_two_factor_the_confirm_page_asks_for_a_code_and_lets_a_password_manager_help(web):
+    """Without two-factor the password is the only thing a browser left open lacks, so a password
+    manager is asked not to fill it in. With two-factor the code from the phone is, so the
+    password manager may help (John, 2026-12-12)."""
+    client, _, _ = verified_client(web)
+    page = said(client.get("/two-factor/manage"))
+    assert "confirm_code" not in page and "confirm_password" not in page
+    page = confirm_page(client.post("/two-factor/new-codes", {"go": "1"}))
+    assert 'name="confirm_password" type="password" autocomplete="current-password"' in page
+    assert (
+        'name="confirm_code" autocomplete="one-time-code"' in page and "or a recovery code" in page
+    )
+    wrong = [
+        confirm_page(client.post("/two-factor/new-codes", form))
+        for form in (
+            {"confirm_password": "wrong", "confirm_code": "123456"},
+            {"confirm_password": PASSWORD, "confirm_code": "123456"},
+        )
+    ]
+    listed = [problems_listed(page) for page in wrong]
+    assert listed[0] == listed[1] and "That password or code didn" in listed[0], "the same words"
+
+
+def test_signing_in_counts_as_confirming_for_three_minutes(web, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+
+    three_minutes(monkeypatch)
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
+    client, _ = web
+    account()
+    assert client.post("/login", {"username": "jo", "password": PASSWORD}).status_code == 302
+    form = without_password(page_form(client, address="192.0.2.77"))
+    assert client.post("/manage/server/change", form).status_code == 302
+    confirmed_until(client.session.session_key, time.time() - 1)  # the three minutes are up
+    form = without_password(page_form(client, address="192.0.2.78"))
+    confirm_page(client.post("/manage/server/change", form))
+    assert hosts_now()["web01"].address == "192.0.2.77"
+
+
+def test_with_two_factor_required_a_new_account_is_asked_once(
+    web, monkeypatch, settings_override, unconfirmed
+):
+    """Signing in, setting up two-factor and adding a server: the password once, at sign-in,
+    and the code once, turning it on (the review of the confirm page)."""
+    three_minutes(monkeypatch)
+    settings_override(CHECKER_TWO_FACTOR_REQUIRED=True)
+    client, _ = web
+    account()
+    past_the_password(client)
+    assert client.post("/two-factor/start", {"go": "1"}).status_code == 200, "not asked again"
+    device = pending_device()
+    assert client.post("/two-factor/turn-on", {"code": code_from(device)}).status_code == 200
+    added = client.post("/manage/adding", without_password(server_form(name="new01")))
+    assert added.status_code == 302 and "new01" in hosts_now(), "nor asked for the code again"
+
+
+def test_a_two_factor_setup_left_open_doesnt_open_the_minutes_when_finished(
+    web, monkeypatch, unconfirmed
+):
+    """Started, then left: whoever finishes it later with their own phone still needs the password
+    (Copilot's review of #445)."""
+    three_minutes(monkeypatch)
+    client, _ = signed_in(web)
+    client.post("/two-factor/start", {"confirm_password": PASSWORD})
+    confirmed_until(client.session.session_key, time.time() - 1)  # long ago
+    device = pending_device()
+    assert client.post("/two-factor/turn-on", {"code": code_from(device)}).status_code == 200
+    confirm_page(client.post("/manage/adding", without_password(server_form(name="new01"))))
+    assert "new01" not in hosts_now()
+
+
+def test_a_code_given_long_after_the_password_opens_no_minutes(web, monkeypatch, unconfirmed):
+    """Left at the second sign-in step: the code alone doesn't stand for a password given long
+    ago (Copilot's second review of #445)."""
+    from checker.web import two_factor
+
+    three_minutes(monkeypatch)
+    client, _ = web
+    user = account()
+    with_app(user)
+    code = two_factor.new_recovery_codes(user)[0]
+    past_the_password(client)
+    confirmed_until(client.session.session_key, time.time() - 1)  # long ago
+    assert client.post("/two-factor", {"code": code}).status_code == 302
+    confirm_page(client.post("/manage/adding", without_password(server_form(name="new01"))))
+    assert "new01" not in hosts_now()
+
+
+def test_the_confirm_page_says_what_it_is_for(web, unconfirmed):
+    from checker.web.actions import asked_to
+
+    client, _ = signed_in(web)
+    page = confirm_page(client.post("/manage/server/remove", {"host": "web01"}))
+    assert "To remove a server: <strong>web01</strong>." in page
+    assert asked_to("changed their password") == "change your password"
+    assert asked_to("showed the evidence key") == "see the evidence key"
+    assert asked_to("confirmed it's them") == ""
+    assert asked_to("asked the AI advisor for rules") == "ask the AI advisor for rules"
+
+
+def test_signing_out_ends_the_minutes(web, monkeypatch):
+    three_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    client, _ = web
+    jo = account()
+    client.force_login(jo)
+    confirmed_until(client.session.session_key, time.time() + 120)
+    client.post("/logout", {"from": "a form"})
+    client.force_login(jo)
+    request = request_for(jo, session=client.session.session_key)
+    assert view(request).status_code == 403 and not done
+
+
+def test_when_the_minutes_are_up_it_asks_and_nothing_counts_as_a_wrong_try(web, monkeypatch):
+    from checker.web import accounts
+
+    three_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user, {"confirm_password": PASSWORD})
+    view(first)
+    first.session.save()
+    key = first.session.session_key
+    confirmed_until(key, time.time() - 1)
+    for _ in range(8):
+        response = view(request_for(user, session=key))
+        assert response.status_code == 403 and "<h1>Confirm it" in response.content.decode()
+    assert not accounts.confirmations_used_up(key)
+    assert done == [1]
+    assert view(request_for(user, {"confirm_password": PASSWORD}, session=key)).status_code == 200
+
+
+def test_a_new_password_is_never_carried_and_is_typed_again_once_confirmed(web, monkeypatch):
+    """A new password never goes into a page: outside the minutes, the page asks for the current
+    one, then goes back to the form (John, 2026-12-19)."""
+    from django.contrib.auth import authenticate
+
+    three_minutes(monkeypatch)
+    client, _ = signed_in(web)
+    form = {"password": PASSWORD + "new", "password2": PASSWORD + "new"}
+    page = confirm_page(client.post("/sign-in/password", form))
+    assert PASSWORD + "new" not in page.raw
+    assert 'action="/confirm"' in page and carried(page) == [("next", "/two-factor/manage")]
+    assert "type your new password" in page
+    wrong = confirm_page(
+        client.post("/confirm", {"next": "/two-factor/manage", "confirm_password": "no"})
+    )
+    assert carried(wrong) == [("next", "/two-factor/manage")] and "type your new password" in wrong
+    back = client.post("/confirm", {"next": "/two-factor/manage", "confirm_password": PASSWORD})
+    assert back.status_code == 302 and back["Location"] == "/two-factor/manage"
+    assert authenticate(username="jo", password=PASSWORD), "nothing changed yet"
+    done = client.post("/sign-in/password", form)
+    assert done.status_code == 302 and authenticate(username="jo", password=PASSWORD + "new")
+
+
+def test_confirming_alone_goes_back_only_to_this_tools_pages(web):
+    client, _ = signed_in(web)
+    sent = {"next": "https://elsewhere.example/", "confirm_password": PASSWORD}
+    assert client.post("/confirm", sent)["Location"] == "/"
+
+
+def test_once_confirmed_the_same_session_isnt_asked_again_for_three_minutes(web, monkeypatch):
+    three_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user, {"confirm_password": PASSWORD})
+    assert view(first).status_code == 200
+    first.session.save()  # as the session middleware does after the page
+    key = first.session.session_key
+    assert view(request_for(user, session=key)).status_code == 200
+    assert done == [1, 1]
+    assert view(request_for(user)).status_code == 403  # another session still has to confirm
+    assert done == [1, 1]
+
+
+def test_a_window_the_tool_didnt_write_isnt_taken(web, monkeypatch):
+    three_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user)
+    first.session.save()
+    key = first.session.session_key
+    for until in (time.time() + 600, "soon", True, None):  # beyond three minutes, or not a time
+        confirmed_until(key, until)
+        assert view(request_for(user, session=key)).status_code == 403
+    assert not done
+
+
+def test_a_window_opened_without_a_code_ends_when_one_is_needed(web, monkeypatch):
+    from checker.web import two_factor
+
+    three_minutes(monkeypatch)
+    view, done = an_action(consequential=True)
+    user = account()
+    first = request_for(user)
+    first.session.save()
+    key = first.session.session_key
+    confirmed_until(key, time.time() + 60)
+    monkeypatch.setattr(two_factor, "code_needed", lambda request: True)
+    assert view(request_for(user, session=key)).status_code == 403
+    confirmed_until(key, time.time() + 60, with_code=True)
+    assert view(request_for(user, session=key)).status_code == 200
+    assert done == [1]
+
+
 def test_a_consequential_action_needs_the_password_again(web):
     view, done = an_action(consequential=True)
     user = account()
@@ -2445,7 +2742,7 @@ def test_a_consequential_action_needs_the_password_again(web):
     assert view(request_for(user, {"confirm_password": PASSWORD})).status_code == 200
     assert done == [1]
     outcomes = [row[2] for row in the_record()]
-    assert outcomes == ["refused", "refused", "started", "done"]
+    assert outcomes == ["refused", "started", "done"], "being asked isn't a refusal"
 
 
 def test_guessing_the_confirmation_ends_the_session(web):
@@ -2567,37 +2864,6 @@ def test_wrong_confirmations_cant_lock_the_login(web):
         view(request_for(user, {"confirm_password": "wrong"}, session=key))
     response = client.post("/login", {"username": "jo", "password": PASSWORD})
     assert response.status_code == 302
-
-
-def test_a_password_manager_fills_the_confirmation_only_when_a_code_is_asked_too(web):
-    """Without two-factor the password is the only thing a browser left open lacks, so a password
-    manager is asked not to fill it in. With two-factor the code from the phone is, so the
-    password manager may help (John, 2026-12-12)."""
-    from django.template.loader import get_template
-
-    confirm = get_template("parts.html.j2").template.module.confirm
-    assert 'autocomplete="new-password"' in str(confirm())
-    with_code = str(confirm(with_code=True))
-    assert 'name="confirm_password" type="password" autocomplete="current-password"' in with_code
-    assert 'autocomplete="one-time-code"' in with_code
-
-
-def test_the_confirmation_follows_the_accounts_two_factor(web, unconfirmed):
-    from checker.inventory import Host
-    from checker.web import two_factor
-
-    client, _ = signed_in(web)
-    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
-    page = client.get("/manage/server?host=web01").content.decode()
-    assert 'autocomplete="new-password"' in page and "current-password" not in page
-    client.logout()
-    user = account_named("sam")
-    with_app(user)
-    code = two_factor.new_recovery_codes(user)[0]
-    past_the_password(client, "sam")
-    assert client.post("/two-factor", {"code": code}).status_code == 302
-    page = client.get("/manage/server?host=web01").content.decode()
-    assert 'autocomplete="current-password"' in page and "new-password" not in page
 
 
 def test_a_forwarded_address_that_isnt_one_is_ignored(web, settings_override):
@@ -3695,13 +3961,6 @@ def test_making_new_codes_keeps_a_session_that_signed_in_with_a_recovery_code(we
     data = {"confirm_password": PASSWORD, "confirm_code": code_from(device)}
     assert client.post("/two-factor/new-codes", data).status_code == 200
     assert client.get("/").status_code == 200  # still signed in, no code asked for
-
-
-def test_the_forms_that_need_a_code_ask_for_one(web):
-    client, _, _ = verified_client(web)
-    text = client.get("/two-factor/manage").content.decode()
-    assert text.count('name="confirm_code"') == 3 and text.count('name="confirm_password"') == 3
-    assert "or a recovery code" in text
 
 
 def test_every_page_links_to_sign_in_security(web):
@@ -8642,6 +8901,153 @@ def test_what_these_commands_don_t_suit_says_so_instead(keyed, unconfirmed, chan
     assert words in text and "useradd" not in text
 
 
+def connect_page(client, **query):
+    return said(client.get("/manage/server", {"host": "web01", **query}))
+
+
+def test_a_server_not_connected_yet_shows_the_three_steps_on_its_own_page(keyed, monkeypatch):
+    from checker.web import manage
+
+    def must_not(host):
+        raise AssertionError("contacted a server")
+
+    monkeypatch.setattr(manage, "fetch_host_key", must_not)
+    client, _ = keyed
+    text = connect_page(client)
+    assert "Connect this server" in text
+    for step in ("Copy these commands", "Paste them on the server", "Paste back what it printed"):
+        assert step in text
+    assert 'class="command select-all"' in text and "useradd" in text
+    assert "Ask the server for its key" not in text, "one way to connect, not two"
+    assert 'action="/manage/server/trust-key"' in text and "<textarea" in text
+    assert "from=" not in text.split("<pre", 1)[1].split("</pre>", 1)[0]
+
+
+def test_the_commands_end_by_printing_what_to_paste_back(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    commands = text.split('<pre class="command select-all"', 1)[1].split("</pre>", 1)[0]
+    lines = commands.rstrip().splitlines()
+    assert lines[-1] == "END_OF_SETUP"
+    assert lines[-3].startswith('echo "Set up. Copy from this line to the end')
+    loop = lines[-2]
+    assert loop.startswith("for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf")
+
+
+@pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="needs ssh-keygen")
+def test_a_key_file_ssh_keygen_cant_read_doesnt_stop_the_rest(keyed, tmp_path):
+    """An old DSA key that OpenSSH 10 no longer reads sorts first: the others still print, and the
+    commands still end well under bash -e."""
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    commands = text.split('<pre class="command select-all"', 1)[1].split("</pre>", 1)[0]
+    loop = commands.rstrip().splitlines()[-2].replace("/etc/ssh", str(tmp_path))
+    (tmp_path / "ssh_host_dsa_key.pub").write_text("ssh-dss not a key\n")
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key.convert_to_public().write_public_key(tmp_path / "ssh_host_ed25519_key.pub")
+    bash = shutil.which("bash")
+    done = subprocess.run([bash, "-eu", "-c", loop], capture_output=True, text=True)
+    assert done.returncode == 0 and key.get_fingerprint("sha256") in done.stdout
+    empty = tmp_path / "none"
+    empty.mkdir()
+    nothing = subprocess.run(
+        [bash, "-eu", "-c", loop.replace(str(tmp_path), str(empty))], capture_output=True
+    )
+    assert nothing.returncode == 0
+
+
+def test_a_server_already_set_up_can_still_be_connected(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client))
+    assert "Already set up, or lost what it printed?" in text
+    assert 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' in text
+
+
+def test_a_paste_from_a_browser_comes_back_as_lines(keyed, offered):
+    client, _ = keyed
+    stranger = asyncssh.generate_private_key("ssh-ed25519")
+    form = trust_form("Set up.\r\n" + printed(stranger) + "\r\n")
+    text = said(client.post("/manage/server/trust-key", form))
+    assert "Set up.\n256 SHA256:" in text and "\\u000d" not in text
+
+
+def test_a_paste_survives_a_server_that_cant_be_reached(keyed, monkeypatch):
+    from checker.web import manage
+
+    def unreachable(host):
+        raise manage.KeyUnavailable("web01 didn't answer.")
+
+    monkeypatch.setattr(manage, "ask_for_key", unreachable)
+    client, _ = keyed
+    pasted = "Set up.\n256 SHA256:" + "A" * 43 + " root@web01 (ED25519)"
+    text = said(client.post("/manage/server/trust-key", trust_form(pasted)))
+    assert "didn't answer" in text and pasted in text
+
+
+def test_the_box_warns_what_the_account_can_do_and_says_whose_address(keyed, monkeypatch):
+    from checker import machine_status
+
+    client, _ = keyed
+    monkeypatch.setattr(machine_status, "install_route", lambda: "local")
+    text = connect_page(client)
+    assert "can act as an administrator" in text and '"what is my IP" site' in text
+    monkeypatch.setattr(machine_status, "install_route", lambda: "web")
+    text = connect_page(client)
+    assert "what is my IP" not in text and "not your own computer" in text
+
+
+def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
+    from checker.inventory import Host
+
+    client, _ = keyed
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
+    text = connect_page(client, **{"from": "junk"})
+    assert "Connect this server" not in text and "Ask the server for its key" in text
+
+
+def test_an_address_goes_into_the_commands_on_the_server_page(keyed):
+    client, _ = keyed
+    text = html.unescape(connect_page(client, **{"from": "203.0.113.9"}))
+    assert 'from="203.0.113.9"' in text and "(now 203.0.113.9)" in text
+    refused = connect_page(client, **{"from": "not an address"})
+    assert "That isn't one IP address" in refused and "useradd" not in refused
+
+
+def test_pasting_back_what_the_commands_printed_connects_it(keyed, offered):
+    client, _ = keyed
+    key = offered["key"]
+    other = asyncssh.generate_private_key("ecdsa-sha2-nistp256")
+    pasted = (
+        "Set up. Copy from this line to the end into the server's page in Compromise Checker:\n"
+        f"256 {other.get_fingerprint('sha256')} root@web01 (ECDSA)\n{printed(key)}\n"
+    )
+    response = client.post("/manage/server/trust-key", trust_form(pasted, **{"from": ""}))
+    assert response.status_code == 302
+    assert trusted_now() == [key.get_fingerprint("sha256")]
+    text = connect_page(client)
+    assert "Connect this server" not in text and "identity is confirmed" in text
+
+
+def test_a_paste_from_another_server_keeps_the_steps_and_says_why(keyed, offered):
+    client, _ = keyed
+    stranger = asyncssh.generate_private_key("ssh-ed25519")
+    form = trust_form("Set up.\n" + printed(stranger), **{"from": "203.0.113.9"})
+    response = client.post("/manage/server/trust-key", form)
+    text = html.unescape(said(response))
+    assert response.status_code == 400 and trusted_now() == []
+    assert "That is not the key this server is offering" in text
+    assert "Connect this server" in text and 'from="203.0.113.9"' in text
+
+
+def test_a_server_the_commands_don_t_suit_keeps_asking_for_its_key(keyed, unconfirmed):
+    from checker.inventory import Host
+
+    client, _ = keyed
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
+    text = connect_page(client)
+    assert "Connect this server" not in text and "Ask the server for its key" in text
+
+
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):
     from checker.web import manage
 
@@ -8875,6 +9281,7 @@ VIEW_ONLY_MAY_USE = {
     "two_factor_codes_saved",
     "two_factor_turn_off",
     "password_change",
+    "confirm_only",  # confirming for a password change, which a viewer makes too
     # Open before anyone is known to be anyone.
     "help",
     "login",
@@ -11017,24 +11424,6 @@ def test_a_wrong_password_brings_back_the_server_form_with_what_was_typed(web, u
     assert records_of("added a server")[-1].outcome == "refused"
 
 
-def test_a_wrong_password_brings_back_a_servers_settings_with_what_was_typed(web, unconfirmed):
-    from checker.inventory import Host
-
-    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
-    client, _ = signed_in(web)
-    form = page_form(client, address="192.0.2.88", confirm_password="wrong")
-    refused = client.post("/manage/server/change", form)
-    assert refused.status_code == 403 and hosts_now()["web01"].address == "192.0.2.1"
-    page = said(refused)
-    assert 'value="192.0.2.88"' in page
-    settings = page.split("<h2>Settings</h2>")[1]
-    assert settings.startswith('\n<div class="problems" role="group" tabindex="-1" autofocus')
-    assert '<h3 id="problems-title">' in settings
-    assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in settings
-    # Only the settings form's boxes have ids for the list to link to.
-    assert page.count('id="f-confirm_password"') == 1
-
-
 def test_a_server_form_problem_with_no_field_is_listed_without_a_link(web, unconfirmed):
     from checker.inventory import Host
 
@@ -11045,13 +11434,6 @@ def test_a_server_form_problem_with_no_field_is_listed_without_a_link(web, uncon
     listed = page.split('<div class="problems"')[1].split("</div>")[0]
     assert "<li>Someone changed this server's settings since this page opened" in listed
     assert "<a href" not in listed
-
-
-def test_a_wrong_password_keeps_the_same_server_box_ticked(web, unconfirmed):
-    client, _ = signed_in(web)
-    form = server_form(same_server="on", confirm_password="wrong")
-    page = said(client.post("/manage/adding", form))
-    assert '<input type="checkbox" name="same_server" checked>' in page
 
 
 def test_a_server_forms_problems_are_listed_in_the_pages_order_all_at_once(web, unconfirmed):
@@ -11087,32 +11469,6 @@ def test_signed_out_by_wrong_passwords_the_server_form_isnt_shown_again(web, unc
     assert "signed out" in text
     assert "/etc/secret-key" not in text and "192.0.2.1" not in text
     assert '<div class="problems"' not in text
-
-
-def test_with_two_factor_a_wrong_password_or_code_points_at_the_password(web, unconfirmed):
-    from checker.inventory import Host
-    from checker.web import two_factor
-
-    client, _ = web
-    user = account()
-    with_app(user)
-    code = two_factor.new_recovery_codes(user)[0]
-    past_the_password(client)
-    assert client.post("/two-factor", {"code": code}).status_code == 302
-    unconfirmed(Host(name="web01", address="192.0.2.1", user="scan"))
-    wrong_password = page_form(client, confirm_password="wrong", confirm_code="123456")
-    wrong_code = page_form(client, confirm_code="123456")
-    pages = [
-        said(client.post("/manage/server/change", form)) for form in (wrong_password, wrong_code)
-    ]
-    for page in pages:
-        assert '<a href="#f-confirm_password">That password or code didn\'t work.' in page
-        assert (
-            'id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" required>' in page
-        )
-    # The same words either way.
-    listed = [page.split('<ul id="problems-list">')[1].split("</ul>")[0] for page in pages]
-    assert listed[0] == listed[1]
 
 
 # U.2b-2, the other Manage forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
@@ -11162,7 +11518,7 @@ def test_every_settings_problem_is_listed_and_said_beside_its_field(web, invento
     assert set(links) == {"retention_days", "prior"}
     assert links == sorted(links, key=lambda field: page.index(f'id="f-{field}"'))
     assert marked(page, "retention_days") and marked(page, "prior")
-    assert 'value="lots"' in page and not marked(page, "confirm_password")
+    assert 'value="lots"' in page
     ids_are_unique(page)
 
 
@@ -11180,39 +11536,12 @@ def test_a_wrong_password_brings_back_the_settings_and_they_can_be_saved_from_th
     assert saved.status_code == 302 and config_now().retention_days == 30
 
 
-def test_first_setup_brings_back_the_choices_or_the_key_form_whichever_was_sent(web, inventory):
-    client, _ = signed_in(web)
-    reader = _FormReader("/first-setup/choices")
-    reader.feed(client.get("/first-setup").content.decode())
-    form = {**reader.fields, "web_access_logs": "on", "confirm_password": "no"}
-    refused = client.post("/first-setup/choices", form)
-    assert refused.status_code == 403 and config_now().web_access_logs is False
-    page = said(refused)
-    choice = page.split('id="f-web_access_logs"')[1].split("</select>")[0]
-    assert '<option value="on" selected>' in choice
-    assert marked(page, "confirm_password") and not marked(page, "key_confirm_password")
-    page = said(client.post("/first-setup/make-key", {"confirm_password": "no"}))
-    assert '<a href="#f-key_confirm_password">' in problems_listed(page)
-    assert page.index('<div class="problems"') > page.index("<h2>Make this machine's key")
-    assert marked(page, "key_confirm_password") and not marked(page, "confirm_password")
-    ids_are_unique(page)
-
-
 def test_the_daily_checks_problems_are_beside_the_time_or_the_form_that_stops_it(
     web, inventory, timer
 ):
     client, _ = signed_in(web)
     page = said(client.post("/manage/schedule/save", {"at": "12:99", "confirm_password": PASSWORD}))
     assert '<a href="#f-at">' in problems_listed(page) and marked(page, "at")
-    refused = client.post("/manage/schedule/save", {"at": "02:15", "confirm_password": "no"})
-    assert refused.status_code == 403 and 'value="02:15"' in said(refused)
-    assert marked(said(refused), "confirm_password")
-    client.post("/manage/schedule/save", {"at": "02:15", "confirm_password": PASSWORD})
-    refused = client.post("/manage/schedule/stop", {"confirm_password": "no"})
-    page = said(refused)
-    assert refused.status_code == 403 and timer["unit"].exists()
-    assert page.index('<div class="problems"') > page.index("<h2>Stop it</h2>")
-    assert marked(page, "stop_confirm_password") and not marked(page, "confirm_password")
     ids_are_unique(page)
 
 
@@ -11222,10 +11551,7 @@ def test_deleting_evidence_says_whats_wrong_beside_the_word_and_the_choice(web, 
     form = purge_form(client, **ONE_SERVER)
     page = said(client.post("/manage/delete/confirm", {**form, "word": "yes"}))
     assert '<a href="#f-word">' in problems_listed(page) and marked(page, "word")
-    refused = client.post("/manage/delete/confirm", {**form, "confirm_password": "no"})
-    page = said(refused)
-    assert refused.status_code == 403 and bundles_of(home) == ["b1"]
-    assert marked(page, "confirm_password") and "What this would delete" in page
+    assert bundles_of(home) == ["b1"]
     ids_are_unique(page)
     # The choice of what to show has its own list, beside its own form.
     page = said(client.get("/manage/delete", {"what": "before"}))
@@ -11238,51 +11564,10 @@ def test_a_refused_invitation_comes_back_with_what_was_typed(web):
     account_named("sam", full=False)
     page = said(invite(client, name="sam", access="full"))
     assert '<a href="#f-name">' in problems_listed(page) and marked(page, "name")
-    form = {"name": "lee", "access": "full", "confirm_password": "no"}
-    refused = client.post("/manage/people/invite", form)
-    page = said(refused)
-    assert refused.status_code == 403 and 'value="lee"' in page
-    assert '<option value="full" selected>' in page and marked(page, "confirm_password")
+    assert 'value="sam"' in page
     # Another action's problem doesn't fill in the form for inviting someone.
     gone = client.post("/manage/people/remove", {"name": "nobody", "confirm_password": PASSWORD})
     assert 'value="nobody"' not in said(gone)
-
-
-def test_a_wrong_password_on_a_persons_page_marks_only_the_form_that_was_sent(web):
-    client, _ = signed_in(web)
-    account_named("sam", full=False)
-    form = form_values_of(client, "/manage/people/remove", name="sam")
-    refused = client.post("/manage/people/remove", {**form, "confirm_password": "no"})
-    page = said(refused)
-    assert refused.status_code == 403 and "Remove sam" in page
-    assert '<a href="#f-remove_confirm_password">' in problems_listed(page, "remove-problems")
-    assert marked(page, "remove_confirm_password")
-    assert not marked(page, "access_confirm_password")
-    assert not marked(page, "link_confirm_password")
-    ids_are_unique(page)
-
-
-def test_a_wrong_password_opens_the_threat_update_it_was_about(team_pack):
-    client, _ = team_pack
-    form = {"pack": PACK, "reason": "too noisy", "confirm_password": "no"}
-    refused = client.post("/manage/threats/retire", form)
-    page = said(refused)
-    assert refused.status_code == 403 and "<details open>" in page
-    assert 'value="too noisy"' in page and marked(page, f"retire_{PACK}_confirm_password")
-    assert page.index("Stop using this one") < page.index('<div class="problems"')
-    ids_are_unique(page)
-    client.post("/manage/threats/retire", {**form, "confirm_password": PASSWORD})
-    page = said(client.post("/manage/threats/put-back", {"pack": PACK, "confirm_password": "no"}))
-    assert marked(page, f"back_{PACK}_confirm_password") and "<details open>" not in page
-
-
-def test_a_wrong_password_brings_back_the_rule_as_it_was_chosen(team_pack):
-    client, _ = team_pack
-    form = {**rule_form_of(client, "all"), "rule_kind": "none", "confirm_password": "no"}
-    refused = client.post("/manage/threats/rule/save", form)
-    page = said(refused)
-    assert refused.status_code == 403 and config_now().packs.apply == "all"
-    assert 'value="none" checked' in page and marked(page, "confirm_password")
 
 
 def test_a_wrong_password_on_the_update_and_the_key_pages_is_said_beside_it(
@@ -11311,10 +11596,6 @@ def test_a_servers_key_and_remove_forms_say_whats_wrong_beside_their_own_boxes(
     page = said(client.post("/manage/server/trust-key", trust_form(printed(offered["key"]))))
     assert '<a href="#f-key_replace">' in problems_listed(page, "key-problems")
     assert marked(page, "key_replace")
-    refused = client.post("/manage/server/remove", {"host": "web01", "confirm_password": "no"})
-    page = said(refused)
-    assert refused.status_code == 403 and "web01" in hosts_now()
-    assert marked(page, "remove_confirm_password") and not marked(page, "confirm_password")
     ids_are_unique(page)
 
 
@@ -11323,52 +11604,13 @@ def test_an_address_the_commands_cant_use_is_said_beside_it(keyed):
     assert '<a href="#f-from">' in problems_listed(page) and marked(page, "from")
 
 
-def test_a_wrong_password_on_the_decide_page_is_said_beside_the_form_that_was_sent(two_checks):
-    client, home, _ = two_checks
-    sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
-    form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
-    refused = client.post("/decide/baseline", {**form, "confirm_password": "no"})
-    page = said(refused)
-    assert refused.status_code == 403 and 'value="my upgrade"' in page
-    assert '<a href="#f-accept_confirm_password">' in problems_listed(page)
-    assert page.index("<h2>Accept how it is now</h2>") < page.index('<div class="problems"')
-    assert marked(page, "accept_confirm_password")
-    ids_are_unique(page)
-    write_proposals(home[0], "web01", [proposal_rule()])
-    rule = rule_form(home[0])
-    from checker.web.views import _approve_prefix
-
-    page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
-    field = f"{_approve_prefix(rule['file'], rule['digest'])}confirm_password"
-    assert marked(page, field) and not marked(page, "accept_confirm_password")
-    assert page.index("<h2>Rules the AI advisor proposed</h2>") < page.index(
-        '<div class="problems"'
-    )
-
-
-def test_a_problem_whose_form_has_gone_from_the_page_is_listed_at_the_top(two_checks):
-    client, home, _ = two_checks
-    write_proposals(home[0], "web01", [proposal_rule()])
-    rule = rule_form(home[0])
-    page = said(
-        client.post("/decide/approve", {**rule, "digest": "0" * 64, "confirm_password": "no"})
-    )
-    listed = problems_listed(page)
-    assert "That password didn" in listed and "<a href" not in listed
-    assert page.index('<div class="problems"') < page.index("<h2>Accept how it is now</h2>")
-
-
 def test_a_wrong_password_on_a_key_lists_it_above_asking_again_and_contacts_nothing(
     web, unconfirmed, offered
 ):
     client, _ = signed_in(web)
     form = trust_form(printed(offered["key"]), confirm_password="no")
-    refused = client.post("/manage/server/trust-key", form)
-    page = said(refused)
-    assert refused.status_code == 403 and offered["asked"] == 0
-    listed = problems_listed(page, "key-problems")
-    assert "That password didn" in listed and "<a href" not in listed
-    assert page.index('<div class="problems"') < page.index("Ask the server for its key")
+    page = confirm_page(client.post("/manage/server/trust-key", form))
+    assert offered["asked"] == 0 and "That password didn" in problems_listed(page)
 
 
 # What the reviews of U.2b-2 found: a form brought back must never undo someone else's change.
@@ -11412,9 +11654,6 @@ def test_a_rule_brought_back_cant_undo_a_change_made_meanwhile(team_pack):
     )
     refused = client.post("/manage/threats/rule/save", {**form, "rule_kind": "all"})
     assert refused.status_code == 400 and 'value="none" checked' in said(refused)
-    # A wrong password after a change meanwhile shows the rule as it is now, too.
-    wrong = {**form, "rule_kind": "all", "confirm_password": "no"}
-    assert 'value="none" checked' in said(client.post("/manage/threats/rule/save", wrong))
     assert config_now().packs.apply == "none"
 
 
@@ -11456,32 +11695,11 @@ def test_a_purge_whose_choice_went_away_says_why_and_links_nothing_missing(web, 
     stored(home, "b1", 30)
     form = purge_form(client, **ONE_SERVER)
     client.post("/manage/delete/confirm", form)
-    page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": "no"}))
+    page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": PASSWORD}))
     assert "There's no stored evidence for that server" in page
     assert page.count(" autofocus") == 1, "one list takes focus"
     for target in re.findall(r'<a href="#(f-[^"]+)">', page):
         assert f'id="{target}"' in page, target
-
-
-def test_with_two_factor_each_forms_code_box_has_its_own_name(web):
-    from checker.web import two_factor
-
-    client, _ = web
-    user = account()
-    with_app(user)
-    code = two_factor.new_recovery_codes(user)[0]
-    past_the_password(client)
-    assert client.post("/two-factor", {"code": code}).status_code == 302
-    account_named("sam", full=False)
-    form = form_values_of(client, "/manage/people/remove", name="sam")
-    page = said(
-        client.post(
-            "/manage/people/remove", {**form, "confirm_password": "no", "confirm_code": "1"}
-        )
-    )
-    for part in ("access", "link", "remove"):
-        assert f'id="f-{part}_confirm_code"' in page
-    ids_are_unique(page)
 
 
 def test_problem_words_keep_their_length_and_are_escaped_once():
@@ -11561,7 +11779,7 @@ def test_a_blank_baseline_reason_is_said_beside_it_before_the_password_is_asked(
     sight = re.search(r'name="sight" value="(\w+)"', decide_text(client))[1]
     form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "   "}
     page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
-    assert marked(page, "accept_reason") and not marked(page, "accept_confirm_password")
+    assert marked(page, "accept_reason")
     assert '<a href="#f-accept_reason">Say why these changes are expected' in problems_listed(page)
 
 
@@ -11574,22 +11792,6 @@ def test_a_threat_rules_own_problem_keeps_what_was_chosen(team_pack):
 
 
 # What Copilot found on #376.
-
-
-def test_access_changed_meanwhile_is_said_when_the_form_comes_back(web):
-    from django.contrib.auth import get_user_model
-
-    from checker.web import accounts
-
-    client, _ = signed_in(web)
-    account_named("sam", full=False)
-    form = form_values_of(client, "/manage/people/access", name="sam")
-    assert form["access"] == "full"
-    me = get_user_model().objects.exclude(username="sam").get()
-    accounts.set_access(me, "sam", True)
-    page = said(client.post("/manage/people/access", {**form, "confirm_password": "no"}))
-    assert "They already have full access: someone changed it" in page
-    assert "Make view only" in page
 
 
 def test_the_settings_as_a_whole_are_checked_with_every_field_at_once(web, inventory):
@@ -11663,9 +11865,7 @@ def test_a_decision_changed_meanwhile_isnt_offered_again_until_the_page_is_opene
     analysed(home, "b3", 30, host_records(listening=(("tcp", ["0.0.0.0", 5555], "listen", 702),)))
     form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "my upgrade"}
     for sent in (
-        client.post("/decide/baseline", {**form, "confirm_password": "no"}),
         client.post("/decide/baseline", {**form, "confirm_password": PASSWORD}),
-        client.post("/decide/approve", {**rule, "confirm_password": "no"}),
         client.post("/decide/approve", {**rule, "confirm_password": PASSWORD}),
     ):
         page = said(sent)
@@ -11676,7 +11876,7 @@ def test_a_decision_changed_meanwhile_isnt_offered_again_until_the_page_is_opene
         assert 'href="/decide?host=web01">Open this page again to decide</a>' in page
         assert 'value="my upgrade"' not in page
         ids_are_unique(page)
-    page = said(client.post("/decide/approve", {**rule, "confirm_password": "no"}))
+    page = said(client.post("/decide/approve", {**rule, "confirm_password": PASSWORD}))
     assert 'action="/decide/approve"' not in page, "the changed rule's only form"
     assert 'action="/decide/approve"' in decide_text(client), "opened again, it's offered"
     assert not layer_of(home[0]).exists()
@@ -11763,18 +11963,8 @@ def test_sign_in_security_marks_only_the_form_that_was_sent(web):
             {"password": "short", "password2": "short", "confirm_password": PASSWORD},
         )
     )
-    assert marked(page, "password") and not marked(page, "confirm_password")
-    page = said(
-        client.post("/two-factor/new-codes", {"confirm_password": "no", "confirm_code": "1"})
-    )
-    assert '<a href="#f-codes_confirm_password">' in problems_listed(page)
-    assert marked(page, "codes_confirm_password")
-    assert not marked(page, "confirm_password") and not marked(page, "off_confirm_password")
+    assert marked(page, "password")
     ids_are_unique(page)
-    page = said(
-        client.post("/two-factor/turn-off", {"confirm_password": "no", "confirm_code": "1"})
-    )
-    assert marked(page, "off_confirm_password")
 
 
 def test_a_rule_renamed_by_another_decision_in_its_file_isnt_offered_again(two_checks):
@@ -11794,7 +11984,7 @@ def test_a_rule_renamed_by_another_decision_in_its_file_isnt_offered_again(two_c
     }
     refuse = {"host": "web01", "file": first_rule.file, "rule": first_rule.id}
     assert client.post("/decide/refuse", {**refuse, "digest": first_rule.digest}).status_code == 302
-    for password in ("no", PASSWORD):
+    for password in (PASSWORD,):
         page = said(client.post("/decide/approve", {**form, "confirm_password": password}))
         assert 'action="/decide/approve"' not in page, password
         assert "Open this page again to decide" in page
@@ -11811,18 +12001,9 @@ def test_a_two_factor_form_from_before_it_was_turned_off_lists_at_the_top(web):
     client, _ = signed_in(web)
     turn_on_two_factor(client)
     two_factor.turn_off(get_user_model().objects.get())  # from another browser, say
-    page = said(client.post("/two-factor/new-codes", {"confirm_password": "no"}))
-    assert page.index('<div class="problems"') < page.index("<h2>Your password</h2>")
+    page = said(client.post("/two-factor/new-codes", {"confirm_password": PASSWORD}))
+    assert "Two-factor sign-in is off" in page
     links_resolve(page)
-
-
-def test_a_wrong_password_on_changing_it_comes_back_with_the_problem_beside_it(web):
-    client, _ = signed_in(web)
-    form = {"password": PASSWORD + "new", "password2": PASSWORD + "new", "confirm_password": "no"}
-    refused = client.post("/sign-in/password", form)
-    page = said(refused)
-    assert refused.status_code == 403 and marked(page, "confirm_password")
-    assert PASSWORD + "new" not in page and not marked(page, "password")
 
 
 def test_a_rule_moved_to_another_file_isnt_offered_again(two_checks):
@@ -11835,7 +12016,7 @@ def test_a_rule_moved_to_another_file_isnt_offered_again(two_checks):
     form |= {"digest": rule.digest, "sight": rule.sight}
     old.unlink()
     write_proposals(home[0], "web01", [proposal_rule(reason="edited")], stem="20261031T130000Z")
-    for password in ("no", PASSWORD):
+    for password in (PASSWORD,):
         page = said(client.post("/decide/approve", {**form, "confirm_password": password}))
         assert 'action="/decide/approve"' not in page, password
         assert "Open this page again to decide" in page
@@ -13296,8 +13477,8 @@ def test_a_way_of_signing_in_s_field_opens_when_it_s_chosen(
     web, unconfirmed, changes, key_open, password_open
 ):
     client, _ = signed_in(web)
-    # A wrong password sends the form back with its values, so each state can be seen.
-    page = said(client.post("/manage/adding", server_form(**changes, confirm_password="wrong")))
+    # A problem sends the form back with its values, so each state can be seen.
+    page = said(client.post("/manage/adding", server_form(**changes, name="")))
     assert _opened(page) == {"key_path": key_open, "password_source": password_open}
 
 
@@ -13404,14 +13585,10 @@ def test_first_setup_asks_for_a_code_where_its_forms_do(web):
         assert "your password and a code" in need.lower(), title
 
 
-def test_a_refused_key_form_s_problems_are_in_sight(web, inventory):
+def test_the_key_step_says_what_the_key_is_for_before_its_warning(web, inventory):
     inventory()  # no servers: the key step is still to do
     client, _ = signed_in(web)
-    page = said(client.post("/first-setup/make-key", {"key_confirm_password": "wrong"}))
-    key = _step(page, "Make this machine's key")
-    assert 'href="#f-key_confirm_password"' in key and 'id="f-key_confirm_password"' in key
-    assert "f-key_confirm_password" not in _folded(key)
-    # What the key is for comes before the warning about its file.
+    key = _step(said(client.get("/first-setup")), "Make this machine's key")
     assert key.index("needs a key to log in") < key.index('class="warning"')
     assert "Add a server offers it as the key file" in key
 

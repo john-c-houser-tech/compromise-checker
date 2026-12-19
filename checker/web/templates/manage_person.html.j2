@@ -13,7 +13,6 @@
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
   <input type="hidden" name="access" value="{{ 'view' if row.full else 'full' }}">
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="access_") }}
   <button>{{ "Make view only" if row.full else "Give full access" }}</button>
 </form>
 
@@ -23,7 +22,6 @@
 <form method="post" action="{{ url('person_new_link') }}">
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="link_") }}
   <button>Make a new link</button>
 </form>
 
@@ -33,7 +31,6 @@
 <form method="post" action="{{ url('person_remove') }}">
   {{ csrf_input }}
   <input type="hidden" name="name" value="{{ row.form_name }}">
-  {{ parts.confirm(with_code=code_needed, errors=errors, form="remove_") }}
   <button class="danger">Remove {{ row.name }}</button>
 </form>
 {% endblock %}

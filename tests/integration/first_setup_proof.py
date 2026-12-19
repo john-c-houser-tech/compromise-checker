@@ -41,6 +41,15 @@ results: list[bool] = []
 COMMANDS: dict[str, str] = {}
 
 
+def confirm_if_asked(page) -> None:
+    """The page asking for the password, where an action comes outside the minutes since it was
+    last given: answered, and the action goes on."""
+    if page.locator("main [name=confirm_password]").count():
+        page.fill("main [name=confirm_password]", ACCOUNT)
+        page.click("main form button")
+        page.wait_for_load_state()
+
+
 def checks(what: str, good: bool, detail: object = "") -> None:
     results.append(bool(good))
     print(("PASS " if good else "FAIL ") + what, detail if not good else "", flush=True)
@@ -128,12 +137,12 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     page.wait_for_load_state()
     page.click("text=I've backed it up")
     page.wait_for_load_state()
-    page.fill("form[action$='choices'] [name=confirm_password]", ACCOUNT)
     page.click("text=Save these choices")
     page.wait_for_load_state()
-    page.fill("form[action$='make-key'] [name=confirm_password]", ACCOUNT)
+    confirm_if_asked(page)
     page.click('button:has-text("Make this machine\'s key")')
     page.wait_for_load_state()
+    confirm_if_asked(page)
     key = home / "keys" / "scanner_ed25519"
     checks("the key is made, for its owner only", key.stat().st_mode & 0o777 == 0o600)
     page.click("text=Add a server")
@@ -141,9 +150,9 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     page.fill("[name=name]", "web-1")
     page.fill("[name=address]", "127.0.0.1")
     page.fill("[name=port]", str(SSH_PORT))
-    page.fill("[name=confirm_password]", ACCOUNT)
     page.click("text=Add this server")
     page.wait_for_load_state()
+    confirm_if_asked(page)
     page.goto(f"{base}/first-setup")
     page.click("text=What to set up on web-1")
     page.wait_for_load_state()
@@ -157,15 +166,13 @@ def journey(page, base: str, link: str, home: Path, gateway: str, env: dict) -> 
     said = done.stdout + done.stderr
     checks("the page's commands run on a server", done.returncode == 0 and "Set up." in said, said)
     page.goto(f"{base}/manage/server?host=web-1")
-    page.click("text=Ask the server for its key")
-    page.wait_for_load_state()
-    command = re.search(r"ssh-keygen -lf \S+", page.inner_text("main"))
-    checks("the page names the key file", bool(command), page.inner_text("main"))
-    printed = run("docker", "exec", CONTAINER, "bash", "-c", command.group(0)).stdout.strip()
+    checks("its page shows the steps", "Connect this server" in page.inner_text("main"))
+    printed = said[said.find("Set up.") :]
+    checks("the commands print fingerprints", "SHA256:" in printed, said)
     page.fill("[name=pasted]", printed)
-    page.fill("form[action$='trust-key'] [name=confirm_password]", ACCOUNT)
-    page.click("text=Compare and confirm")
+    page.click("button:text-is('Connect')")
     page.wait_for_load_state()
+    confirm_if_asked(page)
     checks("its identity is confirmed", "identity is confirmed" in page.inner_text("main"))
     page.goto(f"{base}/first-setup")
     page.click("text=Check your servers")

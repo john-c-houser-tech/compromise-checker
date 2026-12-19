@@ -53,18 +53,6 @@
 {% macro also(errors, key) %}{% if errors and errors.get(key) %} error-{{ key }}{% endif %}{% endmacro %}
 {% macro invalid(errors, key) %}{% if errors and errors.get(key) %} aria-invalid="true"{% endif %}{% endmacro %}
 {% macro about(errors, key) %}{% if errors and errors.get(key) %} aria-describedby="error-{{ key }}" aria-invalid="true"{% endif %}{% endmacro %}
-{# A form that lists its problems passes `errors`, and its boxes get ids for the list to link to.
-   On a page with several forms, each passes its own `form`, which starts its boxes' names. #}
-{% macro confirm(with_code=False, errors=None, form="") %}
-{% if errors is none %}
-<label>Your password, to confirm <input name="confirm_password" type="password" autocomplete="{{ "current-password" if with_code else "new-password" }}" required></label>
-{% if with_code %}<label>A code from your authenticator app, or a recovery code <input name="confirm_code" autocomplete="one-time-code" required></label>{% endif %}
-{% else %}
-{% set password, code = form ~ "confirm_password", form ~ "confirm_code" %}
-<div class="field"><label for="f-{{ password }}">Your password, to confirm</label>{{ said(errors, password) }} <input id="f-{{ password }}" name="confirm_password" type="password" autocomplete="{{ "current-password" if with_code else "new-password" }}" required{{ about(errors, password) }}></div>
-{% if with_code %}<div class="field"><label for="f-{{ code }}">A code from your authenticator app, or a recovery code</label>{{ said(errors, code) }} <input id="f-{{ code }}" name="confirm_code" autocomplete="one-time-code" required{{ about(errors, code) }}></div>{% endif %}
-{% endif %}
-{% endmacro %}
 {% macro server_fields(values, groups, errors={}) %}
 {# Three groups (U.9-2, as the review recommends), and a field for one way of signing in inside
    that way's `details`: open when it's the one chosen, holds a value, or has something to fix,

@@ -25,15 +25,15 @@ products, and for organizations that don't want to install a security agent on
 their servers. It works from the command line or from a web page with no
 command line required. Open source under the AGPL, from NouriLoop LLC.
 
-**Status:** Version 0.2.0 is out and everything described here works
+**Status:** Version 0.3.0 is out and everything described here works
 today. [How to install it](https://nouriloop.com/work/compromise-checker/install/).
 
 ## What you need
 
 | | |
 | --- | --- |
-| **Servers to check** | Red Hat Enterprise Linux 9 or later (tested on Rocky Linux and AlmaLinux), or Ubuntu 22.04 or later. No software is installed on them. Each needs a login account that can use sudo: [how to set one up](docs/scanner-account.md). |
-| **A machine for the tool** | One of its own, since it holds keys that act as an administrator on every server it checks. x86, running Ubuntu 24.04 or 26.04 or Rocky Linux 9 or 10, with at least 1 GB of memory and 5 GB of free disk. From the release after 0.2.0, it also installs on Omarchy, someone's own computer, where it says first what holding the keys there means: [on Omarchy](docs/install.md#on-omarchy). The [install page](https://nouriloop.com/work/compromise-checker/install/) has the line to paste, and [installing](docs/install.md) says what it does. Developers can run it from source on a Linux or macOS machine with Python 3.12 or later. |
+| **Servers to check** | Red Hat Enterprise Linux 9 or later (tested on Rocky Linux and AlmaLinux), Ubuntu 22.04 or later, or Arch Linux and Omarchy, kept up to date. No software is installed on them. Each needs a login account that can use sudo: [how to set one up](docs/scanner-account.md). |
+| **A machine for the tool** | One of its own, since it holds keys that act as an administrator on every server it checks. x86, running Ubuntu 24.04 or 26.04 or Rocky Linux 9 or 10, with at least 1 GB of memory and 5 GB of free disk. It also installs on Omarchy, someone's own computer, where it says first what holding the keys there means: [on Omarchy](docs/install.md#on-omarchy). The [install page](https://nouriloop.com/work/compromise-checker/install/) has the line to paste, and [installing](docs/install.md) says what it does. Developers can run it from source on a Linux or macOS machine with Python 3.12 or later. |
 
 ## How a check works
 
@@ -185,7 +185,17 @@ The main commands and their options are described in
   and each came back after a restart. An installer whose hash is wrong is
   refused before it runs. Separately, an update to a newer test release was
   installed by the root service, and a test release that wouldn't start was
-  rolled back ([proof](tests/integration/install_proof.py)).
+  rolled back. On a server made Omarchy by Omarchy's own setup steps, the
+  install asked before changing anything, left the firewall, SSH, sleep and
+  packages as they were apart from the ones it asked for, came back after a
+  restart, and rebuilt itself when Python was installed again
+  ([proof](tests/integration/install_proof.py)).
+- **Arch and Omarchy.** The same proofs ran on servers made Arch and Omarchy.
+  The collector wrote nothing, and every planted compromise produced its
+  finding, with both attack chains recognised. Their fresh servers don't read
+  Low yet: Elevated on Arch and High on Omarchy, mostly from Linode's Arch
+  image and the proofs' own setup, which the calibration hasn't covered for
+  them yet.
 - **One gap.** Red Hat Enterprise Linux itself hasn't been tested. Rocky
   Linux and AlmaLinux, built from the same sources, stand in for it. Red
   Hat's own subscription and Insights services may raise findings no run has

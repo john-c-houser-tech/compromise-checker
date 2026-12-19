@@ -150,6 +150,10 @@ them by), never to the account or the time alone (docs/events.md).
   sudoers rule limited to the Python interpreter. The documentation says
   plainly that this rule is equivalent to root, and why that is acceptable
   for a read-only tool whose collector is published and hashed.
+- The setup commands also add the key to an existing account, or to root,
+  where an organization requires one of those (John, 2026-12-19). An existing
+  account whose sudo needs a password gets no fixed command, so the key and
+  that password together give everything the account has.
 
 ### 3.4 What is collected, and how it is treated
 

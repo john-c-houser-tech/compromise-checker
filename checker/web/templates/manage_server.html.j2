@@ -24,7 +24,7 @@
   <fieldset>
     <legend>Where the key works</legend>
     <div class="where-choice">
-      <label class="tick"><input type="radio" name="where" value="only"{% if connect.where != "any" %} checked{% endif %}> Only from this address (recommended)</label>
+      <label class="tick"><input type="radio" name="where" value="only"{% if connect.where != "any" %} checked{% endif %}> Only from this address or network (recommended)</label>
       <div class="field">
         <label for="f-from">Address or range</label>
         {% if connect.from_problem %}<p class="error" id="error-from">{{ connect.from_problem }}</p>{% endif %}

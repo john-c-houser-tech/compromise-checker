@@ -1087,9 +1087,10 @@ def _source_note(request, host, typed: str, suggested) -> str:
     if why == "routed":
         return f"Filled in for you: the address this machine uses to reach {host.address}."
     if why == "network6":
+        # The /64, said as what it lets in (John, 2026-12-19).
         return (
-            f"Filled in for you: the network this machine uses to reach {host.address}. Its own"
-            " IPv6 address changes now and then, and the network stays."
+            "Filled in for you: the network this machine is on. Any machine on that network can"
+            " use the key, because this machine's own IPv6 address changes now and then."
         )
     if why == "named":
         return (

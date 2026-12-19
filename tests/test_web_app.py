@@ -14183,3 +14183,16 @@ def test_a_found_address_that_won_t_do_points_at_no_missing_note(keyed, monkeypa
     text = where_page(client, found="1", step="1", **{"from": "junk"})
     for target in re.search(r'id="f-from"[^>]*aria-describedby="([^"]+)"', text).group(1).split():
         assert f'id="{target}"' in text
+
+
+def test_an_ipv6_network_filled_in_says_what_it_lets_in(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+
+    routing_says(monkeypatch, "2001:4860:1:2::77")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="2001:4860:9::1", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    text = html.unescape(where_page(client))
+    assert 'value="2001:4860:1:2::/64"' in text
+    assert "Any machine on that network can use the key" in text
+    assert "Only from this address or network (recommended)" in text

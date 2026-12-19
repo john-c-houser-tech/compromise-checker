@@ -247,17 +247,31 @@ def _from_option(typed: str) -> tuple[str, str]:
     return str(network.network_address if network.num_addresses == 1 else network), ""
 
 
+def kind_of(host: Host) -> str | None:
+    """Which setup commands suit it: "new" makes an account with one sudo rule, "existing" adds
+    this machine's key to an account already there, "root" adds it for root. None for a new
+    account that uses sudo with a password, which has no commands yet."""
+    if host.sudo == "root":
+        return "root"
+    if host.account == "existing":
+        return "existing"
+    return "new" if host.sudo == "nopasswd" else None
+
+
 def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
-    """What to paste on the server, for what's supported here: a new, plain account, logging in with
-    one key, with one sudo rule. One block that stops at the first thing wrong, since pasting line
-    by line would carry on past a failure. Anything else is for the full guide, rather than a
-    command that does harm. Everything shown is escaped here, since the pages' filter would cut
-    these long lines."""
+    """What to paste on the server, for the set-ups it has commands for (`kind_of`). One block that
+    stops at the first thing wrong, since pasting line by line would carry on past a failure.
+    Anything else is for the full guide, rather than a command that does harm. Everything shown is
+    escaped here, since the pages' filter would cut these long lines."""
     address, problem = _from_option(typed_from)
     public = _public_key(host)
     named = _PYTHON_NAME.fullmatch(host.python)
     usable_python = bool(named or _PYTHON_PATH.fullmatch(host.python))
-    plain = bool(_PLAIN_ACCOUNT.fullmatch(host.user)) and host.user != "root"
+    kind = kind_of(host)
+    if kind == "root":
+        plain = host.user == "root"
+    else:
+        plain = bool(_PLAIN_ACCOUNT.fullmatch(host.user)) and host.user != "root"
     context: dict[str, Any] = {
         "typed_from": escape(typed_from.strip()),
         "from_problem": problem,
@@ -266,14 +280,23 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
         "plain_account": plain,
         "usable_python": usable_python,
         "usual_python": host.python == "python3",
-        "uses_sudo_rule": host.sudo == "nopasswd",
+        "kind": kind,
         "python": "",
         "commands": "",
         "removal": "",
     }
-    if problem or not (public and plain and usable_python and context["uses_sudo_rule"]):
+    if problem or not (public and plain and usable_python and kind):
         return context  # a refused address: not commands with no limit under the error
     python = f"/usr/bin/{host.python}" if named else host.python
+    if kind == "new":
+        commands, removal = _new_account(host, public, address, python)
+    else:
+        commands, removal = _key_added(host, kind, public, address)
+    context.update(commands=escape(commands), removal=escape(removal), python=python)
+    return context
+
+
+def _new_account(host: Host, public: str, address: str, python: str) -> tuple[str, str]:
     user = host.user
     options = ["restrict"]
     if address:
@@ -339,5 +362,102 @@ userdel --remove {user}
 echo "Taken away."
 END_OF_REMOVAL
 """
-    context.update(commands=escape(commands), removal=escape(removal), python=python)
-    return context
+    return commands, removal
+
+
+# The same for every set-up that adds this machine's key: checked whole before anything changes,
+# any earlier line for it taken out, so the one limit in force is the one just chosen.
+_ADD_KEY = """# This machine's key, checked whole before anything is changed.
+line={line}
+mine={mine}
+checked=$(mktemp)
+kept=$(mktemp)
+trap 'rm -f "$checked" "$kept"' EXIT
+printf '%s\\n' "$line" > "$checked"
+ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
+  || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
+
+# Added beside its other keys. An earlier line for this machine's key goes first.
+install -d -m 700 -o {user} -g "$group" "$home/.ssh"
+keys="$home/.ssh/authorized_keys"
+touch "$keys"
+grep -vF "$mine" "$keys" > "$kept" || true
+cat "$kept" > "$keys"
+printf '%s\\n' "$line" >> "$keys"
+chown {user}:"$group" "$keys"
+chmod 600 "$keys"
+# Where SELinux is on, sshd can only read these with the right label.
+if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
+echo "Set up. Copy from this line to the end into the server's page in {product}:"
+for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
+END_OF_SETUP
+"""
+
+
+def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, str]:
+    """This machine's key for an account that's already there: someone's own, or root."""
+    user = host.user
+    options = ["restrict"]
+    if address:
+        options.append(f'from="{address}"')
+    if kind == "root":
+        options.append(f'command="{host.python} -I -B -"')
+    elif host.sudo == "nopasswd":
+        options.append(f'command="sudo -n -- {host.python} -I -B -"')
+    # With a sudo password, no command can be fixed: what sudo is asked carries a prompt of its
+    # own for each check (checker.transport.remote_command).
+    mine = f"{public} compromise-checker"
+    line = f"{','.join(options)} {mine}"
+    asks = "-I -B -" if host.sudo == "nopasswd" else "-I -B -c pass"
+    if kind == "root":
+        checks = f"""for needed in sshd getent ssh-keygen; do
+  command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
+done
+# Root has to be allowed to sign in with a key. These commands don't change that setting.
+allowed=$(sshd -T 2> /dev/null | sed -n 's/^permitrootlogin //p')
+[ -n "$allowed" ] || stop "this server's SSH settings couldn't be read, $nothing"
+[ "$allowed" != "no" ] \\
+  || stop "this server doesn't let root sign in over SSH (PermitRootLogin no), $nothing"
+command -v {host.python} > /dev/null || stop "there's no {host.python} here, $nothing"
+home=$(getent passwd root | cut -d: -f6)
+group=$(id -gn root)"""
+    else:
+        checks = f"""for needed in sudo getent ssh-keygen; do
+  command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
+done
+id {user} > /dev/null 2>&1 || stop "there's no account called {user} here, $nothing"
+[ "$(id -u {user})" != 0 ] \\
+  || stop "{user} is root. Set this server up as root instead, $nothing"
+# It has to be allowed to run Python as an administrator, the way a check asks sudo to.
+sudo -n -l -U {user} -- {host.python} {asks} > /dev/null 2>&1 \\
+  || stop "{user} can't run {host.python} as an administrator here. Ask who runs it, $nothing"
+home=$(getent passwd {user} | cut -d: -f6)
+[ -d "$home" ] || stop "the home folder of {user}, $home, isn't there, $nothing"
+group=$(id -gn {user})"""
+    commands = (
+        """sudo bash -eu <<'END_OF_SETUP'
+stop() { echo "STOPPED: $1"; exit 1; }
+nothing="so nothing was changed."
+"""
+        + checks
+        + "\n\n"
+        + _ADD_KEY.format(
+            line=shlex.quote(line), mine=shlex.quote(mine), user=user, product=_COMMENT
+        )
+    )
+    removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
+# Only this machine's key: {user} and its other keys stay as they are.
+keys="$(getent passwd {user} | cut -d: -f6)/.ssh/authorized_keys"
+mine={shlex.quote(mine)}
+if ! grep -qF "$mine" "$keys" 2> /dev/null; then
+  echo "STOPPED: this machine's key isn't in $keys, so nothing was changed."
+  exit 1
+fi
+kept=$(mktemp)
+trap 'rm -f "$kept"' EXIT
+grep -vF "$mine" "$keys" > "$kept" || true
+cat "$kept" > "$keys"
+echo "Taken away."
+END_OF_REMOVAL
+"""
+    return commands, removal

@@ -906,6 +906,7 @@ SERVER_FORM = (
     "port",
     "port_scan",
     "user",
+    "account",
     "auth",
     "key_path",
     "password_source",
@@ -1053,7 +1054,7 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     where = _where(request, typed)
     connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
-    if not (suits and connect["uses_sudo_rule"]):
+    if not (suits and connect["kind"]):
         return None  # whatever was typed: the commands aren't for this server
     if where == "only" and not typed:
         connect["from_problem"] = NO_FROM

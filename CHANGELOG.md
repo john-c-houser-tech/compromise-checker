@@ -11,6 +11,11 @@ reviewed.
 
 ## Unreleased
 
+- **Connect this server has commands for an existing account and for root.** They add this
+  machine's key beside the account's other keys, and change nothing if the account isn't there,
+  can't run Python through sudo, or (for root) may not sign in over SSH. Taking them away removes
+  only that key. A server's new "Its account" setting (made by the setup commands, or already on
+  the server) says which commands its page shows; Add a server fills it in from the choice.
 - **Connect this server asks where the key may sign in from first.** Step 1 of 2 fills in this
   machine's address as the server will see it, from the system's routing (a server given by name
   is looked up first, as a check would), and takes one address or a range (198.51.100.7/24 now means 198.51.100.0/24). It says

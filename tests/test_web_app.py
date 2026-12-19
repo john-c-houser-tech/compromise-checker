@@ -9000,10 +9000,11 @@ def test_a_set_up_s_own_settings_are_its_own_whatever_the_form_sends(web, invent
     client, home = signed_in(web)
     client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
     sent = existing_account(client, server_password="pw", sudo="nopasswd", auth="agent")
-    sent |= {"key_path": "/elsewhere/key", "setup": "existing-account"}
+    sent |= {"key_path": "/elsewhere/key", "setup": "existing-account", "account": "new"}
     assert client.post("/manage/adding", sent).status_code == 302
     host = hosts_now()["new01"]
     assert (host.auth, host.sudo, host.key_path) == ("key", "password", str(key_file_of(home)))
+    assert host.account == "existing", "which commands its page shows"
     root = short_form(client, "root", name="new02", address="192.0.2.51", user="scanner")
     assert client.post("/manage/adding", {**root, "sudo": "nopasswd"}).status_code == 302
     assert (hosts_now()["new02"].user, hosts_now()["new02"].sudo) == ("root", "root")
@@ -14288,3 +14289,67 @@ def test_find_it_for_me_works_for_an_ipv4_server_written_as_ipv6(keyed, monkeypa
     unconfirmed(Host(name="web01", address="::ffff:8.8.8.8", user="scanner", auth="key",
                      key_path=str(key_file_of(home))))  # fmt: skip
     assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 302
+
+
+def test_its_account_is_a_setting_kept_unless_changed(web, unconfirmed):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="checks", sudo="password",
+                     account="existing"))  # fmt: skip
+    client, _ = signed_in(web)
+    page = said(client.get("/manage/server?host=web01"))
+    assert '<option value="existing" selected>Already on the server</option>' in page
+    form = page_form(client)
+    form.pop("account")  # a form that doesn't show it
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert hosts_now()["web01"].account == "existing"
+    assert client.post("/manage/server/change", page_form(client, account="new")).status_code == 302
+    assert hosts_now()["web01"].account == "new"
+
+
+def kind_server(unconfirmed, home, **changes):
+    from checker.inventory import Host
+
+    fields = {"name": "web01", "address": "192.0.2.1", "user": "checks", "auth": "key",
+              "key_path": str(key_file_of(home)), **changes}  # fmt: skip
+    unconfirmed(Host(**fields))
+
+
+def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, sudo="password", account="existing")
+    text = html.unescape(connect_page(client, **{"from": "198.51.100.7"}))
+    assert "sudo -n -l -U checks -- python3 -I -B -c pass" in text
+    assert 'line=\'restrict,from="198.51.100.7" ssh-ed25519 ' in text, "no command: sudo asks"
+    assert "useradd" not in text and "sudoers" not in text
+    assert "the password saved here can do anything checks can" in text
+    assert "nothing was changed" in text
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "beside any keys it has" in prepare and 'grep -vF "$mine" "$keys"' in prepare
+    assert "userdel" not in prepare
+
+
+def test_an_existing_account_with_no_sudo_password_gets_a_fixed_command(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, sudo="nopasswd", account="existing")
+    text = html.unescape(connect_page(client))
+    assert ',command="sudo -n -- python3 -I -B -" ssh-ed25519 ' in text
+    assert "sudo -n -l -U checks -- python3 -I -B - " in text
+    assert "and the password saved here" not in text
+
+
+def test_root_gets_its_key_added_only_where_root_may_sign_in(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, user="root", sudo="root", account="existing")
+    text = html.unescape(connect_page(client))
+    assert 'line=\'restrict,command="python3 -I -B -" ssh-ed25519 ' in text
+    assert "PermitRootLogin no" in text and "leave out the word sudo" in text
+    assert "useradd" not in text and "sudo -n -l" not in text
+
+
+def test_a_new_account_with_a_sudo_password_has_no_commands_yet(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, user="scanner", sudo="password")
+    assert "Copy these commands" not in connect_page(client)
+    prepare = said(client.get("/manage/server/prepare?host=web01"))
+    assert "which these commands don&#x27;t do yet" in prepare or "don't do yet" in prepare

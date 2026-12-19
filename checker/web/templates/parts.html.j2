@@ -63,6 +63,12 @@
 <fieldset class="form-group">
   <legend>Authentication</legend>
   <div class="field"><label for="f-user">Account</label> <small id="hint-user">The account that logs in, usually one made just for this.</small>{{ said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ also(errors, "user") }}"{{ invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
+  <div class="field"><label for="f-account">Its account</label> <small id="hint-account">Which setup commands the server's page shows. Logging in as root uses root's own account.</small>{{ said(errors, "account") }}
+    <select id="f-account" aria-describedby="hint-account{{ also(errors, "account") }}"{{ invalid(errors, "account") }} name="account">
+      <option value="new"{% if values.account != "existing" %} selected{% endif %}>Made by the setup commands</option>
+      <option value="existing"{% if values.account == "existing" %} selected{% endif %}>Already on the server</option>
+    </select>
+  </div>
   <div class="field"><label for="f-auth">How it logs in</label>{{ said(errors, "auth") }}
     <select id="f-auth"{{ about(errors, "auth") }} name="auth">
       <option value="key"{% if values.auth == "key" %} selected{% endif %}>A key file on this machine</option>

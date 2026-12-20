@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.2 (2026-12-20)
 
 - **Connect this server works for a server signing in with an SSH agent.** Paste the public half
   of the agent's key, and the setup commands are made for it, with its fingerprint shown. A key

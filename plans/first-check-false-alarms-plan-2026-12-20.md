@@ -64,7 +64,8 @@ own login, and what followed from it, were judged like anyone else's.
    the widest layer, with `base_profile: false` in `config.yaml` to turn it off (in the
    configuration's history, as other settings are). This doesn't change this server's score,
    but RHEL-family servers get the same first-check trouble without it.
-2. **The tool's own login is also recognised by the key, when the port can't be.** Recommended:
+2. **The tool's own login is also recognised by the key, when the port can't be.**
+   **Decided: yes, as recommended (John, 2026-12-20).** Recommended:
    when no login matches by port, take the one accepted login for the session's account, with
    the exact key this machine used (sshd logs its fingerprint), inside the session's own time
    window, and only if there's exactly one such login. Two or more, or none, and nothing is

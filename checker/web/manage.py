@@ -318,6 +318,9 @@ def host_from_form(post, kept: Host | None = None) -> Host:
         "prior": prior,
         "port_scan": text["port_scan"] == "on",  # a box left unticked isn't sent at all
     }
+    if data["auth"] != "agent":
+        # Pasted for the agent's setup commands: not used again, unasked, if the agent comes back.
+        data["agent_key"] = None
     try:
         host = Host.model_validate(data)
     except ValidationError as exc:

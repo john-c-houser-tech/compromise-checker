@@ -14715,3 +14715,33 @@ def test_an_agent_key_asyncssh_can_t_read_asks_for_one_again(keyed, unconfirmed)
     agent_server(unconfirmed, agent_key="ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAA")
     text = connect_page(client)
     assert 'name="agent_key"' in text and "useradd" not in text
+
+
+def test_a_different_key_refused_on_step_2_says_why_there(keyed, unconfirmed):
+    """Alternate-model review of #456: the refusal shows where the person lands, step 2."""
+    client, _ = keyed
+    first = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    agent_server(unconfirmed, agent_key=" ".join(first.split()[:2]))
+    form = agent_key_form("not a key at all") | {"where": "any", "from": ""}
+    refused = client.post("/manage/server/agent-key", form)
+    page = html.unescape(said(refused))
+    assert refused.status_code == 400 and "That isn't a public key" in page
+    assert "step 2 of 2" in page and '<details class="agent-key" open>' in page
+    other = asyncssh.generate_private_key("ssh-ed25519")
+    form["agent_key"] = other.export_public_key("openssh").decode()
+    done = client.post("/manage/server/agent-key", form)
+    assert done.status_code == 302 and "where=any" in done["Location"]
+    assert other.get_fingerprint("sha256") in said(client.get(done["Location"].split("#")[0]))
+
+
+def test_an_agent_key_goes_when_the_server_stops_using_the_agent():
+    from checker.inventory import Host
+    from checker.web import manage
+
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    kept = Host(name="web01", address="192.0.2.1", user="u", auth="agent",
+                agent_key=" ".join(public.split()[:2]))  # fmt: skip
+    form = manage.form_of(kept)
+    assert manage.host_from_form(form, kept).agent_key == kept.agent_key
+    form["auth"], form["key_path"] = "key", "/k"
+    assert manage.host_from_form(form, kept).agent_key is None

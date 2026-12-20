@@ -1381,7 +1381,7 @@ def server_change(request) -> HttpResponse:
     consequential=True,
     target=_posted_host,
     secret=("agent_key",),  # what was pasted may be a private key by mistake: never shown again
-    back=_server_page_again,
+    back=_connect_step_again,
 )
 def server_agent_key(request) -> HttpResponse:
     """For a server signing in with an SSH agent, the public half of the agent's key, pasted, so
@@ -1410,9 +1410,7 @@ def server_agent_key(request) -> HttpResponse:
         print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     request.action_detail = f"key {first_setup.fingerprint_of(public)}"
-    return HttpResponseRedirect(
-        f"{reverse('manage_server')}?{urlencode({'host': name})}#connect-title"
-    )
+    return HttpResponseRedirect(_connect_step_again(request))  # a different key: still step 2
 
 
 @action("removed a server", consequential=True, target=_posted_host)

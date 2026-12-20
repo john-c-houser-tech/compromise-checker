@@ -73,7 +73,7 @@
   },
   {
    "check": "files.web",
-   "findings": 0,
+   "findings": 1,
    "status": "ran"
   },
   {
@@ -211,7 +211,7 @@
   },
   {
    "check": "pack.exposure",
-   "findings": 2,
+   "findings": 1,
    "status": "ran"
   },
   {
@@ -345,72 +345,19 @@
  ],
  "exposures": [
   {
-   "exposed_from": "2026-10-20T00:00:00+00:00",
+   "exposed_from": null,
    "exposed_until": null,
    "fix_time_exact": false,
    "judged": true,
    "pack": "golden-test-2026-10",
-   "share": 1.0,
-   "status": "vulnerable",
+   "share": 0.0,
+   "status": "fixed",
    "version": 1,
    "window_end": null,
    "window_start": "2026-10-20T00:00:00+00:00"
   }
  ],
  "findings": [
-  {
-   "attack": [],
-   "band": "high",
-   "category": "exposure",
-   "check": "pack.exposure",
-   "contribution": 0.0,
-   "entities": [
-    "package:php-fpm",
-    "pack:golden-test-2026-10"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "item": [
-      "packages",
-      "php-fpm x86_64"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 20.0,
-   "summary": "php-fpm 8.0.30-8.el9_8.1 is before the fix 8.0.30-8.el9_8.2 (golden-test-2026-10 v1)",
-   "title": "A package is vulnerable to a threat a pack describes",
-   "uncertain": null,
-   "variant": "vulnerable"
-  },
-  {
-   "attack": [],
-   "band": "high",
-   "category": "exposure",
-   "check": "pack.exposure",
-   "contribution": 0.0,
-   "entities": [
-    "setting:session.upload_progress.enabled",
-    "pack:golden-test-2026-10"
-   ],
-   "entities_complete": true,
-   "evidence": [],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 20.0,
-   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php.ini: on (PHP's default: set in no file)",
-   "title": "A threat pack's mitigation isn't in place",
-   "uncertain": null,
-   "variant": "mitigation_missing"
-  },
   {
    "attack": [
     "T1136.001"
@@ -425,11 +372,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 182
+     "event": 759
     }
    ],
-   "first_seen": "2026-10-29T15:50:04.190724+00:00",
-   "last_seen": "2026-10-29T15:50:04.190724+00:00",
+   "first_seen": "2026-12-20T18:23:56.241327+00:00",
+   "last_seen": "2026-12-20T18:23:56.241327+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -460,11 +407,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 177
+     "event": 751
     }
    ],
-   "first_seen": "2026-10-29T15:49:58.688284+00:00",
-   "last_seen": "2026-10-29T15:49:58.688284+00:00",
+   "first_seen": "2026-12-20T18:23:51.103788+00:00",
+   "last_seen": "2026-12-20T18:23:51.103788+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -490,14 +437,14 @@
    "check": "persistence.at_jobs",
    "contribution": 0.0,
    "entities": [
-    "path:/var/spool/at/a0000101c80f0e"
+    "path:/var/spool/at/a0000101c93427"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "item": [
       "cron",
-      "/var/spool/at/a0000101c80f0e"
+      "/var/spool/at/a0000101c93427"
      ]
     }
    ],
@@ -507,7 +454,7 @@
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "/var/spool/at/a0000101c80f0e (owner UID 0)",
+   "summary": "/var/spool/at/a0000101c93427 (owner UID 0)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host rocky9",
@@ -530,21 +477,21 @@
    "contribution": 0.0,
    "entities": [
     "account:root",
-    "address:203.0.113.9"
+    "address:203.0.113.5"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 156
+     "event": 633
     }
    ],
-   "first_seen": "2026-10-29T15:48:12.165995+00:00",
-   "last_seen": "2026-10-29T15:48:12.165995+00:00",
+   "first_seen": "2026-12-20T18:22:31.210908+00:00",
+   "last_seen": "2026-12-20T18:22:31.210908+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "root from 203.0.113.9 (publickey)",
+   "summary": "root from 203.0.113.5 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host rocky9",
@@ -555,6 +502,60 @@
    "title": "A direct root login over SSH",
    "uncertain": null,
    "variant": "root_login"
+  },
+  {
+   "attack": [
+    "T1552.001"
+   ],
+   "band": "medium",
+   "category": "exposure",
+   "check": "files.web",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/www/proof/.user.ini"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "web_files",
+      "/var/www/proof/.user.ini"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/www/proof/.user.ini: a web server may serve it",
+   "title": "A secrets or repository file inside a web root",
+   "uncertain": null,
+   "variant": "secrets"
+  },
+  {
+   "attack": [],
+   "band": "medium",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "variant": "mitigation_missing"
   },
   {
    "attack": [
@@ -570,11 +571,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 203
+     "event": 801
     }
    ],
-   "first_seen": "2026-10-29T15:50:21.162406+00:00",
-   "last_seen": "2026-10-29T15:50:21.162406+00:00",
+   "first_seen": "2026-12-20T18:24:13.860244+00:00",
+   "last_seen": "2026-12-20T18:24:13.860244+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -598,11 +599,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 202
+     "event": 800
     }
    ],
-   "first_seen": "2026-10-29T15:50:21.133481+00:00",
-   "last_seen": "2026-10-29T15:50:21.133481+00:00",
+   "first_seen": "2026-12-20T18:24:13.826480+00:00",
+   "last_seen": "2026-12-20T18:24:13.826480+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -626,11 +627,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 200
+     "event": 798
     }
    ],
-   "first_seen": "2026-10-29T15:50:20.923949+00:00",
-   "last_seen": "2026-10-29T15:50:20.923949+00:00",
+   "first_seen": "2026-12-20T18:24:13.570847+00:00",
+   "last_seen": "2026-12-20T18:24:13.570847+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -654,11 +655,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 185
+     "event": 766
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.828370+00:00",
-   "last_seen": "2026-10-29T15:50:07.828370+00:00",
+   "first_seen": "2026-12-20T18:23:59.400315+00:00",
+   "last_seen": "2026-12-20T18:23:59.400315+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -682,11 +683,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 183
+     "event": 764
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.655834+00:00",
-   "last_seen": "2026-10-29T15:50:07.655834+00:00",
+   "first_seen": "2026-12-20T18:23:59.238431+00:00",
+   "last_seen": "2026-12-20T18:23:59.238431+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -710,11 +711,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 201
+     "event": 799
     }
    ],
-   "first_seen": "2026-10-29T15:50:20.950401+00:00",
-   "last_seen": "2026-10-29T15:50:20.950401+00:00",
+   "first_seen": "2026-12-20T18:24:13.598425+00:00",
+   "last_seen": "2026-12-20T18:24:13.598425+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -738,11 +739,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 184
+     "event": 765
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.715077+00:00",
-   "last_seen": "2026-10-29T15:50:07.715077+00:00",
+   "first_seen": "2026-12-20T18:23:59.295319+00:00",
+   "last_seen": "2026-12-20T18:23:59.295319+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -767,11 +768,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 186
+     "event": 767
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.898118+00:00",
-   "last_seen": "2026-10-29T15:50:07.898118+00:00",
+   "first_seen": "2026-12-20T18:23:59.443155+00:00",
+   "last_seen": "2026-12-20T18:23:59.443155+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -796,11 +797,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 187
+     "event": 768
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.898313+00:00",
-   "last_seen": "2026-10-29T15:50:07.898313+00:00",
+   "first_seen": "2026-12-20T18:23:59.443221+00:00",
+   "last_seen": "2026-12-20T18:23:59.443221+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -818,7 +819,7 @@
    "contribution": 0.0,
    "entities": [
     "program:firewalld",
-    "pid:624",
+    "pid:638",
     "exe:/usr/bin/python3.9"
    ],
    "entities_complete": true,
@@ -826,17 +827,17 @@
     {
      "live": [
       "processes",
-      624
+      638
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:48:03.610000+00:00",
-   "last_seen": "2026-10-29T15:48:03.610000+00:00",
+   "first_seen": "2026-12-20T18:22:14.870000+00:00",
+   "last_seen": "2026-12-20T18:22:14.870000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "firewalld (pid 624): /memfd:libffi (deleted)",
+   "summary": "firewalld (pid 638): /memfd:libffi (deleted)",
    "suppressed_by": {
     "file": "checker/profiles/base.yaml",
     "layer": "profile base",
@@ -889,11 +890,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 214
+     "event": 808
     }
    ],
-   "first_seen": "2026-10-29T15:50:23.031689+00:00",
-   "last_seen": "2026-10-29T15:50:23.031689+00:00",
+   "first_seen": "2026-12-20T18:24:16.015281+00:00",
+   "last_seen": "2026-12-20T18:24:16.015281+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1176,11 +1177,10 @@
  ],
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
-  "nftables rules were read only as text (an nft without JSON, a very large ruleset, or an older collection): a rule's comment could disguise what follows it",
   "login hours not judged for 1 account: fewer than 10 logins or 21 days of history"
  ],
  "score": {
-  "band": "Elevated",
+  "band": "Low",
   "chains": [],
   "contributors": [
    {
@@ -1266,31 +1266,20 @@
    }
   ],
   "hygiene_and_exposure": {
-   "band": "high",
+   "band": "medium",
    "counts": {
     "exposure": {
-     "high": 2
+     "medium": 2
     },
     "hygiene": {
      "info": 9
     }
    }
   },
-  "log_odds": -1.1838,
+  "log_odds": -2.7932,
   "prior": 0.02,
   "prior_source": "golden",
-  "probability": 0.2344,
-  "raised_by": [
-   {
-    "log_raise": 1.6094379124341003,
-    "pack": "golden-test-2026-10",
-    "ratio": 5.0,
-    "share": 1.0,
-    "status": "vulnerable",
-    "version": 1
-   }
-  ],
-  "raised_prior": 0.0926,
+  "probability": 0.0577,
   "version": 7
  },
  "whitelist": {

@@ -1,7 +1,8 @@
 # A made-up threat pack for the golden cases (plan 4.6): each case is
 # analysed with it as well as without (*.pack.expected.json). Its versions
-# put the cases' PHP just before the "fix", so both families are exposed
-# for the whole window; its detections fire on the detection cases only.
+# put the Ubuntu cases' PHP just before the "fix", so they are exposed for
+# the whole window, and the Rocky cases' after it, so they show a fixed
+# server; its detections fire on the exposed detection case only.
 # Never signed, never added to a checker home: the harness reads it as is.
 format: 1
 id: golden-test-2026-10

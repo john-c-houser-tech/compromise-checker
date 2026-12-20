@@ -44,10 +44,10 @@ def test_the_test_pack_does_what_it_is_there_for():
         plain = json.loads(golden.expected_path(path).read_text())
         mine = {f["variant"] for f in result["findings"] if f["check"] == "pack.detection"}
         raised = [f for f in result["findings"] if f.get("raised_by_pack")]
-        if path.name.startswith("deploy-rocky9"):
-            # This server's PHP was already at or past the pack's fix: fixed, and the
-            # pack adds nothing (log-odds, since both probabilities are saturated). The
-            # Ubuntu deploy case's PHP is just before the made-up fix, like the others'.
+        if path.name.endswith("-rocky9.json.gz"):
+            # These servers' PHP (Rocky 9.9's) is past the pack's fix: fixed, and the pack
+            # adds nothing (log-odds, since some probabilities are saturated). The Ubuntu
+            # cases' PHP is just before the made-up fix, so they show the exposed path.
             [exposure] = result["exposures"]
             assert exposure["status"] == "fixed" and exposure["share"] == 0.0, path.name
             assert "raised_by" not in result["score"] and not mine and not raised

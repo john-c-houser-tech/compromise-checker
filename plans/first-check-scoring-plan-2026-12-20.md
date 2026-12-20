@@ -80,7 +80,7 @@ holds back one check firing many times, but nothing holds back many checks each 
    but no chain uses them. With the ceiling, a chain is what lets weak signs that tell one story
    count as one, so it ships with the ceiling.
 4. **What the chain takes.**
-   Recommended: for one account, a large archive in a scratch place it owns (`net.transfer`
+   **Decided: yes, as recommended (John, 2026-12-20).** Recommended: for one account, a large archive in a scratch place it owns (`net.transfer`
    `archive`) and a transfer tool it runs talking to a public address (`net.transfer` `tool`),
    within 24 hours of each other, in either order. Ratio 5, as the other chains.
    - **What it gives:** the two lows and the chain come to about 19%, Elevated, from the 2% prior.

@@ -6,7 +6,7 @@
 <h1 class="page-title">{{ host.name }}</h1>
 {% if earlier %}<p><a href="{{ url('host', name=host.name) }}">See its results</a></p>{% endif %}
 
-{% if connect %}
+{% if connect and not connect.unsuited %}
 <section class="connect" aria-labelledby="connect-title">
 {% if connect.step == 1 %}
 <p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
@@ -124,7 +124,15 @@
 </section>
 {% endif %}
 {% else %}
+{% if connect %}
+<section class="connect" aria-labelledby="connect-title">
+<h2 id="connect-title">Connect this server</h2>
+{{ parts.why_no_commands(host, connect.kind, connect.plain_account, connect.usable_python, connect.public) }}
+<p>Once the account is set up on the server some other way, confirm its key below.</p>
+</section>
+{% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>
+{% endif %}
 
 <h2>Confirm it's really this server</h2>
 <p class="note"><a href="{{ url('help') }}#host-key">Why this matters, and how it's done</a></p>

@@ -9284,13 +9284,14 @@ def test_the_commands_step_warns_what_the_account_can_do(keyed):
     assert "The key works from any address." in text
 
 
-def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
+def test_an_address_typed_for_a_server_the_commands_dont_suit_isn_t_checked(keyed, unconfirmed):
     from checker.inventory import Host
 
     client, _ = keyed
     unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
     text = connect_page(client, **{"from": "junk"})
-    assert "Connect this server" not in text and "Ask the server for its key" in text
+    assert "That isn't an address" not in text and "Where may it sign in from?" not in text
+    assert "Ask the server for its key" in text
 
 
 def test_an_address_goes_into_the_commands_on_the_server_page(keyed):
@@ -9328,13 +9329,32 @@ def test_a_paste_from_another_server_keeps_the_steps_and_says_why(keyed, offered
     assert "Connect this server" in text and 'from="203.0.113.9"' in text
 
 
-def test_a_server_the_commands_don_t_suit_keeps_asking_for_its_key(keyed, unconfirmed):
+@pytest.mark.parametrize(
+    ("changes", "words"),
+    [
+        ({"auth": "agent"}, "logs in with an SSH agent"),
+        ({"auth": "password"}, "logs in with a password"),
+        ({"user": "root"}, "can't use the account name root"),
+        ({"python": "bin/python3"}, "can't use the Python"),
+        ({"key_path": "/nonexistent/key"}, "Make this machine's key"),
+    ],
+)
+def test_a_server_the_commands_don_t_suit_says_why_and_keeps_asking_for_its_key(
+    keyed, unconfirmed, changes, words
+):
+    """Never silent (step 4 of the plan): the Connect box stays, with what to change."""
     from checker.inventory import Host
 
-    client, _ = keyed
-    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
-    text = connect_page(client)
-    assert "Connect this server" not in text and "Ask the server for its key" in text
+    client, home = keyed
+    fields = {"name": "web01", "address": "192.0.2.1", "user": "scanner", "auth": "key",
+              "key_path": str(key_file_of(home)), **changes}  # fmt: skip
+    if fields["auth"] != "key":
+        fields["key_path"] = None
+    unconfirmed(Host(**fields))
+    text = html.unescape(connect_page(client))
+    section = text.split('<section class="connect"', 1)[1].split("</section>", 1)[0]
+    assert "Connect this server" in section and words in section, section
+    assert "useradd" not in text and "Ask the server for its key" in text
 
 
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):

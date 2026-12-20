@@ -321,7 +321,9 @@ written with a slash (the widest is /16, or /48 for IPv6). "From any address" is
 marked not recommended. On a machine behind a router the address can't be known locally, so the box
 starts empty and, for a server reached over IPv4, Find it for me asks api.ipify.org, once, only when
 pressed. The second step is the
-commands to paste on the server, with that address in them.
+commands to paste on the server, with that address in them. Where no commands fit the server, such
+as one that logs in with an SSH agent or a password, Connect this server says why and what to
+change, and its key can still be confirmed by asking the server for it.
 
 A server's name can't change, since its results are filed under it. Adding a name that has earlier
 results takes saying it's the same server, because new results would be compared with the old ones.

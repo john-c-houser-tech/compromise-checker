@@ -1648,7 +1648,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.2067,
    "suppressed_by": null,
    "title": "A container new since the baseline",
    "from_host": {
@@ -1676,7 +1676,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.2067,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1705,7 +1705,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.2067,
    "suppressed_by": null,
    "title": "Packages installed since the baseline",
    "from_host": {
@@ -1737,7 +1737,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1767,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1766,7 +1766,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1767,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1795,7 +1795,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1569,
+   "contribution": 0.08,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -1823,7 +1823,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0451,
    "suppressed_by": null,
    "title": "Start-up files copied from /etc/skel into new homes",
    "from_host": {

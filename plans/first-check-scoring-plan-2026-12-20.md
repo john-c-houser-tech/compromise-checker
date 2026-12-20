@@ -96,4 +96,15 @@ Each goes through the agent review, then John's alternate-model review, and merg
 
 ## As built
 
-(Filled in as each step merges.)
+- **Step 1** (`feat/weak-findings-ceiling`): `WEAK_RATIO` (the low band's 1.5) and
+  `WEAK_CEILING` (log 3) in `checker/scoring.py`. In `_apply_caps`, after the group and family
+  caps, every counted finding with a ratio no higher than 1.5 adds at most log 3, scaled down
+  evenly. A finding cut only by the ceiling is marked `weak`. `SCORING_VERSION` 8.
+  The shaped case, with its exposure, is Low (7.2%). The detection and deploy goldens lose 0.97
+  to 2.7 in log-odds and stay Critical, with their chains. The fresh ones don't move.
+  After the agent review:
+  - a low in a group a stronger finding leads no longer uses up the allowance;
+  - the docs say lows alone stay Low only while the prior is under about 3.6%;
+  - the report's caption names the ceiling;
+  - tests were added for a maintenance-lowered medium, an uncertain medium, an override across
+    the line, and order independence with lows.

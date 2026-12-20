@@ -773,7 +773,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1185,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -802,7 +802,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1185,
    "suppressed_by": null,
    "title": "The package managers' checksum lists changed since the baseline",
    "from_host": {
@@ -839,7 +839,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1185,
    "suppressed_by": null,
    "title": "Packages installed since the baseline",
    "from_host": {
@@ -902,7 +902,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1185,
    "suppressed_by": null,
    "title": "Packages removed since the baseline",
    "from_host": {
@@ -929,7 +929,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1013,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -958,7 +958,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1013,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -987,7 +987,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1013,
    "suppressed_by": null,
    "title": "PAM configuration files updated by Rocky Linux's own packages",
    "from_host": {
@@ -1014,7 +1014,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1013,
    "suppressed_by": null,
    "title": "PAM modules updated by Rocky Linux's own packages",
    "from_host": {
@@ -1115,7 +1115,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.108,
+   "contribution": 0.0316,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -1143,7 +1143,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.108,
+   "contribution": 0.0316,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -1171,7 +1171,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.108,
+   "contribution": 0.0316,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -1199,7 +1199,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0472,
+   "contribution": 0.0138,
    "suppressed_by": null,
    "title": "Network configuration files updated by Rocky Linux's own packages",
    "from_host": {
@@ -1231,7 +1231,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1258,7 +1258,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1285,7 +1285,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1312,7 +1312,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1339,7 +1339,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1366,7 +1366,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1393,7 +1393,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1420,7 +1420,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1447,7 +1447,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1474,7 +1474,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1501,7 +1501,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1528,7 +1528,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1555,7 +1555,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1582,7 +1582,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1609,7 +1609,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1636,7 +1636,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1663,7 +1663,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1690,7 +1690,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1717,7 +1717,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1744,7 +1744,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1771,7 +1771,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1798,7 +1798,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1825,7 +1825,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1852,7 +1852,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1879,7 +1879,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1906,7 +1906,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A hooks file changed",
    "from_host": {
@@ -1933,7 +1933,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "A new hooks file",
    "from_host": {
@@ -1960,7 +1960,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "Start-up files copied from /etc/skel into new homes",
    "from_host": {
@@ -1997,7 +1997,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0131,
+   "contribution": 0.0038,
    "suppressed_by": null,
    "title": "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages",
    "from_host": {

@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.3 (2026-12-20)
 
 - Low findings together add at most a tripling to the odds of compromise.
   Several ordinary weak findings from different checks (a mistyped sudo

@@ -750,6 +750,12 @@ def test_no_key_fallback_when_a_login_log_was_cut_or_the_port_was_seen():
     assert [e.own_session for e in events] == [True, False]
 
 
+def test_behind_a_router_a_public_address_still_has_to_match():
+    public = dict(NATTED, local_address="100.25.0.77")
+    assert mark_own_session([keyed(address="198.51.100.1")], public) == 0
+    assert mark_own_session([keyed(address="100.25.0.77")], public) == 1
+
+
 def test_only_sshd_s_own_journal_lines_are_taken_by_key():
     # Anyone can write a line tagged sshd with logger.
     assert mark_own_session([keyed(journal_comm="logger")], NATTED) == 0

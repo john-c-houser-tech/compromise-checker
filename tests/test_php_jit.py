@@ -117,6 +117,10 @@ def test_jit_disabled_or_no_buffer_makes_no_buffer_so_it_still_shows():
     # Every spelling of off, and the JIT's own modes, keep the buffer.
     for value in ("", "0", "Off", "tracing", "function", "1255"):
         assert judged(ubuntu(**{PHP: [f"opcache.jit = {value}"]})).band == "info", value
+    empty = judged(ubuntu(**{PHP: ["opcache.jit ="]}))
+    assert "opcache.jit is off with a 64 MB buffer" in empty.summary
+    small = judged(ubuntu(**{PHP: ["opcache.jit = off", "opcache.jit_buffer_size = 64K"]}))
+    assert "with a 64 KB buffer" in small.summary
 
 
 def test_opcache_not_loaded_makes_no_buffer():

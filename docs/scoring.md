@@ -257,6 +257,13 @@ Each change, with the reason the results gave for it:
   holds the libraries PID 1 loaded at boot; an update replacing one made it
   look like code from a deleted file (high on Ubuntu 22.04). It is now the
   replaced-library hygiene finding, as the rest of the system is.
+- **PHP-FPM's JIT buffer is information** (`process.injected`, the
+  `shared` kind). `opcache.jit=off` still makes the buffer, executable
+  `/dev/zero` memory, so a production web server's first check came back
+  Critical on it. It is information only for the system's PHP-FPM, when
+  its own settings make the buffer and FFI is closed to scripts; the
+  `base` profile's rule for it is gone, since a rule can't tell it from
+  code a script maps through FFI.
 - **The `base` profile** suppresses firewalld's libffi closures (on the
   RHEL family; the `libffi` kind only, firewalld only, on the system's
   Python) and AlmaLinux 10's `/boot/efi` modes. A profile named in several

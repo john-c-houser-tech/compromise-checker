@@ -67,7 +67,9 @@ from checker.snapshot import Snapshot
 # says the same with a group (A.6's detection proof).
 # 46: a pam_exec line in its package's own PAM file, the same as in the signed package, is
 # information (Omarchy's login files run programs; John, 2026-12-18).
-CHECKS_VERSION = 46
+# 47: code in /dev/zero shared memory in the system's PHP-FPM is information when its own
+# settings make the JIT buffer and FFI is closed to scripts (first-check false alarms, step 1).
+CHECKS_VERSION = 47
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

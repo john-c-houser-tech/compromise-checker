@@ -395,7 +395,8 @@ def fpm_jit_buffer(
     closed = ("off", "preload")
     if ffi_doubts or any(p.value is None or normal(p.value) not in closed for p in places):
         return None
+    shown = f"{size >> 20} MB" if size >= 1 << 20 else f"{size >> 10 or size} KB"
     return (
-        f"PHP's JIT buffer: opcache.jit is {jit.strip()} with a"
-        f" {size >> 20 or 1} MB buffer, and FFI is closed to scripts"
+        f"PHP's JIT buffer: opcache.jit is {jit.strip() or 'off'} with a"
+        f" {shown} buffer, and FFI is closed to scripts"
     )

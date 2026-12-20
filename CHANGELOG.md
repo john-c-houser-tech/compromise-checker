@@ -11,6 +11,14 @@ reviewed.
 
 ## Unreleased
 
+- **Connect this server has commands for a new account whose sudo needs a password.** They
+  ask for the password on the server, twice, before making anything, and set it without it
+  ever being on a command line. It's typed back on the server's page with what the commands
+  printed, then kept on this machine or not, as chosen. Its sudo rule allows only Python. Every
+  set-up in Add a server now has its commands.
+- **A new account is called compromise-checker unless you name it.** Arch Linux already has a
+  `scanner` group, so the old name couldn't be made there. Servers already added keep their
+  account's name, and the setup commands now stop first when a group of the name exists.
 - **Connect this server has commands for an existing account and for root.** They add this
   machine's key beside the account's other keys, and change nothing if the account isn't there,
   can't run Python through sudo, or (for root) may not sign in over SSH. Taking them away removes

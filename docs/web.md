@@ -278,8 +278,11 @@ warning stays in sight.
   plainly named account logging in with a key file, they make it with one sudo rule, and stop without
   changing anything if that account already exists. For an account already on the server, or root, they
   add this machine's key beside its other keys, after checking that the account can run Python through
-  sudo, or that root may sign in over SSH; taking it away removes only that key. A new account that needs
-  a sudo password has no commands yet. For anything else, the page says so and
+  sudo, or that root may sign in over SSH; taking it away removes only that key. For a new account that
+  needs a sudo password, they ask for that password on the server, twice, before making anything, and set
+  it with `chpasswd`; it's typed back on the page with what they printed, and kept or not, as chosen. Its
+  key can't be limited to one program, since each check's sudo prompt is its own, so its sudo rule allows
+  Python with `-c` instead. For anything else, the page says so and
   points to its Help page, which has the steps for setting the account up by hand (and
   [setting up a scanner account](scanner-account.md) has them in full).
   They can limit the key to this machine's address. On a machine the installer set up for use from itself

@@ -66,6 +66,8 @@
 <p>You'll need someone who can already act as an administrator on the server{% if connect.kind == "existing" %}, such as whoever looks after {{ host.user }}{% endif %}, signed in from the server provider's web console or over SSH. They paste the commands there once.</p>
 {% if connect.kind == "existing" %}
 <p class="warning">This lets this machine sign in as {{ host.user }}, so that checks can read what only an administrator can. Whoever has this machine's key{% if host.sudo == "password" %} and {% if host.password_source == "saved" %}the password saved here{% else %}the account's password{% endif %}{% endif %} can do anything {{ host.user }} can, including run anything there as root. If someone looks after security at your organization, they should know and agree.</p>
+{% elif connect.kind == "new-password" %}
+<p class="warning">This makes an account that can act as an administrator with its password, so that checks can read what only an administrator can. Whoever has this machine's key and {% if host.password_source == "saved" %}the password saved here{% else %}the account's password{% endif %} can run anything there as root. If the server lets accounts sign in over SSH with a password, this one can too, so choose a strong one. If someone looks after security at your organization, they should know and agree.</p>
 {% elif connect.kind == "root" %}
 <p class="warning">This lets this machine sign in as root. Whoever has this machine's key can run anything there as root. If someone looks after security at your organization, they should know and agree.</p>
 {% else %}
@@ -79,7 +81,9 @@
   </li>
   <li>
     <h3>Paste them on the server</h3>
-    {% if connect.kind == "new" %}
+    {% if connect.kind == "new-password" %}
+    <p>Paste them all at once and press Enter. Partway through they ask for a password for {{ host.user }}, twice: choose a strong one and keep it to hand for the next step. It isn't shown as it's typed, but a server set to record what's typed under sudo records it too. They end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
+    {% elif connect.kind == "new" %}
     <p>Paste them all at once and press Enter. They take a few seconds and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
     {% else %}
     <p>Paste them all at once and press Enter. They check that {% if connect.kind == "root" %}root may sign in over SSH{% else %}{{ host.user }} exists and can act as an administrator{% endif %}, add this machine's key beside any keys it has, and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and nothing was changed. If they stop with any other error, paste them again once it's fixed: they never add the key twice.{% if connect.kind == "root" %} If root may not sign in over SSH, choose another way to set up this server rather than changing that setting. If they say "sudo: command not found" and you're signed in as root, leave out the word sudo at the start.{% else %} If they say "sudo: command not found", install sudo on the server first.{% endif %}</p>
@@ -94,7 +98,19 @@
       <input type="hidden" name="where" value="{{ connect.where }}">
       <input type="hidden" name="from" value="{{ connect.typed_from if connect.address else "" }}">
       <div class="field"><label for="f-key_pasted">From "Set up." to the end</label>{{ parts.said(errors, "key_pasted") }} <textarea id="f-key_pasted" name="pasted" rows="5" autocomplete="off" spellcheck="false" required{{ parts.about(errors, "key_pasted") }}>{{ pasted }}</textarea></div>
+      {% if connect.takes_password %}
+      {# Never filled in: a password doesn't go back into a page (John, 2026-12-19). #}
+      <div class="field"><label for="f-key_server_password">The password you chose for {{ host.user }}</label> <small id="hint-key_server_password">The one typed on the server just now.</small>{{ parts.said(errors, "key_server_password") }} <input id="f-key_server_password" type="password" name="server_password" autocomplete="new-password" aria-describedby="hint-key_server_password{{ parts.also(errors, "key_server_password") }}"{{ parts.invalid(errors, "key_server_password") }}></div>
+      <div class="field"><label for="f-key_server_password2">The same again</label>{{ parts.said(errors, "key_server_password2") }} <input id="f-key_server_password2" type="password" name="server_password2" autocomplete="new-password"{{ parts.about(errors, "key_server_password2") }}></div>
+      <fieldset>
+        <legend>Keep the password</legend>
+        <label class="tick"><input type="radio" name="keep" value="saved" checked> On this machine, so scheduled checks can run. It's kept in a file only this tool can read, beside this machine's key.</label>
+        <label class="tick"><input type="radio" name="keep" value="ask"> Nowhere: ask me each time I start a check. Scheduled checks can't run.</label>
+      </fieldset>
       <button>Connect</button>
+      {% else %}
+      <button>Connect</button>
+      {% endif %}
     </form>
     <p class="note">This checks that this machine reaches your real server, and not something pretending to be it.</p>
     <details>
@@ -146,7 +162,7 @@
 {% endif %}
 {% endif %}
 
-{% if password_box %}
+{% if password_box and not (connect and connect.takes_password and not password_box.unreadable) %}
 <section aria-labelledby="password-title">
 <h2 id="password-title">Its password</h2>
 {% if password_box.unreadable %}<p class="error">The saved passwords on this machine can't be read, so none can be saved or used until that's fixed.</p>

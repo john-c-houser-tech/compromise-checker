@@ -41,7 +41,8 @@ from checker.evidence import EvidenceError, load_config
 from checker.fleet import read_evidence, read_fleet, read_host, read_threats
 from checker.inventory import home, load_inventory
 from checker.report import visible
-from checker.settings import remove_host
+from checker.settings import HostChangedMeanwhile, remove_host
+from checker.settings import change_host as settings_change_host
 from checker.web import (
     accounts,
     alerts,
@@ -1054,8 +1055,13 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     where = _where(request, typed)
     connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
-    if not (suits and connect["kind"]):
+    if not suits:
         return None  # whatever was typed: the commands aren't for this server
+    # The password chosen on the server is typed back with what the commands printed (John's
+    # mockups, 2026-12-19): a server set to be asked each time has nothing to keep.
+    connect["takes_password"] = (
+        connect["kind"] == "new-password" and host.password_source == "saved"  # noqa: S105
+    )
     if where == "only" and not typed:
         connect["from_problem"] = NO_FROM
     # Step 1, where it may sign in from, until that's chosen and fits; then step 2, the commands.
@@ -1281,6 +1287,13 @@ def _server_page_again(request) -> str:
     return f"{reverse('manage_server')}?{urlencode({'host': request.POST.get('host', '')})}"
 
 
+def _connect_step_again(request) -> str:
+    """Back to step 2 of Connect, with its where-from answer: not step 1, which would look like
+    starting again after the commands had run."""
+    posted = {key: request.POST.get(key, "") for key in ("host", "where", "from")}
+    return f"{reverse('manage_server')}?{urlencode(posted)}#connect-title"
+
+
 @action(
     "saved a server's password",
     consequential=True,
@@ -1402,13 +1415,23 @@ def server_key_ask(request) -> HttpResponse:
     return _server_page(request, name, offer=manage.offer_of(check))
 
 
-@action("trusted a server's host key", consequential=True, target=_posted_host)
+@action(
+    "trusted a server's host key",
+    consequential=True,
+    target=_posted_host,
+    secret=("server_password", "server_password2"),
+    back=_connect_step_again,
+)
+@sensitive_post_parameters("server_password", "server_password2", "confirm_password")
 def server_key_trust(request) -> HttpResponse:
     """The key is fetched again, and has to be the one the person pasted from the server itself:
-    what a page showed them proves nothing, since whoever is in the middle would have sent that."""
+    what a page showed them proves nothing, since whoever is in the middle would have sent that.
+    For a new account with a sudo password, the password chosen on the server comes with it: kept
+    here, or the server set to ask each time."""
     name = _listed(request)
     host, check = _key_offered(request, name)
     pasted = request.POST.get("pasted", "")
+    keep = _password_kept(request, host, name, pasted)
     try:
         wrote = manage.trust(host, check, pasted, request.POST.get("replace") == "on")
     except manage.FormProblem as exc:
@@ -1424,7 +1447,67 @@ def server_key_trust(request) -> HttpResponse:
         print(f"checker web: trusting a key failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     request.action_detail = check.fingerprint + ("" if wrote else ": already trusted")
+    if keep == "saved":
+        try:
+            listed = credentials.save_if_listed(host, request.POST["server_password"], home())
+        except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+            print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
+            listed = False
+        if not listed:
+            raise ActionFailed(
+                "The server's key is trusted, but its password couldn't be saved. Save it under"
+                " Its password on the server's page."
+            )
+        request.action_detail += "; its password saved, and not recorded"
+    elif keep == "ask":
+        try:
+            settings_change_host(home(), host.model_copy(update={"password_source": "prompt"}),
+                                 host.version())  # fmt: skip
+        except (HostChangedMeanwhile, KeyError):
+            raise ActionFailed(
+                "The server's key is trusted, but its settings changed meanwhile, so it wasn't set"
+                " to ask for the password. Change that in its settings."
+            ) from None
+        except OSError as exc:
+            print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
+            raise ActionFailed(
+                "The server's key is trusted, but it couldn't be set to ask for the password: the"
+                " list of servers can't be written. Change that in its settings."
+            ) from None
+        request.action_detail += "; set to ask for its password each time"
+        _forget_unless_used(host)  # one saved earlier, as server_change does
     return _back_to_server(name)
+
+
+def _password_kept(request, host, name: str, pasted: str) -> str:
+    """What to do with the password typed with what the commands printed: "saved", "ask", or ""
+    where the page didn't ask. Refused before the key is trusted, so nothing is half done."""
+    if request.POST.get("keep") not in ("saved", "ask"):
+        return ""
+    if not (
+        first_setup.kind_of(host) == "new-password" and host.password_source == "saved"  # noqa: S105 - a source name
+    ):
+        return ""  # the page that sent it is older than the server's settings
+    keep = request.POST["keep"]
+    if keep != "saved":
+        return keep
+    typed = request.POST.get("server_password", "")
+    box = _password_box(host)
+    if box and box["unreadable"]:
+        words = "The saved passwords on this machine can't be read, so none can be saved now."
+        field = ""
+    elif not typed:
+        words = "Type the password chosen on the server, or choose to be asked each time."
+        field = "server_password"
+    elif typed != request.POST.get("server_password2", ""):
+        # A wrong one saved would fail every check's sudo, each failure a line in its logs.
+        words = "The two passwords typed here weren't the same. Type it in both boxes again."
+        field = "server_password2"
+    else:
+        return keep
+    page = _server_page(request, name, key_problems=(Problem(words, field),), status=400,
+                        pasted=pasted)  # fmt: skip
+    raise ActionFailed(words, page=page)
 
 
 def _posted_person(request, **kwargs) -> str:

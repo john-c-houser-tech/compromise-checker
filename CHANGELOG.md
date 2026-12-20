@@ -9,6 +9,49 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.2 (2026-12-20)
+
+- **Connect this server works for a server signing in with an SSH agent.** Paste the public half
+  of the agent's key, and the setup commands are made for it, with its fingerprint shown. A key
+  file with a passphrase says why it gets no commands (no unattended check can type one) and
+  suggests this machine's own key first, or an agent.
+- **Connect this server is never silent.** A server the setup commands can't be made for, such as
+  one that logs in with a password or a key file with a passphrase, still shows Connect this
+  server, saying why and what to change, above asking the server for its key.
+- **Connect this server has commands for a new account whose sudo needs a password.** They
+  ask for the password on the server, twice, before making anything, and set it without it
+  ever being on a command line. It's typed back on the server's page with what the commands
+  printed, then kept on this machine or not, as chosen. Its sudo rule allows only Python. Every
+  set-up in Add a server now has its commands.
+- **A new account is called compromise-checker unless you name it.** Arch Linux already has a
+  `scanner` group, so the old name couldn't be made there. Servers already added keep their
+  account's name, and the setup commands now stop first when a group of the name exists.
+- **Connect this server has commands for an existing account and for root.** They add this
+  machine's key beside the account's other keys, and change nothing if the account isn't there,
+  can't run Python through sudo, or (for root) may not sign in over SSH. Taking them away removes
+  only that key. A server's new "Its account" setting (made by the setup commands, or already on
+  the server) says which commands its page shows; Add a server fills it in from the choice. The
+  security and privacy policy (§6) now says that, for an existing account whose sudo needs a
+  password, the key can't be limited to one program.
+- **Connect this server asks where the key may sign in from first.** Step 1 of 2 fills in this
+  machine's address as the server will see it, from the system's routing (a server given by name
+  is looked up first, as a check would), and takes one address or a range (198.51.100.7/24 now means 198.51.100.0/24). It says
+  exactly which forms are accepted, and From any address is there, marked not recommended. On a
+  machine behind a router, Find it for me asks api.ipify.org once, only when pressed (security
+  and privacy policy §10). Step 2 is the commands, with the chosen address and a Change link.
+- **A server password can now be saved, so scheduled checks can run (a change to the security and
+  privacy policy, §6).** It's kept in a file only the tool's account can read, beside this
+  machine's key, for one account at one address and port, and deleted when its server is removed
+  or moves. The server's page saves or changes it. Before, the policy said passwords were never
+  stored.
+- **Add a server asks which set-up fits the server first.** Four choices, each its name and one
+  sentence, with what it's good for and what it costs folded under More about this choice: a new
+  account for this tool with sudo and no password (recommended), a new account that needs a
+  password for sudo, an existing account that needs one, or signing in as root. Then a short form
+  asks only for what that choice leaves open, with this machine's key. Help compares the four, and
+  says why the password choices aren't safer. The full form is still there, under Set every
+  detail yourself.
+
 ## 0.3.1 (2026-12-19)
 
 - **The password is asked for once, on a page of its own, and lasts three minutes.** No form has

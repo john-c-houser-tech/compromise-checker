@@ -40,20 +40,19 @@ Replace `203.0.113.10` with the controller's address and the key with the
 controller's public key.
 
 ```sh
-# 1. The account: no password, so it can only log in with the key. (On Arch
-#    and Omarchy, see below first: a "scanner" group is already there.)
-sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" scanner
-sudo passwd -l scanner
+# 1. The account: no password, so it can only log in with the key.
+sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" compromise-checker
+sudo passwd -l compromise-checker
 
 # 2. Its key, locked to the controller's address and to one command.
-sudo install -d -m 700 -o scanner -g "$(id -gn scanner)" /home/scanner/.ssh
+sudo install -d -m 700 -o compromise-checker -g "$(id -gn compromise-checker)" /home/compromise-checker/.ssh
 echo 'restrict,from="203.0.113.10",command="sudo -n -- python3 -I -B -" ssh-ed25519 AAAA... checker@controller' \
-  | sudo tee /home/scanner/.ssh/authorized_keys > /dev/null
-sudo chown scanner: /home/scanner/.ssh/authorized_keys
-sudo chmod 600 /home/scanner/.ssh/authorized_keys
+  | sudo tee /home/compromise-checker/.ssh/authorized_keys > /dev/null
+sudo chown compromise-checker: /home/compromise-checker/.ssh/authorized_keys
+sudo chmod 600 /home/compromise-checker/.ssh/authorized_keys
 
 # 3. The sudo rule: exactly this interpreter with exactly these arguments.
-echo 'scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' \
+echo 'compromise-checker ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' \
   | sudo tee /etc/sudoers.d/compromise-checker > /dev/null
 sudo chmod 440 /etc/sudoers.d/compromise-checker
 sudo visudo -cf /etc/sudoers.d/compromise-checker
@@ -85,16 +84,10 @@ sudo pacman -Syu --needed python openssh
 sudo systemctl enable --now sshd
 ```
 
-Arch also has a `scanner` group already, for image scanners, so `useradd`
-won't make the account's own group under that name. In step 1, give it one
-under another name instead (not `--no-user-group`: Arch then puts the
-account in the first person's group):
-
-```sh
-sudo groupadd --system compromise-checker
-sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" \
-  --gid compromise-checker scanner
-```
+The account is called `compromise-checker`, not `scanner`: Arch already has a
+`scanner` group, for image scanners, and `useradd` then won't make one (John,
+2026-12-19). An account made under the old name elsewhere keeps working; give its
+name with `--user`.
 
 Arch-family support is being built ([the plan](../plans/arch-omarchy-plan-2026-12-17.md)):
 until it is finished, a report says which of its checks aren't made yet.
@@ -102,7 +95,7 @@ until it is finished, a report says which of its checks aren't made yet.
 ## On the controller
 
 ```sh
-checker hosts add web01 --address web01.example.org --user scanner --auth agent --sudo nopasswd
+checker hosts add web01 --address web01.example.org --user compromise-checker --auth agent --sudo nopasswd
 checker trust web01          # compare the fingerprint with the server's own:
                              #   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
@@ -131,5 +124,5 @@ answer at all then takes that much longer to give up on.
 
 ```sh
 sudo rm /etc/sudoers.d/compromise-checker
-sudo userdel --remove scanner
+sudo userdel --remove compromise-checker
 ```

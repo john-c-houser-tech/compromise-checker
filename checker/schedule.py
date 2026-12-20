@@ -133,7 +133,24 @@ def run_lock(base: Path) -> Iterator[None]:
 
 
 def needs_typed_password(host) -> bool:
-    return host.needs_password() and host.password_source != "keyring"  # noqa: S105
+    """Whether someone has to type its password: one set to be asked each time, or one set to use
+    a saved password with none saved yet, so that a check started from a page asks for it."""
+    from checker.credentials import STORED_SOURCES
+
+    if not host.needs_password():
+        return False
+    return host.password_source not in STORED_SOURCES or _none_saved(host)
+
+
+def _none_saved(host) -> bool:
+    from checker.credentials import SavedPasswordsUnreadable, saved_password
+
+    if host.password_source != "saved":  # noqa: S105 - a source name
+        return False
+    try:
+        return saved_password(host) is None
+    except SavedPasswordsUnreadable:
+        return False  # said by _saved_problem, and a typed one wouldn't mend it
 
 
 def host_problems(host, environ: dict[str, str] | None = None, typed: bool = False) -> list[str]:
@@ -143,12 +160,17 @@ def host_problems(host, environ: dict[str, str] | None = None, typed: bool = Fal
     unlocked.)"""
     environ = os.environ if environ is None else environ
     problems = []
-    if needs_typed_password(host) and not typed:
+    if needs_typed_password(host) and not typed and _none_saved(host):
+        problems.append(f"{host.name}: no password is saved for it yet: save it on its Manage page")
+    elif needs_typed_password(host) and not typed:
         what = "logs in with a password" if host.auth == "password" else "uses sudo's password"
         problems.append(
-            f"{host.name} {what} typed at a prompt: keep it in the OS keyring"
-            " (password_source keyring), or use a key and NOPASSWD sudo"
+            f"{host.name} {what} typed at a prompt: save it on its Manage page"
+            " (password_source saved), keep it in the OS keyring (password_source keyring),"
+            " or use a key and NOPASSWD sudo"
         )
+    if (missing := _saved_problem(host)) is not None:
+        problems.append(f"{host.name}: {missing}")
     if host.auth == "agent" and not environ.get("SSH_AUTH_SOCK"):
         problems.append(
             f"{host.name} logs in with the SSH agent, and there is none (SSH_AUTH_SOCK unset)"
@@ -165,6 +187,8 @@ def host_problems_in_plain_words(host, environ: dict[str, str] | None = None) ->
     conditions as `host_problems`, for someone who isn't at a command line."""
     environ = os.environ if environ is None else environ
     problems = []
+    if (missing := _saved_problem(host)) is not None:
+        problems.append(f"{missing[0].upper()}{missing[1:]}.")
     if host.auth == "agent" and not environ.get("SSH_AUTH_SOCK"):
         problems.append(
             "It logs in with an SSH agent, and this web server can't reach one. Give it a key file"
@@ -180,15 +204,30 @@ def host_problems_in_plain_words(host, environ: dict[str, str] | None = None) ->
 def unattended_in_plain_words(host, environ: dict[str, str] | None = None) -> list[str]:
     """What stops a scheduled check, where nobody is there to type: `host_problems`' conditions, for
     someone who isn't at a command line."""
-    typing = (
-        [
-            "It needs a password typed. Give it a key file, or choose the keyring for its password"
-            " (which has to be unlocked when the check runs)."
+    if needs_typed_password(host) and _none_saved(host):
+        typing = ["No password is saved for it yet. Save it on this page."]
+    elif needs_typed_password(host):
+        typing = [
+            "It needs a password typed. Save its password on this machine, from this page, or"
+            " give it a key file and sudo with no password."
         ]
-        if needs_typed_password(host)
-        else []
-    )
+    else:
+        typing = []
     return typing + host_problems_in_plain_words(host, environ)
+
+
+def _saved_problem(host) -> str | None:
+    """Why a server set to use a saved password can't have one, typed or saved: the file of them
+    can't be read. None saved yet isn't this: a check someone starts asks for it."""
+    from checker.credentials import SavedPasswordsUnreadable, saved_password
+
+    if host.password_source != "saved" or not host.needs_password():  # noqa: S105 - a name
+        return None
+    try:
+        saved_password(host)
+    except SavedPasswordsUnreadable as exc:
+        return str(exc)
+    return None
 
 
 def unattended_problems(hosts: list, environ: dict[str, str] | None = None) -> list[str]:
@@ -210,12 +249,12 @@ def _key_problem(path: str | None) -> str | None:
 
 
 def unattended_password(host, timeout: float = KEYRING_SECONDS) -> str:
-    """Passwords for an unattended run: from the keyring, never a prompt,
+    """Passwords for an unattended run: saved by this tool or from the keyring, never a prompt,
     and not waited for longer than `timeout` (a keyring that wants to be
     unlocked shows a dialog no one answers)."""
-    from checker.credentials import password_for
+    from checker.credentials import STORED_SOURCES, password_for
 
-    if host.password_source != "keyring":  # noqa: S105 - a source name
+    if host.password_source not in STORED_SOURCES:
         raise RuntimeError("an unattended run doesn't ask for passwords")
     got: dict[str, Any] = {}
 

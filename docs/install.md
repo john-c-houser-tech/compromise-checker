@@ -219,7 +219,9 @@ On a machine used only from itself, usually a PC on a home or office connection,
 commands for setting up a server warns against limiting this machine's key to its address: that kind of
 address can change, and when it does, every server limited to it refuses the key until an administrator there
 changes the address in the key's line in the account's `authorized_keys` file, or takes the account away and
-sets it up again. The setup commands alone won't do it: they stop when the account already exists.
+sets it up again. The new-account setup commands alone won't do it: they stop when the account already
+exists. Those for an account already on the server, or root, replace this machine's key's line when run
+again, so running them again with the new address does it.
 
 ## Linode's form
 

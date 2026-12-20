@@ -134,9 +134,11 @@ them by), never to the account or the time alone (docs/events.md).
 
 ### 3.3 Credentials
 
-- SSH keys are used through an SSH agent wherever possible. Key files and
-  passwords are never stored by the tool in plain text.
-- Passwords (SSH or sudo) come from an interactive prompt, the OS keyring, or
+- SSH keys are used through an SSH agent wherever possible, or a key file
+  readable only by the tool's account.
+- A password is stored by the tool only when someone chooses to save one, so
+  scheduled checks can run: in a file only the tool's account can read, beside
+  its key (John, 2026-12-19). Otherwise passwords (SSH or sudo) come from an interactive prompt, the OS keyring, or
   the organization's secrets manager. They are held in memory for the run
   only, never written to logs, and never placed on a command line (where
   they would show in process lists and audit records). The sudo password
@@ -148,6 +150,11 @@ them by), never to the account or the time alone (docs/events.md).
   sudoers rule limited to the Python interpreter. The documentation says
   plainly that this rule is equivalent to root, and why that is acceptable
   for a read-only tool whose collector is published and hashed.
+- The setup commands also add the key to an existing account, or to root, or
+  make a new account whose sudo needs a password, where an organization
+  requires one of those (John, 2026-12-19). An account whose sudo needs a
+  password gets no fixed command, so the key and that password together give
+  everything the account has.
 
 ### 3.4 What is collected, and how it is treated
 

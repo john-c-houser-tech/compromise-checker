@@ -120,14 +120,19 @@ findings.
   the tool makes when you ask it to. That key has no passphrase, so daily checks
   can use it, and is kept in a file only the tool's account can read. It can act
   as an administrator on every server that accepts it, so protect the machine
-  accordingly. The tool never stores passwords in readable form.
+  accordingly.
 - If you keep the index in PostgreSQL, the address in the settings never holds
   a password: the tool refuses one that does. The password, if there is one,
   stays in your own `.pgpass` file.
 - Passwords come from a prompt, a page of the web interface, the operating
-  system's keyring, or your secrets manager. They are kept in memory only for the run, never written to
-  logs, and never placed on a command line, where other users and audit logs
-  could see them. A sudo password travels inside the encrypted SSH session.
+  system's keyring, your secrets manager, or a file this tool keeps. A typed one is kept in memory
+  only for the run. None is ever written to logs or placed on a command line, where other users
+  and audit logs could see it. A sudo password travels inside the encrypted SSH session.
+- A server password you choose to save, so scheduled checks can run, is kept in a file only the
+  tool's account can read, next to this machine's key. It isn't encrypted: a key kept on the same
+  machine would protect it no better. Anyone who can read the key can read the password, so it
+  protects a server no more than the key alone. Each one is saved for one account at one address
+  and port, and is deleted when that server is removed or its settings point somewhere else.
 - Every server's identity is checked on every connection. Someone has to
   accept a server's key the first time: on the command line by comparing the
   fingerprint it shows, and in the web interface by pasting the fingerprint from
@@ -139,6 +144,12 @@ findings.
   It is acceptable here because the program run is published, fixed, and
   fingerprinted with every collection, but your security team should know it
   and decide.
+- The setup commands can also add the tool's key to an account already on the
+  server, or to root, or make a new account whose sudo needs a password, where
+  an organization's rules call for one of those. For an account whose sudo
+  needs a password, new or existing, the key can't be limited to one program,
+  so whoever holds both the key and that password can do anything the account
+  can.
 
 ## 7. What is collected
 
@@ -494,6 +505,13 @@ version, are on until you turn them off):
   fetched once for the whole fleet; the distributions' signed lists are deleted after 30 days unused. Without
   network access, or past the time downloads get (`verify.seconds_per_server`, `verify.seconds_per_run`), the
   change is reported as it always was, with a note saying it couldn't be checked.
+- when someone presses "Find it for me" while connecting a server (a machine behind a router, whose address
+  the servers see can't be known locally), one HTTPS request to api.ipify.org, which answers with the address
+  it sees the request coming from. Nothing else is sent: no server's name or address. Like the tool's other
+  requests it names itself `compromise-checker`, so that site can tell the address runs this tool. It's only
+  asked on that press, never on its own. Otherwise the address is filled in from this machine's own routing table,
+  which contacts nothing. For a server given by name, opening that step first asks this machine's DNS resolver
+  for the name's address, the same question every check of that server asks.
 - a request to GitHub once a day for the public list of this tool's releases, and for the newest one's signed
   description, from the web interface when someone with full access opens a page. It carries nothing about your
   machine or servers beyond what any download does: the address it comes from. The setting `updates.check`

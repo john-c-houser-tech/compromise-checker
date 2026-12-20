@@ -203,6 +203,9 @@ def pages_of(home: Path) -> list[str]:
         "/checks/new",
         "/manage",
         "/manage/add",
+        "/manage/add?setup=new-account",
+        "/manage/add?setup=existing-account",
+        "/manage/add?setup=custom",
         "/manage/threats",
         "/manage/threats/rule",
         "/manage/settings",
@@ -223,6 +226,7 @@ def pages_of(home: Path) -> list[str]:
         pages += [
             f"/decide?host={first}",
             f"/manage/server?host={first}",
+            f"/manage/server?host={first}&where=any",
             f"/manage/server/prepare?host={first}",
         ]
     pages += [f"/checks/{run.pk}" for run in CheckRun.objects.order_by("-started_at")[:1]]
@@ -233,12 +237,12 @@ def pages_of(home: Path) -> list[str]:
 # (signed in just now, nothing asks for the password again). The browser's own checks are set
 # aside, so an empty field reaches the server and comes back.
 REFUSED = (
-    ("/manage/add", "/manage/adding", {"address": "not an address!"}),
+    ("/manage/add?setup=custom", "/manage/adding", {"address": "not an address!"}),
     ("/manage/settings", "/manage/settings/save", {"retention_days": "lots"}),
     ("/two-factor/manage", "/sign-in/password", {"password": "short", "password2": "short"}),
 )
 # What a form refused for its fields has to show: the field itself marked, not only a problem.
-MARKED = {"/manage/add": '#f-address[aria-invalid="true"]'}
+MARKED = {"/manage/add?setup=custom": '#f-address[aria-invalid="true"]'}
 
 
 def _now_code(device) -> str:

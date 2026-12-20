@@ -510,7 +510,12 @@ def _pictured(pages: list[str], fresh: bool) -> list[tuple[str, str]]:
     hosts = [path for path in pages if path.startswith("/hosts/") and path.count("/") == 2]
     if fresh:  # the long-named server's
         hosts = [path for path in hosts if path.endswith(LONG)]
-    chosen = [("fleet", "/"), ("add", "/manage/add"), ("first-setup", "/first-setup")]
+    chosen = [
+        ("fleet", "/"),
+        ("add", "/manage/add"),
+        ("add-custom", "/manage/add?setup=custom"),
+        ("first-setup", "/first-setup"),
+    ]
     return chosen + ([("host", hosts[0])] if hosts else [])
 
 
@@ -694,7 +699,7 @@ def add_a_server(c) -> None:
     page, base, password, device, failures = c.page, c.base, c.password, c.device, c.failures
     key_file = c.key_file
     label = "task: adding a server"
-    page.goto(f"{base}/manage/add")
+    page.goto(f"{base}/manage/add?setup=custom")  # every setting, typed in turn
     typed = {
         "name": "kb-added",
         "address": "127.0.0.1",
@@ -713,6 +718,16 @@ def add_a_server(c) -> None:
         )
         failures.add(label, f"not added, at {page.url} {problems[:200]!r}")
         return
+    # Step 1 of Connect this server: where the key may sign in from, chosen with the arrow keys
+    # (a radio group takes one Tab), then on to the commands.
+    label = "task: choosing where a server's key works"
+    if tab_to(page, "form.where-from input[name=where]", failures, label):
+        page.keyboard.press("ArrowDown")
+        if tab_to(page, "form.where-from > button", failures, label):
+            page.keyboard.press("Enter")
+            page.wait_for_load_state()
+    if "step 2 of 2" not in page.inner_text("main"):
+        failures.add(label, "didn't reach the commands")
     # Connecting it, by pasting what its setup printed: refused at once, since nothing listens
     # there to compare with; the problem is said, and focus goes to it.
     label = "task: connecting a server"
@@ -870,7 +885,7 @@ def fix_a_refused_form(c) -> None:
     field, and what was typed is still there (the review's acceptance check)."""
     page, base, failures = c.page, c.base, c.failures
     label = "task: fixing a refused form"
-    page.goto(f"{base}/manage/add")
+    page.goto(f"{base}/manage/add?setup=custom")  # every setting, typed in turn
     typed = {"name": "kb-refused", "address": "not an address!", "user": "scanner"}
     for name, value in typed.items():
         if tab_to(page, f"main form [name={name}]", failures, label):

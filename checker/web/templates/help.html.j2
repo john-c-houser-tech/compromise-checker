@@ -24,32 +24,43 @@
 
 <section class="help-topic" id="scanner-account" aria-labelledby="scanner-account-title">
   <h2 id="scanner-account-title">Setting up a server for checks</h2>
-  <p>This tool logs in to each server over SSH with an account made just for it, usually called scanner. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
+  <p>This tool logs in to each server over SSH with an account made just for it, usually called compromise-checker. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
   <p class="warning">That account can act as an administrator. Whoever has this machine's key can run anything as an administrator on every server set up this way, so keep this machine and its key as safe as an administrator's password. If someone looks after security at your organization, they should know about the account and agree.</p>
   <p>What limits it: the account has no password, so it can only log in with this machine's key. The key can run only the one command, and only from this machine's address if you give one. The server's own logs record every use, and the tool never removes those records.</p>
+  <h3>Which set-up to choose</h3>
+  <p>Add a server asks this first. If you aren't sure, choose the first.</p>
+  <ol>
+    <li><strong>Create an account for this tool (recommended).</strong> It signs in only with this machine's key, and the key can run only the one program a check needs. Administrator rights need no password, so there's no password to store, guess or steal. This is the safest choice.</li>
+    <li><strong>Create an account that needs a password for administrator rights.</strong> For organizations whose rules require one. The key can't be limited to one program, and scheduled checks need the password saved on this machine.</li>
+    <li><strong>Use an account that already exists and needs a password.</strong> For an account your administrator already made. This tool can do whatever that account can, and the password is saved here as above.</li>
+    <li><strong>Sign in as root (not recommended).</strong> Most organizations forbid root logins over SSH, and the records can't tell this tool's logins from anyone else's.</li>
+  </ol>
+  <h3>Why the password choices aren't safer</h3>
+  <p>A password for administrator rights usually stops someone who steals a key. Here it doesn't: a scheduled check has to give the password with nobody there to type it, so it's saved on this machine, beside the key, in a file only this tool can read. Anyone who gets one gets both. Meanwhile the key loses its one-program limit, because sudo's password prompt is different on every check. So choose a password set-up only when a rule requires one.</p>
   <h3>How to set it up</h3>
   <ol>
-    <li>Add the server under Manage.</li>
-    <li>Its page then shows "Connect this server": commands for someone who can already be an administrator on the server to paste there, all at once, from its provider's console or an SSH session.</li>
-    <li>They make the account, its key and its one sudo rule. If an account by that name already exists, they stop without changing anything.</li>
-    <li>They end by printing the server's fingerprints. Pasting those back on its page confirms it's really your server (below). Then run a check.</li>
+    <li>Under Manage, choose Add a server, answer the question, and fill in the short form.</li>
+    <li>The server's page shows Connect this server. First it asks where this machine's key may sign in from: only from this machine's address, filled in for you when it can be, or a range of addresses. Then a copy of the key can't sign in from anywhere outside the addresses you choose. "From any address" is there too, but not recommended: it leaves out that limit.</li>
+    <li>Then come the commands, for someone who can already be an administrator on the server. They paste them there all at once, from the server provider's web console or an SSH session.</li>
+    <li>If something isn't right, the commands stop and say why. Most stop before changing anything; the few that stop later say what to take away. When they work, they end by printing the server's fingerprints.</li>
+    <li>Paste those back on the server's page. That confirms it's really your server (below). Then run a check.</li>
   </ol>
   <p>The same page has the commands that take the account away again.</p>
   <h3>Other set-ups</h3>
-  <p>The commands cover a new account that logs in with this machine's key and uses sudo with no password. A server set up another way needs the account made by hand:</p>
+  <p>The commands cover four set-ups with this machine's key: a new account that uses sudo with no password, a new one whose sudo needs a password, chosen on the server as the commands run, an account already on the server, and root. Root's key can start only the program a check runs, and the commands stop if the server doesn't let root sign in over SSH, rather than change that. A server set up another way needs the account made by hand:</p>
   <ul>
-    <li><strong>Logging in as root</strong> works, but most organizations forbid it, and it gives up the separate record of what the scanner account did.</li>
-    <li><strong>Sudo with a password</strong> suits an administrator's own account. Its sudo rule must let it run python3, and the key can't be limited to one command.</li>
-    <li><strong>A key in an SSH agent</strong> isn't on this machine, so the commands can't include it: make the same account by hand with that key's public half.</li>
+    <li><strong>A key in an SSH agent</strong> isn't in a file here, so the server's page asks for its public half, the line in its .pub file, and makes the commands for it. A key kept only for this tool is best: for an account already on the server, the commands stop rather than limit a key you sign in with.</li>
+    <li><strong>A key file with a passphrase</strong> gets no commands: a check nobody is watching can't type the passphrase. Use this machine's own key, or load the key into an SSH agent, though checks then run only while that agent is running and holds it.</li>
     <li><strong>Logging in with a password</strong> works, but isn't recommended.</li>
   </ul>
   <details>
     <summary>Making the account by hand</summary>
-    <p>An administrator on the server pastes this there, all at once, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>. It stops without changing anything if an account called scanner, or a home folder for one, already exists, or if the sudo rule doesn't check out.</p>
+    <p>An administrator on the server pastes this there, all at once, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>. It stops without changing anything if an account called compromise-checker, or a home folder for one, already exists, or if the sudo rule doesn't check out.</p>
     <pre class="command">sudo bash -eu &lt;&lt;'END_OF_SETUP'
 stop() { echo "STOPPED: $1, so nothing was changed."; exit 1; }
-id scanner &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called scanner already exists"
-[ ! -e /home/scanner ] || stop "/home/scanner already exists"
+id compromise-checker &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called compromise-checker already exists"
+[ ! -e /home/compromise-checker ] || stop "/home/compromise-checker already exists"
+getent group compromise-checker &gt; /dev/null &amp;&amp; stop "a group called compromise-checker already exists"
 # Sudo must find the same Python the rule names.
 found=$(command -v python3 || true)
 [ -n "$found" ] || stop "there's no python3 here"
@@ -58,26 +69,26 @@ found=$(command -v python3 || true)
 # The one thing it may run as an administrator, checked before anything is made.
 rule=$(mktemp)
 trap 'rm -f "$rule"' EXIT
-echo 'scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' &gt; "$rule"
+echo 'compromise-checker ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' &gt; "$rule"
 visudo -cf "$rule" &gt; /dev/null || stop "the sudo rule didn't check out"
 
 # The account: no password, so it can only log in with the key.
-useradd --create-home --home-dir /home/scanner --shell /bin/sh --comment "Compromise Checker" scanner
-passwd -l scanner &gt; /dev/null
+useradd --create-home --home-dir /home/compromise-checker --shell /bin/sh --comment "Compromise Checker" compromise-checker
+passwd -l compromise-checker &gt; /dev/null
 
 # Its key, limited to this machine's address and to one command.
-install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+install -d -m 700 -o compromise-checker -g compromise-checker /home/compromise-checker/.ssh
 echo 'restrict,from="ADDRESS",command="sudo -n -- python3 -I -B -" PUBLIC-KEY' \
-  &gt; /home/scanner/.ssh/authorized_keys
-chown scanner:scanner /home/scanner/.ssh/authorized_keys
-chmod 600 /home/scanner/.ssh/authorized_keys
-if command -v restorecon &gt; /dev/null; then restorecon -R /home/scanner/.ssh; fi
+  &gt; /home/compromise-checker/.ssh/authorized_keys
+chown compromise-checker:compromise-checker /home/compromise-checker/.ssh/authorized_keys
+chmod 600 /home/compromise-checker/.ssh/authorized_keys
+if command -v restorecon &gt; /dev/null; then restorecon -R /home/compromise-checker/.ssh; fi
 
 install -m 440 -o root -g root "$rule" /etc/sudoers.d/compromise-checker
 echo "Set up."
 END_OF_SETUP</pre>
     <p>It should end by saying "Set up". Then add the server under Manage with that account, set to log in with your key and use sudo with no password, and confirm it's really your server, below.</p>
-    <p>To take it away again: <code>sudo rm /etc/sudoers.d/compromise-checker</code>, then <code>sudo userdel --remove scanner</code>.</p>
+    <p>To take it away again: <code>sudo rm /etc/sudoers.d/compromise-checker</code>, then <code>sudo userdel --remove compromise-checker</code>.</p>
   </details>
 </section>
 

@@ -4,16 +4,19 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Back to {{ host.name }}</a></p>
 <h1 class="page-title">What to set up on {{ host.name }}</h1>
+{% if kind == "existing" %}
+<p>This adds this machine's key to {{ host.user }}, an account already on the server, beside any keys it has, making its .ssh folder if there isn't one, and taking out any earlier line for the same key. It changes nothing else, and makes those changes as {{ host.user }} itself: if {{ host.user }} isn't there or can't act as an administrator, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
+<p class="warning">Whoever has this machine's key{% if host.sudo == "password" %} and {% if host.password_source == "saved" %}the password saved here{% else %}the account's password{% endif %}{% endif %} can do anything {{ host.user }} can on the server, including run anything as root. If someone looks after security at your organization, they should know about it and agree.</p>
+{% elif kind == "root" %}
+<p>This adds this machine's key for root, beside any keys it has, making root's .ssh folder if there isn't one, and taking out any earlier line for the same key. It changes nothing else: if the server doesn't let root sign in over SSH, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
+<p class="warning">Whoever has this machine's key can run anything on the server as root. If someone looks after security at your organization, they should know about it and agree.</p>
+{% else %}
 <p>This makes a new account just for this tool, called {{ host.user }}. It must be a new one, not an account anyone logs in with: if it already exists, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
-<p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
-{% if not plain_account %}
-<p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Choose a plain one</a>, such as scanner, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
-{% elif not uses_sudo_rule %}
-<p>This server is set up to {% if host.sudo == "root" %}log in as root{% else %}use sudo with a password{% endif %}, which doesn't use these commands. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>, or <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">change it to sudo with no password</a>.</p>
-{% elif not usable_python %}
-<p class="error">These commands can't use the Python set for this server, {{ host.python }}: it has to be python3, python3.12 or a full path. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Change it</a>.</p>
-{% elif not public %}
-<p class="error">This page needs the public part of the key this server logs in with, and it can't read one.{% if host.auth == "agent" %} This server logs in with an SSH agent, so its key isn't on this machine. <a href="{{ url('help') }}#scanner-account">Help</a> says how to set it up with your key.{% elif host.auth == "password" %} This server logs in with a password, which these commands don't set up. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.{% else %} <a href="{{ url('first_setup') }}">Make this machine's key</a>, or check the key file on <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">its settings</a>.{% endif %}</p>
+{% if kind == "new-password" %}<p>Partway through, the commands ask for the new account's password, twice, before they make anything. sudo asks for it too, so checks need it: save it on the server's page, or choose to be asked for it each time a check starts.</p>{% endif %}
+<p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key{% if kind == "new-password" %} and the account's password{% endif %} can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
+{% endif %}
+{% if not (plain_account and usable_python and public) %}
+{{ parts.why_no_commands(host, kind, plain_account, usable_python, public, locked) }}
 {% else %}
 <h2>This machine's address</h2>
 <p>With this, the key is refused from any other address, so it's far less use to anyone who copies it. Anything else sharing that address, such as other machines on the same internet connection, isn't kept out. Type the address your servers see this machine connecting from: on a home or office connection, a "what is my IP" site shows it from this machine. If it can change, leave it empty.</p>
@@ -28,8 +31,12 @@
 {% if not address %}<p class="note">These commands don't limit where the key can be used from.</p>{% endif %}
 <h2>On the server</h2>
 <pre class="command">{{ commands }}</pre>
+{% if kind in ("new", "new-password") %}
 <p>It should end by saying "Set up". If it says STOPPED, it says why. If it stops with any other error, run "Taking this away again" below, then try again. If it says "sudo: command not found", install sudo on the server first: this tool needs it.</p>
-{% if usual_python %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux, Ubuntu 22.04 or later, Arch Linux and Omarchy.</p>{% endif %}
+{% else %}
+<p>It should end by saying "Set up". If it says STOPPED, it says why, and nothing was changed. If it stops with any other error, paste it again once that's fixed: it never adds the key twice.{% if kind == "root" %} If it says "sudo: command not found" and you're signed in as root, leave out the word sudo at the start.{% else %} If it says "sudo: command not found", install sudo on the server first: this tool needs it.{% endif %}</p>
+{% endif %}
+{% if usual_python and kind in ("new", "new-password") %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux, Ubuntu 22.04 or later, Arch Linux and Omarchy.</p>{% endif %}
 <h2>Next</h2>
 <p><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Confirm it's really this server</a>, then <a href="{{ url('check_new') }}?host={{ host.name | urlencode }}">run a check</a>.</p>
 <details>

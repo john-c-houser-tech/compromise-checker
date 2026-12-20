@@ -1,62 +1,152 @@
 {% extends "base.html.j2" %}
 {% import "parts.html.j2" as parts %}
+{% macro agent_key_form(host, errors, connect=None) -%}
+<form method="post" action="{{ url('server_agent_key') }}" class="agent-key">
+  {{ csrf_input }}
+  <input type="hidden" name="host" value="{{ host.name }}">
+  {% if connect and connect.where %}<input type="hidden" name="where" value="{{ connect.where }}">
+  <input type="hidden" name="from" value="{{ connect.typed_from if connect.address else "" }}">{% endif %}
+  <div class="field"><label for="f-agent_key">The public half of your agent's key</label>{{ parts.said(errors, "agent_key") }} <small id="hint-agent_key">The one line in its file ending .pub, such as ~/.ssh/id_ed25519.pub, starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. <code>ssh-add -L</code> lists the keys your agent holds. Best is a key kept only for this tool: for an account already on the server, the commands stop rather than limit a key you sign in with.</small>
+  <textarea id="f-agent_key" name="agent_key" rows="3" autocomplete="off" spellcheck="false" aria-describedby="hint-agent_key{{ parts.also(errors, "agent_key") }}"{{ parts.invalid(errors, "agent_key") }}></textarea></div>
+  <button>Use this key</button>
+</form>
+{%- endmacro %}
 {% block title %}{{ host.name }}: manage: {{ product_name() }}{% endblock %}
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">{{ host.name }}</h1>
 {% if earlier %}<p><a href="{{ url('host', name=host.name) }}">See its results</a></p>{% endif %}
 
-{% if connect %}
+{% if connect and not connect.unsuited %}
 <section class="connect" aria-labelledby="connect-title">
-<h2 id="connect-title">Connect this server</h2>
-<p>You'll need to sign in to the server as an administrator: from its provider's web console, or over SSH from a machine that already knows the server's own key.</p>
-<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run anything there. If someone looks after security at your organization, they should know and agree.</p>
+{% if connect.step == 1 %}
+<p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
+<h2 id="connect-title" aria-describedby="connect-step">Where may it sign in from?</h2>
+<p>Limit this machine's key to the address it connects from. Then a copy of the key can't sign in from anywhere outside the addresses you choose.</p>
+{{ parts.problem_list(key_problems, level=3, name="key-problems") }}
+{% if connect.behind_router %}
+<form method="post" action="{{ url('server_find_address') }}" id="find-address">
+  {{ csrf_input }}
+  <input type="hidden" name="host" value="{{ host.name }}">
+</form>
+{% endif %}
+<form method="get" action="{{ url('manage_server') }}#connect-title" class="where-from">
+  <input type="hidden" name="host" value="{{ host.name }}">
+  <fieldset>
+    <legend>Where the key works</legend>
+    <div class="where-choice">
+      <label class="tick"><input type="radio" name="where" value="only"{% if connect.where != "any" %} checked{% endif %}> Only from this address or network (recommended)</label>
+      <div class="field">
+        <label for="f-from">Address or range</label>
+        {% if connect.from_problem %}<p class="error" id="error-from">{{ connect.from_problem }}</p>{% endif %}
+        {% if connect.source_note %}<small id="note-from-source">{{ connect.source_note }}</small>{% endif %}
+        {% if connect.lookup_problem %}<p class="error" id="error-find">{{ connect.lookup_problem }}</p>{% endif %}
+        <input id="f-from" name="from" value="{{ connect.box }}" autocomplete="off" spellcheck="false" aria-describedby="{% if connect.from_problem %}error-from {% endif %}{% if connect.source_note %}note-from-source {% endif %}note-from"{% if connect.from_problem %} aria-invalid="true"{% endif %}>
+        {% if connect.behind_router %}
+        <div class="find-address">
+          <button form="find-address" class="quiet" aria-describedby="{% if connect.lookup_problem %}error-find {% endif %}about-find">Find it for me</button>
+          <small id="about-find">Asks {{ connect.lookup_site }}, once, which address it sees this machine coming from. Nothing about you or your servers is sent.</small>
+        </div>
+        {# Behind a router only: such an address can change (John, 2026-12-19). #}
+        <p class="warning">A home or office address can change. If it does, the server refuses this machine until you set the address again.</p>
+        {% endif %}
+        <small id="note-from">One address, such as 198.51.100.7, or a range written with a slash, such as 198.51.100.0/24.</small>
+        <details class="formats">
+          <summary>What else can I type?</summary>
+          <ul>
+            <li>An IPv6 address, such as 2001:db8::7.</li>
+            <li>A range: an address, a slash and a number. A bigger number is a smaller range: /24 is 256 addresses, /28 is 16, /32 is one. 198.51.100.7/24 works too, and means 198.51.100.0/24.</li>
+            <li>The widest range allowed is /16, or /48 for IPv6.</li>
+            <li>Not accepted: dashes (198.51.100.10-20), stars (198.51.100.*), host names, or more than one entry.</li>
+            <li>Your internet provider or network administrator can give you your range written this way.</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+    <div class="where-choice">
+      <label class="tick"><input type="radio" name="where" value="any"{% if connect.where == "any" %} checked{% endif %}> From any address (not recommended)</label>
+    </div>
+  </fieldset>
+  <button>Next: the commands</button>
+</form>
+</section>
+{% else %}
+<p class="step-of" id="connect-step">Connect this server · step 2 of 2</p>
+<h2 id="connect-title" aria-describedby="connect-step">Set up the server</h2>
+{% if host.auth == "agent" %}<p class="where-chosen">Made for the key you pasted from your SSH agent, <code>{{ connect.fingerprint }}</code>.</p>
+<details class="agent-key"{% if agent_key_errors %} open{% endif %}><summary>Paste a different key</summary>{{ agent_key_form(host, agent_key_errors, connect) }}</details>{% endif %}
+<p class="where-chosen">{% if connect.address %}The key works only from {{ connect.address }}.{% else %}The key works from any address.{% endif %} <a href="{{ url('manage_server') }}?{{ {"host": host.name, "where": connect.where, "from": connect.typed_from if connect.address else ""} | urlencode }}&amp;step=1#connect-title">Change<span class="visually-hidden"> where it may sign in from</span></a></p>
+<p>You'll need someone who can already act as an administrator on the server{% if connect.kind == "existing" %}, such as whoever looks after {{ host.user }}{% endif %}, signed in from the server provider's web console or over SSH. They paste the commands there once.</p>
+{% if connect.kind == "existing" %}
+<p class="warning">This lets this machine sign in as {{ host.user }}, so that checks can read what only an administrator can. Whoever has this machine's key{% if host.sudo == "password" %} and {% if host.password_source == "saved" %}the password saved here{% else %}the account's password{% endif %}{% endif %} can do anything {{ host.user }} can, including run anything there as root. If someone looks after security at your organization, they should know and agree.</p>
+{% elif connect.kind == "new-password" %}
+<p class="warning">This makes an account that can act as an administrator with its password, so that checks can read what only an administrator can. Whoever has this machine's key and {% if host.password_source == "saved" %}the password saved here{% else %}the account's password{% endif %} can run anything there as root. If the server lets accounts sign in over SSH with a password, this one can too, so choose a strong one. If someone looks after security at your organization, they should know and agree.</p>
+{% elif connect.kind == "root" %}
+<p class="warning">This lets this machine sign in as root. Whoever has this machine's key can run anything there as root. If someone looks after security at your organization, they should know and agree.</p>
+{% else %}
+<p class="warning">This makes an account that can act as an administrator on the server, so that checks can read what only an administrator can. Whoever has this machine's key can run anything there as root. If someone looks after security at your organization, they should know and agree.</p>
+{% endif %}
 <ol class="steps">
   <li>
     <h3>Copy these commands</h3>
-    {% if connect.from_problem %}
-    <p class="error" id="error-from">{{ connect.from_problem }}</p>
-    {% else %}
     <p class="note">One click selects all of them.</p>
     <pre class="command select-all" tabindex="0" role="group" aria-label="Commands to paste on the server">{{ connect.commands }}</pre>
-    {% endif %}
-    <details{% if connect.address or connect.from_problem %} open{% endif %}>
-      <summary>Optional: let the key in only from {% if connect.local_pc %}your internet address{% else %}this tool's address{% endif %}{% if connect.address %} (now {{ connect.address }}){% endif %}</summary>
-      <p>Then a copy of the key is no use from anywhere else.{% if connect.local_pc %} A "what is my IP" site, opened on this machine, shows your address.{% else %} Type the address your servers see the machine {{ product_name() }} runs on connecting from, not your own computer's.{% endif %}</p>
-      {% if connect.local_pc %}<p class="warning">A home or office address can change. If it does, the server refuses this machine until someone updates the address on the server, or takes the account away and sets it up again.</p>{% endif %}
-      <form method="get" action="{{ url('manage_server') }}">
-        <input type="hidden" name="host" value="{{ host.name }}">
-        <div class="field"><label for="f-from">{% if connect.local_pc %}Your internet address{% else %}The address it connects from{% endif %}</label> <input id="f-from" name="from" value="{{ connect.typed_from }}"{% if connect.from_problem %} aria-describedby="error-from" aria-invalid="true"{% endif %}></div>
-        <button>Put it in the commands</button>
-      </form>
-    </details>
   </li>
   <li>
     <h3>Paste them on the server</h3>
-    <p>Paste them all at once and press Enter. It should end with "Set up." and a few lines with SHA256 in them. If it says STOPPED, it says why. If it stops with any other error, take it away again (the link below) and try once more. If it says "sudo: command not found", install sudo on the server first.</p>
+    {% if connect.kind == "new-password" %}
+    <p>Paste them all at once and press Enter. Partway through they ask for a password for {{ host.user }}, twice: choose a strong one and keep it to hand for the next step. It isn't shown as it's typed, but a server set to record what's typed under sudo records it too. They end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
+    {% elif connect.kind == "new" %}
+    <p>Paste them all at once and press Enter. They take a few seconds and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and what to take away if anything was already made. If they stop with any other error, take it all away again (the link below) and paste them once more. If they say "sudo: command not found", install sudo on the server first.</p>
+    {% else %}
+    <p>Paste them all at once and press Enter. They check that {% if connect.kind == "root" %}root may sign in over SSH{% else %}{{ host.user }} exists and can act as an administrator{% endif %}, add this machine's key beside any keys it has, and end with "Set up." and a few lines with SHA256 in them. If they say STOPPED, they say why, and nothing was changed. If they stop with any other error, paste them again once it's fixed: they never add the key twice.{% if connect.kind == "root" %} If root may not sign in over SSH, choose another way to set up this server rather than changing that setting. If they say "sudo: command not found" and you're signed in as root, leave out the word sudo at the start.{% else %} If they say "sudo: command not found", install sudo on the server first.{% endif %}</p>
+    {% endif %}
   </li>
   <li>
-    <h3>Paste back what it printed</h3>
+    <h3>Paste back what they printed</h3>
     {{ parts.problem_list(key_problems, level=4, name="key-problems") }}
     <form method="post" action="{{ url('server_key_trust') }}">
       {{ csrf_input }}
       <input type="hidden" name="host" value="{{ host.name }}">
-      <input type="hidden" name="from" value="{{ connect.typed_from }}">
+      <input type="hidden" name="where" value="{{ connect.where }}">
+      <input type="hidden" name="from" value="{{ connect.typed_from if connect.address else "" }}">
       <div class="field"><label for="f-key_pasted">From "Set up." to the end</label>{{ parts.said(errors, "key_pasted") }} <textarea id="f-key_pasted" name="pasted" rows="5" autocomplete="off" spellcheck="false" required{{ parts.about(errors, "key_pasted") }}>{{ pasted }}</textarea></div>
+      {% if connect.takes_password %}
+      {# Never filled in: a password doesn't go back into a page (John, 2026-12-19). #}
+      <div class="field"><label for="f-key_server_password">The password you chose for {{ host.user }}</label> <small id="hint-key_server_password">The one typed on the server just now.</small>{{ parts.said(errors, "key_server_password") }} <input id="f-key_server_password" type="password" name="server_password" autocomplete="new-password" aria-describedby="hint-key_server_password{{ parts.also(errors, "key_server_password") }}"{{ parts.invalid(errors, "key_server_password") }}></div>
+      <div class="field"><label for="f-key_server_password2">The same again</label>{{ parts.said(errors, "key_server_password2") }} <input id="f-key_server_password2" type="password" name="server_password2" autocomplete="new-password"{{ parts.about(errors, "key_server_password2") }}></div>
+      <fieldset>
+        <legend>Keep the password</legend>
+        <label class="tick"><input type="radio" name="keep" value="saved" checked> On this machine, so scheduled checks can run. It's kept in a file only this tool can read, beside this machine's key.</label>
+        <label class="tick"><input type="radio" name="keep" value="ask"> Nowhere: ask me each time I start a check. Scheduled checks can't run.</label>
+      </fieldset>
       <button>Connect</button>
+      {% else %}
+      <button>Connect</button>
+      {% endif %}
     </form>
-    <p class="note">This checks that this machine reaches your real server, not something pretending to be it.</p>
+    <p class="note">This checks that this machine reaches your real server, and not something pretending to be it.</p>
     <details>
-      <summary>Already set up, or lost what it printed?</summary>
+      <summary>Already set up, or lost what they printed?</summary>
       <p>Run this on the server and paste what it prints instead:</p>
       <pre class="command select-all" tabindex="0" role="group" aria-label="Command that prints the server's fingerprints">{{ connect.any_key_command }}</pre>
     </details>
   </li>
 </ol>
-<p class="note"><a href="{{ url('manage_prepare') }}?{{ {"host": host.name, "from": connect.typed_from} | urlencode }}">What these commands set up, and how to take it away</a></p>
+<p class="note"><a href="{{ url('manage_prepare') }}?{{ {"host": host.name, "from": connect.typed_from if connect.address else ""} | urlencode }}">What these commands set up, and how to take it away</a></p>
+</section>
+{% endif %}
+{% else %}
+{% if connect %}
+<section class="connect" aria-labelledby="connect-title">
+<h2 id="connect-title">Connect this server</h2>
+{{ parts.why_no_commands(host, connect.kind, connect.plain_account, connect.usable_python, connect.public, connect.locked, here=True) }}
+{% if host.auth == "agent" and not connect.public %}{{ agent_key_form(host, agent_key_errors) }}{% endif %}
+{% if connect.plain_account and connect.usable_python and host.auth == "password" %}<p>Once the account is set up on the server some other way, confirm its key below.</p>{% endif %}
 </section>
 {% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>
+{% endif %}
 
 <h2>Confirm it's really this server</h2>
 <p class="note"><a href="{{ url('help') }}#host-key">Why this matters, and how it's done</a></p>
@@ -94,12 +184,30 @@
 {% endif %}
 {% endif %}
 
+{% if password_box and not (connect and connect.takes_password and not password_box.unreadable) %}
+<section aria-labelledby="password-title">
+<h2 id="password-title">Its password</h2>
+{% if password_box.unreadable %}<p class="error">The saved passwords on this machine can't be read, so none can be saved or used until that's fixed.</p>
+{% elif password_box.saved %}<p>A password is saved for it on this machine, so scheduled checks can run. To change it, type the new one.</p>
+{% else %}<p>No password is saved for it yet. Scheduled checks need one, and a check you start asks for it.</p>{% endif %}
+{% if not password_box.unreadable %}
+<form method="post" action="{{ url('server_password_save') }}">
+  {{ csrf_input }}
+  <input type="hidden" name="host" value="{{ host.name }}">
+  {# Never filled in: a password doesn't go back into a page (John, 2026-12-19). #}
+  <div class="field"><label for="f-server_password">The password for {{ host.user }}</label> <small id="hint-server_password">Kept in a file only this tool can read, beside this machine's key.</small> <input id="f-server_password" type="password" aria-describedby="hint-server_password" name="server_password" autocomplete="new-password" required></div>
+  <button>Save the password</button>
+</form>
+{% endif %}
+</section>
+{% endif %}
+
 {% if stops %}
 <h2>What would stop a check</h2>
 <ul>{% for stop in stops %}<li>{{ stop }}</li>{% endfor %}</ul>
 {% endif %}
 
-<h2>Settings</h2>
+<h2 id="settings">Settings</h2>
 {{ parts.problem_list(problems, level=3) }}
 <p class="note">A new address or port is checked against the keys confirmed for that address, and new results are still compared with this server's old baseline. A group brings in that group's rules, and a lower starting estimate makes the same findings look less worrying: both can hide what matters.</p>
 <form method="post" action="{{ url('server_change') }}">

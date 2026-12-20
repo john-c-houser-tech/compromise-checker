@@ -29,18 +29,20 @@ from django.shortcuts import render
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django_otp import login as otp_login
 from markupsafe import escape
 from pydantic import ValidationError as InvalidSettings
 
-from checker import machine_status, schedule, updates
+from checker import credentials, machine_status, schedule, updates
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, load_config
 from checker.fleet import read_evidence, read_fleet, read_host, read_threats
 from checker.inventory import home, load_inventory
 from checker.report import visible
-from checker.settings import remove_host
+from checker.settings import HostChangedMeanwhile, remove_host
+from checker.settings import change_host as settings_change_host
 from checker.web import (
     accounts,
     alerts,
@@ -54,6 +56,7 @@ from checker.web import (
     templating,
     threat_updates,
     two_factor,
+    where_from,
     wording,
 )
 from checker.web.actions import ActionFailed, action, record, record_if_possible
@@ -904,9 +907,11 @@ SERVER_FORM = (
     "port",
     "port_scan",
     "user",
+    "account",
     "auth",
     "key_path",
     "password_source",
+    "server_password",
     "sudo",
     "group",
     "web_roots",
@@ -942,17 +947,27 @@ def _add_form(
     status: int = 200,
     ask_same: bool = False,
     same_ticked: bool = False,
+    setup: str = "",
 ):
+    """With no `setup`, the question of which set-up fits the server (John, 2026-12-19); with one,
+    the short form for it; with "custom", every setting."""
     try:
         groups = manage.group_names(home())
     except Exception as exc:  # noqa: BLE001 - whatever it is, a plain page and not a stack trace
         return _unreadable_inventory(request, exc)
+    if setup not in (*manage.SETUPS, "custom"):
+        setup = ""
+    if setup in manage.SETUPS and {p.field for p in as_problems(problems)} & manage.hidden_by(
+        setup
+    ):
+        setup = "custom"  # what's wrong is in a box the short form hasn't got
+    key = first_setup.key_path_if_made(home())
+    if values is None:
+        values = manage.setup_form(setup, key) if setup in manage.SETUPS else manage.blank_form(key)
     context = {
-        "values": manage.for_the_page(
-            values
-            if values is not None
-            else manage.blank_form(first_setup.key_path_if_made(home()))
-        ),
+        "setup": setup,
+        "has_key": bool(key),
+        "values": manage.for_the_page(values),
         **_form_problems(problems, SERVER_FORM),
         "ask_same": ask_same,
         "same_ticked": same_ticked,
@@ -965,7 +980,7 @@ def _add_form(
 @login_required
 @require_GET
 def manage_add(request) -> HttpResponse:
-    return _add_form(request)
+    return _add_form(request, setup=request.GET.get("setup", ""))
 
 
 def _server_page(
@@ -979,6 +994,7 @@ def _server_page(
     remove_problems=(),
     status=200,
     pasted="",
+    agent_key_problem="",
 ):
     try:
         host = load_inventory().get(name)
@@ -1011,6 +1027,8 @@ def _server_page(
         "code_needed": two_factor.code_needed(request),
         "trusted": trusted,
         "connect": _connect_box(request, host, trusted, offer),
+        "password_box": _password_box(host),
+        "agent_key_errors": {"agent_key": agent_key_problem} if agent_key_problem else {},
     }
     context["errors"] = beside_fields(
         [*context["problems"], *context["key_problems"], *context["remove_problems"]]
@@ -1018,20 +1036,104 @@ def _server_page(
     return render(request, "manage_server.html.j2", context, status=status)
 
 
+def _password_box(host) -> dict | None:
+    """For a server set to use a saved password: whether there is one, so the page can say so and
+    take one. None for any other server."""
+    if not (host.needs_password() and host.password_source == "saved"):  # noqa: S105
+        return None
+    try:
+        return {"saved": credentials.saved_password(host, home()) is not None, "unreadable": False}
+    except credentials.SavedPasswordsUnreadable:
+        return {"saved": False, "unreadable": True}
+
+
 def _connect_box(request, host, trusted: str, offer) -> dict | None:
     """A server not confirmed yet gets its setup commands on its own page, and one box for what
-    they print at the end, which confirms it: None where the commands can't be made for it, and
-    the page offers asking the server for its key instead. A key that changed is never here."""
+    they print at the end, which confirms it. Where the commands can't be made for it, the box
+    says why and what to change, and the page offers asking the server for its key instead. None
+    once confirmed, and for a key that changed."""
     if trusted != "none" or (offer and offer["status"] == "changed"):
         return None
-    typed = request.GET.get("from", "") or request.POST.get("from", "")
-    connect = first_setup.commands_for(home(), host, typed)
+    typed = (request.GET.get("from", "") or request.POST.get("from", "")).strip()
+    where = _where(request, typed)
+    connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
-    if not (suits and connect["uses_sudo_rule"]):
-        return None  # whatever was typed: the commands aren't for this server
+    if not suits:  # whatever was typed: the commands aren't for this server, and it says why
+        return {**connect, "unsuited": True, "takes_password": False}
+    # The password chosen on the server is typed back with what the commands printed (John's
+    # mockups, 2026-12-19): a server set to be asked each time has nothing to keep.
+    connect["takes_password"] = (
+        connect["kind"] == "new-password" and host.password_source == "saved"  # noqa: S105
+    )
+    if where == "only" and not typed:
+        connect["from_problem"] = NO_FROM
+    # Step 1, where it may sign in from, until that's chosen and fits; then step 2, the commands.
+    connect["where"] = where
+    again = request.method == "GET" and request.GET.get("step") == "1"  # its Change link
+    connect["step"] = 2 if where and not connect["from_problem"] and not again else 1
+    if connect["step"] == 1:
+        suggested = where_from.suggestion(host.address, host.port)
+        connect["behind_router"] = suggested["behind_router"]
+        # A box sent empty stays empty: what someone cleared isn't filled in again behind them.
+        sent = "from" in request.GET or "from" in request.POST
+        connect["box"] = connect["typed_from"] if sent else suggested["address"]
+        connect["lookup_site"] = where_from.LOOKUP_SITE
+        connect["lookup_problem"] = getattr(request, "lookup_problem", "")
+        connect["source_note"] = _source_note(request, host, typed, sent, suggested)
     connect["any_key_command"] = manage.ANY_KEY_COMMAND
-    connect["local_pc"] = machine_status.install_route() == "local"
     return connect
+
+
+def _source_note(request, host, typed: str, sent: bool, suggested) -> str:
+    """The words beside the box saying where what's in it came from, or why it's empty: only
+    when they're true of what the page shows."""
+    if sent:
+        found = typed and request.GET.get("found") == "1"
+        return (
+            f"Filled in by {where_from.LOOKUP_SITE}, if you pressed Find it for me: the address it"
+            " saw this machine coming from."
+            if found
+            else ""
+        )
+    why = suggested["why"]
+    if why == "routed":
+        return f"Filled in for you: the address this machine uses to reach {host.address}."
+    if why == "network6":
+        # The /64, said as what it lets in (John, 2026-12-19).
+        return (
+            "Filled in for you: the network this machine is on. Any machine on that network can"
+            " use the key, because this machine's own IPv6 address changes now and then."
+        )
+    if why == "unresolved":
+        return (
+            f"{host.address} couldn't be looked up just now, so the address it sees can't be"
+            " filled in for you."
+        )
+    if why == "several":
+        return (
+            f"{host.address} has several addresses, and this machine reaches them from different"
+            " addresses of its own, so which one it sees can't be filled in for you."
+        )
+    if why == "router":
+        return (
+            "This machine is behind a router, so the address your servers see can't be filled in"
+            " for you. If the server is on this machine's own network, type this machine's address"
+            " on that network instead."
+        )
+    return ""
+
+
+NO_FROM = "Type the address it connects from, or choose From any address."
+
+
+def _where(request, typed: str) -> str:
+    """ "only" or "any" once step 1 is answered, else "". Pasting back what the commands printed
+    sends the answer with it; any other form (Settings refused, say) hasn't answered it, so it's
+    asked, rather than taken to be from any address."""
+    chosen = request.GET.get("where", "") or request.POST.get("where", "")
+    if chosen in ("only", "any"):
+        return chosen
+    return "only" if typed else ""
 
 
 @login_required
@@ -1067,23 +1169,165 @@ def _posted_name(request, **kwargs) -> str:
     return request.POST.get("name", "")
 
 
-@action("added a server", consequential=True, target=_posted_name)
+def _add_form_again(request) -> str:
+    """Where a form with a typed server password goes back to once the person has confirmed: its
+    own short form, to type it again, since it's never carried to the page that asks."""
+    setup = request.POST.get("setup", "")
+    known = setup in (*manage.SETUPS, "custom")
+    return reverse("manage_add") + (f"?{urlencode({'setup': setup})}" if known else "")
+
+
+NO_SERVER_PASSWORD = Problem(
+    "type its password, or choose to be asked for it each time", "server_password", "Its password"
+)
+
+
+@action(
+    "added a server",
+    consequential=True,
+    target=_posted_name,
+    secret=("server_password",),
+    back=_add_form_again,
+)
+@sensitive_post_parameters("server_password", "confirm_password")
 def server_add(request) -> HttpResponse:
-    """Password again: every later check connects to what this names, as root."""
+    """Password again: every later check connects to what this names, as root. A set-up's own
+    settings are its own, whatever the form sent. An existing account's password, typed on its
+    short form, is saved once the server is on the list, and only while it is (John,
+    2026-12-19)."""
     values = manage.form_values(request.POST)
+    typed = request.POST.get("server_password", "")
+    setup = request.POST.get("setup", "")
     try:
-        host = manage.host_from_form(request.POST)
+        host = manage.host_from_form(_as_its_set_up(request.POST, setup))
+        to_save = setup == "existing-account" and host.password_source == "saved"  # noqa: S105
+        if to_save and not typed:
+            raise manage.FormProblem(problems=[NO_SERVER_PASSWORD])
         manage.add(home(), host, same_server=request.POST.get("same_server") == "on")
         request.action_detail = manage.settings_in_words(host)
     except manage.FormProblem as exc:
         words = visible(str(exc), 800)
         same = isinstance(exc, manage.EarlierResults)
-        page = _add_form(request, values, exc.problems, 400, ask_same=same)
+        page = _add_form(request, values, exc.problems, 400, ask_same=same, setup=setup or "custom")
         raise ActionFailed(words, page=page) from None
     except MANAGE_FAILURES as exc:
         print(f"checker web: adding a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
+    if to_save:
+        try:
+            credentials.save_if_listed(host, typed, home())
+        except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+            print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
+            # Added all the same: its page says no password is saved, and takes one.
     return _back_to_server(host.name)
+
+
+def _as_its_set_up(post, setup: str):
+    """The form as sent, with what a set-up decides put back as that set-up has it: its short form
+    carries those in hidden fields, and anything else sent for them doesn't count."""
+    if setup not in manage.SETUPS:
+        return post
+    fixed = manage.setup_form(setup, first_setup.key_path_if_made(home()) or "")
+    post = post.copy()
+    for field in manage.hidden_by(setup):
+        post[field] = fixed[field]
+    return post
+
+
+def _forget_unless_used(host) -> None:
+    """Its saved password deleted, unless a server still on the list uses it. ActionFailed, after
+    the change it follows, when that can't be done: the policy says it's deleted."""
+    try:
+        credentials.forget_unless_used(host, home())
+    except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+        print(f"checker web: deleting a password failed: {type(exc).__name__}", file=sys.stderr)
+        raise ActionFailed(STILL_SAVED) from None
+
+
+STILL_SAVED = (
+    "That was done, but the server's saved password couldn't be deleted from this machine: the"
+    " file of saved passwords can't be written. Fix that, then remove the server's entry from it."
+)
+
+
+@action("asked which address this machine connects from", target=_posted_host)
+def server_find_address(request) -> HttpResponse:
+    """Find it for me: one request to an outside site, only when someone asks, for the address
+    this machine connects from as the internet sees it. Back to step 1 with it in the box."""
+    name = _listed(request)
+    try:
+        host = load_inventory().get(name)
+    except KeyError:  # taken off the list since the look above
+        raise ActionFailed(GONE) from None
+    found = where_from.targets(host.address, host.port)
+    if not found or any(target.version != 4 for target in found):
+        # It answers with an IPv4 address, which an IPv6 connection wouldn't come from; and for
+        # a name that can't be looked up just now, which it would be isn't known.
+        request.lookup_problem = (
+            f"Find it for me only finds IPv4 addresses, and {host.address} is reached over IPv6."
+            " Type this machine's IPv6 address or network instead."
+            if found
+            else f"{host.address} couldn't be looked up just now, so Find it for me can't tell"
+            " which address it would see. Type the address instead, or try again in a moment."
+        )
+        raise ActionFailed(request.lookup_problem, page=_server_page(request, name, status=400))
+    try:
+        seen = where_from.ask_outside()
+    except where_from.LookupFailed as exc:
+        print(f"checker web: asking for this machine's address failed: {exc}", file=sys.stderr)
+        words = (
+            f"{where_from.LOOKUP_SITE} couldn't be asked just now. Type the address instead: a"
+            ' "what is my IP" site opened on this machine shows it.'
+        )
+        request.lookup_problem = words  # said on step 1, beside the button
+        raise ActionFailed(words, page=_server_page(request, name, status=400)) from None
+    request.action_detail = f"asked {where_from.LOOKUP_SITE}"
+    query = urlencode({"host": name, "from": seen, "found": "1", "step": "1"})
+    return HttpResponseRedirect(f"{reverse('manage_server')}?{query}#connect-title")
+
+
+def _server_page_again(request) -> str:
+    return f"{reverse('manage_server')}?{urlencode({'host': request.POST.get('host', '')})}"
+
+
+def _connect_step_again(request) -> str:
+    """Back to step 2 of Connect, with its where-from answer: not step 1, which would look like
+    starting again after the commands had run."""
+    posted = {key: request.POST.get(key, "") for key in ("host", "where", "from")}
+    return f"{reverse('manage_server')}?{urlencode(posted)}#connect-title"
+
+
+@action(
+    "saved a server's password",
+    consequential=True,
+    target=_posted_host,
+    secret=("server_password",),
+    back=_server_page_again,
+)
+@sensitive_post_parameters("server_password", "confirm_password")
+def server_password_save(request) -> HttpResponse:
+    """The password a check gives sudo, or signs in with, saved so scheduled checks can run: in a
+    file only this tool's account can read, beside its key (John, 2026-12-19). It's never shown
+    again, and the record says only that it was saved."""
+    name = _listed(request)
+    try:
+        host = load_inventory().get(name)
+    except KeyError:
+        raise ActionFailed(GONE) from None
+    if not (host.needs_password() and host.password_source == "saved"):  # noqa: S105
+        raise ActionFailed("That server isn't set to use a saved password, so nothing was saved.")
+    typed = request.POST.get("server_password", "")
+    if not typed:
+        raise ActionFailed("There was no password to save, so nothing was saved.")
+    try:
+        listed = credentials.save_if_listed(host, typed, home())
+    except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+        print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
+        raise ActionFailed("That couldn't be done: the saved passwords can't be written.") from None
+    if not listed:
+        raise ActionFailed("That server's settings changed meanwhile, so nothing was saved.")
+    request.action_detail = "saved; the password isn't recorded"
+    return _back_to_server(name)
 
 
 def _listed(request) -> str:
@@ -1104,6 +1348,7 @@ def server_change(request) -> HttpResponse:
     name = _listed(request)
     values = manage.form_values(request.POST)
     try:
+        before = load_inventory().get(name)
         version = request.POST.get("version", "")
         changed = manage.change(home(), name, request.POST, version)
     except manage.ChangedMeanwhile as exc:
@@ -1124,17 +1369,62 @@ def server_change(request) -> HttpResponse:
         print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     request.action_detail = manage.changes_in_words(changed)
+    if before.password_source == "saved":  # noqa: S105 - a source name
+        # For one account at one address and port: once the settings point elsewhere, or stop
+        # using it, it isn't kept for a server that may now be someone else's.
+        _forget_unless_used(before)
     return _back_to_server(name)
+
+
+@action(
+    "set the key a server's setup commands install",
+    consequential=True,
+    target=_posted_host,
+    secret=("agent_key",),  # what was pasted may be a private key by mistake: never shown again
+    back=_connect_step_again,
+)
+def server_agent_key(request) -> HttpResponse:
+    """For a server signing in with an SSH agent, the public half of the agent's key, pasted, so
+    the setup commands can install it (step 5, John, 2026-12-19). Password again: the commands
+    install whatever key is set here, so whoever sets it decides who can sign in to the server."""
+    name = _listed(request)
+    try:
+        public = first_setup.pasted_public_key(request.POST.get("agent_key", ""))
+    except ValueError as exc:
+        words = str(exc)
+        raise ActionFailed(
+            words, page=_server_page(request, name, status=400, agent_key_problem=words)
+        ) from None
+    try:
+        host = load_inventory().get(name)
+        if host.auth != "agent":
+            raise ActionFailed("This server doesn't sign in with an SSH agent, so no key was set.")
+        settings_change_host(home(), host.model_copy(update={"agent_key": public}), host.version())
+    except KeyError:
+        raise ActionFailed(GONE) from None
+    except HostChangedMeanwhile:
+        raise ActionFailed(
+            "Its settings changed meanwhile, so the key wasn't set. Paste it again."
+        ) from None
+    except MANAGE_FAILURES as exc:
+        print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
+        raise ActionFailed(CANT_MANAGE) from None
+    request.action_detail = f"key {first_setup.fingerprint_of(public)}"
+    return HttpResponseRedirect(_connect_step_again(request))  # a different key: still step 2
 
 
 @action("removed a server", consequential=True, target=_posted_host)
 def server_remove(request) -> HttpResponse:
     name = _listed(request)
     try:
-        request.action_detail = manage.settings_in_words(load_inventory().get(name))
+        host = load_inventory().get(name)
+        request.action_detail = manage.settings_in_words(host)
         remove_host(home(), name)
     except KeyError:
         raise ActionFailed(GONE) from None
+    except credentials.PasswordNotDeleted as exc:
+        print(f"checker web: deleting a password failed: {exc}", file=sys.stderr)
+        raise ActionFailed(STILL_SAVED) from None
     except MANAGE_FAILURES as exc:
         print(f"checker web: removing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
@@ -1165,13 +1455,23 @@ def server_key_ask(request) -> HttpResponse:
     return _server_page(request, name, offer=manage.offer_of(check))
 
 
-@action("trusted a server's host key", consequential=True, target=_posted_host)
+@action(
+    "trusted a server's host key",
+    consequential=True,
+    target=_posted_host,
+    secret=("server_password", "server_password2"),
+    back=_connect_step_again,
+)
+@sensitive_post_parameters("server_password", "server_password2", "confirm_password")
 def server_key_trust(request) -> HttpResponse:
     """The key is fetched again, and has to be the one the person pasted from the server itself:
-    what a page showed them proves nothing, since whoever is in the middle would have sent that."""
+    what a page showed them proves nothing, since whoever is in the middle would have sent that.
+    For a new account with a sudo password, the password chosen on the server comes with it: kept
+    here, or the server set to ask each time."""
     name = _listed(request)
     host, check = _key_offered(request, name)
     pasted = request.POST.get("pasted", "")
+    keep = _password_kept(request, host, name, pasted)
     try:
         wrote = manage.trust(host, check, pasted, request.POST.get("replace") == "on")
     except manage.FormProblem as exc:
@@ -1187,7 +1487,67 @@ def server_key_trust(request) -> HttpResponse:
         print(f"checker web: trusting a key failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
     request.action_detail = check.fingerprint + ("" if wrote else ": already trusted")
+    if keep == "saved":
+        try:
+            listed = credentials.save_if_listed(host, request.POST["server_password"], home())
+        except (OSError, credentials.SavedPasswordsUnreadable) as exc:
+            print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
+            listed = False
+        if not listed:
+            raise ActionFailed(
+                "The server's key is trusted, but its password couldn't be saved. Save it under"
+                " Its password on the server's page."
+            )
+        request.action_detail += "; its password saved, and not recorded"
+    elif keep == "ask":
+        try:
+            settings_change_host(home(), host.model_copy(update={"password_source": "prompt"}),
+                                 host.version())  # fmt: skip
+        except (HostChangedMeanwhile, KeyError):
+            raise ActionFailed(
+                "The server's key is trusted, but its settings changed meanwhile, so it wasn't set"
+                " to ask for the password. Change that in its settings."
+            ) from None
+        except OSError as exc:
+            print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
+            raise ActionFailed(
+                "The server's key is trusted, but it couldn't be set to ask for the password: the"
+                " list of servers can't be written. Change that in its settings."
+            ) from None
+        request.action_detail += "; set to ask for its password each time"
+        _forget_unless_used(host)  # one saved earlier, as server_change does
     return _back_to_server(name)
+
+
+def _password_kept(request, host, name: str, pasted: str) -> str:
+    """What to do with the password typed with what the commands printed: "saved", "ask", or ""
+    where the page didn't ask. Refused before the key is trusted, so nothing is half done."""
+    if request.POST.get("keep") not in ("saved", "ask"):
+        return ""
+    if not (
+        first_setup.kind_of(host) == "new-password" and host.password_source == "saved"  # noqa: S105 - a source name
+    ):
+        return ""  # the page that sent it is older than the server's settings
+    keep = request.POST["keep"]
+    if keep != "saved":
+        return keep
+    typed = request.POST.get("server_password", "")
+    box = _password_box(host)
+    if box and box["unreadable"]:
+        words = "The saved passwords on this machine can't be read, so none can be saved now."
+        field = ""
+    elif not typed:
+        words = "Type the password chosen on the server, or choose to be asked each time."
+        field = "server_password"
+    elif typed != request.POST.get("server_password2", ""):
+        # A wrong one saved would fail every check's sudo, each failure a line in its logs.
+        words = "The two passwords typed here weren't the same. Type it in both boxes again."
+        field = "server_password2"
+    else:
+        return keep
+    page = _server_page(request, name, key_problems=(Problem(words, field),), status=400,
+                        pasted=pasted)  # fmt: skip
+    raise ActionFailed(words, page=page)
 
 
 def _posted_person(request, **kwargs) -> str:

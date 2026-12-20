@@ -41,6 +41,8 @@ LABELS = {
     "address": "Address",
     "port": "SSH port",
     "user": "Account",
+    "account": "Its account",
+    "agent_key": "Its agent's key",
     "auth": "How it logs in",
     "key_path": "Key file",
     "sudo": "How it gets administrator rights",
@@ -153,15 +155,58 @@ def _used_before(base: Path, name: str) -> bool:
     return has_results(base, name) or (directory(base) / "hosts" / f"{name}.yaml").exists()
 
 
+# The name a new account gets unless someone types another (John, 2026-12-19): "scanner" is
+# already a group on Arch Linux, so useradd refuses it there.
+NEW_ACCOUNT = "compromise-checker"
+
+
 def blank_form(key_path: str = "") -> dict[str, str]:
     return {**dict.fromkeys(FORM_FIELDS, ""), "port": "22", "python": "python3"} | {
-        "user": "scanner" if key_path else "",
+        "user": NEW_ACCOUNT if key_path else "",
         "key_path": key_path,
         "auth": "key",
         "sudo": "nopasswd",
+        "account": "new",
         "password_source": "prompt",
         "port_scan": "on",  # on unless turned off (plans/outside-port-scan-plan-2026-12-11.md)
     }
+
+
+# The set-ups Add a server offers first, each with this machine's key (John, 2026-12-19,
+# plans/server-setup-guide-plan-2026-12-19.md): each settles how a check signs in.
+SETUPS: dict[str, dict[str, str]] = {
+    "new-account": {"user": NEW_ACCOUNT, "auth": "key", "sudo": "nopasswd", "account": "new"},
+    # The password is chosen on the server, as its commands run, and saved on its page after.
+    "new-account-password": {
+        "user": NEW_ACCOUNT,
+        "auth": "key",
+        "sudo": "password",
+        "account": "new",
+        "password_source": "saved",
+    },
+    # The account is someone else's to name, and its password is typed on the short form.
+    "existing-account": {
+        "user": "",
+        "auth": "key",
+        "sudo": "password",
+        "account": "existing",
+        "password_source": "saved",
+    },
+    "root": {"user": "root", "auth": "key", "sudo": "root", "account": "existing"},
+}
+
+
+def hidden_by(setup: str) -> set[str]:
+    """What a set-up's short form keeps out of sight. A problem with one of these brings back the
+    full form, so the list of problems never links to a box that isn't there."""
+    hidden = {"auth", "key_path", "sudo", "account"}
+    if setup != "existing-account":
+        hidden.add("password_source")  # chosen on the short form only for an existing account
+    return hidden | {"user"} if setup == "root" else hidden
+
+
+def setup_form(setup: str, key_path: str) -> dict[str, str]:
+    return blank_form(key_path) | SETUPS[setup]
 
 
 def _percent(prior: float | None) -> str:
@@ -186,6 +231,7 @@ def form_of(host: Host) -> dict[str, str]:
         "auth": host.auth,
         "key_path": _shown(host.key_path or ""),
         "sudo": host.sudo,
+        "account": host.account,
         "password_source": host.password_source,
         "group": _shown(host.group or ""),
         "python": _shown(host.python),
@@ -263,6 +309,8 @@ def host_from_form(post, kept: Host | None = None) -> Host:
         "auth": text["auth"],
         "key_path": text["key_path"] or None,
         "sudo": text["sudo"],
+        # Missing only from a form that doesn't show it, where it stays as it was.
+        "account": text["account"] or (kept.account if kept else "new"),
         "password_source": text["password_source"] or "prompt",
         "group": text["group"] or None,
         "python": text["python"] or "python3",
@@ -270,6 +318,9 @@ def host_from_form(post, kept: Host | None = None) -> Host:
         "prior": prior,
         "port_scan": text["port_scan"] == "on",  # a box left unticked isn't sent at all
     }
+    if data["auth"] != "agent":
+        # Pasted for the agent's setup commands: not used again, unasked, if the agent comes back.
+        data["agent_key"] = None
     try:
         host = Host.model_validate(data)
     except ValidationError as exc:
@@ -348,7 +399,7 @@ def change(base: Path, name: str, post, version: str) -> dict[str, tuple[Any, An
 
 
 # What hides findings first: the record is cut at its limit, and only it names the person.
-_RECORD_ORDER = ("group", "prior", "python", "address", "port", "user", "sudo", "auth")
+_RECORD_ORDER = ("group", "prior", "python", "address", "port", "user", "account", "sudo", "auth")
 _LONGEST_RECORDED = 120
 
 

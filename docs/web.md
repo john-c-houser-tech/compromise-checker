@@ -274,15 +274,23 @@ warning stays in sight.
 - **This machine's key** is made only when you ask, in `keys/scanner_ed25519`, readable only by the tool's
   account. It has no passphrase, so daily checks can use it, which makes that file a credential for
   acting as an administrator on every server that accepts it. It's never replaced by the page.
-- **The commands** are for a new, plainly named account logging in with a key file, using one sudo rule, and
-  stop without changing anything if that account already exists. For anything else, the page says so and
+- **The commands** depend on the server's "Its account" setting, which Add a server fills in. For a new,
+  plainly named account logging in with a key file, they make it with one sudo rule, and stop without
+  changing anything if that account already exists. For an account already on the server, or root, they
+  add this machine's key beside its other keys, after checking that the account can run Python through
+  sudo, or that root may sign in over SSH; taking it away removes only that key. For a new account that
+  needs a sudo password, they ask for that password on the server, twice, before making anything, and set
+  it with `chpasswd`; it's typed back on the page with what they printed, and kept or not, as chosen. Its
+  key can't be limited to one program, since each check's sudo prompt is its own, so its sudo rule allows
+  Python with `-c` instead. For anything else, the page says so and
   points to its Help page, which has the steps for setting the account up by hand (and
   [setting up a scanner account](scanner-account.md) has them in full).
   They can limit the key to this machine's address. On a machine the installer set up for use from itself
   alone, usually a PC, the page warns that such an address can change, and that every server limited to it
   then refuses the key until an administrator there changes the address in the key's line in the account's
-  `authorized_keys` file, or takes the account away and sets it up again; the setup commands alone stop
-  when the account already exists.
+  `authorized_keys` file, or takes the account away and sets it up again; the new-account setup commands
+  alone stop when the account already exists, while those for an account already on the server, or root,
+  replace this machine's key's line when run again with the new address.
 
 `tests/integration/first_setup_proof.py` runs the whole path against a real sshd in a container.
 
@@ -292,6 +300,34 @@ The Manage page lists every server, and adds, changes and removes them. Each of 
 password again, and a code if two-factor sign-in is on, and goes in the activity record. A change to
 a server's settings also goes in `checker config history`, as `hosts.<name>` with what changed, and
 so do adding and removing one, with its settings.
+
+Add a server first asks which set-up fits the server: a new account just for this tool, with sudo
+and no password (recommended); a new account that needs a password for sudo; an account that already
+exists and needs one; or signing in as root. Each is its name and one sentence, with what it's good
+for and what it costs under More about this choice, and Help compares them. Then it asks only for what
+that set-up leaves open, with this machine's key. For an existing account that's its name and
+password, and whether to save the password on this machine, in a file only the tool's account can
+read, so scheduled checks can run, or to be asked at each check. "Set every detail yourself" is the
+full form, for an SSH agent, a password login or a key of your own.
+
+A server not connected yet shows Connect this server on its page, in two steps. The first asks where
+this machine's key may sign in from. It's filled in with the address this machine uses to reach that
+server, from the system's own routing (an IPv6 address as its /64, since that address changes now
+and then). A server given by name is looked up first, so that's one question to this machine's DNS
+resolver; nothing else is contacted. It's filled in only when all of the name's addresses are
+reached from the same address of this machine's, and otherwise starts empty and says why. It takes
+one address or a range
+written with a slash (the widest is /16, or /48 for IPv6). "From any address" is the other choice,
+marked not recommended. On a machine behind a router the address can't be known locally, so the box
+starts empty and, for a server reached over IPv4, Find it for me asks api.ipify.org, once, only when
+pressed. The second step is the
+commands to paste on the server, with that address in them. A server that signs in with an SSH
+agent gets a box first for the public half of the agent's key (the line in its `.pub` file, or
+from `ssh-add -L`): it's kept with the server's settings as `agent_key`, after your password, since
+the commands install whatever key is set there. A key file with a passphrase gets no commands, as
+no unattended check can type the passphrase. Where no commands fit the server, such as one that
+logs in with a password, Connect this server says why and what to change, and its key can still
+be confirmed by asking the server for it.
 
 A server's name can't change, since its results are filed under it. Adding a name that has earlier
 results takes saying it's the same server, because new results would be compared with the old ones.

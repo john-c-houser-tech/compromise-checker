@@ -6125,7 +6125,7 @@ def test_unlisted_servers_can_t_be_acted_on(web, unconfirmed, monkeypatch):
     monkeypatch.setattr(manage, "fetch_host_key", must_not)
     client, _ = signed_in(web)
     form = {"host": "nope", "confirm_password": PASSWORD, "pasted": "x"}
-    for path in ("ask-key", "trust-key", "remove", "change"):
+    for path in ("ask-key", "trust-key", "remove", "change", "password"):
         assert client.post(f"/manage/server/{path}", form).status_code == 400
     assert client.get("/manage/server", {"host": "nope"}).status_code == 404
 
@@ -6190,7 +6190,10 @@ def printed(key):
 
 
 def trust_form(pasted, **changes):
-    return {"host": "web01", "pasted": pasted, "confirm_password": PASSWORD, **changes}
+    """What step 2's paste-back form sends, with the where-from answer it carries."""
+    where = "only" if changes.get("from") else "any"
+    form = {"host": "web01", "pasted": pasted, "confirm_password": PASSWORD, "where": where}
+    return form | changes
 
 
 def trusted_now(name="web01"):
@@ -8785,10 +8788,294 @@ def test_this_machine_s_key_is_confirmed_private_and_never_replaced(web, invento
 
 def test_the_add_form_starts_with_this_machine_s_key(web, inventory):
     client, home = signed_in(web)
-    assert 'value="scanner"' not in client.get("/manage/add").content.decode()
+    assert (
+        'value="compromise-checker"' not in client.get("/manage/add?setup=custom").content.decode()
+    )
+    # A chosen set-up needs this machine's key, and says where to make it.
+    text = client.get("/manage/add?setup=new-account").content.decode()
+    assert 'href="/first-setup"' in text and 'action="/manage/adding"' not in text
     client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
-    text = client.get("/manage/add").content.decode()
-    assert 'value="scanner"' in text and str(key_file_of(home)) in text
+    for setup in ("custom", "new-account"):
+        text = client.get(f"/manage/add?setup={setup}").content.decode()
+        assert 'value="compromise-checker"' in text and str(key_file_of(home)) in text
+
+
+# --- Add a server asks which set-up fits first (plans/server-setup-guide-plan-2026-12-19.md) ---
+
+
+def short_form(client, setup, **typed):
+    """What a set-up's short form sends: its hidden settings as the page has them, and `typed`."""
+    page = client.get(f"/manage/add?setup={setup}").content.decode()
+    form = page.split('action="/manage/adding"')[1].split("</form>")[0]
+    hidden = dict(re.findall(r'<input type="hidden" name="([a-z_]+)" value="([^"]*)">', form))
+    shown = dict(re.findall(r'<input id="f-([a-z_]+)"[^>]* name="\1" value="([^"]*)"', form))
+    hidden.pop("csrfmiddlewaretoken", None)
+    return {**shown, **hidden, "port_scan": "on", "confirm_password": PASSWORD, **typed}
+
+
+def test_add_a_server_first_asks_which_set_up_fits(web, inventory):
+    client, _ = signed_in(web)
+    page = said(client.get("/manage/add"))
+    assert 'action="/manage/adding"' not in page  # nothing to fill in before choosing
+    chooser = page.split('<form method="get" action="/manage/add">')[1].split("</form>")[0]
+    assert "<legend>Which of these fits your server?</legend>" in chooser
+    radios = re.findall(r'<input type="radio" name="setup" value="([a-z-]+)"( checked)?', chooser)
+    assert radios == [
+        ("new-account", " checked"),
+        ("new-account-password", ""),
+        ("existing-account", ""),
+        ("root", ""),
+    ]
+    assert '<span class="setup-tag best">Recommended</span>' in chooser
+    assert '<span class="setup-tag">Not recommended</span>' in chooser
+    # Its one sentence is read with each choice; the rest waits, folded, for whoever wants it.
+    for setup, _ in radios:
+        assert f'aria-describedby="about-{setup}"' in chooser
+        assert f'<p id="about-{setup}">' in chooser
+    assert chooser.count("<summary>More about this choice</summary>") == 4
+    assert "<details open" not in chooser
+    assert "protects less than it seems" in chooser
+    assert 'href="/manage/add?setup=custom"' in page
+    # Something else in the address is the question again, not an error.
+    assert 'name="setup" value="new-account" checked' in said(client.get("/manage/add?setup=x"))
+
+
+@pytest.mark.parametrize(
+    ("setup", "user", "sudo", "source"),
+    [
+        ("new-account", "compromise-checker", "nopasswd", "prompt"),
+        ("new-account-password", "compromise-checker", "password", "saved"),
+        ("root", "root", "root", "prompt"),
+    ],
+)
+def test_each_set_up_adds_a_server_that_signs_in_with_this_machine_s_key(
+    web, inventory, setup, user, sudo, source
+):
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(client.get(f"/manage/add?setup={setup}"))
+    # Only what the set-up leaves open is asked.
+    for hidden in ("auth", "sudo", "key_path", "password_source", "server_password"):
+        assert f'id="f-{hidden}"' not in page
+    assert ('id="f-user"' in page) == (setup != "root")
+    assert 'href="/manage/add">Choose another way</a>' in page
+    form = short_form(client, setup, name="new01", address="192.0.2.50")
+    added = client.post("/manage/adding", form)
+    assert added.status_code == 302 and added["Location"] == "/manage/server?host=new01"
+    host = hosts_now()["new01"]
+    assert (host.user, host.sudo, host.auth, host.password_source) == (user, sudo, "key", source)
+    assert host.key_path == str(key_file_of(home)) and host.port_scan
+    assert not (home[0] / "server-passwords.json").exists()  # chosen on the server, saved later
+
+
+def existing_account(client, **typed):
+    chosen = {"name": "new01", "address": "192.0.2.50", "user": "checks"}
+    chosen["password_source"] = "saved"
+    return short_form(client, "existing-account", **(chosen | typed))
+
+
+def test_an_existing_account_s_password_is_saved_for_it_alone(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(client.get("/manage/add?setup=existing-account"))
+    assert '<input id="f-server_password" type="password"' in page and 'id="f-user"' in page
+    assert 'name="password_source" value="saved" checked' in page
+    added = client.post("/manage/adding", existing_account(client, server_password="s3cret pw"))
+    assert added.status_code == 302
+    host = hosts_now()["new01"]
+    assert (host.user, host.sudo, host.password_source) == ("checks", "password", "saved")
+    stored = home[0] / "server-passwords.json"
+    assert stored.stat().st_mode & 0o777 == 0o600
+    assert credentials.saved_password(host, home[0]) == "s3cret pw"
+    assert credentials.password_for(host) == "s3cret pw"
+    # It isn't in the record, and the server's page doesn't say a password is missing.
+    assert "s3cret" not in records_of("added a server")[-1].detail
+    assert "no password is saved" not in said(client.get("/manage/server?host=new01")).lower()
+
+
+def save_on_its_page(client, server="new01", password="pw2"):  # noqa: S107 - a test's
+    form = {"host": server, "server_password": password, "confirm_password": PASSWORD}
+    return client.post("/manage/server/password", form)
+
+
+def test_a_saved_password_goes_when_its_server_moves_or_goes(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    host = hosts_now()["new01"]
+    form = page_form(client, "new01", address="192.0.2.51")
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert credentials.saved_password(host, home[0]) is None  # never sent to the new address
+    moved = hosts_now()["new01"]
+    page = said(client.get("/manage/server?host=new01"))
+    assert "No password is saved for it yet." in page and 'id="f-server_password"' in page
+    assert save_on_its_page(client).status_code == 302
+    assert credentials.saved_password(moved, home[0]) == "pw2"
+    page = said(client.get("/manage/server?host=new01"))
+    assert "A password is saved for it on this machine" in page and "pw2" not in page
+    assert (
+        records_of("saved a server's password")[-1].detail == "saved; the password isn't recorded"
+    )
+    removed = client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
+    assert removed.status_code == 302
+    assert credentials.saved_password(moved, home[0]) is None
+
+
+def test_a_password_is_saved_on_its_page_only_for_a_server_set_to_use_one(web, inventory):
+    client, home = signed_in(web)
+    assert save_on_its_page(client, "web01").status_code == 400  # web01 uses no password
+    assert not (home[0] / "server-passwords.json").exists()
+    assert 'id="f-server_password"' not in said(client.get("/manage/server?host=web01"))
+
+
+def test_a_failed_add_leaves_the_password_another_server_uses(web, inventory):
+    """A second click on Add this server: the first added it and saved its password; the second
+    is refused, and mustn't take that password away with it."""
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = existing_account(client, server_password="pw")
+    assert client.post("/manage/adding", form).status_code == 302
+    again = client.post("/manage/adding", {**form, "server_password": "typo"})
+    assert again.status_code == 400
+    assert credentials.saved_password(hosts_now()["new01"], home[0]) == "pw"
+
+
+def test_one_entry_s_password_stays_while_another_for_the_same_account_goes(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    twin = existing_account(client, name="new02", password_source="prompt")
+    assert client.post("/manage/adding", twin).status_code == 302
+    gone = client.post("/manage/server/remove", {"host": "new02", "confirm_password": PASSWORD})
+    assert gone.status_code == 302
+    assert credentials.saved_password(hosts_now()["new01"], home[0]) == "pw"
+
+
+def test_an_existing_account_needs_its_password_unless_it_s_asked_each_time(web, inventory):
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(client.post("/manage/adding", existing_account(client)))
+    assert '<a href="#f-server_password">' in page and "new01" not in hosts_now()
+    assert 'name="setup" value="existing-account"' in page
+    asked = existing_account(client, password_source="prompt", server_password="ignored")
+    assert client.post("/manage/adding", asked).status_code == 302
+    assert hosts_now()["new01"].password_source == "prompt"
+    assert not (home[0] / "server-passwords.json").exists()
+
+
+def test_a_typed_server_password_never_reaches_the_page_that_asks_for_yours(web, inventory):
+    from checker.web import confirmed
+
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = existing_account(client, server_password="s3cret pw")
+    del form["confirm_password"]
+    session = client.session
+    session.pop(confirmed._KEY, None)  # the minutes since the key was made have run out
+    session.save()
+    asked = client.post("/manage/adding", form)
+    page = asked.content.decode()
+    assert asked.status_code == 403 and "s3cret" not in page
+    assert 'value="/manage/add?setup=existing-account"' in page
+    assert "new01" not in hosts_now()
+
+
+def test_a_short_form_s_problem_brings_it_back_unless_the_box_is_one_it_hasn_t_got(web, inventory):
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    form = short_form(client, "new-account-password", name="new01", address="192.0.2.50")
+    page = said(client.post("/manage/adding", {**form, "port": "x"}))
+    assert 'name="setup" value="new-account-password"' in page and 'id="f-sudo"' not in page
+    assert '<a href="#f-port">' in page and 'value="192.0.2.50"' in page
+    assert "new01" not in hosts_now()
+
+
+def test_a_set_up_s_own_settings_are_its_own_whatever_the_form_sends(web, inventory):
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    sent = existing_account(client, server_password="pw", sudo="nopasswd", auth="agent")
+    sent |= {"key_path": "/elsewhere/key", "setup": "existing-account", "account": "new"}
+    assert client.post("/manage/adding", sent).status_code == 302
+    host = hosts_now()["new01"]
+    assert (host.auth, host.sudo, host.key_path) == ("key", "password", str(key_file_of(home)))
+    assert host.account == "existing", "which commands its page shows"
+    root = short_form(client, "root", name="new02", address="192.0.2.51", user="scanner")
+    assert client.post("/manage/adding", {**root, "sudo": "nopasswd"}).status_code == 302
+    assert (hosts_now()["new02"].user, hosts_now()["new02"].sudo) == ("root", "root")
+
+
+def test_a_typed_server_password_isn_t_on_the_page_that_says_what_else_is_wrong(web, inventory):
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    page = said(
+        client.post(
+            "/manage/adding", existing_account(client, server_password="s3cret pw", port="x")
+        )
+    )
+    assert '<a href="#f-port">' in page and "s3cret" not in page
+    assert 'name="setup" value="existing-account"' in page
+
+
+def test_a_password_isn_t_saved_for_a_server_set_to_take_it_another_way(web, unconfirmed):
+    from checker.inventory import Host
+
+    client, home = signed_in(web)
+    for source in ("keyring", "prompt"):
+        unconfirmed(Host(name="web01", address="192.0.2.1", user="u", sudo="password",
+                         password_source=source))  # fmt: skip
+        assert save_on_its_page(client, "web01").status_code == 400
+    assert not (home[0] / "server-passwords.json").exists()
+
+
+def test_removing_a_server_from_the_command_line_takes_its_password_too(web, inventory):
+    from checker import credentials
+    from checker.settings import remove_host
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    host = hosts_now()["new01"]
+    remove_host(home[0], "new01")
+    assert credentials.saved_password(host, home[0]) is None
+
+
+def test_a_password_that_can_t_be_deleted_is_said_once_its_server_is_gone(
+    web, inventory, monkeypatch
+):
+    from checker import credentials
+
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+
+    def stuck(*args, **kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(credentials, "forget_password", stuck)
+    gone = client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
+    assert gone.status_code == 400 and "couldn" in gone.content.decode()
+    assert "saved password couldn" in html.unescape(gone.content.decode())
+    assert "new01" not in hosts_now()
+
+
+def test_a_password_only_one_entry_needed_goes_once_it_needs_none(web, inventory):
+    from checker import credentials
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="pw"))
+    host = hosts_now()["new01"]
+    form = page_form(client, "new01", sudo="nopasswd")
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert credentials.saved_password(host, home[0]) is None
 
 
 def prepared(client, host="web01", **query):
@@ -8860,13 +9147,13 @@ def test_the_command_is_what_the_transport_really_sends(keyed):
 
 @pytest.mark.parametrize(
     "typed",
-    ["not an address", "1.2.3.4\"; rm -rf /", '1.1.1.1",command="evil', "10.1.2.3/24",
+    ["not an address", "1.2.3.4\"; rm -rf /", '1.1.1.1",command="evil', "10.1.2.3-9",
      "::ffff:1.2.3.4"],
 )  # fmt: skip
 def test_a_bad_address_goes_nowhere_near_the_commands(keyed, typed):
     client, _ = keyed
     text = prepared(client, **{"from": typed})
-    assert "That isn't one IP address" in text and "On the server" not in text
+    assert "That isn't an address or a range" in text and "On the server" not in text
     assert "useradd" not in text, "not commands with no limit, under the error"
 
 
@@ -8880,7 +9167,6 @@ def test_with_no_address_it_says_the_key_isn_t_limited(keyed):
     ("changes", "words"),
     [
         ({"sudo": "root"}, "log in as root"),
-        ({"sudo": "password"}, "sudo with a password"),
         ({"user": "DOMAIN\\\\jo"}, "can't use the account name"),
         ({"user": "root"}, "can't use the account name"),
         ({"python": "../../bin/sh"}, "can't use the Python"),
@@ -8902,6 +9188,13 @@ def test_what_these_commands_don_t_suit_says_so_instead(keyed, unconfirmed, chan
 
 
 def connect_page(client, **query):
+    """Step 2 of Connect this server, the commands: from any address unless `query` says."""
+    where = {"where": "only"} if query.get("from") else {"where": "any"}
+    return said(client.get("/manage/server", {"host": "web01", **where, **query}))
+
+
+def where_page(client, **query):
+    """Step 1 of Connect this server: where the key may sign in from."""
     return said(client.get("/manage/server", {"host": "web01", **query}))
 
 
@@ -8915,7 +9208,7 @@ def test_a_server_not_connected_yet_shows_the_three_steps_on_its_own_page(keyed,
     client, _ = keyed
     text = connect_page(client)
     assert "Connect this server" in text
-    for step in ("Copy these commands", "Paste them on the server", "Paste back what it printed"):
+    for step in ("Copy these commands", "Paste them on the server", "Paste back what they printed"):
         assert step in text
     assert 'class="command select-all"' in text and "useradd" in text
     assert "Ask the server for its key" not in text, "one way to connect, not two"
@@ -8959,7 +9252,7 @@ def test_a_key_file_ssh_keygen_cant_read_doesnt_stop_the_rest(keyed, tmp_path):
 def test_a_server_already_set_up_can_still_be_connected(keyed):
     client, _ = keyed
     text = html.unescape(connect_page(client))
-    assert "Already set up, or lost what it printed?" in text
+    assert "Already set up, or lost what they printed?" in text
     assert 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' in text
 
 
@@ -8984,33 +9277,30 @@ def test_a_paste_survives_a_server_that_cant_be_reached(keyed, monkeypatch):
     assert "didn't answer" in text and pasted in text
 
 
-def test_the_box_warns_what_the_account_can_do_and_says_whose_address(keyed, monkeypatch):
-    from checker import machine_status
-
+def test_the_commands_step_warns_what_the_account_can_do(keyed):
     client, _ = keyed
-    monkeypatch.setattr(machine_status, "install_route", lambda: "local")
     text = connect_page(client)
-    assert "can act as an administrator" in text and '"what is my IP" site' in text
-    monkeypatch.setattr(machine_status, "install_route", lambda: "web")
-    text = connect_page(client)
-    assert "what is my IP" not in text and "not your own computer" in text
+    assert "can act as an administrator" in text and "step 2 of 2" in text
+    assert "The key works from any address." in text
 
 
-def test_an_address_typed_for_a_server_the_commands_dont_suit_shows_no_box(keyed, unconfirmed):
+def test_an_address_typed_for_a_server_the_commands_dont_suit_isn_t_checked(keyed, unconfirmed):
     from checker.inventory import Host
 
     client, _ = keyed
     unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
     text = connect_page(client, **{"from": "junk"})
-    assert "Connect this server" not in text and "Ask the server for its key" in text
+    assert "That isn't an address" not in text and "Where may it sign in from?" not in text
+    assert "Ask the server for its key" in text
 
 
 def test_an_address_goes_into_the_commands_on_the_server_page(keyed):
     client, _ = keyed
     text = html.unescape(connect_page(client, **{"from": "203.0.113.9"}))
-    assert 'from="203.0.113.9"' in text and "(now 203.0.113.9)" in text
+    assert 'from="203.0.113.9"' in text and "The key works only from 203.0.113.9." in text
     refused = connect_page(client, **{"from": "not an address"})
-    assert "That isn't one IP address" in refused and "useradd" not in refused
+    assert "That isn't an address or a range" in refused and "useradd" not in refused
+    assert "step 1 of 2" in refused and 'value="not an address"' in refused
 
 
 def test_pasting_back_what_the_commands_printed_connects_it(keyed, offered):
@@ -9039,13 +9329,39 @@ def test_a_paste_from_another_server_keeps_the_steps_and_says_why(keyed, offered
     assert "Connect this server" in text and 'from="203.0.113.9"' in text
 
 
-def test_a_server_the_commands_don_t_suit_keeps_asking_for_its_key(keyed, unconfirmed):
+@pytest.mark.parametrize(
+    ("changes", "words"),
+    [
+        ({"auth": "agent"}, "signs in with an SSH agent"),
+        ({"auth": "password"}, "logs in with a password"),
+        ({"user": "root"}, "can't use the account name root"),
+        ({"sudo": "root"}, "has to be root, not"),
+        ({"account": "existing", "user": "DOMAIN\\\\jo"}, "need a plainly named account"),
+        ({"python": "bin/python3"}, "can't use the Python"),
+        ({"key_path": "/nonexistent/key"}, "Make this machine's key"),
+    ],
+)
+def test_a_server_the_commands_don_t_suit_says_why_and_keeps_asking_for_its_key(
+    keyed, unconfirmed, changes, words
+):
+    """Never silent (step 4 of the plan): the Connect box stays, with what to change."""
     from checker.inventory import Host
 
-    client, _ = keyed
-    unconfirmed(Host(name="web01", address="192.0.2.1", user="scanner", auth="agent"))
-    text = connect_page(client)
-    assert "Connect this server" not in text and "Ask the server for its key" in text
+    client, home = keyed
+    fields = {"name": "web01", "address": "192.0.2.1", "user": "scanner", "auth": "key",
+              "key_path": str(key_file_of(home)), **changes}  # fmt: skip
+    if fields["auth"] != "key":
+        fields["key_path"] = None
+    unconfirmed(Host(**fields))
+    text = html.unescape(connect_page(client))
+    section = text.split('<section class="connect"', 1)[1].split("</section>", 1)[0]
+    assert "Connect this server" in section and words in section, section
+    assert "useradd" not in text and "Ask the server for its key" in text
+    fix = ("#settings", "/help#", 'name="agent_key"')  # a way to the fix from the box itself
+    assert 'id="settings"' in text and any(way in section for way in fix)
+    # Set up some other way only where it signs in some other way: the rest is fixed in Settings.
+    elsewhere = "set up on the server some other way" in section
+    assert elsewhere == (fields["auth"] == "password"), section
 
 
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):
@@ -11129,7 +11445,7 @@ def test_the_port_scan_is_on_for_a_new_server_and_turning_it_off_is_recorded(web
     from checker.inventory import Host
 
     client, _ = signed_in(web)
-    page = client.get("/manage/add").content.decode()
+    page = client.get("/manage/add?setup=custom").content.decode()
     box = (
         '<input id="f-port_scan" aria-describedby="hint-port_scan" type="checkbox"'
         ' name="port_scan" value="on" checked>'
@@ -11266,7 +11582,7 @@ def test_a_field_hint_describes_its_field_and_isnt_part_of_its_name():
 
 def test_a_hint_is_read_in_place_and_as_its_fields_description(web):
     client, _ = signed_in(web)
-    page = client.get("/manage/add").content.decode()
+    page = client.get("/manage/add?setup=custom").content.decode()
     field = page.split('<label for="f-address">')[1].split("</div>")[0]
     assert field.startswith("Address</label>")
     assert '<small id="hint-address">Its host name or IP address.</small>' in field
@@ -11402,7 +11718,7 @@ def test_a_problem_in_the_rarely_needed_settings_opens_them(web, unconfirmed):
     client, _ = signed_in(web)
     page = said(client.post("/manage/adding", server_form(prior="lots")))
     assert "<details open>" in page and '<a href="#f-prior">' in page
-    page = said(client.get("/manage/add"))
+    page = said(client.get("/manage/add?setup=custom"))
     assert "<details>" in page and "<details open>" not in page
 
 
@@ -13326,13 +13642,16 @@ def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
     first_change = block.index("useradd --create-home")
     # One script, stopping at the first failure, and every check before the first change.
     for guard in (
-        "id scanner",
-        "[ ! -e /home/scanner ]",
+        "id compromise-checker",
+        "[ ! -e /home/compromise-checker ]",
+        "getent group compromise-checker",
         "readlink -f /usr/bin/python3",
         "visudo -cf",
     ):
         assert block.index(guard) < first_change, guard
-    assert "restorecon -R /home/scanner/.ssh" in block  # SELinux labels, where there are any
+    assert (
+        "restorecon -R /home/compromise-checker/.ssh" in block
+    )  # SELinux labels, where there are any
     assert "\\\\\n" not in block, "a line continues with one backslash"
     assert block.rstrip().endswith("END_OF_SETUP")
 
@@ -13395,7 +13714,7 @@ def test_pages_link_to_the_help_topic_they_raise(web, inventory, home):
         {},  # the usual case: the commands themselves
         {"user": "root"},
         {"sudo": "root"},
-        {"sudo": "password"},
+        {"sudo": "password", "commands": True},  # a new account with a sudo password
         {"auth": "agent", "key_path": None},
         {"auth": "password", "key_path": None},
     ],
@@ -13406,10 +13725,13 @@ def test_the_prepare_page_names_no_repository_file(keyed, unconfirmed, changes):
     client, home = keyed
     fields = {"name": "web01", "address": "192.0.2.1", "user": "scanner", "auth": "key",
               "key_path": str(key_file_of(home))}  # fmt: skip
+    commands = changes.pop("commands", not changes)
     unconfirmed(Host(**{**fields, **changes}))
     text = said(client.get("/manage/server/prepare?host=web01"))
     assert "docs/" not in text
-    if changes:  # each other set-up points to Help instead
+    if changes.get("auth") == "agent":  # to the server's page, where its key is pasted
+        assert 'href="/manage/server?host=web01#connect-title"' in text
+    elif not commands:  # each other set-up points to Help instead
         assert 'href="/help#scanner-account"' in text
     else:  # the commands render, so what they say is covered too
         assert "Set up." in text
@@ -13448,7 +13770,7 @@ def test_the_server_form_is_in_three_groups_in_the_problem_list_s_order(web, unc
     from checker.web.views import SERVER_FORM
 
     client, _ = signed_in(web)
-    page = said(client.get("/manage/add"))
+    page = said(client.get("/manage/add?setup=custom"))
     legends = re.findall(r'<fieldset class="form-group">\s*<legend>([^<]+)</legend>', page)
     assert legends == ["Connection", "Authentication", "Administrator access"]
     # Where the password comes from is with how it logs in, beside the key file.
@@ -13743,3 +14065,683 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
     assert title(soon).split(", ", 1)[1] != title(run).split(", ", 1)[1], "to the second"
     # Said at each reload of a running check: twenty names would be read out every time.
     assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)
+
+
+def test_removing_a_server_takes_the_password_of_the_entry_it_removed(web, inventory, monkeypatch):
+    """Moved by someone else just before the removal takes the list's lock: the password that goes
+    is the one the entry removed used, not one from a look at the list before it."""
+    from checker import credentials, settings
+
+    client, home = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    client.post("/manage/adding", existing_account(client, server_password="old"))
+    real = settings._remove_host
+    moved = {}
+
+    def moved_first(base, name):
+        form = page_form(client, "new01", address="192.0.2.51")
+        assert client.post("/manage/server/change", form).status_code == 302
+        moved["host"] = hosts_now()["new01"]
+        credentials.save_password(moved["host"], "new", home[0])
+        return real(base, name)
+
+    monkeypatch.setattr(settings, "_remove_host", moved_first)
+    settings.remove_host(home[0], "new01")
+    assert credentials.saved_password(moved["host"], home[0]) is None
+    assert not credentials._read_saved(home[0] / credentials.SAVED_FILE)
+
+
+# --- Connect, step 1: where it may sign in from (plans/server-setup-guide-plan-2026-12-19.md) ---
+
+
+def routing_says(monkeypatch, local):
+    from checker.web import where_from
+
+    monkeypatch.setattr(
+        where_from, "_local_toward", lambda target, port: where_from._literal(local)
+    )
+
+
+def test_connect_first_asks_where_from_with_this_machine_s_address_filled_in(keyed, monkeypatch):
+    from checker.packs import pull
+    from checker.web import where_from
+
+    def must_not(*args, **kwargs):
+        raise AssertionError("asked an outside site on a page view")
+
+    monkeypatch.setattr(pull, "fetch", must_not)
+    monkeypatch.setattr(where_from, "fetch", must_not)  # the name it was imported under
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client)
+    assert "step 1 of 2" in text and "Where may it sign in from?" in text
+    assert "useradd" not in text and 'action="/manage/server/trust-key"' not in text
+    assert 'name="where" value="only" checked' in text
+    assert '<input id="f-from" name="from" value="198.51.100.7"' in text
+    assert "Filled in for you: the address this machine uses to reach 192.0.2.1." in text
+    assert "From any address (not recommended)" in text and "What else can I type?" in text
+    assert "Find it for me" not in text and "address can change" not in text
+
+
+def test_connect_s_step_1_takes_a_range_and_its_change_link_comes_back(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = html.unescape(connect_page(client, where="only", **{"from": "198.51.100.7/24"}))
+    assert 'from="198.51.100.0/24"' in text and "The key works only from 198.51.100.0/24." in text
+    change = re.search(r'href="(/manage/server\?[^"]+)">Change', text).group(1)
+    back = said(client.get(html.unescape(change)))
+    assert "step 1 of 2" in back and 'value="198.51.100.7/24"' in back
+
+
+def test_connect_s_step_1_needs_an_address_unless_any_is_chosen(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, where="only", **{"from": ""})
+    assert "Type the address it connects from, or choose From any address." in text
+    assert 'aria-invalid="true"' in text and "useradd" not in text
+    wide = where_page(client, where="only", **{"from": "198.51.0.0/15"})
+    assert "/16 is the widest" in wide
+    anywhere = html.unescape(connect_page(client, where="any", **{"from": "junk"}))
+    assert "useradd" in anywhere and "from=" not in anywhere.split("<pre", 1)[1].split("</pre>")[0]
+
+
+def test_behind_a_router_it_offers_to_find_the_address(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    routing_says(monkeypatch, "192.168.8.20")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    text = where_page(client)
+    assert "192.168.8.20" not in text, "not the address a router hides"
+    assert "behind a router" in text and '<input id="f-from" name="from" value=""' in text
+    assert 'action="/manage/server/find-address"' in text and "Find it for me" in text
+    assert "Asks api.ipify.org, once" in text
+    assert "A home or office address can change." in text
+    asked = []
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: asked.append(url) or b"9.9.9.9\n")
+    found = client.post("/manage/server/find-address", {"host": "web01"})
+    assert asked == ["https://api.ipify.org"] and found.status_code == 302
+    text = said(client.get(found["Location"]))
+    assert 'value="9.9.9.9"' in text and "Filled in by api.ipify.org" in text
+    assert "step 1 of 2" in text  # still to be chosen: it isn't taken for them
+
+
+def test_find_it_for_me_says_so_when_the_site_can_t_be_asked(keyed, monkeypatch):
+    from checker.packs.pull import PullError
+    from checker.web import where_from
+
+    def down(url, limit):
+        raise PullError("no network")
+
+    monkeypatch.setattr(where_from, "fetch", down)
+    client, _ = keyed
+    failed = client.post("/manage/server/find-address", {"host": "web01"})
+    assert failed.status_code == 400
+    assert "api.ipify.org couldn't be asked just now" in html.unescape(failed.content.decode())
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"10.0.0.1")
+    assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 400
+
+
+def test_a_refused_settings_save_asks_where_from_rather_than_taking_any(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    refused = client.post("/manage/server/change", page_form(client, port="99999"))
+    text = said(refused)
+    assert refused.status_code == 400 and "step 1 of 2" in text
+    assert "useradd" not in text and "from any address." not in text
+
+
+def test_find_it_for_me_failing_says_so_on_step_1(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.packs.pull import PullError
+    from checker.web import where_from
+
+    routing_says(monkeypatch, "192.168.8.20")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+
+    def down(url, limit):
+        raise PullError("no network")
+
+    monkeypatch.setattr(where_from, "fetch", down)
+    text = html.unescape(said(client.post("/manage/server/find-address", {"host": "web01"})))
+    assert "step 1 of 2" in text and 'id="error-find"' in text
+    assert 'aria-describedby="error-find about-find"' in text
+
+
+def test_a_found_address_that_won_t_do_points_at_no_missing_note(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, found="1", step="1", **{"from": "junk"})
+    for target in re.search(r'id="f-from"[^>]*aria-describedby="([^"]+)"', text).group(1).split():
+        assert f'id="{target}"' in text
+
+
+def test_an_ipv6_network_filled_in_says_what_it_lets_in(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+
+    routing_says(monkeypatch, "2001:4860:1:2::77")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="2001:4860:9::1", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    text = html.unescape(where_page(client))
+    assert 'value="2001:4860:1:2::/64"' in text
+    assert "Any machine on that network can use the key" in text
+    assert "Only from this address or network (recommended)" in text
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["::ffff:198.51.100.7/64", "::ffff:198.51.100.7", "198.51.100.7/255.255.255.0",
+     "198.51.100.7/0.0.0.255", "198.51.100.7/ 24", "198.51.100.7/024x"],
+)  # fmt: skip
+def test_only_the_written_forms_the_page_lists_are_taken(keyed, typed):
+    client, _ = keyed
+    text = connect_page(client, where="only", **{"from": typed})
+    assert "That isn&#x27;t an address or a range" in text or "That isn't an address" in text
+    assert "useradd" not in text
+
+
+def test_a_box_cleared_on_purpose_stays_empty(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    text = where_page(client, where="only", **{"from": ""})
+    assert '<input id="f-from" name="from" value=""' in text
+    assert "Filled in for you" not in text and "Type the address it connects from" in text
+
+
+def test_find_it_for_me_isn_t_used_for_a_server_reached_over_ipv6(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    def must_not(url, limit):
+        raise AssertionError("asked for an IPv4 address for an IPv6 server")
+
+    monkeypatch.setattr(where_from, "fetch", must_not)
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="2001:4860:9::1", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    refused = client.post("/manage/server/find-address", {"host": "web01"})
+    assert refused.status_code == 400
+    assert "only finds IPv4 addresses" in html.unescape(refused.content.decode())
+
+
+def test_the_steps_don_t_promise_more_than_they_do(keyed, monkeypatch):
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    first = where_page(client)
+    assert "no use to anyone, anywhere else" not in first
+    assert "outside the addresses you choose" in first
+    second = connect_page(client)
+    assert "can run anything there as root" in second and "that one program" not in second
+    assert "and nothing was changed" not in second
+    help_page = html.unescape(said(client.get("/help")))
+    assert (
+        "no use anywhere else" not in help_page and "outside the addresses you choose" in help_page
+    )
+    assert "stop without changing anything if something" not in help_page
+    assert "the few that stop later say what to take away" in help_page
+
+
+def test_find_it_for_me_isn_t_used_for_a_name_that_can_t_be_looked_up(
+    keyed, monkeypatch, unconfirmed
+):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    def must_not(url, limit):
+        raise AssertionError("asked without knowing the server's address family")
+
+    monkeypatch.setattr(where_from, "fetch", must_not)
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="web-1.example.org", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    refused = client.post("/manage/server/find-address", {"host": "web01"})
+    assert refused.status_code == 400
+    assert "couldn't be looked up just now" in html.unescape(refused.content.decode())
+
+
+def test_find_it_for_me_for_a_server_gone_meanwhile_says_so(keyed, monkeypatch):
+    from checker.web import views
+
+    client, _ = keyed
+    monkeypatch.setattr(views, "_listed", lambda request: "gone01")
+    refused = client.post("/manage/server/find-address", {"host": "gone01"})
+    assert refused.status_code == 400
+    assert "isn't in the list of servers any more" in html.unescape(refused.content.decode())
+
+
+def test_find_it_for_me_works_for_an_ipv4_server_written_as_ipv6(keyed, monkeypatch, unconfirmed):
+    from checker.inventory import Host
+    from checker.web import where_from
+
+    monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"9.9.9.9")
+    client, home = keyed
+    unconfirmed(Host(name="web01", address="::ffff:8.8.8.8", user="scanner", auth="key",
+                     key_path=str(key_file_of(home))))  # fmt: skip
+    assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 302
+
+
+def test_its_account_is_a_setting_kept_unless_changed(web, unconfirmed):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="checks", sudo="password",
+                     account="existing"))  # fmt: skip
+    client, _ = signed_in(web)
+    page = said(client.get("/manage/server?host=web01"))
+    assert '<option value="existing" selected>Already on the server</option>' in page
+    form = page_form(client)
+    form.pop("account")  # a form that doesn't show it
+    assert client.post("/manage/server/change", form).status_code == 302
+    assert hosts_now()["web01"].account == "existing"
+    assert client.post("/manage/server/change", page_form(client, account="new")).status_code == 302
+    assert hosts_now()["web01"].account == "new"
+
+
+def kind_server(unconfirmed, home, **changes):
+    from checker.inventory import Host
+
+    fields = {"name": "web01", "address": "192.0.2.1", "user": "checks", "auth": "key",
+              "key_path": str(key_file_of(home)), **changes}  # fmt: skip
+    unconfirmed(Host(**fields))
+
+
+def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, sudo="password", account="existing")
+    text = html.unescape(connect_page(client, **{"from": "198.51.100.7"}))
+    assert "sudo -n -l -U checks -- python3 -I -B -c pass" in text
+    assert 'line=\'restrict,from="198.51.100.7" ssh-ed25519 ' in text, "no command: sudo asks"
+    assert "useradd" not in text and "sudoers" not in text
+    assert "and the account's password can do anything checks can" in text, "none saved here"
+    assert "nothing was changed" in text
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "beside any keys it has" in prepare and "userdel" not in prepare
+    # The keys are changed as the account, never through a link it made, and read as bytes.
+    assert 'runuser -u checks -- sh -eu -c "$edit" sh remove' in prepare
+    # Found by the key itself, whatever its comment, so a line added by hand is replaced too.
+    assert 'LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]"' in prepare
+    assert "compromise-checker" not in prepare.split("blob=")[1].split("\n")[0]
+    # Nothing is written where sshd won't read it.
+    assert "setting authorizedkeysfile" in text and "doesn't read .ssh/authorized_keys" in text
+    # sudo has to ask for the password, or a check would wait for a prompt that never comes.
+    # With a sudo password, sudo isn't tried as the account: its logged refusal would be the
+    # first check's "sudo failed" finding.
+    assert "sudo -k -n" not in text
+
+
+def test_an_existing_account_with_no_sudo_password_gets_a_fixed_command(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, sudo="nopasswd", account="existing")
+    text = html.unescape(connect_page(client))
+    assert ',command="sudo -n -- python3 -I -B -" ssh-ed25519 ' in text
+    assert "runuser -u checks -- sudo -k -n -- python3 -I -B -)" in text
+    assert "can't run python3 through sudo without a password" in text
+    assert "and the password saved here" not in text
+
+
+def test_root_gets_its_key_added_only_where_root_may_sign_in(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, user="root", sudo="root", account="existing")
+    text = html.unescape(connect_page(client))
+    assert 'line=\'restrict,command="python3 -I -B -" ssh-ed25519 ' in text
+    assert "PermitRootLogin no" in text and "leave out the word sudo" in text
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "leave out the word sudo" in prepare and "this tool needs it" not in prepare
+    assert 'run "Taking this away again" below' not in prepare
+    assert "useradd" not in text and "sudo -n -l" not in text
+
+
+def test_a_new_account_with_a_sudo_password_chooses_it_on_the_server(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, user="scanner", sudo="password", password_source="saved")
+    text = html.unescape(connect_page(client, **{"from": "198.51.100.7"}))
+    assert "echo 'scanner ALL=(root) /usr/bin/python3 -I -B -c *'" in text, "no NOPASSWD"
+    assert 'line=\'restrict,from="198.51.100.7" ssh-ed25519' not in text
+    assert """echo 'restrict,from="198.51.100.7" ssh-ed25519""" in text, "no command: sudo asks"
+    # Chosen twice before anything is made, and never on a command line.
+    assert text.index("read -r -s") < text.index("useradd --create-home")
+    assert "printf '%s:%s\\n' scanner \"$pw\" | chpasswd" in text
+    assert "passwd -l" not in text and "sudo -n" not in text
+    assert "ask for a password for scanner, twice" in text
+    assert 'name="server_password"' in text and 'name="server_password2"' in text
+    assert "Its password</h2>" not in text, "one box for it, in the paste-back step"
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "userdel --remove scanner" in prepare and "ask for the new account's password" in prepare
+    # It makes things before it can stop, so it says what to take away, as step 2 does.
+    assert (
+        'run "Taking this away again" below' in prepare
+        and "never adds the key twice" not in prepare
+    )
+    assert "This expects Python at /usr/bin/python3" in prepare
+
+
+def test_the_password_saved_here_is_named_only_when_one_is(keyed, unconfirmed):
+    client, home = keyed
+    kind_server(unconfirmed, home, sudo="password", account="existing", password_source="saved")
+    text = html.unescape(connect_page(client))
+    assert "and the password saved here can do anything checks can" in text
+
+
+@pytest.mark.parametrize(
+    ("printed", "stops"),
+    [
+        ("authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2", None),
+        ("AuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2", None),  # newer OpenSSH
+        ("authorizedkeysfile %h/.ssh/authorized_keys", None),
+        ("authorizedkeysfile /etc/ssh/keys/%u", "reads keys from /etc/ssh/keys/%u"),
+        ("authorizedkeysfile .ssh/authorized_keys /etc/ssh/keys/%u", "reads keys from /etc"),
+        ("authorizedkeysfile .ssh/authorized_keys2", "doesn't read .ssh/authorized_keys"),
+        ("authorizedkeysfile none", "doesn't read .ssh/authorized_keys"),
+        ("", "settings couldn't be read"),
+    ],
+)  # fmt: skip
+def test_the_commands_read_sshd_s_key_files_however_it_prints_them(tmp_path, printed, stops):
+    """The commands' sshd part, run here with a stand-in sshd that prints `printed`."""
+    import subprocess
+
+    from checker.web import first_setup
+
+    sshd = tmp_path / "sshd"
+    sshd.write_text(f"#!/bin/sh\nprintf '%s\\n' '{printed}'\n")
+    sshd.chmod(0o755)
+    script = (
+        'stop() { echo "STOPPED: $1"; exit 1; }\nnothing="so nothing was changed."\n'
+        + first_setup.sshd_settings("checks")
+        + first_setup.SSHD_READS
+    )
+    bash = shutil.which("bash")
+    path = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    done = subprocess.run([bash, "-eu", "-c", script], capture_output=True, text=True,
+                          env=path, timeout=10, check=False)  # fmt: skip
+    if stops:
+        assert done.returncode == 1 and stops in done.stdout, done.stdout + done.stderr
+    else:
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+def chose_its_password(unconfirmed, home, **changes):
+    kind_server(unconfirmed, home, user="scanner", sudo="password", password_source="saved",
+                **changes)  # fmt: skip
+
+
+def test_the_password_chosen_on_the_server_is_kept_with_its_key(keyed, unconfirmed, offered):
+    from checker import credentials
+
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    pasted = printed(offered["key"])
+    missing = client.post("/manage/server/trust-key", trust_form(pasted, keep="saved"))
+    assert missing.status_code == 400 and "Type the password chosen on the server" in said(missing)
+    assert trusted_now() == [], "refused before the key is trusted"
+    assert 'id="f-key_server_password"' in said(missing) and pasted in said(missing)
+    form = trust_form(pasted, keep="saved", server_password="Horse-battery-77")
+    typo = client.post("/manage/server/trust-key", form | {"server_password2": "Horse-battery-78"})
+    assert typo.status_code == 400 and "weren't the same" in said(typo) and trusted_now() == []
+    assert "Horse" not in typo.content.decode()
+    done = client.post("/manage/server/trust-key", form | {"server_password2": "Horse-battery-77"})
+    assert done.status_code == 302 and trusted_now() == [offered["key"].get_fingerprint("sha256")]
+    assert credentials.saved_password(hosts_now()["web01"], home[0]) == "Horse-battery-77"
+    record = records_of("trusted a server's host key")[-1]
+    assert "Horse" not in record.detail and "its password saved" in record.detail
+
+
+def test_choosing_to_be_asked_keeps_no_password(keyed, unconfirmed, offered):
+    from checker import credentials
+
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    form = trust_form(printed(offered["key"]), keep="ask", server_password="Horse-battery-77")
+    assert client.post("/manage/server/trust-key", form).status_code == 302
+    host = hosts_now()["web01"]
+    assert host.password_source == "prompt" and trusted_now()
+    assert credentials.saved_password(host, home[0]) is None
+
+
+def test_a_password_isn_t_carried_onto_a_page(keyed, unconfirmed, offered):
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    form = trust_form(printed(offered["key"]), keep="saved", server_password="Horse-battery-77")
+    form.pop("confirm_password")
+    form |= {"from": "198.51.100.7", "where": "only"}
+    page = confirm_page(client.post("/manage/server/trust-key", form))
+    assert "Horse-battery-77" not in page.raw
+    # Back to step 2, where the commands ran, and not step 1.
+    back = dict(carried(page))["next"]
+    assert "where=only" in back and "from=198.51.100.7" in back
+    assert "step 2 of 2" in said(client.get(back.split("#")[0]))
+
+
+def test_the_password_box_says_when_saved_passwords_can_t_be_read(keyed, unconfirmed, offered):
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    (home[0] / "server-passwords.json").write_text("{not json")
+    assert "can&#x27;t be read" in connect_page(client) or "can't be read" in connect_page(client)
+    form = trust_form(printed(offered["key"]), keep="saved", server_password="pw",
+                      server_password2="pw")  # fmt: skip
+    refused = client.post("/manage/server/trust-key", form)
+    assert refused.status_code == 400 and trusted_now() == [], "refused before trusting"
+
+
+def test_choosing_to_be_asked_forgets_a_password_saved_before(keyed, unconfirmed, offered):
+    from checker import credentials
+
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    credentials.save_password(hosts_now()["web01"], "an old one", home[0])
+    form = trust_form(printed(offered["key"]), keep="ask")
+    assert client.post("/manage/server/trust-key", form).status_code == 302
+    assert credentials.saved_password(hosts_now()["web01"], home[0]) is None
+
+
+def test_no_answer_at_a_password_prompt_stops_before_anything_is_made(keyed, unconfirmed, tmp_path):
+    """The commands run here, with stand-ins for what would change the server and an empty file
+    for the terminal: as if Ctrl-D were pressed at each prompt."""
+    import subprocess
+
+    client, home = keyed
+    kind_server(unconfirmed, home, user="scanner", sudo="password")
+    text = html.unescape(connect_page(client))
+    body = text.split("<<'END_OF_SETUP'\n", 1)[1].split("END_OF_SETUP", 1)[0]
+    tty = tmp_path / "tty"
+    tty.write_text("")
+    stand_in = tmp_path / "bin"
+    stand_in.mkdir()
+    made = tmp_path / "made"
+    for name in ("visudo", "useradd", "passwd", "su", "chpasswd", "install", "getent", "id"):
+        script = f"#!/bin/sh\necho {name} >> {made}\n"
+        if name == "useradd":
+            homes = f"echo HOME={tmp_path}/homes"
+            script = f'#!/bin/sh\n[ "$1" = -D ] && {{ {homes}; exit 0; }}\n{script[10:]}'
+        if name in ("getent", "id"):
+            script = "#!/bin/sh\nexit 2\n"  # no such account or group
+        (stand_in / name).write_text(script)
+        (stand_in / name).chmod(0o755)
+    body = body.replace("/dev/tty", str(tty))
+    bash = shutil.which("bash")
+    path = {"PATH": f"{stand_in}:/usr/bin:/bin"}
+    done = subprocess.run([bash, "-eu", "-c", body], capture_output=True, text=True, env=path,
+                          timeout=10, check=False)  # fmt: skip
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "STOPPED: no password was typed" in done.stdout, done.stdout + done.stderr
+    assert not made.exists() or "useradd" not in made.read_text()
+
+
+def agent_server(unconfirmed, **changes):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="compromise-checker", auth="agent",
+                     **changes))  # fmt: skip
+
+
+def agent_key_form(pasted):
+    return {"host": "web01", "agent_key": pasted, "confirm_password": PASSWORD}
+
+
+def test_an_agent_s_public_key_pasted_gets_its_commands(keyed, unconfirmed):
+    """Step 5: the key a server signing in with an SSH agent uses is pasted, kept with the server,
+    and installed by the commands, named by its fingerprint."""
+    client, _ = keyed
+    agent_server(unconfirmed)
+    asked = html.unescape(connect_page(client))
+    assert 'name="agent_key"' in asked and "useradd" not in asked
+    assert "set up on the server some other way" not in asked
+    key = asyncssh.generate_private_key("ssh-ed25519", comment="jo@laptop")
+    line = key.export_public_key("openssh").decode()
+    done = client.post("/manage/server/agent-key", agent_key_form(line))
+    assert done.status_code == 302 and done["Location"].endswith("#connect-title")
+    public = " ".join(line.split()[:2])
+    assert hosts_now()["web01"].agent_key == public, "kept without its comment"
+    text = html.unescape(connect_page(client))
+    assert public in text and "useradd" in text and "jo@laptop" not in text
+    assert key.get_fingerprint("sha256") in text and "Paste a different key" in text
+
+
+@pytest.mark.parametrize(
+    ("pasted", "words"),
+    [
+        ("private", "That's a private key"),
+        ("two", "Paste one public key"),
+        ("not a key at all", "That isn't a public key"),
+        ("", "Paste one public key"),
+    ],
+)
+def test_what_isn_t_one_public_key_is_refused_and_never_shown(keyed, unconfirmed, pasted, words):
+    client, _ = keyed
+    agent_server(unconfirmed)
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    public = key.export_public_key("openssh").decode()
+    text = {"private": key.export_private_key("openssh").decode(), "two": public + public}.get(
+        pasted, pasted
+    )
+    refused = client.post("/manage/server/agent-key", agent_key_form(text))
+    page = html.unescape(said(refused))
+    assert refused.status_code == 400 and words in page
+    assert hosts_now()["web01"].agent_key is None
+    if pasted in ("private", "two"):
+        assert public.split()[1] not in page and "PRIVATE KEY" not in page
+
+
+def test_an_agent_key_is_set_only_for_a_server_signing_in_with_an_agent(keyed):
+    client, _ = keyed
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    refused = client.post("/manage/server/agent-key", agent_key_form(public))
+    assert refused.status_code == 400 and "doesn't sign in with an SSH agent" in said(refused)
+    assert hosts_now()["web01"].agent_key is None
+
+
+def test_a_key_file_with_a_passphrase_gets_no_commands_and_says_why(keyed, unconfirmed, tmp_path):
+    """Checks can't type a passphrase, so nothing could sign in with commands made for it."""
+    client, home = keyed
+    locked = tmp_path / "locked_ed25519"
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key.write_private_key(locked, "pkcs8-pem", passphrase="secret", cipher_name="aes256-cbc")
+    kind_server(unconfirmed, home, key_path=str(locked))
+    text = html.unescape(connect_page(client))
+    assert "has a passphrase" in text and "useradd" not in text and "SSH agent" in text
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "has a passphrase" in prepare
+
+
+def test_an_agent_key_must_be_one_public_key():
+    from pydantic import ValidationError
+
+    from checker.inventory import Host
+
+    for junk in ("ssh-ed25519", "ssh-ed25519 AAAA\nssh-rsa AAAA", 'ssh-ed25519 AAAAC3Nz" x'):
+        with pytest.raises(ValidationError):
+            Host(name="a", address="x", user="u", agent_key=junk)
+
+
+def run_key_edit(home, how, line, blob, others=""):
+    """The commands' authorized_keys edit, run here on a folder of its own."""
+    import subprocess
+
+    from checker.web import first_setup
+
+    script = first_setup._EDIT_KEYS + 'sh -eu -c "$edit" sh "$@"\n'
+    shell = shutil.which("sh")
+    return subprocess.run([shell, "-eu", "-c", script, "sh", how, str(home), line, blob, others],
+                          capture_output=True, text=True, timeout=10, check=False)  # fmt: skip
+
+
+@pytest.mark.parametrize("own", ["unlimited", "marked"])
+def test_an_agent_s_key_already_signing_in_is_never_limited(tmp_path, own):
+    """Agent review of #456: an agent's key is most likely the person's own. A line for it these
+    commands didn't add stops them, before anything changes, and removal leaves it."""
+    key = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    public = " ".join(key.split()[:2])
+    blob = public.split()[1]
+    (tmp_path / ".ssh").mkdir()
+    keys = tmp_path / ".ssh" / "authorized_keys"
+    theirs = f"{public} me@laptop\n"
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker\n'
+    keys.write_text(theirs if own == "unlimited" else ours)
+    done = run_key_edit(tmp_path, "add", ours.strip(), blob, "keep")
+    if own == "unlimited":
+        assert done.returncode == 1 and "already signs in here without these limits" in done.stdout
+        assert keys.read_text() == theirs, "nothing changed"
+        return
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert keys.read_text() == ours, "the earlier line of its own replaced, not doubled"
+    keys.write_text(theirs + ours)  # the person adds their own line afterwards
+    gone = run_key_edit(tmp_path, "remove", "", blob, "keep")
+    assert gone.returncode == 0 and keys.read_text() == theirs, "only its own line taken away"
+
+
+def test_this_machine_s_key_still_replaces_an_earlier_line(tmp_path):
+    key = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    public = " ".join(key.split()[:2])
+    (tmp_path / ".ssh").mkdir()
+    keys = tmp_path / ".ssh" / "authorized_keys"
+    keys.write_text(f"{public} by-hand\n")
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker'
+    assert run_key_edit(tmp_path, "add", ours, public.split()[1]).returncode == 0
+    assert keys.read_text() == ours + "\n"
+
+
+def test_a_pub_line_copied_into_the_settings_by_hand_loses_its_comment(keyed, unconfirmed):
+    client, _ = keyed
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    agent_server(unconfirmed, agent_key=public.strip())  # with its comment, as in the file
+    assert hosts_now()["web01"].agent_key == " ".join(public.split()[:2])
+
+
+def test_an_agent_key_asyncssh_can_t_read_asks_for_one_again(keyed, unconfirmed):
+    client, _ = keyed
+    agent_server(unconfirmed, agent_key="ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAA")
+    text = connect_page(client)
+    assert 'name="agent_key"' in text and "useradd" not in text
+
+
+def test_a_different_key_refused_on_step_2_says_why_there(keyed, unconfirmed):
+    """Alternate-model review of #456: the refusal shows where the person lands, step 2."""
+    client, _ = keyed
+    first = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    agent_server(unconfirmed, agent_key=" ".join(first.split()[:2]))
+    form = agent_key_form("not a key at all") | {"where": "any", "from": ""}
+    refused = client.post("/manage/server/agent-key", form)
+    page = html.unescape(said(refused))
+    assert refused.status_code == 400 and "That isn't a public key" in page
+    assert "step 2 of 2" in page and '<details class="agent-key" open>' in page
+    other = asyncssh.generate_private_key("ssh-ed25519")
+    form["agent_key"] = other.export_public_key("openssh").decode()
+    done = client.post("/manage/server/agent-key", form)
+    assert done.status_code == 302 and "where=any" in done["Location"]
+    assert other.get_fingerprint("sha256") in said(client.get(done["Location"].split("#")[0]))
+
+
+def test_an_agent_key_goes_when_the_server_stops_using_the_agent():
+    from checker.inventory import Host
+    from checker.web import manage
+
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    kept = Host(name="web01", address="192.0.2.1", user="u", auth="agent",
+                agent_key=" ".join(public.split()[:2]))  # fmt: skip
+    form = manage.form_of(kept)
+    assert manage.host_from_form(form, kept).agent_key == kept.agent_key
+    form["auth"], form["key_path"] = "key", "/k"
+    assert manage.host_from_form(form, kept).agent_key is None

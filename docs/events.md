@@ -143,8 +143,12 @@ password or its stolen key), its sessions, and every command run through
 its `sudo`. In `sudo: root` mode only the tool's own root connection is
 marked, not other root logins.
 
-**Behind NAT** the host sees another source port, so the tool's own login
-isn't recognised; it, and what follows from it, then stay findings — a
+**Behind NAT** the host sees another source port. Then the tool's own
+login is the one accepted login for its account, in the session's window,
+with exactly the key the controller used (sshd logs its fingerprint): only
+the controller holds that key. With two such logins (the key stolen and
+used during the check) or none (a password, a log without fingerprints),
+nothing is marked; it, and what follows from it, then stay findings — a
 false alarm rather than hidden evidence. The parse summary says when the
 tool's own login wasn't found (`own_login_found`), and `checker events`
 prints a note saying why.

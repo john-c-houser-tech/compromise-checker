@@ -687,6 +687,52 @@ def test_own_login_needs_its_port_and_key_and_time():
     assert [e.own_session for e in events] == [True, True, False, False, False, False]
 
 
+def test_behind_a_router_the_one_login_with_its_key_is_its_own():
+    # Plan first-check-false-alarms, decision 2: the port isn't the one it used.
+    natted = dict(SESSION, local_port=50001)
+    key = "SHA256:scannerkey"
+    events = [
+        make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint=key, pid=11),
+        make("session.opened", 0, service="sshd", user="scanner", pid=11, audit_session="7"),
+        make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint="SHA256:other"),
+        make("ssh.login.failed", 0, user="scanner", port=41000, fingerprint=key),
+        make("ssh.login.accepted", 60, user="scanner", port=41000, fingerprint=key),  # later
+    ]
+    mark_own_session(events, natted)
+    # Its login and what followed from it; not another key, a failure or later.
+    assert [e.own_session for e in events] == [True, True, False, False, False]
+
+
+def test_behind_a_router_two_logins_with_its_key_and_none_is_taken():
+    natted = dict(SESSION, local_port=50001)
+    key = "SHA256:scannerkey"
+    events = [
+        make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint=key),
+        # The key, stolen, used during the check.
+        make("ssh.login.accepted", 1, user="scanner", port=52000, fingerprint=key),
+    ]
+    assert mark_own_session(events, natted) == 0
+    # Another account, no key logged, or a password session: none either.
+    one = [make("ssh.login.accepted", 0, user="jch", port=41000, fingerprint=key)]
+    assert mark_own_session(one, natted) == 0
+    bare = [make("ssh.login.accepted", 0, user="scanner", port=41000)]
+    assert mark_own_session(bare, natted) == 0
+    password = dict(natted, client_key_fingerprint=None)
+    keyed = [make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint=key)]
+    assert mark_own_session(keyed, password) == 0
+
+
+def test_behind_a_router_a_public_address_still_has_to_match():
+    natted = dict(SESSION, local_port=50001, local_address="100.25.0.77")
+    key = "SHA256:scannerkey"
+    away = [make("ssh.login.accepted", 0, user="scanner", port=1, fingerprint=key,
+                 address="198.51.100.1")]  # fmt: skip
+    assert mark_own_session(away, natted) == 0
+    home = [make("ssh.login.accepted", 0, user="scanner", port=1, fingerprint=key,
+                 address="100.25.0.77")]  # fmt: skip
+    assert mark_own_session(home, natted) == 1
+
+
 def test_own_login_address_is_compared_when_it_is_public():
     session = dict(SESSION, local_address="100.25.0.77")
     events = [
@@ -1040,10 +1086,14 @@ def test_an_own_login_not_found_is_said(stored_bundle, capsys):
     found = dict(SESSION, auth_method="publickey")
     row_found = dict(row, session=seal_text(json.dumps(found), config.recipients))
     assert parse_bundle(row_found, identity).summary["own_login_found"] is True
-    # Behind NAT the host saw another source port.
+    # Behind NAT the host saw another source port: found by its key.
     natted = dict(found, local_port=50001)
     row_natted = dict(row, session=seal_text(json.dumps(natted), config.recipients))
-    parsed = parse_bundle(row_natted, identity)
+    assert parse_bundle(row_natted, identity).summary["own_login_found"] is True
+    # Another port and another key: not found, and said.
+    other = dict(natted, client_key_fingerprint="SHA256:notthisone")
+    row_other = dict(row, session=seal_text(json.dumps(other), config.recipients))
+    parsed = parse_bundle(row_other, identity)
     assert parsed.summary["own_login_found"] is False
     assert not any(e.own_session for e in parsed.events)
 

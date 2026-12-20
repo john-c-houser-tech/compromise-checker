@@ -141,3 +141,7 @@ A release with all five follows, so the server can be checked again from the web
   defaults too; a `disable` of a base rule while base is off is kept, not an error; an
   unreadable `config.yaml` is a whitelist error; `stale` opens no analysis for a host with
   only base rules.
+- **Step 2** (`fix/own-login-by-key`): `mark_own_session` takes the port-matched logins as
+  before; with no accepted login among them, the one accepted login with exactly the session's
+  key (and the public address, when there is one) in the window. Failed logins aren't taken by
+  key. `PARSER_VERSION` 15, so stored analyses are redone.

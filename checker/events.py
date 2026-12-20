@@ -28,8 +28,9 @@ from checker.record_shapes import misshapen, misshapen_meta
 # 13: records and lines that can't be read are noted (record_problems), not the end of the parse,
 # and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c); 14: a log
 # line that can't be read is skipped alone, not its source, and long numbers and programs that
-# aren't text are read (GHSA-6crw-9x4p-h2r5)
-PARSER_VERSION = 14
+# aren't text are read (GHSA-6crw-9x4p-h2r5); 15: behind a router, the tool's own login is the
+# one accepted login with its key in the session's window (first-check false alarms, step 2)
+PARSER_VERSION = 15
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -1373,7 +1374,9 @@ def mark_own_session(
 
     - its SSH login: the session's user, from its source port (and address,
       when the controller's own is public, so no NAT can change it), with
-      the key that logged in;
+      the key that logged in; when no accepted login has that port (a
+      router changed it), the one accepted login with exactly that key in
+      the window, if there is only one;
     - the PAM session (and any login record) of that sshd process;
     - the logind session whose number is the audit session the journal
       itself gave that PAM session — never a number read from a message —
@@ -1420,19 +1423,37 @@ def mark_own_session(
             marked += 1
 
     # 1. The SSH login itself, and the sshd process that logged it.
-    sshd_pids: set[int] = set()
-    logins: list[datetime] = []
-    for event in candidates:
+    def ours(event: Event, by_port: bool) -> bool:
         f = event.fields
         if event.type not in ("ssh.login.accepted", "ssh.login.failed") or f.get("user") != user:
-            continue
-        if port is None or f.get("port") != port:
-            continue
+            return False
+        if by_port and (port is None or f.get("port") != port):
+            return False
         if address is not None and f.get("address") != address:
-            continue
+            return False
         keys = {used_key} if event.type == "ssh.login.accepted" else offered
-        if f.get("fingerprint") is not None and f["fingerprint"] not in keys:
-            continue
+        return f.get("fingerprint") is None or f["fingerprint"] in keys
+
+    found = [e for e in candidates if ours(e, by_port=True)]
+    if not any(e.type == "ssh.login.accepted" for e in found) and used_key:
+        # Behind a router the server sees another source port. Then the one
+        # accepted login for the account, in the session's window, with the
+        # very key this machine used (sshd logs its fingerprint): only this
+        # machine holds it. Two or more, and none is taken (plan
+        # first-check-false-alarms, decision 2).
+        by_key = [
+            e
+            for e in candidates
+            if e.type == "ssh.login.accepted"
+            and e.fields.get("fingerprint") == used_key
+            and ours(e, by_port=False)
+        ]
+        if len(by_key) == 1:
+            found = by_key
+    sshd_pids: set[int] = set()
+    logins: list[datetime] = []
+    for event in found:
+        f = event.fields
         mark(event)
         if isinstance(f.get("pid"), int):
             sshd_pids.add(f["pid"])

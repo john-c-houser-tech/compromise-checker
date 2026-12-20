@@ -154,8 +154,8 @@ def coverage(
         gaps.append("the host's time zone is unknown: UTC assumed for syslog dates")
     if events_summary.get("own_login_found") is False:
         gaps.append(
-            "this tool's own SSH login was not recognised (NAT?): it and what followed from"
-            " it are listed as findings"
+            "this tool's own SSH login was not recognised, by its port or its key (NAT, and"
+            " not one login with its key?): it and what followed from it are listed as findings"
         )
     covered = {"gaps": gaps, "log_reach": reach}
     foreign = family.foreign_packages(snapshot)

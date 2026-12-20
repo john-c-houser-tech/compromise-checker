@@ -11,6 +11,9 @@ reviewed.
 
 ## Unreleased
 
+- Behind a router, the tool's own SSH login is recognised by its key:
+  the one accepted login with exactly the key it used, in the session's
+  window. Two such logins, or none, and nothing is marked, as before.
 - The `base` profile applies to every host, as the widest layer of its
   whitelist, without a file naming it. `checker config set base_profile
   off` turns it off; any layer can `disable` one of its rules. `checker

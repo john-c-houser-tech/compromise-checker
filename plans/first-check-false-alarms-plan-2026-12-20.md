@@ -58,7 +58,8 @@ own login, and what followed from it, were judged like anyone else's.
 
    Settings that can't be read, or `ffi.enable=true`, leave the finding as it is. The PHP rule
    comes out of the `base` profile, so turning `base` on can't reopen the gap.
-1b. **The rest of `base` applies to every host unless turned off.** Recommended: once its PHP
+1b. **The rest of `base` applies to every host unless turned off.**
+   **Decided: yes, as recommended (John, 2026-12-20).** Recommended: once its PHP
    rule is gone, `base` (firewalld's libffi closures, AlmaLinux 10's `/boot/efi` modes) becomes
    the widest layer, with `base_profile: false` in `config.yaml` to turn it off (in the
    configuration's history, as other settings are). This doesn't change this server's score,

@@ -332,6 +332,10 @@ def run_case(case: dict[str, Any], packs: list[Any] = ()) -> dict[str, Any]:
         packs=list(packs),
         collected_at=case["started"][target],
         official=case.get("official"),
+        # Only a case built to be shaped like a server (tests/test_first_check_shape.py)
+        # names the account it was collected as; proof cases leave it out.
+        scanner=case.get("scanner"),
+        scanner_new=case.get("scanner_new", False),
     )
     whitelist = build(
         [

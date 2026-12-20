@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from checker.events import Event
@@ -379,9 +379,11 @@ def find_chains(
 
 
 # The most first-step findings tried as a chain's time anchor, for one account: each is tried
-# in turn (an old archive mustn't hide a new one), and the bound keeps that from growing with
-# what anyone on the server can make (GHSA-385g-frwq-wq4j).
+# in turn (an old archive mustn't hide a new one), the first in the list and then the newest,
+# and the bound keeps that from growing with what anyone on the server can make
+# (GHSA-385g-frwq-wq4j).
 MAX_ANCHORS = 20
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 def _complete(chain, account, live, logins, previous: datetime | None) -> Found | None:
@@ -447,7 +449,13 @@ def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found |
             anchors = len(matching)
             if pick >= anchors:
                 return None, anchors
-            choice = pick
+            # The first in the list, then the rest newest first: which are tried, past the
+            # bound, mustn't depend on where a finding sits in the list.
+            rest = sorted(
+                range(1, anchors),
+                key=lambda k: (matching[k][1] is None, -(matching[k][1] or _EPOCH).timestamp()),
+            )
+            choice = ([0, *rest])[pick]
         index, when, cites = matching[choice]
         hit.findings.append(index)
         used_events |= cites

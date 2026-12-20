@@ -375,7 +375,18 @@ def test_anchors_tried_are_bounded():
         {**leaving(archive_at="2026-09-01T10:00:00+00:00")[0], "summary": f"/tmp/a{i:03}.tar"}
         for i in range(MAX_ANCHORS)
     ]
-    assert find_chains([*olds, *leaving()], []) == []  # past the bound: not tried
+    # Past the bound, the newest are tried, wherever they sit in the list.
+    [chain] = find_chains([*olds, *leaving()], [])
+    assert chain["chain"] == "data-gathered-sent"
+    # Newer ones that miss the tool's time fill the bound, and an older one that fits is
+    # past it: the work stays bounded.
+    newer = [
+        {**leaving(archive_at="2026-11-20T10:00:00+00:00")[0], "summary": f"/tmp/n{i:03}.tar"}
+        for i in range(MAX_ANCHORS)
+    ]
+    findings = leaving(archive_at="2026-11-01T09:00:00+00:00", tool_at=LATER)
+    assert find_chains([findings[0], *newer, findings[1]], [])  # the first is always tried
+    assert find_chains([*newer, *findings], []) == []
 
 
 def test_an_analysis_records_its_chains(home):

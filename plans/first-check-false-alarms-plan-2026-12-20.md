@@ -1,0 +1,99 @@
+# Plan: false alarms on a first check (2026-12-20)
+
+## What happened
+
+John's beginner test of 0.3.2 set up a long-running production web server through the new
+guided setup, then ran its first check. It came back **Critical, 92%**. Every finding behind
+the score was then traced, on the server itself, to the person setting it up, the setup, or
+PHP's normal behaviour: there was no sign of a break-in. A beginner shown that number would
+either panic or stop trusting the tool, so the first check has to be right on a server like
+this one: Ubuntu, PHP-FPM 8.4 with opcache, two PHP applications installed with Composer, a
+controller behind a home router.
+
+From the default 2% prior, these are what added up (each finding's weight, after the caps
+in `docs/scoring.md`):
+
+| Weight | Finding | What it was |
+|---|---|---|
+| ×5 | A process has code mapped from shared memory (PHP-FPM's master and workers) | PHP's opcache JIT buffer. `opcache.jit=off` (not `disable`) still makes it, so it can be turned on as PHP runs |
+| ×4 | An account or group was changed: created `compromise-checker` | the setup commands, minutes before the check |
+| ×1.5 | An account or group was changed: deleted `scanner` | an earlier setup attempt, taken away by hand |
+| ×1.5 | sudo failed (wrong password) | the administrator's own typing, each within a minute of their own login |
+| ×1.5 | Programs or scripts whose modification time is long before their change time | Composer's `vendor/*/*/bin` scripts, unpacked with their packages' own dates |
+| ×1.5 each | Logins at unusual hours; an interface that sent far more than it received; and the rest | real, weak signals: left as they are |
+
+The coverage also said: "this tool's own SSH login was not recognised (NAT?)". So the tool's
+own login, and what followed from it, were judged like anyone else's.
+
+## What's already there
+
+- `checker/profiles/base.yaml` has `base-php-fpm-opcache`, which explains exactly the first
+  row, and `docs/whitelists.md` says `base` is "for every host". But a profile only applies
+  when a whitelist file names it, and nothing does that for you: a server added in the web
+  interface never gets it.
+- `events.mark_own_session` recognises the tool's own login by its source port (and address,
+  when the controller's is public). Behind a router the port the server sees isn't the one
+  the controller used, so nothing matches.
+- `checks/accounts.py` already lowers an account a package install made (`_package_account`).
+  It doesn't know the account the tool itself signs in as.
+- `files.backdated` is low and grouped by folder, and its docstring already says files
+  unpacked from an archive keep their old times.
+
+## Decisions (John's to make, one at a time)
+
+1. **The `base` profile applies to every host unless turned off.** Recommended: it becomes the
+   widest layer, before any whitelist file, with `base_profile: false` in `config.yaml` to
+   turn it off (recorded in the configuration's history, as other settings are). Each of its
+   rules is already narrow and owned by "Compromise Checker defaults", and a suppressed finding
+   is still listed with the rule that suppressed it. The alternative is to write
+   `profiles: [base]` into a whitelist file when a server is added, which an upgrade wouldn't
+   reach for servers already added.
+2. **The tool's own login is also recognised by the key, when the port can't be.** Recommended:
+   when no login matches by port, take the one accepted login for the session's account, with
+   the exact key this machine used (sshd logs its fingerprint), inside the session's own time
+   window, and only if there's exactly one such login. Two or more, or none, and nothing is
+   marked, as now. Only this machine holds that key. Someone with root on the server can write
+   any log line they like anyway (#188), so this gives an attacker nothing they didn't have.
+3. **The account the tool signs in as, made before its first collection, is the setup's.**
+   Recommended: an `account.created` (and its own `group.created`) for the server's account,
+   logged before the tool's first login to it, drops to info with "made for this tool". Its
+   deletion of an earlier attempt stays low: the tool can't tell that from someone else's
+   account being removed.
+4. **Scripts in a Composer tree are unpacked, not backdated.** Recommended: in `files.backdated`,
+   a program or script under `…/vendor/<vendor>/<package>/` in an application that also has
+   `vendor/autoload.php` drops to info, saying Composer unpacks packages with their own dates.
+   Anything else in the same folder still counts, and a script changed in `vendor/` after the
+   baseline is still `files.web`'s finding, as now.
+5. **Measure before touching the score itself.** Recommended: no change to the scoring model
+   in this plan. Once 1 to 4 are in, the same collection is analysed again, and a golden
+   case shaped like this server (built from scratch, with none of its names or addresses) has
+   to come out Low. Only if it doesn't is a change to the model planned, separately.
+
+## Steps (one pull request each, after the decisions)
+
+1. **`base` on by default** (decision 1), with the configuration setting, `docs/whitelists.md`
+   and `docs/scoring.md` saying so, and a test that a server with no whitelist file gets it.
+2. **Own login by key behind a router** (decision 2): `mark_own_session`'s fallback, and the
+   coverage gap only when neither way found it. Tests: one matching login, two, none, a
+   different key.
+3. **The setup's own account** (decision 3): `checks/accounts.py`, with tests for the account
+   made before the first login, one made after it (still medium), and another account (still
+   medium).
+4. **Composer trees** (decision 4): `files.backdated`, with tests for a Composer tree, the same
+   path without `vendor/autoload.php`, and a backdated file beside them that isn't Composer's.
+5. **The measurement** (decision 5): the golden case, and John runs `checker analyze` once more
+   on the real collection. The result goes in this plan's as-built notes, with no server
+   details.
+
+Each goes through the agent review, then John's alternate-model review, and merges into dev.
+A release with all five follows, so the server can be checked again from the web interface.
+
+## Not in this plan
+
+- An innocuous name for the setup's account (`ROADMAP.md`, #461).
+- The weak signals left as they are: logins at unusual hours, an interface that sent far more
+  than it received. Each counted ×1.5, and each was real.
+
+## As built
+
+(Filled in as each step merges.)

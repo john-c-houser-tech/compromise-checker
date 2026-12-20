@@ -437,7 +437,7 @@ def web(context: Context) -> list[Finding]:
     return findings
 
 
-COMPOSER_SLACK = 60  # seconds: Composer writes autoload.php once the packages are in
+COMPOSER_SLACK = 60  # seconds: Composer writes its record once the packages are in
 
 
 def _in_composer_package(path: str, items: dict) -> bool:
@@ -447,11 +447,14 @@ def _in_composer_package(path: str, items: dict) -> bool:
     program) under a package's own folder in vendor/, in an application
     Composer manages: one whose vendor/autoload.php the walk listed, in no
     upload, scratch or hidden folder. And only one Composer could have
-    written: Composer rewrites autoload.php at every install, update and
-    dump-autoload, after the packages, so a file changed since (a script
-    dropped and timestomped there) isn't one. At a first collection that is
-    all there is to go on; after the baseline, a new or changed script here
-    is files.web's finding too."""
+    written: one changed no later than Composer last wrote, after the
+    packages, its record of them (vendor/composer/installed.php, whenever
+    its content changes: every package change, and a new version or commit
+    of the application itself) or autoload.php (rewritten only when its
+    content changes; Composer 1 has no installed.php). A file changed since
+    (a script dropped and timestomped there) isn't one. At a
+    first collection that is all there is to go on; after the baseline, a
+    new or changed script here is files.web's finding too."""
     item = items.get(path) or {}
     if item.get("kind") != "script":
         return False
@@ -466,13 +469,21 @@ def _in_composer_package(path: str, items: dict) -> bool:
     autoload = items.get(application + "/vendor/autoload.php")
     if not autoload or autoload.get("type", "-") != "-":
         return False
-    written, changed = parse_time(autoload.get("ctime")), parse_time(item.get("ctime"))
-    if written is None or changed is None:
+    changed = parse_time(item.get("ctime"))
+    if changed is None:
         return False
-    try:
-        return (changed - written).total_seconds() <= COMPOSER_SLACK
-    except TypeError:  # a time with no zone beside one with
-        return False
+    record = items.get(application + "/vendor/composer/installed.php") or {}
+    # Only as Composer writes it: one regular file, of autoload.php's owner.
+    whole = record.get("type", "-") == "-" and record.get("nlink", 1) == 1
+    marks = [autoload] + ([record] if whole and record.get("uid") == autoload.get("uid") else [])
+    for mark in marks:
+        written = parse_time(mark.get("ctime"))
+        try:
+            if written is not None and (changed - written).total_seconds() <= COMPOSER_SLACK:
+                return True
+        except TypeError:  # a time with no zone beside one with
+            continue
+    return False
 
 
 @check("files.backdated", "Programs and scripts whose modification time was set back")

@@ -221,6 +221,21 @@ chown ccadmin:ccadmin /home/ccadmin/.ssh/authorized_keys
 chmod 600 /home/ccadmin/.ssh/authorized_keys
 echo 'ccadmin ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/cc-admin || fail chain-sudo
 chmod 440 /etc/sudoers.d/cc-admin
+# One account writes a large archive to /tmp and runs a transfer tool that is still talking to
+# a public address when the second collection runs: the data-gathered-sent chain. The download
+# is throttled so it lasts for hours; what it fetches is thrown away.
+useradd -m -s /bin/bash ccdata || fail data-account
+runuser -u ccdata -- sh -c 'head -c 62914560 /dev/urandom > /tmp/cc-data.tar.gz' \
+    || fail data-archive
+setsid -f runuser -u ccdata -- curl -s --limit-rate 2k -o /dev/null \
+    https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz \
+    </dev/null >/dev/null 2>&1
+for _ in $(seq 40); do
+    pid=$(pgrep -u ccdata -x curl | head -1)
+    [ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," && break
+    sleep 0.5
+done
+[ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," || fail data-transfer
 # --- Containers (2.9) ---
 # A privileged container mounting the host's root: Docker on Ubuntu,
 # Podman on Rocky (both set up by the read-only proof's setup).
@@ -371,6 +386,20 @@ def expectations(root_fingerprint: str, distro: str = "ubuntu24.04") -> list[Exp
             "requests answered by the new web shell", "web.new_script_hit", "cc-shell.php", "high"
         ),
         Expected(
+            "a large archive in a scratch place",
+            "net.transfer",
+            "/tmp/cc-data.tar.gz",
+            "low",
+            "large archive",
+        ),
+        Expected(
+            "a transfer tool talking to a public address",
+            "net.transfer",
+            "curl (pid",
+            "low",
+            "transfer tool",
+        ),
+        Expected(
             "a traversal the web shell answered",
             "web.exploit",
             "",
@@ -384,7 +413,7 @@ def expectations(root_fingerprint: str, distro: str = "ubuntu24.04") -> list[Exp
 
 
 # Chains the behaviours must complete (the correlation bonus applies).
-EXPECTED_CHAINS = ("new-account-escalated-used", "web-shell-used")
+EXPECTED_CHAINS = ("new-account-escalated-used", "web-shell-used", "data-gathered-sent")
 
 
 @dataclass

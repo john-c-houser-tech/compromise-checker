@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 IN_PLACE, MISSING, NOT_SEEN = "in place", "missing", "not seen"
@@ -154,13 +155,7 @@ def _worst(values: list[tuple[str, str | None]], expect: str) -> tuple[str, str 
 def _setup_value(name: str, default: str | None, setup: _Setup, by_path: dict, files: dict):
     """A setting in one set-up as PHP loads it: (its value, the file that set
     it, its [PATH=]/[HOST=] places, doubts about files in the chain)."""
-    ini = (files.get(setup.name) or {}).get("resolved") or setup.name
-    chain = ([ini] if setup.name in files or ini in by_path else []) + _conf_d(setup.conf_d, files)
-    doubts = [
-        f"{path} is in {setup.name}'s settings but wasn't read"
-        for path in chain
-        if "content_sha256" not in (files.get(path) or {}) and path not in by_path
-    ]
+    chain, doubts = _chain(setup, by_path, files)
     value, source, scoped = default, DEFAULT, []
     for path in chain:
         for item in by_path.get(path, []):
@@ -172,6 +167,19 @@ def _setup_value(name: str, default: str | None, setup: _Setup, by_path: dict, f
             else:
                 value, source = item.get("value"), path
     return value, source, scoped, doubts
+
+
+def _chain(setup: _Setup, by_path: dict, files: dict) -> tuple[list[str], list[str]]:
+    """The files a set-up's PHP loads, in order (its php.ini, then conf.d),
+    and doubts about those that weren't read."""
+    ini = (files.get(setup.name) or {}).get("resolved") or setup.name
+    chain = ([ini] if setup.name in files or ini in by_path else []) + _conf_d(setup.conf_d, files)
+    doubts = [
+        f"{path} is in {setup.name}'s settings but wasn't read"
+        for path in chain
+        if "content_sha256" not in (files.get(path) or {}) and path not in by_path
+    ]
+    return chain, doubts
 
 
 def _places(mitigation: Any, setups: list[_Setup], by_path: dict, files: dict):
@@ -288,3 +296,107 @@ def _pools(name: str, expect: str, setup: _Setup, by_path: dict, value: str | No
         else:
             places.append(Place(where, value, source))
     return places, doubts
+
+
+# PHP-FPM as the system installs it: Debian's names its version
+# (/usr/sbin/php-fpm8.4); RHEL's (/usr/sbin) and Arch's (/usr/bin) don't.
+_FPM_EXE = re.compile(r"^/usr/s?bin/php-fpm(\d+\.\d+)?$")
+# opcache.jit's values that make the buffer: off in any spelling (the ini
+# scanner reads a bare off/no/false/none as empty, which PHP's JIT takes
+# as off, not disable), on, tracing, function, or four CRTO digits.
+_JIT_KEEPS_BUFFER = re.compile(r"|0|1|off|no|false|none|on|yes|true|tracing|function|[0-9]{4}")
+_SIZE = re.compile(r"^(\d+)([kmg]?)$", re.IGNORECASE)
+_FFI = SimpleNamespace(
+    setting=SimpleNamespace(name="ffi.enable"), expect="preload", default="preload"
+)
+
+
+def _bytes(value: str | None) -> int | None:
+    found = _SIZE.match((value or "").strip())
+    if not found:
+        return None
+    return int(found[1]) * {"": 1, "k": 1 << 10, "m": 1 << 20, "g": 1 << 30}[found[2].lower()]
+
+
+def fpm_jit_buffer(
+    exe: str | None,
+    conf: str,
+    machine: str | None,
+    settings: dict[str, dict[str, Any]],
+    files: dict[str, dict[str, Any]],
+    complete: bool,
+) -> str | None:
+    """Why code a PHP-FPM process maps from shared memory is PHP's own JIT
+    buffer, or None (plan first-check-false-alarms, decision 1).
+
+    PHP makes that buffer at start-up when opcache is loaded and on,
+    opcache.jit isn't `disable` (`off` keeps it, so the JIT can be turned
+    on as PHP runs) and opcache.jit_buffer_size is above 0, read as the
+    process's own set-up loads them (`conf`: the configuration its master
+    names, which has to be that set-up's). Code a script maps through FFI
+    looks the same, so FFI has to be closed to scripts everywhere on the
+    host: ffi.enable `preload` (its default) or off, in every set-up, pool,
+    section and site file that can set it, and nothing preloaded
+    (opcache.preload), whose FFI declarations scripts could still reach.
+    PHP's JIT only exists on x86-64 and arm64. Anything not known
+    (settings not collected whole, a file in the chain not read, a default
+    this PHP's version doesn't settle) is None: the finding stays as it
+    is."""
+    found = _FPM_EXE.match(exe or "")
+    if not found or not complete:
+        return None
+    by_path: dict[str, list[dict[str, Any]]] = {}
+    for item in sorted(settings.values(), key=lambda i: i.get("position", 0)):
+        by_path.setdefault(str(item.get("path")), []).append(item)
+    setups = [s for s in _setups(set(files) | set(by_path)) if s.fpm]
+    version = found[1]
+    if version:
+        setups = [s for s in setups if s.name == f"/etc/php/{version}/fpm/php.ini"]
+    else:
+        setups = [s for s in setups if not _DEBIAN.match(s.name)]
+    if len(setups) != 1:
+        return None
+    setup = setups[0]
+    if machine not in ("x86_64", "aarch64") or not conf.startswith(setup.fpm):
+        return None
+    chain, doubts = _chain(setup, by_path, files)
+    if doubts:
+        return None
+    # PHP 8.4 changed the defaults: opcache.jit `disable` with a 64M
+    # buffer, where 8.0 to 8.3 had `tracing` with none. Opcache is built
+    # in from 8.5. A version the binary doesn't name settles none of it.
+    number = tuple(int(n) for n in version.split(".")) if version else None
+    if number is not None and number < (8, 0):
+        return None  # no JIT before PHP 8
+    newer = number is not None and number >= (8, 4)
+    jit_default = None if number is None else "disable" if newer else "tracing"
+    size_default = None if number is None else "64M" if newer else "0"
+
+    def value(name: str, default: str | None) -> str | None:
+        return _setup_value(name, default, setup, by_path, files)[0]
+
+    loaded = (number is not None and number >= (8, 5)) or any(
+        item.get("kind") == "ini"
+        and item.get("name") == "zend_extension"
+        and "opcache" in str(item.get("value") or "").lower()
+        and not str(item.get("section") or "").upper().startswith(("PATH=", "HOST="))
+        for path in chain
+        for item in by_path.get(path, [])
+    )
+    jit = value("opcache.jit", jit_default)
+    size = _bytes(value("opcache.jit_buffer_size", size_default))
+    if not loaded or normal(value("opcache.enable", "1")) != "on":
+        return None
+    if jit is None or not _JIT_KEEPS_BUFFER.fullmatch(jit.strip().lower()) or not size:
+        return None  # disable, or a value PHP refuses (it keeps its default then)
+    if str(value("opcache.preload", "") or "").strip():
+        return None
+    places, ffi_doubts = _places(_FFI, _setups(set(files) | set(by_path)), by_path, files)
+    closed = ("off", "preload")
+    if ffi_doubts or any(p.value is None or normal(p.value) not in closed for p in places):
+        return None
+    shown = f"{size >> 20} MB" if size >= 1 << 20 else f"{size >> 10 or size} KB"
+    return (
+        f"PHP's JIT buffer: opcache.jit is {jit.strip() or 'off'} with a"
+        f" {shown} buffer, and FFI is closed to scripts"
+    )

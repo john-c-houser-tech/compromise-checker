@@ -51,7 +51,7 @@ own login, and what followed from it, were judged like anyone else's.
    - the process is the system's PHP-FPM (`/usr/sbin/php-fpm*`), and the mapping is shared
      memory, nothing else;
    - the server's php.ini files, as collected, make the buffer: opcache on, `opcache.jit` not
-     `disable` (or `0`), and `opcache.jit_buffer_size` above 0, defaults included, as the
+     `disable` (`0` is off, which keeps the buffer), and `opcache.jit_buffer_size` above 0, defaults included, as the
      threat packs' mitigations already work out;
    - FFI isn't open to scripts: `ffi.enable` isn't `true` (its default, `preload`, lets only
      the administrator's preloaded code use it).
@@ -127,3 +127,8 @@ A release with all five follows, so the server can be checked again from the web
   follow the version (8.4: `disable` and 64M; 8.0 to 8.3: `tracing` and 0). FFI is judged
   host-wide with the mitigations' places, so a pool's `php_admin_value` or a site's
   `PHP_ADMIN_VALUE` counts. A PHP built without the JIT would be let through too.
+  After the agent review: only the system's PHP-FPM (a root master, child of init, its title
+  naming the set-up's configuration, and its workers), since anyone can run php-fpm with FFI on
+  from its command line; only `/dev/zero`, not System V memory; `opcache.preload` empty; known
+  `opcache.jit` values only; x86-64 and arm64 only. Not taken: that an empty `opcache.jit`
+  means `disable` (the ini scanner turns a bare `off` into it, and the JIT reads it as off).

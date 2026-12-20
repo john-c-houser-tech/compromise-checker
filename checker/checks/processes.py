@@ -178,6 +178,31 @@ def _processes(context: Context):
             yield process
 
 
+_FPM_MASTER = re.compile(r"php-fpm: master process \((/[^)\s]+)\)\s*")
+
+
+def _system_fpm(context: Context) -> dict[int, str]:
+    """PHP-FPM as the system runs it: each master that is root's and a
+    child of init, with its title naming its configuration, and the
+    workers it started, by pid, with that configuration."""
+    every = context.snapshot.live.get("processes", [])
+    masters = {}
+    for p in every:
+        found = _FPM_MASTER.fullmatch(str(p.get("cmdline") or ""))
+        if found and p.get("ppid") == 1 and p.get("uids") == [0, 0, 0, 0]:
+            masters[p.get("pid")] = (str(p.get("exe") or ""), found[1])
+    tree = {pid: conf for pid, (_, conf) in masters.items()}
+    for p in every:
+        master = masters.get(p.get("ppid"))
+        if (
+            master
+            and str(p.get("exe") or "") == master[0]
+            and str(p.get("cmdline") or "").startswith("php-fpm: pool ")
+        ):
+            tree[p.get("pid")] = master[1]
+    return tree
+
+
 def _finding(check_id, title, band, process, detail, category=COMPROMISE, variant=None) -> Finding:
     pid = process.get("pid")
     comm = process.get("comm") or "?"
@@ -404,9 +429,11 @@ def injected(context: Context) -> list[Finding]:
     system library deleted under a running service is an update the
     service hasn't been restarted for."""
     findings = []
-    jit: dict[str, str | None] = {}
+    jit: dict[tuple[str, str], str | None] = {}
     php = context.snapshot.sections.get("php_settings")
     php_whole = php is not None and php.complete
+    fpm = _system_fpm(context)
+    machine = (context.items("host").get("kernel") or {}).get("machine")
     for p in _processes(context):
         paths = sorted({str(m) for m in p.get("suspicious_mappings") or []})
         if not paths:
@@ -449,14 +476,19 @@ def injected(context: Context) -> list[Finding]:
             # profile can explain one without the other. PHP-FPM whose own
             # settings make that buffer, with FFI closed to scripts, is
             # PHP's JIT and nothing else (plan first-check-false-alarms).
-            exe = str(p.get("exe") or "")
-            if exe not in jit:
-                jit[exe] = fpm_jit_buffer(
-                    exe, context.items("php_settings"), context.items("web_config"), php_whole
-                )
+            # Only the master the system started and its workers: anyone
+            # can run their own php-fpm, with FFI on, as any user.
+            exe, conf = str(p.get("exe") or ""), fpm.get(p.get("pid"))
+            key = (exe, conf or "")
+            if conf and all(x == "/dev/zero" for x in shared) and key not in jit:
+                jit[key] = fpm_jit_buffer(
+                    exe, conf, machine, context.items("php_settings"),
+                    context.items("web_config"), php_whole,
+                )  # fmt: skip
+            explained = jit.get(key) if conf and all(x == "/dev/zero" for x in shared) else None
             title, band, category, variant = (
                 "A process has code mapped from shared memory",
-                "info" if jit[exe] else "medium",
+                "info" if explained else "medium",
                 COMPROMISE,
                 "shared",
             )
@@ -477,8 +509,8 @@ def injected(context: Context) -> list[Finding]:
                 "replaced",
             )
         detail = ", ".join(paths[:5])
-        if variant == "shared" and jit.get(str(p.get("exe") or "")):
-            detail = f"{jit[str(p.get('exe') or '')]}: {detail}"
+        if variant == "shared" and band == "info":
+            detail = f"{explained}: {detail}"
         finding = _finding("process.injected", title, band, p, detail, category)
         finding.variant = variant
         findings.append(finding)

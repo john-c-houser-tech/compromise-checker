@@ -14,7 +14,8 @@ reviewed.
 - PHP-FPM's JIT buffer is told from the server's own PHP settings. Its
   code in shared memory is info, not medium, when PHP's settings make the
   buffer (`opcache.jit=off` still does) and FFI is closed to scripts
-  everywhere on the host. The `base` profile's PHP-FPM rule is gone: it
+  everywhere on the host, and only for the PHP-FPM master the system
+  started and its workers. The `base` profile's PHP-FPM rule is gone: it
   also let through code a script maps through FFI.
 
 ## 0.3.2 (2026-12-20)

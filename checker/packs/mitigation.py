@@ -301,6 +301,10 @@ def _pools(name: str, expect: str, setup: _Setup, by_path: dict, value: str | No
 # PHP-FPM as the system installs it: Debian's names its version
 # (/usr/sbin/php-fpm8.4); RHEL's (/usr/sbin) and Arch's (/usr/bin) don't.
 _FPM_EXE = re.compile(r"^/usr/s?bin/php-fpm(\d+\.\d+)?$")
+# opcache.jit's values that make the buffer: off in any spelling (the ini
+# scanner reads a bare off/no/false/none as empty, which PHP's JIT takes
+# as off, not disable), on, tracing, function, or four CRTO digits.
+_JIT_KEEPS_BUFFER = re.compile(r"|0|1|off|no|false|none|on|yes|true|tracing|function|[0-9]{4}")
 _SIZE = re.compile(r"^(\d+)([kmg]?)$", re.IGNORECASE)
 _FFI = SimpleNamespace(
     setting=SimpleNamespace(name="ffi.enable"), expect="preload", default="preload"
@@ -316,6 +320,8 @@ def _bytes(value: str | None) -> int | None:
 
 def fpm_jit_buffer(
     exe: str | None,
+    conf: str,
+    machine: str | None,
     settings: dict[str, dict[str, Any]],
     files: dict[str, dict[str, Any]],
     complete: bool,
@@ -326,13 +332,16 @@ def fpm_jit_buffer(
     PHP makes that buffer at start-up when opcache is loaded and on,
     opcache.jit isn't `disable` (`off` keeps it, so the JIT can be turned
     on as PHP runs) and opcache.jit_buffer_size is above 0, read as the
-    process's own set-up loads them. Code a script maps through FFI looks
-    the same, so FFI has to be closed to scripts everywhere on the host:
-    ffi.enable `preload` (its default: only the administrator's preloaded
-    code) or off, in every set-up, pool, section and site file that can
-    set it. Anything not known (settings not collected whole, a file in
-    the chain not read, a default this PHP's version doesn't settle) is
-    None: the finding stays as it is."""
+    process's own set-up loads them (`conf`: the configuration its master
+    names, which has to be that set-up's). Code a script maps through FFI
+    looks the same, so FFI has to be closed to scripts everywhere on the
+    host: ffi.enable `preload` (its default) or off, in every set-up, pool,
+    section and site file that can set it, and nothing preloaded
+    (opcache.preload), whose FFI declarations scripts could still reach.
+    PHP's JIT only exists on x86-64 and arm64. Anything not known
+    (settings not collected whole, a file in the chain not read, a default
+    this PHP's version doesn't settle) is None: the finding stays as it
+    is."""
     found = _FPM_EXE.match(exe or "")
     if not found or not complete:
         return None
@@ -348,6 +357,8 @@ def fpm_jit_buffer(
     if len(setups) != 1:
         return None
     setup = setups[0]
+    if machine not in ("x86_64", "aarch64") or not conf.startswith(setup.fpm):
+        return None
     chain, doubts = _chain(setup, by_path, files)
     if doubts:
         return None
@@ -376,7 +387,9 @@ def fpm_jit_buffer(
     size = _bytes(value("opcache.jit_buffer_size", size_default))
     if not loaded or normal(value("opcache.enable", "1")) != "on":
         return None
-    if jit is None or jit.strip().lower() == "disable" or not size:
+    if jit is None or not _JIT_KEEPS_BUFFER.fullmatch(jit.strip().lower()) or not size:
+        return None  # disable, or a value PHP refuses (it keeps its default then)
+    if str(value("opcache.preload", "") or "").strip():
         return None
     places, ffi_doubts = _places(_FFI, _setups(set(files) | set(by_path)), by_path, files)
     closed = ("off", "preload")

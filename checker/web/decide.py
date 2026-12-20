@@ -35,6 +35,7 @@ from checker.whitelist import (
     WhitelistError,
     _StrictLoader,
     build,
+    defaults,
     directory,
     layer_files,
     read_layer,
@@ -281,7 +282,7 @@ def _set_with(base: Path, host: str, group: str | None, layer: str, rule: Rule) 
     label = f"group {group}" if layer == "group" else f"host {host}"
     target = _layer_path(base, host, group, layer)
     files = dict(layer_files(base, host, group))
-    layers = []
+    layers = defaults(base)  # as whitelist.load builds it
     for name in ("global", f"group {group}" if group else None, f"host {host}"):
         here = files.get(name)
         if name == label:

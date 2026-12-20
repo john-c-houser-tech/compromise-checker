@@ -11,6 +11,10 @@ reviewed.
 
 ## Unreleased
 
+- The `base` profile applies to every host, as the widest layer of its
+  whitelist, without a file naming it. `checker config set base_profile
+  off` turns it off; any layer can `disable` one of its rules. `checker
+  whitelist stale` leaves its rules out.
 - PHP-FPM's JIT buffer is told from the server's own PHP settings. Its
   code in shared memory is info, not medium, when PHP's settings make the
   buffer (`opcache.jit=off` still does) and FFI is closed to scripts

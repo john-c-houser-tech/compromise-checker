@@ -264,6 +264,9 @@ Each change, with the reason the results gave for it:
   its own settings make the buffer and FFI is closed to scripts; the
   `base` profile's rule for it is gone, since a rule can't tell it from
   code a script maps through FFI.
+- **The `base` profile applies to every host** unless `base_profile` is
+  off. Only a whitelist file named it before, so a server added in the
+  web interface never had it.
 - **The `base` profile** suppresses firewalld's libffi closures (on the
   RHEL family; the `libffi` kind only, firewalld only, on the system's
   Python) and AlmaLinux 10's `/boot/efi` modes. A profile named in several

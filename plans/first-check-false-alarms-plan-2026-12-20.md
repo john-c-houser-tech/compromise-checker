@@ -132,3 +132,12 @@ A release with all five follows, so the server can be checked again from the web
   from its command line; only `/dev/zero`, not System V memory; `opcache.preload` empty; known
   `opcache.jit` values only; x86-64 and arm64 only. Not taken: that an empty `opcache.jit`
   means `disable` (the ini scanner turns a bare `off` into it, and the JIT reads it as off).
+  Merged as #463, with `CHECKS_VERSION` 47.
+- **Step 1b** (`feat/base-profile-default`): `whitelist.defaults(home)` is the widest layer
+  ("defaults") of every set `load`, `load_with` and `other_sets` build, unless `config.yaml` has
+  `base_profile: false` (settable, so in the configuration's history). `whitelist stale` leaves
+  the base rules out. Every host's whitelist hash changes, so stored analyses are redone.
+  After the agent review: the web interface's proposal preview builds its set with the
+  defaults too; a `disable` of a base rule while base is off is kept, not an error; an
+  unreadable `config.yaml` is a whitelist error; `stale` opens no analysis for a host with
+  only base rules.

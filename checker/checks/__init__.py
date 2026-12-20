@@ -73,7 +73,9 @@ from checker.snapshot import Snapshot
 # information (step 3).
 # 49: a backdated script in a Composer package, in an application with vendor/autoload.php, is
 # information (step 4).
-CHECKS_VERSION = 49
+# 50: a large archive in a scratch place names its owner and when it was written, for the
+# data-leaving chain (first-check scoring plan, decision 4).
+CHECKS_VERSION = 50
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

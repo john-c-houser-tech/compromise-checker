@@ -91,6 +91,7 @@ data like the ratios):
 | `new-account-escalated-used` | a *new* account or key → a sudo rule, privileged group or group membership for it → a login by it | 7 days | ×5 |
 | `guessed-then-entrenched` | a login after repeated failures → a new key, sudo rule or privileged group for it | 24 hours | ×5 |
 | `web-shell-used` | a script new since the baseline answering requests (`web.new_script_hit`, its account the file's owner) → that web account starting a shell or tool (`web.worker_child`), in order: from the script's first answered request to an hour after its last | 1 hour, ordered | ×5 |
+| `data-gathered-sent` | a large archive in a scratch place, owned by the account (`net.transfer` `archive`, timed by its change time) and a transfer tool it runs talking to a public address (`net.transfer` `tool`), in either order | 24 hours | ×5 |
 
 - Each chain counts **once**, however many accounts complete it.
 - Only findings the score counts are steps: compromise indicators, not
@@ -108,6 +109,9 @@ data like the ratios):
   such a chain can't be told and isn't counted.
 - The tool's own account (the one its current session logged in as)
   never completes a chain: its earlier visits' logins are in the logs.
+- A backup job that writes its archive to a scratch place and sends it
+  with `rsync` or `scp` completes `data-gathered-sent`. Whitelist the job's
+  archive path.
 - A new administrator account that is created, given sudo and used is
   exactly what the first chain describes. Where that is routine (a
   provisioner), whitelist one of its steps for that account.
@@ -115,7 +119,7 @@ data like the ratios):
   with the findings that made it listed under it in the report; the
   assessment records each chain's findings and events.
 
-Not chains yet, though their checks exist: a file in a scratch place, then
+Not chains yet, though their checks exist: a program in a scratch place, then
 an outbound connection; anything high, then logging stopped or history
 wiped. Each would need its own proof before it is added.
 

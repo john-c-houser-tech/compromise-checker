@@ -300,6 +300,28 @@ def test_weak_transfer_signs():
     ]
 
 
+def test_an_archive_names_its_owner_and_when_it_was_written():
+    # For the data-leaving chain (first-check scoring plan, decision 4): the owner by name, and
+    # the change time, which a program can't set back as it can the modification time.
+    known = accounts()
+    uid, name = next((i["uid"], n) for n, i in known.items() if i.get("uid", 0) >= 1000)
+    files = {
+        "/tmp/dump.tar.zst": {"size": 200 * 1024**2, "uid": uid, "mtime": "2020-01-01T00:00:00Z",
+                              "ctime": "2026-11-01T10:00:00Z"},
+        "/tmp/odd.tgz": {"size": 200 * 1024**2, "uid": 4242, "mtime": "2026-11-01T09:00:00Z"},
+        "/tmp/none.zip": {"size": 200 * 1024**2},
+    }  # fmt: skip
+    results = of(run([], snap(live([], []), accounts=known, unusual_files=files)), "net.transfer")
+    by_path = {f.summary.split(" ")[0]: f for f in results}
+    dump = by_path["/tmp/dump.tar.zst"]
+    assert f"account:{name}" in dump.entities
+    assert dump.first_seen == dump.last_seen == "2026-11-01T10:00:00Z"
+    assert "account:4242" in by_path["/tmp/odd.tgz"].entities  # an owner with no account
+    assert by_path["/tmp/odd.tgz"].first_seen == "2026-11-01T09:00:00Z"  # no change time
+    assert not [e for e in by_path["/tmp/none.zip"].entities if e.startswith("account:")]
+    assert by_path["/tmp/none.zip"].first_seen is None
+
+
 def test_a_set_in_a_table_named_like_fail2bans_needs_it_running():
     rules = {
         "nft: [inet f2b-table / set addr-set-sshd] (managed by other software: rules not"

@@ -11,6 +11,10 @@ reviewed.
 
 ## Unreleased
 
+- A new chain, `data-gathered-sent`: a large archive in a scratch place and
+  a transfer tool talking to a public address, by one account within 24
+  hours, add a ×5 bonus. A large archive's finding now names its owner and
+  when it was written.
 - A backdated script in a Composer package (`vendor/<vendor>/<package>/`,
   in an application with `vendor/autoload.php`) is information: Composer
   unpacks packages with their own dates.

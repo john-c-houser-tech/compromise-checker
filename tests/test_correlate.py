@@ -284,8 +284,54 @@ def test_chains_are_data():
         "new-account-escalated-used",
         "guessed-then-entrenched",
         "web-shell-used",
+        "data-gathered-sent",
     }
     assert all(c.ratio > 1 for c in CHAINS)
+
+
+# --- data gathered and sent out (plans/first-check-scoring-plan-2026-12-20.md, decision 4) ---
+
+
+def leaving(archive_at=DAY0, tool_at=LATER, archive_owner="www-data", tool_user="www-data"):
+    def low(variant, account, at):
+        return {**f("net.transfer", account, at), "variant": variant, "band": "low",
+                "last_seen": at}  # fmt: skip
+
+    return [low("archive", archive_owner, archive_at), low("tool", tool_user, tool_at)]
+
+
+def test_an_archive_and_a_transfer_tool_by_one_account_are_a_chain():
+    [chain] = find_chains(leaving(), [])
+    assert chain["chain"] == "data-gathered-sent" and chain["account"] == "www-data"
+    assert chain["findings"] == [0, 1]
+    # Either order: the tool may have been running before the archive was written.
+    [chain] = find_chains(leaving(archive_at=LATER, tool_at=DAY0), [])
+    assert chain["chain"] == "data-gathered-sent"
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"tool_user": "backup"}, "two accounts: two people's ordinary work"),
+        ({"tool_at": "2026-11-02T10:00:01+00:00"}, "more than 24 hours apart"),
+        ({"archive_at": "2026-10-31T09:59:59+00:00"}, "more than 24 hours apart, archive first"),
+    ],
+)
+def test_an_archive_and_a_tool_apart_are_no_chain(change, why):
+    assert find_chains(leaving(**change), []) == [], why
+
+
+def test_the_tool_s_own_account_completes_no_data_chain():
+    own = Event(LATER, LATER, "x", "ssh.login.accepted", {"user": "www-data"}, own_session=True)
+    assert find_chains(leaving(), [own]) == []
+
+
+def test_the_data_chain_counts_above_the_weak_ceiling():
+    findings = leaving()
+    chains = find_chains(findings, [])
+    result = score([dict(x) for x in findings], 0.02, chains)
+    assert result["band"] == "Elevated"
+    assert result["probability"] == pytest.approx(0.187, abs=1e-3)
 
 
 def test_an_analysis_records_its_chains(home):

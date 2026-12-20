@@ -284,6 +284,20 @@ CHAINS = (
         5.0,
         ordered=True,
     ),
+    # DESIGN.md §11.3's outbound transfer, which the weak-findings ceiling made matter more:
+    # weak signs telling one story count as one (plans/first-check-scoring-plan-2026-12-20.md,
+    # decisions 3 and 4, John 2026-12-20). Either order: archive first, or the tool already
+    # running.
+    Chain(
+        "data-gathered-sent",
+        "A large archive in a scratch place, and a transfer tool talking out, by one account",
+        (
+            Step("a large archive in a scratch place", (("net.transfer", "archive"),)),
+            Step("a transfer tool talking to a public address", (("net.transfer", "tool"),)),
+        ),
+        timedelta(hours=24),
+        5.0,
+    ),
 )
 
 

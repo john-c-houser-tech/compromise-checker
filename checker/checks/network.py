@@ -120,6 +120,9 @@ ARCHIVE = re.compile(
     r"|cpio|part)$"
 )
 LARGE_ARCHIVE = 50 * 1024 * 1024
+# When an archive was written, for the data-leaving chain: its change time, which a program
+# can't set back the way it can its modification time (the modification time when it's missing).
+ARCHIVE_TIME = "ctime"
 # Bridges for containers and VMs: what they "send" goes into the guests.
 VIRTUAL_BRIDGES = re.compile(r"^(?:lo|docker\d*|br-|cni|cbr|virbr|lxdbr|podman|flannel|veth)")
 # ssh's options that take an argument (man ssh), and those that forward.
@@ -1250,10 +1253,17 @@ def promiscuous(context: Context) -> list[Finding]:
     variants=("archive", "tool", "counters"),
 )
 def transfer(context: Context) -> list[Finding]:
-    """Each weak alone (low): mostly material for chains."""
+    """Each weak alone (low): mostly material for chains. An archive names
+    its owner and when it was written, so the data-leaving chain can tie it
+    to a transfer tool that account ran (plans/first-check-scoring-plan,
+    decision 4)."""
     findings = []
+    processes, users = _processes(context), _accounts_by_uid(context)
     for path, item in context.items("unusual_files").items():
         if (item.get("size") or 0) >= LARGE_ARCHIVE and ARCHIVE.search(path.lower()):
+            uid = item.get("uid")
+            owner = [f"account:{users.get(uid, str(uid))}"] if uid is not None else []
+            written = item.get(ARCHIVE_TIME) or item.get("mtime")
             findings.append(
                 Finding(
                     "net.transfer",
@@ -1261,12 +1271,13 @@ def transfer(context: Context) -> list[Finding]:
                     COMPROMISE,
                     "low",
                     f"{path} ({item.get('size') // (1024 * 1024)} MB)",
-                    [f"path:{path}"],
+                    [f"path:{path}", *owner],
                     [{"item": ["unusual_files", path]}],
+                    written,
+                    written,
                     variant="archive",
                 )
             )
-    processes, users = _processes(context), _accounts_by_uid(context)
     for sock in context.snapshot.live.get("sockets", []):
         remote = sock.get("remote") or []
         if not _open(sock) or not _public(str(remote[0])):

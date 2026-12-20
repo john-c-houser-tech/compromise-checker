@@ -74,6 +74,28 @@ holds back one check firing many times, but nothing holds back many checks each 
    - **log 2:** at most 3.9%, the same doubling the group and family caps allow. That would make
      lows count for little beside a medium.
 
+3. **A chain for data gathered and sent out, in the same release.**
+   **Decided: yes (John, 2026-12-20).** DESIGN.md §11.3 names a chain ending in an outbound
+   transfer, and `docs/checks.md` calls `net.transfer`'s findings "mostly material for chains",
+   but no chain uses them. With the ceiling, a chain is what lets weak signs that tell one story
+   count as one, so it ships with the ceiling.
+4. **What the chain takes.**
+   Recommended: for one account, a large archive in a scratch place it owns (`net.transfer`
+   `archive`) and a transfer tool it runs talking to a public address (`net.transfer` `tool`),
+   within 24 hours of each other, in either order. Ratio 5, as the other chains.
+   - **What it gives:** the two lows and the chain come to about 19%, Elevated, from the 2% prior.
+   - **What it needs:** the archive finding names no account and no time today. It would gain
+     the file's owner (`account:`) and its modification time as when it was seen, so
+     `CHECKS_VERSION` goes up.
+   - **What could set it off on a clean server:** a backup job that writes its archive to
+     `/tmp` and sends it with `rsync` or `scp`. That reads as Elevated, and a whitelist rule for
+     the job's archive path explains it.
+   - **Not recommended:**
+     - `net.peer`'s new destinations: they need a baseline, so a first check has none, and they
+       name no account.
+     - Matching the two steps across accounts: two different people's ordinary work would
+       complete it.
+
 ## Steps (one pull request each, after the decisions)
 
 1. **The ceiling** (both decisions): a cap kind `weak` in `scoring._apply_caps`, applied after
@@ -84,6 +106,12 @@ holds back one check firing many times, but nothing holds back many checks each 
    - The expected-failure mark comes off `test_a_first_check_shaped_like_a_production_web_server_comes_out_low`.
    - Tests: lows alone stop at the ceiling; a medium plus lows; a chain over lows keeps its bonus;
      an uncertain low counts at its halved weight inside the ceiling.
+1b. **The data-leaving chain** (decisions 3 and 4): the `archive` finding gains its owner and
+   time, and `correlate.CHAINS` gains the chain.
+   - `CHECKS_VERSION` goes up; DESIGN.md §11.3, `docs/scoring.md` (Chains) and `docs/checks.md`
+     describe it.
+   - Tests: the chain found for one account, in either order; not across accounts; not over
+     24 hours; not for the tool's own account.
 2. **The measurement again:** the shaped case comes out Low. John runs `checker analyze` on the
    real collection, and the result goes in this plan's as-built notes, with no server details.
 

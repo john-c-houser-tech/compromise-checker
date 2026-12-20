@@ -9355,6 +9355,7 @@ def test_a_server_the_commands_don_t_suit_says_why_and_keeps_asking_for_its_key(
     section = text.split('<section class="connect"', 1)[1].split("</section>", 1)[0]
     assert "Connect this server" in section and words in section, section
     assert "useradd" not in text and "Ask the server for its key" in text
+    assert 'id="settings"' in text and ("#settings" in section or "/help#" in section)
 
 
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):

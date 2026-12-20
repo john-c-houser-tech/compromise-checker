@@ -193,7 +193,7 @@
 <ul>{% for stop in stops %}<li>{{ stop }}</li>{% endfor %}</ul>
 {% endif %}
 
-<h2>Settings</h2>
+<h2 id="settings">Settings</h2>
 {{ parts.problem_list(problems, level=3) }}
 <p class="note">A new address or port is checked against the keys confirmed for that address, and new results are still compared with this server's old baseline. A group brings in that group's rules, and a lower starting estimate makes the same findings look less worrying: both can hide what matters.</p>
 <form method="post" action="{{ url('server_change') }}">

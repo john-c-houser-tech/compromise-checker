@@ -42,6 +42,7 @@ own login, and what followed from it, were judged like anyone else's.
 ## Decisions (John's to make, one at a time)
 
 1. **PHP's JIT buffer is recognised by the check, from the server's own PHP settings.**
+   **Decided: yes, as recommended (John, 2026-12-20).**
    `base-php-fpm-opcache` can't simply be turned on for everyone: its own reason says code a
    script maps through PHP's FFI looks the same, so on every PHP server that attack would stop
    showing (a side-agent note, 2026-12-20). Recommended instead: `process.injected` itself

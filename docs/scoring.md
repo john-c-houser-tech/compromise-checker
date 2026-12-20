@@ -264,6 +264,12 @@ Each change, with the reason the results gave for it:
   its own settings make the buffer and FFI is closed to scripts; the
   `base` profile's rule for it is gone, since a rule can't tell it from
   code a script maps through FFI.
+- **The account this tool's setup made is information at the first check**
+  (`account.log_changes`). The guided setup's `useradd`, minutes before a
+  server's first check, was a medium finding there. Only an account the
+  setup made (the server's account setting is "new"), its last creation
+  within a day before that check, as it is now and with no root-equivalent
+  primary group, and its own group created with it; anything else counts.
 - **The `base` profile applies to every host** unless `base_profile` is
   off. Only a whitelist file named it before, so a server added in the
   web interface never had it.

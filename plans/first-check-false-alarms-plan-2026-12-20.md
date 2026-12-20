@@ -77,7 +77,8 @@ own login, and what followed from it, were judged like anyone else's.
    logged before the tool's first login to it, drops to info with "made for this tool". Its
    deletion of an earlier attempt stays low: the tool can't tell that from someone else's
    account being removed.
-4. **Scripts in a Composer tree are unpacked, not backdated.** Recommended: in `files.backdated`,
+4. **Scripts in a Composer tree are unpacked, not backdated.**
+   **Decided: yes, as recommended (John, 2026-12-20).** Recommended: in `files.backdated`,
    a program or script under `…/vendor/<vendor>/<package>/` in an application that also has
    `vendor/autoload.php` drops to info, saying Composer unpacks packages with their own dates.
    Anything else in the same folder still counts, and a script changed in `vendor/` after the

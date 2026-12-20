@@ -76,9 +76,12 @@ them and cut them.
   several from different checks say far less than their product. Lows alone
   can't take a host out of Low (from 2%, at most 5.8%), but they still add
   to anything stronger: a medium and some lows give about 20%, a high and
-  some lows about 55%. A finding a threat pack raised above the low band's
-  ratio isn't weak, and chains keep their bonus. The contributors mark a
-  finding cut only by this ceiling `weak`.
+  some lows about 55%. That holds while the prior is under about 3.6%; from
+  a higher one, as a host's own prior or a threat pack's raise may set it,
+  lows alone can still reach Elevated. A finding a threat pack raised above
+  the low band's ratio isn't weak, nor is a low in a group a stronger
+  finding leads (the group cap already holds it), and chains keep their
+  bonus. The contributors mark a finding cut only by this ceiling `weak`.
 - **Order never matters.** Ties are broken by what findings say, never by
   where they are in the list, so the same findings always give the same
   score. The contributors' table marks a finding "capped" only when a cap
@@ -153,7 +156,8 @@ From the default 2% prior: one high finding gives 29% (Elevated); one
 critical, 67% (High); two highs from different checks, about different
 things, 89% (High); a high and a critical, 98% (Critical). Two highs from
 one check give 45% (Elevated): the family cap counts the second as a
-doubling. Percentages are shown rounded down, so the number shown is never
+doubling. Any number of lows from different checks give at most 5.8%
+(Low): together they add at most a tripling. Percentages are shown rounded down, so the number shown is never
 across a band's edge from its band (0.4999 is 49%, Elevated), and priors
 under 1% keep a decimal. DESIGN.md §11.3's worked example: one ratio-20 finding gives
 29%, and adding a ratio-5 finding gives 67%.
@@ -233,7 +237,7 @@ Each change, with the reason the results gave for it:
   four checks (an earlier setup attempt's removal, two mistyped sudo passwords, two odd-hour
   logins, a busy eth0), with the prior raised to 2.5% by three short, patched exposures. With
   the ceiling it reads 7.2%, Low. On the golden cases, the detection and deploy cases lose
-  between 1 and 2.7 in log-odds and stay Critical; the fresh cases don't move.
+  between 1 and 2.7 in log-odds (Omarchy's 0.97) and stay Critical; the fresh cases don't move.
 
 - **A one-off window over the work between two collections makes its mediums and lows
   informational** (DD.4, John 2026-11-29; `docs/whitelists.md`). A deploy touches about eight

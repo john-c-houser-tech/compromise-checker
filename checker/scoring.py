@@ -43,9 +43,10 @@ EXTRA = math.log(2)
 # Weak findings together: everything those with a ratio no higher than the low band's add,
 # after the group and family caps, is at most WEAK_CEILING. On a server people work on some
 # weak findings are close to certain, so several from different checks are far less telling
-# than their product: four ordinary lows took a clean first check to Elevated. A pack-raised
-# finding, a medium's or above, and chains count as before
-# (plans/first-check-scoring-plan-2026-12-20.md, John 2026-12-20).
+# than their product: four ordinary lows took a clean first check to Elevated. A finding whose
+# ratio is above the low band's (a medium's or above, or one a pack raised above it), a weak one
+# in a group a stronger one leads, and chains count as before. Lows alone stay Low only while
+# the prior is under about 3.6% (plans/first-check-scoring-plan-2026-12-20.md, John 2026-12-20).
 WEAK_RATIO = BAND_RATIOS["low"]
 WEAK_CEILING = math.log(3)
 
@@ -239,6 +240,7 @@ def _apply_caps(findings: list[dict[str, Any]], counted: list[int]) -> dict[int,
         by_check[findings[i]["check"]] += 1
     capped: dict[int, str] = {}
     leads = []
+    lead_of: dict[int, int] = {}
     for members in _groups(findings, counted):
         outside = {
             i: by_check[findings[i]["check"]]
@@ -250,6 +252,7 @@ def _apply_caps(findings: list[dict[str, Any]], counted: list[int]) -> dict[int,
             key=lambda i: (-findings[i]["contribution"], outside[i], *_key(findings[i])[1:]),
         )
         leads.append(ordered[0])
+        lead_of.update(dict.fromkeys(members, ordered[0]))
         capped.update(dict.fromkeys(_cap(findings, ordered), "group"))
     families = defaultdict(list)
     for i in leads:
@@ -257,7 +260,13 @@ def _apply_caps(findings: list[dict[str, Any]], counted: list[int]) -> dict[int,
     for members in families.values():
         ordered = sorted(members, key=lambda i: _key(findings[i]))
         capped.update(dict.fromkeys(_cap(findings, ordered), "family"))
-    weak = [i for i in counted if findings[i]["ratio"] <= WEAK_RATIO]
+    # A weak finding about the same file or process as a stronger one is part of that
+    # behaviour, already held to the group's doubling: it doesn't use up the weak allowance.
+    weak = [
+        i
+        for i in counted
+        if findings[i]["ratio"] <= WEAK_RATIO and findings[lead_of[i]]["ratio"] <= WEAK_RATIO
+    ]
     together = sum(findings[i]["contribution"] for i in weak)
     if together > WEAK_CEILING:
         scale = WEAK_CEILING / together

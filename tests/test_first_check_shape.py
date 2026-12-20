@@ -19,6 +19,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import pytest
 from test_pack_mitigation import setting_items
 
 from checker.events import Event, mark_own_session
@@ -263,6 +264,9 @@ def test_a_first_check_shaped_like_a_production_web_server_comes_out_low(monkeyp
     monkeypatch.setattr(golden, "PRIOR", (exposed_prior(), "golden, raised by exposure"))
     score = golden.run_case(case)["score"]
     assert score["band"] == "Low", json.dumps(score["contributors"], indent=1)
+    # Its four lows meet the ceiling, over the prior as the exposure raised it.
+    assert score["probability"] == pytest.approx(0.0716, abs=1e-3)
+    assert {c["capped"] for c in score["contributors"]} <= {"weak", "family"}
 
 
 def test_the_tool_s_own_login_is_found_by_its_key_through_the_router():

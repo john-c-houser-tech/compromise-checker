@@ -186,6 +186,53 @@ def test_a_finding_a_pack_raised_isnt_weak():
     assert result["log_odds"] - logit(0.02) == pytest.approx(math.log(4) + WEAK_CEILING, abs=1e-3)
 
 
+def test_lows_grouped_with_a_stronger_finding_dont_use_up_the_weak_allowance():
+    # A high on /a with three lows on /a: one behaviour, held by the group cap. Two other lows
+    # from other checks still add their full 2 x log 1.5 (under log 3); counted with the group's
+    # doubling they'd have been cut.
+    same = [f("h", "high", entities=["path:/a"])] + [
+        f(f"g.{i}", "low", entities=["path:/a"]) for i in range(3)
+    ]
+    result = score([*same, *lows(2)], 0.02)
+    expected = math.log(20) + EXTRA + 2 * math.log(1.5)
+    assert result["log_odds"] - logit(0.02) == pytest.approx(expected, abs=1e-3)
+
+
+def test_what_counts_as_weak_is_the_ratio_a_finding_is_scored_at(monkeypatch):
+    # A medium lowered by planned work is weak; an uncertain medium (counted at half) isn't;
+    # an override moves a check across the line either way.
+    lowered = f("m", "low", maintenance="window")
+    assert score([lowered, *lows(9)], 0.02)["log_odds"] - logit(0.02) == pytest.approx(
+        WEAK_CEILING, abs=1e-3
+    )
+    unsure = f("m", "medium", uncertain="partial")
+    assert score([unsure, *lows(9)], 0.02)["log_odds"] - logit(0.02) == pytest.approx(
+        math.log(4) / 2 + WEAK_CEILING, abs=1e-3
+    )
+    monkeypatch.setitem(__import__("checker.scoring").scoring.OVERRIDES, ("weak.0", None), 2.0)
+    assert score(lows(9), 0.02)["log_odds"] - logit(0.02) == pytest.approx(
+        math.log(2) + WEAK_CEILING, abs=1e-3
+    )
+
+
+def test_weak_findings_never_depend_on_their_order():
+    import itertools
+
+    mixed = [
+        f("files.scratch", "medium", entities=["path:/tmp/x"]),
+        f("files.backdated", "low", entities=["path:/tmp/x"]),
+        f("files.backdated", "low", entities=["path:/usr/local/bin/y"]),
+        f("ssh.login_hours", "low", uncertain="partial"),
+        f("net.transfer", "low"),
+        f("account.password", "low"),
+    ]
+    results = {
+        round(score([dict(x) for x in order], 0.02)["log_odds"], 9)
+        for order in itertools.permutations(mixed)
+    }
+    assert len(results) == 1
+
+
 def test_uncertain_weak_findings_count_half_inside_the_ceiling():
     unsure = [{**x, "uncertain": "partial"} for x in lows(4)]
     result = score(unsure, 0.02)

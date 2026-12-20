@@ -11,6 +11,10 @@ reviewed.
 
 ## Unreleased
 
+- **Connect this server works for a server signing in with an SSH agent.** Paste the public half
+  of the agent's key, and the setup commands are made for it, with its fingerprint shown. A key
+  file with a passphrase says why it gets no commands (no unattended check can type one) and
+  suggests this machine's own key first, or an agent.
 - **Connect this server is never silent.** A server the setup commands can't be made for, such as
   one that logs in with an SSH agent or a password, still shows Connect this server, saying why and
   what to change, above asking the server for its key.

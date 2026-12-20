@@ -42,6 +42,7 @@ LABELS = {
     "port": "SSH port",
     "user": "Account",
     "account": "Its account",
+    "agent_key": "Its agent's key",
     "auth": "How it logs in",
     "key_path": "Key file",
     "sudo": "How it gets administrator rights",

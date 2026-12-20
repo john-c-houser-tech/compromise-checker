@@ -1,5 +1,14 @@
 {% extends "base.html.j2" %}
 {% import "parts.html.j2" as parts %}
+{% macro agent_key_form(host, errors) -%}
+<form method="post" action="{{ url('server_agent_key') }}" class="agent-key">
+  {{ csrf_input }}
+  <input type="hidden" name="host" value="{{ host.name }}">
+  <div class="field"><label for="f-agent_key">The public half of your agent's key</label>{{ parts.said(errors, "agent_key") }} <small id="hint-agent_key">The one line in its file ending .pub, such as ~/.ssh/id_ed25519.pub, starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. <code>ssh-add -L</code> lists the keys your agent holds.</small>
+  <textarea id="f-agent_key" name="agent_key" rows="3" autocomplete="off" spellcheck="false" aria-describedby="hint-agent_key{{ parts.also(errors, "agent_key") }}"{{ parts.invalid(errors, "agent_key") }}></textarea></div>
+  <button>Use this key</button>
+</form>
+{%- endmacro %}
 {% block title %}{{ host.name }}: manage: {{ product_name() }}{% endblock %}
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
@@ -62,6 +71,8 @@
 {% else %}
 <p class="step-of" id="connect-step">Connect this server · step 2 of 2</p>
 <h2 id="connect-title" aria-describedby="connect-step">Set up the server</h2>
+{% if host.auth == "agent" %}<p class="where-chosen">Made for the key you pasted from your SSH agent, <code>{{ connect.fingerprint }}</code>.</p>
+<details class="agent-key"><summary>Paste a different key</summary>{{ agent_key_form(host, agent_key_errors) }}</details>{% endif %}
 <p class="where-chosen">{% if connect.address %}The key works only from {{ connect.address }}.{% else %}The key works from any address.{% endif %} <a href="{{ url('manage_server') }}?{{ {"host": host.name, "where": connect.where, "from": connect.typed_from if connect.address else ""} | urlencode }}&amp;step=1#connect-title">Change<span class="visually-hidden"> where it may sign in from</span></a></p>
 <p>You'll need someone who can already act as an administrator on the server{% if connect.kind == "existing" %}, such as whoever looks after {{ host.user }}{% endif %}, signed in from the server provider's web console or over SSH. They paste the commands there once.</p>
 {% if connect.kind == "existing" %}
@@ -127,8 +138,9 @@
 {% if connect %}
 <section class="connect" aria-labelledby="connect-title">
 <h2 id="connect-title">Connect this server</h2>
-{{ parts.why_no_commands(host, connect.kind, connect.plain_account, connect.usable_python, connect.public) }}
-{% if connect.plain_account and connect.usable_python and host.auth != "key" %}<p>Once the account is set up on the server some other way, confirm its key below.</p>{% endif %}
+{{ parts.why_no_commands(host, connect.kind, connect.plain_account, connect.usable_python, connect.public, connect.locked, here=True) }}
+{% if host.auth == "agent" and not connect.public %}{{ agent_key_form(host, agent_key_errors) }}{% endif %}
+{% if connect.plain_account and connect.usable_python and host.auth == "password" %}<p>Once the account is set up on the server some other way, confirm its key below.</p>{% endif %}
 </section>
 {% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>

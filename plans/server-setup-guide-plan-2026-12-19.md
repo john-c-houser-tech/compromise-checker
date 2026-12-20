@@ -136,3 +136,12 @@ password", which many organizations require, and got no server-side steps at all
   server box, saying why and what to change: the same words as the prepare page, from one macro
   (`parts.why_no_commands`). The fingerprint question below it is unchanged. A confirmed server,
   or one whose key changed, shows no box, as before.
+- Step 5 (2026-12-19), changed with John's yes: a key file with a passphrase gets no commands from
+  its `.pub`, since no unattended check can type the passphrase and nothing could sign in with
+  them. Its Connect box says so and suggests this machine's own key first, then an SSH agent, with
+  the note that checks then run only while that agent is running (a scheduled run carries the
+  agent's socket from the session that set it up). An agent server gets a paste box: the pasted
+  line is parsed with asyncssh, cut to type and base64, and kept as the server's `agent_key`
+  through a consequential action, since the commands install whatever key is set. A private key
+  pasted by mistake is refused and never shown again. Step 2 names the pasted key's fingerprint,
+  with "Paste a different key".

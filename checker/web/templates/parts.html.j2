@@ -186,7 +186,7 @@
 
 {# Why Connect this server has no commands for this server, and what to change (step 4 of the
    server-setup plan, 2026-12-19: never silent). #}
-{% macro why_no_commands(host, kind, plain_account, usable_python, public) -%}
+{% macro why_no_commands(host, kind, plain_account, usable_python, public, locked=False, here=False) -%}
 {% if not plain_account and kind == "root" %}
 <p class="error">This server is set to log in as root, so its account has to be root, not {{ host.user }}. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#settings">Change it</a>, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
 {% elif not plain_account and kind == "existing" %}
@@ -195,7 +195,11 @@
 <p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#settings">Choose a plain one</a>, such as compromise-checker, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
 {% elif not usable_python %}
 <p class="error">These commands can't use the Python set for this server, {{ host.python }}: it has to be python3, python3.12 or a full path. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#settings">Change it</a>.</p>
+{% elif not public and host.auth == "agent" %}
+<p class="error">This server signs in with an SSH agent, so its key isn't in a file here. {% if here %}Paste the public half of the key your agent signs in with, below, and the commands are made for it.{% else %}Paste the public half of the key your agent signs in with on <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#connect-title">the server's page</a>, and the commands are made for it.{% endif %}</p>
+{% elif not public and locked %}
+<p class="error">The key file for this server has a passphrase. A check nobody is watching can't type one, so no check could sign in with it, and these commands aren't made for it. Use this machine's own key, which has none, by changing the key file in <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#settings">its settings</a>. Or load the key into an SSH agent and set this server to sign in with the agent, but then checks run only while that agent is running and holds the key, so scheduled checks may find no agent.</p>
 {% elif not public %}
-<p class="error">These commands need the public part of the key this server logs in with, and this machine can't read one.{% if host.auth == "agent" %} This server logs in with an SSH agent, so its key isn't on this machine. <a href="{{ url('help') }}#scanner-account">Help</a> says how to set it up with your key.{% elif host.auth == "password" %} This server logs in with a password, which these commands don't set up. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.{% else %} <a href="{{ url('first_setup') }}">Make this machine's key</a>, or check the key file on <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#settings">its settings</a>.{% endif %}</p>
+<p class="error">These commands need the public part of the key this server logs in with, and this machine can't read one.{% if host.auth == "password" %} This server logs in with a password, which these commands don't set up. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.{% else %} <a href="{{ url('first_setup') }}">Make this machine's key</a>, or check the key file on <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}#settings">its settings</a>.{% endif %}</p>
 {% endif %}
 {%- endmacro %}

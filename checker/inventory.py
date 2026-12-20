@@ -40,6 +40,9 @@ def known_hosts_file(base: Path | None = None) -> Path:
     return (base or home()) / "known_hosts"
 
 
+_PUBLIC_KEY = re.compile(r"(?:ssh|ecdsa|sk)-[a-z0-9@.-]{1,60} [A-Za-z0-9+/]{16,16384}={0,2}")
+
+
 class Host(BaseModel):
     """One server the tool may check, and how to log in to it."""
 
@@ -58,6 +61,9 @@ class Host(BaseModel):
     # Whether the web page's setup commands make the account or use one already on the server
     # (John, 2026-12-19): only those commands read it, so a check never does.
     account: Literal["new", "existing"] = "new"
+    # With an SSH agent, the public half of the key it signs in with, pasted on the server's page
+    # for the setup commands to install (step 5, John, 2026-12-19): only those commands read it.
+    agent_key: str | None = None
     # saved: in this tool's own file, readable only by its account (John, 2026-12-19).
     password_source: Literal["prompt", "keyring", "saved"] = "prompt"  # noqa: S105 - not a password
     group: str | None = None
@@ -75,6 +81,14 @@ class Host(BaseModel):
     # configuration's rule (checker.packs.choice): all, none, only: <ids>
     # or except: <ids>.
     packs: str | None = None
+
+    @field_validator("agent_key")
+    @classmethod
+    def _one_public_key(cls, value: str | None) -> str | None:
+        """A type and its base64, nothing more: it goes into an authorized_keys line."""
+        if value is not None and not _PUBLIC_KEY.fullmatch(value):
+            raise ValueError("agent_key must be a public key's type and base64, as in a .pub file")
+        return value
 
     @field_validator("name")
     @classmethod

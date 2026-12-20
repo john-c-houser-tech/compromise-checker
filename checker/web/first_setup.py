@@ -133,15 +133,46 @@ def make_key(base: Path) -> str:
     return key.get_fingerprint("sha256")
 
 
-def _public_key(host: Host) -> str | None:
-    """The line for authorized_keys, without its options. Never the private part."""
+def _public_key(host: Host) -> tuple[str | None, bool]:
+    """The line for authorized_keys, without its options, and whether the key file has a
+    passphrase. Never the private part. A locked key file gets no commands: a check nobody is
+    watching can't type its passphrase, so nothing could sign in with it (John, 2026-12-19)."""
+    if host.auth == "agent":
+        return host.agent_key, False
     if host.auth != "key" or not host.key_path:
-        return None
+        return None, False
     try:
         key = read_key_file(host.key_path)
-        return " ".join(key.export_public_key("openssh").decode("ascii").split()[:2])
+        return " ".join(key.export_public_key("openssh").decode("ascii").split()[:2]), False
+    except asyncssh.KeyImportError as exc:
+        return None, "passphrase" in str(exc).lower()
     except (OSError, ValueError, asyncssh.Error):
-        return None
+        return None, False
+
+
+def fingerprint_of(public: str) -> str:
+    return asyncssh.import_public_key(public).get_fingerprint("sha256")
+
+
+def pasted_public_key(text: str) -> str:
+    """An agent's key as pasted, made the type and base64 of one public key. ValueError, in words
+    for the page, otherwise: never quoting what was pasted, which may be a private key."""
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    if any("PRIVATE KEY" in line for line in lines):
+        raise ValueError(
+            "That's a private key, which must never leave this machine's SSH agent or its file."
+            " Paste the public half: the one line in the file ending .pub."
+        )
+    if len(lines) != 1:
+        raise ValueError("Paste one public key: the one line in the file ending .pub.")
+    try:
+        key = asyncssh.import_public_key(lines[0])
+    except (ValueError, asyncssh.Error):
+        raise ValueError(
+            "That isn't a public key. It's the one line in the file ending .pub, starting with"
+            " ssh-ed25519, ssh-rsa or ecdsa-sha2."
+        ) from None
+    return " ".join(key.export_public_key("openssh").decode("ascii").split()[:2])
 
 
 def _checked(base: Path, hosts: list[Host]) -> bool:
@@ -169,7 +200,7 @@ def _unconfirmed(hosts: list[Host]) -> list[str]:
 
 def _needs_a_key(hosts: list[Host]) -> bool:
     """A server that's meant to log in with a key file whose key can't be read."""
-    return any(host.auth == "key" and _public_key(host) is None for host in hosts)
+    return any(host.auth == "key" and _public_key(host)[0] is None for host in hosts)
 
 
 def progress(base: Path, typed=None, version: str | None = None) -> dict[str, Any]:
@@ -264,7 +295,7 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
     Anything else is for the full guide, rather than a command that does harm. Everything shown is
     escaped here, since the pages' filter would cut these long lines."""
     address, problem = _from_option(typed_from)
-    public = _public_key(host)
+    public, locked = _public_key(host)
     named = _PYTHON_NAME.fullmatch(host.python)
     usable_python = bool(named or _PYTHON_PATH.fullmatch(host.python))
     kind = kind_of(host)
@@ -277,6 +308,8 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
         "from_problem": problem,
         "address": address,
         "public": bool(public),
+        "locked": locked,
+        "fingerprint": fingerprint_of(public) if public else "",
         "plain_account": plain,
         "usable_python": usable_python,
         "usual_python": host.python == "python3",

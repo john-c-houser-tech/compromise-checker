@@ -44,9 +44,10 @@ def test_the_test_pack_does_what_it_is_there_for():
         plain = json.loads(golden.expected_path(path).read_text())
         mine = {f["variant"] for f in result["findings"] if f["check"] == "pack.detection"}
         raised = [f for f in result["findings"] if f.get("raised_by_pack")]
-        if path.name.startswith("deploy-"):
-            # These servers' PHP was already at or past the pack's fix: fixed, and the
-            # pack adds nothing (log-odds, since both probabilities are saturated).
+        if path.name.startswith("deploy-rocky9"):
+            # This server's PHP was already at or past the pack's fix: fixed, and the
+            # pack adds nothing (log-odds, since both probabilities are saturated). The
+            # Ubuntu deploy case's PHP is just before the made-up fix, like the others'.
             [exposure] = result["exposures"]
             assert exposure["status"] == "fixed" and exposure["share"] == 0.0, path.name
             assert "raised_by" not in result["score"] and not mine and not raised
@@ -68,7 +69,8 @@ def test_the_test_pack_does_what_it_is_there_for():
             assert raised and all(f["check"] == "web.worker_child" for f in raised)
         else:
             assert not mine and not raised
-            assert result["score"]["probability"] > plain["score"]["probability"]
+            # Log-odds: the deploy case's probabilities are both saturated.
+            assert result["score"]["log_odds"] > plain["score"]["log_odds"]
 
 
 @pytest.mark.parametrize("path", golden.cases(), ids=lambda p: p.name.removesuffix(".json.gz"))

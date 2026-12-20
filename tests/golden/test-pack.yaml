@@ -15,7 +15,8 @@ exposure:
   packages:
     - release: "ubuntu:24.04"
       binary_names: [php8.3-fpm]
-      fixed: "8.3.6-0ubuntu0.24.04.14"
+      # One past the cases' PHP: Ubuntu's .14 reached the images by 2026-12-20.
+      fixed: "8.3.6-0ubuntu0.24.04.15"
       source: https://example.org/golden-test
     - release: "rhel:9"
       binary_names: [php-fpm]

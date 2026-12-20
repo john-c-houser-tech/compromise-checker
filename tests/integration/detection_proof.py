@@ -227,18 +227,13 @@ chmod 440 /etc/sudoers.d/cc-admin
 useradd -m -s /bin/bash ccdata || fail data-account
 runuser -u ccdata -- sh -c 'head -c 62914560 /dev/urandom > /tmp/cc-data.tar.gz' \
     || fail data-archive
-# Over IPv4, retried, with its errors kept, so a failure says why.
-setsid -f runuser -u ccdata -- sh -c 'exec curl -4 -sS --retry 3 --connect-timeout 15 \
+# Over IPv4, started again whenever it stops (the far end may close a slow download), with
+# its errors kept, so a failure says why. It's checked at the end of this script, just
+# before the second collection.
+setsid -f runuser -u ccdata -- sh -c 'while :; do curl -4 -sS --connect-timeout 15 \
     --limit-rate 2k -o /dev/null \
-    https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>/tmp/cc-curl.err' \
-    </dev/null >/dev/null 2>&1
-for _ in $(seq 120); do
-    pid=$(pgrep -u ccdata -x curl | head -1)
-    [ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," && break
-    sleep 0.5
-done
-[ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," \
-    || fail "data-transfer: curl ${pid:-not running}; $(head -c 200 /tmp/cc-curl.err 2>/dev/null)"
+    https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>>/tmp/cc-curl.err
+    sleep 2; done' </dev/null >/dev/null 2>&1
 # --- Containers (2.9) ---
 # A privileged container mounting the host's root: Docker on Ubuntu,
 # Podman on Rocky (both set up by the read-only proof's setup).
@@ -247,6 +242,14 @@ command -v docker >/dev/null 2>&1 && runtime=docker
 $runtime run -d --privileged -v /:/host --name cc-priv docker.io/library/alpine:latest \
     sleep 3600 >/dev/null || fail container
 sleep 2
+# Last, just before the second collection: the data scene's curl talking.
+for _ in $(seq 120); do
+    pid=$(pgrep -u ccdata -x curl | head -1)
+    [ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," && break
+    sleep 0.5
+done
+[ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," \
+    || fail "data-transfer: curl ${pid:-not running}; $(tail -c 200 /tmp/cc-curl.err 2>/dev/null)"
 """
 
 # Before the baseline: nginx set up to run PHP through PHP-FPM. Rocky's

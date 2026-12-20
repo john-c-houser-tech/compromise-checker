@@ -62,7 +62,7 @@ holds back one check firing many times, but nothing holds back many checks each 
      back at every check); raising Elevated's 10% edge (it moves every host's band, the strong
      findings' too).
 2. **The ceiling's size.**
-   Recommended: log 3, changed from log 4 once the corrected measurement showed how little room
+   **Decided: log 3, as recommended (John, 2026-12-20).** Recommended: log 3, changed from log 4 once the corrected measurement showed how little room
    log 4 leaves.
    - **log 4:** lows alone reach at most 7.5% from the 2% prior. With the case's 2.5% prior,
      they reach 9.3%, so any exposure a little larger than the server's would tip a clean server

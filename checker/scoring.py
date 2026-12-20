@@ -18,12 +18,13 @@ import math
 from collections import defaultdict
 from typing import Any
 
-SCORING_VERSION = 7  # 2: chains; 3: threat packs' ratios (plan 4.5); 4: no account in a
+SCORING_VERSION = 8  # 2: chains; 3: threat packs' ratios (plan 4.5); 4: no account in a
 # chain's title (the server names accounts: it's in the chain, shown as the server's); 5: the
 # finding for an update's PAM modules joins no group (#189); 6: nor those for config
 # files an update or a new package explains (#250); 7: a one-off window over the work between two
 # collections makes its medium and low findings informational (DD.4), so stored analyses are
-# scored again
+# scored again; 8: low findings together add at most log 3 (plans/first-check-scoring-plan,
+# John 2026-12-20)
 
 DEFAULT_PRIOR = 0.02  # DESIGN.md §11.2
 
@@ -38,6 +39,15 @@ OVERRIDES: dict[tuple[str, str | None], float] = {}
 # strongest finding: one behaviour seen by several checks, or one check
 # firing many times, is still about one thing (DESIGN.md §11.3).
 EXTRA = math.log(2)
+
+# Weak findings together: everything those with a ratio no higher than the low band's add,
+# after the group and family caps, is at most WEAK_CEILING. On a server people work on some
+# weak findings are close to certain, so several from different checks are far less telling
+# than their product: four ordinary lows took a clean first check to Elevated. A pack-raised
+# finding, a medium's or above, and chains count as before
+# (plans/first-check-scoring-plan-2026-12-20.md, John 2026-12-20).
+WEAK_RATIO = BAND_RATIOS["low"]
+WEAK_CEILING = math.log(3)
 
 # A finding that may be wrong (its section wasn't fully collected) counts
 # half its log ratio.
@@ -219,7 +229,8 @@ def _apply_caps(findings: list[dict[str, Any]], counted: list[int]) -> dict[int,
     """Groups first: each group (findings about one file or process) is one
     behaviour, led by its strongest finding, the rest adding at most EXTRA.
     Then families, over the leads only: one check's leads add at most EXTRA
-    beyond its strongest. A lead is chosen, among equally strong members,
+    beyond its strongest. Last, the weak findings together add at most
+    WEAK_CEILING. A lead is chosen, among equally strong members,
     from the check with the fewest other leads, so a second, separate
     behaviour of that check isn't cut because the first was also seen by
     another check. Returns which findings a cap cut, and which cap."""
@@ -246,6 +257,13 @@ def _apply_caps(findings: list[dict[str, Any]], counted: list[int]) -> dict[int,
     for members in families.values():
         ordered = sorted(members, key=lambda i: _key(findings[i]))
         capped.update(dict.fromkeys(_cap(findings, ordered), "family"))
+    weak = [i for i in counted if findings[i]["ratio"] <= WEAK_RATIO]
+    together = sum(findings[i]["contribution"] for i in weak)
+    if together > WEAK_CEILING:
+        scale = WEAK_CEILING / together
+        for i in weak:
+            findings[i]["contribution"] *= scale
+            capped.setdefault(i, "weak")
     return capped
 
 

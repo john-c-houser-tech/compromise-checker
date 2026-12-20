@@ -15,6 +15,7 @@ from checker.scoring import (
     BAND_RATIOS,
     EXTRA,
     SCORING_VERSION,
+    WEAK_CEILING,
     logit,
     percent,
     probability_band,
@@ -134,6 +135,63 @@ def test_contributors_are_largest_first_with_shares_summing_to_one():
     assert sum(c["share"] for c in result["contributors"]) == pytest.approx(1, abs=1e-3)
 
 
+# --- weak findings together (plans/first-check-scoring-plan-2026-12-20.md) ------------------
+
+
+def lows(n):
+    return [f(f"weak.{i}", "low") for i in range(n)]
+
+
+def test_weak_findings_from_many_checks_add_at_most_the_ceiling():
+    # Four ordinary lows from four checks once took a clean first check to Elevated.
+    two = score(lows(2), 0.02)
+    assert two["log_odds"] - logit(0.02) == pytest.approx(2 * math.log(1.5), abs=1e-3)
+    assert all(c["capped"] is None for c in two["contributors"])
+    many = score(lows(9), 0.02)
+    assert many["log_odds"] - logit(0.02) == pytest.approx(WEAK_CEILING, abs=1e-3)
+    assert many["band"] == "Low" and many["probability"] == pytest.approx(0.0577, abs=1e-3)
+    assert {c["capped"] for c in many["contributors"]} == {"weak"}
+
+
+def test_weak_findings_still_add_to_a_stronger_one():
+    medium = score([f("a", "medium"), *lows(9)], 0.02)
+    assert medium["log_odds"] - logit(0.02) == pytest.approx(math.log(4) + WEAK_CEILING, abs=1e-3)
+    assert medium["band"] == "Elevated"
+    high = score([f("a", "high"), *lows(9)], 0.02)
+    assert high["band"] == "High"
+    assert [c["capped"] for c in medium["contributors"] if c["check"] == "a"] == [None]
+
+
+def test_the_ceiling_counts_after_the_family_cap_and_keeps_its_label():
+    # One check's lows: the family cap first (log 1.5 + log 2 < log 3), so no weak cut.
+    same = score([f("w", "low", entities=[f"path:/x{i}"]) for i in range(6)], 0.02)
+    assert same["log_odds"] - logit(0.02) == pytest.approx(math.log(1.5) + EXTRA, abs=1e-3)
+    both = score([*[f("w", "low", entities=[f"path:/x{i}"]) for i in range(6)], *lows(6)], 0.02)
+    assert both["log_odds"] - logit(0.02) == pytest.approx(WEAK_CEILING, abs=1e-3)
+    # A finding the family cap cut keeps that label; the family's lead, cut only by the
+    # ceiling, is marked with it.
+    labels = sorted(c["capped"] for c in both["contributors"] if c["check"] == "w")
+    assert labels == ["family"] * 5 + ["weak"]
+
+
+def test_a_chain_over_weak_findings_keeps_its_bonus():
+    chain = {"chain": "c", "title": "t", "ratio": 5.0, "findings": [0, 1], "account": None}
+    result = score(lows(9), 0.02, chains=[chain])
+    assert result["log_odds"] - logit(0.02) == pytest.approx(WEAK_CEILING + math.log(5), abs=1e-3)
+
+
+def test_a_finding_a_pack_raised_isnt_weak():
+    raised = f("a", "low", likelihood_ratio=4, raised_by_pack="p")
+    result = score([raised, *lows(9)], 0.02)
+    assert result["log_odds"] - logit(0.02) == pytest.approx(math.log(4) + WEAK_CEILING, abs=1e-3)
+
+
+def test_uncertain_weak_findings_count_half_inside_the_ceiling():
+    unsure = [{**x, "uncertain": "partial"} for x in lows(4)]
+    result = score(unsure, 0.02)
+    assert result["log_odds"] - logit(0.02) == pytest.approx(2 * math.log(1.5), abs=1e-3)
+
+
 @pytest.mark.parametrize(
     ("p", "band"),
     [(0.0, "Low"), (0.0999, "Low"), (0.10, "Elevated"), (0.5, "High"), (0.9, "Critical")],
@@ -193,7 +251,7 @@ def test_an_assessment_is_scored_and_stored_with_its_score(home):
     add_bundle(home, "b1", 0, host_records())
     add_bundle(home, "b2", 10, host_records(accounts=(("root", 0), ("jch", 1000), ("toor", 0))))
     assessment = analyze(store, "web01", identity, config.recipients, prior=(0.05, "host"))
-    assert assessment["format"] == 2 and assessment["versions"]["scoring"] == SCORING_VERSION == 7
+    assert assessment["format"] == 2 and assessment["versions"]["scoring"] == SCORING_VERSION == 8
     scored = assessment["score"]
     assert scored["prior"] == 0.05 and scored["prior_source"] == "host"
     assert scored["contributors"][0]["check"] == "account.uid0"

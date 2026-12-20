@@ -68,6 +68,17 @@ them and cut them.
   most a doubling beyond its strongest, so fifty logins from new addresses
   weigh twice one, not fifty times. This applies to each group's lead;
   the rest of a group is capped by the group alone.
+- **Weak findings together add at most a tripling.** After the group and
+  family caps, every finding whose ratio is no higher than the low band's
+  (1.5) adds, with the rest of them, at most log 3, scaled down evenly. On a
+  server people work on, some weak findings are close to certain (a
+  mistyped sudo password, a login at an odd hour, a busy interface), so
+  several from different checks say far less than their product. Lows alone
+  can't take a host out of Low (from 2%, at most 5.8%), but they still add
+  to anything stronger: a medium and some lows give about 20%, a high and
+  some lows about 55%. A finding a threat pack raised above the low band's
+  ratio isn't weak, and chains keep their bonus. The contributors mark a
+  finding cut only by this ceiling `weak`.
 - **Order never matters.** Ties are broken by what findings say, never by
   where they are in the list, so the same findings always give the same
   score. The contributors' table marks a finding "capped" only when a cap
@@ -214,6 +225,15 @@ listed as a `FAIL:` line under the tables.
 ### Tuning (2.10)
 
 Each change, with the reason the results gave for it:
+
+- **Weak findings together add at most log 3**
+  (`plans/first-check-scoring-plan-2026-12-20.md`, John 2026-12-20; `SCORING_VERSION` 8). A
+  production web server's first check, with its false alarms fixed, still read Elevated: the
+  case built like it (`tests/test_first_check_shape.py`) was 11.5% from four ordinary lows of
+  four checks (an earlier setup attempt's removal, two mistyped sudo passwords, two odd-hour
+  logins, a busy eth0), with the prior raised to 2.5% by three short, patched exposures. With
+  the ceiling it reads 7.2%, Low. On the golden cases, the detection and deploy cases lose
+  between 1 and 2.7 in log-odds and stay Critical; the fresh cases don't move.
 
 - **A one-off window over the work between two collections makes its mediums and lows
   informational** (DD.4, John 2026-11-29; `docs/whitelists.md`). A deploy touches about eight

@@ -1630,7 +1630,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.174,
    "suppressed_by": null,
    "title": "A container new since the baseline",
    "from_host": {
@@ -1658,7 +1658,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.174,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1687,7 +1687,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.174,
    "suppressed_by": null,
    "title": "The package managers' checksum lists changed since the baseline",
    "from_host": {
@@ -1720,7 +1720,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.174,
    "suppressed_by": null,
    "title": "Packages installed since the baseline",
    "from_host": {
@@ -1762,7 +1762,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.0991,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1791,7 +1791,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.0991,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1820,7 +1820,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.0991,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1849,7 +1849,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1569,
+   "contribution": 0.0673,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -1877,7 +1877,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0379,
    "suppressed_by": null,
    "title": "Start-up files copied from /etc/skel into new homes",
    "from_host": {

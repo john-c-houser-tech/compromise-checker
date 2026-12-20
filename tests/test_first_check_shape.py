@@ -19,7 +19,6 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import pytest
 from test_pack_mitigation import setting_items
 
 from checker.events import Event, mark_own_session
@@ -255,12 +254,10 @@ def test_each_false_alarm_the_plan_fixed_is_information_and_the_rest_still_shows
     assert bands("net.transfer", "eth0") == ["low"]
 
 
-# The measurement (decision 5) failed: with the four fixes in, this case is about 9.4% from
-# the 2% prior alone, just under Low's 10%, and about 11.5%, Elevated, with the exposures the
-# server had raising it: low findings of four checks, each ordinary, adding up. Changing the
-# scoring model is a separate plan (plans/first-check-scoring-plan-2026-12-20.md); this flips
-# when it lands.
-@pytest.mark.xfail(strict=True, reason="weak findings adding up: a separate plan (decision 5)")
+# The measurement (decision 5): with the four fixes in, this case was about 9.4% from the 2%
+# prior alone and 11.5%, Elevated, with the exposures the server had: low findings of four
+# checks, each ordinary, adding up. With the ceiling on weak findings together
+# (plans/first-check-scoring-plan-2026-12-20.md) it is Low.
 def test_a_first_check_shaped_like_a_production_web_server_comes_out_low(monkeypatch):
     case, _ = shaped()
     monkeypatch.setattr(golden, "PRIOR", (exposed_prior(), "golden, raised by exposure"))

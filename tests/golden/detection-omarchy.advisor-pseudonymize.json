@@ -2150,7 +2150,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.2156,
    "suppressed_by": null,
    "title": "A container new since the baseline",
    "from_host": {
@@ -2178,7 +2178,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.2156,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -2207,7 +2207,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.2156,
    "suppressed_by": null,
    "title": "Packages installed since the baseline",
    "from_host": {
@@ -2239,7 +2239,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.1228,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -2268,7 +2268,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.1228,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -2297,7 +2297,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.1228,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -2326,7 +2326,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.1569,
+   "contribution": 0.0834,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {

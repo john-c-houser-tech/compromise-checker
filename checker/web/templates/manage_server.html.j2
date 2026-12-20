@@ -128,7 +128,7 @@
 <section class="connect" aria-labelledby="connect-title">
 <h2 id="connect-title">Connect this server</h2>
 {{ parts.why_no_commands(host, connect.kind, connect.plain_account, connect.usable_python, connect.public) }}
-<p>Once the account is set up on the server some other way, confirm its key below.</p>
+{% if connect.plain_account and connect.usable_python and host.auth != "key" %}<p>Once the account is set up on the server some other way, confirm its key below.</p>{% endif %}
 </section>
 {% else %}
 <p><a href="{{ url('manage_prepare') }}?host={{ host.name | urlencode }}">What to set up on this server</a></p>

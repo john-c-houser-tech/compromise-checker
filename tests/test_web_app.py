@@ -9335,6 +9335,8 @@ def test_a_paste_from_another_server_keeps_the_steps_and_says_why(keyed, offered
         ({"auth": "agent"}, "logs in with an SSH agent"),
         ({"auth": "password"}, "logs in with a password"),
         ({"user": "root"}, "can't use the account name root"),
+        ({"sudo": "root"}, "has to be root, not"),
+        ({"account": "existing", "user": "DOMAIN\\\\jo"}, "need a plainly named account"),
         ({"python": "bin/python3"}, "can't use the Python"),
         ({"key_path": "/nonexistent/key"}, "Make this machine's key"),
     ],
@@ -9356,6 +9358,9 @@ def test_a_server_the_commands_don_t_suit_says_why_and_keeps_asking_for_its_key(
     assert "Connect this server" in section and words in section, section
     assert "useradd" not in text and "Ask the server for its key" in text
     assert 'id="settings"' in text and ("#settings" in section or "/help#" in section)
+    # Set up some other way only where it signs in some other way: the rest is fixed in Settings.
+    elsewhere = "set up on the server some other way" in section
+    assert elsewhere == (fields["auth"] != "key"), section
 
 
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):

@@ -151,3 +151,7 @@ A release with all five follows, so the server can be checked again from the web
   (30 s either side, not the 5-minute window), only sshd's own journal lines, one sshd process
   however many sources log it, and not when an auth source was cut short (the newest lines go
   first). Sessions stored before this have no `auth`, so they get no fallback.
+- **Step 3** (`fix/setup-account`): `accounts._made_for_this_tool`: `account.created` (or
+  `group.created`) naming `context.scanner`, at the host's first collection (no
+  `previous_time`), logged at or before `collected_at`. Later collections already treat it as
+  "before the baseline" when the baseline logged it. `CHECKS_VERSION` 48.

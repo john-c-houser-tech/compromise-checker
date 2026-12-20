@@ -273,6 +273,39 @@ def test_account_changes_in_the_logs():
     assert [f.band for f in found] == ["high", "medium", "medium"]
 
 
+def test_the_account_made_for_this_tool_before_its_first_collection_is_information():
+    # Plan first-check-false-alarms, decision 3: the guided setup's own useradd.
+    def bands(events, previous_time=None, scanner="compromise-checker"):
+        context = Context(
+            host="web01", bundle_id="b1", events=list(events), snapshot=snap(),
+            scanner=scanner, previous_time=previous_time,
+            collected_at=(T0 + timedelta(minutes=10)).isoformat(),
+        )  # fmt: skip
+        findings, _ = run_checks(context)
+        return {
+            f.entities[0]: (f.band, f.summary) for f in findings if f.check == "account.log_changes"
+        }
+
+    made = ev("account.created", 0, user="compromise-checker", uid="1002", shell="/bin/sh")
+    group = ev("group.created", 0, group="compromise-checker")
+    gone = ev("account.deleted", -60, user="scanner")
+    other = ev("account.created", 1, user="mallory", uid="1003")
+    first = bands([made, group, gone, other])
+    assert first["account:compromise-checker"][0] == "info"
+    assert "made for this tool" in first["account:compromise-checker"][1]
+    assert first["group:compromise-checker"][0] == "info"
+    # An earlier attempt's deletion, and any other account, still count.
+    assert first["account:scanner"][0] == "low"
+    assert first["account:mallory"][0] == "medium"
+    # Made after the collection, or at a later collection, or by another name.
+    late = ev("account.created", 20, user="compromise-checker", uid="1002")
+    assert bands([late])["account:compromise-checker"][0] == "medium"
+    again = bands([made], previous_time=(T0 - timedelta(days=1)).isoformat())
+    assert again["account:compromise-checker"][0] == "medium"
+    assert bands([made], scanner="houserj")["account:compromise-checker"][0] == "medium"
+    assert bands([made], scanner=None)["account:compromise-checker"][0] == "medium"
+
+
 def test_account_changes_the_baseline_logged_count_only_in_its_own_result():
     # A server's setup makes accounts and groups a minute before its first check, which
     # became the baseline: still in the logs at every later check, they were in the

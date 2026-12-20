@@ -69,7 +69,9 @@ from checker.snapshot import Snapshot
 # information (Omarchy's login files run programs; John, 2026-12-18).
 # 47: code in /dev/zero shared memory in the system's PHP-FPM is information when its own
 # settings make the JIT buffer and FFI is closed to scripts (first-check false alarms, step 1).
-CHECKS_VERSION = 47
+# 48: the account this tool signs in as, created before the host's first collection, is
+# information (step 3).
+CHECKS_VERSION = 48
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

@@ -301,6 +301,25 @@ def _package_installs(context: Context) -> list[datetime]:
     return times
 
 
+def _made_for_this_tool(context: Context, event) -> bool:
+    """The account this tool signs in as (or its own group), created before
+    the host's first collection: the setup's own doing (plan
+    first-check-false-alarms, decision 3). Only on that first collection
+    (no earlier one), and only an account made before it; one made later, or
+    any other account, is still a finding, and so is an earlier attempt's
+    deletion: nothing tells it from someone else's account going."""
+    if not context.scanner or context.previous_time is not None:
+        return False
+    named = {"account.created": "user", "group.created": "group"}.get(event.type)
+    if named is None or event.fields.get(named) != context.scanner:
+        return False
+    at, collected = parse_time(event.corrected), parse_time(context.collected_at)
+    try:
+        return at is not None and collected is not None and at <= collected
+    except TypeError:  # a time with no zone beside one with: not comparable
+        return False
+
+
 def _package_account(context: Context, event, installs: list[datetime]) -> bool:
     """A package's own account: logged within minutes of a package being
     installed (no terminal is no proof: any script has none), a system UID,
@@ -416,6 +435,9 @@ def log_changes(context: Context) -> list[Finding]:
         before_baseline = event in shown
         if before_baseline and not privileged:
             band = "info"
+        setup = not privileged and _made_for_this_tool(context, event)
+        if setup:
+            band = "info"
         who = f.get("user") or ""
         summary = (
             event.type.split(".", 1)[1].replace("_", " ")
@@ -430,7 +452,9 @@ def log_changes(context: Context) -> list[Finding]:
                 if v
             )
         )
-        if before_baseline and not privileged:
+        if setup:
+            summary = summary.strip() + " (made for this tool, before its first collection)"
+        elif before_baseline and not privileged:
             summary = summary.strip() + " (before the baseline)"
         findings.append(
             Finding(

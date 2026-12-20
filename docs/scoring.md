@@ -112,7 +112,11 @@ data like the ratios):
   the login must come after the previous bundle. With no previous bundle,
   such a chain can't be told and isn't counted.
 - The tool's own account (the one its current session logged in as)
-  never completes a chain: its earlier visits' logins are in the logs.
+  never completes a chain with a login step: its earlier visits' logins
+  are in the logs. A chain of findings alone, such as
+  `data-gathered-sent`, counts for it as for any other account: the
+  tool's own processes are never findings, and when it signs in as root,
+  root is the account data would be taken with.
 - A backup job that writes its archive to a scratch place and sends it
   with `rsync` or `scp` completes `data-gathered-sent`. Whitelist the job's
   archive path.

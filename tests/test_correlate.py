@@ -321,9 +321,16 @@ def test_an_archive_and_a_tool_apart_are_no_chain(change, why):
     assert find_chains(leaving(**change), []) == [], why
 
 
-def test_the_tool_s_own_account_completes_no_data_chain():
-    own = Event(LATER, LATER, "x", "ssh.login.accepted", {"user": "www-data"}, own_session=True)
-    assert find_chains(leaving(), [own]) == []
+def test_the_tool_s_own_account_completes_a_chain_of_findings_alone():
+    # Signed in as root, say: root's archive and root's curl are still a chain. A chain with a
+    # login step still never counts for it (its earlier visits' logins are in the logs).
+    own = Event(LATER, LATER, "x", "ssh.login.accepted", {"user": "root"}, own_session=True)
+    findings = leaving(archive_owner="root", tool_user="root")
+    [chain] = find_chains(findings, [own])
+    assert chain["chain"] == "data-gathered-sent" and chain["account"] == "root"
+    findings, events = escalation()
+    tool = Event(LATER, LATER, "x", "ssh.login.accepted", {"user": "eve"}, own_session=True)
+    assert find_chains(findings, [*events, tool]) == []
 
 
 def test_the_data_chain_adds_its_bonus():

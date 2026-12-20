@@ -343,11 +343,15 @@ def find_chains(
 ) -> list[dict[str, Any]]:
     """Each chain at most once (for the first account, by name, that
     completes it), from the findings the score counts. The tool's own
-    account (the one its current session logged in as) never completes
-    one: its earlier visits' logins are in the logs too."""
+    account (the one its current session logged in as) never completes a
+    chain with a login step: its earlier visits' logins are in the logs too.
+    A chain of findings alone counts for it as for any account: the tool's
+    own processes are left out of the findings already, and an account that
+    can read everything is the one data is taken with
+    (plans/first-check-scoring-plan-2026-12-20.md, John 2026-12-20)."""
     own = {e.fields.get("user") for e in events if e.own_session and e.type == "ssh.login.accepted"}
     live = [(i, f) for i, f in enumerate(findings) if _counted(f)]
-    accounts = sorted(set().union(*(_accounts(f) for _, f in live)) - own) if live else []
+    accounts = sorted(set().union(*(_accounts(f) for _, f in live))) if live else []
     # Each account's findings and events, in order, found once: looking through them
     # all for each account took time growing with accounts times findings and events,
     # and anyone who can make accounts or log lines adds to both (GHSA-385g-frwq-wq4j).
@@ -363,7 +367,10 @@ def find_chains(
             logins.setdefault((e.type, user), []).append((i, e))
     found = []
     for chain in chains:
+        logs_in = any(step.event is not None for step in chain.steps)
         for account in accounts:
+            if logs_in and account in own:
+                continue
             hit = _complete(chain, account, by_account[account], logins, time_of(previous_time))
             if hit is not None:
                 found.append(hit.as_dict())

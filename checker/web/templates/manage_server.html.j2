@@ -4,7 +4,7 @@
 <form method="post" action="{{ url('server_agent_key') }}" class="agent-key">
   {{ csrf_input }}
   <input type="hidden" name="host" value="{{ host.name }}">
-  <div class="field"><label for="f-agent_key">The public half of your agent's key</label>{{ parts.said(errors, "agent_key") }} <small id="hint-agent_key">The one line in its file ending .pub, such as ~/.ssh/id_ed25519.pub, starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. <code>ssh-add -L</code> lists the keys your agent holds.</small>
+  <div class="field"><label for="f-agent_key">The public half of your agent's key</label>{{ parts.said(errors, "agent_key") }} <small id="hint-agent_key">The one line in its file ending .pub, such as ~/.ssh/id_ed25519.pub, starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. <code>ssh-add -L</code> lists the keys your agent holds. Best is a key kept only for this tool: for an account already on the server, the commands stop rather than limit a key you sign in with.</small>
   <textarea id="f-agent_key" name="agent_key" rows="3" autocomplete="off" spellcheck="false" aria-describedby="hint-agent_key{{ parts.also(errors, "agent_key") }}"{{ parts.invalid(errors, "agent_key") }}></textarea></div>
   <button>Use this key</button>
 </form>

@@ -82,11 +82,14 @@ class Host(BaseModel):
     # or except: <ids>.
     packs: str | None = None
 
-    @field_validator("agent_key")
+    @field_validator("agent_key", mode="before")
     @classmethod
-    def _one_public_key(cls, value: str | None) -> str | None:
-        """A type and its base64, nothing more: it goes into an authorized_keys line."""
-        if value is not None and not _PUBLIC_KEY.fullmatch(value):
+    def _one_public_key(cls, value):
+        """A type and its base64, nothing more: it goes into an authorized_keys line. A .pub line
+        copied in by hand loses its comment, rather than stopping every server from loading."""
+        if isinstance(value, str) and "\n" not in value.strip():
+            value = " ".join(value.split()[:2])
+        if value is not None and not (isinstance(value, str) and _PUBLIC_KEY.fullmatch(value)):
             raise ValueError("agent_key must be a public key's type and base64, as in a .pub file")
         return value
 

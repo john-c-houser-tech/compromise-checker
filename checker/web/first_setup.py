@@ -138,6 +138,12 @@ def _public_key(host: Host) -> tuple[str | None, bool]:
     passphrase. Never the private part. A locked key file gets no commands: a check nobody is
     watching can't type its passphrase, so nothing could sign in with it (John, 2026-12-19)."""
     if host.auth == "agent":
+        if not host.agent_key:
+            return None, False
+        try:  # set by hand, one of a type asyncssh doesn't know is only a box to paste in again
+            fingerprint_of(host.agent_key)
+        except (ValueError, asyncssh.Error):
+            return None, False
         return host.agent_key, False
     if host.auth != "key" or not host.key_path:
         return None, False
@@ -462,16 +468,31 @@ END_OF_REMOVAL
 _EDIT_KEYS = """edit=$(cat <<'END_OF_EDIT'
 stop() { echo "STOPPED: $1"; exit 1; }
 nothing="so nothing was changed."
-how=$1 home=$2 line=$3 blob=$4
+how=$1 home=$2 line=$3 blob=$4 others=${5:-}
 main="$home/.ssh/authorized_keys"
 more="$home/.ssh/authorized_keys2"
 new=""
 kept=$(mktemp)
 kept2=$(mktemp)
 trap 'rm -f "$kept" "$kept2" "$new"' EXIT
+ours="[[:space:]]$blob[[:space:]]compromise-checker"'$'
 mine() {
-  LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$2"
+  if [ "$others" = keep ]; then  # an agent's key: only the lines these commands added
+    LC_ALL=C grep -a "$1" -e "$ours" -- "$2"
+  else
+    LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$2"
+  fi
 }
+if [ "$how" = add ] && [ "$others" = keep ]; then
+  # Most likely the person's own key: replacing its line would limit it to Python.
+  for file in "$main" "$more"; do
+    [ -e "$file" ] || continue
+    theirs=$(LC_ALL=C grep -a -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' \\
+      -- "$file" | LC_ALL=C grep -a -v -e "$ours" || true)
+    [ -z "$theirs" ] || stop "this key already signs in here without these limits, in $file. \\
+Adding them would limit it to Python. Use a key kept only for this tool, $nothing"
+  done
+fi
 without() {
   [ -f "$1" ] && [ -r "$1" ] && [ -w "$1" ] \\
     || stop "$1 isn't a file this account can change, $nothing"
@@ -554,6 +575,9 @@ def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, s
     # own for each check (checker.transport.remote_command).
     line = f"{','.join(options)} {public} compromise-checker"
     blob = public.split()[1]  # base64: nothing in it is special to grep
+    # An SSH agent's key is most likely the person's own: a line for it these commands didn't add
+    # stops them, and only their own lines are taken away (agent review of #456).
+    others = "keep" if host.auth == "agent" else ""
     if kind == "root":
         checks = f"""for needed in sshd getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
@@ -602,7 +626,7 @@ printf '%s\\n' "$line" > "$checked"
 ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
   || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
 
-{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" || exit 1
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" {others} || exit 1
 # Where SELinux is on, sshd can only read these with the right label.
 if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
 echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
@@ -612,7 +636,7 @@ END_OF_SETUP
     removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
 # Only this machine's key: {user} and its other keys stay as they are.
 {head}{where}blob={shlex.quote(blob)}
-{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$blob" || exit 1
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$blob" {others} || exit 1
 echo "Taken away."
 END_OF_REMOVAL
 """

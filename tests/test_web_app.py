@@ -14654,3 +14654,64 @@ def test_an_agent_key_must_be_one_public_key():
     for junk in ("ssh-ed25519", "ssh-ed25519 AAAA\nssh-rsa AAAA", 'ssh-ed25519 AAAAC3Nz" x'):
         with pytest.raises(ValidationError):
             Host(name="a", address="x", user="u", agent_key=junk)
+
+
+def run_key_edit(home, how, line, blob, others=""):
+    """The commands' authorized_keys edit, run here on a folder of its own."""
+    import subprocess
+
+    from checker.web import first_setup
+
+    script = first_setup._EDIT_KEYS + 'sh -eu -c "$edit" sh "$@"\n'
+    shell = shutil.which("sh")
+    return subprocess.run([shell, "-eu", "-c", script, "sh", how, str(home), line, blob, others],
+                          capture_output=True, text=True, timeout=10, check=False)  # fmt: skip
+
+
+@pytest.mark.parametrize("own", ["unlimited", "marked"])
+def test_an_agent_s_key_already_signing_in_is_never_limited(tmp_path, own):
+    """Agent review of #456: an agent's key is most likely the person's own. A line for it these
+    commands didn't add stops them, before anything changes, and removal leaves it."""
+    key = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    public = " ".join(key.split()[:2])
+    blob = public.split()[1]
+    (tmp_path / ".ssh").mkdir()
+    keys = tmp_path / ".ssh" / "authorized_keys"
+    theirs = f"{public} me@laptop\n"
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker\n'
+    keys.write_text(theirs if own == "unlimited" else ours)
+    done = run_key_edit(tmp_path, "add", ours.strip(), blob, "keep")
+    if own == "unlimited":
+        assert done.returncode == 1 and "already signs in here without these limits" in done.stdout
+        assert keys.read_text() == theirs, "nothing changed"
+        return
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert keys.read_text() == ours, "the earlier line of its own replaced, not doubled"
+    keys.write_text(theirs + ours)  # the person adds their own line afterwards
+    gone = run_key_edit(tmp_path, "remove", "", blob, "keep")
+    assert gone.returncode == 0 and keys.read_text() == theirs, "only its own line taken away"
+
+
+def test_this_machine_s_key_still_replaces_an_earlier_line(tmp_path):
+    key = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    public = " ".join(key.split()[:2])
+    (tmp_path / ".ssh").mkdir()
+    keys = tmp_path / ".ssh" / "authorized_keys"
+    keys.write_text(f"{public} by-hand\n")
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker'
+    assert run_key_edit(tmp_path, "add", ours, public.split()[1]).returncode == 0
+    assert keys.read_text() == ours + "\n"
+
+
+def test_a_pub_line_copied_into_the_settings_by_hand_loses_its_comment(keyed, unconfirmed):
+    client, _ = keyed
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    agent_server(unconfirmed, agent_key=public.strip())  # with its comment, as in the file
+    assert hosts_now()["web01"].agent_key == " ".join(public.split()[:2])
+
+
+def test_an_agent_key_asyncssh_can_t_read_asks_for_one_again(keyed, unconfirmed):
+    client, _ = keyed
+    agent_server(unconfirmed, agent_key="ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAA")
+    text = connect_page(client)
+    assert 'name="agent_key"' in text and "useradd" not in text

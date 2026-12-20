@@ -139,3 +139,14 @@ Each goes through the agent review, then John's alternate-model review, and merg
   - the report's caption names the ceiling;
   - tests were added for a maintenance-lowered medium, an uncertain medium, an override across
     the line, and order independence with lows.
+- **Step 1b** (#472): `data-gathered-sent` in `checker/correlate.py`, ratio 5, 24 hours,
+  either order, one account. An archive's finding names its owner and is timed by when it last
+  changed. `CHECKS_VERSION` 50. With the archive and the tool alone, a clean server scores
+  18.7%, Elevated. The agent review's and the alternate-model review's fixes are in the same
+  pull request, and chains of findings alone count for the tool's own account (decision 5).
+  The detection proof gained the scene and passed on Ubuntu 24.04, Rocky 9, Arch and Omarchy
+  (John, 2026-12-20), with the chain found on each.
+- **Step 2, first half:** with #470 and #472 on dev, the shaped case is Low (7.2%). The other
+  half, John's `checker analyze` on the real server, waits for the release: the stored
+  collection predates fixes that need a fresh one, so a fresh check after the release is the
+  measure.

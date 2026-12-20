@@ -83,7 +83,8 @@ own login, and what followed from it, were judged like anyone else's.
    `vendor/autoload.php` drops to info, saying Composer unpacks packages with their own dates.
    Anything else in the same folder still counts, and a script changed in `vendor/` after the
    baseline is still `files.web`'s finding, as now.
-5. **Measure before touching the score itself.** Recommended: no change to the scoring model
+5. **Measure before touching the score itself.**
+   **Decided: yes, as recommended (John, 2026-12-20).** Recommended: no change to the scoring model
    in this plan. Once 1 to 4 are in, the same collection is analysed again, and a golden
    case shaped like this server (built from scratch, with none of its names or addresses) has
    to come out Low. Only if it doesn't is a change to the model planned, separately.

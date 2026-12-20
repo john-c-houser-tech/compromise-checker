@@ -118,10 +118,10 @@ data like the ratios):
 - A step from the logs must fall within the chain's time of its first
   step (before or after it); one with a span, such as a tool still running
   at the collection, counts when any of the span does. Each finding that
-  could be the first step is tried in turn, up to 20 for an account. A step
-  with no time counts only as state new since the previous bundle, so a
-  transfer tool whose start isn't known completes no chain. The login must
-  come after the first timed step; when every earlier step is about state (a snapshot change,
+  could be the first step is tried in turn, up to 20 for an account: the
+  first listed, then the newest. A step with no time counts only as state
+  new since the previous bundle, so a transfer tool whose start isn't known
+  completes no chain. The login must come after the first timed step; when every earlier step is about state (a snapshot change,
   which has no time, and counts only if new since the previous bundle),
   the login must come after the previous bundle. With no previous bundle,
   such a chain can't be told and isn't counted.

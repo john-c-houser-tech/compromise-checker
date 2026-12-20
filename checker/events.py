@@ -28,8 +28,9 @@ from checker.record_shapes import misshapen, misshapen_meta
 # 13: records and lines that can't be read are noted (record_problems), not the end of the parse,
 # and records not as the collector sends them are set aside (GHSA-96cr-658g-hm2c); 14: a log
 # line that can't be read is skipped alone, not its source, and long numbers and programs that
-# aren't text are read (GHSA-6crw-9x4p-h2r5)
-PARSER_VERSION = 14
+# aren't text are read (GHSA-6crw-9x4p-h2r5); 15: behind a router, the tool's own login is the
+# one accepted login with its key in the session's window (first-check false alarms, step 2)
+PARSER_VERSION = 15
 MAX_EVENT_LINE = 2048  # characters of the source line kept on each event
 
 _MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
@@ -593,6 +594,9 @@ class EventBuilder:
         self._syslog: dict[int, list[tuple[tuple[int, int, str], tuple]]] = {}
         # Whether the collector asked sudo for the account's rules (2.7b).
         self.sudo_lookup = False
+        # A login log cut short loses its newest lines first: the tool's own
+        # login among them (mark_own_session's key fallback stands down).
+        self.logins_cut = False
         self.web = WebLogs()
 
     # Consumer interface
@@ -691,9 +695,13 @@ class EventBuilder:
             self._boot_line(start, text)
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
+        if end.truncated and start.module in LOGIN_MODULES:
+            self.logins_cut = True
         self.source_cut(start, cut=False)
 
     def source_cut(self, start: SourceStart, cut: bool = True) -> None:
+        if cut and start.module in LOGIN_MODULES:
+            self.logins_cut = True
         if start.source_id in self._syslog:
             try:
                 self._flush_syslog(start, cut=cut)
@@ -1328,6 +1336,11 @@ def _moment_of(text: str | None) -> datetime | None:
 # --- The tool's own session ---------------------------------------------------------------
 
 SELF_WINDOW = timedelta(minutes=5)
+# The modules whose sources log SSH logins.
+LOGIN_MODULES = ("auth_log", "auth_journal")
+# Behind a router, how far a login taken by its key may be from the
+# connection itself: from the session's start to its first data.
+KEY_SLACK = timedelta(seconds=30)
 # How soon after its own SSH login a systemd user manager it started logs.
 _USER_MANAGER_DELAY = timedelta(seconds=30)
 
@@ -1366,14 +1379,20 @@ def _public(address: str | None) -> bool:
 
 
 def mark_own_session(
-    events: list[Event], session: dict[str, Any] | None, sudo_lookup: bool = False
+    events: list[Event],
+    session: dict[str, Any] | None,
+    sudo_lookup: bool = False,
+    logins_cut: bool = False,
 ) -> int:
     """Mark the events the tool's own connection caused, each tied to that
     connection rather than to its account or time alone:
 
     - its SSH login: the session's user, from its source port (and address,
       when the controller's own is public, so no NAT can change it), with
-      the key that logged in;
+      the key that logged in; when no login has that port (a router changed
+      it), the one sshd process accepting exactly that key, from a key file
+      (not an agent), within seconds of the connection, unless a login log
+      was cut short;
     - the PAM session (and any login record) of that sshd process;
     - the logind session whose number is the audit session the journal
       itself gave that PAM session — never a number read from a message —
@@ -1420,19 +1439,53 @@ def mark_own_session(
             marked += 1
 
     # 1. The SSH login itself, and the sshd process that logged it.
-    sshd_pids: set[int] = set()
-    logins: list[datetime] = []
-    for event in candidates:
+    def ours(event: Event, by_port: bool) -> bool:
         f = event.fields
         if event.type not in ("ssh.login.accepted", "ssh.login.failed") or f.get("user") != user:
-            continue
-        if port is None or f.get("port") != port:
-            continue
+            return False
+        if by_port and (port is None or f.get("port") != port):
+            return False
         if address is not None and f.get("address") != address:
-            continue
+            return False
         keys = {used_key} if event.type == "ssh.login.accepted" else offered
-        if f.get("fingerprint") is not None and f["fingerprint"] not in keys:
-            continue
+        return f.get("fingerprint") is None or f["fingerprint"] in keys
+
+    found = [e for e in candidates if ours(e, by_port=True)]
+    connected = started
+    try:
+        connected = datetime.fromisoformat(str(session.get("first_data_at") or started))
+    except ValueError:
+        pass
+    if connected.tzinfo is None:
+        connected = connected.replace(tzinfo=UTC)
+    if not found and used_key and session.get("auth") == "key" and not logins_cut:
+        # Behind a router the server sees another source port. Then the one
+        # accepted login for the account, between the connection's start
+        # and its first data, with the very key this machine used (sshd logs
+        # its fingerprint), from a key file only this machine holds (not an
+        # agent's, the administrator's own), and in sshd's own lines. Not
+        # when a failed login had the port (the router didn't change it), or
+        # a login log was cut short (its newest lines, the tool's own login
+        # among them, are what's lost). Two sshd processes, and none is
+        # taken (plan first-check-false-alarms, decision 2).
+        near = (started - KEY_SLACK, connected + KEY_SLACK)
+        by_key = [
+            e
+            for e in candidates
+            if e.type == "ssh.login.accepted"
+            and e.fields.get("fingerprint") == used_key
+            and e.fields.get("journal_comm", "sshd") in ("sshd", "sshd-session")
+            and near[0] <= moment(e) <= near[1]
+            and ours(e, by_port=False)
+        ]
+        processes = {e.fields.get("pid") if isinstance(e.fields.get("pid"), int) else id(e)
+                     for e in by_key}  # fmt: skip
+        if len(processes) == 1:
+            found = by_key
+    sshd_pids: set[int] = set()
+    logins: list[datetime] = []
+    for event in found:
+        f = event.fields
         mark(event)
         if isinstance(f.get("pid"), int):
             sshd_pids.add(f["pid"])

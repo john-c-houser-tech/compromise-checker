@@ -68,6 +68,8 @@ class Session:
     started_at: datetime
     ended_at: datetime | None = None
     auth_method: str | None = None
+    # The host's auth setting: "key" (a file only this machine holds), "agent", "password".
+    auth: str | None = None
     client_key_fingerprint: str | None = None
     server_key_fingerprint: str | None = None
     local_address: str | None = None
@@ -248,6 +250,7 @@ async def collect(
         user=host.user,
         sudo=host.sudo,
         started_at=datetime.now(UTC),
+        auth=host.auth,
     )
     known = known_hosts or known_hosts_file()
     if not known.exists():

@@ -78,7 +78,7 @@ def _parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
         raise EvidenceError(f"bundle {row['id']}'s content doesn't match its recorded hash")
     events = merge_duplicates(builder.events)
     try:
-        own = mark_own_session(events, session, builder.sudo_lookup)
+        own = mark_own_session(events, session, builder.sudo_lookup, builder.logins_cut)
     except Exception as exc:  # noqa: BLE001 - noted: nothing is marked as this tool's own
         if record_shapes.STRICT:
             raise
@@ -89,8 +89,9 @@ def _parse_bundle(row: Any, identity: x25519.Identity) -> Parsed:
     for event in events:
         counts[event.type] = counts.get(event.type, 0) + 1
     # Whether the tool's own SSH login was found among the logs: if not
-    # (behind NAT the host sees another source port, say), it and what
-    # follows from it stay findings rather than being hidden on a guess.
+    # (behind NAT the host sees another source port, and no single login
+    # with its key settled it), it and what follows from it stay findings
+    # rather than being hidden on a guess.
     own_login = None
     if session and session.get("auth_method"):
         own_login = any(e.own_session and e.type == "ssh.login.accepted" for e in events)

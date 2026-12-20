@@ -565,7 +565,8 @@ Beside the findings, each assessment says what the collection couldn't see
   list or records (so logins, kernel messages or reboots can't be checked);
 - a host clock more than two minutes off the controller's;
 - a time zone assumed;
-- the tool's own login not recognised (NAT).
+- the tool's own login not recognised, by its port or its key (NAT, and
+  no single login with its key).
 
 It also gives each log's reach: the first and last times of the events the
 checks use, from the authentication log, the authentication journal, the

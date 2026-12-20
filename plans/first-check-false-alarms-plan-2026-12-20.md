@@ -168,7 +168,9 @@ A release with all five follows, so the server can be checked again from the web
   before `vendor/`; and a change time no later than 60 s after `autoload.php`'s, which Composer
   rewrites after the packages at every install, so a script dropped and timestomped there since
   stays low. To check in step 5: a deploy that copies `vendor/` whole could write
-  `autoload.php` before the packages by more than the slack.
+  `autoload.php` before the packages by more than the slack. Step 5's case doesn't test that
+  order; it moved to John's run of `checker analyze` on the real collection, whose Composer
+  scripts show which way that server's deploys write them.
 - **Step 5, the golden case** (`test/first-check-measurement`): `tests/test_first_check_shape.py`
   builds the case from the fresh Ubuntu 24.04 golden case (a throwaway server's real first
   collection). It adds PHP-FPM 8.4 with its JIT buffer, two Composer applications, the setup's

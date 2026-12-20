@@ -81,8 +81,9 @@ holds back one check firing many times, but nothing holds back many checks each 
    within 24 hours of each other, in either order. Ratio 5, as the other chains.
    - **What it gives:** the two lows and the chain come to about 19%, Elevated, from the 2% prior.
    - **What it needs:** the archive finding names no account and no time today. It would gain
-     the file's owner (`account:`) and its modification time as when it was seen, so
-     `CHECKS_VERSION` goes up.
+     the file's owner (`account:`) and its change time as when it was seen (the modification
+     time when there's none), so `CHECKS_VERSION` goes up. Changed from the modification time,
+     which a program can set back (John, 2026-12-20).
    - **What could set it off on a clean server:** a backup job that writes its archive to
      `/tmp` and sends it with `rsync` or `scp`. That reads as Elevated, and a whitelist rule for
      the job's archive path explains it.

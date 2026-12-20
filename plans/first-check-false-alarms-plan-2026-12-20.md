@@ -164,3 +164,8 @@ A release with all five follows, so the server can be checked again from the web
   the first `/vendor/` in the path, then a vendor and a package folder, and the application's
   `vendor/autoload.php` listed as a regular file. Its own info finding per folder, apart from
   the low one for anything else there. `CHECKS_VERSION` 49.
+  After the agent review: scripts only (not programs); no upload, scratch or hidden folder
+  before `vendor/`; and a change time no later than 60 s after `autoload.php`'s, which Composer
+  rewrites after the packages at every install, so a script dropped and timestomped there since
+  stays low. To check in step 5: a deploy that copies `vendor/` whole could write
+  `autoload.php` before the packages by more than the slack.

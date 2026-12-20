@@ -371,20 +371,39 @@ def find_chains(
     return found
 
 
+# The most first-step findings tried as a chain's time anchor, for one account: each is tried
+# in turn (an old archive mustn't hide a new one), and the bound keeps that from growing with
+# what anyone on the server can make (GHSA-385g-frwq-wq4j).
+MAX_ANCHORS = 20
+
+
 def _complete(chain, account, live, logins, previous: datetime | None) -> Found | None:
     """The chain for this account, from its counted findings (`live`, in order) and the
-    events by type and account (`logins`), or None."""
+    events by type and account (`logins`), or None. Each finding of the first step that may
+    set its time is tried in turn, up to MAX_ANCHORS of them."""
+    for pick in range(MAX_ANCHORS):
+        hit, anchors = _attempt(chain, account, live, logins, previous, pick)
+        if hit is not None or pick + 1 >= anchors:
+            return hit
+    return None
+
+
+def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found | None, int]:
+    """One try, taking the `pick`th finding of the first step that may set the chain's time
+    (the first, before this, was tried first). Returns the chain or None, and how many findings
+    that step had (0 when the chain failed before it)."""
     hit = Found(chain, account)
     anchor: datetime | None = None
     until: datetime | None = None  # ordered chains: the first step's last event
     used_events: set[int] = set()
+    anchors = 0
     for step in chain.steps:
         if step.event is not None:
             # After the chain's first timed step; with none, after the
             # previous bundle (the state steps are new since then).
             after = anchor if anchor is not None else previous
             if after is None:
-                return None
+                return None, anchors
             login = None
             for i, e in logins.get((step.event, account), []):
                 when = time_of(e.corrected)
@@ -392,7 +411,7 @@ def _complete(chain, account, live, logins, previous: datetime | None) -> Found 
                     login = i
                     break
             if login is None:
-                return None
+                return None, anchors
             hit.events.append(login)
             continue
         matching = []
@@ -403,24 +422,32 @@ def _complete(chain, account, live, logins, previous: datetime | None) -> Found 
             if cites & used_events:
                 continue  # one log line is one step, not two
             when = time_of(f.get("first_seen"))
+            last = time_of(f.get("last_seen")) or when
             if chain.ordered and anchor is not None:
-                last = time_of(f.get("last_seen")) or when
                 if when is not None and last >= anchor and when <= (until or anchor) + chain.within:
                     matching.append((i, when, cites))
             elif when is None:
                 if f.get("new"):  # state, changed since the previous bundle
                     matching.append((i, None, cites))
-            elif anchor is None or anchor - chain.within <= when <= anchor + chain.within:
+            elif anchor is None or (
+                when <= anchor + chain.within and last >= anchor - chain.within
+            ):  # its time, from first seen to last, comes within the chain's of the anchor
                 matching.append((i, when, cites))
         if not matching:
-            return None
-        index, when, cites = matching[0]
+            return None, anchors
+        choice = 0
+        if anchor is None:  # this step sets the time, or may: each of its findings in turn
+            anchors = len(matching)
+            if pick >= anchors:
+                return None, anchors
+            choice = pick
+        index, when, cites = matching[choice]
         hit.findings.append(index)
         used_events |= cites
         if anchor is None and when is not None:
             anchor = when
             until = time_of(dict(live)[index].get("last_seen")) or when
-    return hit
+    return hit, anchors
 
 
 def chain_contribution(found: dict[str, Any]) -> float:

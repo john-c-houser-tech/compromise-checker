@@ -326,12 +326,49 @@ def test_the_tool_s_own_account_completes_no_data_chain():
     assert find_chains(leaving(), [own]) == []
 
 
-def test_the_data_chain_counts_above_the_weak_ceiling():
+def test_the_data_chain_adds_its_bonus():
     findings = leaving()
     chains = find_chains(findings, [])
     result = score([dict(x) for x in findings], 0.02, chains)
+    assert [c["ratio"] for c in result["contributors"] if c["finding"] is None] == [5.0]
     assert result["band"] == "Elevated"
     assert result["probability"] == pytest.approx(0.187, abs=1e-3)
+
+
+def test_each_archive_is_tried_not_only_the_first():
+    # An old archive of the account's comes first; the new one, beside the tool, still counts.
+    old = {**leaving(archive_at="2026-09-01T10:00:00+00:00")[0], "summary": "/tmp/a-old.tar"}
+    findings = [old, *leaving()]
+    [chain] = find_chains(findings, [])
+    assert chain["chain"] == "data-gathered-sent" and chain["findings"] == [1, 2]
+
+
+def test_a_tool_still_running_counts_from_its_start_to_the_collection():
+    # Started 30 hours before the archive, still talking when the collection ran.
+    findings = leaving(archive_at=LATER, tool_at="2026-10-31T05:00:00+00:00")
+    assert find_chains(findings, []) == []
+    findings[1]["last_seen"] = "2026-11-01T12:00:00+00:00"  # the collection's time
+    [chain] = find_chains(findings, [])
+    assert chain["chain"] == "data-gathered-sent"
+
+
+def test_a_step_explained_or_with_no_time_completes_no_data_chain():
+    findings = leaving()
+    findings[1]["suppressed_by"] = {"rule": "backup-job"}
+    assert find_chains(findings, []) == []
+    findings = leaving()
+    findings[1]["first_seen"] = findings[1]["last_seen"] = None  # a tool whose start isn't known
+    assert find_chains(findings, []) == []
+
+
+def test_anchors_tried_are_bounded():
+    from checker.correlate import MAX_ANCHORS
+
+    olds = [
+        {**leaving(archive_at="2026-09-01T10:00:00+00:00")[0], "summary": f"/tmp/a{i:03}.tar"}
+        for i in range(MAX_ANCHORS)
+    ]
+    assert find_chains([*olds, *leaving()], []) == []  # past the bound: not tried
 
 
 def test_an_analysis_records_its_chains(home):

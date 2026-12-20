@@ -91,7 +91,7 @@ data like the ratios):
 | `new-account-escalated-used` | a *new* account or key → a sudo rule, privileged group or group membership for it → a login by it | 7 days | ×5 |
 | `guessed-then-entrenched` | a login after repeated failures → a new key, sudo rule or privileged group for it | 24 hours | ×5 |
 | `web-shell-used` | a script new since the baseline answering requests (`web.new_script_hit`, its account the file's owner) → that web account starting a shell or tool (`web.worker_child`), in order: from the script's first answered request to an hour after its last | 1 hour, ordered | ×5 |
-| `data-gathered-sent` | a large archive in a scratch place, owned by the account (`net.transfer` `archive`, timed by its change time) and a transfer tool it runs talking to a public address (`net.transfer` `tool`), in either order | 24 hours | ×5 |
+| `data-gathered-sent` | a large archive in a scratch place, owned by the account (`net.transfer` `archive`, timed by when it last changed) and a transfer tool it runs talking to a public address (`net.transfer` `tool`, from its start until the collection), in either order | 24 hours | ×5 |
 
 - Each chain counts **once**, however many accounts complete it.
 - Only findings the score counts are steps: compromise indicators, not
@@ -102,8 +102,12 @@ data like the ratios):
   Adding an existing user to a privileged group isn't a new account, so
   ordinary onboarding of an existing user doesn't complete the first chain.
 - A step from the logs must fall within the chain's time of its first
-  step (before or after it), and the login must come after the first
-  timed step; when every earlier step is about state (a snapshot change,
+  step (before or after it); one with a span, such as a tool still running
+  at the collection, counts when any of the span does. Each finding that
+  could be the first step is tried in turn, up to 20 for an account. A step
+  with no time counts only as state new since the previous bundle, so a
+  transfer tool whose start isn't known completes no chain. The login must
+  come after the first timed step; when every earlier step is about state (a snapshot change,
   which has no time, and counts only if new since the previous bundle),
   the login must come after the previous bundle. With no previous bundle,
   such a chain can't be told and isn't counted.

@@ -14,7 +14,11 @@ reviewed.
 - A new chain, `data-gathered-sent`: a large archive in a scratch place and
   a transfer tool talking to a public address, by one account within 24
   hours, add a ×5 bonus. A large archive's finding now names its owner and
-  when it was written.
+  when it last changed. A whitelist rule that names an account for
+  `net.transfer` without a variant now also covers that account's archives.
+- A transfer tool's finding counts from its start until the collection, and
+  an `scp`, `sftp` or `rsync` whose `ssh` holds the connection is reported
+  as itself.
 - A backdated script in a Composer package (`vendor/<vendor>/<package>/`,
   in an application with `vendor/autoload.php`) is information: Composer
   unpacks packages with their own dates.

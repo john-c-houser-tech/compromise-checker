@@ -171,18 +171,25 @@ A release with all five follows, so the server can be checked again from the web
   `autoload.php` before the packages by more than the slack.
 - **Step 5, the golden case** (`test/first-check-measurement`): `tests/test_first_check_shape.py`
   builds the case from the fresh Ubuntu 24.04 golden case (a throwaway server's real first
-  collection), adding PHP-FPM 8.4 with its JIT buffer, two Composer applications, the setup's
-  account at the first check and an earlier attempt's removal, the tool's login through a router
-  (found again by its key: the same events as by its port), and an operator's month of logins
-  with two at odd hours and two mistyped sudo passwords, and eth0 busy as a web server's. The
-  proofs' whitelist stays, apart from its rule for the scanner account. `golden.run_case` takes
-  the case's `scanner` and `scanner_new` (only this case names them).
-  **Result: not Low.** Every false alarm of steps 1–4 is information, but the case is Elevated,
-  about 17%: low findings from four checks (accounts and groups made by packages in the logs, the
-  mistyped sudo passwords, the odd-hour logins, eth0's traffic), each ordinary on a first check,
-  add up from the 2% prior. The case has no threat-pack exposure, which only raises the prior; at
-  the packs' cap (tenfold) it would be about 67%, High. So, as decided, a change to the scoring
-  model is planned separately; the Low test is marked as an expected failure until it lands.
-  The run of `checker analyze` on the real collection is still John's: its stored session has no
-  `auth` or `account`, so it shows steps 1 and 4 only, and steps 2 and 3 need a fresh check after
-  the release.
+  collection). It adds PHP-FPM 8.4 with its JIT buffer, two Composer applications, the setup's
+  account at the first check, an earlier attempt's removal, and an operator's month of logins,
+  two of them at odd hours, with two mistyped sudo passwords. eth0 is as busy as a web server's.
+  The tool's login comes through a router, and its key finds the same events its port did,
+  among all the logins added. The accounts and groups the proof's package installs made a minute
+  before collecting are taken out: a long-running server made its own long before the logs it
+  keeps. The proofs' whitelist stays, apart from its rule for the scanner account.
+  `golden.run_case` takes the case's `scanner` and `scanner_new`; only this case names them.
+  **Result: not Low, narrowly.** Every false alarm of steps 1–4 is information. From the 2% prior
+  alone, the case is 9.4%, just under Low's 10%. The packs' exposure raises that prior: three
+  short, patched windows (ratios 3, 2 and 5 by window shares of 11%, 2% and 6%, as the server's
+  report gave them) add 0.23 in log-odds, to 2.5%, and the case is then **11.5%, Elevated**.
+  The four low findings left come from four checks: the earlier attempt's removal, the mistyped
+  sudo passwords, the odd-hour logins, and eth0's traffic. Each is ordinary, and together they
+  add up. So, as decided, a change to the scoring model is planned separately
+  (`plans/first-check-scoring-plan-2026-12-20.md`); the Low test, with the exposure, is marked as
+  an expected failure until it lands.
+  The agent review found the first version's 17% was mostly the proof's own package installs,
+  and that it had left the exposure out. Both were fixed as above.
+  `checker analyze` on the real collection is still John's to run. Its stored session has no
+  `auth` or `account`, so it shows steps 1 and 4 only; steps 2 and 3 need a fresh check after the
+  release.

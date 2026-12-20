@@ -14,6 +14,7 @@ import copy
 import gzip
 import importlib.util
 import json
+import math
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -62,14 +63,20 @@ def event(kind: str, moment: datetime, program: str, line: str, **fields) -> dic
     }  # fmt: skip
 
 
-def tool_login_through_a_router(case: dict) -> set[int]:
+def own(events) -> set[tuple]:
+    """The events marked as the tool's own, by when and what they logged."""
+    return {(e.corrected, e.line) for e in events if e.own_session}
+
+
+def tool_login_through_a_router(case: dict) -> tuple[set[tuple], set[tuple]]:
     """Forget which events the proof's own session marked, then mark them again
     the way the controller would when a router changed its source port: by the
-    key. Returns the indices it marked, which must be the ones marked before."""
+    key, among every login added to the case. Returns what was marked before
+    and after, which must be the same."""
     target = case["target"]
     events = [Event(**e) for e in case["events"][target]]
-    before = {i for i, e in enumerate(events) if e.own_session}
-    login = next(e for i, e in enumerate(events) if i in before and e.type == "ssh.login.accepted")
+    before = own(events)
+    login = next(e for e in events if e.own_session and e.type == "ssh.login.accepted")
     for e in events:
         e.own_session = False
     moment = datetime.fromisoformat(login.corrected)
@@ -86,7 +93,22 @@ def tool_login_through_a_router(case: dict) -> set[int]:
     }
     mark_own_session(events, session)
     case["events"][target] = [e.as_dict() for e in events]
-    return before
+    return before, own(events)
+
+
+def no_package_installs(case: dict) -> None:
+    """The proof installs packages a minute before collecting, so the logs it
+    reads hold the accounts and groups their scripts made (postfix, ssl-cert and
+    the like). A server up for a month made its own long before the logs it
+    keeps. Only the proof's own accounts stay: the tool's, and proofuser (which
+    the proofs' whitelist explains)."""
+    target = case["target"]
+    keep = {"scanner", "proofuser"}
+    case["events"][target] = [
+        e for e in case["events"][target]
+        if e["type"] not in ("account.created", "group.created")
+        or (e["fields"].get("user") or e["fields"].get("group")) in keep
+    ]  # fmt: skip
 
 
 def operator_history(case: dict) -> None:
@@ -193,13 +215,26 @@ def busy_web_server(case: dict) -> None:
 def shaped() -> tuple[dict, set[int]]:
     case = copy.deepcopy(base())
     case["name"] = "first-check-shape"
-    own = tool_login_through_a_router(case)
+    no_package_installs(case)
     operator_history(case)
     setup_accounts(case)
     php_fpm(case)
     composer_apps(case)
     busy_web_server(case)
-    return case, own
+    marked = tool_login_through_a_router(case)
+    return case, marked
+
+
+# The threat packs' exposure, which raises the prior: three short windows, already patched,
+# as the server's first check had them: each pack's likelihood ratio by its share of the window
+# (checker/packs/exposure.py, Exposure.log_ratio), shares as that report rounded them down.
+EXPOSURES = ((3, 0.11), (2, 0.02), (5, 0.06))
+RAISE = sum(share * math.log(ratio) for ratio, share in EXPOSURES)
+
+
+def exposed_prior() -> float:
+    odds = golden.PRIOR[0] / (1 - golden.PRIOR[0]) * math.exp(RAISE)
+    return odds / (1 + odds)
 
 
 def test_each_false_alarm_the_plan_fixed_is_information_and_the_rest_still_shows():
@@ -220,24 +255,19 @@ def test_each_false_alarm_the_plan_fixed_is_information_and_the_rest_still_shows
     assert bands("net.transfer", "eth0") == ["low"]
 
 
-# The measurement (decision 5) failed: with the four fixes in, this case is Elevated, about
-# 17%, from low findings of four checks, each ordinary on a first check, adding up from the 2%
-# prior. The case has no threat-pack exposure, which only raises the prior (at most tenfold, to
-# about 67%). Changing the scoring model is a separate plan; this flips when it lands.
-@pytest.mark.xfail(strict=True, reason="first-check scoring: a separate plan (decision 5)")
-def test_a_first_check_shaped_like_a_production_web_server_comes_out_low():
+# The measurement (decision 5) failed: with the four fixes in, this case is about 9.4% from
+# the 2% prior alone, just under Low's 10%, and about 11.5%, Elevated, with the exposures the
+# server had raising it: low findings of four checks, each ordinary, adding up. Changing the
+# scoring model is a separate plan (plans/first-check-scoring-plan-2026-12-20.md); this flips
+# when it lands.
+@pytest.mark.xfail(strict=True, reason="weak findings adding up: a separate plan (decision 5)")
+def test_a_first_check_shaped_like_a_production_web_server_comes_out_low(monkeypatch):
     case, _ = shaped()
+    monkeypatch.setattr(golden, "PRIOR", (exposed_prior(), "golden, raised by exposure"))
     score = golden.run_case(case)["score"]
     assert score["band"] == "Low", json.dumps(score["contributors"], indent=1)
 
 
 def test_the_tool_s_own_login_is_found_by_its_key_through_the_router():
-    case, before = shaped()
-    target = case["target"]
-    collected = datetime.fromisoformat(case["started"][target])
-    recent = collected - timedelta(hours=1)
-    after = {
-        i for i, e in enumerate(case["events"][target])
-        if e["own_session"] and datetime.fromisoformat(e["corrected"]) > recent
-    }  # fmt: skip
-    assert len(after) == len(before) > 0
+    _, (before, after) = shaped()
+    assert after == before and any("Accepted publickey" in line for _, line in after)

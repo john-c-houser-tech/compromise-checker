@@ -189,13 +189,18 @@ def php_fpm(case: dict) -> None:
 
 
 def composer_apps(case: dict) -> None:
-    """Two applications deployed weeks ago with Composer: their packages'
-    scripts keep the packages' own, older dates."""
+    """Two applications set up with Composer months ago and updated weeks ago:
+    their packages' scripts keep the packages' own, older dates. The update
+    left autoload.php as it was (Composer rewrites it only when it changes)
+    and wrote its record of the packages, installed.php, after them."""
     items = case["snapshots"][case["target"]]["sections"]["web_files"]["items"]
     collected = datetime.fromisoformat(case["started"][case["target"]])
     deployed = collected - timedelta(days=15)
     for app in APPS:
         items[f"{app}/vendor/autoload.php"] = {
+            "place": "/var/www", "type": "-", "ctime": at(deployed - timedelta(days=60)),
+        }  # fmt: skip
+        items[f"{app}/vendor/composer/installed.php"] = {
             "place": "/var/www", "type": "-", "ctime": at(deployed + timedelta(seconds=20)),
         }  # fmt: skip
         for script in SCRIPTS:

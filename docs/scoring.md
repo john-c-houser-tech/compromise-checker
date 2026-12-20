@@ -304,7 +304,9 @@ Each change, with the reason the results gave for it:
   Composer unpacks a package's files with the package's own dates, so a
   PHP application's `vendor/*/*/bin` scripts looked backdated on every
   server running one. Only under a package's own folder, in an
-  application with `vendor/autoload.php`.
+  application with `vendor/autoload.php`, and changed no later than
+  Composer last wrote `autoload.php` or its record of the packages,
+  `vendor/composer/installed.php`.
 - **The account this tool's setup made is information at the first check**
   (`account.log_changes`). The guided setup's `useradd`, minutes before a
   server's first check, was a medium finding there. Only an account the

@@ -93,6 +93,12 @@ holds back one check firing many times, but nothing holds back many checks each 
      - Matching the two steps across accounts: two different people's ordinary work would
        complete it.
 
+5. **Chains of findings alone count for the tool's own account.**
+   **Decided: yes, as recommended (John, 2026-12-20).** A chain with a login step still never
+   counts for the account the tool signs in as, since its earlier visits' logins are in the logs.
+   A chain of findings alone counts for it as for any account: the tool's own processes are
+   never findings, and when it signs in as root, root is the account data would be taken with.
+
 ## Steps (one pull request each, after the decisions)
 
 1. **The ceiling** (both decisions): a cap kind `weak` in `scoring._apply_caps`, applied after

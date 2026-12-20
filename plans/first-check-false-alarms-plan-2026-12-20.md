@@ -160,3 +160,7 @@ A release with all five follows, so the server can be checked again from the web
   within a day before the check, not deleted or renamed since, with the account's UID now and
   a primary group that isn't root-equivalent; its group only within 10 s of it and with its GID.
   Sessions stored before this have no account setting, so they get nothing lowered.
+- **Step 4** (`fix/composer-vendor-times`): `files._in_composer_package`, in `web_files` only:
+  the first `/vendor/` in the path, then a vendor and a package folder, and the application's
+  `vendor/autoload.php` listed as a regular file. Its own info finding per folder, apart from
+  the low one for anything else there. `CHECKS_VERSION` 49.

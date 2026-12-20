@@ -437,6 +437,22 @@ def web(context: Context) -> list[Finding]:
     return findings
 
 
+def _in_composer_package(path: str, items: dict) -> bool:
+    """Composer unpacks a package's files with the dates the package's
+    archive gave them, long before the files' change time on this server
+    (plan first-check-false-alarms, decision 4). Only under a package's own
+    folder in vendor/, and only in an application Composer manages: one
+    whose vendor/autoload.php the walk listed. A file changed after the
+    baseline is files.web's finding, here or not."""
+    # <application>/vendor/<vendor>/<package>/<file...>, at the first vendor/.
+    at = path.find("/vendor/")
+    parts = path[at + len("/vendor/") :].split("/") if at > 0 else []
+    if len(parts) < 3 or not parts[0] or not parts[1] or not parts[-1]:
+        return False
+    autoload = items.get(path[:at] + "/vendor/autoload.php")
+    return bool(autoload) and autoload.get("type", "-") == "-"
+
+
 @check("files.backdated", "Programs and scripts whose modification time was set back")
 def backdated(context: Context) -> list[Finding]:
     """Files unpacked from an archive keep its old times too, so this is
@@ -444,21 +460,27 @@ def backdated(context: Context) -> list[Finding]:
     findings = []
     for section in ("unusual_files", "web_files"):
         items = context.items(section)
-        groups: dict[str, list[str]] = {}
+        groups: dict[tuple[str, bool], list[str]] = {}
         odd = []
         for path, item in items.items():
             if item.get("changed_after_modified_seconds") and item.get("kind"):
-                groups.setdefault(_group(item, path), []).append(path)
+                unpacked = section == "web_files" and _in_composer_package(path, items)
+                groups.setdefault((_group(item, path), unpacked), []).append(path)
             elif item.get("time_out_of_range"):
                 odd.append(path)
-        for _folder, paths in sorted(groups.items()):
+        for (_folder, unpacked), paths in sorted(groups.items()):
             findings.append(
                 _grouped(
                     "files.backdated",
-                    "A program or script whose modification time is long before its change time"
+                    (
+                        "A script in a Composer package, unpacked with the package's own dates"
+                        if unpacked
+                        else "A program or script whose modification time is long before its"
+                        " change time"
+                    )
                     + (f" ({len(paths)} in one folder)" if len(paths) > 1 else ""),
                     COMPROMISE,
-                    "low",
+                    "info" if unpacked else "low",
                     section,
                     paths,
                     lambda p, items=items: (

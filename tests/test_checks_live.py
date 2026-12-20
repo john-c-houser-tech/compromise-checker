@@ -595,6 +595,43 @@ def test_backdated_programs_only():
     ]
 
 
+def test_scripts_in_a_composer_package_are_unpacked_not_backdated():
+    # Plan first-check-false-alarms, decision 4.
+    def item(**fields):
+        return {"place": "/var/www", "type": "-", "kind": "script", **fields}
+
+    old = {"changed_after_modified_seconds": 15 * 86400}
+    app = "/var/www/shop"
+    items = {
+        f"{app}/vendor/autoload.php": {"place": "/var/www", "type": "-"},
+        f"{app}/vendor/doctrine/orm/bin/doctrine": item(**old),
+        f"{app}/vendor/doctrine/dbal/bin/doctrine-dbal": item(**old),
+        # Beside them, not in a package's folder: still counts.
+        f"{app}/vendor/bin/odd": item(**old),
+        f"{app}/public/x.php": item(**old),
+        # Another application, with no autoload.php: not Composer's.
+        "/var/www/other/vendor/a/b/bin/c": item(**old),
+    }
+    found = of(run([], snap(web_files=items)), "files.backdated")
+    unpacked = [f for f in found if f.band == "info"]
+    assert len(unpacked) == 1
+    assert unpacked[0].title == (
+        "A script in a Composer package, unpacked with the package's own dates (2 in one folder)"
+    )
+    assert "doctrine-dbal" in unpacked[0].summary and "odd" not in unpacked[0].summary
+    low = [f for f in found if f.band == "low"]
+    shown = " ".join(f.summary for f in low)
+    assert all(
+        name in shown for name in ("vendor/bin/odd", "public/x.php", "other/vendor/a/b/bin/c")
+    )
+    assert "doctrine-dbal" not in shown
+    # The same in a scratch place isn't a web application's.
+    scratch = {
+        path.replace("/var/www", "/tmp"): {**i, "place": "/tmp"} for path, i in items.items()
+    }
+    assert all(f.band == "low" for f in of(run([], snap(unusual_files=scratch)), "files.backdated"))
+
+
 def test_no_folder_name_from_the_server_in_a_title():
     """A title is the tool's words and shown as such: the server names the folder, so the folder
     is only in the summary, which is shown as the server's."""

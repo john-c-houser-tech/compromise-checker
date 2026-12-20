@@ -11,6 +11,9 @@ reviewed.
 
 ## Unreleased
 
+- A backdated script in a Composer package (`vendor/<vendor>/<package>/`,
+  in an application with `vendor/autoload.php`) is information: Composer
+  unpacks packages with their own dates.
 - The account this tool's setup made for it, created within a day before
   a server's first check, is information at that check, not a medium
   finding: it is the guided setup's own `useradd`.

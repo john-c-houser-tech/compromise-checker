@@ -7,7 +7,7 @@ from __future__ import annotations
 import posixpath
 import re
 
-from checker.checks import COMPROMISE, EXPOSURE, Context, Finding, check
+from checker.checks import COMPROMISE, EXPOSURE, Context, Finding, check, parse_time
 
 SCRATCH = ("/tmp", "/var/tmp", "/dev/shm")
 DECEPTIVE = {
@@ -437,6 +437,44 @@ def web(context: Context) -> list[Finding]:
     return findings
 
 
+COMPOSER_SLACK = 60  # seconds: Composer writes autoload.php once the packages are in
+
+
+def _in_composer_package(path: str, items: dict) -> bool:
+    """Composer unpacks a package's files with the dates the package's
+    archive gave them, long before the files' change time on this server
+    (plan first-check-false-alarms, decision 4). Only a script (not a
+    program) under a package's own folder in vendor/, in an application
+    Composer manages: one whose vendor/autoload.php the walk listed, in no
+    upload, scratch or hidden folder. And only one Composer could have
+    written: Composer rewrites autoload.php at every install, update and
+    dump-autoload, after the packages, so a file changed since (a script
+    dropped and timestomped there) isn't one. At a first collection that is
+    all there is to go on; after the baseline, a new or changed script here
+    is files.web's finding too."""
+    item = items.get(path) or {}
+    if item.get("kind") != "script":
+        return False
+    # <application>/vendor/<vendor>/<package>/<file...>, at the first vendor/.
+    at = path.find("/vendor/")
+    parts = path[at + len("/vendor/") :].split("/") if at > 0 else []
+    if len(parts) < 3 or not parts[0] or not parts[1] or not parts[-1]:
+        return False
+    application = path[:at]
+    if UPLOADS.search(application + "/") or "/." in application:
+        return False
+    autoload = items.get(application + "/vendor/autoload.php")
+    if not autoload or autoload.get("type", "-") != "-":
+        return False
+    written, changed = parse_time(autoload.get("ctime")), parse_time(item.get("ctime"))
+    if written is None or changed is None:
+        return False
+    try:
+        return (changed - written).total_seconds() <= COMPOSER_SLACK
+    except TypeError:  # a time with no zone beside one with
+        return False
+
+
 @check("files.backdated", "Programs and scripts whose modification time was set back")
 def backdated(context: Context) -> list[Finding]:
     """Files unpacked from an archive keep its old times too, so this is
@@ -444,21 +482,28 @@ def backdated(context: Context) -> list[Finding]:
     findings = []
     for section in ("unusual_files", "web_files"):
         items = context.items(section)
-        groups: dict[str, list[str]] = {}
+        groups: dict[tuple[str, bool], list[str]] = {}
         odd = []
         for path, item in items.items():
             if item.get("changed_after_modified_seconds") and item.get("kind"):
-                groups.setdefault(_group(item, path), []).append(path)
+                unpacked = section == "web_files" and _in_composer_package(path, items)
+                groups.setdefault((_group(item, path), unpacked), []).append(path)
             elif item.get("time_out_of_range"):
                 odd.append(path)
-        for _folder, paths in sorted(groups.items()):
+        for (_folder, unpacked), paths in sorted(groups.items()):
             findings.append(
                 _grouped(
                     "files.backdated",
-                    "A program or script whose modification time is long before its change time"
+                    (
+                        "A script in a Composer package, with its package's own dates as"
+                        " Composer unpacks them"
+                        if unpacked
+                        else "A program or script whose modification time is long before its"
+                        " change time"
+                    )
                     + (f" ({len(paths)} in one folder)" if len(paths) > 1 else ""),
                     COMPROMISE,
-                    "low",
+                    "info" if unpacked else "low",
                     section,
                     paths,
                     lambda p, items=items: (

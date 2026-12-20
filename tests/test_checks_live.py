@@ -595,6 +595,90 @@ def test_backdated_programs_only():
     ]
 
 
+UNPACKED = (T0 - timedelta(days=15)).isoformat()  # when Composer installed the packages
+AUTOLOAD = (T0 - timedelta(days=15) + timedelta(seconds=20)).isoformat()  # written after them
+
+
+def composer_item(kind="script", ctime=UNPACKED, **fields):
+    return {
+        "place": "/var/www", "type": "-", "kind": kind, "ctime": ctime,
+        "changed_after_modified_seconds": 400 * 86400, **fields,
+    }  # fmt: skip
+
+
+def autoload(app, **fields):
+    return {f"{app}/vendor/autoload.php": {"place": "/var/www", "type": "-", "ctime": AUTOLOAD,
+                                           **fields}}  # fmt: skip
+
+
+def test_scripts_in_a_composer_package_are_unpacked_not_backdated():
+    # Plan first-check-false-alarms, decision 4.
+    app = "/var/www/shop"
+    items = {
+        **autoload(app),
+        f"{app}/vendor/doctrine/orm/bin/doctrine": composer_item(),
+        f"{app}/vendor/doctrine/dbal/bin/doctrine-dbal": composer_item(),
+        # Beside them, not in a package's folder: still counts.
+        f"{app}/vendor/bin/odd": composer_item(),
+        f"{app}/public/x.php": composer_item(),
+        # Another application, with no autoload.php: not Composer's.
+        "/var/www/other/vendor/a/b/bin/c": composer_item(),
+    }
+    found = of(run([], snap(web_files=items)), "files.backdated")
+    unpacked = [f for f in found if f.band == "info"]
+    assert len(unpacked) == 1
+    assert unpacked[0].title == (
+        "A script in a Composer package, with its package's own dates as Composer unpacks them"
+        " (2 in one folder)"
+    )
+    assert "doctrine-dbal" in unpacked[0].summary and "odd" not in unpacked[0].summary
+    shown = " ".join(f.summary for f in found if f.band == "low")
+    for name in ("vendor/bin/odd", "public/x.php", "other/vendor/a/b/bin/c"):
+        assert name in shown
+    assert "doctrine-dbal" not in shown
+    # The same in a scratch place isn't a web application's.
+    scratch = {p.replace("/var/www", "/tmp"): {**i, "place": "/tmp"} for p, i in items.items()}
+    assert all(f.band == "low" for f in of(run([], snap(unusual_files=scratch)), "files.backdated"))
+
+
+def test_only_a_script_composer_could_have_written_is_unpacked():
+    app = "/var/www/shop"
+    script = f"{app}/vendor/a/b/bin/run"
+
+    def band(item, **autoload_fields):
+        items = {**autoload(app, **autoload_fields), script: item}
+        (finding,) = of(run([], snap(web_files=items)), "files.backdated")
+        return finding.band
+
+    assert band(composer_item()) == "info"
+    # Changed after Composer last wrote autoload.php: dropped there since.
+    later = (T0 - timedelta(days=2)).isoformat()
+    assert band(composer_item(ctime=later)) == "low"
+    # Within a minute of it, as a copied vendor/ folder can be.
+    copied = (T0 - timedelta(days=15) + timedelta(seconds=70)).isoformat()
+    assert band(composer_item(ctime=copied)) == "info"
+    # A program, not a script; no change times; autoload.php a link.
+    assert band(composer_item(kind="elf")) == "low"
+    assert band(composer_item(ctime=None)) == "low"
+    assert band(composer_item(), type="l") == "low"
+
+
+def test_only_an_application_that_could_be_one():
+    for app in ("/var/www/html/uploads", "/var/www/shop/.hidden", "/var/www/shop/cache"):
+        script = f"{app}/vendor/a/b/bin/run"
+        items = {**autoload(app), script: composer_item()}
+        assert [f.band for f in of(run([], snap(web_files=items)), "files.backdated")] == ["low"], (
+            app
+        )
+    # Where /vendor/ is: a package's own vendor/ folder counts by the first one.
+    nested = "/var/www/shop/vendor/a/b/vendor/c/d/run"
+    items = {**autoload("/var/www/shop"), nested: composer_item()}
+    assert [f.band for f in of(run([], snap(web_files=items)), "files.backdated")] == ["info"]
+    # vendor/ right in the web root has no application before it.
+    root = {**autoload(""), "/vendor/a/b/run": composer_item()}
+    assert [f.band for f in of(run([], snap(web_files=root)), "files.backdated")] == ["low"]
+
+
 def test_no_folder_name_from_the_server_in_a_title():
     """A title is the tool's words and shown as such: the server names the folder, so the folder
     is only in the summary, which is shown as the server's."""

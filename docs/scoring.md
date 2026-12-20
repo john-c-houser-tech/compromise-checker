@@ -264,6 +264,11 @@ Each change, with the reason the results gave for it:
   its own settings make the buffer and FFI is closed to scripts; the
   `base` profile's rule for it is gone, since a rule can't tell it from
   code a script maps through FFI.
+- **Scripts in a Composer package are information** (`files.backdated`).
+  Composer unpacks a package's files with the package's own dates, so a
+  PHP application's `vendor/*/*/bin` scripts looked backdated on every
+  server running one. Only under a package's own folder, in an
+  application with `vendor/autoload.php`.
 - **The account this tool's setup made is information at the first check**
   (`account.log_changes`). The guided setup's `useradd`, minutes before a
   server's first check, was a medium finding there. Only an account the

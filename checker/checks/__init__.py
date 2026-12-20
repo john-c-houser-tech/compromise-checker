@@ -71,7 +71,9 @@ from checker.snapshot import Snapshot
 # settings make the JIT buffer and FFI is closed to scripts (first-check false alarms, step 1).
 # 48: the account this tool signs in as, created before the host's first collection, is
 # information (step 3).
-CHECKS_VERSION = 48
+# 49: a backdated script in a Composer package, in an application with vendor/autoload.php, is
+# information (step 4).
+CHECKS_VERSION = 49
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

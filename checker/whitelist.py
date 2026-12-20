@@ -1223,7 +1223,7 @@ def defaults(home: Path) -> list[tuple[str, str, Layer]]:
 
     try:
         on = not config_file(home).exists() or load_config(home).base_profile
-    except (ValidationError, yaml.YAMLError, OSError) as exc:
+    except (ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
         raise WhitelistError(
             "config.yaml can't be read, so whether the base profile applies isn't known"
             f" ({type(exc).__name__}): `checker config show` says what's wrong"

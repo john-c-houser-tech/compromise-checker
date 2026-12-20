@@ -1285,6 +1285,9 @@ def test_an_unreadable_configuration_is_a_whitelist_error_not_a_crash(home):
     config_file(home[0]).write_text("base_profile: maybe\n")
     with pytest.raises(WhitelistError, match="config.yaml can't be read"):
         load(home[0], "web01", None)
+    config_file(home[0]).write_bytes(b"base_profile: true\n\xff\xfe\n")
+    with pytest.raises(WhitelistError, match="config.yaml can't be read"):
+        load(home[0], "web01", None)
 
 
 def test_the_web_preview_builds_the_set_as_load_does(home):

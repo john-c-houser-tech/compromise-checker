@@ -800,6 +800,12 @@ most a ratio of 10.
 - **Family caps.** Findings of the same family (for example, many failed
   logins) contribute at most a capped amount, so volume alone cannot drive
   the score.
+- **A ceiling for weak findings.** Low findings together, after the caps,
+  contribute at most log 3. On a server people work on, some weak findings
+  are close to certain, so several from different checks are far less
+  telling than their product. They still add to a stronger finding, and a
+  chain over them keeps its bonus
+  (`plans/first-check-scoring-plan-2026-12-20.md`).
 - **Correlation bonuses.** Sequences that match an attack chain within a time
   window earn an extra term: new account → sudo grant → outbound transfer;
   a large archive in a scratch place and a transfer tool talking out, by one

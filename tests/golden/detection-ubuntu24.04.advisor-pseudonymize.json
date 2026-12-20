@@ -1635,7 +1635,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed_by": null,
    "title": "A container new since the baseline",
    "from_host": {
@@ -1663,7 +1663,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1692,7 +1692,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed_by": null,
    "title": "A new outgoing destination",
    "from_host": {
@@ -1720,7 +1720,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed_by": null,
    "title": "A large archive in a scratch place",
    "from_host": {
@@ -1748,7 +1748,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed_by": null,
    "title": "A transfer tool talking to a public address",
    "from_host": {
@@ -1779,7 +1779,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed_by": null,
    "title": "Packages installed since the baseline",
    "from_host": {
@@ -1830,7 +1830,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1185,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1859,7 +1859,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1185,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -1888,7 +1888,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0302,
    "suppressed_by": null,
    "title": "Start-up files copied from /etc/skel into new homes",
    "from_host": {

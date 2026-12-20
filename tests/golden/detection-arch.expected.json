@@ -2711,7 +2711,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.0884,
+   "contribution": 0.0294,
    "entities": [
     "account:www-data"
    ],
@@ -2739,7 +2739,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "container.new",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "container:podman: cc-priv",
     "image:docker.io/library/alpine"
@@ -2772,7 +2772,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "program:sshd-session",
     "address:127.0.0.1",
@@ -2806,7 +2806,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.3466,
+   "contribution": 0.1153,
    "entities": [
     "program:python3",
     "address:127.0.0.1",
@@ -2840,7 +2840,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.3466,
+   "contribution": 0.1153,
    "entities": [
     "program:python3",
     "address:127.0.0.1",
@@ -2874,7 +2874,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.peer",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "program:curl",
     "address:203.0.113.1"
@@ -2910,7 +2910,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.transfer",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "path:/tmp/cc-data.tar.gz",
     "account:ccdata"
@@ -2943,7 +2943,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.transfer",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "address:203.0.113.2",
     "account:ccdata",
@@ -2976,7 +2976,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0884,
+   "contribution": 0.0294,
    "entities": [
     "path:/home/ccadmin/.bash_logout",
     "path:/home/ccadmin/.bash_profile",
@@ -3053,7 +3053,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "software.packages",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "package:lua54",
     "package:nmap"
@@ -4198,7 +4198,7 @@
     "contribution": 4.6052,
     "finding": 0,
     "ratio": 100.0,
-    "share": 0.0504,
+    "share": 0.0516,
     "title": "An account other than root has UID 0"
    },
    {
@@ -4207,7 +4207,7 @@
     "contribution": 4.6052,
     "finding": 1,
     "ratio": 100.0,
-    "share": 0.0504,
+    "share": 0.0516,
     "title": "/etc/ld.so.preload loads a library into every program"
    },
    {
@@ -4216,7 +4216,7 @@
     "contribution": 2.9957,
     "finding": 2,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A new account whose primary group is root-equivalent"
    },
    {
@@ -4225,7 +4225,7 @@
     "contribution": 2.9957,
     "finding": 3,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A container that holds the host since the baseline"
    },
    {
@@ -4234,7 +4234,7 @@
     "contribution": 2.9957,
     "finding": 4,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A new privileged file since the baseline"
    },
    {
@@ -4243,7 +4243,7 @@
     "contribution": 2.9957,
     "finding": 6,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A new script in a web root"
    },
    {
@@ -4252,7 +4252,7 @@
     "contribution": 2.9957,
     "finding": 7,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A shell history file is a link to /dev/null"
    },
    {
@@ -4261,7 +4261,7 @@
     "contribution": 2.9957,
     "finding": 8,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A log was truncated since the previous collection"
    },
    {
@@ -4270,7 +4270,7 @@
     "contribution": 2.9957,
     "finding": 9,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A logging service that ran at the baseline isn't running"
    },
    {
@@ -4279,7 +4279,7 @@
     "contribution": 2.9957,
     "finding": 11,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A web-server account reached SMB"
    },
    {
@@ -4288,7 +4288,7 @@
     "contribution": 2.9957,
     "finding": 12,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A PAM line was added that runs a program (pam_exec)"
    },
    {
@@ -4297,7 +4297,7 @@
     "contribution": 2.9957,
     "finding": 14,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A process whose program was deleted"
    },
    {
@@ -4306,7 +4306,7 @@
     "contribution": 2.9957,
     "finding": 16,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A shell talking to a network socket (a reverse shell)"
    },
    {
@@ -4315,7 +4315,7 @@
     "contribution": 2.9957,
     "finding": 17,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A pacman repository was added above others"
    },
    {
@@ -4324,7 +4324,7 @@
     "contribution": 2.9957,
     "finding": 19,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A new authorized SSH key"
    },
    {
@@ -4333,7 +4333,7 @@
     "contribution": 2.9957,
     "finding": 22,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "An sshd setting was added"
    },
    {
@@ -4342,7 +4342,7 @@
     "contribution": 2.9957,
     "finding": 23,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A new sudo rule without a password (NOPASSWD)"
    },
    {
@@ -4351,7 +4351,7 @@
     "contribution": 2.9957,
     "finding": 25,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0336,
     "title": "A web account started a shell running an attacker's command"
    },
    {
@@ -4373,7 +4373,7 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.0176,
+    "share": 0.018,
     "title": "A new account or key, given privilege, then used to log in"
    },
    {
@@ -4393,7 +4393,7 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.0176,
+    "share": 0.018,
     "title": "A script new since the baseline answered requests, then the web account started a shell or tool"
    },
    {
@@ -4413,7 +4413,7 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.0176,
+    "share": 0.018,
     "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
    },
    {
@@ -4422,7 +4422,7 @@
     "contribution": 1.3863,
     "finding": 32,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "An account or group was changed (from the logs)"
    },
    {
@@ -4431,7 +4431,7 @@
     "contribution": 1.3863,
     "finding": 35,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "Mail to many recipient domains never written to before"
    },
    {
@@ -4440,7 +4440,7 @@
     "contribution": 1.3863,
     "finding": 36,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "A sudden jump in outgoing mail"
    },
    {
@@ -4449,7 +4449,7 @@
     "contribution": 1.3863,
     "finding": 37,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "Mail submitted by a web-server account"
    },
    {
@@ -4458,7 +4458,7 @@
     "contribution": 1.3863,
     "finding": 38,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "A network configuration file was changed"
    },
    {
@@ -4467,7 +4467,7 @@
     "contribution": 1.3863,
     "finding": 39,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "A program other than the cloud agent reached the metadata address"
    },
    {
@@ -4476,7 +4476,7 @@
     "contribution": 1.3863,
     "finding": 40,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "An SSH client forwarding ports (a tunnel)"
    },
    {
@@ -4485,7 +4485,7 @@
     "contribution": 1.3863,
     "finding": 42,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "A package file became writable by its group or everyone"
    },
    {
@@ -4494,7 +4494,7 @@
     "contribution": 1.3863,
     "finding": 44,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "A new cron file"
    },
    {
@@ -4503,7 +4503,7 @@
     "contribution": 1.3863,
     "finding": 50,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "An attack or tunnelling tool was installed"
    },
    {
@@ -4512,7 +4512,7 @@
     "contribution": 1.3863,
     "finding": 51,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "Logins from an address never seen before"
    },
    {
@@ -4521,7 +4521,7 @@
     "contribution": 1.3863,
     "finding": 54,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0155,
     "title": "A traversal attack answered"
    },
    {
@@ -4530,7 +4530,7 @@
     "contribution": 0.6931,
     "finding": 5,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A program in a scratch directory"
    },
    {
@@ -4539,7 +4539,7 @@
     "contribution": 0.6931,
     "finding": 10,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "The audit daemon stopped, not during a shutdown"
    },
    {
@@ -4548,7 +4548,7 @@
     "contribution": 0.6931,
     "finding": 13,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A new startup file"
    },
    {
@@ -4557,7 +4557,7 @@
     "contribution": 0.6931,
     "finding": 15,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A process has code mapped from a scratch or home file"
    },
    {
@@ -4566,7 +4566,7 @@
     "contribution": 0.6931,
     "finding": 24,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A script new since the baseline answered requests"
    },
    {
@@ -4575,7 +4575,7 @@
     "contribution": 0.6931,
     "finding": 41,
     "ratio": 4.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "An SSH session listening on a port (a remote forward)"
    },
    {
@@ -4584,7 +4584,7 @@
     "contribution": 0.6931,
     "finding": 43,
     "ratio": 4.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A package file became writable by its group or everyone"
    },
    {
@@ -4593,62 +4593,8 @@
     "contribution": 0.6931,
     "finding": 49,
     "ratio": 4.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A package signing key was changed"
-   },
-   {
-    "capped": null,
-    "check": "container.new",
-    "contribution": 0.4055,
-    "finding": 57,
-    "ratio": 1.5,
-    "share": 0.0044,
-    "title": "A container new since the baseline"
-   },
-   {
-    "capped": null,
-    "check": "net.listener",
-    "contribution": 0.4055,
-    "finding": 58,
-    "ratio": 1.5,
-    "share": 0.0044,
-    "title": "A new listening port"
-   },
-   {
-    "capped": null,
-    "check": "net.peer",
-    "contribution": 0.4055,
-    "finding": 61,
-    "ratio": 1.5,
-    "share": 0.0044,
-    "title": "A new outgoing destination"
-   },
-   {
-    "capped": null,
-    "check": "net.transfer",
-    "contribution": 0.4055,
-    "finding": 62,
-    "ratio": 1.5,
-    "share": 0.0044,
-    "title": "A large archive in a scratch place"
-   },
-   {
-    "capped": null,
-    "check": "net.transfer",
-    "contribution": 0.4055,
-    "finding": 63,
-    "ratio": 1.5,
-    "share": 0.0044,
-    "title": "A transfer tool talking to a public address"
-   },
-   {
-    "capped": null,
-    "check": "software.packages",
-    "contribution": 0.4055,
-    "finding": 65,
-    "ratio": 1.5,
-    "share": 0.0044,
-    "title": "Packages installed since the baseline"
    },
    {
     "capped": "group",
@@ -4656,7 +4602,7 @@
     "contribution": 0.36,
     "finding": 18,
     "ratio": 20.0,
-    "share": 0.0039,
+    "share": 0.004,
     "title": "A pacman repository's packages need no valid signature now"
    },
    {
@@ -4665,7 +4611,7 @@
     "contribution": 0.3466,
     "finding": 20,
     "ratio": 20.0,
-    "share": 0.0038,
+    "share": 0.0039,
     "title": "A new authorized SSH key"
    },
    {
@@ -4674,7 +4620,7 @@
     "contribution": 0.3466,
     "finding": 21,
     "ratio": 20.0,
-    "share": 0.0038,
+    "share": 0.0039,
     "title": "A new authorized SSH key"
    },
    {
@@ -4683,7 +4629,7 @@
     "contribution": 0.3466,
     "finding": 26,
     "ratio": 20.0,
-    "share": 0.0038,
+    "share": 0.0039,
     "title": "A web account started a reconnaissance command"
    },
    {
@@ -4692,26 +4638,8 @@
     "contribution": 0.3466,
     "finding": 27,
     "ratio": 20.0,
-    "share": 0.0038,
+    "share": 0.0039,
     "title": "A web account started a reconnaissance command"
-   },
-   {
-    "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.3466,
-    "finding": 59,
-    "ratio": 1.5,
-    "share": 0.0038,
-    "title": "A new listening port"
-   },
-   {
-    "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.3466,
-    "finding": 60,
-    "ratio": 1.5,
-    "share": 0.0038,
-    "title": "A new listening port"
    },
    {
     "capped": "family",
@@ -4719,7 +4647,7 @@
     "contribution": 0.3024,
     "finding": 33,
     "ratio": 4.0,
-    "share": 0.0033,
+    "share": 0.0034,
     "title": "An account or group was changed (from the logs)"
    },
    {
@@ -4728,7 +4656,7 @@
     "contribution": 0.3024,
     "finding": 34,
     "ratio": 4.0,
-    "share": 0.0033,
+    "share": 0.0034,
     "title": "An account or group was changed (from the logs)"
    },
    {
@@ -4737,7 +4665,7 @@
     "contribution": 0.3024,
     "finding": 46,
     "ratio": 4.0,
-    "share": 0.0033,
+    "share": 0.0034,
     "title": "A new systemd file"
    },
    {
@@ -4746,7 +4674,7 @@
     "contribution": 0.3024,
     "finding": 47,
     "ratio": 4.0,
-    "share": 0.0033,
+    "share": 0.0034,
     "title": "A new systemd file"
    },
    {
@@ -4791,7 +4719,7 @@
     "contribution": 0.1666,
     "finding": 45,
     "ratio": 4.0,
-    "share": 0.0018,
+    "share": 0.0019,
     "title": "A hooks file changed"
    },
    {
@@ -4800,25 +4728,97 @@
     "contribution": 0.1666,
     "finding": 48,
     "ratio": 4.0,
-    "share": 0.0018,
+    "share": 0.0019,
     "title": "A package repository was changed"
+   },
+   {
+    "capped": "weak",
+    "check": "container.new",
+    "contribution": 0.1349,
+    "finding": 57,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A container new since the baseline"
+   },
+   {
+    "capped": "weak",
+    "check": "net.listener",
+    "contribution": 0.1349,
+    "finding": 58,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "weak",
+    "check": "net.peer",
+    "contribution": 0.1349,
+    "finding": 61,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A new outgoing destination"
+   },
+   {
+    "capped": "weak",
+    "check": "net.transfer",
+    "contribution": 0.1349,
+    "finding": 62,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A large archive in a scratch place"
+   },
+   {
+    "capped": "weak",
+    "check": "net.transfer",
+    "contribution": 0.1349,
+    "finding": 63,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A transfer tool talking to a public address"
+   },
+   {
+    "capped": "weak",
+    "check": "software.packages",
+    "contribution": 0.1349,
+    "finding": 65,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "Packages installed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.1153,
+    "finding": 59,
+    "ratio": 1.5,
+    "share": 0.0013,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.1153,
+    "finding": 60,
+    "ratio": 1.5,
+    "share": 0.0013,
+    "title": "A new listening port"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.0884,
+    "contribution": 0.0294,
     "finding": 56,
     "ratio": 1.5,
-    "share": 0.001,
+    "share": 0.0003,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0884,
+    "contribution": 0.0294,
     "finding": 64,
     "ratio": 1.5,
-    "share": 0.001,
+    "share": 0.0003,
     "title": "Start-up files copied from /etc/skel into new homes"
    }
   ],
@@ -4834,11 +4834,11 @@
     }
    }
   },
-  "log_odds": 87.5441,
+  "log_odds": 85.3399,
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 1.0,
-  "version": 7
+  "version": 8
  },
  "whitelist": {
   "as_of": "2026-10-28",

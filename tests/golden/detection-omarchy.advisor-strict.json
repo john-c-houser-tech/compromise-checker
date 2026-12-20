@@ -598,7 +598,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "suppressed": false
   },
   {
@@ -608,7 +608,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "suppressed": false
   },
   {
@@ -618,7 +618,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "suppressed": false
   },
   {
@@ -628,7 +628,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "suppressed": false
   },
   {
@@ -638,7 +638,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "suppressed": false
   },
   {
@@ -648,7 +648,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "suppressed": false
   },
   {
@@ -658,7 +658,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.0769,
    "suppressed": false
   },
   {
@@ -668,7 +668,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.0769,
    "suppressed": false
   },
   {
@@ -678,7 +678,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.0769,
    "suppressed": false
   },
   {
@@ -688,7 +688,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0294,
    "suppressed": false
   },
   {
@@ -698,7 +698,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0294,
    "suppressed": false
   },
   {

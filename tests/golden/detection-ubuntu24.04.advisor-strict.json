@@ -547,7 +547,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed": false
   },
   {
@@ -557,7 +557,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed": false
   },
   {
@@ -567,7 +567,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed": false
   },
   {
@@ -577,7 +577,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed": false
   },
   {
@@ -587,7 +587,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": false,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed": false
   },
   {
@@ -597,7 +597,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1386,
    "suppressed": false
   },
   {
@@ -607,7 +607,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1185,
    "suppressed": false
   },
   {
@@ -617,7 +617,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1185,
    "suppressed": false
   },
   {
@@ -627,7 +627,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0302,
    "suppressed": false
   },
   {

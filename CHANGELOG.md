@@ -11,6 +11,10 @@ reviewed.
 
 ## Unreleased
 
+- Low findings together add at most a tripling to the odds of compromise.
+  Several ordinary weak findings from different checks (a mistyped sudo
+  password, a login at an odd hour, a busy interface) no longer take a clean
+  server to Elevated on their own; they still add to any stronger finding.
 - A new chain, `data-gathered-sent`: a large archive in a scratch place and
   a transfer tool talking to a public address, by one account within 24
   hours, add a ×5 bonus. A large archive's finding now names its owner and

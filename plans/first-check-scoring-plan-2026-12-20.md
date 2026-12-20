@@ -53,10 +53,8 @@ holds back one check firing many times, but nothing holds back many checks each 
      anything stronger (decision 2 has the figures).
    - **Chains:** they keep their own bonus on top, so lows that tell one attack's story still count
      as that story.
-   - **The cost:** an intruder whose traces were all weak would also stay Low. Today four such
-     traces from different checks would show as Elevated. The plan accepts that because a Low
-     report still lists every finding, and weak traces of a real intrusion rarely come without a
-     medium or stronger one.
+   - **The cost:** weak findings weigh less together, whoever caused them. Chains keep a story
+     told by several of them counting (decision 3).
    - **Not recommended:** per-check overrides for the four checks (the next server's weak findings
      will be others); a discount on the first check only (eth0's traffic and odd-hour logins come
      back at every check); raising Elevated's 10% edge (it moves every host's band, the strong
@@ -76,9 +74,7 @@ holds back one check firing many times, but nothing holds back many checks each 
 
 3. **A chain for data gathered and sent out, in the same release.**
    **Decided: yes (John, 2026-12-20).** DESIGN.md §11.3 names a chain ending in an outbound
-   transfer, and `docs/checks.md` calls `net.transfer`'s findings "mostly material for chains",
-   but no chain uses them. With the ceiling, a chain is what lets weak signs that tell one story
-   count as one, so it ships with the ceiling.
+   transfer that wasn't built yet. Chains count above the ceiling, so it ships with it.
 4. **What the chain takes.**
    **Decided: yes, as recommended (John, 2026-12-20).** Recommended: for one account, a large archive in a scratch place it owns (`net.transfer`
    `archive`) and a transfer tool it runs talking to a public address (`net.transfer` `tool`),

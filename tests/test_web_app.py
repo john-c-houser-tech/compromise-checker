@@ -9332,7 +9332,7 @@ def test_a_paste_from_another_server_keeps_the_steps_and_says_why(keyed, offered
 @pytest.mark.parametrize(
     ("changes", "words"),
     [
-        ({"auth": "agent"}, "logs in with an SSH agent"),
+        ({"auth": "agent"}, "signs in with an SSH agent"),
         ({"auth": "password"}, "logs in with a password"),
         ({"user": "root"}, "can't use the account name root"),
         ({"sudo": "root"}, "has to be root, not"),
@@ -9357,10 +9357,11 @@ def test_a_server_the_commands_don_t_suit_says_why_and_keeps_asking_for_its_key(
     section = text.split('<section class="connect"', 1)[1].split("</section>", 1)[0]
     assert "Connect this server" in section and words in section, section
     assert "useradd" not in text and "Ask the server for its key" in text
-    assert 'id="settings"' in text and ("#settings" in section or "/help#" in section)
+    fix = ("#settings", "/help#", 'name="agent_key"')  # a way to the fix from the box itself
+    assert 'id="settings"' in text and any(way in section for way in fix)
     # Set up some other way only where it signs in some other way: the rest is fixed in Settings.
     elsewhere = "set up on the server some other way" in section
-    assert elsewhere == (fields["auth"] != "key"), section
+    assert elsewhere == (fields["auth"] == "password"), section
 
 
 def test_the_prepare_page_is_for_listed_servers_and_contacts_nothing(keyed, monkeypatch):
@@ -13728,7 +13729,9 @@ def test_the_prepare_page_names_no_repository_file(keyed, unconfirmed, changes):
     unconfirmed(Host(**{**fields, **changes}))
     text = said(client.get("/manage/server/prepare?host=web01"))
     assert "docs/" not in text
-    if not commands:  # each other set-up points to Help instead
+    if changes.get("auth") == "agent":  # to the server's page, where its key is pasted
+        assert 'href="/manage/server?host=web01#connect-title"' in text
+    elif not commands:  # each other set-up points to Help instead
         assert 'href="/help#scanner-account"' in text
     else:  # the commands render, so what they say is covered too
         assert "Set up." in text
@@ -14565,3 +14568,180 @@ def test_no_answer_at_a_password_prompt_stops_before_anything_is_made(keyed, unc
     assert done.returncode == 1, done.stdout + done.stderr
     assert "STOPPED: no password was typed" in done.stdout, done.stdout + done.stderr
     assert not made.exists() or "useradd" not in made.read_text()
+
+
+def agent_server(unconfirmed, **changes):
+    from checker.inventory import Host
+
+    unconfirmed(Host(name="web01", address="192.0.2.1", user="compromise-checker", auth="agent",
+                     **changes))  # fmt: skip
+
+
+def agent_key_form(pasted):
+    return {"host": "web01", "agent_key": pasted, "confirm_password": PASSWORD}
+
+
+def test_an_agent_s_public_key_pasted_gets_its_commands(keyed, unconfirmed):
+    """Step 5: the key a server signing in with an SSH agent uses is pasted, kept with the server,
+    and installed by the commands, named by its fingerprint."""
+    client, _ = keyed
+    agent_server(unconfirmed)
+    asked = html.unescape(connect_page(client))
+    assert 'name="agent_key"' in asked and "useradd" not in asked
+    assert "set up on the server some other way" not in asked
+    key = asyncssh.generate_private_key("ssh-ed25519", comment="jo@laptop")
+    line = key.export_public_key("openssh").decode()
+    done = client.post("/manage/server/agent-key", agent_key_form(line))
+    assert done.status_code == 302 and done["Location"].endswith("#connect-title")
+    public = " ".join(line.split()[:2])
+    assert hosts_now()["web01"].agent_key == public, "kept without its comment"
+    text = html.unescape(connect_page(client))
+    assert public in text and "useradd" in text and "jo@laptop" not in text
+    assert key.get_fingerprint("sha256") in text and "Paste a different key" in text
+
+
+@pytest.mark.parametrize(
+    ("pasted", "words"),
+    [
+        ("private", "That's a private key"),
+        ("two", "Paste one public key"),
+        ("not a key at all", "That isn't a public key"),
+        ("", "Paste one public key"),
+    ],
+)
+def test_what_isn_t_one_public_key_is_refused_and_never_shown(keyed, unconfirmed, pasted, words):
+    client, _ = keyed
+    agent_server(unconfirmed)
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    public = key.export_public_key("openssh").decode()
+    text = {"private": key.export_private_key("openssh").decode(), "two": public + public}.get(
+        pasted, pasted
+    )
+    refused = client.post("/manage/server/agent-key", agent_key_form(text))
+    page = html.unescape(said(refused))
+    assert refused.status_code == 400 and words in page
+    assert hosts_now()["web01"].agent_key is None
+    if pasted in ("private", "two"):
+        assert public.split()[1] not in page and "PRIVATE KEY" not in page
+
+
+def test_an_agent_key_is_set_only_for_a_server_signing_in_with_an_agent(keyed):
+    client, _ = keyed
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    refused = client.post("/manage/server/agent-key", agent_key_form(public))
+    assert refused.status_code == 400 and "doesn't sign in with an SSH agent" in said(refused)
+    assert hosts_now()["web01"].agent_key is None
+
+
+def test_a_key_file_with_a_passphrase_gets_no_commands_and_says_why(keyed, unconfirmed, tmp_path):
+    """Checks can't type a passphrase, so nothing could sign in with commands made for it."""
+    client, home = keyed
+    locked = tmp_path / "locked_ed25519"
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    key.write_private_key(locked, "pkcs8-pem", passphrase="secret", cipher_name="aes256-cbc")
+    kind_server(unconfirmed, home, key_path=str(locked))
+    text = html.unescape(connect_page(client))
+    assert "has a passphrase" in text and "useradd" not in text and "SSH agent" in text
+    prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
+    assert "has a passphrase" in prepare
+
+
+def test_an_agent_key_must_be_one_public_key():
+    from pydantic import ValidationError
+
+    from checker.inventory import Host
+
+    for junk in ("ssh-ed25519", "ssh-ed25519 AAAA\nssh-rsa AAAA", 'ssh-ed25519 AAAAC3Nz" x'):
+        with pytest.raises(ValidationError):
+            Host(name="a", address="x", user="u", agent_key=junk)
+
+
+def run_key_edit(home, how, line, blob, others=""):
+    """The commands' authorized_keys edit, run here on a folder of its own."""
+    import subprocess
+
+    from checker.web import first_setup
+
+    script = first_setup._EDIT_KEYS + 'sh -eu -c "$edit" sh "$@"\n'
+    shell = shutil.which("sh")
+    return subprocess.run([shell, "-eu", "-c", script, "sh", how, str(home), line, blob, others],
+                          capture_output=True, text=True, timeout=10, check=False)  # fmt: skip
+
+
+@pytest.mark.parametrize("own", ["unlimited", "marked"])
+def test_an_agent_s_key_already_signing_in_is_never_limited(tmp_path, own):
+    """Agent review of #456: an agent's key is most likely the person's own. A line for it these
+    commands didn't add stops them, before anything changes, and removal leaves it."""
+    key = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    public = " ".join(key.split()[:2])
+    blob = public.split()[1]
+    (tmp_path / ".ssh").mkdir()
+    keys = tmp_path / ".ssh" / "authorized_keys"
+    theirs = f"{public} me@laptop\n"
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker\n'
+    keys.write_text(theirs if own == "unlimited" else ours)
+    done = run_key_edit(tmp_path, "add", ours.strip(), blob, "keep")
+    if own == "unlimited":
+        assert done.returncode == 1 and "already signs in here without these limits" in done.stdout
+        assert keys.read_text() == theirs, "nothing changed"
+        return
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert keys.read_text() == ours, "the earlier line of its own replaced, not doubled"
+    keys.write_text(theirs + ours)  # the person adds their own line afterwards
+    gone = run_key_edit(tmp_path, "remove", "", blob, "keep")
+    assert gone.returncode == 0 and keys.read_text() == theirs, "only its own line taken away"
+
+
+def test_this_machine_s_key_still_replaces_an_earlier_line(tmp_path):
+    key = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    public = " ".join(key.split()[:2])
+    (tmp_path / ".ssh").mkdir()
+    keys = tmp_path / ".ssh" / "authorized_keys"
+    keys.write_text(f"{public} by-hand\n")
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker'
+    assert run_key_edit(tmp_path, "add", ours, public.split()[1]).returncode == 0
+    assert keys.read_text() == ours + "\n"
+
+
+def test_a_pub_line_copied_into_the_settings_by_hand_loses_its_comment(keyed, unconfirmed):
+    client, _ = keyed
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    agent_server(unconfirmed, agent_key=public.strip())  # with its comment, as in the file
+    assert hosts_now()["web01"].agent_key == " ".join(public.split()[:2])
+
+
+def test_an_agent_key_asyncssh_can_t_read_asks_for_one_again(keyed, unconfirmed):
+    client, _ = keyed
+    agent_server(unconfirmed, agent_key="ssh-ed25519 AAAAAAAAAAAAAAAAAAAAAAAA")
+    text = connect_page(client)
+    assert 'name="agent_key"' in text and "useradd" not in text
+
+
+def test_a_different_key_refused_on_step_2_says_why_there(keyed, unconfirmed):
+    """Alternate-model review of #456: the refusal shows where the person lands, step 2."""
+    client, _ = keyed
+    first = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    agent_server(unconfirmed, agent_key=" ".join(first.split()[:2]))
+    form = agent_key_form("not a key at all") | {"where": "any", "from": ""}
+    refused = client.post("/manage/server/agent-key", form)
+    page = html.unescape(said(refused))
+    assert refused.status_code == 400 and "That isn't a public key" in page
+    assert "step 2 of 2" in page and '<details class="agent-key" open>' in page
+    other = asyncssh.generate_private_key("ssh-ed25519")
+    form["agent_key"] = other.export_public_key("openssh").decode()
+    done = client.post("/manage/server/agent-key", form)
+    assert done.status_code == 302 and "where=any" in done["Location"]
+    assert other.get_fingerprint("sha256") in said(client.get(done["Location"].split("#")[0]))
+
+
+def test_an_agent_key_goes_when_the_server_stops_using_the_agent():
+    from checker.inventory import Host
+    from checker.web import manage
+
+    public = asyncssh.generate_private_key("ssh-ed25519").export_public_key("openssh").decode()
+    kept = Host(name="web01", address="192.0.2.1", user="u", auth="agent",
+                agent_key=" ".join(public.split()[:2]))  # fmt: skip
+    form = manage.form_of(kept)
+    assert manage.host_from_form(form, kept).agent_key == kept.agent_key
+    form["auth"], form["key_path"] = "key", "/k"
+    assert manage.host_from_form(form, kept).agent_key is None

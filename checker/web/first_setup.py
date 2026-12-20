@@ -133,15 +133,52 @@ def make_key(base: Path) -> str:
     return key.get_fingerprint("sha256")
 
 
-def _public_key(host: Host) -> str | None:
-    """The line for authorized_keys, without its options. Never the private part."""
+def _public_key(host: Host) -> tuple[str | None, bool]:
+    """The line for authorized_keys, without its options, and whether the key file has a
+    passphrase. Never the private part. A locked key file gets no commands: a check nobody is
+    watching can't type its passphrase, so nothing could sign in with it (John, 2026-12-19)."""
+    if host.auth == "agent":
+        if not host.agent_key:
+            return None, False
+        try:  # set by hand, one of a type asyncssh doesn't know is only a box to paste in again
+            fingerprint_of(host.agent_key)
+        except (ValueError, asyncssh.Error):
+            return None, False
+        return host.agent_key, False
     if host.auth != "key" or not host.key_path:
-        return None
+        return None, False
     try:
         key = read_key_file(host.key_path)
-        return " ".join(key.export_public_key("openssh").decode("ascii").split()[:2])
+        return " ".join(key.export_public_key("openssh").decode("ascii").split()[:2]), False
+    except asyncssh.KeyImportError as exc:
+        return None, "passphrase" in str(exc).lower()
     except (OSError, ValueError, asyncssh.Error):
-        return None
+        return None, False
+
+
+def fingerprint_of(public: str) -> str:
+    return asyncssh.import_public_key(public).get_fingerprint("sha256")
+
+
+def pasted_public_key(text: str) -> str:
+    """An agent's key as pasted, made the type and base64 of one public key. ValueError, in words
+    for the page, otherwise: never quoting what was pasted, which may be a private key."""
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    if any("PRIVATE KEY" in line for line in lines):
+        raise ValueError(
+            "That's a private key, which must never leave this machine's SSH agent or its file."
+            " Paste the public half: the one line in the file ending .pub."
+        )
+    if len(lines) != 1:
+        raise ValueError("Paste one public key: the one line in the file ending .pub.")
+    try:
+        key = asyncssh.import_public_key(lines[0])
+    except (ValueError, asyncssh.Error):
+        raise ValueError(
+            "That isn't a public key. It's the one line in the file ending .pub, starting with"
+            " ssh-ed25519, ssh-rsa or ecdsa-sha2."
+        ) from None
+    return " ".join(key.export_public_key("openssh").decode("ascii").split()[:2])
 
 
 def _checked(base: Path, hosts: list[Host]) -> bool:
@@ -169,7 +206,7 @@ def _unconfirmed(hosts: list[Host]) -> list[str]:
 
 def _needs_a_key(hosts: list[Host]) -> bool:
     """A server that's meant to log in with a key file whose key can't be read."""
-    return any(host.auth == "key" and _public_key(host) is None for host in hosts)
+    return any(host.auth == "key" and _public_key(host)[0] is None for host in hosts)
 
 
 def progress(base: Path, typed=None, version: str | None = None) -> dict[str, Any]:
@@ -264,7 +301,7 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
     Anything else is for the full guide, rather than a command that does harm. Everything shown is
     escaped here, since the pages' filter would cut these long lines."""
     address, problem = _from_option(typed_from)
-    public = _public_key(host)
+    public, locked = _public_key(host)
     named = _PYTHON_NAME.fullmatch(host.python)
     usable_python = bool(named or _PYTHON_PATH.fullmatch(host.python))
     kind = kind_of(host)
@@ -277,6 +314,8 @@ def commands_for(base: Path, host: Host, typed_from: str) -> dict[str, Any]:
         "from_problem": problem,
         "address": address,
         "public": bool(public),
+        "locked": locked,
+        "fingerprint": fingerprint_of(public) if public else "",
         "plain_account": plain,
         "usable_python": usable_python,
         "usual_python": host.python == "python3",
@@ -429,16 +468,31 @@ END_OF_REMOVAL
 _EDIT_KEYS = """edit=$(cat <<'END_OF_EDIT'
 stop() { echo "STOPPED: $1"; exit 1; }
 nothing="so nothing was changed."
-how=$1 home=$2 line=$3 blob=$4
+how=$1 home=$2 line=$3 blob=$4 others=${5:-}
 main="$home/.ssh/authorized_keys"
 more="$home/.ssh/authorized_keys2"
 new=""
 kept=$(mktemp)
 kept2=$(mktemp)
 trap 'rm -f "$kept" "$kept2" "$new"' EXIT
+ours="[[:space:]]$blob[[:space:]]compromise-checker"'$'
 mine() {
-  LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$2"
+  if [ "$others" = keep ]; then  # an agent's key: only the lines these commands added
+    LC_ALL=C grep -a "$1" -e "$ours" -- "$2"
+  else
+    LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' -- "$2"
+  fi
 }
+if [ "$how" = add ] && [ "$others" = keep ]; then
+  # Most likely the person's own key: replacing its line would limit it to Python.
+  for file in "$main" "$more"; do
+    [ -e "$file" ] || continue
+    theirs=$(LC_ALL=C grep -a -e "[[:space:]]$blob[[:space:]]" -e "[[:space:]]$blob"'$' \\
+      -- "$file" | LC_ALL=C grep -a -v -e "$ours" || true)
+    [ -z "$theirs" ] || stop "this key already signs in here without these limits, in $file. \\
+Adding them would limit it to Python. Use a key kept only for this tool, $nothing"
+  done
+fi
 without() {
   [ -f "$1" ] && [ -r "$1" ] && [ -w "$1" ] \\
     || stop "$1 isn't a file this account can change, $nothing"
@@ -521,6 +575,9 @@ def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, s
     # own for each check (checker.transport.remote_command).
     line = f"{','.join(options)} {public} compromise-checker"
     blob = public.split()[1]  # base64: nothing in it is special to grep
+    # An SSH agent's key is most likely the person's own: a line for it these commands didn't add
+    # stops them, and only their own lines are taken away (agent review of #456).
+    others = "keep" if host.auth == "agent" else ""
     if kind == "root":
         checks = f"""for needed in sshd getent runuser ssh-keygen; do
   command -v "$needed" > /dev/null || stop "$needed isn't installed here, $nothing"
@@ -569,7 +626,7 @@ printf '%s\\n' "$line" > "$checked"
 ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
   || stop "the key was damaged in pasting, $nothing Paste these again, unwrapped."
 
-{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" || exit 1
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" {others} || exit 1
 # Where SELinux is on, sshd can only read these with the right label.
 if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
 echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
@@ -579,7 +636,7 @@ END_OF_SETUP
     removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
 # Only this machine's key: {user} and its other keys stay as they are.
 {head}{where}blob={shlex.quote(blob)}
-{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$blob" || exit 1
+{_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh remove "$home" "" "$blob" {others} || exit 1
 echo "Taken away."
 END_OF_REMOVAL
 """

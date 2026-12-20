@@ -34,6 +34,7 @@ urlpatterns = [
     path("manage/server/remove", views.server_remove, name="server_remove"),
     path("manage/server/ask-key", views.server_key_ask, name="server_key_ask"),
     path("manage/server/trust-key", views.server_key_trust, name="server_key_trust"),
+    path("manage/server/agent-key", views.server_agent_key, name="server_agent_key"),
     path("manage/threats", views.manage_threats, name="manage_threats"),
     path("manage/threats/pull", views.threats_pull, name="threats_pull"),
     path("manage/threats/retire", views.threat_retire, name="threat_retire"),

@@ -994,6 +994,7 @@ def _server_page(
     remove_problems=(),
     status=200,
     pasted="",
+    agent_key_problem="",
 ):
     try:
         host = load_inventory().get(name)
@@ -1027,6 +1028,7 @@ def _server_page(
         "trusted": trusted,
         "connect": _connect_box(request, host, trusted, offer),
         "password_box": _password_box(host),
+        "agent_key_errors": {"agent_key": agent_key_problem} if agent_key_problem else {},
     }
     context["errors"] = beside_fields(
         [*context["problems"], *context["key_problems"], *context["remove_problems"]]
@@ -1372,6 +1374,43 @@ def server_change(request) -> HttpResponse:
         # using it, it isn't kept for a server that may now be someone else's.
         _forget_unless_used(before)
     return _back_to_server(name)
+
+
+@action(
+    "set the key a server's setup commands install",
+    consequential=True,
+    target=_posted_host,
+    secret=("agent_key",),  # what was pasted may be a private key by mistake: never shown again
+    back=_connect_step_again,
+)
+def server_agent_key(request) -> HttpResponse:
+    """For a server signing in with an SSH agent, the public half of the agent's key, pasted, so
+    the setup commands can install it (step 5, John, 2026-12-19). Password again: the commands
+    install whatever key is set here, so whoever sets it decides who can sign in to the server."""
+    name = _listed(request)
+    try:
+        public = first_setup.pasted_public_key(request.POST.get("agent_key", ""))
+    except ValueError as exc:
+        words = str(exc)
+        raise ActionFailed(
+            words, page=_server_page(request, name, status=400, agent_key_problem=words)
+        ) from None
+    try:
+        host = load_inventory().get(name)
+        if host.auth != "agent":
+            raise ActionFailed("This server doesn't sign in with an SSH agent, so no key was set.")
+        settings_change_host(home(), host.model_copy(update={"agent_key": public}), host.version())
+    except KeyError:
+        raise ActionFailed(GONE) from None
+    except HostChangedMeanwhile:
+        raise ActionFailed(
+            "Its settings changed meanwhile, so the key wasn't set. Paste it again."
+        ) from None
+    except MANAGE_FAILURES as exc:
+        print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
+        raise ActionFailed(CANT_MANAGE) from None
+    request.action_detail = f"key {first_setup.fingerprint_of(public)}"
+    return HttpResponseRedirect(_connect_step_again(request))  # a different key: still step 2
 
 
 @action("removed a server", consequential=True, target=_posted_host)

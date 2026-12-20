@@ -11,9 +11,13 @@ reviewed.
 
 ## Unreleased
 
+- **Connect this server works for a server signing in with an SSH agent.** Paste the public half
+  of the agent's key, and the setup commands are made for it, with its fingerprint shown. A key
+  file with a passphrase says why it gets no commands (no unattended check can type one) and
+  suggests this machine's own key first, or an agent.
 - **Connect this server is never silent.** A server the setup commands can't be made for, such as
-  one that logs in with an SSH agent or a password, still shows Connect this server, saying why and
-  what to change, above asking the server for its key.
+  one that logs in with a password or a key file with a passphrase, still shows Connect this
+  server, saying why and what to change, above asking the server for its key.
 - **Connect this server has commands for a new account whose sudo needs a password.** They
   ask for the password on the server, twice, before making anything, and set it without it
   ever being on a command line. It's typed back on the server's page with what the commands

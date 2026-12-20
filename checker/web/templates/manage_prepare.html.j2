@@ -16,7 +16,7 @@
 <p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key{% if kind == "new-password" %} and the account's password{% endif %} can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
 {% endif %}
 {% if not (plain_account and usable_python and public) %}
-{{ parts.why_no_commands(host, kind, plain_account, usable_python, public) }}
+{{ parts.why_no_commands(host, kind, plain_account, usable_python, public, locked) }}
 {% else %}
 <h2>This machine's address</h2>
 <p>With this, the key is refused from any other address, so it's far less use to anyone who copies it. Anything else sharing that address, such as other machines on the same internet connection, isn't kept out. Type the address your servers see this machine connecting from: on a home or office connection, a "what is my IP" site shows it from this machine. If it can change, leave it empty.</p>

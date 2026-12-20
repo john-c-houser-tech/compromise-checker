@@ -1047,16 +1047,17 @@ def _password_box(host) -> dict | None:
 
 def _connect_box(request, host, trusted: str, offer) -> dict | None:
     """A server not confirmed yet gets its setup commands on its own page, and one box for what
-    they print at the end, which confirms it: None where the commands can't be made for it, and
-    the page offers asking the server for its key instead. A key that changed is never here."""
+    they print at the end, which confirms it. Where the commands can't be made for it, the box
+    says why and what to change, and the page offers asking the server for its key instead. None
+    once confirmed, and for a key that changed."""
     if trusted != "none" or (offer and offer["status"] == "changed"):
         return None
     typed = (request.GET.get("from", "") or request.POST.get("from", "")).strip()
     where = _where(request, typed)
     connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
-    if not suits:
-        return None  # whatever was typed: the commands aren't for this server
+    if not suits:  # whatever was typed: the commands aren't for this server, and it says why
+        return {**connect, "unsuited": True, "takes_password": False}
     # The password chosen on the server is typed back with what the commands printed (John's
     # mockups, 2026-12-19): a server set to be asked each time has nothing to keep.
     connect["takes_password"] = (

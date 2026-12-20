@@ -15,16 +15,8 @@
 {% if kind == "new-password" %}<p>Partway through, the commands ask for the new account's password, twice, before they make anything. sudo asks for it too, so checks need it: save it on the server's page, or choose to be asked for it each time a check starts.</p>{% endif %}
 <p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key{% if kind == "new-password" %} and the account's password{% endif %} can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
 {% endif %}
-{% if not plain_account and kind == "root" %}
-<p class="error">This server is set to log in as root, so its account has to be root, not {{ host.user }}. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Change it</a>, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
-{% elif not plain_account and kind == "existing" %}
-<p class="error">These commands can't use the account name {{ host.user }}: they need a plainly named account, and not root. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>, or <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">change it</a>.</p>
-{% elif not plain_account %}
-<p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Choose a plain one</a>, such as compromise-checker, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
-{% elif not usable_python %}
-<p class="error">These commands can't use the Python set for this server, {{ host.python }}: it has to be python3, python3.12 or a full path. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Change it</a>.</p>
-{% elif not public %}
-<p class="error">This page needs the public part of the key this server logs in with, and it can't read one.{% if host.auth == "agent" %} This server logs in with an SSH agent, so its key isn't on this machine. <a href="{{ url('help') }}#scanner-account">Help</a> says how to set it up with your key.{% elif host.auth == "password" %} This server logs in with a password, which these commands don't set up. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.{% else %} <a href="{{ url('first_setup') }}">Make this machine's key</a>, or check the key file on <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">its settings</a>.{% endif %}</p>
+{% if not (plain_account and usable_python and public) %}
+{{ parts.why_no_commands(host, kind, plain_account, usable_python, public) }}
 {% else %}
 <h2>This machine's address</h2>
 <p>With this, the key is refused from any other address, so it's far less use to anyone who copies it. Anything else sharing that address, such as other machines on the same internet connection, isn't kept out. Type the address your servers see this machine connecting from: on a home or office connection, a "what is my IP" site shows it from this machine. If it can change, leave it empty.</p>

@@ -132,3 +132,7 @@ password", which many organizations require, and got no server-side steps at all
   Help's hand-made version, stop before anything is asked or made when a group of the name
   exists. Servers already on the list keep their names; `docs/scanner-account.md` uses the new
   name and drops its Arch work-around.
+- Step 4 (2026-12-19): an unconfirmed server whose commands can't be made keeps its Connect this
+  server box, saying why and what to change: the same words as the prepare page, from one macro
+  (`parts.why_no_commands`). The fingerprint question below it is unchanged. A confirmed server,
+  or one whose key changed, shows no box, as before.

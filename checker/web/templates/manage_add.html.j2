@@ -28,7 +28,7 @@
 <form method="get" action="{{ url('manage_add') }}">
   <fieldset class="setup-choices">
     <legend>Which of these fits your server?</legend>
-    {% call choice("new-account", names["new-account"], "Commands you paste on the server make an account called scanner, which can sign in only with this machine's key and run only what a check needs.", checked=True, tag="Recommended") %}
+    {% call choice("new-account", names["new-account"], "Commands you paste on the server make an account called compromise-checker, which can sign in only with this machine's key and run only what a check needs.", checked=True, tag="Recommended") %}
       <dt>Good for</dt><dd>The safest choice. There's no password to store, guess or steal, and the server's records show this tool's logins under their own name.</dd>
       <dt>The catch</dt><dd>Some organizations don't allow any account to act as an administrator without typing a password.</dd>
       <dt>Choose it if</dt><dd>Your organization has no such rule, or you aren't sure.</dd>
@@ -96,7 +96,7 @@
     </fieldset>
   </fieldset>
   {% elif setup != "root" %}
-  <div class="field"><label for="f-user">Account name</label> <small id="hint-user">The new account the commands make on the server. Keep scanner unless the server already has an account by that name.</small>{{ parts.said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ parts.also(errors, "user") }}"{{ parts.invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
+  <div class="field"><label for="f-user">Account name</label> <small id="hint-user">The new account the commands make on the server. Keep compromise-checker unless the server already has an account or group by that name.</small>{{ parts.said(errors, "user") }} <input id="f-user" aria-describedby="hint-user{{ parts.also(errors, "user") }}"{{ parts.invalid(errors, "user") }} name="user" value="{{ values.user }}" required></div>
   {% endif %}
   {{ parts.group_field(values, groups, errors) }}
   {{ parts.rarely_needed(values, errors) }}

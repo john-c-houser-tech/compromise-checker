@@ -8788,14 +8788,16 @@ def test_this_machine_s_key_is_confirmed_private_and_never_replaced(web, invento
 
 def test_the_add_form_starts_with_this_machine_s_key(web, inventory):
     client, home = signed_in(web)
-    assert 'value="scanner"' not in client.get("/manage/add?setup=custom").content.decode()
+    assert (
+        'value="compromise-checker"' not in client.get("/manage/add?setup=custom").content.decode()
+    )
     # A chosen set-up needs this machine's key, and says where to make it.
     text = client.get("/manage/add?setup=new-account").content.decode()
     assert 'href="/first-setup"' in text and 'action="/manage/adding"' not in text
     client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
     for setup in ("custom", "new-account"):
         text = client.get(f"/manage/add?setup={setup}").content.decode()
-        assert 'value="scanner"' in text and str(key_file_of(home)) in text
+        assert 'value="compromise-checker"' in text and str(key_file_of(home)) in text
 
 
 # --- Add a server asks which set-up fits first (plans/server-setup-guide-plan-2026-12-19.md) ---
@@ -8841,8 +8843,8 @@ def test_add_a_server_first_asks_which_set_up_fits(web, inventory):
 @pytest.mark.parametrize(
     ("setup", "user", "sudo", "source"),
     [
-        ("new-account", "scanner", "nopasswd", "prompt"),
-        ("new-account-password", "scanner", "password", "saved"),
+        ("new-account", "compromise-checker", "nopasswd", "prompt"),
+        ("new-account-password", "compromise-checker", "password", "saved"),
         ("root", "root", "root", "prompt"),
     ],
 )
@@ -13613,13 +13615,16 @@ def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
     first_change = block.index("useradd --create-home")
     # One script, stopping at the first failure, and every check before the first change.
     for guard in (
-        "id scanner",
-        "[ ! -e /home/scanner ]",
+        "id compromise-checker",
+        "[ ! -e /home/compromise-checker ]",
+        "getent group compromise-checker",
         "readlink -f /usr/bin/python3",
         "visudo -cf",
     ):
         assert block.index(guard) < first_change, guard
-    assert "restorecon -R /home/scanner/.ssh" in block  # SELinux labels, where there are any
+    assert (
+        "restorecon -R /home/compromise-checker/.ssh" in block
+    )  # SELinux labels, where there are any
     assert "\\\\\n" not in block, "a line continues with one backslash"
     assert block.rstrip().endswith("END_OF_SETUP")
 

@@ -20,7 +20,7 @@
 {% elif not plain_account and kind == "existing" %}
 <p class="error">These commands can't use the account name {{ host.user }}: they need a plainly named account, and not root. See <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>, or <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">change it</a>.</p>
 {% elif not plain_account %}
-<p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Choose a plain one</a>, such as scanner, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
+<p class="error">These commands can't use the account name {{ host.user }}: it has to be a new, plainly named account, and not root. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Choose a plain one</a>, such as compromise-checker, or see <a href="{{ url('help') }}#scanner-account">other set-ups in Help</a>.</p>
 {% elif not usable_python %}
 <p class="error">These commands can't use the Python set for this server, {{ host.python }}: it has to be python3, python3.12 or a full path. <a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Change it</a>.</p>
 {% elif not public %}

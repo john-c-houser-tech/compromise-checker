@@ -24,7 +24,7 @@
 
 <section class="help-topic" id="scanner-account" aria-labelledby="scanner-account-title">
   <h2 id="scanner-account-title">Setting up a server for checks</h2>
-  <p>This tool logs in to each server over SSH with an account made just for it, usually called scanner. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
+  <p>This tool logs in to each server over SSH with an account made just for it, usually called compromise-checker. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
   <p class="warning">That account can act as an administrator. Whoever has this machine's key can run anything as an administrator on every server set up this way, so keep this machine and its key as safe as an administrator's password. If someone looks after security at your organization, they should know about the account and agree.</p>
   <p>What limits it: the account has no password, so it can only log in with this machine's key. The key can run only the one command, and only from this machine's address if you give one. The server's own logs record every use, and the tool never removes those records.</p>
   <h3>Which set-up to choose</h3>
@@ -54,11 +54,12 @@
   </ul>
   <details>
     <summary>Making the account by hand</summary>
-    <p>An administrator on the server pastes this there, all at once, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>. It stops without changing anything if an account called scanner, or a home folder for one, already exists, or if the sudo rule doesn't check out.</p>
+    <p>An administrator on the server pastes this there, all at once, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>. It stops without changing anything if an account called compromise-checker, or a home folder for one, already exists, or if the sudo rule doesn't check out.</p>
     <pre class="command">sudo bash -eu &lt;&lt;'END_OF_SETUP'
 stop() { echo "STOPPED: $1, so nothing was changed."; exit 1; }
-id scanner &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called scanner already exists"
-[ ! -e /home/scanner ] || stop "/home/scanner already exists"
+id compromise-checker &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called compromise-checker already exists"
+[ ! -e /home/compromise-checker ] || stop "/home/compromise-checker already exists"
+getent group compromise-checker &gt; /dev/null &amp;&amp; stop "a group called compromise-checker already exists"
 # Sudo must find the same Python the rule names.
 found=$(command -v python3 || true)
 [ -n "$found" ] || stop "there's no python3 here"
@@ -67,26 +68,26 @@ found=$(command -v python3 || true)
 # The one thing it may run as an administrator, checked before anything is made.
 rule=$(mktemp)
 trap 'rm -f "$rule"' EXIT
-echo 'scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' &gt; "$rule"
+echo 'compromise-checker ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' &gt; "$rule"
 visudo -cf "$rule" &gt; /dev/null || stop "the sudo rule didn't check out"
 
 # The account: no password, so it can only log in with the key.
-useradd --create-home --home-dir /home/scanner --shell /bin/sh --comment "Compromise Checker" scanner
-passwd -l scanner &gt; /dev/null
+useradd --create-home --home-dir /home/compromise-checker --shell /bin/sh --comment "Compromise Checker" compromise-checker
+passwd -l compromise-checker &gt; /dev/null
 
 # Its key, limited to this machine's address and to one command.
-install -d -m 700 -o scanner -g scanner /home/scanner/.ssh
+install -d -m 700 -o compromise-checker -g compromise-checker /home/compromise-checker/.ssh
 echo 'restrict,from="ADDRESS",command="sudo -n -- python3 -I -B -" PUBLIC-KEY' \
-  &gt; /home/scanner/.ssh/authorized_keys
-chown scanner:scanner /home/scanner/.ssh/authorized_keys
-chmod 600 /home/scanner/.ssh/authorized_keys
-if command -v restorecon &gt; /dev/null; then restorecon -R /home/scanner/.ssh; fi
+  &gt; /home/compromise-checker/.ssh/authorized_keys
+chown compromise-checker:compromise-checker /home/compromise-checker/.ssh/authorized_keys
+chmod 600 /home/compromise-checker/.ssh/authorized_keys
+if command -v restorecon &gt; /dev/null; then restorecon -R /home/compromise-checker/.ssh; fi
 
 install -m 440 -o root -g root "$rule" /etc/sudoers.d/compromise-checker
 echo "Set up."
 END_OF_SETUP</pre>
     <p>It should end by saying "Set up". Then add the server under Manage with that account, set to log in with your key and use sudo with no password, and confirm it's really your server, below.</p>
-    <p>To take it away again: <code>sudo rm /etc/sudoers.d/compromise-checker</code>, then <code>sudo userdel --remove scanner</code>.</p>
+    <p>To take it away again: <code>sudo rm /etc/sudoers.d/compromise-checker</code>, then <code>sudo userdel --remove compromise-checker</code>.</p>
   </details>
 </section>
 

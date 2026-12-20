@@ -154,9 +154,14 @@ def _used_before(base: Path, name: str) -> bool:
     return has_results(base, name) or (directory(base) / "hosts" / f"{name}.yaml").exists()
 
 
+# The name a new account gets unless someone types another (John, 2026-12-19): "scanner" is
+# already a group on Arch Linux, so useradd refuses it there.
+NEW_ACCOUNT = "compromise-checker"
+
+
 def blank_form(key_path: str = "") -> dict[str, str]:
     return {**dict.fromkeys(FORM_FIELDS, ""), "port": "22", "python": "python3"} | {
-        "user": "scanner" if key_path else "",
+        "user": NEW_ACCOUNT if key_path else "",
         "key_path": key_path,
         "auth": "key",
         "sudo": "nopasswd",
@@ -169,10 +174,10 @@ def blank_form(key_path: str = "") -> dict[str, str]:
 # The set-ups Add a server offers first, each with this machine's key (John, 2026-12-19,
 # plans/server-setup-guide-plan-2026-12-19.md): each settles how a check signs in.
 SETUPS: dict[str, dict[str, str]] = {
-    "new-account": {"user": "scanner", "auth": "key", "sudo": "nopasswd", "account": "new"},
+    "new-account": {"user": NEW_ACCOUNT, "auth": "key", "sudo": "nopasswd", "account": "new"},
     # The password is chosen on the server, as its commands run, and saved on its page after.
     "new-account-password": {
-        "user": "scanner",
+        "user": NEW_ACCOUNT,
         "auth": "key",
         "sudo": "password",
         "account": "new",

@@ -126,3 +126,9 @@ password", which many organizations require, and got no server-side steps at all
   on a key that can't be limited now names a new account with a sudo password too. Proved in
   Ubuntu 24.04 and Rocky 9 containers: mismatched passwords, set-up, a check's own sign-in, no
   sudo failure logged, the password on no command line, rerun, removal, and the note.
+- Step 3b, account name (John, 2026-12-19): the suggested name for a new account is now
+  `compromise-checker`, not `scanner`, since Arch has a `scanner` group and `useradd` refused it
+  (found by the alternate-model review in an `archlinux:latest` container). The commands, and
+  Help's hand-made version, stop before anything is asked or made when a group of the name
+  exists. Servers already on the list keep their names; `docs/scanner-account.md` uses the new
+  name and drops its Arch work-around.

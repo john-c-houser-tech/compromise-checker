@@ -273,37 +273,99 @@ def test_account_changes_in_the_logs():
     assert [f.band for f in found] == ["high", "medium", "medium"]
 
 
-def test_the_account_made_for_this_tool_before_its_first_collection_is_information():
-    # Plan first-check-false-alarms, decision 3: the guided setup's own useradd.
-    def bands(events, previous_time=None, scanner="compromise-checker"):
-        context = Context(
-            host="web01", bundle_id="b1", events=list(events), snapshot=snap(),
-            scanner=scanner, previous_time=previous_time,
-            collected_at=(T0 + timedelta(minutes=10)).isoformat(),
-        )  # fmt: skip
-        findings, _ = run_checks(context)
-        return {
-            f.entities[0]: (f.band, f.summary) for f in findings if f.check == "account.log_changes"
-        }
+TOOL = "compromise-checker"
 
-    made = ev("account.created", 0, user="compromise-checker", uid="1002", shell="/bin/sh")
-    group = ev("group.created", 0, group="compromise-checker")
+
+def setup_bands(events, previous_time=None, scanner=TOOL, new=True, uid=1002, gid=1002,
+                group_gid=1002):  # fmt: skip
+    """account.log_changes' bands and summaries, at a check ten minutes after T0, with the
+    tool's account as the snapshot has it now."""
+    accounts = {TOOL: {"uid": uid, "gid": gid}, "root": {"uid": 0, "gid": 0}}
+    groups = {TOOL: {"gid": group_gid}, "root": {"gid": 0}, "sudo": {"gid": 27}}
+    context = Context(
+        host="web01", bundle_id="b1", events=list(events),
+        snapshot=snap(accounts=accounts, groups=groups),
+        scanner=scanner, scanner_new=new, previous_time=previous_time,
+        collected_at=(T0 + timedelta(minutes=10)).isoformat(),
+    )  # fmt: skip
+    findings, _ = run_checks(context)
+    return {
+        f.entities[0]: (f.band, f.summary) for f in findings if f.check == "account.log_changes"
+    }
+
+
+def setup_findings(events):
+    """(variant, band) of the tool's account's log findings, in time order."""
+    context = Context(
+        host="web01", bundle_id="b1", events=list(events),
+        snapshot=snap(accounts={TOOL: {"uid": 1002, "gid": 1002}}, groups={TOOL: {"gid": 1002}}),
+        scanner=TOOL, scanner_new=True, collected_at=(T0 + timedelta(minutes=10)).isoformat(),
+    )  # fmt: skip
+    findings, _ = run_checks(context)
+    ours = [f for f in findings if f.check == "account.log_changes" and TOOL in f.summary]
+    return [(f.variant, f.band) for f in sorted(ours, key=lambda f: f.first_seen or "")]
+
+
+def made(minutes=0, uid="1002"):
+    return ev("account.created", minutes, user=TOOL, uid=uid, shell="/bin/sh")
+
+
+def test_the_account_made_by_this_tool_s_setup_before_its_first_check_is_information():
+    # Plan first-check-false-alarms, decision 3: the guided setup's own useradd.
+    group = ev("group.created", 0, group=TOOL)
     gone = ev("account.deleted", -60, user="scanner")
     other = ev("account.created", 1, user="mallory", uid="1003")
-    first = bands([made, group, gone, other])
-    assert first["account:compromise-checker"][0] == "info"
-    assert "made for this tool" in first["account:compromise-checker"][1]
-    assert first["group:compromise-checker"][0] == "info"
+    first = setup_bands([made(), group, gone, other])
+    assert first[f"account:{TOOL}"][0] == "info"
+    assert "made by this tool's setup" in first[f"account:{TOOL}"][1]
+    assert first[f"group:{TOOL}"][0] == "info"
     # An earlier attempt's deletion, and any other account, still count.
     assert first["account:scanner"][0] == "low"
     assert first["account:mallory"][0] == "medium"
-    # Made after the collection, or at a later collection, or by another name.
-    late = ev("account.created", 20, user="compromise-checker", uid="1002")
-    assert bands([late])["account:compromise-checker"][0] == "medium"
-    again = bands([made], previous_time=(T0 - timedelta(days=1)).isoformat())
-    assert again["account:compromise-checker"][0] == "medium"
-    assert bands([made], scanner="houserj")["account:compromise-checker"][0] == "medium"
-    assert bands([made], scanner=None)["account:compromise-checker"][0] == "medium"
+
+
+def test_only_an_account_the_setup_made_and_only_at_the_first_check():
+    # An account that was there (the operator's own, root): the setup made none.
+    assert setup_bands([made()], new=False)[f"account:{TOOL}"][0] == "medium"
+    assert setup_bands([made()], scanner=None)[f"account:{TOOL}"][0] == "medium"
+    assert setup_bands([made()], scanner="deploy")[f"account:{TOOL}"][0] == "medium"
+    # A later check.
+    again = setup_bands([made()], previous_time=(T0 - timedelta(days=1)).isoformat())
+    assert again[f"account:{TOOL}"][0] == "medium"
+
+
+def test_only_the_last_creation_within_a_day_and_not_undone():
+    # After the check started, or more than a day before it.
+    assert setup_bands([made(20)])[f"account:{TOOL}"][0] == "medium"
+    assert setup_bands([made(-60 * 25)])[f"account:{TOOL}"][0] == "medium"
+    assert setup_bands([made(-60 * 23)])[f"account:{TOOL}"][0] == "info"
+    # Made, deleted, made again: only the last can be the setup's.
+    gone = ev("account.deleted", -5, user=TOOL)
+    found = setup_findings([made(-30, uid="1001"), gone, made(-1)])
+    assert found == [("created", "medium"), ("deleted", "low"), ("created", "info")]
+    # Deleted or renamed after it was made: none is.
+    found = setup_findings([made(-2), ev("account.deleted", -1, user=TOOL)])
+    assert found == [("created", "medium"), ("deleted", "low")]
+    renamed = ev("account.renamed", -1, old_user=TOOL, user="x")
+    assert ("created", "medium") in setup_findings([made(-2), renamed])
+
+
+def test_only_with_its_uid_now_and_no_root_group():
+    assert setup_bands([made(uid="1005")])[f"account:{TOOL}"][0] == "medium"
+    assert setup_bands([made()], gid=0)[f"account:{TOOL}"][0] == "medium"
+    assert setup_bands([made()], gid=27)[f"account:{TOOL}"][0] == "medium"  # sudo's
+
+
+def test_its_group_only_with_it_and_its_gid():
+    group = ev("group.created", 0, group=TOOL)
+    assert setup_bands([made(), group])[f"group:{TOOL}"][0] == "info"
+    # Its group's GID isn't the account's: groupadd -o -g 0, say.
+    assert setup_bands([made(), group], group_gid=0)[f"group:{TOOL}"][0] == "low"
+    # Minutes away from the account.
+    late = ev("group.created", 5, group=TOOL)
+    assert setup_bands([made(), late])[f"group:{TOOL}"][0] == "low"
+    # With no account made, a group alone.
+    assert setup_bands([group])[f"group:{TOOL}"][0] == "low"
 
 
 def test_account_changes_the_baseline_logged_count_only_in_its_own_result():

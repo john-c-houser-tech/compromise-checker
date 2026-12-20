@@ -155,3 +155,8 @@ A release with all five follows, so the server can be checked again from the web
   `group.created`) naming `context.scanner`, at the host's first collection (no
   `previous_time`), logged at or before `collected_at`. Later collections already treat it as
   "before the baseline" when the baseline logged it. `CHECKS_VERSION` 48.
+  After the agent review: only when the session records the host's account setting as "new"
+  (an existing account or root was there before the tool); only the last creation of the name,
+  within a day before the check, not deleted or renamed since, with the account's UID now and
+  a primary group that isn't root-equivalent; its group only within 10 s of it and with its GID.
+  Sessions stored before this have no account setting, so they get nothing lowered.

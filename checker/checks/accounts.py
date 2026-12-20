@@ -301,23 +301,65 @@ def _package_installs(context: Context) -> list[datetime]:
     return times
 
 
-def _made_for_this_tool(context: Context, event) -> bool:
-    """The account this tool signs in as (or its own group), created before
-    the host's first collection: the setup's own doing (plan
-    first-check-false-alarms, decision 3). Only on that first collection
-    (no earlier one), and only an account made before it; one made later, or
-    any other account, is still a finding, and so is an earlier attempt's
-    deletion: nothing tells it from someone else's account going."""
-    if not context.scanner or context.previous_time is not None:
-        return False
-    named = {"account.created": "user", "group.created": "group"}.get(event.type)
-    if named is None or event.fields.get(named) != context.scanner:
-        return False
-    at, collected = parse_time(event.corrected), parse_time(context.collected_at)
-    try:
-        return at is not None and collected is not None and at <= collected
-    except TypeError:  # a time with no zone beside one with: not comparable
-        return False
+SETUP_WINDOW = timedelta(days=1)  # how long before its first check the setup can have run
+SETUP_GROUP_NEAR = timedelta(seconds=10)  # useradd's user group, logged with the account
+
+
+def _made_for_this_tool(context: Context) -> set[int]:
+    """The event indices of the account this tool signs in as, created by
+    its setup, and of that account's own group (plan first-check-false-
+    alarms, decision 3). Only when the setup made a new account (not an
+    operator's own or root), at the host's first collection, and only the
+    last creation of the name, within a day before it, not deleted or
+    renamed since, whose UID is the account's now, with a primary group that
+    isn't root's or another root-equivalent; its group only when created
+    within seconds of it with that GID. Anything else counts as before, and
+    so does an earlier attempt's deletion: nothing tells it from someone
+    else's account going."""
+    name = context.scanner
+    if not name or not context.scanner_new or context.previous_time is not None:
+        return set()
+    collected = parse_time(context.collected_at)
+    if collected is None:
+        return set()
+    named = [
+        (index, event, parse_time(event.corrected))
+        for index, event in context.of("account.", "group.")
+        if name in (event.fields.get(k) for k in ("user", "old_user", "group"))
+    ]
+    made = [(i, e, at) for i, e, at in named if e.type == "account.created" and at is not None]
+    if not made:
+        return set()
+    index, event, at = max(made, key=lambda m: m[2])
+    if not collected - SETUP_WINDOW <= at <= collected:
+        return set()
+    if any(
+        e.type in ("account.deleted", "account.renamed") and later is not None and later >= at
+        for _, e, later in named
+    ):
+        return set()
+    current = context.items("accounts").get(name) or {}
+    gid = current.get("gid")
+    privileged = {0} | {
+        item.get("gid")
+        for key, item in context.items("groups").items()
+        if base_name(key) in ROOT_GROUPS and item.get("gid") is not None
+    }
+    uid = event.fields.get("uid")
+    if gid is None or gid in privileged or uid is None or str(uid) != str(current.get("uid")):
+        return set()
+    found = {index}
+    group = context.items("groups").get(name) or {}
+    if group.get("gid") == gid:
+        found |= {
+            i
+            for i, e, when in named
+            if e.type == "group.created"
+            and e.fields.get("group") == name
+            and when is not None
+            and abs(when - at) <= SETUP_GROUP_NEAR
+        }
+    return found
 
 
 def _package_account(context: Context, event, installs: list[datetime]) -> bool:
@@ -411,6 +453,7 @@ def log_changes(context: Context) -> list[Finding]:
     installs = _package_installs(context)
     # What the baseline's own result was given: an event it logged too was shown there.
     shown = _Logged(e for e in context.baseline_events() if e.type.startswith(_LOGGED))
+    made_for_tool = _made_for_this_tool(context)
     for index, event in context.of("account.", "group."):
         if event.type == "account.password_changed":
             continue  # account.password reports it
@@ -435,7 +478,7 @@ def log_changes(context: Context) -> list[Finding]:
         before_baseline = event in shown
         if before_baseline and not privileged:
             band = "info"
-        setup = not privileged and _made_for_this_tool(context, event)
+        setup = not privileged and index in made_for_tool
         if setup:
             band = "info"
         who = f.get("user") or ""
@@ -453,7 +496,7 @@ def log_changes(context: Context) -> list[Finding]:
             )
         )
         if setup:
-            summary = summary.strip() + " (made for this tool, before its first collection)"
+            summary = summary.strip() + " (made by this tool's setup, before this first check)"
         elif before_baseline and not privileged:
             summary = summary.strip() + " (before the baseline)"
         findings.append(

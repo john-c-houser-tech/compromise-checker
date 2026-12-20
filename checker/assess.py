@@ -686,6 +686,7 @@ def analyze(
         earlier_events=earlier,
         baseline_events=baseline_events,
         scanner=scanner,
+        scanner_new=session.get("account") == "new",
         previous_time=previous_time,
         no_baseline=no_baseline,
         previous_snapshot=previous_snapshot,

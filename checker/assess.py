@@ -154,8 +154,8 @@ def coverage(
         gaps.append("the host's time zone is unknown: UTC assumed for syslog dates")
     if events_summary.get("own_login_found") is False:
         gaps.append(
-            "this tool's own SSH login was not recognised (NAT?): it and what followed from"
-            " it are listed as findings"
+            "this tool's own SSH login was not recognised, by its port or its key (NAT, and"
+            " not one login with its key?): it and what followed from it are listed as findings"
         )
     covered = {"gaps": gaps, "log_reach": reach}
     foreign = family.foreign_packages(snapshot)
@@ -669,7 +669,8 @@ def analyze(
     notes += official_notes(official, len(official_targets(snapshot, since_baseline)))
 
     # The account this run logged in as (its stored session): known even
-    # when the own-session filter couldn't tie its login to it (NAT).
+    # when the own-session filter couldn't tie its login to it (NAT, and its
+    # key didn't settle it).
     session_text = open_text(row["session"], identity)
     session = (json.loads(session_text) or {}) if session_text else {}
     scanner = session.get("user")
@@ -685,6 +686,7 @@ def analyze(
         earlier_events=earlier,
         baseline_events=baseline_events,
         scanner=scanner,
+        scanner_new=session.get("account") == "new",
         previous_time=previous_time,
         no_baseline=no_baseline,
         previous_snapshot=previous_snapshot,

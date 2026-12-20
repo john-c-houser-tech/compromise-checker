@@ -24,6 +24,7 @@ process chose, so it never makes a rule narrow on its own."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import ipaddress
 import json
@@ -1188,7 +1189,9 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
         for item in layer.disable:
             before = len(placed)
             placed = [p for p in placed if p.rule.id != item.id]
-            if len(placed) == before:
+            if len(placed) == before and not ("base" not in applied and item.id in _base_ids()):
+                # One of the base profile's while it's off (base_profile: false)
+                # changes nothing: kept, so turning it off breaks no set.
                 raise WhitelistError(f"{file}: disable {item.id!r}: no such rule in a wider layer")
             switched_off[item.id] = label
             disabled.append(
@@ -1202,14 +1205,43 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
     return Whitelist(rules, disabled, windows)
 
 
+DEFAULTS = "defaults"
+BASE_PROFILE = "checker/profiles/base.yaml"  # its rules' file, as build() names it
+
+
+@functools.cache
+def _base_ids() -> frozenset[str]:
+    profile = read_layer(profile_file("base"))
+    return frozenset(r.id for r in [*profile.rules, *profile.accounts, *profile.maintenance])
+
+
+def defaults(home: Path) -> list[tuple[str, str, Layer]]:
+    """The widest layer of every host's set: the shipped `base` profile,
+    unless the configuration turns it off (`base_profile: false`; plan
+    first-check-false-alarms, decision 1b). A home not set up yet has it."""
+    from checker.evidence import config_file, load_config
+
+    try:
+        on = not config_file(home).exists() or load_config(home).base_profile
+    except (ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+        raise WhitelistError(
+            "config.yaml can't be read, so whether the base profile applies isn't known"
+            f" ({type(exc).__name__}): `checker config show` says what's wrong"
+        ) from None
+    if not on:
+        return []
+    return [(DEFAULTS, "config.yaml (base_profile)", Layer(profiles=["base"]))]
+
+
 def load(home: Path, host: str, group: str | None) -> Whitelist | None:
-    """The merged whitelist for a host, None when no file applies to it.
-    Raises WhitelistError if any of its files is invalid (analysis refuses
-    to run with an invalid set)."""
-    files = layer_files(home, host, group)
-    if not files:
-        return None
-    return build([(label, str(path), read_layer(path)) for label, path in files])
+    """The merged whitelist for a host: the defaults, then its files; None
+    when nothing applies to it (the base profile off and no file). Raises
+    WhitelistError if any of its files is invalid (analysis refuses to run
+    with an invalid set)."""
+    layers = defaults(home) + [
+        (label, str(path), read_layer(path)) for label, path in layer_files(home, host, group)
+    ]
+    return build(layers) if layers else None
 
 
 def load_with(
@@ -1225,7 +1257,8 @@ def load_with(
     files[label] = replacement
     order = ["global", f"group {group}" if group else None, f"host {host}"]
     return build(
-        [(name, str(files[name]), read_layer(files[name])) for name in order if name in files]
+        defaults(home)
+        + [(name, str(files[name]), read_layer(files[name])) for name in order if name in files]
     )
 
 
@@ -1250,7 +1283,7 @@ def other_sets(home: Path, inventory) -> dict[str, Whitelist | None]:
     for path in sorted((base / "groups").glob("*.yaml")):
         if path.stem not in groups:
             found[f"group {path.stem}"] = build(
-                [(f"group {path.stem}", str(path), read_layer(path))]
+                defaults(home) + [(f"group {path.stem}", str(path), read_layer(path))]
             )
     return found
 

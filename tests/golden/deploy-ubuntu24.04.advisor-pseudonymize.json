@@ -33,7 +33,7 @@
    "F-11",
    "F-15",
    "F-24",
-   "F-30"
+   "F-4"
   ]
  },
  "findings": [
@@ -710,7 +710,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1829,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -739,7 +739,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1829,
    "suppressed_by": null,
    "title": "PAM modules updated by Ubuntu's own packages",
    "from_host": {
@@ -771,7 +771,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.4055,
+   "contribution": 0.1829,
    "suppressed_by": null,
    "title": "Packages installed since the baseline",
    "from_host": {
@@ -833,7 +833,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1564,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -862,7 +862,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.1564,
    "suppressed_by": null,
    "title": "A new listening port",
    "from_host": {
@@ -891,7 +891,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0884,
+   "contribution": 0.0399,
    "suppressed_by": null,
    "title": "Empty firewall chains or tables removed since the baseline",
    "from_host": {
@@ -932,7 +932,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0566,
+   "contribution": 0.0255,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -960,7 +960,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0566,
+   "contribution": 0.0255,
    "suppressed_by": null,
    "title": "An account or group was changed (from the logs)",
    "from_host": {
@@ -988,7 +988,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1015,7 +1015,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1042,7 +1042,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1069,7 +1069,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1096,7 +1096,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1123,7 +1123,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1150,7 +1150,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1177,7 +1177,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1204,7 +1204,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1231,7 +1231,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1258,7 +1258,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1285,7 +1285,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1312,7 +1312,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1339,7 +1339,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1366,7 +1366,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1393,7 +1393,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1420,7 +1420,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1447,7 +1447,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1474,7 +1474,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1501,7 +1501,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1528,7 +1528,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1555,7 +1555,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A new systemd file",
    "from_host": {
@@ -1582,7 +1582,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "A systemd file changed",
    "from_host": {
@@ -1609,7 +1609,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.0135,
+   "contribution": 0.0061,
    "suppressed_by": null,
    "title": "Start-up files copied from /etc/skel into new homes",
    "from_host": {

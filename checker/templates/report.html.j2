@@ -148,6 +148,7 @@ baseline <span class="mono">{{ r.assessment.baseline_id|visible(120) }}</span>{%
 {% endfor %}
 </table></div>
 <p class="muted">Findings about the same file or process count once in full; one check's repeated findings add at most a doubling;
+weak findings together add at most a tripling;
 "capped" marks a finding a cap cut;
 uncertain findings count half. Suppressed and informational findings don't count.</p>
 {% else %}<p class="muted">No compromise indicators: the probability is the prior{% if s.raised_prior %}, as raised{% endif %}.</p>{% endif %}

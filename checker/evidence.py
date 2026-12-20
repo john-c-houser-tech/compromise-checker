@@ -397,6 +397,9 @@ class Config(BaseModel):
     # The prior probability of compromise scoring starts from (DESIGN.md
     # §11.2), and per host group; a host's own, in the inventory, wins.
     prior: float = Field(default=0.02, gt=0, lt=1)
+    # The shipped `base` profile, the widest layer of every host's whitelist
+    # (plan first-check-false-alarms, decision 1b).
+    base_profile: bool = True
     group_priors: dict[str, Annotated[float, Field(gt=0, lt=1)]] = {}
     # Opt-in chosen in `checker init` (policy §7); see protocol HomeText.
     home_text: HomeText = "off"

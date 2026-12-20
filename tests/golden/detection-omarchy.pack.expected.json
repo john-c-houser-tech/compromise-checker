@@ -2,12 +2,12 @@
  "checks": [
   {
    "check": "account.changes",
-   "findings": 4,
+   "findings": 5,
    "status": "ran"
   },
   {
    "check": "account.log_changes",
-   "findings": 7,
+   "findings": 8,
    "status": "ran"
   },
   {
@@ -197,7 +197,7 @@
   },
   {
    "check": "net.peer",
-   "findings": 0,
+   "findings": 1,
    "status": "ran"
   },
   {
@@ -207,7 +207,7 @@
   },
   {
    "check": "net.transfer",
-   "findings": 0,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -242,12 +242,12 @@
   },
   {
    "check": "persistence.changes",
-   "findings": 21,
+   "findings": 6,
    "status": "ran"
   },
   {
    "check": "persistence.homes",
-   "findings": 13,
+   "findings": 16,
    "status": "ran"
   },
   {
@@ -455,7 +455,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "accounts",
       "cc-toor",
       "added"
@@ -490,7 +490,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "containers",
       "docker: cc-priv",
       "added"
@@ -524,7 +524,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "unusual_files",
       "/tmp/.cc-sh",
       "added"
@@ -589,7 +589,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "web_files",
       "/usr/share/nginx/html/cc-shell.php",
       "added"
@@ -678,7 +678,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "logging",
       "service: auditd",
       "removed"
@@ -708,13 +708,13 @@
    "entities": [],
    "entities_complete": true,
    "evidence": [],
-   "first_seen": "2026-12-18T20:25:18+00:00",
-   "last_seen": "2026-12-18T20:25:18+00:00",
+   "first_seen": "2026-12-20T17:16:08+00:00",
+   "last_seen": "2026-12-20T17:16:08+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "type=DAEMON_END msg=audit(1797625518.754:4428): op=terminate auid=0 uid=0 ses=1 pid=6968 res=success\u001dAUID=\"root\" UID=\"root\"",
+   "summary": "type=DAEMON_END msg=audit(1797786968.164:6971): op=terminate auid=0 uid=0 ses=1 pid=6974 res=success\u001dAUID=\"root\" UID=\"root\"",
    "title": "The audit daemon stopped, not during a shutdown",
    "uncertain": null,
    "variant": "audit_daemon"
@@ -730,7 +730,7 @@
    "entities": [
     "address:127.0.0.1",
     "account:www-data",
-    "pid:7018",
+    "pid:7023",
     "program:sleep",
     "exe:/usr/bin/sleep"
    ],
@@ -739,17 +739,17 @@
     {
      "live": [
       "processes",
-      7018
+      7023
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:12.720000+00:00",
-   "last_seen": "2026-12-18T20:25:12.720000+00:00",
+   "first_seen": "2026-12-20T17:16:02.110000+00:00",
+   "last_seen": "2026-12-20T17:16:02.110000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "sleep (pid 7018, www-data, /usr/bin/sleep): connected to 127.0.0.1 port 445, established",
+   "summary": "sleep (pid 7023, www-data, /usr/bin/sleep): connected to 127.0.0.1 port 445, established",
    "title": "A web-server account reached SMB",
    "uncertain": null,
    "variant": "smb_winrm"
@@ -770,7 +770,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "pam_rules",
       "/etc/pam.d/sshd: session optional pam_exec.so quiet /bin/true",
       "added"
@@ -804,7 +804,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "startup",
       "/etc/ld.so.preload",
       "added"
@@ -817,9 +817,10 @@
    "new": true,
    "raised_by_pack": null,
    "ratio": 20.0,
+   "since_previous": true,
    "summary": "/etc/ld.so.preload",
    "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
+   "uncertain": null,
    "variant": "loader"
   },
   {
@@ -832,7 +833,7 @@
    "contribution": 2.9957,
    "entities": [
     "program:cc-sleep",
-    "pid:6979",
+    "pid:6985",
     "exe:/root/cc-sleep (deleted)"
    ],
    "entities_complete": true,
@@ -840,17 +841,17 @@
     {
      "live": [
       "processes",
-      6979
+      6985
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:09.550000+00:00",
-   "last_seen": "2026-12-18T20:25:09.550000+00:00",
+   "first_seen": "2026-12-20T17:15:58.930000+00:00",
+   "last_seen": "2026-12-20T17:15:58.930000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "cc-sleep (pid 6979): /root/cc-sleep (deleted)",
+   "summary": "cc-sleep (pid 6985): /root/cc-sleep (deleted)",
    "title": "A process whose program was deleted",
    "uncertain": null,
    "variant": "deleted"
@@ -865,7 +866,7 @@
    "contribution": 0.6931,
    "entities": [
     "program:cc-sleep",
-    "pid:6979",
+    "pid:6985",
     "exe:/root/cc-sleep (deleted)"
    ],
    "entities_complete": true,
@@ -873,17 +874,17 @@
     {
      "live": [
       "processes",
-      6979
+      6985
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:09.550000+00:00",
-   "last_seen": "2026-12-18T20:25:09.550000+00:00",
+   "first_seen": "2026-12-20T17:15:58.930000+00:00",
+   "last_seen": "2026-12-20T17:15:58.930000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "cc-sleep (pid 6979): /root/cc-sleep (deleted)",
+   "summary": "cc-sleep (pid 6985): /root/cc-sleep (deleted)",
    "title": "A process has code mapped from a scratch or home file",
    "uncertain": null,
    "variant": "scratch"
@@ -898,7 +899,7 @@
    "contribution": 2.9957,
    "entities": [
     "program:bash",
-    "pid:6991",
+    "pid:6997",
     "exe:/usr/bin/bash"
    ],
    "entities_complete": true,
@@ -906,17 +907,17 @@
     {
      "live": [
       "processes",
-      6991
+      6997
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:11.090000+00:00",
-   "last_seen": "2026-12-18T20:25:11.090000+00:00",
+   "first_seen": "2026-12-20T17:16:00.470000+00:00",
+   "last_seen": "2026-12-20T17:16:00.470000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "bash (pid 6991): stdin is tcp to 127.0.0.1:4444",
+   "summary": "bash (pid 6997): stdin is tcp to 127.0.0.1:4444",
    "title": "A shell talking to a network socket (a reverse shell)",
    "uncertain": null,
    "variant": null
@@ -935,7 +936,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "package_sources",
       "[cc-proof]",
       "added"
@@ -970,7 +971,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "package_sources",
       "[cc-proof]",
       "added"
@@ -999,15 +1000,15 @@
    "contribution": 2.9957,
    "entities": [
     "account:ccadmin",
-    "key:SHA256:ZZsvU+cvOCU81WZ1NgPvO1NAFMzbY6vmQn9o8iC7dJQ"
+    "key:SHA256:XHgw6S+6ijECpVuTH5SEvKFYSTHN03nvlMk/n/arEzw"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "authorized_keys",
-      "ccadmin SHA256:ZZsvU+cvOCU81WZ1NgPvO1NAFMzbY6vmQn9o8iC7dJQ /home/ccadmin/.ssh/authorized_keys",
+      "ccadmin SHA256:XHgw6S+6ijECpVuTH5SEvKFYSTHN03nvlMk/n/arEzw /home/ccadmin/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1019,7 +1020,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "ccadmin: ssh-ed25519 SHA256:ZZsvU+cvOCU81WZ1NgPvO1NAFMzbY6vmQn9o8iC7dJQ in /home/ccadmin/.ssh/authorized_keys",
+   "summary": "ccadmin: ssh-ed25519 SHA256:XHgw6S+6ijECpVuTH5SEvKFYSTHN03nvlMk/n/arEzw in /home/ccadmin/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1034,15 +1035,15 @@
    "contribution": 0.3466,
    "entities": [
     "account:root",
-    "key:SHA256:Gm0vFZWx7w0iOIFaZ1igA1nWCUvefxv+Xf1/bkBzhyA"
+    "key:SHA256:BUSzmI0dcW2HAKVI2L+5PZXIF9M0f/2T//vvAvAAGNQ"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "authorized_keys",
-      "root SHA256:Gm0vFZWx7w0iOIFaZ1igA1nWCUvefxv+Xf1/bkBzhyA /root/.ssh/authorized_keys",
+      "root SHA256:BUSzmI0dcW2HAKVI2L+5PZXIF9M0f/2T//vvAvAAGNQ /root/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1054,7 +1055,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "root: ssh-ed25519 SHA256:Gm0vFZWx7w0iOIFaZ1igA1nWCUvefxv+Xf1/bkBzhyA in /root/.ssh/authorized_keys",
+   "summary": "root: ssh-ed25519 SHA256:BUSzmI0dcW2HAKVI2L+5PZXIF9M0f/2T//vvAvAAGNQ in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1069,15 +1070,15 @@
    "contribution": 0.3466,
    "entities": [
     "account:root",
-    "key:SHA256:mLR3VUYrVO/ZM6iEW8rF2pdByebcl0gihD/yLoLUpe4"
+    "key:SHA256:LIocIzr/nB7sRA8ij0r9AUK8MIurUCyicBuPDYnH3Dc"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "authorized_keys",
-      "root SHA256:mLR3VUYrVO/ZM6iEW8rF2pdByebcl0gihD/yLoLUpe4 /root/.ssh/authorized_keys",
+      "root SHA256:LIocIzr/nB7sRA8ij0r9AUK8MIurUCyicBuPDYnH3Dc /root/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1089,7 +1090,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "root: ssh-ed25519 SHA256:mLR3VUYrVO/ZM6iEW8rF2pdByebcl0gihD/yLoLUpe4 in /root/.ssh/authorized_keys",
+   "summary": "root: ssh-ed25519 SHA256:LIocIzr/nB7sRA8ij0r9AUK8MIurUCyicBuPDYnH3Dc in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1109,7 +1110,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "sshd_config",
       "/etc/ssh/sshd_config.d/00-cc-proof.conf: permitrootlogin yes",
       "added"
@@ -1144,7 +1145,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "sudo_rules",
       "/etc/sudoers.d/cc-admin: ccadmin ALL=(ALL) NOPASSWD: ALL",
       "added"
@@ -1178,31 +1179,31 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 916
+     "event": 926
     },
     {
-     "event": 917
+     "event": 927
     },
     {
-     "event": 918
+     "event": 928
     },
     {
-     "event": 919
+     "event": 929
     },
     {
-     "event": 920
+     "event": 930
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "web_files",
       "/usr/share/nginx/html/cc-shell.php",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:15.014800+00:00",
-   "last_seen": "2026-12-18T20:25:15.014800+00:00",
+   "first_seen": "2026-12-20T17:16:05.029702+00:00",
+   "last_seen": "2026-12-20T17:16:05.029702+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1229,11 +1230,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 926
+     "event": 936
     }
    ],
-   "first_seen": "2026-12-18T20:25:15.014800+00:00",
-   "last_seen": "2026-12-18T20:25:15.014800+00:00",
+   "first_seen": "2026-12-20T17:16:05.029702+00:00",
+   "last_seen": "2026-12-20T17:16:05.029702+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1259,20 +1260,20 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 922
+     "event": 932
     },
     {
-     "event": 927
+     "event": 937
     },
     {
-     "event": 929
+     "event": 939
     },
     {
-     "event": 931
+     "event": 941
     }
    ],
-   "first_seen": "2026-12-18T20:25:15.014800+00:00",
-   "last_seen": "2026-12-18T20:25:15.014800+00:00",
+   "first_seen": "2026-12-20T17:16:05.029702+00:00",
+   "last_seen": "2026-12-20T17:16:05.029702+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1298,11 +1299,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 924
+     "event": 934
     }
    ],
-   "first_seen": "2026-12-18T20:25:15.014800+00:00",
-   "last_seen": "2026-12-18T20:25:15.014800+00:00",
+   "first_seen": "2026-12-20T17:16:05.029702+00:00",
+   "last_seen": "2026-12-20T17:16:05.029702+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1319,7 +1320,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
-   "contribution": 0.231,
+   "contribution": 0.1733,
    "entities": [
     "account:cc-toor"
    ],
@@ -1327,7 +1328,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "accounts",
       "cc-toor",
       "added"
@@ -1353,7 +1354,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
-   "contribution": 0.231,
+   "contribution": 0.1733,
    "entities": [
     "account:ccadmin"
    ],
@@ -1361,7 +1362,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "accounts",
       "ccadmin",
       "added"
@@ -1387,7 +1388,41 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
-   "contribution": 0.231,
+   "contribution": 0.1733,
+   "entities": [
+    "account:ccdata"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "accounts",
+      "ccdata",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "since_previous": true,
+   "summary": "ccdata (UID 1004, shell /bin/bash)",
+   "title": "A new account",
+   "uncertain": null,
+   "variant": "new"
+  },
+  {
+   "attack": [
+    "T1136.001"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.changes",
+   "contribution": 0.1733,
    "entities": [
     "account:www-data"
    ],
@@ -1395,7 +1430,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "accounts",
       "www-data",
       "added"
@@ -1428,11 +1463,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 909
+     "event": 919
     }
    ],
-   "first_seen": "2026-12-18T20:25:10.322628+00:00",
-   "last_seen": "2026-12-18T20:25:10.322628+00:00",
+   "first_seen": "2026-12-20T17:15:59.705149+00:00",
+   "last_seen": "2026-12-20T17:15:59.705149+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1449,23 +1484,51 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.5363,
+   "contribution": 0.3024,
    "entities": [
     "account:ccadmin"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 1687
+     "event": 1698
     }
    ],
-   "first_seen": "2026-12-18T20:25:56.791665+00:00",
-   "last_seen": "2026-12-18T20:25:56.791665+00:00",
+   "first_seen": "2026-12-20T17:16:46.750770+00:00",
+   "last_seen": "2026-12-20T17:16:46.750770+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
    "summary": "created: ccadmin UID 1003",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "attack": [
+    "T1136.001"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.3024,
+   "entities": [
+    "account:ccdata"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 1699
+    }
+   ],
+   "first_seen": "2026-12-20T17:16:49.719095+00:00",
+   "last_seen": "2026-12-20T17:16:49.719095+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "created: ccdata UID 1004",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
    "variant": "created"
@@ -1543,163 +1606,163 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 944
+     "event": 958
     },
     {
-     "event": 947
-    },
-    {
-     "event": 949
-    },
-    {
-     "event": 952
+     "event": 959
     },
     {
      "event": 960
     },
     {
-     "event": 965
+     "event": 964
     },
     {
-     "event": 970
+     "event": 968
     },
     {
-     "event": 975
+     "event": 973
     },
     {
-     "event": 980
+     "event": 981
     },
     {
-     "event": 985
+     "event": 986
     },
     {
-     "event": 990
+     "event": 991
     },
     {
-     "event": 995
+     "event": 996
     },
     {
-     "event": 1000
+     "event": 1001
     },
     {
-     "event": 1005
+     "event": 1006
     },
     {
-     "event": 1010
+     "event": 1011
     },
     {
-     "event": 1015
+     "event": 1016
     },
     {
-     "event": 1020
+     "event": 1021
     },
     {
-     "event": 1025
+     "event": 1026
     },
     {
-     "event": 1030
+     "event": 1031
     },
     {
-     "event": 1035
+     "event": 1036
     },
     {
-     "event": 1040
+     "event": 1041
     },
     {
-     "event": 1045
+     "event": 1046
     },
     {
-     "event": 1050
+     "event": 1051
     },
     {
-     "event": 1055
+     "event": 1056
     },
     {
-     "event": 1060
+     "event": 1061
     },
     {
-     "event": 1065
+     "event": 1066
     },
     {
-     "event": 1070
+     "event": 1071
     },
     {
-     "event": 1075
+     "event": 1076
     },
     {
-     "event": 1080
+     "event": 1081
     },
     {
-     "event": 1085
+     "event": 1086
     },
     {
-     "event": 1090
+     "event": 1091
     },
     {
-     "event": 1095
+     "event": 1096
     },
     {
-     "event": 1100
+     "event": 1101
     },
     {
-     "event": 1105
+     "event": 1106
     },
     {
-     "event": 1110
+     "event": 1111
     },
     {
-     "event": 1115
+     "event": 1116
     },
     {
-     "event": 1120
+     "event": 1121
     },
     {
-     "event": 1125
+     "event": 1126
     },
     {
-     "event": 1130
+     "event": 1131
     },
     {
-     "event": 1135
+     "event": 1136
     },
     {
-     "event": 1140
+     "event": 1141
     },
     {
-     "event": 1145
+     "event": 1146
     },
     {
-     "event": 1150
+     "event": 1151
     },
     {
-     "event": 1155
+     "event": 1156
     },
     {
-     "event": 1160
+     "event": 1161
     },
     {
-     "event": 1165
+     "event": 1166
     },
     {
-     "event": 1170
+     "event": 1171
     },
     {
-     "event": 1175
+     "event": 1176
     },
     {
-     "event": 1180
+     "event": 1181
     },
     {
-     "event": 1185
+     "event": 1186
+    },
+    {
+     "event": 1191
+    },
+    {
+     "event": 1196
     }
    ],
-   "first_seen": "2026-12-18T20:25:20.404011+00:00",
-   "last_seen": "2026-12-18T20:25:22.886704+00:00",
+   "first_seen": "2026-12-20T17:16:10.211562+00:00",
+   "last_seen": "2026-12-20T17:16:12.769796+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "2026-12-18: 60 new domains: d0.invalid, d1.invalid, d10.invalid, d11.invalid, d12.invalid, d13.invalid, d14.invalid, d15.invalid and 52 more",
+   "summary": "2026-12-20: 60 new domains: d0.invalid, d1.invalid, d10.invalid, d11.invalid, d12.invalid, d13.invalid, d14.invalid, d15.invalid and 52 more",
    "title": "Mail to many recipient domains never written to before",
    "uncertain": null,
    "variant": null
@@ -1718,163 +1781,163 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 944
+     "event": 958
     },
     {
-     "event": 947
-    },
-    {
-     "event": 949
-    },
-    {
-     "event": 952
+     "event": 959
     },
     {
      "event": 960
     },
     {
-     "event": 965
+     "event": 964
     },
     {
-     "event": 970
+     "event": 968
     },
     {
-     "event": 975
+     "event": 973
     },
     {
-     "event": 980
+     "event": 981
     },
     {
-     "event": 985
+     "event": 986
     },
     {
-     "event": 990
+     "event": 991
     },
     {
-     "event": 995
+     "event": 996
     },
     {
-     "event": 1000
+     "event": 1001
     },
     {
-     "event": 1005
+     "event": 1006
     },
     {
-     "event": 1010
+     "event": 1011
     },
     {
-     "event": 1015
+     "event": 1016
     },
     {
-     "event": 1020
+     "event": 1021
     },
     {
-     "event": 1025
+     "event": 1026
     },
     {
-     "event": 1030
+     "event": 1031
     },
     {
-     "event": 1035
+     "event": 1036
     },
     {
-     "event": 1040
+     "event": 1041
     },
     {
-     "event": 1045
+     "event": 1046
     },
     {
-     "event": 1050
+     "event": 1051
     },
     {
-     "event": 1055
+     "event": 1056
     },
     {
-     "event": 1060
+     "event": 1061
     },
     {
-     "event": 1065
+     "event": 1066
     },
     {
-     "event": 1070
+     "event": 1071
     },
     {
-     "event": 1075
+     "event": 1076
     },
     {
-     "event": 1080
+     "event": 1081
     },
     {
-     "event": 1085
+     "event": 1086
     },
     {
-     "event": 1090
+     "event": 1091
     },
     {
-     "event": 1095
+     "event": 1096
     },
     {
-     "event": 1100
+     "event": 1101
     },
     {
-     "event": 1105
+     "event": 1106
     },
     {
-     "event": 1110
+     "event": 1111
     },
     {
-     "event": 1115
+     "event": 1116
     },
     {
-     "event": 1120
+     "event": 1121
     },
     {
-     "event": 1125
+     "event": 1126
     },
     {
-     "event": 1130
+     "event": 1131
     },
     {
-     "event": 1135
+     "event": 1136
     },
     {
-     "event": 1140
+     "event": 1141
     },
     {
-     "event": 1145
+     "event": 1146
     },
     {
-     "event": 1150
+     "event": 1151
     },
     {
-     "event": 1155
+     "event": 1156
     },
     {
-     "event": 1160
+     "event": 1161
     },
     {
-     "event": 1165
+     "event": 1166
     },
     {
-     "event": 1170
+     "event": 1171
     },
     {
-     "event": 1175
+     "event": 1176
     },
     {
-     "event": 1180
+     "event": 1181
     },
     {
-     "event": 1185
+     "event": 1186
+    },
+    {
+     "event": 1191
+    },
+    {
+     "event": 1196
     }
    ],
-   "first_seen": "2026-12-18T20:25:20.404011+00:00",
-   "last_seen": "2026-12-18T20:25:26.776396+00:00",
+   "first_seen": "2026-12-20T17:16:10.211562+00:00",
+   "last_seen": "2026-12-20T17:16:16.729960+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "2026-12-18: 150 deliveries attempted; the baseline averaged 1.0 a day",
+   "summary": "2026-12-20: 150 deliveries attempted; the baseline averaged 1.0 a day",
    "title": "A sudden jump in outgoing mail",
    "uncertain": null,
    "variant": "deliveries"
@@ -1893,158 +1956,158 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 938
+     "event": 951
     },
     {
-     "event": 942
+     "event": 953
     },
     {
-     "event": 946
+     "event": 955
     },
     {
-     "event": 950
+     "event": 962
     },
     {
-     "event": 958
+     "event": 966
     },
     {
-     "event": 963
+     "event": 970
     },
     {
-     "event": 968
+     "event": 979
     },
     {
-     "event": 973
+     "event": 984
     },
     {
-     "event": 978
+     "event": 989
     },
     {
-     "event": 983
+     "event": 994
     },
     {
-     "event": 988
+     "event": 999
     },
     {
-     "event": 993
+     "event": 1004
     },
     {
-     "event": 998
+     "event": 1009
     },
     {
-     "event": 1003
+     "event": 1014
     },
     {
-     "event": 1008
+     "event": 1019
     },
     {
-     "event": 1013
+     "event": 1024
     },
     {
-     "event": 1018
+     "event": 1029
     },
     {
-     "event": 1023
+     "event": 1034
     },
     {
-     "event": 1028
+     "event": 1039
     },
     {
-     "event": 1033
+     "event": 1044
     },
     {
-     "event": 1038
+     "event": 1049
     },
     {
-     "event": 1043
+     "event": 1054
     },
     {
-     "event": 1048
+     "event": 1059
     },
     {
-     "event": 1053
+     "event": 1064
     },
     {
-     "event": 1058
+     "event": 1069
     },
     {
-     "event": 1063
+     "event": 1074
     },
     {
-     "event": 1068
+     "event": 1079
     },
     {
-     "event": 1073
+     "event": 1084
     },
     {
-     "event": 1078
+     "event": 1089
     },
     {
-     "event": 1083
+     "event": 1094
     },
     {
-     "event": 1088
+     "event": 1099
     },
     {
-     "event": 1093
+     "event": 1104
     },
     {
-     "event": 1098
+     "event": 1109
     },
     {
-     "event": 1103
+     "event": 1114
     },
     {
-     "event": 1108
+     "event": 1119
     },
     {
-     "event": 1113
+     "event": 1124
     },
     {
-     "event": 1118
+     "event": 1129
     },
     {
-     "event": 1123
+     "event": 1134
     },
     {
-     "event": 1128
+     "event": 1139
     },
     {
-     "event": 1133
+     "event": 1144
     },
     {
-     "event": 1138
+     "event": 1149
     },
     {
-     "event": 1143
+     "event": 1154
     },
     {
-     "event": 1148
+     "event": 1159
     },
     {
-     "event": 1153
+     "event": 1164
     },
     {
-     "event": 1158
+     "event": 1169
     },
     {
-     "event": 1163
+     "event": 1174
     },
     {
-     "event": 1168
+     "event": 1179
     },
     {
-     "event": 1173
+     "event": 1184
     },
     {
-     "event": 1178
+     "event": 1189
     },
     {
-     "event": 1183
+     "event": 1194
     }
    ],
-   "first_seen": "2026-12-18T20:25:20.285799+00:00",
-   "last_seen": "2026-12-18T20:25:26.770443+00:00",
+   "first_seen": "2026-12-20T17:16:10.067820+00:00",
+   "last_seen": "2026-12-20T17:16:16.726546+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2067,7 +2130,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "network_files",
       "/etc/hosts",
       "changed"
@@ -2099,7 +2162,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain DOCKER-BRIDGE] (managed by other software: rules not compared)",
       "added"
@@ -2107,7 +2170,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain DOCKER-CT] (managed by other software: rules not compared)",
       "added"
@@ -2115,7 +2178,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain DOCKER-FORWARD] (managed by other software: rules not compared)",
       "added"
@@ -2123,7 +2186,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain DOCKER-INTERNAL] (managed by other software: rules not compared)",
       "added"
@@ -2131,7 +2194,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain DOCKER-USER] chain DOCKER-USER {",
       "added"
@@ -2139,7 +2202,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain DOCKER] (managed by other software: rules not compared)",
       "added"
@@ -2147,7 +2210,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain FORWARD] chain FORWARD {",
       "added"
@@ -2155,7 +2218,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain FORWARD] counter jump DOCKER-FORWARD",
       "added"
@@ -2163,7 +2226,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain FORWARD] counter jump DOCKER-USER",
       "added"
@@ -2171,7 +2234,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip filter / chain FORWARD] type filter hook forward priority filter; policy accept;",
       "added"
@@ -2179,7 +2242,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain DOCKER] (managed by other software: rules not compared)",
       "added"
@@ -2187,7 +2250,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain OUTPUT] chain OUTPUT {",
       "added"
@@ -2195,7 +2258,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain OUTPUT] ip daddr != 127.0.0.0/8 xt match \"addrtype\" counter jump DOCKER",
       "added"
@@ -2203,7 +2266,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain OUTPUT] type nat hook output priority dstnat; policy accept;",
       "added"
@@ -2211,7 +2274,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain POSTROUTING] chain POSTROUTING {",
       "added"
@@ -2219,7 +2282,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain POSTROUTING] ip saddr 172.17.0.0/16 oifname != \"docker0\" counter xt target \"MASQUERADE\"",
       "added"
@@ -2227,7 +2290,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain POSTROUTING] type nat hook postrouting priority srcnat; policy accept;",
       "added"
@@ -2235,7 +2298,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain PREROUTING] chain PREROUTING {",
       "added"
@@ -2243,7 +2306,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain PREROUTING] type nat hook prerouting priority dstnat; policy accept;",
       "added"
@@ -2251,7 +2314,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat / chain PREROUTING] xt match \"addrtype\" counter jump DOCKER",
       "added"
@@ -2259,7 +2322,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip nat] table ip nat {",
       "added"
@@ -2267,7 +2330,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip raw / chain PREROUTING] chain PREROUTING {",
       "added"
@@ -2275,7 +2338,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip raw / chain PREROUTING] ip daddr 172.17.0.2 iifname != \"docker0\" counter drop",
       "added"
@@ -2283,7 +2346,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip raw / chain PREROUTING] type filter hook prerouting priority raw; policy accept;",
       "added"
@@ -2291,7 +2354,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip raw] table ip raw {",
       "added"
@@ -2299,7 +2362,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain DOCKER-BRIDGE] (managed by other software: rules not compared)",
       "added"
@@ -2307,7 +2370,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain DOCKER-CT] (managed by other software: rules not compared)",
       "added"
@@ -2315,7 +2378,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain DOCKER-FORWARD] (managed by other software: rules not compared)",
       "added"
@@ -2323,7 +2386,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain DOCKER-INTERNAL] (managed by other software: rules not compared)",
       "added"
@@ -2331,7 +2394,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain DOCKER-USER] chain DOCKER-USER {",
       "added"
@@ -2339,7 +2402,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain DOCKER] (managed by other software: rules not compared)",
       "added"
@@ -2347,7 +2410,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain FORWARD] chain FORWARD {",
       "added"
@@ -2355,7 +2418,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain FORWARD] counter jump DOCKER-FORWARD",
       "added"
@@ -2363,7 +2426,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain FORWARD] counter jump DOCKER-USER",
       "added"
@@ -2371,7 +2434,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 filter / chain FORWARD] type filter hook forward priority filter; policy accept;",
       "added"
@@ -2379,7 +2442,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain DOCKER] (managed by other software: rules not compared)",
       "added"
@@ -2387,7 +2450,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain OUTPUT] chain OUTPUT {",
       "added"
@@ -2395,7 +2458,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain OUTPUT] ip6 daddr != ::1 xt match \"addrtype\" counter jump DOCKER",
       "added"
@@ -2403,7 +2466,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain OUTPUT] type nat hook output priority dstnat; policy accept;",
       "added"
@@ -2411,7 +2474,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain PREROUTING] chain PREROUTING {",
       "added"
@@ -2419,7 +2482,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain PREROUTING] type nat hook prerouting priority dstnat; policy accept;",
       "added"
@@ -2427,7 +2490,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat / chain PREROUTING] xt match \"addrtype\" counter jump DOCKER",
       "added"
@@ -2435,7 +2498,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft: [ip6 nat] table ip6 nat {",
       "added"
@@ -2443,7 +2506,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain DOCKER-BRIDGE] (managed by other software: rules not compared)",
       "added"
@@ -2451,7 +2514,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain DOCKER-CT] (managed by other software: rules not compared)",
       "added"
@@ -2459,7 +2522,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain DOCKER-FORWARD] (managed by other software: rules not compared)",
       "added"
@@ -2467,7 +2530,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain DOCKER-INTERNAL] (managed by other software: rules not compared)",
       "added"
@@ -2475,7 +2538,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain DOCKER-USER] {}",
       "added"
@@ -2483,7 +2546,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain DOCKER] (managed by other software: rules not compared)",
       "added"
@@ -2491,7 +2554,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "firewall_rules",
       "nft-json: [ip filter / chain FORWARD] {\"expr\": [{\"counter\": {}}, {\"jump\": {\"target\": \"DOCKER-FORWARD\"}}]}",
       "added"
@@ -2521,7 +2584,7 @@
    "entities": [
     "address:169.254.169.254",
     "account:root",
-    "pid:7002",
+    "pid:7008",
     "program:sleep",
     "exe:/usr/bin/sleep"
    ],
@@ -2530,17 +2593,17 @@
     {
      "live": [
       "processes",
-      7002
+      7008
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:12.120000+00:00",
-   "last_seen": "2026-12-18T20:25:12.120000+00:00",
+   "first_seen": "2026-12-20T17:16:01.500000+00:00",
+   "last_seen": "2026-12-20T17:16:01.500000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "sleep (pid 7002, root, /usr/bin/sleep): connected to 169.254.169.254 port 80, established",
+   "summary": "sleep (pid 7008, root, /usr/bin/sleep): connected to 169.254.169.254 port 80, established",
    "title": "A program other than the cloud agent reached the metadata address",
    "uncertain": null,
    "variant": null
@@ -2555,7 +2618,7 @@
    "check": "net.tunnel",
    "contribution": 1.3863,
    "entities": [
-    "pid:7021",
+    "pid:7026",
     "program:ssh",
     "account:root",
     "exe:/usr/bin/ssh"
@@ -2565,17 +2628,17 @@
     {
      "live": [
       "processes",
-      7021
+      7026
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:12.800000+00:00",
-   "last_seen": "2026-12-18T20:25:12.800000+00:00",
+   "first_seen": "2026-12-20T17:16:02.200000+00:00",
+   "last_seen": "2026-12-20T17:16:02.200000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "ssh (pid 7021, root): -R 127.0.0.1:2222:127.0.0.1:22; ssh -f -N -o StrictHostKeyChecking=no -o BatchMode=yes -i /root/.ssh/cc_tunnel -R 127.0.0.1:2222:127.0.0.1:22 root@127.0.0.1",
+   "summary": "ssh (pid 7026, root): -R 127.0.0.1:2222:127.0.0.1:22; ssh -f -N -o StrictHostKeyChecking=no -o BatchMode=yes -i /root/.ssh/cc_tunnel -R 127.0.0.1:2222:127.0.0.1:22 root@127.0.0.1",
    "title": "An SSH client forwarding ports (a tunnel)",
    "uncertain": null,
    "variant": null
@@ -2590,7 +2653,7 @@
    "check": "net.tunnel",
    "contribution": 0.6931,
    "entities": [
-    "pid:7024",
+    "pid:7030",
     "program:sshd"
    ],
    "entities_complete": true,
@@ -2598,17 +2661,17 @@
     {
      "live": [
       "processes",
-      7024
+      7030
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:12.810000+00:00",
-   "last_seen": "2026-12-18T20:25:12.810000+00:00",
+   "first_seen": "2026-12-20T17:16:02.220000+00:00",
+   "last_seen": "2026-12-20T17:16:02.220000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "sshd session (pid 7024) listening on 127.0.0.1 port 2222",
+   "summary": "sshd session (pid 7030) listening on 127.0.0.1 port 2222",
    "title": "An SSH session listening on a port (a remote forward)",
    "uncertain": null,
    "variant": null
@@ -2722,7 +2785,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "cron",
       "/etc/cron.d/cc-proof",
       "added"
@@ -2757,7 +2820,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "hooks",
       "/etc/pacman.conf",
       "changed"
@@ -2784,7 +2847,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0693,
+   "contribution": 0.3024,
    "entities": [
     "path:/etc/systemd/system/cc-proof.service"
    ],
@@ -2792,7 +2855,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "systemd",
       "/etc/systemd/system/cc-proof.service",
       "added"
@@ -2819,7 +2882,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0693,
+   "contribution": 0.3024,
    "entities": [
     "path:/etc/systemd/system/cc-proof.timer"
    ],
@@ -2827,7 +2890,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "systemd",
       "/etc/systemd/system/cc-proof.timer",
       "added"
@@ -2847,566 +2910,6 @@
    "variant": "systemd"
   },
   {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.bash_logout"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.bash_logout",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.bash_logout",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.bash_profile"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.bash_profile",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.bash_profile",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.bashrc"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.bashrc",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.bashrc",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/autostart/limine-snapper-notify.desktop"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/autostart/limine-snapper-notify.desktop",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/autostart/limine-snapper-notify.desktop",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/autostart/org.fcitx.Fcitx5.desktop"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/autostart/org.fcitx.Fcitx5.desktop",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/autostart/org.fcitx.Fcitx5.desktop",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/autostart/print-applet.desktop"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/autostart/print-applet.desktop",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/autostart/print-applet.desktop",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/.luarc.json"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/.luarc.json",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/.luarc.json",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/autostart.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/autostart.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/autostart.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/bindings.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/bindings.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/bindings.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/hyprland.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/hyprland.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/hyprland.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/hyprsunset.conf"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/hyprsunset.conf",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/hyprsunset.conf",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/input.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/input.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/input.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/looknfeel.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/looknfeel.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/looknfeel.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/monitors.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/monitors.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/monitors.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.config/hypr/xdph.conf"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.config/hypr/xdph.conf",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.config/hypr/xdph.conf",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
-   "attack": [
-    "T1546.004",
-    "T1037.004",
-    "T1547.013"
-   ],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "persistence.changes",
-   "contribution": 0.0347,
-   "entities": [
-    "path:/home/ccadmin/.local/state/omarchy/toggles/hypr/flags.lua"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "startup",
-      "/home/ccadmin/.local/state/omarchy/toggles/hypr/flags.lua",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "/home/ccadmin/.local/state/omarchy/toggles/hypr/flags.lua",
-   "title": "A new startup file",
-   "uncertain": "earlier incomplete: walk of /etc/skel: 15 directories not entered; later incomplete: walk of /etc/skel: 15 directories not entered",
-   "variant": "startup"
-  },
-  {
    "attack": [],
    "band": "medium",
    "category": "compromise indicator",
@@ -3419,7 +2922,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "software_files",
       "/etc/pacman.conf",
       "changed"
@@ -3453,7 +2956,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "software_files",
       "/etc/pacman.d/gnupg/pubring.gpg",
       "changed"
@@ -3487,15 +2990,15 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "packages",
       "nmap x86_64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:19+00:00",
-   "last_seen": "2026-12-18T20:25:19+00:00",
+   "first_seen": "2026-12-20T17:16:09+00:00",
+   "last_seen": "2026-12-20T17:16:09+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3522,11 +3025,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 912
+     "event": 922
     }
    ],
-   "first_seen": "2026-12-18T20:25:13.593241+00:00",
-   "last_seen": "2026-12-18T20:25:13.593241+00:00",
+   "first_seen": "2026-12-20T17:16:03.001923+00:00",
+   "last_seen": "2026-12-20T17:16:03.001923+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3552,11 +3055,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 912
+     "event": 922
     }
    ],
-   "first_seen": "2026-12-18T20:25:13.593241+00:00",
-   "last_seen": "2026-12-18T20:25:13.593241+00:00",
+   "first_seen": "2026-12-20T17:16:03.001923+00:00",
+   "last_seen": "2026-12-20T17:16:03.001923+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3584,21 +3087,21 @@
    "contribution": 0.0,
    "entities": [
     "account:root",
-    "address:203.0.113.9"
+    "address:203.0.113.11"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 88
+     "event": 85
     }
    ],
-   "first_seen": "2026-12-18T20:18:47.979490+00:00",
-   "last_seen": "2026-12-18T20:18:47.979490+00:00",
+   "first_seen": "2026-12-20T17:09:05.753958+00:00",
+   "last_seen": "2026-12-20T17:09:05.753958+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "root from 203.0.113.9 (publickey)",
+   "summary": "root from 203.0.113.11 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host omarchy-proof",
@@ -3624,11 +3127,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 920
+     "event": 930
     }
    ],
-   "first_seen": "2026-12-18T20:25:15.014800+00:00",
-   "last_seen": "2026-12-18T20:25:15.014800+00:00",
+   "first_seen": "2026-12-20T17:16:05.029702+00:00",
+   "last_seen": "2026-12-20T17:16:05.029702+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3676,18 +3179,18 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.1569,
+   "contribution": 0.0294,
    "entities": [
     "account:www-data"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 910
+     "event": 920
     }
    ],
-   "first_seen": "2026-12-18T20:25:12.938045+00:00",
-   "last_seen": "2026-12-18T20:25:12.938045+00:00",
+   "first_seen": "2026-12-20T17:16:02.326043+00:00",
+   "last_seen": "2026-12-20T17:16:02.326043+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3704,7 +3207,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "container.new",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "container:docker: cc-priv",
     "image:docker.io/library/alpine"
@@ -3713,7 +3216,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "containers",
       "docker: cc-priv",
       "added"
@@ -3737,7 +3240,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "program:sshd-session",
     "address:127.0.0.1",
@@ -3747,7 +3250,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "listeners",
       "tcp 127.0.0.1:2222 netns=net:[4026531833]",
       "added"
@@ -3771,41 +3274,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.231,
-   "entities": [
-    "program:containerd",
-    "address:127.0.0.1",
-    "account:root"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "change": [
-      "omarchy-20261218T202117Z-7def32f4",
-      "listeners",
-      "tcp 127.0.0.1:40121 netns=net:[4026531833]",
-      "added"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "since_previous": true,
-   "summary": "tcp 127.0.0.1:40121 netns=net:[4026531833]: containerd",
-   "title": "A new listening port",
-   "uncertain": null,
-   "variant": null
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "compromise indicator",
-   "check": "net.listener",
-   "contribution": 0.231,
+   "contribution": 0.0769,
    "entities": [
     "program:python3",
     "address:127.0.0.1",
@@ -3815,7 +3284,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "listeners",
       "tcp 127.0.0.1:4444 netns=net:[4026531833]",
       "added"
@@ -3839,7 +3308,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.231,
+   "contribution": 0.0769,
    "entities": [
     "program:python3",
     "address:127.0.0.1",
@@ -3849,7 +3318,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "listeners",
       "tcp 127.0.0.1:445 netns=net:[4026531833]",
       "added"
@@ -3872,8 +3341,455 @@
    "attack": [],
    "band": "low",
    "category": "compromise indicator",
+   "check": "net.listener",
+   "contribution": 0.0769,
+   "entities": [
+    "program:containerd",
+    "address:127.0.0.1",
+    "account:root"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "listeners",
+      "tcp 127.0.0.1:45221 netns=net:[4026531833]",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "since_previous": true,
+   "summary": "tcp 127.0.0.1:45221 netns=net:[4026531833]: containerd",
+   "title": "A new listening port",
+   "uncertain": null,
+   "variant": null
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.peer",
+   "contribution": 0.1349,
+   "entities": [
+    "program:curl",
+    "address:203.0.113.5"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "peers",
+      "curl 203.0.113.5/24 port 443",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "since_previous": true,
+   "summary": "curl 203.0.113.5/24 port 443 (open at collection)",
+   "title": "A new outgoing destination",
+   "uncertain": null,
+   "variant": "new_destination"
+  },
+  {
+   "attack": [
+    "T1560.001",
+    "T1074.001"
+   ],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.transfer",
+   "contribution": 0.1349,
+   "entities": [
+    "path:/tmp/cc-data.tar.gz",
+    "account:ccdata"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "unusual_files",
+      "/tmp/cc-data.tar.gz"
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T17:16:51.377043+00:00",
+   "last_seen": "2026-12-20T17:16:51.377043+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/tmp/cc-data.tar.gz (60 MB)",
+   "title": "A large archive in a scratch place",
+   "uncertain": null,
+   "variant": "archive"
+  },
+  {
+   "attack": [
+    "T1105",
+    "T1048"
+   ],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.transfer",
+   "contribution": 0.1349,
+   "entities": [
+    "address:203.0.113.6",
+    "account:ccdata",
+    "pid:7782",
+    "program:curl",
+    "exe:/usr/bin/curl"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      7782
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T17:16:50.650000+00:00",
+   "last_seen": "2026-12-20T17:17:00.262786+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "curl (pid 7782, ccdata, /usr/bin/curl): connected to 203.0.113.6 port 443, established",
+   "title": "A transfer tool talking to a public address",
+   "uncertain": null,
+   "variant": "tool"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "persistence.changes",
+   "contribution": 0.0294,
+   "entities": [
+    "path:/home/ccadmin/.bash_logout",
+    "path:/home/ccadmin/.bash_profile",
+    "path:/home/ccadmin/.bashrc",
+    "path:/home/ccadmin/.config/autostart/limine-snapper-notify.desktop",
+    "path:/home/ccadmin/.config/autostart/org.fcitx.Fcitx5.desktop",
+    "path:/home/ccadmin/.config/autostart/print-applet.desktop",
+    "path:/home/ccadmin/.config/hypr/.luarc.json",
+    "path:/home/ccadmin/.config/hypr/autostart.lua",
+    "path:/home/ccadmin/.config/hypr/bindings.lua",
+    "path:/home/ccadmin/.config/hypr/hyprland.lua",
+    "path:/home/ccadmin/.config/hypr/hyprsunset.conf",
+    "path:/home/ccadmin/.config/hypr/input.lua",
+    "path:/home/ccadmin/.config/hypr/looknfeel.lua",
+    "path:/home/ccadmin/.config/hypr/monitors.lua",
+    "path:/home/ccadmin/.config/hypr/xdph.conf",
+    "path:/home/ccadmin/.local/state/omarchy/toggles/hypr/flags.lua",
+    "path:/home/ccdata/.bash_logout",
+    "path:/home/ccdata/.bash_profile",
+    "path:/home/ccdata/.bashrc",
+    "path:/home/ccdata/.config/autostart/limine-snapper-notify.desktop",
+    "path:/home/ccdata/.config/autostart/org.fcitx.Fcitx5.desktop",
+    "path:/home/ccdata/.config/autostart/print-applet.desktop",
+    "path:/home/ccdata/.config/hypr/.luarc.json",
+    "path:/home/ccdata/.config/hypr/autostart.lua",
+    "path:/home/ccdata/.config/hypr/bindings.lua",
+    "path:/home/ccdata/.config/hypr/hyprland.lua",
+    "path:/home/ccdata/.config/hypr/hyprsunset.conf",
+    "path:/home/ccdata/.config/hypr/input.lua",
+    "path:/home/ccdata/.config/hypr/looknfeel.lua",
+    "path:/home/ccdata/.config/hypr/monitors.lua",
+    "path:/home/ccdata/.config/hypr/xdph.conf",
+    "path:/home/ccdata/.local/state/omarchy/toggles/hypr/flags.lua"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.bash_logout",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.bash_profile",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.bashrc",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/autostart/limine-snapper-notify.desktop",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/autostart/org.fcitx.Fcitx5.desktop",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/autostart/print-applet.desktop",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/.luarc.json",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/autostart.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/bindings.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/hyprland.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/hyprsunset.conf",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/input.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/looknfeel.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/monitors.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.config/hypr/xdph.conf",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccadmin/.local/state/omarchy/toggles/hypr/flags.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.bash_logout",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.bash_profile",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.bashrc",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/autostart/limine-snapper-notify.desktop",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/autostart/org.fcitx.Fcitx5.desktop",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/autostart/print-applet.desktop",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/.luarc.json",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/autostart.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/bindings.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/hyprland.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/hyprsunset.conf",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/input.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/looknfeel.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/monitors.lua",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.config/hypr/xdph.conf",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "omarchy-20261220T171147Z-b1000f5a",
+      "startup",
+      "/home/ccdata/.local/state/omarchy/toggles/hypr/flags.lua",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "since_previous": true,
+   "summary": "32 file(s) in /home/ccadmin, /home/ccdata, each the same as /etc/skel's, which is as it was at the baseline: /home/ccadmin/.bash_logout, /home/ccadmin/.bash_profile, /home/ccadmin/.bashrc, /home/ccadmin/.config/autostart/limine-snapper-notify.desktop, /home/ccadmin/.config/autostart/org.fcitx.Fcitx5.desktop, /home/ccadmin/.config/autostart/print-applet.desktop and 26 more",
+   "title": "Start-up files copied from /etc/skel into new homes",
+   "uncertain": null,
+   "variant": "skel_copy"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "compromise indicator",
    "check": "software.packages",
-   "contribution": 0.4055,
+   "contribution": 0.1349,
    "entities": [
     "package:lua54",
     "package:nmap"
@@ -3882,7 +3798,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "packages",
       "lua54 x86_64",
       "added"
@@ -3890,15 +3806,15 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "packages",
       "nmap x86_64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:25:19+00:00",
-   "last_seen": "2026-12-18T20:25:19+00:00",
+   "first_seen": "2026-12-20T17:16:09+00:00",
+   "last_seen": "2026-12-20T17:16:09+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -3917,7 +3833,7 @@
    "contribution": 0.0,
    "entities": [
     "program:dbus-broker-lau",
-    "pid:272",
+    "pid:279",
     "exe:/usr/bin/dbus-broker-launch"
    ],
    "entities_complete": true,
@@ -3925,17 +3841,17 @@
     {
      "live": [
       "processes",
-      272
+      279
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:42.320000+00:00",
-   "last_seen": "2026-12-18T20:18:42.320000+00:00",
+   "first_seen": "2026-12-20T17:08:25.760000+00:00",
+   "last_seen": "2026-12-20T17:08:25.760000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "dbus-broker-lau (pid 272): /usr/lib/libexpat.so.1.13.1 (deleted)",
+   "summary": "dbus-broker-lau (pid 279): /usr/lib/libexpat.so.1.13.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -3960,8 +3876,8 @@
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:36.110000+00:00",
-   "last_seen": "2026-12-18T20:18:36.110000+00:00",
+   "first_seen": "2026-12-20T17:08:18.120000+00:00",
+   "last_seen": "2026-12-20T17:08:18.120000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3979,7 +3895,7 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-journal",
-    "pid:210",
+    "pid:213",
     "exe:/usr/lib/systemd/systemd-journald"
    ],
    "entities_complete": true,
@@ -3987,17 +3903,17 @@
     {
      "live": [
       "processes",
-      210
+      213
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:41.040000+00:00",
-   "last_seen": "2026-12-18T20:18:41.040000+00:00",
+   "first_seen": "2026-12-20T17:08:23.330000+00:00",
+   "last_seen": "2026-12-20T17:08:23.330000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-journal (pid 210): /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "systemd-journal (pid 213): /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -4010,7 +3926,7 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-network",
-    "pid:297",
+    "pid:300",
     "exe:/usr/lib/systemd/systemd-networkd"
    ],
    "entities_complete": true,
@@ -4018,17 +3934,17 @@
     {
      "live": [
       "processes",
-      297
+      300
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:46.170000+00:00",
-   "last_seen": "2026-12-18T20:18:46.170000+00:00",
+   "first_seen": "2026-12-20T17:09:00.620000+00:00",
+   "last_seen": "2026-12-20T17:09:00.620000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-network (pid 297): /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "systemd-network (pid 300): /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -4041,7 +3957,7 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-udevd",
-    "pid:211",
+    "pid:214",
     "exe:/usr/bin/udevadm"
    ],
    "entities_complete": true,
@@ -4049,17 +3965,17 @@
     {
      "live": [
       "processes",
-      211
+      214
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:41.050000+00:00",
-   "last_seen": "2026-12-18T20:18:41.050000+00:00",
+   "first_seen": "2026-12-20T17:08:23.340000+00:00",
+   "last_seen": "2026-12-20T17:08:23.340000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-udevd (pid 211): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
+   "summary": "systemd-udevd (pid 214): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -4076,11 +3992,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 868
+     "event": 870
     }
    ],
-   "first_seen": "2026-12-18T20:21:05.745706+00:00",
-   "last_seen": "2026-12-18T20:21:05.745706+00:00",
+   "first_seen": "2026-12-20T17:11:34.782588+00:00",
+   "last_seen": "2026-12-20T17:11:34.782588+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -4102,11 +4018,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 833
+     "event": 835
     }
    ],
-   "first_seen": "2026-12-18T20:20:53.358095+00:00",
-   "last_seen": "2026-12-18T20:20:53.358095+00:00",
+   "first_seen": "2026-12-20T17:11:22.003768+00:00",
+   "last_seen": "2026-12-20T17:11:22.003768+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -4128,11 +4044,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 873
+     "event": 875
     }
    ],
-   "first_seen": "2026-12-18T20:21:07.806668+00:00",
-   "last_seen": "2026-12-18T20:21:07.806668+00:00",
+   "first_seen": "2026-12-20T17:11:36.836448+00:00",
+   "last_seen": "2026-12-20T17:11:36.836448+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -4161,11 +4077,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 869
+     "event": 871
     }
    ],
-   "first_seen": "2026-12-18T20:21:05.757343+00:00",
-   "last_seen": "2026-12-18T20:21:05.757343+00:00",
+   "first_seen": "2026-12-20T17:11:34.792902+00:00",
+   "last_seen": "2026-12-20T17:11:34.792902+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -4193,7 +4109,7 @@
    "evidence": [
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/lua54-5.4.9-1",
       "added"
@@ -4201,7 +4117,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/lua54-5.4.9-1/desc",
       "added"
@@ -4209,7 +4125,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/lua54-5.4.9-1/files",
       "added"
@@ -4217,7 +4133,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/lua54-5.4.9-1/mtree",
       "added"
@@ -4225,7 +4141,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/nmap-7.993-2",
       "added"
@@ -4233,7 +4149,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/nmap-7.993-2/desc",
       "added"
@@ -4241,7 +4157,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/nmap-7.993-2/files",
       "added"
@@ -4249,7 +4165,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local/nmap-7.993-2/mtree",
       "added"
@@ -4257,7 +4173,7 @@
     },
     {
      "change": [
-      "omarchy-20261218T202117Z-7def32f4",
+      "omarchy-20261220T171147Z-b1000f5a",
       "checksum_store",
       "/var/lib/pacman/local",
       "changed"
@@ -4359,6 +4275,93 @@
    "raised_by_pack": null,
    "ratio": 1.0,
    "summary": "/home/ccadmin/.config/autostart/print-applet.desktop",
+   "title": "A user's autostart entry",
+   "uncertain": null,
+   "variant": "autostart"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "persistence.homes",
+   "contribution": 0.0,
+   "entities": [
+    "path:/home/ccdata/.config/autostart/limine-snapper-notify.desktop"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "startup",
+      "/home/ccdata/.config/autostart/limine-snapper-notify.desktop"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/home/ccdata/.config/autostart/limine-snapper-notify.desktop",
+   "title": "A user's autostart entry",
+   "uncertain": null,
+   "variant": "autostart"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "persistence.homes",
+   "contribution": 0.0,
+   "entities": [
+    "path:/home/ccdata/.config/autostart/org.fcitx.Fcitx5.desktop"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "startup",
+      "/home/ccdata/.config/autostart/org.fcitx.Fcitx5.desktop"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/home/ccdata/.config/autostart/org.fcitx.Fcitx5.desktop",
+   "title": "A user's autostart entry",
+   "uncertain": null,
+   "variant": "autostart"
+  },
+  {
+   "attack": [],
+   "band": "info",
+   "category": "compromise indicator",
+   "check": "persistence.homes",
+   "contribution": 0.0,
+   "entities": [
+    "path:/home/ccdata/.config/autostart/print-applet.desktop"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "startup",
+      "/home/ccdata/.config/autostart/print-applet.desktop"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.0,
+   "summary": "/home/ccdata/.config/autostart/print-applet.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
    "variant": "autostart"
@@ -4665,11 +4668,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 886
+     "event": 888
     }
    ],
-   "first_seen": "2026-12-18T20:21:17.014800+00:00",
-   "last_seen": "2026-12-18T20:21:17.014800+00:00",
+   "first_seen": "2026-12-20T17:11:47.029702+00:00",
+   "last_seen": "2026-12-20T17:11:47.029702+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -5613,7 +5616,7 @@
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
   "pack golden-test-2026-10 v1 has no entry for this host's release (omarchy)",
-  "login hours not judged for 3 accounts: fewer than 10 logins or 21 days of history"
+  "login hours not judged for 2 accounts: fewer than 10 logins or 21 days of history"
  ],
  "score": {
   "band": "Critical",
@@ -5622,7 +5625,7 @@
     "account": "ccadmin",
     "chain": "new-account-escalated-used",
     "events": [
-     1693
+     1708
     ],
     "findings": [
      19,
@@ -5641,6 +5644,17 @@
     ],
     "ratio": 5.0,
     "title": "A script new since the baseline answered requests, then the web account started a shell or tool"
+   },
+   {
+    "account": "ccdata",
+    "chain": "data-gathered-sent",
+    "events": [],
+    "findings": [
+     65,
+     66
+    ],
+    "ratio": 5.0,
+    "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
    }
   ],
   "contributors": [
@@ -5650,7 +5664,7 @@
     "contribution": 4.6052,
     "finding": 0,
     "ratio": 100.0,
-    "share": 0.0516,
+    "share": 0.0512,
     "title": "An account other than root has UID 0"
    },
    {
@@ -5659,7 +5673,7 @@
     "contribution": 4.6052,
     "finding": 1,
     "ratio": 100.0,
-    "share": 0.0516,
+    "share": 0.0512,
     "title": "/etc/ld.so.preload loads a library into every program"
    },
    {
@@ -5668,7 +5682,7 @@
     "contribution": 2.9957,
     "finding": 2,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A new account whose primary group is root-equivalent"
    },
    {
@@ -5677,7 +5691,7 @@
     "contribution": 2.9957,
     "finding": 3,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A container that holds the host since the baseline"
    },
    {
@@ -5686,7 +5700,7 @@
     "contribution": 2.9957,
     "finding": 4,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A new privileged file since the baseline"
    },
    {
@@ -5695,7 +5709,7 @@
     "contribution": 2.9957,
     "finding": 6,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A new script in a web root"
    },
    {
@@ -5704,7 +5718,7 @@
     "contribution": 2.9957,
     "finding": 7,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A shell history file is a link to /dev/null"
    },
    {
@@ -5713,7 +5727,7 @@
     "contribution": 2.9957,
     "finding": 8,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A log was truncated since the previous collection"
    },
    {
@@ -5722,7 +5736,7 @@
     "contribution": 2.9957,
     "finding": 9,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A logging service that ran at the baseline isn't running"
    },
    {
@@ -5731,7 +5745,7 @@
     "contribution": 2.9957,
     "finding": 11,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A web-server account reached SMB"
    },
    {
@@ -5740,7 +5754,7 @@
     "contribution": 2.9957,
     "finding": 12,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A PAM line was added that runs a program (pam_exec)"
    },
    {
@@ -5749,7 +5763,7 @@
     "contribution": 2.9957,
     "finding": 14,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A process whose program was deleted"
    },
    {
@@ -5758,7 +5772,7 @@
     "contribution": 2.9957,
     "finding": 16,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A shell talking to a network socket (a reverse shell)"
    },
    {
@@ -5767,7 +5781,7 @@
     "contribution": 2.9957,
     "finding": 17,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A pacman repository was added above others"
    },
    {
@@ -5776,7 +5790,7 @@
     "contribution": 2.9957,
     "finding": 19,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A new authorized SSH key"
    },
    {
@@ -5785,7 +5799,7 @@
     "contribution": 2.9957,
     "finding": 22,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "An sshd setting was added"
    },
    {
@@ -5794,7 +5808,7 @@
     "contribution": 2.9957,
     "finding": 23,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A new sudo rule without a password (NOPASSWD)"
    },
    {
@@ -5803,7 +5817,7 @@
     "contribution": 2.9957,
     "finding": 25,
     "ratio": 20.0,
-    "share": 0.0335,
+    "share": 0.0333,
     "title": "A web account started a shell running an attacker's command"
    },
    {
@@ -5812,7 +5826,7 @@
      "account": "ccadmin",
      "chain": "new-account-escalated-used",
      "events": [
-      1693
+      1708
      ],
      "findings": [
       19,
@@ -5825,7 +5839,7 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.018,
+    "share": 0.0179,
     "title": "A new account or key, given privilege, then used to log in"
    },
    {
@@ -5845,115 +5859,135 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.018,
+    "share": 0.0179,
     "title": "A script new since the baseline answered requests, then the web account started a shell or tool"
+   },
+   {
+    "capped": null,
+    "chain": {
+     "account": "ccdata",
+     "chain": "data-gathered-sent",
+     "events": [],
+     "findings": [
+      65,
+      66
+     ],
+     "ratio": 5.0,
+     "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
+    },
+    "check": "chain:data-gathered-sent",
+    "contribution": 1.6094,
+    "finding": null,
+    "ratio": 5.0,
+    "share": 0.0179,
+    "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
    },
    {
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 31,
+    "finding": 32,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": null,
     "check": "mail.domains",
     "contribution": 1.3863,
-    "finding": 33,
+    "finding": 35,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "Mail to many recipient domains never written to before"
    },
    {
     "capped": null,
     "check": "mail.volume",
     "contribution": 1.3863,
-    "finding": 34,
+    "finding": 36,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "A sudden jump in outgoing mail"
    },
    {
     "capped": null,
     "check": "mail.web_user",
     "contribution": 1.3863,
-    "finding": 35,
+    "finding": 37,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "Mail submitted by a web-server account"
    },
    {
     "capped": null,
     "check": "net.config",
     "contribution": 1.3863,
-    "finding": 36,
+    "finding": 38,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "A network configuration file was changed"
    },
    {
     "capped": null,
     "check": "net.metadata",
     "contribution": 1.3863,
-    "finding": 38,
+    "finding": 40,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "A program other than the cloud agent reached the metadata address"
    },
    {
     "capped": null,
     "check": "net.tunnel",
     "contribution": 1.3863,
-    "finding": 39,
+    "finding": 41,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "An SSH client forwarding ports (a tunnel)"
    },
    {
     "capped": null,
     "check": "package.changed",
     "contribution": 1.3863,
-    "finding": 41,
+    "finding": 43,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "A package file became writable by its group or everyone"
    },
    {
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 44,
+    "finding": 46,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "A new cron file"
    },
    {
     "capped": null,
     "check": "software.tools",
     "contribution": 1.3863,
-    "finding": 66,
+    "finding": 52,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "An attack or tunnelling tool was installed"
    },
    {
     "capped": null,
     "check": "ssh.login",
     "contribution": 1.3863,
-    "finding": 67,
+    "finding": 53,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "Logins from an address never seen before"
    },
    {
     "capped": null,
     "check": "web.exploit",
     "contribution": 1.3863,
-    "finding": 70,
+    "finding": 56,
     "ratio": 4.0,
-    "share": 0.0155,
+    "share": 0.0154,
     "title": "A traversal attack answered"
    },
    {
@@ -5962,7 +5996,7 @@
     "contribution": 0.6931,
     "finding": 5,
     "ratio": 20.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "A program in a scratch directory"
    },
    {
@@ -5971,7 +6005,7 @@
     "contribution": 0.6931,
     "finding": 10,
     "ratio": 20.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "The audit daemon stopped, not during a shutdown"
    },
    {
@@ -5980,7 +6014,7 @@
     "contribution": 0.6931,
     "finding": 13,
     "ratio": 20.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "A new startup file"
    },
    {
@@ -5989,7 +6023,7 @@
     "contribution": 0.6931,
     "finding": 15,
     "ratio": 20.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "A process has code mapped from a scratch or home file"
    },
    {
@@ -5998,71 +6032,35 @@
     "contribution": 0.6931,
     "finding": 24,
     "ratio": 20.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "A script new since the baseline answered requests"
    },
    {
     "capped": "family",
     "check": "net.config",
     "contribution": 0.6931,
-    "finding": 37,
+    "finding": 39,
     "ratio": 4.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "Firewall rules added since the baseline"
    },
    {
     "capped": "family",
     "check": "net.tunnel",
     "contribution": 0.6931,
-    "finding": 40,
+    "finding": 42,
     "ratio": 4.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "An SSH session listening on a port (a remote forward)"
    },
    {
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.6931,
-    "finding": 65,
+    "finding": 51,
     "ratio": 4.0,
-    "share": 0.0078,
+    "share": 0.0077,
     "title": "A package signing key was changed"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.5363,
-    "finding": 32,
-    "ratio": 4.0,
-    "share": 0.006,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": null,
-    "check": "container.new",
-    "contribution": 0.4055,
-    "finding": 73,
-    "ratio": 1.5,
-    "share": 0.0045,
-    "title": "A container new since the baseline"
-   },
-   {
-    "capped": null,
-    "check": "net.listener",
-    "contribution": 0.4055,
-    "finding": 74,
-    "ratio": 1.5,
-    "share": 0.0045,
-    "title": "A new listening port"
-   },
-   {
-    "capped": null,
-    "check": "software.packages",
-    "contribution": 0.4055,
-    "finding": 78,
-    "ratio": 1.5,
-    "share": 0.0045,
-    "title": "Packages installed since the baseline"
    },
    {
     "capped": "group",
@@ -6113,7 +6111,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 42,
+    "finding": 44,
     "ratio": 4.0,
     "share": 0.0039,
     "title": "PAM runs a program (pam_exec)"
@@ -6122,70 +6120,88 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.3466,
-    "finding": 43,
+    "finding": 45,
     "ratio": 4.0,
     "share": 0.0039,
     "title": "PAM runs a program (pam_exec)"
    },
    {
     "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.3024,
+    "finding": 33,
+    "ratio": 4.0,
+    "share": 0.0034,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.3024,
+    "finding": 34,
+    "ratio": 4.0,
+    "share": 0.0034,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.3024,
+    "finding": 48,
+    "ratio": 4.0,
+    "share": 0.0034,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.3024,
+    "finding": 49,
+    "ratio": 4.0,
+    "share": 0.0034,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
     "check": "account.changes",
-    "contribution": 0.231,
+    "contribution": 0.1733,
     "finding": 28,
     "ratio": 4.0,
-    "share": 0.0026,
+    "share": 0.0019,
     "title": "A new account"
    },
    {
     "capped": "family",
     "check": "account.changes",
-    "contribution": 0.231,
+    "contribution": 0.1733,
     "finding": 29,
     "ratio": 4.0,
-    "share": 0.0026,
+    "share": 0.0019,
     "title": "A new account"
    },
    {
     "capped": "family",
     "check": "account.changes",
-    "contribution": 0.231,
+    "contribution": 0.1733,
     "finding": 30,
     "ratio": 4.0,
-    "share": 0.0026,
+    "share": 0.0019,
     "title": "A new account"
    },
    {
     "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.231,
-    "finding": 75,
-    "ratio": 1.5,
-    "share": 0.0026,
-    "title": "A new listening port"
-   },
-   {
-    "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.231,
-    "finding": 76,
-    "ratio": 1.5,
-    "share": 0.0026,
-    "title": "A new listening port"
-   },
-   {
-    "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.231,
-    "finding": 77,
-    "ratio": 1.5,
-    "share": 0.0026,
-    "title": "A new listening port"
+    "check": "account.changes",
+    "contribution": 0.1733,
+    "finding": 31,
+    "ratio": 4.0,
+    "share": 0.0019,
+    "title": "A new account"
    },
    {
     "capped": "group",
     "check": "persistence.changes",
     "contribution": 0.1666,
-    "finding": 45,
+    "finding": 47,
     "ratio": 4.0,
     "share": 0.0019,
     "title": "A hooks file changed"
@@ -6194,181 +6210,109 @@
     "capped": "group",
     "check": "software.repository",
     "contribution": 0.1666,
-    "finding": 64,
+    "finding": 50,
     "ratio": 4.0,
     "share": 0.0019,
     "title": "A package repository was changed"
    },
    {
+    "capped": "weak",
+    "check": "container.new",
+    "contribution": 0.1349,
+    "finding": 59,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A container new since the baseline"
+   },
+   {
+    "capped": "weak",
+    "check": "net.listener",
+    "contribution": 0.1349,
+    "finding": 60,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "weak",
+    "check": "net.peer",
+    "contribution": 0.1349,
+    "finding": 64,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A new outgoing destination"
+   },
+   {
+    "capped": "weak",
+    "check": "net.transfer",
+    "contribution": 0.1349,
+    "finding": 65,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A large archive in a scratch place"
+   },
+   {
+    "capped": "weak",
+    "check": "net.transfer",
+    "contribution": 0.1349,
+    "finding": 66,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "A transfer tool talking to a public address"
+   },
+   {
+    "capped": "weak",
+    "check": "software.packages",
+    "contribution": 0.1349,
+    "finding": 68,
+    "ratio": 1.5,
+    "share": 0.0015,
+    "title": "Packages installed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.0769,
+    "finding": 61,
+    "ratio": 1.5,
+    "share": 0.0009,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.0769,
+    "finding": 62,
+    "ratio": 1.5,
+    "share": 0.0009,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.0769,
+    "finding": 63,
+    "ratio": 1.5,
+    "share": 0.0009,
+    "title": "A new listening port"
+   },
+   {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.1569,
-    "finding": 72,
+    "contribution": 0.0294,
+    "finding": 58,
     "ratio": 1.5,
-    "share": 0.0018,
+    "share": 0.0003,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0693,
-    "finding": 46,
-    "ratio": 4.0,
-    "share": 0.0008,
-    "title": "A new systemd file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0693,
-    "finding": 47,
-    "ratio": 4.0,
-    "share": 0.0008,
-    "title": "A new systemd file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 48,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 49,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 50,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 51,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 52,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 53,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 54,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 55,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 56,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 57,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 58,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 59,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 60,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 61,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 62,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0347,
-    "finding": 63,
-    "ratio": 4.0,
-    "share": 0.0004,
-    "title": "A new startup file"
+    "contribution": 0.0294,
+    "finding": 67,
+    "ratio": 1.5,
+    "share": 0.0003,
+    "title": "Start-up files copied from /etc/skel into new homes"
    }
   ],
   "hygiene_and_exposure": {
@@ -6383,17 +6327,17 @@
     }
    }
   },
-  "log_odds": 85.4114,
+  "log_odds": 86.033,
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 1.0,
-  "version": 7
+  "version": 8
  },
  "whitelist": {
   "as_of": "2026-10-28",
   "disabled": [],
   "expired": [],
-  "hash": "7958c931084d4e5e1aecbdbad8ffc57dbd74efd3ecba8009282b4c8af0918e3b",
+  "hash": "d62f2f21b2c46f09786f2d6fa0665897d4d12a86e638112f5cfe8271e294d54b",
   "maintenance": 0,
   "matched": {
    "host omarchy-proof/proof-proofuser-account": 1,
@@ -6522,20 +6466,6 @@
     },
     "owner": "Compromise Checker defaults",
     "reason": "AlmaLinux 10 mounts /boot/efi with wider permissions than its efi-filesystem package records (0755 against 0700)."
-   },
-   {
-    "broad": false,
-    "expires": "never",
-    "file": "checker/profiles/base.yaml",
-    "id": "base-php-fpm-opcache",
-    "layer": "profile base",
-    "match": {
-     "check": "process.injected",
-     "exe": "/usr/sbin/php-fpm*",
-     "variant": "shared"
-    },
-    "owner": "Compromise Checker defaults",
-    "reason": "PHP's opcache keeps its JIT code in shared memory, which /proc's maps show as \"/dev/zero (deleted)\". Only the shared-memory kind, only PHP-FPM as installed by the system: a memory-only file, a deleted file or a scratch file mapped into PHP-FPM still shows. Code a script maps the same way (PHP's FFI) looks the same and is let through too."
    },
    {
     "broad": false,

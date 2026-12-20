@@ -68,6 +68,20 @@ them and cut them.
   most a doubling beyond its strongest, so fifty logins from new addresses
   weigh twice one, not fifty times. This applies to each group's lead;
   the rest of a group is capped by the group alone.
+- **Weak findings together add at most a tripling.** After the group and
+  family caps, every finding whose ratio is no higher than the low band's
+  (1.5) adds, with the rest of them, at most log 3, scaled down evenly. On a
+  server people work on, some weak findings are close to certain (a
+  mistyped sudo password, a login at an odd hour, a busy interface), so
+  several from different checks say far less than their product. Lows alone
+  can't take a host out of Low (from 2%, at most 5.8%), but they still add
+  to anything stronger: a medium and some lows give about 20%, a high and
+  some lows about 55%. That holds while the prior is under about 3.6%; from
+  a higher one, as a host's own prior or a threat pack's raise may set it,
+  lows alone can still reach Elevated. A finding a threat pack raised above
+  the low band's ratio isn't weak, nor is a low in a group a stronger
+  finding leads (the group cap already holds it), and chains keep their
+  bonus. The contributors mark a finding cut only by this ceiling `weak`.
 - **Order never matters.** Ties are broken by what findings say, never by
   where they are in the list, so the same findings always give the same
   score. The contributors' table marks a finding "capped" only when a cap
@@ -91,6 +105,7 @@ data like the ratios):
 | `new-account-escalated-used` | a *new* account or key → a sudo rule, privileged group or group membership for it → a login by it | 7 days | ×5 |
 | `guessed-then-entrenched` | a login after repeated failures → a new key, sudo rule or privileged group for it | 24 hours | ×5 |
 | `web-shell-used` | a script new since the baseline answering requests (`web.new_script_hit`, its account the file's owner) → that web account starting a shell or tool (`web.worker_child`), in order: from the script's first answered request to an hour after its last | 1 hour, ordered | ×5 |
+| `data-gathered-sent` | a large archive in a scratch place, owned by the account (`net.transfer` `archive`, timed by when it last changed) and a transfer tool it runs talking to a public address (`net.transfer` `tool`, from its start until the collection), in either order | 24 hours | ×5 |
 
 - Each chain counts **once**, however many accounts complete it.
 - Only findings the score counts are steps: compromise indicators, not
@@ -101,13 +116,24 @@ data like the ratios):
   Adding an existing user to a privileged group isn't a new account, so
   ordinary onboarding of an existing user doesn't complete the first chain.
 - A step from the logs must fall within the chain's time of its first
-  step (before or after it), and the login must come after the first
-  timed step; when every earlier step is about state (a snapshot change,
+  step (before or after it); one with a span, such as a tool still running
+  at the collection, counts when any of the span does. Each finding that
+  could be the first step is tried in turn, up to 20 for an account: the
+  first listed, then the newest. A step with no time counts only as state
+  new since the previous bundle, so a transfer tool whose start isn't known
+  completes no chain. The login must come after the first timed step; when every earlier step is about state (a snapshot change,
   which has no time, and counts only if new since the previous bundle),
   the login must come after the previous bundle. With no previous bundle,
   such a chain can't be told and isn't counted.
 - The tool's own account (the one its current session logged in as)
-  never completes a chain: its earlier visits' logins are in the logs.
+  never completes a chain with a login step: its earlier visits' logins
+  are in the logs. A chain of findings alone, such as
+  `data-gathered-sent`, counts for it as for any other account: the
+  tool's own processes are never findings, and when it signs in as root,
+  root is the account data would be taken with.
+- A backup job that writes its archive to a scratch place and sends it
+  with `rsync` or `scp` completes `data-gathered-sent`. Whitelist the job's
+  archive path.
 - A new administrator account that is created, given sudo and used is
   exactly what the first chain describes. Where that is routine (a
   provisioner), whitelist one of its steps for that account.
@@ -115,7 +141,7 @@ data like the ratios):
   with the findings that made it listed under it in the report; the
   assessment records each chain's findings and events.
 
-Not chains yet, though their checks exist: a file in a scratch place, then
+Not chains yet, though their checks exist: a program in a scratch place, then
 an outbound connection; anything high, then logging stopped or history
 wiped. Each would need its own proof before it is added.
 
@@ -142,7 +168,8 @@ From the default 2% prior: one high finding gives 29% (Elevated); one
 critical, 67% (High); two highs from different checks, about different
 things, 89% (High); a high and a critical, 98% (Critical). Two highs from
 one check give 45% (Elevated): the family cap counts the second as a
-doubling. Percentages are shown rounded down, so the number shown is never
+doubling. Any number of lows from different checks give at most 5.8%
+(Low): together they add at most a tripling. Percentages are shown rounded down, so the number shown is never
 across a band's edge from its band (0.4999 is 49%, Elevated), and priors
 under 1% keep a decimal. DESIGN.md §11.3's worked example: one ratio-20 finding gives
 29%, and adding a ratio-5 finding gives 67%.
@@ -215,6 +242,15 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **Weak findings together add at most log 3**
+  (`plans/first-check-scoring-plan-2026-12-20.md`, John 2026-12-20; `SCORING_VERSION` 8). A
+  production web server's first check, with its false alarms fixed, still read Elevated: the
+  case built like it (`tests/test_first_check_shape.py`) was 11.5% from four ordinary lows of
+  four checks (an earlier setup attempt's removal, two mistyped sudo passwords, two odd-hour
+  logins, a busy eth0), with the prior raised to 2.5% by three short, patched exposures. With
+  the ceiling it reads 7.2%, Low. On the golden cases, the detection and deploy cases lose
+  between 1 and 2.7 in log-odds (Omarchy's 0.97) and stay Critical; the fresh cases don't move.
+
 - **A one-off window over the work between two collections makes its mediums and lows
   informational** (DD.4, John 2026-11-29; `docs/whitelists.md`). A deploy touches about eight
   checks, and each check's lows count on their own: on the golden deploy cases the notice
@@ -257,6 +293,27 @@ Each change, with the reason the results gave for it:
   holds the libraries PID 1 loaded at boot; an update replacing one made it
   look like code from a deleted file (high on Ubuntu 22.04). It is now the
   replaced-library hygiene finding, as the rest of the system is.
+- **PHP-FPM's JIT buffer is information** (`process.injected`, the
+  `shared` kind). `opcache.jit=off` still makes the buffer, executable
+  `/dev/zero` memory, so a production web server's first check came back
+  Critical on it. It is information only for the system's PHP-FPM, when
+  its own settings make the buffer and FFI is closed to scripts; the
+  `base` profile's rule for it is gone, since a rule can't tell it from
+  code a script maps through FFI.
+- **Scripts in a Composer package are information** (`files.backdated`).
+  Composer unpacks a package's files with the package's own dates, so a
+  PHP application's `vendor/*/*/bin` scripts looked backdated on every
+  server running one. Only under a package's own folder, in an
+  application with `vendor/autoload.php`.
+- **The account this tool's setup made is information at the first check**
+  (`account.log_changes`). The guided setup's `useradd`, minutes before a
+  server's first check, was a medium finding there. Only an account the
+  setup made (the server's account setting is "new"), its last creation
+  within a day before that check, as it is now and with no root-equivalent
+  primary group, and its own group created with it; anything else counts.
+- **The `base` profile applies to every host** unless `base_profile` is
+  off. Only a whitelist file named it before, so a server added in the
+  web interface never had it.
 - **The `base` profile** suppresses firewalld's libffi closures (on the
   RHEL family; the `libffi` kind only, firewalld only, on the system's
   Python) and AlmaLinux 10's `/boot/efi` modes. A profile named in several

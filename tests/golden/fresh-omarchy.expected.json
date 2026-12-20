@@ -358,11 +358,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 836
+     "event": 838
     }
    ],
-   "first_seen": "2026-12-18T20:20:53.358835+00:00",
-   "last_seen": "2026-12-18T20:20:53.358835+00:00",
+   "first_seen": "2026-12-20T17:11:21.994410+00:00",
+   "last_seen": "2026-12-20T17:11:21.994410+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -386,11 +386,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 876
+     "event": 878
     }
    ],
-   "first_seen": "2026-12-18T20:21:07.807408+00:00",
-   "last_seen": "2026-12-18T20:21:07.807408+00:00",
+   "first_seen": "2026-12-20T17:11:36.827090+00:00",
+   "last_seen": "2026-12-20T17:11:36.827090+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -421,11 +421,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 872
+     "event": 874
     }
    ],
-   "first_seen": "2026-12-18T20:21:05.758083+00:00",
-   "last_seen": "2026-12-18T20:21:05.758083+00:00",
+   "first_seen": "2026-12-20T17:11:34.783544+00:00",
+   "last_seen": "2026-12-20T17:11:34.783544+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -552,11 +552,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 91
+     "event": 86
     }
    ],
-   "first_seen": "2026-12-18T20:18:47.980230+00:00",
-   "last_seen": "2026-12-18T20:18:47.980230+00:00",
+   "first_seen": "2026-12-20T17:09:05.744600+00:00",
+   "last_seen": "2026-12-20T17:09:05.744600+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -618,11 +618,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 871
+     "event": 873
     }
    ],
-   "first_seen": "2026-12-18T20:21:05.746446+00:00",
-   "last_seen": "2026-12-18T20:21:05.746446+00:00",
+   "first_seen": "2026-12-20T17:11:34.773230+00:00",
+   "last_seen": "2026-12-20T17:11:34.773230+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -640,7 +640,7 @@
    "contribution": 0.0,
    "entities": [
     "program:dbus-broker-lau",
-    "pid:272",
+    "pid:279",
     "exe:/usr/bin/dbus-broker-launch"
    ],
    "entities_complete": true,
@@ -648,17 +648,17 @@
     {
      "live": [
       "processes",
-      272
+      279
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:42.320000+00:00",
-   "last_seen": "2026-12-18T20:18:42.320000+00:00",
+   "first_seen": "2026-12-20T17:08:25.760000+00:00",
+   "last_seen": "2026-12-20T17:08:25.760000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "dbus-broker-lau (pid 272): /usr/lib/libexpat.so.1.13.1 (deleted)",
+   "summary": "dbus-broker-lau (pid 279): /usr/lib/libexpat.so.1.13.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -671,7 +671,7 @@
    "contribution": 0.0,
    "entities": [
     "program:sshd-session",
-    "pid:365",
+    "pid:346",
     "exe:/usr/lib/ssh/sshd-session"
    ],
    "entities_complete": true,
@@ -679,17 +679,17 @@
     {
      "live": [
       "processes",
-      365
+      346
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:48.820000+00:00",
-   "last_seen": "2026-12-18T20:18:48.820000+00:00",
+   "first_seen": "2026-12-20T17:09:02.750000+00:00",
+   "last_seen": "2026-12-20T17:09:02.750000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "sshd-session (pid 365): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "sshd-session (pid 346): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -702,7 +702,7 @@
    "contribution": 0.0,
    "entities": [
     "program:sshd-session",
-    "pid:382",
+    "pid:362",
     "exe:/usr/lib/ssh/sshd-session"
    ],
    "entities_complete": true,
@@ -710,17 +710,17 @@
     {
      "live": [
       "processes",
-      382
+      362
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:49.520000+00:00",
-   "last_seen": "2026-12-18T20:18:49.520000+00:00",
+   "first_seen": "2026-12-20T17:09:05.560000+00:00",
+   "last_seen": "2026-12-20T17:09:05.560000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "sshd-session (pid 382): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "sshd-session (pid 362): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -745,8 +745,8 @@
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:36.110000+00:00",
-   "last_seen": "2026-12-18T20:18:36.110000+00:00",
+   "first_seen": "2026-12-20T17:08:18.120000+00:00",
+   "last_seen": "2026-12-20T17:08:18.120000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -764,7 +764,7 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-journal",
-    "pid:210",
+    "pid:213",
     "exe:/usr/lib/systemd/systemd-journald"
    ],
    "entities_complete": true,
@@ -772,17 +772,17 @@
     {
      "live": [
       "processes",
-      210
+      213
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:41.040000+00:00",
-   "last_seen": "2026-12-18T20:18:41.040000+00:00",
+   "first_seen": "2026-12-20T17:08:23.330000+00:00",
+   "last_seen": "2026-12-20T17:08:23.330000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-journal (pid 210): /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "systemd-journal (pid 213): /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -795,7 +795,7 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-network",
-    "pid:297",
+    "pid:300",
     "exe:/usr/lib/systemd/systemd-networkd"
    ],
    "entities_complete": true,
@@ -803,17 +803,17 @@
     {
      "live": [
       "processes",
-      297
+      300
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:46.170000+00:00",
-   "last_seen": "2026-12-18T20:18:46.170000+00:00",
+   "first_seen": "2026-12-20T17:09:00.620000+00:00",
+   "last_seen": "2026-12-20T17:09:00.620000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-network (pid 297): /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "systemd-network (pid 300): /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -826,7 +826,7 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-udevd",
-    "pid:211",
+    "pid:214",
     "exe:/usr/bin/udevadm"
    ],
    "entities_complete": true,
@@ -834,17 +834,17 @@
     {
      "live": [
       "processes",
-      211
+      214
      ]
     }
    ],
-   "first_seen": "2026-12-18T20:18:41.050000+00:00",
-   "last_seen": "2026-12-18T20:18:41.050000+00:00",
+   "first_seen": "2026-12-20T17:08:23.340000+00:00",
+   "last_seen": "2026-12-20T17:08:23.340000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-udevd (pid 211): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
+   "summary": "systemd-udevd (pid 214): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -1151,11 +1151,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 884
+     "event": 886
     }
    ],
-   "first_seen": "2026-12-18T20:21:17.015540+00:00",
-   "last_seen": "2026-12-18T20:21:17.015540+00:00",
+   "first_seen": "2026-12-20T17:11:47.020344+00:00",
+   "last_seen": "2026-12-20T17:11:47.020344+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2102,13 +2102,13 @@
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 0.7967,
-  "version": 7
+  "version": 8
  },
  "whitelist": {
   "as_of": "2026-10-28",
   "disabled": [],
   "expired": [],
-  "hash": "7958c931084d4e5e1aecbdbad8ffc57dbd74efd3ecba8009282b4c8af0918e3b",
+  "hash": "d62f2f21b2c46f09786f2d6fa0665897d4d12a86e638112f5cfe8271e294d54b",
   "maintenance": 0,
   "matched": {
    "host omarchy-proof/proof-proofuser-account": 1,
@@ -2237,20 +2237,6 @@
     },
     "owner": "Compromise Checker defaults",
     "reason": "AlmaLinux 10 mounts /boot/efi with wider permissions than its efi-filesystem package records (0755 against 0700)."
-   },
-   {
-    "broad": false,
-    "expires": "never",
-    "file": "checker/profiles/base.yaml",
-    "id": "base-php-fpm-opcache",
-    "layer": "profile base",
-    "match": {
-     "check": "process.injected",
-     "exe": "/usr/sbin/php-fpm*",
-     "variant": "shared"
-    },
-    "owner": "Compromise Checker defaults",
-    "reason": "PHP's opcache keeps its JIT code in shared memory, which /proc's maps show as \"/dev/zero (deleted)\". Only the shared-memory kind, only PHP-FPM as installed by the system: a memory-only file, a deleted file or a scratch file mapped into PHP-FPM still shows. Code a script maps the same way (PHP's FFI) looks the same and is let through too."
    },
    {
     "broad": false,

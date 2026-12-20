@@ -379,8 +379,9 @@ def test_the_advisor_sees_the_same_analysis_as_the_report(home, ours):
     assert cli.main(["analyze", "web01"]) == 0
     stored = len(store.assessments(store.bundles("web01")[-1]["id"]))
     packs = cli._packs_in_force(home[0], load_config(home[0]), load_inventory())[0]("web01")
+    whitelist = cli._whitelist_for(home[0], "web01", load_inventory())
     _, _, which = case_for_host(store, "web01", identity, config.recipients, load_inventory(),
-                                (0.02, "configuration"), None, packs=packs)  # fmt: skip
+                                (0.02, "configuration"), whitelist, packs=packs)  # fmt: skip
     assert which["report"].assessment["packs"] == [{"id": "example-2026-10", "version": 2}]
     assert len(store.assessments(store.bundles("web01")[-1]["id"])) == stored  # not analysed again
     assert cli.main(["advise", "web01", "--show"]) in (0, 1)

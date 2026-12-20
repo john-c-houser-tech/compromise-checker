@@ -48,10 +48,16 @@ disable:
 
 `profiles:` in any layer applies rule sets shipped with the tool
 (`checker/profiles/`), owned by "Compromise Checker defaults", each rule
-with its reason:
+with its reason. `base` applies to every host without being named: it is
+the widest layer, before `global.yaml`, so any layer can `disable` one of
+its rules. `checker config set base_profile off` turns it off whole (a
+layer naming it still applies it; a `disable` of one of its rules then
+changes nothing, and is kept):
 
 - `base`, for every host: firewalld's libffi closures (the RHEL family),
-  PHP-FPM's opcache in shared memory, AlmaLinux 10's `/boot/efi` modes;
+  AlmaLinux 10's `/boot/efi` modes. PHP-FPM's JIT buffer isn't a profile
+  rule: a rule can't tell it from code a script maps through FFI, so
+  `process.injected` judges it from the server's PHP settings itself;
 - `web`, only for hosts whose web applications send their own mail:
   `mail.web_user` for `www-data`, `apache`, `nginx`. With it, mail a web
   shell sends shows only in bulk (`mail.volume`, `mail.domains`, which
@@ -315,7 +321,8 @@ a half-read whitelist would hide or show findings no one decided on.
   last analysis is judged fairly). A rule counts once, by its file and id,
   however many hosts share it. Group files no host belongs to, and host
   files of hosts no longer in the inventory, are included: their rules
-  match nothing. Expired rules and windows are listed apart, as are those
+  match nothing. The `base` profile's rules aren't listed: it applies
+  everywhere, and is switched off whole or rule by rule, not tidied away. Expired rules and windows are listed apart, as are those
   expiring within 30 days. Stale rules are candidates for
   removal: a rule that matches nothing still hides what it would match.
 

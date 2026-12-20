@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from checker.events import Event
@@ -284,6 +284,20 @@ CHAINS = (
         5.0,
         ordered=True,
     ),
+    # DESIGN.md §11.3's outbound transfer, which the weak-findings ceiling made matter more:
+    # weak signs telling one story count as one (plans/first-check-scoring-plan-2026-12-20.md,
+    # decisions 3 and 4, John 2026-12-20). Either order: archive first, or the tool already
+    # running.
+    Chain(
+        "data-gathered-sent",
+        "A large archive in a scratch place, and a transfer tool talking out, by one account",
+        (
+            Step("a large archive in a scratch place", (("net.transfer", "archive"),)),
+            Step("a transfer tool talking to a public address", (("net.transfer", "tool"),)),
+        ),
+        timedelta(hours=24),
+        5.0,
+    ),
 )
 
 
@@ -329,11 +343,15 @@ def find_chains(
 ) -> list[dict[str, Any]]:
     """Each chain at most once (for the first account, by name, that
     completes it), from the findings the score counts. The tool's own
-    account (the one its current session logged in as) never completes
-    one: its earlier visits' logins are in the logs too."""
+    account (the one its current session logged in as) never completes a
+    chain with a login step: its earlier visits' logins are in the logs too.
+    A chain of findings alone counts for it as for any account: the tool's
+    own processes are left out of the findings already, and an account that
+    can read everything is the one data is taken with
+    (plans/first-check-scoring-plan-2026-12-20.md, John 2026-12-20)."""
     own = {e.fields.get("user") for e in events if e.own_session and e.type == "ssh.login.accepted"}
     live = [(i, f) for i, f in enumerate(findings) if _counted(f)]
-    accounts = sorted(set().union(*(_accounts(f) for _, f in live)) - own) if live else []
+    accounts = sorted(set().union(*(_accounts(f) for _, f in live))) if live else []
     # Each account's findings and events, in order, found once: looking through them
     # all for each account took time growing with accounts times findings and events,
     # and anyone who can make accounts or log lines adds to both (GHSA-385g-frwq-wq4j).
@@ -349,7 +367,10 @@ def find_chains(
             logins.setdefault((e.type, user), []).append((i, e))
     found = []
     for chain in chains:
+        logs_in = any(step.event is not None for step in chain.steps)
         for account in accounts:
+            if logs_in and account in own:
+                continue
             hit = _complete(chain, account, by_account[account], logins, time_of(previous_time))
             if hit is not None:
                 found.append(hit.as_dict())
@@ -357,20 +378,41 @@ def find_chains(
     return found
 
 
+# The most first-step findings tried as a chain's time anchor, for one account: each is tried
+# in turn (an old archive mustn't hide a new one), the first in the list and then the newest,
+# and the bound keeps that from growing with what anyone on the server can make
+# (GHSA-385g-frwq-wq4j).
+MAX_ANCHORS = 20
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+
 def _complete(chain, account, live, logins, previous: datetime | None) -> Found | None:
     """The chain for this account, from its counted findings (`live`, in order) and the
-    events by type and account (`logins`), or None."""
+    events by type and account (`logins`), or None. Each finding of the first step that may
+    set its time is tried in turn, up to MAX_ANCHORS of them."""
+    for pick in range(MAX_ANCHORS):
+        hit, anchors = _attempt(chain, account, live, logins, previous, pick)
+        if hit is not None or pick + 1 >= anchors:
+            return hit
+    return None
+
+
+def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found | None, int]:
+    """One try, taking the `pick`th finding of the first step that may set the chain's time
+    (the first, before this, was tried first). Returns the chain or None, and how many findings
+    that step had (0 when the chain failed before it)."""
     hit = Found(chain, account)
     anchor: datetime | None = None
     until: datetime | None = None  # ordered chains: the first step's last event
     used_events: set[int] = set()
+    anchors = 0
     for step in chain.steps:
         if step.event is not None:
             # After the chain's first timed step; with none, after the
             # previous bundle (the state steps are new since then).
             after = anchor if anchor is not None else previous
             if after is None:
-                return None
+                return None, anchors
             login = None
             for i, e in logins.get((step.event, account), []):
                 when = time_of(e.corrected)
@@ -378,7 +420,7 @@ def _complete(chain, account, live, logins, previous: datetime | None) -> Found 
                     login = i
                     break
             if login is None:
-                return None
+                return None, anchors
             hit.events.append(login)
             continue
         matching = []
@@ -389,24 +431,38 @@ def _complete(chain, account, live, logins, previous: datetime | None) -> Found 
             if cites & used_events:
                 continue  # one log line is one step, not two
             when = time_of(f.get("first_seen"))
+            last = time_of(f.get("last_seen")) or when
             if chain.ordered and anchor is not None:
-                last = time_of(f.get("last_seen")) or when
                 if when is not None and last >= anchor and when <= (until or anchor) + chain.within:
                     matching.append((i, when, cites))
             elif when is None:
                 if f.get("new"):  # state, changed since the previous bundle
                     matching.append((i, None, cites))
-            elif anchor is None or anchor - chain.within <= when <= anchor + chain.within:
+            elif anchor is None or (
+                when <= anchor + chain.within and last >= anchor - chain.within
+            ):  # its time, from first seen to last, comes within the chain's of the anchor
                 matching.append((i, when, cites))
         if not matching:
-            return None
-        index, when, cites = matching[0]
+            return None, anchors
+        choice = 0
+        if anchor is None:  # this step sets the time, or may: each of its findings in turn
+            anchors = len(matching)
+            if pick >= anchors:
+                return None, anchors
+            # The first in the list, then the rest newest first: which are tried, past the
+            # bound, mustn't depend on where a finding sits in the list.
+            rest = sorted(
+                range(1, anchors),
+                key=lambda k: (matching[k][1] is None, -(matching[k][1] or _EPOCH).timestamp()),
+            )
+            choice = ([0, *rest])[pick]
+        index, when, cites = matching[choice]
         hit.findings.append(index)
         used_events |= cites
         if anchor is None and when is not None:
             anchor = when
             until = time_of(dict(live)[index].get("last_seen")) or when
-    return hit
+    return hit, anchors
 
 
 def chain_contribution(found: dict[str, Any]) -> float:

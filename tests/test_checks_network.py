@@ -300,6 +300,69 @@ def test_weak_transfer_signs():
     ]
 
 
+def test_an_archive_names_its_owner_and_when_it_was_written():
+    # For the data-leaving chain (first-check scoring plan, decision 4): the owner by name, and
+    # the change time, which a program can't set back as it can the modification time.
+    known = accounts()
+    uid, name = next((i["uid"], n) for n, i in known.items() if i.get("uid", 0) >= 1000)
+    files = {
+        "/tmp/dump.tar.zst": {"size": 200 * 1024**2, "uid": uid, "mtime": "2020-01-01T00:00:00Z",
+                              "ctime": "2026-11-01T10:00:00Z"},
+        "/tmp/odd.tgz": {"size": 200 * 1024**2, "uid": 4242, "mtime": "2026-11-01T09:00:00Z"},
+        "/tmp/none.zip": {"size": 200 * 1024**2},
+    }  # fmt: skip
+    results = of(run([], snap(live([], []), accounts=known, unusual_files=files)), "net.transfer")
+    by_path = {f.summary.split(" ")[0]: f for f in results}
+    dump = by_path["/tmp/dump.tar.zst"]
+    assert f"account:{name}" in dump.entities
+    assert dump.first_seen == dump.last_seen == "2026-11-01T10:00:00Z"
+    assert "account:4242" in by_path["/tmp/odd.tgz"].entities  # an owner with no account
+    assert by_path["/tmp/odd.tgz"].first_seen == "2026-11-01T09:00:00Z"  # no change time
+    assert not [e for e in by_path["/tmp/none.zip"].entities if e.startswith("account:")]
+    assert by_path["/tmp/none.zip"].first_seen is None
+
+
+def at_collection(snapshot):
+    """The checks' findings, run as a collection at COLLECTED would run them."""
+    from checker.checks import Context, run_checks
+
+    context = Context(host="web01", bundle_id="b2", events=[], snapshot=snapshot,
+                      collected_at=COLLECTED)  # fmt: skip
+    return run_checks(context)[0]
+
+
+def test_a_tool_sending_over_ssh_is_the_tool_and_runs_until_the_collection():
+    processes = [
+        proc(10, "rsync", exe="/usr/bin/rsync", uids=[1000] * 4),
+        {**proc(11, "ssh", exe="/usr/bin/ssh", uids=[1000] * 4), "ppid": 10},
+        {**proc(21, "ssh", exe="/usr/bin/ssh", uids=[1000] * 4), "ppid": 1},  # an ssh of its own
+    ]
+    sockets = [sock(["203.0.113.5", 22], [11]), sock(["203.0.113.6", 22], [21])]
+    results = of(
+        at_collection(snap(live(processes, sockets), accounts=accounts())),
+        "net.transfer",
+    )
+    assert [(f.variant, f.summary.split(" ")[0]) for f in results] == [("tool", "rsync")]
+    assert results[0].last_seen == COLLECTED
+
+
+def test_an_archive_and_a_tool_from_the_snapshot_make_the_data_chain():
+    from checker.correlate import find_chains
+
+    known = accounts()
+    uid, name = next((i["uid"], n) for n, i in known.items() if i.get("uid", 0) >= 1000)
+    started = "2026-11-30T19:00:00+00:00"
+    processes = [proc(4, "curl", exe="/usr/bin/curl", uids=[uid] * 4, start_time=started)]
+    files = {"/tmp/dump.tar.gz": {"size": 200 * 1024**2, "uid": uid, "ctime": COLLECTED}}
+    snapshot = snap(live(processes, [sock(["203.0.113.5", 443], [4])]), accounts=known,
+                    unusual_files=files)  # fmt: skip
+    found = [f.as_dict() for f in of(at_collection(snapshot), "net.transfer")]
+    for f in found:
+        f["category"] = "compromise indicator"
+    [chain] = find_chains(found, [])
+    assert chain["chain"] == "data-gathered-sent" and chain["account"] == name
+
+
 def test_a_set_in_a_table_named_like_fail2bans_needs_it_running():
     rules = {
         "nft: [inet f2b-table / set addr-set-sshd] (managed by other software: rules not"

@@ -11,6 +11,7 @@ from checker import cli
 from checker.assess import analyze, load_assessment
 from checker.report import read_report, write_report
 from checker.whitelist import (
+    BASE_PROFILE,
     Layer,
     WhitelistError,
     Window,
@@ -141,7 +142,7 @@ def test_layers_merge_widest_first_and_name_the_narrowest_match(tmp_path):
     write(tmp_path, "groups/web.yaml", rule(id="web-only", match="{check: ssh.login, account: x}"))
     write(tmp_path, "hosts/web01.yaml", rule(id="mine"))
     merged = load(tmp_path, "web01", "web")
-    assert [(p.layer, p.rule.id) for p in merged.rules] == [
+    assert [(p.layer, p.rule.id) for p in merged.rules if p.file != BASE_PROFILE] == [
         ("host web01", "mine"),
         ("group web", "web-only"),
         ("global", "everywhere"),
@@ -149,7 +150,8 @@ def test_layers_merge_widest_first_and_name_the_narrowest_match(tmp_path):
     findings = [finding()]
     merged.apply(findings)
     assert findings[0]["suppressed_by"]["rule"] == "mine"
-    assert [p.rule.id for p in load(tmp_path, "db01", "db").rules] == ["everywhere"]
+    db01 = load(tmp_path, "db01", "db").rules
+    assert [p.rule.id for p in db01 if p.file != BASE_PROFILE] == ["everywhere"]
 
 
 def test_a_host_can_switch_off_a_wider_rule_with_a_reason(tmp_path):
@@ -160,7 +162,8 @@ def test_a_host_can_switch_off_a_wider_rule_with_a_reason(tmp_path):
         "disable:\n  - {id: everywhere, reason: 'Not here.', owner: john}\n",
     )
     merged = load(tmp_path, "web01", None)
-    assert merged.rules == [] and merged.disabled[0]["by"] == "host web01"
+    own = [p for p in merged.rules if p.file != BASE_PROFILE]
+    assert own == [] and merged.disabled[0]["by"] == "host web01"
     findings = [finding()]
     merged.apply(findings)
     assert "suppressed_by" not in findings[0]
@@ -516,8 +519,32 @@ def test_whitelist_check_builds_every_set(home, capsys):
     assert "already used" in capsys.readouterr().err
 
 
-def test_no_whitelist_file_means_no_whitelist(tmp_path):
-    assert load(tmp_path, "web01", None) is None
+def test_with_no_whitelist_file_the_base_profile_still_applies(tmp_path):
+    # Plan first-check-false-alarms, decision 1b: the widest layer.
+    merged = load(tmp_path, "web01", None)
+    assert {p.rule.id for p in merged.rules} == {
+        "base-firewalld-libffi",
+        "base-efi-directory-mode",
+        "base-efi-tree-mode",
+    }
+    assert {p.layer for p in merged.rules} == {"profile base"}
+
+
+def test_the_base_profile_can_be_switched_off_whole_or_rule_by_rule(home):
+    from checker.settings import change
+
+    base = home[0]
+    off = "disable:\n  - {id: base-firewalld-libffi, reason: x, owner: j}\n"
+    write(base, "hosts/web01.yaml", off)
+    merged = load(base, "web01", None)
+    assert "base-firewalld-libffi" not in {p.rule.id for p in merged.rules}
+    assert merged.disabled[0]["id"] == "base-firewalld-libffi"
+    (base / "whitelist" / "hosts" / "web01.yaml").unlink()
+    change(base, "base_profile", "off")
+    assert load(base, "web01", None) is None
+    # A layer naming it still applies it.
+    write(base, "global.yaml", "profiles: [base]\n")
+    assert "base-efi-tree-mode" in {p.rule.id for p in load(base, "web01", None).rules}
 
 
 def test_the_report_stops_suppressing_once_a_rule_expires(home, monkeypatch):
@@ -1235,3 +1262,56 @@ def test_since_previous_with_real_snapshots_a_collection_before_the_deploy_will_
     mark_since_previous(context, [cron, group])
     assert cron.get("since_previous") is True  # its section as at the baseline before
     assert "since_previous" not in group  # eve joined before the previous collection
+
+
+def test_switching_the_base_profile_off_breaks_no_set_that_disables_one_of_its_rules(home):
+    from checker.settings import change
+
+    base = home[0]
+    off = "disable:\n  - {id: base-efi-tree-mode, reason: x, owner: j}\n"
+    write(base, "groups/web.yaml", off)
+    change(base, "base_profile", "off")
+    merged = load(base, "web01", "web")
+    assert merged.rules == [] and merged.disabled[0]["id"] == "base-efi-tree-mode"
+    # A rule that never existed is still refused.
+    write(base, "groups/web.yaml", "disable:\n  - {id: no-such-rule, reason: x, owner: j}\n")
+    with pytest.raises(WhitelistError, match="no such rule"):
+        load(base, "web01", "web")
+
+
+def test_an_unreadable_configuration_is_a_whitelist_error_not_a_crash(home):
+    from checker.evidence import config_file
+
+    config_file(home[0]).write_text("base_profile: maybe\n")
+    with pytest.raises(WhitelistError, match="config.yaml can't be read"):
+        load(home[0], "web01", None)
+    config_file(home[0]).write_bytes(b"base_profile: true\n\xff\xfe\n")
+    with pytest.raises(WhitelistError, match="config.yaml can't be read"):
+        load(home[0], "web01", None)
+
+
+def test_the_web_preview_builds_the_set_as_load_does(home):
+    from checker.web.decide import _set_with
+    from checker.whitelist import Rule
+
+    base = home[0]
+    write(base, "hosts/web01.yaml", "disable:\n  - {id: base-efi-tree-mode, reason: x, owner: j}\n")
+    new = Rule.model_validate(
+        {"id": "new-rule", "match": {"check": "ssh.login", "account": "x"},
+         "reason": "r", "owner": "j", "expires": "never"}
+    )  # fmt: skip
+    after = _set_with(base, "web01", None, "host", new)
+    ids = {p.rule.id for p in after.rules}
+    assert ids == {p.rule.id for p in load(base, "web01", None).rules} | {"new-rule"}
+    assert "base-firewalld-libffi" in ids and "base-efi-tree-mode" not in ids
+
+
+def test_stale_leaves_the_base_profile_s_rules_out(home):
+    from checker.inventory import Host, inventory_transaction
+    from checker.whitelist_review import stale
+
+    base, store, identity, _ = home
+    with inventory_transaction() as hosts:
+        hosts.add(Host(name="web01", address="192.0.2.1", user="u"))
+    found = stale(store, identity, {"web01": load(base, "web01", None)}, 90)
+    assert found["stale"] == []

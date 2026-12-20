@@ -9,6 +9,40 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.3 (2026-12-20)
+
+- Low findings together add at most a tripling to the odds of compromise.
+  Several ordinary weak findings from different checks (a mistyped sudo
+  password, a login at an odd hour, a busy interface) no longer take a clean
+  server to Elevated on their own; they still add to any stronger finding.
+- A new chain, `data-gathered-sent`: a large archive in a scratch place and
+  a transfer tool talking to a public address, by one account within 24
+  hours, add a ×5 bonus. A large archive's finding now names its owner and
+  when it last changed. A whitelist rule that names an account for
+  `net.transfer` without a variant now also covers that account's archives.
+- A transfer tool's finding counts from its start until the collection, and
+  an `scp`, `sftp` or `rsync` whose `ssh` holds the connection is reported
+  as itself.
+- A backdated script in a Composer package (`vendor/<vendor>/<package>/`,
+  in an application with `vendor/autoload.php`) is information: Composer
+  unpacks packages with their own dates.
+- The account this tool's setup made for it, created within a day before
+  a server's first check, is information at that check, not a medium
+  finding: it is the guided setup's own `useradd`.
+- Behind a router, the tool's own SSH login is recognised by its key:
+  the one accepted login with exactly the key it used, in the session's
+  window. Two such logins, or none, and nothing is marked, as before.
+- The `base` profile applies to every host, as the widest layer of its
+  whitelist, without a file naming it. `checker config set base_profile
+  off` turns it off; any layer can `disable` one of its rules. `checker
+  whitelist stale` leaves its rules out.
+- PHP-FPM's JIT buffer is told from the server's own PHP settings. Its
+  code in shared memory is info, not medium, when PHP's settings make the
+  buffer (`opcache.jit=off` still does) and FFI is closed to scripts
+  everywhere on the host, and only for the PHP-FPM master the system
+  started and its workers. The `base` profile's PHP-FPM rule is gone: it
+  also let through code a script maps through FFI.
+
 ## 0.3.2 (2026-12-20)
 
 - **Connect this server works for a server signing in with an SSH agent.** Paste the public half

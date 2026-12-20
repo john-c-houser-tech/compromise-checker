@@ -221,6 +221,19 @@ chown ccadmin:ccadmin /home/ccadmin/.ssh/authorized_keys
 chmod 600 /home/ccadmin/.ssh/authorized_keys
 echo 'ccadmin ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/cc-admin || fail chain-sudo
 chmod 440 /etc/sudoers.d/cc-admin
+# One account writes a large archive to /tmp and runs a transfer tool that is still talking to
+# a public address when the second collection runs: the data-gathered-sent chain. The download
+# is throttled so it lasts for hours; what it fetches is thrown away.
+useradd -m -s /bin/bash ccdata || fail data-account
+runuser -u ccdata -- sh -c 'head -c 62914560 /dev/urandom > /tmp/cc-data.tar.gz' \
+    || fail data-archive
+# Over IPv4, started again whenever it stops (the far end may close a slow download), with
+# its errors kept, so a failure says why. It's checked at the end of this script, just
+# before the second collection.
+setsid -f runuser -u ccdata -- sh -c 'while :; do curl -4 -sS --connect-timeout 15 \
+    --limit-rate 2k -o /dev/null \
+    https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>>/tmp/cc-curl.err
+    sleep 2; done' </dev/null >/dev/null 2>&1
 # --- Containers (2.9) ---
 # A privileged container mounting the host's root: Docker on Ubuntu,
 # Podman on Rocky (both set up by the read-only proof's setup).
@@ -229,6 +242,14 @@ command -v docker >/dev/null 2>&1 && runtime=docker
 $runtime run -d --privileged -v /:/host --name cc-priv docker.io/library/alpine:latest \
     sleep 3600 >/dev/null || fail container
 sleep 2
+# Last, just before the second collection: the data scene's curl talking.
+for _ in $(seq 120); do
+    pid=$(pgrep -u ccdata -x curl | head -1)
+    [ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," && break
+    sleep 0.5
+done
+[ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," \
+    || fail "data-transfer: curl ${pid:-not running}; $(tail -c 200 /tmp/cc-curl.err 2>/dev/null)"
 """
 
 # Before the baseline: nginx set up to run PHP through PHP-FPM. Rocky's
@@ -371,6 +392,20 @@ def expectations(root_fingerprint: str, distro: str = "ubuntu24.04") -> list[Exp
             "requests answered by the new web shell", "web.new_script_hit", "cc-shell.php", "high"
         ),
         Expected(
+            "a large archive in a scratch place",
+            "net.transfer",
+            "/tmp/cc-data.tar.gz",
+            "low",
+            "large archive",
+        ),
+        Expected(
+            "a transfer tool talking to a public address",
+            "net.transfer",
+            "curl (pid",
+            "low",
+            "transfer tool",
+        ),
+        Expected(
             "a traversal the web shell answered",
             "web.exploit",
             "",
@@ -384,7 +419,7 @@ def expectations(root_fingerprint: str, distro: str = "ubuntu24.04") -> list[Exp
 
 
 # Chains the behaviours must complete (the correlation bonus applies).
-EXPECTED_CHAINS = ("new-account-escalated-used", "web-shell-used")
+EXPECTED_CHAINS = ("new-account-escalated-used", "web-shell-used", "data-gathered-sent")
 
 
 @dataclass
@@ -479,6 +514,8 @@ async def detect(
             known,
             deadline,
         )
+        # Kept alive: it waits idle through the baseline collection, and a router between
+        # here and the server may drop an idle connection before the behaviours are planted.
         async with asyncssh.connect(
             address,
             username="root",
@@ -487,6 +524,8 @@ async def detect(
             agent_path=None,
             gss_host=None,
             config=None,
+            keepalive_interval=15,
+            keepalive_count_max=8,
         ) as conn:
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             setup = proof.setup_script(

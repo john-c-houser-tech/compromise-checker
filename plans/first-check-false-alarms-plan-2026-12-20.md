@@ -41,13 +41,27 @@ own login, and what followed from it, were judged like anyone else's.
 
 ## Decisions (John's to make, one at a time)
 
-1. **The `base` profile applies to every host unless turned off.** Recommended: it becomes the
-   widest layer, before any whitelist file, with `base_profile: false` in `config.yaml` to
-   turn it off (recorded in the configuration's history, as other settings are). Each of its
-   rules is already narrow and owned by "Compromise Checker defaults", and a suppressed finding
-   is still listed with the rule that suppressed it. The alternative is to write
-   `profiles: [base]` into a whitelist file when a server is added, which an upgrade wouldn't
-   reach for servers already added.
+1. **PHP's JIT buffer is recognised by the check, from the server's own PHP settings.**
+   `base-php-fpm-opcache` can't simply be turned on for everyone: its own reason says code a
+   script maps through PHP's FFI looks the same, so on every PHP server that attack would stop
+   showing (a side-agent note, 2026-12-20). Recommended instead: `process.injected` itself
+   drops the shared-memory kind to info, saying it's PHP's JIT buffer, only when all of these
+   hold:
+   - the process is the system's PHP-FPM (`/usr/sbin/php-fpm*`), and the mapping is shared
+     memory, nothing else;
+   - the server's php.ini files, as collected, make the buffer: opcache on, `opcache.jit` not
+     `disable` (or `0`), and `opcache.jit_buffer_size` above 0, defaults included, as the
+     threat packs' mitigations already work out;
+   - FFI isn't open to scripts: `ffi.enable` isn't `true` (its default, `preload`, lets only
+     the administrator's preloaded code use it).
+
+   Settings that can't be read, or `ffi.enable=true`, leave the finding as it is. The PHP rule
+   comes out of the `base` profile, so turning `base` on can't reopen the gap.
+1b. **The rest of `base` applies to every host unless turned off.** Recommended: once its PHP
+   rule is gone, `base` (firewalld's libffi closures, AlmaLinux 10's `/boot/efi` modes) becomes
+   the widest layer, with `base_profile: false` in `config.yaml` to turn it off (in the
+   configuration's history, as other settings are). This doesn't change this server's score,
+   but RHEL-family servers get the same first-check trouble without it.
 2. **The tool's own login is also recognised by the key, when the port can't be.** Recommended:
    when no login matches by port, take the one accepted login for the session's account, with
    the exact key this machine used (sshd logs its fingerprint), inside the session's own time
@@ -71,8 +85,12 @@ own login, and what followed from it, were judged like anyone else's.
 
 ## Steps (one pull request each, after the decisions)
 
-1. **`base` on by default** (decision 1), with the configuration setting, `docs/whitelists.md`
-   and `docs/scoring.md` saying so, and a test that a server with no whitelist file gets it.
+1. **PHP's JIT buffer** (decision 1): `process.injected` reads the collected php.ini settings.
+   Tests: the buffer made and FFI closed (info); `opcache.jit=disable`; a zero buffer size;
+   `ffi.enable=true`; settings unreadable; another program with the same mapping (each still
+   medium). The rule leaves `base.yaml`, and `docs/whitelists.md` and `docs/checks.md` say why.
+1b. **`base` on by default** (decision 1b), with the configuration setting, the docs saying
+   so, and a test that a server with no whitelist file gets it.
 2. **Own login by key behind a router** (decision 2): `mark_own_session`'s fallback, and the
    coverage gap only when neither way found it. Tests: one matching login, two, none, a
    different key.

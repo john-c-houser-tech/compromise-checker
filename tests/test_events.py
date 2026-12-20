@@ -687,50 +687,88 @@ def test_own_login_needs_its_port_and_key_and_time():
     assert [e.own_session for e in events] == [True, True, False, False, False, False]
 
 
+NATTED = dict(SESSION, local_port=50001, auth="key")
+KEY = "SHA256:scannerkey"
+
+
+def keyed(minute=0, seconds=0, **fields):
+    event = make("ssh.login.accepted", minute, user="scanner", port=41000, fingerprint=KEY)
+    event.fields.update(fields)
+    if seconds:
+        moment = (datetime.fromisoformat(event.corrected) + timedelta(seconds=seconds)).isoformat()
+        event.time = event.corrected = moment
+    return event
+
+
 def test_behind_a_router_the_one_login_with_its_key_is_its_own():
     # Plan first-check-false-alarms, decision 2: the port isn't the one it used.
-    natted = dict(SESSION, local_port=50001)
-    key = "SHA256:scannerkey"
     events = [
-        make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint=key, pid=11),
+        keyed(pid=11),
         make("session.opened", 0, service="sshd", user="scanner", pid=11, audit_session="7"),
         make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint="SHA256:other"),
-        make("ssh.login.failed", 0, user="scanner", port=41000, fingerprint=key),
-        make("ssh.login.accepted", 60, user="scanner", port=41000, fingerprint=key),  # later
+        make("ssh.login.accepted", 60, user="scanner", port=41000, fingerprint=KEY),  # later
     ]
-    mark_own_session(events, natted)
-    # Its login and what followed from it; not another key, a failure or later.
-    assert [e.own_session for e in events] == [True, True, False, False, False]
+    mark_own_session(events, NATTED)
+    # Its login and what followed from it; not another key, or later.
+    assert [e.own_session for e in events] == [True, True, False, False]
+    # The same sshd process in two logs is one login.
+    twice = [keyed(pid=11), keyed(pid=11, source="journal")]
+    assert mark_own_session(twice, NATTED) == 2
 
 
 def test_behind_a_router_two_logins_with_its_key_and_none_is_taken():
-    natted = dict(SESSION, local_port=50001)
-    key = "SHA256:scannerkey"
-    events = [
-        make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint=key),
-        # The key, stolen, used during the check.
-        make("ssh.login.accepted", 1, user="scanner", port=52000, fingerprint=key),
-    ]
-    assert mark_own_session(events, natted) == 0
+    # The key, stolen, used while the tool connected.
+    assert mark_own_session([keyed(pid=11), keyed(pid=12)], NATTED) == 0
     # Another account, no key logged, or a password session: none either.
-    one = [make("ssh.login.accepted", 0, user="jch", port=41000, fingerprint=key)]
-    assert mark_own_session(one, natted) == 0
+    assert mark_own_session([keyed(user="jch")], NATTED) == 0
     bare = [make("ssh.login.accepted", 0, user="scanner", port=41000)]
-    assert mark_own_session(bare, natted) == 0
-    password = dict(natted, client_key_fingerprint=None)
-    keyed = [make("ssh.login.accepted", 0, user="scanner", port=41000, fingerprint=key)]
-    assert mark_own_session(keyed, password) == 0
+    assert mark_own_session(bare, NATTED) == 0
+    assert mark_own_session([keyed()], dict(NATTED, client_key_fingerprint=None)) == 0
 
 
-def test_behind_a_router_a_public_address_still_has_to_match():
-    natted = dict(SESSION, local_port=50001, local_address="100.25.0.77")
-    key = "SHA256:scannerkey"
-    away = [make("ssh.login.accepted", 0, user="scanner", port=1, fingerprint=key,
-                 address="198.51.100.1")]  # fmt: skip
-    assert mark_own_session(away, natted) == 0
-    home = [make("ssh.login.accepted", 0, user="scanner", port=1, fingerprint=key,
-                 address="100.25.0.77")]  # fmt: skip
-    assert mark_own_session(home, natted) == 1
+def test_only_a_key_file_s_login_within_seconds_of_connecting_is_taken():
+    assert mark_own_session([keyed()], NATTED) == 1
+    # An agent's key is the administrator's own, used from anywhere.
+    assert mark_own_session([keyed()], dict(NATTED, auth="agent")) == 0
+    # A session stored before `auth` was recorded.
+    assert mark_own_session([keyed()], {k: v for k, v in NATTED.items() if k != "auth"}) == 0
+    # Minutes before the connection, though inside the 5-minute window.
+    assert mark_own_session([keyed(minute=-4)], NATTED) == 0
+    # Up to its first data, and half a minute either side.
+    later = dict(NATTED, first_data_at=(CONTROLLER_START + timedelta(seconds=40)).isoformat())
+    assert mark_own_session([keyed(seconds=55)], later) == 1
+    assert mark_own_session([keyed(seconds=70)], later) == 0
+
+
+def test_no_key_fallback_when_a_login_log_was_cut_or_the_port_was_seen():
+    # A cut log loses its newest lines first: the tool's own login among them.
+    assert mark_own_session([keyed()], NATTED, logins_cut=True) == 0
+    # A failed login on its port: the router didn't change it.
+    failed = make("ssh.login.failed", 0, user="scanner", port=50001, fingerprint=KEY)
+    events = [failed, keyed()]
+    mark_own_session(events, NATTED)
+    assert [e.own_session for e in events] == [True, False]
+
+
+def test_only_sshd_s_own_journal_lines_are_taken_by_key():
+    # Anyone can write a line tagged sshd with logger.
+    assert mark_own_session([keyed(journal_comm="logger")], NATTED) == 0
+    assert mark_own_session([keyed(journal_comm="sshd-session")], NATTED) == 1
+
+
+def test_a_login_log_cut_short_is_noted_for_the_fallback():
+    from checker.protocol import SourceEnd, SourceStart
+
+    def ended(module, truncated):
+        builder = EventBuilder(controller_started=CONTROLLER_START)
+        start = SourceStart(type="source_start", source_id=1, module=module, kind="file",
+                            name="/var/log/auth.log")  # fmt: skip
+        end = SourceEnd(type="source_end", source_id=1, chunks=0, bytes=0, truncated=truncated)
+        builder.source_end(start, end)
+        return builder.logins_cut
+
+    assert ended("auth_log", True) and ended("auth_journal", True)
+    assert not ended("auth_log", False) and not ended("web_logs", True)
 
 
 def test_own_login_address_is_compared_when_it_is_public():
@@ -1083,7 +1121,7 @@ def test_clock_offset_is_measured_from_the_first_data(stored_bundle):
 
 def test_an_own_login_not_found_is_said(stored_bundle, capsys):
     store, row, identity, config = stored_bundle
-    found = dict(SESSION, auth_method="publickey")
+    found = dict(SESSION, auth_method="publickey", auth="key")
     row_found = dict(row, session=seal_text(json.dumps(found), config.recipients))
     assert parse_bundle(row_found, identity).summary["own_login_found"] is True
     # Behind NAT the host saw another source port: found by its key.

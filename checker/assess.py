@@ -669,7 +669,8 @@ def analyze(
     notes += official_notes(official, len(official_targets(snapshot, since_baseline)))
 
     # The account this run logged in as (its stored session): known even
-    # when the own-session filter couldn't tie its login to it (NAT).
+    # when the own-session filter couldn't tie its login to it (NAT, and its
+    # key didn't settle it).
     session_text = open_text(row["session"], identity)
     session = (json.loads(session_text) or {}) if session_text else {}
     scanner = session.get("user")

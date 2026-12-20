@@ -145,3 +145,9 @@ A release with all five follows, so the server can be checked again from the web
   before; with no accepted login among them, the one accepted login with exactly the session's
   key (and the public address, when there is one) in the window. Failed logins aren't taken by
   key. `PARSER_VERSION` 15, so stored analyses are redone.
+  After the agent review: only with no port match at all (a failed login on the port means
+  the router didn't change it), only for `auth: key` (an agent's key is the administrator's
+  own; the session now records `auth`), only between the session's start and its first data
+  (30 s either side, not the 5-minute window), only sshd's own journal lines, one sshd process
+  however many sources log it, and not when an auth source was cut short (the newest lines go
+  first). Sessions stored before this have no `auth`, so they get no fallback.

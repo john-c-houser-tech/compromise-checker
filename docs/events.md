@@ -144,11 +144,15 @@ its `sudo`. In `sudo: root` mode only the tool's own root connection is
 marked, not other root logins.
 
 **Behind NAT** the host sees another source port. Then the tool's own
-login is the one accepted login for its account, in the session's window,
-with exactly the key the controller used (sshd logs its fingerprint): only
-the controller holds that key. With two such logins (the key stolen and
-used during the check) or none (a password, a log without fingerprints),
-nothing is marked; it, and what follows from it, then stay findings — a
+login is the one sshd process that accepted exactly the key the controller
+used (sshd logs its fingerprint), for its account, between the
+connection's start and its first data (half a minute either side), when
+the key is a file only the controller holds. Not with an SSH agent (its
+key is the administrator's own), not when a failed login had the port
+(the router didn't change it), and not when a login log was cut short
+(the newest lines, the tool's own login among them, are what's lost). With
+two such processes (the key stolen and used then) or none, nothing is
+marked; it, and what follows from it, then stay findings — a
 false alarm rather than hidden evidence. The parse summary says when the
 tool's own login wasn't found (`own_login_found`), and `checker events`
 prints a note saying why.

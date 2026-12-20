@@ -594,6 +594,9 @@ class EventBuilder:
         self._syslog: dict[int, list[tuple[tuple[int, int, str], tuple]]] = {}
         # Whether the collector asked sudo for the account's rules (2.7b).
         self.sudo_lookup = False
+        # A login log cut short loses its newest lines first: the tool's own
+        # login among them (mark_own_session's key fallback stands down).
+        self.logins_cut = False
         self.web = WebLogs()
 
     # Consumer interface
@@ -692,9 +695,13 @@ class EventBuilder:
             self._boot_line(start, text)
 
     def source_end(self, start: SourceStart, end: SourceEnd) -> None:
+        if end.truncated and start.module in LOGIN_MODULES:
+            self.logins_cut = True
         self.source_cut(start, cut=False)
 
     def source_cut(self, start: SourceStart, cut: bool = True) -> None:
+        if cut and start.module in LOGIN_MODULES:
+            self.logins_cut = True
         if start.source_id in self._syslog:
             try:
                 self._flush_syslog(start, cut=cut)
@@ -1329,6 +1336,11 @@ def _moment_of(text: str | None) -> datetime | None:
 # --- The tool's own session ---------------------------------------------------------------
 
 SELF_WINDOW = timedelta(minutes=5)
+# The modules whose sources log SSH logins.
+LOGIN_MODULES = ("auth_log", "auth_journal")
+# Behind a router, how far a login taken by its key may be from the
+# connection itself: from the session's start to its first data.
+KEY_SLACK = timedelta(seconds=30)
 # How soon after its own SSH login a systemd user manager it started logs.
 _USER_MANAGER_DELAY = timedelta(seconds=30)
 
@@ -1367,16 +1379,20 @@ def _public(address: str | None) -> bool:
 
 
 def mark_own_session(
-    events: list[Event], session: dict[str, Any] | None, sudo_lookup: bool = False
+    events: list[Event],
+    session: dict[str, Any] | None,
+    sudo_lookup: bool = False,
+    logins_cut: bool = False,
 ) -> int:
     """Mark the events the tool's own connection caused, each tied to that
     connection rather than to its account or time alone:
 
     - its SSH login: the session's user, from its source port (and address,
       when the controller's own is public, so no NAT can change it), with
-      the key that logged in; when no accepted login has that port (a
-      router changed it), the one accepted login with exactly that key in
-      the window, if there is only one;
+      the key that logged in; when no login has that port (a router changed
+      it), the one sshd process accepting exactly that key, from a key file
+      (not an agent), within seconds of the connection, unless a login log
+      was cut short;
     - the PAM session (and any login record) of that sshd process;
     - the logind session whose number is the audit session the journal
       itself gave that PAM session — never a number read from a message —
@@ -1435,20 +1451,36 @@ def mark_own_session(
         return f.get("fingerprint") is None or f["fingerprint"] in keys
 
     found = [e for e in candidates if ours(e, by_port=True)]
-    if not any(e.type == "ssh.login.accepted" for e in found) and used_key:
+    connected = started
+    try:
+        connected = datetime.fromisoformat(str(session.get("first_data_at") or started))
+    except ValueError:
+        pass
+    if connected.tzinfo is None:
+        connected = connected.replace(tzinfo=UTC)
+    if not found and used_key and session.get("auth") == "key" and not logins_cut:
         # Behind a router the server sees another source port. Then the one
-        # accepted login for the account, in the session's window, with the
-        # very key this machine used (sshd logs its fingerprint): only this
-        # machine holds it. Two or more, and none is taken (plan
-        # first-check-false-alarms, decision 2).
+        # accepted login for the account, between the connection's start
+        # and its first data, with the very key this machine used (sshd logs
+        # its fingerprint), from a key file only this machine holds (not an
+        # agent's, the administrator's own), and in sshd's own lines. Not
+        # when a failed login had the port (the router didn't change it), or
+        # a login log was cut short (its newest lines, the tool's own login
+        # among them, are what's lost). Two sshd processes, and none is
+        # taken (plan first-check-false-alarms, decision 2).
+        near = (started - KEY_SLACK, connected + KEY_SLACK)
         by_key = [
             e
             for e in candidates
             if e.type == "ssh.login.accepted"
             and e.fields.get("fingerprint") == used_key
+            and e.fields.get("journal_comm", "sshd") in ("sshd", "sshd-session")
+            and near[0] <= moment(e) <= near[1]
             and ours(e, by_port=False)
         ]
-        if len(by_key) == 1:
+        processes = {e.fields.get("pid") if isinstance(e.fields.get("pid"), int) else id(e)
+                     for e in by_key}  # fmt: skip
+        if len(processes) == 1:
             found = by_key
     sshd_pids: set[int] = set()
     logins: list[datetime] = []

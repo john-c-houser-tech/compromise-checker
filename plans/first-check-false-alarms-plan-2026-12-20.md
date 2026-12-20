@@ -120,4 +120,10 @@ A release with all five follows, so the server can be checked again from the web
 
 ## As built
 
-(Filled in as each step merges.)
+- **Step 1** (`fix/php-jit-buffer`): `mitigation.fpm_jit_buffer` reads the process's own set-up
+  (Debian's by the version in `php-fpm8.4`; RHEL's `/usr/sbin/php-fpm` and Arch's
+  `/usr/bin/php-fpm`, which name none, only with every setting set) with the pack mitigations'
+  chain. Opcache has to be loaded (`zend_extension`, or PHP 8.5 and later) and on; defaults
+  follow the version (8.4: `disable` and 64M; 8.0 to 8.3: `tracing` and 0). FFI is judged
+  host-wide with the mitigations' places, so a pool's `php_admin_value` or a site's
+  `PHP_ADMIN_VALUE` counts. A PHP built without the JIT would be let through too.

@@ -1207,7 +1207,7 @@
   "as_of": "2026-10-28",
   "disabled": [],
   "expired": [],
-  "hash": "0057a8983d171dbff31f75493f5735144f9504b5cab5967b4b56577e37805b19",
+  "hash": "282c78ba749e003609b8a75d3da45a4a322eaa2ac1dfc2c18172a918a72dd8bf",
   "maintenance": 0,
   "matched": {
    "host ubuntu24.04/proof-at-job-debian": 1,
@@ -1339,20 +1339,6 @@
     },
     "owner": "Compromise Checker defaults",
     "reason": "AlmaLinux 10 mounts /boot/efi with wider permissions than its efi-filesystem package records (0755 against 0700)."
-   },
-   {
-    "broad": false,
-    "expires": "never",
-    "file": "checker/profiles/base.yaml",
-    "id": "base-php-fpm-opcache",
-    "layer": "profile base",
-    "match": {
-     "check": "process.injected",
-     "exe": "/usr/sbin/php-fpm*",
-     "variant": "shared"
-    },
-    "owner": "Compromise Checker defaults",
-    "reason": "PHP's opcache keeps its JIT code in shared memory, which /proc's maps show as \"/dev/zero (deleted)\". Only the shared-memory kind, only PHP-FPM as installed by the system: a memory-only file, a deleted file or a scratch file mapped into PHP-FPM still shows. Code a script maps the same way (PHP's FFI) looks the same and is let through too."
    },
    {
     "broad": false,

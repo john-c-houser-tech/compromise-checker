@@ -11,6 +11,7 @@ from collections import defaultdict
 from datetime import datetime
 
 from checker.checks import COMPROMISE, HYGIENE, Context, Finding, check
+from checker.packs.mitigation import fpm_jit_buffer
 
 # Places anyone can write: /dev/mqueue and /run/lock are world-writable too.
 SCRATCH = (
@@ -403,6 +404,9 @@ def injected(context: Context) -> list[Finding]:
     system library deleted under a running service is an update the
     service hasn't been restarted for."""
     findings = []
+    jit: dict[str, str | None] = {}
+    php = context.snapshot.sections.get("php_settings")
+    php_whole = php is not None and php.complete
     for p in _processes(context):
         paths = sorted({str(m) for m in p.get("suspicious_mappings") or []})
         if not paths:
@@ -442,10 +446,17 @@ def injected(context: Context) -> list[Finding]:
         elif shared:
             # JITs keep their code in shared memory (PHP's opcache), so as
             # unsure as memory-only files, but a kind of its own: a
-            # profile can explain one without the other.
+            # profile can explain one without the other. PHP-FPM whose own
+            # settings make that buffer, with FFI closed to scripts, is
+            # PHP's JIT and nothing else (plan first-check-false-alarms).
+            exe = str(p.get("exe") or "")
+            if exe not in jit:
+                jit[exe] = fpm_jit_buffer(
+                    exe, context.items("php_settings"), context.items("web_config"), php_whole
+                )
             title, band, category, variant = (
                 "A process has code mapped from shared memory",
-                "medium",
+                "info" if jit[exe] else "medium",
                 COMPROMISE,
                 "shared",
             )
@@ -465,7 +476,10 @@ def injected(context: Context) -> list[Finding]:
                 HYGIENE,
                 "replaced",
             )
-        finding = _finding("process.injected", title, band, p, ", ".join(paths[:5]), category)
+        detail = ", ".join(paths[:5])
+        if variant == "shared" and jit.get(str(p.get("exe") or "")):
+            detail = f"{jit[str(p.get('exe') or '')]}: {detail}"
+        finding = _finding("process.injected", title, band, p, detail, category)
         finding.variant = variant
         findings.append(finding)
         system = [x for x in paths if x.startswith(SYSTEM)]

@@ -9,6 +9,14 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- PHP-FPM's JIT buffer is told from the server's own PHP settings. Its
+  code in shared memory is info, not medium, when PHP's settings make the
+  buffer (`opcache.jit=off` still does) and FFI is closed to scripts
+  everywhere on the host. The `base` profile's PHP-FPM rule is gone: it
+  also let through code a script maps through FFI.
+
 ## 0.3.2 (2026-12-20)
 
 - **Connect this server works for a server signing in with an SSH agent.** Paste the public half

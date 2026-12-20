@@ -51,7 +51,9 @@ disable:
 with its reason:
 
 - `base`, for every host: firewalld's libffi closures (the RHEL family),
-  PHP-FPM's opcache in shared memory, AlmaLinux 10's `/boot/efi` modes;
+  AlmaLinux 10's `/boot/efi` modes. PHP-FPM's JIT buffer isn't a profile
+  rule: a rule can't tell it from code a script maps through FFI, so
+  `process.injected` judges it from the server's PHP settings itself;
 - `web`, only for hosts whose web applications send their own mail:
   `mail.web_user` for `www-data`, `apache`, `nginx`. With it, mail a web
   shell sends shows only in bulk (`mail.volume`, `mail.domains`, which

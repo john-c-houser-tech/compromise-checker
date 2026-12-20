@@ -11,6 +11,9 @@ reviewed.
 
 ## Unreleased
 
+- The account this tool's setup made for it, created within a day before
+  a server's first check, is information at that check, not a medium
+  finding: it is the guided setup's own `useradd`.
 - Behind a router, the tool's own SSH login is recognised by its key:
   the one accepted login with exactly the key it used, in the session's
   window. Two such logins, or none, and nothing is marked, as before.

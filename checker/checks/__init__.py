@@ -69,7 +69,9 @@ from checker.snapshot import Snapshot
 # information (Omarchy's login files run programs; John, 2026-12-18).
 # 47: code in /dev/zero shared memory in the system's PHP-FPM is information when its own
 # settings make the JIT buffer and FFI is closed to scripts (first-check false alarms, step 1).
-CHECKS_VERSION = 47
+# 48: the account this tool signs in as, created before the host's first collection, is
+# information (step 3).
+CHECKS_VERSION = 48
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"
@@ -135,6 +137,9 @@ class Context:
     # The baseline bundle's own events, loaded only if a check asks (none without one).
     baseline_events: Callable[[], list[Event]] = lambda: []
     scanner: str | None = None  # the account the tool logs in as
+    # Whether that account was made for this tool by its setup (the host's
+    # account setting, as its session recorded it), not one that was there.
+    scanner_new: bool = False
     # When the previous bundle was collected (controller clock): an event
     # before it was in that bundle's analysis already.
     previous_time: str | None = None

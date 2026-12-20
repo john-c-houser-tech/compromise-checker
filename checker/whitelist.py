@@ -24,6 +24,7 @@ process chose, so it never makes a rule narrow on its own."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import ipaddress
 import json
@@ -1188,7 +1189,9 @@ def build(layers: list[tuple[str, str, Layer]]) -> Whitelist:
         for item in layer.disable:
             before = len(placed)
             placed = [p for p in placed if p.rule.id != item.id]
-            if len(placed) == before:
+            if len(placed) == before and not ("base" not in applied and item.id in _base_ids()):
+                # One of the base profile's while it's off (base_profile: false)
+                # changes nothing: kept, so turning it off breaks no set.
                 raise WhitelistError(f"{file}: disable {item.id!r}: no such rule in a wider layer")
             switched_off[item.id] = label
             disabled.append(
@@ -1206,13 +1209,26 @@ DEFAULTS = "defaults"
 BASE_PROFILE = "checker/profiles/base.yaml"  # its rules' file, as build() names it
 
 
+@functools.cache
+def _base_ids() -> frozenset[str]:
+    profile = read_layer(profile_file("base"))
+    return frozenset(r.id for r in [*profile.rules, *profile.accounts, *profile.maintenance])
+
+
 def defaults(home: Path) -> list[tuple[str, str, Layer]]:
     """The widest layer of every host's set: the shipped `base` profile,
     unless the configuration turns it off (`base_profile: false`; plan
     first-check-false-alarms, decision 1b). A home not set up yet has it."""
     from checker.evidence import config_file, load_config
 
-    if config_file(home).exists() and not load_config(home).base_profile:
+    try:
+        on = not config_file(home).exists() or load_config(home).base_profile
+    except (ValidationError, yaml.YAMLError, OSError) as exc:
+        raise WhitelistError(
+            "config.yaml can't be read, so whether the base profile applies isn't known"
+            f" ({type(exc).__name__}): `checker config show` says what's wrong"
+        ) from None
+    if not on:
         return []
     return [(DEFAULTS, "config.yaml (base_profile)", Layer(profiles=["base"]))]
 

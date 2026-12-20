@@ -148,6 +148,8 @@ def stale(
         }
         for key, placed in live.items():
             rules[key] = f"{placed.rule.id} ({placed.layer}, {placed.file})"
+        if not live:
+            continue  # nothing of the operator's to judge: no analysis is opened
         for row in usable_bundles(store, host):
             if datetime.fromisoformat(row["started_at"]) < since:
                 continue

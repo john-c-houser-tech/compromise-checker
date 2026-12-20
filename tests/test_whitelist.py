@@ -1262,3 +1262,53 @@ def test_since_previous_with_real_snapshots_a_collection_before_the_deploy_will_
     mark_since_previous(context, [cron, group])
     assert cron.get("since_previous") is True  # its section as at the baseline before
     assert "since_previous" not in group  # eve joined before the previous collection
+
+
+def test_switching_the_base_profile_off_breaks_no_set_that_disables_one_of_its_rules(home):
+    from checker.settings import change
+
+    base = home[0]
+    off = "disable:\n  - {id: base-efi-tree-mode, reason: x, owner: j}\n"
+    write(base, "groups/web.yaml", off)
+    change(base, "base_profile", "off")
+    merged = load(base, "web01", "web")
+    assert merged.rules == [] and merged.disabled[0]["id"] == "base-efi-tree-mode"
+    # A rule that never existed is still refused.
+    write(base, "groups/web.yaml", "disable:\n  - {id: no-such-rule, reason: x, owner: j}\n")
+    with pytest.raises(WhitelistError, match="no such rule"):
+        load(base, "web01", "web")
+
+
+def test_an_unreadable_configuration_is_a_whitelist_error_not_a_crash(home):
+    from checker.evidence import config_file
+
+    config_file(home[0]).write_text("base_profile: maybe\n")
+    with pytest.raises(WhitelistError, match="config.yaml can't be read"):
+        load(home[0], "web01", None)
+
+
+def test_the_web_preview_builds_the_set_as_load_does(home):
+    from checker.web.decide import _set_with
+    from checker.whitelist import Rule
+
+    base = home[0]
+    write(base, "hosts/web01.yaml", "disable:\n  - {id: base-efi-tree-mode, reason: x, owner: j}\n")
+    new = Rule.model_validate(
+        {"id": "new-rule", "match": {"check": "ssh.login", "account": "x"},
+         "reason": "r", "owner": "j", "expires": "never"}
+    )  # fmt: skip
+    after = _set_with(base, "web01", None, "host", new)
+    ids = {p.rule.id for p in after.rules}
+    assert ids == {p.rule.id for p in load(base, "web01", None).rules} | {"new-rule"}
+    assert "base-firewalld-libffi" in ids and "base-efi-tree-mode" not in ids
+
+
+def test_stale_leaves_the_base_profile_s_rules_out(home):
+    from checker.inventory import Host, inventory_transaction
+    from checker.whitelist_review import stale
+
+    base, store, identity, _ = home
+    with inventory_transaction() as hosts:
+        hosts.add(Host(name="web01", address="192.0.2.1", user="u"))
+    found = stale(store, identity, {"web01": load(base, "web01", None)}, 90)
+    assert found["stale"] == []

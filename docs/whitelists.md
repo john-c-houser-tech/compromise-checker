@@ -51,7 +51,8 @@ disable:
 with its reason. `base` applies to every host without being named: it is
 the widest layer, before `global.yaml`, so any layer can `disable` one of
 its rules. `checker config set base_profile off` turns it off whole (a
-layer naming it still applies it):
+layer naming it still applies it; a `disable` of one of its rules then
+changes nothing, and is kept):
 
 - `base`, for every host: firewalld's libffi closures (the RHEL family),
   AlmaLinux 10's `/boot/efi` modes. PHP-FPM's JIT buffer isn't a profile

@@ -1055,7 +1055,7 @@ def _connect_box(request, host, trusted: str, offer) -> dict | None:
     where = _where(request, typed)
     connect = first_setup.commands_for(home(), host, typed if where == "only" else "")
     suits = connect["public"] and connect["plain_account"] and connect["usable_python"]
-    if not (suits and connect["kind"]):
+    if not suits:
         return None  # whatever was typed: the commands aren't for this server
     # The password chosen on the server is typed back with what the commands printed (John's
     # mockups, 2026-12-19): a server set to be asked each time has nothing to keep.
@@ -1468,7 +1468,14 @@ def server_key_trust(request) -> HttpResponse:
                 "The server's key is trusted, but its settings changed meanwhile, so it wasn't set"
                 " to ask for the password. Change that in its settings."
             ) from None
+        except OSError as exc:
+            print(f"checker web: changing a server failed: {type(exc).__name__}", file=sys.stderr)
+            raise ActionFailed(
+                "The server's key is trusted, but it couldn't be set to ask for the password: the"
+                " list of servers can't be written. Change that in its settings."
+            ) from None
         request.action_detail += "; set to ask for its password each time"
+        _forget_unless_used(host)  # one saved earlier, as server_change does
     return _back_to_server(name)
 
 

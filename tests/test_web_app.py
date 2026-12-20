@@ -14373,10 +14373,16 @@ def test_a_new_account_with_a_sudo_password_chooses_it_on_the_server(keyed, unco
     assert "printf '%s:%s\\n' scanner \"$pw\" | chpasswd" in text
     assert "passwd -l" not in text and "sudo -n" not in text
     assert "ask for a password for scanner, twice" in text
-    assert 'name="server_password"' in text and "Connect and save the password" in text
+    assert 'name="server_password"' in text and 'name="server_password2"' in text
     assert "Its password</h2>" not in text, "one box for it, in the paste-back step"
     prepare = html.unescape(said(client.get("/manage/server/prepare?host=web01")))
     assert "userdel --remove scanner" in prepare and "ask for the new account's password" in prepare
+    # It makes things before it can stop, so it says what to take away, as step 2 does.
+    assert (
+        'run "Taking this away again" below' in prepare
+        and "never adds the key twice" not in prepare
+    )
+    assert "This expects Python at /usr/bin/python3" in prepare
 
 
 def test_the_password_saved_here_is_named_only_when_one_is(keyed, unconfirmed):
@@ -14484,3 +14490,47 @@ def test_the_password_box_says_when_saved_passwords_can_t_be_read(keyed, unconfi
                       server_password2="pw")  # fmt: skip
     refused = client.post("/manage/server/trust-key", form)
     assert refused.status_code == 400 and trusted_now() == [], "refused before trusting"
+
+
+def test_choosing_to_be_asked_forgets_a_password_saved_before(keyed, unconfirmed, offered):
+    from checker import credentials
+
+    client, home = keyed
+    chose_its_password(unconfirmed, home)
+    credentials.save_password(hosts_now()["web01"], "an old one", home[0])
+    form = trust_form(printed(offered["key"]), keep="ask")
+    assert client.post("/manage/server/trust-key", form).status_code == 302
+    assert credentials.saved_password(hosts_now()["web01"], home[0]) is None
+
+
+def test_no_answer_at_a_password_prompt_stops_before_anything_is_made(keyed, unconfirmed, tmp_path):
+    """The commands run here, with stand-ins for what would change the server and an empty file
+    for the terminal: as if Ctrl-D were pressed at each prompt."""
+    import subprocess
+
+    client, home = keyed
+    kind_server(unconfirmed, home, user="scanner", sudo="password")
+    text = html.unescape(connect_page(client))
+    body = text.split("<<'END_OF_SETUP'\n", 1)[1].split("END_OF_SETUP", 1)[0]
+    tty = tmp_path / "tty"
+    tty.write_text("")
+    stand_in = tmp_path / "bin"
+    stand_in.mkdir()
+    made = tmp_path / "made"
+    for name in ("visudo", "useradd", "passwd", "su", "chpasswd", "install", "getent", "id"):
+        script = f"#!/bin/sh\necho {name} >> {made}\n"
+        if name == "useradd":
+            homes = f"echo HOME={tmp_path}/homes"
+            script = f'#!/bin/sh\n[ "$1" = -D ] && {{ {homes}; exit 0; }}\n{script[10:]}'
+        if name in ("getent", "id"):
+            script = "#!/bin/sh\nexit 2\n"  # no such account or group
+        (stand_in / name).write_text(script)
+        (stand_in / name).chmod(0o755)
+    body = body.replace("/dev/tty", str(tty))
+    bash = shutil.which("bash")
+    path = {"PATH": f"{stand_in}:/usr/bin:/bin"}
+    done = subprocess.run([bash, "-eu", "-c", body], capture_output=True, text=True, env=path,
+                          timeout=10, check=False)  # fmt: skip
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "STOPPED: no password was typed" in done.stdout, done.stdout + done.stderr
+    assert not made.exists() or "useradd" not in made.read_text()

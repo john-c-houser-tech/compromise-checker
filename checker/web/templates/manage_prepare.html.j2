@@ -12,7 +12,7 @@
 <p class="warning">Whoever has this machine's key can run anything on the server as root. If someone looks after security at your organization, they should know about it and agree.</p>
 {% else %}
 <p>This makes a new account just for this tool, called {{ host.user }}. It must be a new one, not an account anyone logs in with: if it already exists, the commands stop without changing anything. Someone who can already be an administrator on the server pastes these there, all at once, from its provider's console or an SSH session.</p>
-{% if kind == "new-password" %}<p>Partway through, the commands ask for the new account's password, twice, before they make anything. sudo asks for it too, so checks need it: save it on the server's page.</p>{% endif %}
+{% if kind == "new-password" %}<p>Partway through, the commands ask for the new account's password, twice, before they make anything. sudo asks for it too, so checks need it: save it on the server's page, or choose to be asked for it each time a check starts.</p>{% endif %}
 <p class="warning">This account can act as an administrator: it has to, to read what only an administrator can, such as the login records. Whoever has this machine's key{% if kind == "new-password" %} and the account's password{% endif %} can run anything on the server as an administrator. If someone looks after security at your organization, they should know about it and agree.</p>
 {% endif %}
 {% if not plain_account and kind == "root" %}
@@ -39,12 +39,12 @@
 {% if not address %}<p class="note">These commands don't limit where the key can be used from.</p>{% endif %}
 <h2>On the server</h2>
 <pre class="command">{{ commands }}</pre>
-{% if kind == "new" %}
+{% if kind in ("new", "new-password") %}
 <p>It should end by saying "Set up". If it says STOPPED, it says why. If it stops with any other error, run "Taking this away again" below, then try again. If it says "sudo: command not found", install sudo on the server first: this tool needs it.</p>
 {% else %}
 <p>It should end by saying "Set up". If it says STOPPED, it says why, and nothing was changed. If it stops with any other error, paste it again once that's fixed: it never adds the key twice.{% if kind == "root" %} If it says "sudo: command not found" and you're signed in as root, leave out the word sudo at the start.{% else %} If it says "sudo: command not found", install sudo on the server first: this tool needs it.{% endif %}</p>
 {% endif %}
-{% if usual_python and kind == "new" %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux, Ubuntu 22.04 or later, Arch Linux and Omarchy.</p>{% endif %}
+{% if usual_python and kind in ("new", "new-password") %}<p class="note">This expects Python at {{ python }}, as on RHEL 9 and 10, Rocky, AlmaLinux, Ubuntu 22.04 or later, Arch Linux and Omarchy.</p>{% endif %}
 <h2>Next</h2>
 <p><a href="{{ url('manage_server') }}?host={{ host.name | urlencode }}">Confirm it's really this server</a>, then <a href="{{ url('check_new') }}?host={{ host.name | urlencode }}">run a check</a>.</p>
 <details>

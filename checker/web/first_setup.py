@@ -247,7 +247,7 @@ def _from_option(typed: str) -> tuple[str, str]:
     return str(network.network_address if network.num_addresses == 1 else network), ""
 
 
-def kind_of(host: Host) -> str | None:
+def kind_of(host: Host) -> str:
     """Which setup commands suit it: "new" makes an account with one sudo rule, "new-password" one
     whose sudo rule needs its password, "existing" adds this machine's key to an account already
     there, "root" adds it for root."""
@@ -309,6 +309,8 @@ def _new_account(host: Host, public: str, address: str, python: str) -> tuple[st
         options.append(f'command="sudo -n -- {host.python} -I -B -"')
     # With a password no command can be fixed: what sudo is asked carries a prompt of its own for
     # each check (checker.transport.remote_command), so the rule allows Python with -c instead.
+    # The password is chosen on the server and set with chpasswd, never on a command line (step
+    # 3b, 2026-12-19).
     line = f"{','.join(options)} {public} compromise-checker"
     if asks:
         rule = f"{user} ALL=(root) {python} -I -B -c *"
@@ -327,9 +329,9 @@ echo "Choose a password for {user}. You'll save it in {_COMMENT} next."
 pw=""
 for try in 1 2 3; do
   [ -z "$pw" ] || break
-  IFS= read -r -s -p "Password for {user}: " pw < /dev/tty; echo
+  IFS= read -r -s -p "Password for {user}: " pw < /dev/tty || true; echo
 done
-IFS= read -r -s -p "Password again: " again < /dev/tty; echo
+IFS= read -r -s -p "Password again: " again < /dev/tty || true; echo
 [ -n "$pw" ] || stop "no password was typed, $nothing"
 [ "$pw" = "$again" ] || stop "the two passwords weren't the same, $nothing"
 unset again
@@ -370,6 +372,8 @@ done
 id {user} > /dev/null 2>&1 && stop "the account {user} already exists, $nothing"
 home_base=$(useradd -D | sed -n 's/^HOME=//p')
 [ ! -e "$home_base/{user}" ] || stop "$home_base/{user} already exists, $nothing"
+! getent group {user} > /dev/null \\
+  || stop "a group called {user} is already here, $nothing Name the account another way."
 # Stop if sudo would find a different Python from the one the rule names.
 found=$(command -v {host.python} || true)
 [ -n "$found" ] || stop "there's no {host.python} here, $nothing"

@@ -169,3 +169,20 @@ A release with all five follows, so the server can be checked again from the web
   rewrites after the packages at every install, so a script dropped and timestomped there since
   stays low. To check in step 5: a deploy that copies `vendor/` whole could write
   `autoload.php` before the packages by more than the slack.
+- **Step 5, the golden case** (`test/first-check-measurement`): `tests/test_first_check_shape.py`
+  builds the case from the fresh Ubuntu 24.04 golden case (a throwaway server's real first
+  collection), adding PHP-FPM 8.4 with its JIT buffer, two Composer applications, the setup's
+  account at the first check and an earlier attempt's removal, the tool's login through a router
+  (found again by its key: the same events as by its port), and an operator's month of logins
+  with two at odd hours and two mistyped sudo passwords, and eth0 busy as a web server's. The
+  proofs' whitelist stays, apart from its rule for the scanner account. `golden.run_case` takes
+  the case's `scanner` and `scanner_new` (only this case names them).
+  **Result: not Low.** Every false alarm of steps 1–4 is information, but the case is Elevated,
+  about 17%: low findings from four checks (accounts and groups made by packages in the logs, the
+  mistyped sudo passwords, the odd-hour logins, eth0's traffic), each ordinary on a first check,
+  add up from the 2% prior. The case has no threat-pack exposure, which only raises the prior; at
+  the packs' cap (tenfold) it would be about 67%, High. So, as decided, a change to the scoring
+  model is planned separately; the Low test is marked as an expected failure until it lands.
+  The run of `checker analyze` on the real collection is still John's: its stored session has no
+  `auth` or `account`, so it shows steps 1 and 4 only, and steps 2 and 3 need a fresh check after
+  the release.

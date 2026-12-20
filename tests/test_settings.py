@@ -178,6 +178,7 @@ def test_older_configuration_files_get_the_advisor_off(base):
         ("retention_days", "30", 30),
         ("notify_command", "/usr/local/bin/tell-ops", "/usr/local/bin/tell-ops"),
         ("prior", "0.05", 0.05),
+        ("base_profile", "off", False),
         ("packs.apply", "only:php2shell-2026-10 ,x-1", "only: php2shell-2026-10, x-1"),
         ("packs.source", "https://mirror.example.org/packs", "https://mirror.example.org/packs/"),
         ("updates.check", "off", False),
@@ -228,7 +229,7 @@ def test_every_setting_round_trips(base, key, text, value):
 
 def test_the_table_lists_every_setting_tested():
     # advisor.api is tested with base_url, which it needs (test_advisor_endpoints).
-    assert len(SETTABLE) == 33
+    assert len(SETTABLE) == 34
 
 
 @pytest.mark.parametrize(

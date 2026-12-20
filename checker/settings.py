@@ -339,6 +339,11 @@ SETTABLE: dict[str, Setting] = {
         ),
         Setting(("prior",), float, "prior probability of compromise (default 0.02)"),
         Setting(
+            ("base_profile",),
+            _bool,
+            "on (default) or off: the shipped base profile's rules apply to every host",
+        ),
+        Setting(
             ("packs", "apply"),
             str,
             "threat packs applied to hosts with no rule of their own or their group's: all"

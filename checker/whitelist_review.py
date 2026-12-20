@@ -15,7 +15,7 @@ from checker.correlate import find_chains
 from checker.evidence import Store
 from checker.report import current_versions
 from checker.scoring import score
-from checker.whitelist import Whitelist, reapply
+from checker.whitelist import BASE_PROFILE, Whitelist, reapply
 
 EXPIRING = timedelta(days=30)
 
@@ -141,7 +141,11 @@ def stale(
                     continue
                 if placed.rule.expires <= today + EXPIRING:
                     expiring.add(f"{name}: expires {placed.rule.expires}")
-        live = {(p.file, p.rule.id): p for p in merged.rules if p.live(today)}
+        # The base profile applies everywhere unless switched off as a
+        # whole: its rules aren't the operator's to tidy away one by one.
+        live = {
+            (p.file, p.rule.id): p for p in merged.rules if p.live(today) and p.file != BASE_PROFILE
+        }
         for key, placed in live.items():
             rules[key] = f"{placed.rule.id} ({placed.layer}, {placed.file})"
         for row in usable_bundles(store, host):

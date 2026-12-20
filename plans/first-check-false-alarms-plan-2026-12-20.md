@@ -72,6 +72,7 @@ own login, and what followed from it, were judged like anyone else's.
    marked, as now. Only this machine holds that key. Someone with root on the server can write
    any log line they like anyway (#188), so this gives an attacker nothing they didn't have.
 3. **The account the tool signs in as, made before its first collection, is the setup's.**
+   **Decided: yes, as recommended (John, 2026-12-20).**
    Recommended: an `account.created` (and its own `group.created`) for the server's account,
    logged before the tool's first login to it, drops to info with "made for this tool". Its
    deletion of an earlier attempt stays low: the tool can't tell that from someone else's

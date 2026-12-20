@@ -684,9 +684,21 @@ def test_composer_s_record_of_its_packages_times_them_too():
     # Changed after the record too: dropped there since the last update.
     dropped = composer_item(ctime=(updated + timedelta(hours=1)).isoformat())
     assert band(dropped, record) == "low"
-    # A record that is a link, or has no time, times nothing.
+    # Within a minute of the record, as of autoload.php; past it, not.
+    for seconds, expected in ((50, "info"), (70, "low")):
+        later = composer_item(ctime=(updated + timedelta(seconds=seconds)).isoformat())
+        assert band(later, record) == expected, seconds
+    # A record that isn't one regular file of autoload.php's owner, or has no time, times
+    # nothing.
     assert band(unpacked, {**record, "type": "l"}) == "low"
+    assert band(unpacked, {**record, "type": "d"}) == "low"
+    assert band(unpacked, {**record, "nlink": 2}) == "low"
+    assert band(unpacked, {**record, "uid": 33}) == "low"
     assert band(unpacked, {**record, "ctime": None}) == "low"
+    # autoload.php's time with no zone beside the record's: the record still counts.
+    zoneless = {**autoload(app, ctime=(T0 - timedelta(days=90)).replace(tzinfo=None).isoformat())}
+    items = {**zoneless, script: unpacked, f"{app}/vendor/composer/installed.php": record}
+    assert [f.band for f in of(run([], snap(web_files=items)), "files.backdated")] == ["info"]
     # No autoload.php, no Composer application, whatever the record says.
     items = {script: unpacked, f"{app}/vendor/composer/installed.php": record}
     assert [f.band for f in of(run([], snap(web_files=items)), "files.backdated")] == ["low"]

@@ -177,7 +177,8 @@ A release with all five follows, so the server can be checked again from the web
   packages, `vendor/composer/installed.php`, is written after them at every install or update
   that changes one: on the server only Composer's own autoload maps were newer, by seconds.
   So a script is now timed against the newer of the two (John, 2026-12-20). `CHECKS_VERSION`
-  51.
+  51. Still unmeasured: a deploy that copies `vendor/` whole, where both files can land
+  before the packages by more than the slack.
 - **Step 5, the golden case** (`test/first-check-measurement`): `tests/test_first_check_shape.py`
   builds the case from the fresh Ubuntu 24.04 golden case (a throwaway server's real first
   collection). It adds PHP-FPM 8.4 with its JIT buffer, two Composer applications, the setup's

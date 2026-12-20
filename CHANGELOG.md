@@ -11,11 +11,11 @@ reviewed.
 
 ## Unreleased
 
-- A script in a Composer package is also told by Composer's record of its
-  packages, `vendor/composer/installed.php`. Composer rewrites
+- A script in a Composer package is also timed against Composer's record
+  of its packages, `vendor/composer/installed.php`. Composer rewrites
   `vendor/autoload.php` only when it changes, so after a package update
   the package's scripts looked backdated again. A script changed after
-  Composer last wrote either one still counts.
+  Composer last wrote both still counts.
 
 ## 0.3.3 (2026-12-20)
 

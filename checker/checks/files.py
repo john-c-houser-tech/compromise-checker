@@ -448,10 +448,11 @@ def _in_composer_package(path: str, items: dict) -> bool:
     Composer manages: one whose vendor/autoload.php the walk listed, in no
     upload, scratch or hidden folder. And only one Composer could have
     written: one changed no later than Composer last wrote, after the
-    packages, its record of them (vendor/composer/installed.php, at every
-    install or update that changes a package) or autoload.php (rewritten
-    only when its content changes; Composer 1 has no installed.php). A file
-    changed since (a script dropped and timestomped there) isn't one. At a
+    packages, its record of them (vendor/composer/installed.php, whenever
+    its content changes: every package change, and a new version or commit
+    of the application itself) or autoload.php (rewritten only when its
+    content changes; Composer 1 has no installed.php). A file changed since
+    (a script dropped and timestomped there) isn't one. At a
     first collection that is all there is to go on; after the baseline, a
     new or changed script here is files.web's finding too."""
     item = items.get(path) or {}
@@ -472,7 +473,9 @@ def _in_composer_package(path: str, items: dict) -> bool:
     if changed is None:
         return False
     record = items.get(application + "/vendor/composer/installed.php") or {}
-    marks = [autoload] + ([record] if record.get("type", "-") == "-" else [])
+    # Only as Composer writes it: one regular file, of autoload.php's owner.
+    whole = record.get("type", "-") == "-" and record.get("nlink", 1) == 1
+    marks = [autoload] + ([record] if whole and record.get("uid") == autoload.get("uid") else [])
     for mark in marks:
         written = parse_time(mark.get("ctime"))
         try:

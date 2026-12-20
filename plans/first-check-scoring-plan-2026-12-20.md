@@ -46,11 +46,11 @@ holds back one check firing many times, but nothing holds back many checks each 
 ## Decisions (John's to make, one at a time)
 
 1. **A ceiling for low findings together.**
-   Recommended: everything the low findings add, after the group and family caps, is at most
-   log 4, one medium finding's worth.
-   - **What it gives:** low findings alone can't take a host out of Low (2% → at most 7.5%), but
-     they still add to anything stronger. A medium and some lows give about 25%, Elevated; a high
-     and some lows about 62%, High. The case above, with its exposure, comes to about 9.3%.
+   **Decided: yes, as recommended (John, 2026-12-20), asked as one medium finding's worth (log 4);
+   decision 2 settles the size.** Recommended: everything the low findings add, after the group
+   and family caps, is at most a fixed amount.
+   - **What it gives:** low findings alone can't take a host out of Low, but they still add to
+     anything stronger (decision 2 has the figures).
    - **Chains:** they keep their own bonus on top, so lows that tell one attack's story still count
      as that story.
    - **The cost:** an intruder whose traces were all weak would also stay Low. Today four such
@@ -62,12 +62,18 @@ holds back one check firing many times, but nothing holds back many checks each 
      back at every check); raising Elevated's 10% edge (it moves every host's band, the strong
      findings' too).
 2. **The ceiling's size.**
-   Recommended: log 4.
-   - **Smaller ceilings:** log 3 gives 5.8% at most; log 2 gives 3.9%, the same doubling the
-     group and family caps allow.
-   - **Why log 4:** it keeps lows alone below Low's 10% edge, with a little room for a prior
-     raise: 2.5% plus the ceiling gives 9.3%, as the case does. log 3 leaves more room, at 7.1%.
-     A threat pack's raise is capped at tenfold, and at that cap lows alone reach about 45%.
+   Recommended: log 3, changed from log 4 once the corrected measurement showed how little room
+   log 4 leaves.
+   - **log 4:** lows alone reach at most 7.5% from the 2% prior. With the case's 2.5% prior,
+     they reach 9.3%, so any exposure a little larger than the server's would tip a clean server
+     back to Elevated.
+   - **log 3:** lows alone reach at most 5.8% from 2%, and 7.1% from 2.5%. They stay Low until an
+     exposure raises the prior to about 3.6%.
+   - **With a stronger finding, log 3 still counts lows:** a medium plus lows gives about 20%,
+     Elevated (25% with log 4). A high plus lows gives about 55%, High (62% with log 4).
+   - **log 2:** at most 3.9%, the same doubling the group and family caps allow. That would make
+     lows count for little beside a medium.
+
 ## Steps (one pull request each, after the decisions)
 
 1. **The ceiling** (both decisions): a cap kind `weak` in `scoring._apply_caps`, applied after

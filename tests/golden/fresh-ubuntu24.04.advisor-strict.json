@@ -6,30 +6,32 @@
   "band": "Low",
   "prior": 0.02,
   "hygiene_and_exposure": {
-   "band": "low",
+   "band": "medium",
    "counts": {
+    "exposure": {
+     "medium": 1
+    },
     "hygiene": {
-     "low": 5,
      "info": 5
     }
    }
   },
   "top_contributors": [
-   "F-7",
    "F-8",
    "F-9",
-   "F-10"
+   "F-10",
+   "F-11"
   ]
  },
  "findings": [
   {
-   "id": "F-7",
-   "check": "account.log_changes",
-   "variant": "group_created",
-   "band": "low",
-   "category": "compromise indicator",
-   "new": true,
-   "contribution": 0.4055,
+   "id": "F-5",
+   "check": "files.web",
+   "variant": "secrets",
+   "band": "medium",
+   "category": "exposure",
+   "new": false,
+   "contribution": 0.0,
    "suppressed": false
   },
   {
@@ -39,7 +41,7 @@
    "band": "low",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.231,
+   "contribution": 0.4055,
    "suppressed": false
   },
   {
@@ -55,7 +57,7 @@
   {
    "id": "F-10",
    "check": "account.log_changes",
-   "variant": "created",
+   "variant": "group_created",
    "band": "low",
    "category": "compromise indicator",
    "new": true,
@@ -64,56 +66,16 @@
   },
   {
    "id": "F-11",
-   "check": "process.injected",
-   "variant": "replaced",
+   "check": "account.log_changes",
+   "variant": "created",
    "band": "low",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
    "suppressed": false
   },
   {
    "id": "F-12",
-   "check": "process.injected",
-   "variant": "replaced",
-   "band": "low",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-13",
-   "check": "process.injected",
-   "variant": "replaced",
-   "band": "low",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-14",
-   "check": "process.injected",
-   "variant": "replaced",
-   "band": "low",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-15",
-   "check": "process.injected",
-   "variant": "replaced",
-   "band": "low",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-16",
    "check": "files.unowned",
    "variant": null,
    "band": "info",
@@ -123,7 +85,7 @@
    "suppressed": false
   },
   {
-   "id": "F-17",
+   "id": "F-13",
    "check": "persistence.homes",
    "variant": "unit",
    "band": "info",
@@ -133,7 +95,7 @@
    "suppressed": false
   },
   {
-   "id": "F-18",
+   "id": "F-14",
    "check": "web.exploit",
    "variant": "refused",
    "band": "info",
@@ -143,47 +105,47 @@
    "suppressed": false
   },
   {
+   "id": "F-15",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-16",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-17",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
+   "id": "F-18",
+   "check": "package.changed",
+   "variant": "config",
+   "band": "info",
+   "category": "hygiene",
+   "new": false,
+   "contribution": 0.0,
+   "suppressed": false
+  },
+  {
    "id": "F-19",
-   "check": "package.changed",
-   "variant": "config",
-   "band": "info",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-20",
-   "check": "package.changed",
-   "variant": "config",
-   "band": "info",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-21",
-   "check": "package.changed",
-   "variant": "config",
-   "band": "info",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-22",
-   "check": "package.changed",
-   "variant": "config",
-   "band": "info",
-   "category": "hygiene",
-   "new": false,
-   "contribution": 0.0,
-   "suppressed": false
-  },
-  {
-   "id": "F-23",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -233,7 +195,7 @@
    "suppressed": true
   },
   {
-   "id": "F-5",
+   "id": "F-6",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -243,7 +205,7 @@
    "suppressed": true
   },
   {
-   "id": "F-6",
+   "id": "F-7",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "low",

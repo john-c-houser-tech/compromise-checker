@@ -51,14 +51,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-18T20:20:53",
+      "when": "2026-12-20T17:11:21",
       "where": "auth_journal",
       "text": "new user: name=USER-1-0000, UID=1000, GID=1000, home=/home/USER-1-0000, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:20:53.358835+00:00",
-    "last_seen": "2026-12-18T20:20:53.358835+00:00"
+    "first_seen": "2026-12-20T17:11:21.994410+00:00",
+    "last_seen": "2026-12-20T17:11:21.994410+00:00"
    }
   },
   {
@@ -162,7 +162,7 @@
     "excerpts": [
      {
       "where": "web_files",
-      "text": "/var/www/proof/.user.ini: ctime=2026-12-18T20:21:17.551263+00:00 gid=0 inode=826987 mode=0644 mtime=2026-12-18T20:21:17.551263+00:00 name_flags=['hidden'] nlink=1 place=/var/www setgid=False setuid=False size=56 type=- uid=0"
+      "text": "/var/www/proof/.user.ini: ctime=2026-12-20T17:11:47.464329+00:00 gid=0 inode=136674 mode=0644 mtime=2026-12-20T17:11:47.464329+00:00 name_flags=['hidden'] nlink=1 place=/var/www setgid=False setuid=False size=56 type=- uid=0"
      }
     ],
     "uncertain": null,
@@ -188,14 +188,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-18T20:21:05",
+      "when": "2026-12-20T17:11:34",
       "where": "auth_journal",
       "text": "new group: name=compromise-checker, GID=959"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:21:05.746446+00:00",
-    "last_seen": "2026-12-18T20:21:05.746446+00:00"
+    "first_seen": "2026-12-20T17:11:34.773230+00:00",
+    "last_seen": "2026-12-20T17:11:34.773230+00:00"
    }
   },
   {
@@ -209,22 +209,22 @@
    "suppressed_by": null,
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "from_host": {
-    "summary": "dbus-broker-lau (pid 272): /usr/lib/libexpat.so.1.13.1 (deleted)",
+    "summary": "dbus-broker-lau (pid 279): /usr/lib/libexpat.so.1.13.1 (deleted)",
     "entities": [
      "program:dbus-broker-lau",
-     "pid:272",
+     "pid:279",
      "exe:/usr/bin/dbus-broker-launch"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=272 ppid=1 comm=dbus-broker-lau exe=/usr/bin/dbus-broker-launch cmdline=/usr/bin/dbus-broker-launch --scope system --audit uids=[81, 81, 81, 81] start_time=2026-12-18T20:18:42.320000+00:00 cwd=/"
+      "text": "pid=279 ppid=1 comm=dbus-broker-lau exe=/usr/bin/dbus-broker-launch cmdline=/usr/bin/dbus-broker-launch --scope system --audit uids=[81, 81, 81, 81] start_time=2026-12-20T17:08:25.760000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:42.320000+00:00",
-    "last_seen": "2026-12-18T20:18:42.320000+00:00"
+    "first_seen": "2026-12-20T17:08:25.760000+00:00",
+    "last_seen": "2026-12-20T17:08:25.760000+00:00"
    }
   },
   {
@@ -238,22 +238,22 @@
    "suppressed_by": null,
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "from_host": {
-    "summary": "sshd-session (pid 365): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "summary": "sshd-session (pid 346): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
     "entities": [
      "program:sshd-session",
-     "pid:365",
+     "pid:346",
      "exe:/usr/lib/ssh/sshd-session"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=365 ppid=1 comm=sshd-session exe=/usr/lib/ssh/sshd-session cmdline=sshd-session: root [postauth] uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:48.820000+00:00 cwd=/"
+      "text": "pid=346 ppid=1 comm=sshd-session exe=/usr/lib/ssh/sshd-session cmdline=sshd-session: root [postauth] uids=[0, 0, 0, 0] start_time=2026-12-20T17:09:02.750000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:48.820000+00:00",
-    "last_seen": "2026-12-18T20:18:48.820000+00:00"
+    "first_seen": "2026-12-20T17:09:02.750000+00:00",
+    "last_seen": "2026-12-20T17:09:02.750000+00:00"
    }
   },
   {
@@ -267,22 +267,22 @@
    "suppressed_by": null,
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "from_host": {
-    "summary": "sshd-session (pid 382): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "summary": "sshd-session (pid 362): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
     "entities": [
      "program:sshd-session",
-     "pid:382",
+     "pid:362",
      "exe:/usr/lib/ssh/sshd-session"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=382 ppid=365 comm=sshd-session exe=/usr/lib/ssh/sshd-session cmdline=sshd-session: root@notty uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:49.520000+00:00 cwd=/"
+      "text": "pid=362 ppid=346 comm=sshd-session exe=/usr/lib/ssh/sshd-session cmdline=sshd-session: root@notty uids=[0, 0, 0, 0] start_time=2026-12-20T17:09:05.560000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:49.520000+00:00",
-    "last_seen": "2026-12-18T20:18:49.520000+00:00"
+    "first_seen": "2026-12-20T17:09:05.560000+00:00",
+    "last_seen": "2026-12-20T17:09:05.560000+00:00"
    }
   },
   {
@@ -306,12 +306,12 @@
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=1 ppid=0 comm=systemd exe=/usr/lib/systemd/systemd cmdline=/usr/lib/systemd/systemd --switched-root --system --deserialize=55 uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:36.110000+00:00 cwd=/"
+      "text": "pid=1 ppid=0 comm=systemd exe=/usr/lib/systemd/systemd cmdline=/usr/lib/systemd/systemd --switched-root --system --deserialize=56 uids=[0, 0, 0, 0] start_time=2026-12-20T17:08:18.120000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:36.110000+00:00",
-    "last_seen": "2026-12-18T20:18:36.110000+00:00"
+    "first_seen": "2026-12-20T17:08:18.120000+00:00",
+    "last_seen": "2026-12-20T17:08:18.120000+00:00"
    }
   },
   {
@@ -325,22 +325,22 @@
    "suppressed_by": null,
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "from_host": {
-    "summary": "systemd-journal (pid 210): /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "summary": "systemd-journal (pid 213): /usr/lib/libzstd.so.1.5.7 (deleted)",
     "entities": [
      "program:systemd-journal",
-     "pid:210",
+     "pid:213",
      "exe:/usr/lib/systemd/systemd-journald"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=210 ppid=1 comm=systemd-journal exe=/usr/lib/systemd/systemd-journald cmdline=/usr/lib/systemd/systemd-journald uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:41.040000+00:00 cwd=/"
+      "text": "pid=213 ppid=1 comm=systemd-journal exe=/usr/lib/systemd/systemd-journald cmdline=/usr/lib/systemd/systemd-journald uids=[0, 0, 0, 0] start_time=2026-12-20T17:08:23.330000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:41.040000+00:00",
-    "last_seen": "2026-12-18T20:18:41.040000+00:00"
+    "first_seen": "2026-12-20T17:08:23.330000+00:00",
+    "last_seen": "2026-12-20T17:08:23.330000+00:00"
    }
   },
   {
@@ -354,22 +354,22 @@
    "suppressed_by": null,
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "from_host": {
-    "summary": "systemd-network (pid 297): /usr/lib/libzstd.so.1.5.7 (deleted)",
+    "summary": "systemd-network (pid 300): /usr/lib/libzstd.so.1.5.7 (deleted)",
     "entities": [
      "program:systemd-network",
-     "pid:297",
+     "pid:300",
      "exe:/usr/lib/systemd/systemd-networkd"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=297 ppid=1 comm=systemd-network exe=/usr/lib/systemd/systemd-networkd cmdline=/usr/lib/systemd/systemd-networkd uids=[977, 977, 977, 977] start_time=2026-12-18T20:18:46.170000+00:00 cwd=/"
+      "text": "pid=300 ppid=1 comm=systemd-network exe=/usr/lib/systemd/systemd-networkd cmdline=/usr/lib/systemd/systemd-networkd uids=[977, 977, 977, 977] start_time=2026-12-20T17:09:00.620000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:46.170000+00:00",
-    "last_seen": "2026-12-18T20:18:46.170000+00:00"
+    "first_seen": "2026-12-20T17:09:00.620000+00:00",
+    "last_seen": "2026-12-20T17:09:00.620000+00:00"
    }
   },
   {
@@ -383,22 +383,22 @@
    "suppressed_by": null,
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "from_host": {
-    "summary": "systemd-udevd (pid 211): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
+    "summary": "systemd-udevd (pid 214): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
     "entities": [
      "program:systemd-udevd",
-     "pid:211",
+     "pid:214",
      "exe:/usr/bin/udevadm"
     ],
     "entities_complete": true,
     "excerpts": [
      {
       "where": "running process",
-      "text": "pid=211 ppid=1 comm=systemd-udevd exe=/usr/bin/udevadm cmdline=/usr/lib/systemd/systemd-udevd uids=[0, 0, 0, 0] start_time=2026-12-18T20:18:41.050000+00:00 cwd=/"
+      "text": "pid=214 ppid=1 comm=systemd-udevd exe=/usr/bin/udevadm cmdline=/usr/lib/systemd/systemd-udevd uids=[0, 0, 0, 0] start_time=2026-12-20T17:08:23.340000+00:00 cwd=/"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:41.050000+00:00",
-    "last_seen": "2026-12-18T20:18:41.050000+00:00"
+    "first_seen": "2026-12-20T17:08:23.340000+00:00",
+    "last_seen": "2026-12-20T17:08:23.340000+00:00"
    }
   },
   {
@@ -420,7 +420,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-1-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-1-0000'] ctime=2026-12-18T20:20:55.900940+00:00 gid=1000 home=/home/USER-1-0000 inode=898146 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
+      "text": "/home/USER-1-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-1-0000'] ctime=2026-12-20T17:11:24.826081+00:00 gid=1000 home=/home/USER-1-0000 inode=907236 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
      }
     ],
     "uncertain": null,
@@ -447,7 +447,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-1-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-1-0000'] ctime=2026-12-18T20:20:55.900940+00:00 gid=1000 home=/home/USER-1-0000 inode=898147 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
+      "text": "/home/USER-1-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-1-0000'] ctime=2026-12-20T17:11:24.826081+00:00 gid=1000 home=/home/USER-1-0000 inode=907237 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
      }
     ],
     "uncertain": null,
@@ -474,7 +474,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-1-0000/.config/autostart/print-applet.desktop: accounts=['USER-1-0000'] ctime=2026-12-18T20:20:55.901941+00:00 gid=1000 home=/home/USER-1-0000 inode=898148 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
+      "text": "/home/USER-1-0000/.config/autostart/print-applet.desktop: accounts=['USER-1-0000'] ctime=2026-12-20T17:11:24.827081+00:00 gid=1000 home=/home/USER-1-0000 inode=907238 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1000"
      }
     ],
     "uncertain": null,
@@ -501,7 +501,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-2-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.945516+00:00 gid=1002 home=/home/USER-2-0000 inode=920543 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
+      "text": "/home/USER-2-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-2-0000'] ctime=2026-12-20T17:11:38.085237+00:00 gid=1002 home=/home/USER-2-0000 inode=929051 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
      }
     ],
     "uncertain": null,
@@ -528,7 +528,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-2-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.945516+00:00 gid=1002 home=/home/USER-2-0000 inode=920544 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
+      "text": "/home/USER-2-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-2-0000'] ctime=2026-12-20T17:11:38.085237+00:00 gid=1002 home=/home/USER-2-0000 inode=929052 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
      }
     ],
     "uncertain": null,
@@ -555,7 +555,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-2-0000/.config/autostart/print-applet.desktop: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.945516+00:00 gid=1002 home=/home/USER-2-0000 inode=920545 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
+      "text": "/home/USER-2-0000/.config/autostart/print-applet.desktop: accounts=['USER-2-0000'] ctime=2026-12-20T17:11:38.085237+00:00 gid=1002 home=/home/USER-2-0000 inode=929053 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1002"
      }
     ],
     "uncertain": null,
@@ -582,7 +582,7 @@
     "excerpts": [
      {
       "where": "systemd",
-      "text": "/home/USER-2-0000/.config/systemd/user/proof.service: accounts=['USER-2-0000'] ctime=2026-12-18T20:21:08.971928+00:00 gid=0 home=/home/USER-2-0000 inode=920572 mode=0644 mtime=2026-12-18T20:21:08.971928+00:00 nlink=1 record=file sha256=e60d856a4702104ded06244a7ff06f71e2cc2aacc378e7fbba20762a507d56fd size=34 type=- uid=0"
+      "text": "/home/USER-2-0000/.config/systemd/user/proof.service: accounts=['USER-2-0000'] ctime=2026-12-20T17:11:38.111500+00:00 gid=0 home=/home/USER-2-0000 inode=929080 mode=0644 mtime=2026-12-20T17:11:38.111500+00:00 nlink=1 record=file sha256=e60d856a4702104ded06244a7ff06f71e2cc2aacc378e7fbba20762a507d56fd size=34 type=- uid=0"
      }
     ],
     "uncertain": null,
@@ -609,7 +609,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-3-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-3-0000'] ctime=2026-12-18T20:21:06.990583+00:00 gid=959 home=/home/USER-3-0000 inode=909949 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
+      "text": "/home/USER-3-0000/.config/autostart/limine-snapper-notify.desktop: accounts=['USER-3-0000'] ctime=2026-12-20T17:11:35.978215+00:00 gid=959 home=/home/USER-3-0000 inode=918457 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
      }
     ],
     "uncertain": null,
@@ -636,7 +636,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-3-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-3-0000'] ctime=2026-12-18T20:21:06.990583+00:00 gid=959 home=/home/USER-3-0000 inode=909950 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
+      "text": "/home/USER-3-0000/.config/autostart/org.fcitx.Fcitx5.desktop: accounts=['USER-3-0000'] ctime=2026-12-20T17:11:35.978215+00:00 gid=959 home=/home/USER-3-0000 inode=918458 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
      }
     ],
     "uncertain": null,
@@ -663,7 +663,7 @@
     "excerpts": [
      {
       "where": "startup",
-      "text": "/home/USER-3-0000/.config/autostart/print-applet.desktop: accounts=['USER-3-0000'] ctime=2026-12-18T20:21:06.990583+00:00 gid=959 home=/home/USER-3-0000 inode=909951 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
+      "text": "/home/USER-3-0000/.config/autostart/print-applet.desktop: accounts=['USER-3-0000'] ctime=2026-12-20T17:11:35.979214+00:00 gid=959 home=/home/USER-3-0000 inode=918459 mode=0644 mtime=2026-12-09T23:13:20+00:00 nlink=1 record=file sha256=a0260e7f35579a73f77e257e9e3795abd8b33119a17b931ca6016a07036e1670 size=28 startup_dir=.config/autostart type=- uid=1001"
      }
     ],
     "uncertain": null,
@@ -689,14 +689,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-18T20:21:17",
+      "when": "2026-12-20T17:11:47",
       "where": "web_logs:/var/log/nginx/access.log",
-      "text": "127.0.0.1 - - [18/Dec/2026:20:21:17 +0000] \"GET /x?f=[MASKED:exploit:traversal] HTTP/1.1\" 404 153 \"https://ref.example/[MASKED:referrer]\" \"curl/8.23.0\""
+      "text": "127.0.0.1 - - [20/Dec/2026:17:11:47 +0000] \"GET /x?f=[MASKED:exploit:traversal] HTTP/1.1\" 404 153 \"https://ref.example/[MASKED:referrer]\" \"curl/8.23.0\""
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:21:17.015540+00:00",
-    "last_seen": "2026-12-18T20:21:17.015540+00:00"
+    "first_seen": "2026-12-20T17:11:47.020344+00:00",
+    "last_seen": "2026-12-20T17:11:47.020344+00:00"
    }
   },
   {
@@ -1529,14 +1529,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-18T20:21:07",
+      "when": "2026-12-20T17:11:36",
       "where": "auth_journal",
       "text": "new user: name=USER-2-0000, UID=1002, GID=1002, home=/home/USER-2-0000, shell=/bin/bash, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:21:07.807408+00:00",
-    "last_seen": "2026-12-18T20:21:07.807408+00:00"
+    "first_seen": "2026-12-20T17:11:36.827090+00:00",
+    "last_seen": "2026-12-20T17:11:36.827090+00:00"
    }
   },
   {
@@ -1557,14 +1557,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-18T20:21:05",
+      "when": "2026-12-20T17:11:34",
       "where": "auth_journal",
       "text": "new user: name=USER-3-0000, UID=1001, GID=959, home=/home/USER-3-0000, shell=/bin/sh, from=none"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:21:05.758083+00:00",
-    "last_seen": "2026-12-18T20:21:05.758083+00:00"
+    "first_seen": "2026-12-20T17:11:34.783544+00:00",
+    "last_seen": "2026-12-20T17:11:34.783544+00:00"
    }
   },
   {
@@ -1586,14 +1586,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-18T20:18:47",
+      "when": "2026-12-20T17:09:05",
       "where": "auth_journal",
-      "text": "Accepted publickey for root from IP-1-0000 port 27544 ssh2: ED25519 KEY-1-0000"
+      "text": "Accepted publickey for root from IP-1-0000 port 25758 ssh2: ED25519 KEY-1-0000"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-18T20:18:47.980230+00:00",
-    "last_seen": "2026-12-18T20:18:47.980230+00:00"
+    "first_seen": "2026-12-20T17:09:05.744600+00:00",
+    "last_seen": "2026-12-20T17:09:05.744600+00:00"
    }
   }
  ],

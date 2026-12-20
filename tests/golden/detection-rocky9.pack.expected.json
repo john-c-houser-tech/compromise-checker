@@ -2,12 +2,12 @@
  "checks": [
   {
    "check": "account.changes",
-   "findings": 4,
+   "findings": 5,
    "status": "ran"
   },
   {
    "check": "account.log_changes",
-   "findings": 14,
+   "findings": 15,
    "status": "ran"
   },
   {
@@ -77,7 +77,7 @@
   },
   {
    "check": "files.web",
-   "findings": 1,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -182,7 +182,7 @@
   },
   {
    "check": "net.listener",
-   "findings": 4,
+   "findings": 3,
    "status": "ran"
   },
   {
@@ -197,7 +197,7 @@
   },
   {
    "check": "net.peer",
-   "findings": 0,
+   "findings": 1,
    "status": "ran"
   },
   {
@@ -207,7 +207,7 @@
   },
   {
    "check": "net.transfer",
-   "findings": 0,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -217,12 +217,12 @@
   },
   {
    "check": "pack.detection",
-   "findings": 2,
+   "findings": 0,
    "status": "ran"
   },
   {
    "check": "pack.exposure",
-   "findings": 2,
+   "findings": 1,
    "status": "ran"
   },
   {
@@ -363,13 +363,13 @@
  ],
  "exposures": [
   {
-   "exposed_from": "2026-10-20T00:00:00+00:00",
+   "exposed_from": null,
    "exposed_until": null,
    "fix_time_exact": false,
    "judged": true,
    "pack": "golden-test-2026-10",
-   "share": 1.0,
-   "status": "vulnerable",
+   "share": 0.0,
+   "status": "fixed",
    "version": 1,
    "window_end": null,
    "window_start": "2026-10-20T00:00:00+00:00"
@@ -455,7 +455,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "accounts",
       "cc-toor",
       "added"
@@ -490,7 +490,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "containers",
       "podman: cc-priv",
       "added"
@@ -524,7 +524,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "unusual_files",
       "/tmp/.cc-sh",
       "added"
@@ -589,7 +589,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "web_files",
       "/usr/share/nginx/html/cc-shell.php",
       "added"
@@ -678,7 +678,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "logging",
       "service: auditd",
       "removed"
@@ -708,13 +708,13 @@
    "entities": [],
    "entities_complete": true,
    "evidence": [],
-   "first_seen": "2026-10-29T15:51:26+00:00",
-   "last_seen": "2026-10-29T15:51:26+00:00",
+   "first_seen": "2026-12-20T18:28:46+00:00",
+   "last_seen": "2026-12-20T18:28:46+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "type=DAEMON_END msg=audit(1793289086.766:735): op=terminate auid=0 uid=0 ses=1 pid=16562 subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 res=success\u001dAUID=\"root\" UID=\"root\"",
+   "summary": "type=DAEMON_END msg=audit(1797791326.378:8423): op=terminate auid=0 uid=0 ses=1 pid=16690 subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 res=success\u001dAUID=\"root\" UID=\"root\"",
    "title": "The audit daemon stopped, not during a shutdown",
    "uncertain": null,
    "variant": "audit_daemon"
@@ -732,7 +732,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "logging",
       "selinux",
       "changed"
@@ -762,7 +762,7 @@
    "entities": [
     "address:127.0.0.1",
     "account:www-data",
-    "pid:16523",
+    "pid:16652",
     "program:sleep",
     "exe:/usr/bin/sleep"
    ],
@@ -771,17 +771,17 @@
     {
      "live": [
       "processes",
-      16523
+      16652
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:21.320000+00:00",
-   "last_seen": "2026-10-29T15:51:21.320000+00:00",
+   "first_seen": "2026-12-20T18:28:40.790000+00:00",
+   "last_seen": "2026-12-20T18:28:40.790000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "sleep (pid 16523, www-data, /usr/bin/sleep): connected to 127.0.0.1 port 445, established",
+   "summary": "sleep (pid 16652, www-data, /usr/bin/sleep): connected to 127.0.0.1 port 445, established",
    "title": "A web-server account reached SMB",
    "uncertain": null,
    "variant": "smb_winrm"
@@ -802,7 +802,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "pam_rules",
       "/etc/pam.d/sshd: session optional pam_exec.so quiet /bin/true",
       "added"
@@ -836,7 +836,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "startup",
       "/etc/ld.so.preload",
       "added"
@@ -865,7 +865,7 @@
    "contribution": 2.9957,
    "entities": [
     "program:cc-sleep",
-    "pid:16482",
+    "pid:16611",
     "exe:/root/cc-sleep (deleted)"
    ],
    "entities_complete": true,
@@ -873,17 +873,17 @@
     {
      "live": [
       "processes",
-      16482
+      16611
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:18.120000+00:00",
-   "last_seen": "2026-10-29T15:51:18.120000+00:00",
+   "first_seen": "2026-12-20T18:28:37.360000+00:00",
+   "last_seen": "2026-12-20T18:28:37.360000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "cc-sleep (pid 16482): /root/cc-sleep (deleted)",
+   "summary": "cc-sleep (pid 16611): /root/cc-sleep (deleted)",
    "title": "A process whose program was deleted",
    "uncertain": null,
    "variant": "deleted"
@@ -898,7 +898,7 @@
    "contribution": 0.6931,
    "entities": [
     "program:cc-sleep",
-    "pid:16482",
+    "pid:16611",
     "exe:/root/cc-sleep (deleted)"
    ],
    "entities_complete": true,
@@ -906,17 +906,17 @@
     {
      "live": [
       "processes",
-      16482
+      16611
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:18.120000+00:00",
-   "last_seen": "2026-10-29T15:51:18.120000+00:00",
+   "first_seen": "2026-12-20T18:28:37.360000+00:00",
+   "last_seen": "2026-12-20T18:28:37.360000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "cc-sleep (pid 16482): /root/cc-sleep (deleted)",
+   "summary": "cc-sleep (pid 16611): /root/cc-sleep (deleted)",
    "title": "A process has code mapped from a scratch or home file",
    "uncertain": null,
    "variant": "scratch"
@@ -931,7 +931,7 @@
    "contribution": 2.9957,
    "entities": [
     "program:bash",
-    "pid:16494",
+    "pid:16623",
     "exe:/usr/bin/bash"
    ],
    "entities_complete": true,
@@ -939,17 +939,17 @@
     {
      "live": [
       "processes",
-      16494
+      16623
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:19.670000+00:00",
-   "last_seen": "2026-10-29T15:51:19.670000+00:00",
+   "first_seen": "2026-12-20T18:28:38.950000+00:00",
+   "last_seen": "2026-12-20T18:28:38.950000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "bash (pid 16494): stdin is tcp to 127.0.0.1:4444",
+   "summary": "bash (pid 16623): stdin is tcp to 127.0.0.1:4444",
    "title": "A shell talking to a network socket (a reverse shell)",
    "uncertain": null,
    "variant": null
@@ -964,15 +964,15 @@
    "contribution": 2.9957,
    "entities": [
     "account:ccadmin",
-    "key:SHA256:AXPuEMPU8ClhGRQ/21NkuEqppsBQFqvHcP8Jus4uRjI"
+    "key:SHA256:dQBccDxcquadVytms7VmNGCILDeSUyIgWLjVtkCy7dw"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "authorized_keys",
-      "ccadmin SHA256:AXPuEMPU8ClhGRQ/21NkuEqppsBQFqvHcP8Jus4uRjI /home/ccadmin/.ssh/authorized_keys",
+      "ccadmin SHA256:dQBccDxcquadVytms7VmNGCILDeSUyIgWLjVtkCy7dw /home/ccadmin/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -984,7 +984,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "ccadmin: ssh-ed25519 SHA256:AXPuEMPU8ClhGRQ/21NkuEqppsBQFqvHcP8Jus4uRjI in /home/ccadmin/.ssh/authorized_keys",
+   "summary": "ccadmin: ssh-ed25519 SHA256:dQBccDxcquadVytms7VmNGCILDeSUyIgWLjVtkCy7dw in /home/ccadmin/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -999,15 +999,15 @@
    "contribution": 0.1733,
    "entities": [
     "account:operator",
-    "key:SHA256:B8t61310m/RL9E9teOdFniHDwtckdIE7NP2Vw1Rkaj8"
+    "key:SHA256:BQn69UjxCjzDVKPF8qRaUnGjng0jocqhpMCkQTPCjkk"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "authorized_keys",
-      "operator SHA256:B8t61310m/RL9E9teOdFniHDwtckdIE7NP2Vw1Rkaj8 /root/.ssh/authorized_keys",
+      "operator SHA256:BQn69UjxCjzDVKPF8qRaUnGjng0jocqhpMCkQTPCjkk /root/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1019,7 +1019,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "operator: ssh-ed25519 SHA256:B8t61310m/RL9E9teOdFniHDwtckdIE7NP2Vw1Rkaj8 in /root/.ssh/authorized_keys",
+   "summary": "operator: ssh-ed25519 SHA256:BQn69UjxCjzDVKPF8qRaUnGjng0jocqhpMCkQTPCjkk in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1034,15 +1034,15 @@
    "contribution": 0.1733,
    "entities": [
     "account:operator",
-    "key:SHA256:BsQIrMxk7imzfB5tAxgnv6Wp5BM7wCxe5vnA/V2Vcgs"
+    "key:SHA256:ch483a45B1uN6zGnGf0VptklGCB2jjir2J7nJl1p5Uw"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "authorized_keys",
-      "operator SHA256:BsQIrMxk7imzfB5tAxgnv6Wp5BM7wCxe5vnA/V2Vcgs /root/.ssh/authorized_keys",
+      "operator SHA256:ch483a45B1uN6zGnGf0VptklGCB2jjir2J7nJl1p5Uw /root/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1054,7 +1054,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "operator: ssh-ed25519 SHA256:BsQIrMxk7imzfB5tAxgnv6Wp5BM7wCxe5vnA/V2Vcgs in /root/.ssh/authorized_keys",
+   "summary": "operator: ssh-ed25519 SHA256:ch483a45B1uN6zGnGf0VptklGCB2jjir2J7nJl1p5Uw in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1069,15 +1069,15 @@
    "contribution": 0.1733,
    "entities": [
     "account:root",
-    "key:SHA256:B8t61310m/RL9E9teOdFniHDwtckdIE7NP2Vw1Rkaj8"
+    "key:SHA256:BQn69UjxCjzDVKPF8qRaUnGjng0jocqhpMCkQTPCjkk"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "authorized_keys",
-      "root SHA256:B8t61310m/RL9E9teOdFniHDwtckdIE7NP2Vw1Rkaj8 /root/.ssh/authorized_keys",
+      "root SHA256:BQn69UjxCjzDVKPF8qRaUnGjng0jocqhpMCkQTPCjkk /root/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1089,7 +1089,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "root: ssh-ed25519 SHA256:B8t61310m/RL9E9teOdFniHDwtckdIE7NP2Vw1Rkaj8 in /root/.ssh/authorized_keys",
+   "summary": "root: ssh-ed25519 SHA256:BQn69UjxCjzDVKPF8qRaUnGjng0jocqhpMCkQTPCjkk in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1104,15 +1104,15 @@
    "contribution": 0.1733,
    "entities": [
     "account:root",
-    "key:SHA256:BsQIrMxk7imzfB5tAxgnv6Wp5BM7wCxe5vnA/V2Vcgs"
+    "key:SHA256:ch483a45B1uN6zGnGf0VptklGCB2jjir2J7nJl1p5Uw"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "authorized_keys",
-      "root SHA256:BsQIrMxk7imzfB5tAxgnv6Wp5BM7wCxe5vnA/V2Vcgs /root/.ssh/authorized_keys",
+      "root SHA256:ch483a45B1uN6zGnGf0VptklGCB2jjir2J7nJl1p5Uw /root/.ssh/authorized_keys",
       "added"
      ]
     }
@@ -1124,7 +1124,7 @@
    "raised_by_pack": null,
    "ratio": 20.0,
    "since_previous": true,
-   "summary": "root: ssh-ed25519 SHA256:BsQIrMxk7imzfB5tAxgnv6Wp5BM7wCxe5vnA/V2Vcgs in /root/.ssh/authorized_keys",
+   "summary": "root: ssh-ed25519 SHA256:ch483a45B1uN6zGnGf0VptklGCB2jjir2J7nJl1p5Uw in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
    "variant": "new_key"
@@ -1144,7 +1144,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "sshd_config",
       "/etc/ssh/sshd_config.d/00-cc-proof.conf: permitrootlogin yes",
       "added"
@@ -1179,7 +1179,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "sudo_rules",
       "/etc/sudoers.d/cc-admin: ccadmin ALL=(ALL) NOPASSWD: ALL",
       "added"
@@ -1213,31 +1213,31 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 248
+     "event": 909
     },
     {
-     "event": 249
+     "event": 910
     },
     {
-     "event": 250
+     "event": 911
     },
     {
-     "event": 251
+     "event": 912
     },
     {
-     "event": 252
+     "event": 913
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "web_files",
       "/usr/share/nginx/html/cc-shell.php",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
+   "first_seen": "2026-12-20T18:28:43.021686+00:00",
+   "last_seen": "2026-12-20T18:28:43.021686+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1256,7 +1256,7 @@
    "band": "high",
    "category": "compromise indicator",
    "check": "web.worker_child",
-   "contribution": 4.6052,
+   "contribution": 2.9957,
    "entities": [
     "account:apache",
     "program:bash"
@@ -1264,15 +1264,15 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 255
+     "event": 916
     }
    ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
-   "likelihood_ratio": 100.0,
+   "first_seen": "2026-12-20T18:28:43.021686+00:00",
+   "last_seen": "2026-12-20T18:28:43.021686+00:00",
+   "likelihood_ratio": null,
    "new": true,
-   "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
-   "ratio": 100.0,
+   "raised_by_pack": null,
+   "ratio": 20.0,
    "summary": "apache ran bash 1 time, e.g. sh -c uname -a",
    "title": "A web account started a shell running an attacker's command",
    "uncertain": null,
@@ -1294,24 +1294,24 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 253
+     "event": 914
     },
     {
-     "event": 258
+     "event": 919
     },
     {
-     "event": 260
+     "event": 921
     },
     {
-     "event": 262
+     "event": 923
     }
    ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
-   "likelihood_ratio": 100.0,
+   "first_seen": "2026-12-20T18:28:43.021686+00:00",
+   "last_seen": "2026-12-20T18:28:43.021686+00:00",
+   "likelihood_ratio": null,
    "new": true,
-   "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
-   "ratio": 100.0,
+   "raised_by_pack": null,
+   "ratio": 20.0,
    "summary": "apache ran bash 4 times, e.g. sh -c id",
    "title": "A web account started a shell running an attacker's command",
    "uncertain": null,
@@ -1333,24 +1333,24 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 254
+     "event": 915
     },
     {
-     "event": 259
+     "event": 920
     },
     {
-     "event": 261
+     "event": 922
     },
     {
-     "event": 263
+     "event": 924
     }
    ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
-   "likelihood_ratio": 100.0,
+   "first_seen": "2026-12-20T18:28:43.021686+00:00",
+   "last_seen": "2026-12-20T18:28:43.021686+00:00",
+   "likelihood_ratio": null,
    "new": true,
-   "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
-   "ratio": 100.0,
+   "raised_by_pack": null,
+   "ratio": 20.0,
    "summary": "apache ran id 4 times, e.g. id",
    "title": "A web account started a reconnaissance command",
    "uncertain": null,
@@ -1372,72 +1372,19 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 256
+     "event": 917
     }
    ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
-   "likelihood_ratio": 100.0,
+   "first_seen": "2026-12-20T18:28:43.021686+00:00",
+   "last_seen": "2026-12-20T18:28:43.021686+00:00",
+   "likelihood_ratio": null,
    "new": true,
-   "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
-   "ratio": 100.0,
+   "raised_by_pack": null,
+   "ratio": 20.0,
    "summary": "apache ran uname 1 time, e.g. uname -a",
    "title": "A web account started a reconnaissance command",
    "uncertain": null,
    "variant": "history"
-  },
-  {
-   "attack": [],
-   "band": "high",
-   "category": "exposure",
-   "check": "pack.exposure",
-   "contribution": 0.0,
-   "entities": [
-    "package:php-fpm",
-    "pack:golden-test-2026-10"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "item": [
-      "packages",
-      "php-fpm x86_64"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 20.0,
-   "summary": "php-fpm 8.0.30-8.el9_8.1 is before the fix 8.0.30-8.el9_8.2 (golden-test-2026-10 v1)",
-   "title": "A package is vulnerable to a threat a pack describes",
-   "uncertain": null,
-   "variant": "vulnerable"
-  },
-  {
-   "attack": [],
-   "band": "high",
-   "category": "exposure",
-   "check": "pack.exposure",
-   "contribution": 0.0,
-   "entities": [
-    "setting:session.upload_progress.enabled",
-    "pack:golden-test-2026-10"
-   ],
-   "entities_complete": true,
-   "evidence": [],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 20.0,
-   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php.ini: on (PHP's default: set in no file)",
-   "title": "A threat pack's mitigation isn't in place",
-   "uncertain": null,
-   "variant": "mitigation_missing"
   },
   {
    "attack": [
@@ -1446,7 +1393,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
-   "contribution": 0.231,
+   "contribution": 0.1733,
    "entities": [
     "account:cc-toor"
    ],
@@ -1454,7 +1401,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "accounts",
       "cc-toor",
       "added"
@@ -1480,7 +1427,7 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
-   "contribution": 0.231,
+   "contribution": 0.1733,
    "entities": [
     "account:ccadmin"
    ],
@@ -1488,7 +1435,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "accounts",
       "ccadmin",
       "added"
@@ -1514,7 +1461,41 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.changes",
-   "contribution": 0.231,
+   "contribution": 0.1733,
+   "entities": [
+    "account:ccdata"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "change": [
+      "rocky9-20261220T182417Z-d54399b3",
+      "accounts",
+      "ccdata",
+      "added"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "since_previous": true,
+   "summary": "ccdata (UID 1003, shell /bin/bash)",
+   "title": "A new account",
+   "uncertain": null,
+   "variant": "new"
+  },
+  {
+   "attack": [
+    "T1136.001"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.changes",
+   "contribution": 0.1733,
    "entities": [
     "account:www-data"
    ],
@@ -1522,7 +1503,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "accounts",
       "www-data",
       "added"
@@ -1555,11 +1536,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 239
+     "event": 900
     }
    ],
-   "first_seen": "2026-10-29T15:51:18.143068+00:00",
-   "last_seen": "2026-10-29T15:51:18.143068+00:00",
+   "first_seen": "2026-12-20T18:28:37.398785+00:00",
+   "last_seen": "2026-12-20T18:28:37.398785+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1576,23 +1557,51 @@
    "band": "medium",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.5363,
+   "contribution": 0.3024,
    "entities": [
     "account:ccadmin"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 1019
+     "event": 1684
     }
    ],
-   "first_seen": "2026-10-29T15:52:06.507971+00:00",
-   "last_seen": "2026-10-29T15:52:06.507971+00:00",
+   "first_seen": "2026-12-20T18:29:26.009304+00:00",
+   "last_seen": "2026-12-20T18:29:26.009304+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
    "summary": "created: ccadmin UID 1002",
+   "title": "An account or group was changed (from the logs)",
+   "uncertain": null,
+   "variant": "created"
+  },
+  {
+   "attack": [
+    "T1136.001"
+   ],
+   "band": "medium",
+   "category": "compromise indicator",
+   "check": "account.log_changes",
+   "contribution": 0.3024,
+   "entities": [
+    "account:ccdata"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 1685
+    }
+   ],
+   "first_seen": "2026-12-20T18:29:26.095893+00:00",
+   "last_seen": "2026-12-20T18:29:26.095893+00:00",
+   "likelihood_ratio": null,
+   "new": true,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "created: ccdata UID 1003",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
    "variant": "created"
@@ -1670,163 +1679,163 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 272
+     "event": 948
     },
     {
-     "event": 282
+     "event": 950
     },
     {
-     "event": 287
+     "event": 953
     },
     {
-     "event": 288
+     "event": 959
     },
     {
-     "event": 295
+     "event": 960
     },
     {
-     "event": 299
+     "event": 966
     },
     {
-     "event": 302
+     "event": 969
     },
     {
-     "event": 309
+     "event": 974
     },
     {
-     "event": 314
+     "event": 980
     },
     {
-     "event": 317
+     "event": 984
     },
     {
-     "event": 324
+     "event": 987
     },
     {
-     "event": 325
+     "event": 992
     },
     {
-     "event": 331
+     "event": 999
     },
     {
-     "event": 338
+     "event": 1002
     },
     {
-     "event": 345
+     "event": 1007
     },
     {
-     "event": 351
+     "event": 1015
     },
     {
-     "event": 356
+     "event": 1019
     },
     {
-     "event": 360
+     "event": 1020
     },
     {
-     "event": 366
+     "event": 1029
     },
     {
-     "event": 368
+     "event": 1031
     },
     {
-     "event": 372
+     "event": 1036
     },
     {
-     "event": 381
+     "event": 1044
     },
     {
-     "event": 384
+     "event": 1045
     },
     {
-     "event": 392
+     "event": 1053
     },
     {
-     "event": 395
+     "event": 1056
     },
     {
-     "event": 396
+     "event": 1064
     },
     {
-     "event": 402
+     "event": 1069
     },
     {
-     "event": 410
+     "event": 1077
     },
     {
-     "event": 414
+     "event": 1078
     },
     {
-     "event": 416
+     "event": 1082
     },
     {
-     "event": 424
+     "event": 1089
     },
     {
-     "event": 429
+     "event": 1096
     },
     {
-     "event": 432
+     "event": 1099
     },
     {
-     "event": 437
+     "event": 1107
     },
     {
-     "event": 444
+     "event": 1109
     },
     {
-     "event": 448
+     "event": 1112
     },
     {
-     "event": 458
+     "event": 1119
     },
     {
-     "event": 460
+     "event": 1122
     },
     {
-     "event": 465
+     "event": 1132
     },
     {
-     "event": 470
+     "event": 1135
     },
     {
-     "event": 472
+     "event": 1136
     },
     {
-     "event": 483
+     "event": 1144
     },
     {
-     "event": 487
+     "event": 1152
     },
     {
-     "event": 492
+     "event": 1157
     },
     {
-     "event": 496
+     "event": 1158
     },
     {
-     "event": 502
+     "event": 1166
     },
     {
-     "event": 503
+     "event": 1169
     },
     {
-     "event": 509
+     "event": 1174
     },
     {
-     "event": 512
+     "event": 1183
     },
     {
-     "event": 517
+     "event": 1187
     }
    ],
-   "first_seen": "2026-10-29T15:51:30.482080+00:00",
-   "last_seen": "2026-10-29T15:51:33.169583+00:00",
+   "first_seen": "2026-12-20T18:28:50.514214+00:00",
+   "last_seen": "2026-12-20T18:28:52.800096+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "2026-10-29: 60 new domains: d0.invalid, d1.invalid, d10.invalid, d11.invalid, d12.invalid, d13.invalid, d14.invalid, d15.invalid and 52 more",
+   "summary": "2026-12-20: 60 new domains: d0.invalid, d1.invalid, d10.invalid, d11.invalid, d12.invalid, d13.invalid, d14.invalid, d15.invalid and 52 more",
    "title": "Mail to many recipient domains never written to before",
    "uncertain": null,
    "variant": null
@@ -1845,163 +1854,163 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 272
+     "event": 948
     },
     {
-     "event": 282
+     "event": 950
     },
     {
-     "event": 287
+     "event": 953
     },
     {
-     "event": 288
+     "event": 959
     },
     {
-     "event": 295
+     "event": 960
     },
     {
-     "event": 299
+     "event": 966
     },
     {
-     "event": 302
+     "event": 969
     },
     {
-     "event": 309
+     "event": 974
     },
     {
-     "event": 314
+     "event": 980
     },
     {
-     "event": 317
+     "event": 984
     },
     {
-     "event": 324
+     "event": 987
     },
     {
-     "event": 325
+     "event": 992
     },
     {
-     "event": 331
+     "event": 999
     },
     {
-     "event": 338
+     "event": 1002
     },
     {
-     "event": 345
+     "event": 1007
     },
     {
-     "event": 351
+     "event": 1015
     },
     {
-     "event": 356
+     "event": 1019
     },
     {
-     "event": 360
+     "event": 1020
     },
     {
-     "event": 366
+     "event": 1029
     },
     {
-     "event": 368
+     "event": 1031
     },
     {
-     "event": 372
+     "event": 1036
     },
     {
-     "event": 381
+     "event": 1044
     },
     {
-     "event": 384
+     "event": 1045
     },
     {
-     "event": 392
+     "event": 1053
     },
     {
-     "event": 395
+     "event": 1056
     },
     {
-     "event": 396
+     "event": 1064
     },
     {
-     "event": 402
+     "event": 1069
     },
     {
-     "event": 410
+     "event": 1077
     },
     {
-     "event": 414
+     "event": 1078
     },
     {
-     "event": 416
+     "event": 1082
     },
     {
-     "event": 424
+     "event": 1089
     },
     {
-     "event": 429
+     "event": 1096
     },
     {
-     "event": 432
+     "event": 1099
     },
     {
-     "event": 437
+     "event": 1107
     },
     {
-     "event": 444
+     "event": 1109
     },
     {
-     "event": 448
+     "event": 1112
     },
     {
-     "event": 458
+     "event": 1119
     },
     {
-     "event": 460
+     "event": 1122
     },
     {
-     "event": 465
+     "event": 1132
     },
     {
-     "event": 470
+     "event": 1135
     },
     {
-     "event": 472
+     "event": 1136
     },
     {
-     "event": 483
+     "event": 1144
     },
     {
-     "event": 487
+     "event": 1152
     },
     {
-     "event": 492
+     "event": 1157
     },
     {
-     "event": 496
+     "event": 1158
     },
     {
-     "event": 502
+     "event": 1166
     },
     {
-     "event": 503
+     "event": 1169
     },
     {
-     "event": 509
+     "event": 1174
     },
     {
-     "event": 512
+     "event": 1183
     },
     {
-     "event": 517
+     "event": 1187
     }
    ],
-   "first_seen": "2026-10-29T15:51:30.482080+00:00",
-   "last_seen": "2026-10-29T15:51:36.469720+00:00",
+   "first_seen": "2026-12-20T18:28:50.514214+00:00",
+   "last_seen": "2026-12-20T18:28:55.976416+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "2026-10-29: 150 deliveries attempted; the baseline averaged 1.0 a day",
+   "summary": "2026-12-20: 150 deliveries attempted; the baseline averaged 1.0 a day",
    "title": "A sudden jump in outgoing mail",
    "uncertain": null,
    "variant": "deliveries"
@@ -2020,158 +2029,158 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 270
+     "event": 936
     },
     {
-     "event": 275
+     "event": 938
     },
     {
-     "event": 277
+     "event": 941
     },
     {
-     "event": 280
+     "event": 943
     },
     {
-     "event": 286
+     "event": 947
     },
     {
-     "event": 292
+     "event": 951
     },
     {
-     "event": 296
+     "event": 956
     },
     {
-     "event": 304
+     "event": 962
     },
     {
-     "event": 308
+     "event": 973
     },
     {
-     "event": 312
+     "event": 977
     },
     {
-     "event": 318
+     "event": 983
     },
     {
-     "event": 322
+     "event": 990
     },
     {
-     "event": 329
+     "event": 994
     },
     {
-     "event": 335
+     "event": 997
     },
     {
-     "event": 340
+     "event": 1004
     },
     {
-     "event": 343
+     "event": 1009
     },
     {
-     "event": 348
+     "event": 1012
     },
     {
-     "event": 353
+     "event": 1018
     },
     {
-     "event": 358
+     "event": 1025
     },
     {
-     "event": 363
+     "event": 1028
     },
     {
-     "event": 370
+     "event": 1034
     },
     {
-     "event": 375
+     "event": 1039
     },
     {
-     "event": 378
+     "event": 1042
     },
     {
-     "event": 383
+     "event": 1048
     },
     {
-     "event": 388
+     "event": 1051
     },
     {
-     "event": 391
+     "event": 1059
     },
     {
-     "event": 399
+     "event": 1062
     },
     {
-     "event": 404
+     "event": 1067
     },
     {
-     "event": 407
+     "event": 1072
     },
     {
-     "event": 412
+     "event": 1075
     },
     {
-     "event": 419
+     "event": 1084
     },
     {
-     "event": 422
+     "event": 1087
     },
     {
-     "event": 427
+     "event": 1092
     },
     {
-     "event": 434
+     "event": 1095
     },
     {
-     "event": 438
+     "event": 1102
     },
     {
-     "event": 442
+     "event": 1105
     },
     {
-     "event": 447
+     "event": 1114
     },
     {
-     "event": 452
+     "event": 1117
     },
     {
-     "event": 455
+     "event": 1124
     },
     {
-     "event": 462
+     "event": 1127
     },
     {
-     "event": 467
+     "event": 1130
     },
     {
-     "event": 474
+     "event": 1137
     },
     {
-     "event": 477
+     "event": 1142
     },
     {
-     "event": 480
+     "event": 1147
     },
     {
-     "event": 485
+     "event": 1150
     },
     {
-     "event": 490
+     "event": 1155
     },
     {
-     "event": 495
+     "event": 1162
     },
     {
-     "event": 500
+     "event": 1165
     },
     {
-     "event": 507
+     "event": 1172
     },
     {
-     "event": 514
+     "event": 1177
     }
    ],
-   "first_seen": "2026-10-29T15:51:30.463785+00:00",
-   "last_seen": "2026-10-29T15:51:36.465528+00:00",
+   "first_seen": "2026-12-20T18:28:50.326814+00:00",
+   "last_seen": "2026-12-20T18:28:55.972709+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2194,7 +2203,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "network_files",
       "/etc/hosts",
       "changed"
@@ -2224,7 +2233,7 @@
    "entities": [
     "address:169.254.169.254",
     "account:root",
-    "pid:16505",
+    "pid:16634",
     "program:sleep",
     "exe:/usr/bin/sleep"
    ],
@@ -2233,17 +2242,17 @@
     {
      "live": [
       "processes",
-      16505
+      16634
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:20.700000+00:00",
-   "last_seen": "2026-10-29T15:51:20.700000+00:00",
+   "first_seen": "2026-12-20T18:28:40.030000+00:00",
+   "last_seen": "2026-12-20T18:28:40.030000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "sleep (pid 16505, root, /usr/bin/sleep): connected to 169.254.169.254 port 80, established",
+   "summary": "sleep (pid 16634, root, /usr/bin/sleep): connected to 169.254.169.254 port 80, established",
    "title": "A program other than the cloud agent reached the metadata address",
    "uncertain": null,
    "variant": null
@@ -2258,7 +2267,7 @@
    "check": "net.tunnel",
    "contribution": 1.3863,
    "entities": [
-    "pid:16531",
+    "pid:16660",
     "program:ssh",
     "account:root",
     "exe:/usr/bin/ssh"
@@ -2268,17 +2277,17 @@
     {
      "live": [
       "processes",
-      16531
+      16660
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:21.540000+00:00",
-   "last_seen": "2026-10-29T15:51:21.540000+00:00",
+   "first_seen": "2026-12-20T18:28:41.120000+00:00",
+   "last_seen": "2026-12-20T18:28:41.120000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "ssh (pid 16531, root): -R 127.0.0.1:2222:127.0.0.1:22; ssh -f -N -o StrictHostKeyChecking=no -o BatchMode=yes -i /root/.ssh/cc_tunnel -R 127.0.0.1:2222:127.0.0.1:22 root@127.0.0.1",
+   "summary": "ssh (pid 16660, root): -R 127.0.0.1:2222:127.0.0.1:22; ssh -f -N -o StrictHostKeyChecking=no -o BatchMode=yes -i /root/.ssh/cc_tunnel -R 127.0.0.1:2222:127.0.0.1:22 root@127.0.0.1",
    "title": "An SSH client forwarding ports (a tunnel)",
    "uncertain": null,
    "variant": null
@@ -2293,7 +2302,7 @@
    "check": "net.tunnel",
    "contribution": 0.6931,
    "entities": [
-    "pid:16534",
+    "pid:16663",
     "program:sshd"
    ],
    "entities_complete": true,
@@ -2301,89 +2310,20 @@
     {
      "live": [
       "processes",
-      16534
+      16663
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:21.580000+00:00",
-   "last_seen": "2026-10-29T15:51:21.580000+00:00",
+   "first_seen": "2026-12-20T18:28:41.170000+00:00",
+   "last_seen": "2026-12-20T18:28:41.170000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "sshd session (pid 16534) listening on 127.0.0.1 port 2222",
+   "summary": "sshd session (pid 16663) listening on 127.0.0.1 port 2222",
    "title": "An SSH session listening on a port (a remote forward)",
    "uncertain": null,
    "variant": null
-  },
-  {
-   "attack": [],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "pack.detection",
-   "contribution": 2.0794,
-   "entities": [
-    "pack:golden-test-2026-10",
-    "uid:48"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "event": 254
-    },
-    {
-     "event": 256
-    },
-    {
-     "event": 259
-    },
-    {
-     "event": 261
-    },
-    {
-     "event": 263
-    }
-   ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
-   "likelihood_ratio": 8.0,
-   "new": true,
-   "raised_by_pack": null,
-   "ratio": 8.0,
-   "summary": "5 matching events within 1m from 48 (5 in all) (golden-test-2026-10 v1, since the host was exposed)",
-   "title": "A web account probing the host",
-   "uncertain": null,
-   "variant": "golden-test-2026-10/shell-probe"
-  },
-  {
-   "attack": [],
-   "band": "medium",
-   "category": "compromise indicator",
-   "check": "pack.detection",
-   "contribution": 0.6931,
-   "entities": [
-    "pack:golden-test-2026-10",
-    "path:/usr/share/nginx/html/cc-shell.php"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "item": [
-      "web_files",
-      "/usr/share/nginx/html/cc-shell.php"
-     ]
-    }
-   ],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": 4.0,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "web_files present: /usr/share/nginx/html/cc-shell.php (golden-test-2026-10 v1, since the host was exposed)",
-   "title": "A web shell's name in a web root",
-   "uncertain": null,
-   "variant": "golden-test-2026-10/shell-script"
   },
   {
    "attack": [
@@ -2394,14 +2334,14 @@
    "check": "persistence.at_jobs",
    "contribution": 0.0,
    "entities": [
-    "path:/var/spool/at/a0000101c80f0e"
+    "path:/var/spool/at/a0000101c93427"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "item": [
       "cron",
-      "/var/spool/at/a0000101c80f0e"
+      "/var/spool/at/a0000101c93427"
      ]
     }
    ],
@@ -2411,7 +2351,7 @@
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "/var/spool/at/a0000101c80f0e (owner UID 0)",
+   "summary": "/var/spool/at/a0000101c93427 (owner UID 0)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host rocky9",
@@ -2438,7 +2378,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "cron",
       "/etc/cron.d/cc-proof",
       "added"
@@ -2473,7 +2413,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "systemd",
       "/etc/systemd/system/cc-proof.service",
       "added"
@@ -2508,7 +2448,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "systemd",
       "/etc/systemd/system/cc-proof.timer",
       "added"
@@ -2542,7 +2482,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "software_files",
       "/etc/pki/rpm-gpg/RPM-GPG-KEY-cc-proof",
       "added"
@@ -2574,7 +2514,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "software_files",
       "/etc/yum.repos.d/cc-proof.repo",
       "added"
@@ -2608,15 +2548,15 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "packages",
       "nmap x86_64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:29+00:00",
-   "last_seen": "2026-10-29T15:51:29+00:00",
+   "first_seen": "2026-12-20T18:28:49+00:00",
+   "last_seen": "2026-12-20T18:28:49+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2642,15 +2582,15 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "packages",
       "nmap-ncat x86_64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:29+00:00",
-   "last_seen": "2026-10-29T15:51:29+00:00",
+   "first_seen": "2026-12-20T18:28:48+00:00",
+   "last_seen": "2026-12-20T18:28:48+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2677,11 +2617,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 244
+     "event": 905
     }
    ],
-   "first_seen": "2026-10-29T15:51:21.619723+00:00",
-   "last_seen": "2026-10-29T15:51:21.619723+00:00",
+   "first_seen": "2026-12-20T18:28:41.218771+00:00",
+   "last_seen": "2026-12-20T18:28:41.218771+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2707,11 +2647,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 244
+     "event": 905
     }
    ],
-   "first_seen": "2026-10-29T15:51:21.619723+00:00",
-   "last_seen": "2026-10-29T15:51:21.619723+00:00",
+   "first_seen": "2026-12-20T18:28:41.218771+00:00",
+   "last_seen": "2026-12-20T18:28:41.218771+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2739,21 +2679,21 @@
    "contribution": 0.0,
    "entities": [
     "account:root",
-    "address:203.0.113.9"
+    "address:203.0.113.5"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 153
+     "event": 630
     }
    ],
-   "first_seen": "2026-10-29T15:48:12.176053+00:00",
-   "last_seen": "2026-10-29T15:48:12.176053+00:00",
+   "first_seen": "2026-12-20T18:22:31.217313+00:00",
+   "last_seen": "2026-12-20T18:22:31.217313+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "root from 203.0.113.9 (publickey)",
+   "summary": "root from 203.0.113.5 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host rocky9",
@@ -2779,11 +2719,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 252
+     "event": 913
     }
    ],
-   "first_seen": "2026-10-29T15:51:23.041747+00:00",
-   "last_seen": "2026-10-29T15:51:23.041747+00:00",
+   "first_seen": "2026-12-20T18:28:43.021686+00:00",
+   "last_seen": "2026-12-20T18:28:43.021686+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2795,23 +2735,77 @@
   },
   {
    "attack": [
+    "T1552.001"
+   ],
+   "band": "medium",
+   "category": "exposure",
+   "check": "files.web",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/www/proof/.user.ini"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "web_files",
+      "/var/www/proof/.user.ini"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/www/proof/.user.ini: a web server may serve it",
+   "title": "A secrets or repository file inside a web root",
+   "uncertain": null,
+   "variant": "secrets"
+  },
+  {
+   "attack": [],
+   "band": "medium",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "variant": "mitigation_missing"
+  },
+  {
+   "attack": [
     "T1136.001"
    ],
    "band": "low",
    "category": "compromise indicator",
    "check": "account.log_changes",
-   "contribution": 0.0673,
+   "contribution": 0.0262,
    "entities": [
     "account:www-data"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 240
+     "event": 901
     }
    ],
-   "first_seen": "2026-10-29T15:51:20.809118+00:00",
-   "last_seen": "2026-10-29T15:51:20.809118+00:00",
+   "first_seen": "2026-12-20T18:28:40.204115+00:00",
+   "last_seen": "2026-12-20T18:28:40.204115+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -2828,7 +2822,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "container.new",
-   "contribution": 0.174,
+   "contribution": 0.1201,
    "entities": [
     "container:podman: cc-priv",
     "image:docker.io/library/alpine"
@@ -2837,7 +2831,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "containers",
       "podman: cc-priv",
       "added"
@@ -2861,7 +2855,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.174,
+   "contribution": 0.1201,
    "entities": [
     "program:sshd-session",
     "address:127.0.0.1",
@@ -2871,7 +2865,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "listeners",
       "tcp 127.0.0.1:2222 netns=net:[4026531840]",
       "added"
@@ -2895,7 +2889,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.0991,
+   "contribution": 0.1027,
    "entities": [
     "program:python3",
     "address:127.0.0.1",
@@ -2905,7 +2899,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "listeners",
       "tcp 127.0.0.1:4444 netns=net:[4026531840]",
       "added"
@@ -2929,7 +2923,7 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "net.listener",
-   "contribution": 0.0991,
+   "contribution": 0.1027,
    "entities": [
     "program:python3",
     "address:127.0.0.1",
@@ -2939,7 +2933,7 @@
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "listeners",
       "tcp 127.0.0.1:445 netns=net:[4026531840]",
       "added"
@@ -2962,20 +2956,19 @@
    "attack": [],
    "band": "low",
    "category": "compromise indicator",
-   "check": "net.listener",
-   "contribution": 0.0991,
+   "check": "net.peer",
+   "contribution": 0.1201,
    "entities": [
-    "program:local",
-    "address:0.0.0.0",
-    "account:postfix"
+    "program:curl",
+    "address:203.0.113.7"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
-      "listeners",
-      "udp 0.0.0.0:37756 netns=net:[4026531840]",
+      "rocky9-20261220T182417Z-d54399b3",
+      "peers",
+      "curl 203.0.113.7/24 port 443",
       "added"
      ]
     }
@@ -2987,23 +2980,92 @@
    "raised_by_pack": null,
    "ratio": 1.5,
    "since_previous": true,
-   "summary": "udp 0.0.0.0:37756 netns=net:[4026531840]: local",
-   "title": "A new listening port",
+   "summary": "curl 203.0.113.7/24 port 443 (open at collection)",
+   "title": "A new outgoing destination",
    "uncertain": null,
-   "variant": null
+   "variant": "new_destination"
+  },
+  {
+   "attack": [
+    "T1560.001",
+    "T1074.001"
+   ],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.transfer",
+   "contribution": 0.1201,
+   "entities": [
+    "path:/tmp/cc-data.tar.gz",
+    "account:ccdata"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "unusual_files",
+      "/tmp/cc-data.tar.gz"
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T18:29:26.571681+00:00",
+   "last_seen": "2026-12-20T18:29:26.571681+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "/tmp/cc-data.tar.gz (60 MB)",
+   "title": "A large archive in a scratch place",
+   "uncertain": null,
+   "variant": "archive"
+  },
+  {
+   "attack": [
+    "T1105",
+    "T1048"
+   ],
+   "band": "low",
+   "category": "compromise indicator",
+   "check": "net.transfer",
+   "contribution": 0.1201,
+   "entities": [
+    "address:203.0.113.8",
+    "account:ccdata",
+    "pid:17666",
+    "program:curl",
+    "exe:/usr/bin/curl"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      17666
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T18:29:26.560000+00:00",
+   "last_seen": "2026-12-20T18:29:30.413915+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "curl (pid 17666, ccdata, /usr/bin/curl): connected to 203.0.113.8 port 443, established",
+   "title": "A transfer tool talking to a public address",
+   "uncertain": null,
+   "variant": "tool"
   },
   {
    "attack": [],
    "band": "low",
    "category": "compromise indicator",
    "check": "package.changed",
-   "contribution": 0.174,
+   "contribution": 0.1201,
    "entities": [],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "checksum_store",
       "/var/lib/rpm/rpmdb.sqlite",
       "changed"
@@ -3011,7 +3073,7 @@
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "checksum_store",
       "/var/lib/rpm/rpmdb.sqlite-shm",
       "changed"
@@ -3019,7 +3081,7 @@
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "checksum_store",
       "/var/lib/rpm/rpmdb.sqlite-wal",
       "changed"
@@ -3043,17 +3105,20 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "persistence.changes",
-   "contribution": 0.0379,
+   "contribution": 0.0262,
    "entities": [
     "path:/home/ccadmin/.bash_logout",
     "path:/home/ccadmin/.bash_profile",
-    "path:/home/ccadmin/.bashrc"
+    "path:/home/ccadmin/.bashrc",
+    "path:/home/ccdata/.bash_logout",
+    "path:/home/ccdata/.bash_profile",
+    "path:/home/ccdata/.bashrc"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "startup",
       "/home/ccadmin/.bash_logout",
       "added"
@@ -3061,7 +3126,7 @@
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "startup",
       "/home/ccadmin/.bash_profile",
       "added"
@@ -3069,9 +3134,33 @@
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "startup",
       "/home/ccadmin/.bashrc",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261220T182417Z-d54399b3",
+      "startup",
+      "/home/ccdata/.bash_logout",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261220T182417Z-d54399b3",
+      "startup",
+      "/home/ccdata/.bash_profile",
+      "added"
+     ]
+    },
+    {
+     "change": [
+      "rocky9-20261220T182417Z-d54399b3",
+      "startup",
+      "/home/ccdata/.bashrc",
       "added"
      ]
     }
@@ -3083,7 +3172,7 @@
    "raised_by_pack": null,
    "ratio": 1.5,
    "since_previous": true,
-   "summary": "3 file(s) in /home/ccadmin, each the same as /etc/skel's, which is as it was at the baseline: /home/ccadmin/.bash_logout, /home/ccadmin/.bash_profile, /home/ccadmin/.bashrc",
+   "summary": "6 file(s) in /home/ccadmin, /home/ccdata, each the same as /etc/skel's, which is as it was at the baseline: /home/ccadmin/.bash_logout, /home/ccadmin/.bash_profile, /home/ccadmin/.bashrc, /home/ccdata/.bash_logout, /home/ccdata/.bash_profile, /home/ccdata/.bashrc",
    "title": "Start-up files copied from /etc/skel into new homes",
    "uncertain": null,
    "variant": "skel_copy"
@@ -3096,7 +3185,7 @@
    "contribution": 0.0,
    "entities": [
     "program:firewalld",
-    "pid:624",
+    "pid:638",
     "exe:/usr/bin/python3.9"
    ],
    "entities_complete": true,
@@ -3104,17 +3193,17 @@
     {
      "live": [
       "processes",
-      624
+      638
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:48:03.610000+00:00",
-   "last_seen": "2026-10-29T15:48:03.610000+00:00",
+   "first_seen": "2026-12-20T18:22:14.870000+00:00",
+   "last_seen": "2026-12-20T18:22:14.870000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "firewalld (pid 624): /memfd:libffi (deleted)",
+   "summary": "firewalld (pid 638): /memfd:libffi (deleted)",
    "suppressed_by": {
     "file": "checker/profiles/base.yaml",
     "layer": "profile base",
@@ -3131,18 +3220,18 @@
    "band": "low",
    "category": "compromise indicator",
    "check": "software.packages",
-   "contribution": 0.174,
+   "contribution": 0.1201,
    "entities": [
     "package:libibverbs",
     "package:libpcap",
-    "package:nmap",
-    "package:nmap-ncat"
+    "package:nmap-ncat",
+    "package:nmap"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "packages",
       "libibverbs x86_64",
       "added"
@@ -3150,7 +3239,7 @@
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "packages",
       "libpcap x86_64",
       "added"
@@ -3158,29 +3247,29 @@
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "packages",
-      "nmap x86_64",
+      "nmap-ncat x86_64",
       "added"
      ]
     },
     {
      "change": [
-      "rocky9-20261029T155023Z-16c06382",
+      "rocky9-20261220T182417Z-d54399b3",
       "packages",
-      "nmap-ncat x86_64",
+      "nmap x86_64",
       "added"
      ]
     }
    ],
-   "first_seen": "2026-10-29T15:51:29+00:00",
-   "last_seen": "2026-10-29T15:51:29+00:00",
+   "first_seen": "2026-12-20T18:28:48+00:00",
+   "last_seen": "2026-12-20T18:28:49+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 1.5,
    "since_previous": true,
-   "summary": "4: libibverbs, libpcap, nmap, nmap-ncat",
+   "summary": "4: libibverbs, libpcap, nmap-ncat, nmap",
    "title": "Packages installed since the baseline",
    "uncertain": null,
    "variant": "installed"
@@ -3197,11 +3286,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 205
+     "event": 803
     }
    ],
-   "first_seen": "2026-10-29T15:50:21.172464+00:00",
-   "last_seen": "2026-10-29T15:50:21.172464+00:00",
+   "first_seen": "2026-12-20T18:24:13.866649+00:00",
+   "last_seen": "2026-12-20T18:24:13.866649+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3223,11 +3312,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 204
+     "event": 802
     }
    ],
-   "first_seen": "2026-10-29T15:50:21.143539+00:00",
-   "last_seen": "2026-10-29T15:50:21.143539+00:00",
+   "first_seen": "2026-12-20T18:24:13.832885+00:00",
+   "last_seen": "2026-12-20T18:24:13.832885+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3249,11 +3338,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 202
+     "event": 800
     }
    ],
-   "first_seen": "2026-10-29T15:50:20.934007+00:00",
-   "last_seen": "2026-10-29T15:50:20.934007+00:00",
+   "first_seen": "2026-12-20T18:24:13.577252+00:00",
+   "last_seen": "2026-12-20T18:24:13.577252+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3275,11 +3364,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 182
+     "event": 763
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.838428+00:00",
-   "last_seen": "2026-10-29T15:50:07.838428+00:00",
+   "first_seen": "2026-12-20T18:23:59.406720+00:00",
+   "last_seen": "2026-12-20T18:23:59.406720+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3301,11 +3390,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 180
+     "event": 761
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.665892+00:00",
-   "last_seen": "2026-10-29T15:50:07.665892+00:00",
+   "first_seen": "2026-12-20T18:23:59.244836+00:00",
+   "last_seen": "2026-12-20T18:23:59.244836+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3327,11 +3416,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 203
+     "event": 801
     }
    ],
-   "first_seen": "2026-10-29T15:50:20.960459+00:00",
-   "last_seen": "2026-10-29T15:50:20.960459+00:00",
+   "first_seen": "2026-12-20T18:24:13.604830+00:00",
+   "last_seen": "2026-12-20T18:24:13.604830+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3353,11 +3442,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 181
+     "event": 762
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.725135+00:00",
-   "last_seen": "2026-10-29T15:50:07.725135+00:00",
+   "first_seen": "2026-12-20T18:23:59.301724+00:00",
+   "last_seen": "2026-12-20T18:23:59.301724+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3379,11 +3468,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 179
+     "event": 756
     }
    ],
-   "first_seen": "2026-10-29T15:50:04.200782+00:00",
-   "last_seen": "2026-10-29T15:50:04.200782+00:00",
+   "first_seen": "2026-12-20T18:23:56.247732+00:00",
+   "last_seen": "2026-12-20T18:23:56.247732+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3412,11 +3501,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 174
+     "event": 748
     }
    ],
-   "first_seen": "2026-10-29T15:49:58.698342+00:00",
-   "last_seen": "2026-10-29T15:49:58.698342+00:00",
+   "first_seen": "2026-12-20T18:23:51.110193+00:00",
+   "last_seen": "2026-12-20T18:23:51.110193+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3446,11 +3535,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 183
+     "event": 764
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.908176+00:00",
-   "last_seen": "2026-10-29T15:50:07.908176+00:00",
+   "first_seen": "2026-12-20T18:23:59.449560+00:00",
+   "last_seen": "2026-12-20T18:23:59.449560+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3473,11 +3562,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 184
+     "event": 765
     }
    ],
-   "first_seen": "2026-10-29T15:50:07.908371+00:00",
-   "last_seen": "2026-10-29T15:50:07.908371+00:00",
+   "first_seen": "2026-12-20T18:23:59.449626+00:00",
+   "last_seen": "2026-12-20T18:23:59.449626+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3528,11 +3617,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 216
+     "event": 810
     }
    ],
-   "first_seen": "2026-10-29T15:50:23.041747+00:00",
-   "last_seen": "2026-10-29T15:50:23.041747+00:00",
+   "first_seen": "2026-12-20T18:24:16.021686+00:00",
+   "last_seen": "2026-12-20T18:24:16.021686+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
@@ -3845,7 +3934,6 @@
  ],
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
-  "nftables rules were read only as text (an nft without JSON, a very large ruleset, or an older collection): a rule's comment could disguise what follows it",
   "login hours not judged for 2 accounts: fewer than 10 logins or 21 days of history"
  ],
  "score": {
@@ -3855,7 +3943,7 @@
     "account": "ccadmin",
     "chain": "new-account-escalated-used",
     "events": [
-     1022
+     1691
     ],
     "findings": [
      18,
@@ -3874,6 +3962,17 @@
     ],
     "ratio": 5.0,
     "title": "A script new since the baseline answered requests, then the web account started a shell or tool"
+   },
+   {
+    "account": "ccdata",
+    "chain": "data-gathered-sent",
+    "events": [],
+    "findings": [
+     64,
+     65
+    ],
+    "ratio": 5.0,
+    "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
    }
   ],
   "contributors": [
@@ -3883,7 +3982,7 @@
     "contribution": 4.6052,
     "finding": 0,
     "ratio": 100.0,
-    "share": 0.0505,
+    "share": 0.052,
     "title": "An account other than root has UID 0"
    },
    {
@@ -3892,17 +3991,8 @@
     "contribution": 4.6052,
     "finding": 1,
     "ratio": 100.0,
-    "share": 0.0505,
+    "share": 0.052,
     "title": "/etc/ld.so.preload loads a library into every program"
-   },
-   {
-    "capped": null,
-    "check": "web.worker_child",
-    "contribution": 4.6052,
-    "finding": 26,
-    "ratio": 100.0,
-    "share": 0.0505,
-    "title": "A web account started a shell running an attacker's command"
    },
    {
     "capped": null,
@@ -3910,7 +4000,7 @@
     "contribution": 2.9957,
     "finding": 2,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A new account whose primary group is root-equivalent"
    },
    {
@@ -3919,7 +4009,7 @@
     "contribution": 2.9957,
     "finding": 3,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A container that holds the host since the baseline"
    },
    {
@@ -3928,7 +4018,7 @@
     "contribution": 2.9957,
     "finding": 4,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A new privileged file since the baseline"
    },
    {
@@ -3937,7 +4027,7 @@
     "contribution": 2.9957,
     "finding": 6,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A new script in a web root"
    },
    {
@@ -3946,7 +4036,7 @@
     "contribution": 2.9957,
     "finding": 7,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A shell history file is a link to /dev/null"
    },
    {
@@ -3955,7 +4045,7 @@
     "contribution": 2.9957,
     "finding": 8,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A log was truncated since the previous collection"
    },
    {
@@ -3964,7 +4054,7 @@
     "contribution": 2.9957,
     "finding": 9,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A logging service that ran at the baseline isn't running"
    },
    {
@@ -3973,7 +4063,7 @@
     "contribution": 2.9957,
     "finding": 11,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "SELinux was turned down since the baseline"
    },
    {
@@ -3982,7 +4072,7 @@
     "contribution": 2.9957,
     "finding": 12,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A web-server account reached SMB"
    },
    {
@@ -3991,7 +4081,7 @@
     "contribution": 2.9957,
     "finding": 13,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A PAM line was added that runs a program (pam_exec)"
    },
    {
@@ -4000,7 +4090,7 @@
     "contribution": 2.9957,
     "finding": 15,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A process whose program was deleted"
    },
    {
@@ -4009,7 +4099,7 @@
     "contribution": 2.9957,
     "finding": 17,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A shell talking to a network socket (a reverse shell)"
    },
    {
@@ -4018,7 +4108,7 @@
     "contribution": 2.9957,
     "finding": 18,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A new authorized SSH key"
    },
    {
@@ -4027,7 +4117,7 @@
     "contribution": 2.9957,
     "finding": 23,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "An sshd setting was added"
    },
    {
@@ -4036,17 +4126,17 @@
     "contribution": 2.9957,
     "finding": 24,
     "ratio": 20.0,
-    "share": 0.0328,
+    "share": 0.0338,
     "title": "A new sudo rule without a password (NOPASSWD)"
    },
    {
     "capped": null,
-    "check": "pack.detection",
-    "contribution": 2.0794,
-    "finding": 44,
-    "ratio": 8.0,
-    "share": 0.0228,
-    "title": "A web account probing the host"
+    "check": "web.worker_child",
+    "contribution": 2.9957,
+    "finding": 26,
+    "ratio": 20.0,
+    "share": 0.0338,
+    "title": "A web account started a shell running an attacker's command"
    },
    {
     "capped": null,
@@ -4054,7 +4144,7 @@
      "account": "ccadmin",
      "chain": "new-account-escalated-used",
      "events": [
-      1022
+      1691
      ],
      "findings": [
       18,
@@ -4067,7 +4157,7 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.0176,
+    "share": 0.0182,
     "title": "A new account or key, given privilege, then used to log in"
    },
    {
@@ -4087,16 +4177,36 @@
     "contribution": 1.6094,
     "finding": null,
     "ratio": 5.0,
-    "share": 0.0176,
+    "share": 0.0182,
     "title": "A script new since the baseline answered requests, then the web account started a shell or tool"
+   },
+   {
+    "capped": null,
+    "chain": {
+     "account": "ccdata",
+     "chain": "data-gathered-sent",
+     "events": [],
+     "findings": [
+      64,
+      65
+     ],
+     "ratio": 5.0,
+     "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
+    },
+    "check": "chain:data-gathered-sent",
+    "contribution": 1.6094,
+    "finding": null,
+    "ratio": 5.0,
+    "share": 0.0182,
+    "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
    },
    {
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 35,
+    "finding": 34,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "An account or group was changed (from the logs)"
    },
    {
@@ -4105,7 +4215,7 @@
     "contribution": 1.3863,
     "finding": 37,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "Mail to many recipient domains never written to before"
    },
    {
@@ -4114,7 +4224,7 @@
     "contribution": 1.3863,
     "finding": 38,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "A sudden jump in outgoing mail"
    },
    {
@@ -4123,7 +4233,7 @@
     "contribution": 1.3863,
     "finding": 39,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "Mail submitted by a web-server account"
    },
    {
@@ -4132,7 +4242,7 @@
     "contribution": 1.3863,
     "finding": 40,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "A network configuration file was changed"
    },
    {
@@ -4141,7 +4251,7 @@
     "contribution": 1.3863,
     "finding": 41,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "A program other than the cloud agent reached the metadata address"
    },
    {
@@ -4150,52 +4260,52 @@
     "contribution": 1.3863,
     "finding": 42,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "An SSH client forwarding ports (a tunnel)"
    },
    {
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 47,
+    "finding": 45,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "A new cron file"
    },
    {
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 50,
+    "finding": 48,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "A package signing key was added"
    },
    {
     "capped": null,
     "check": "software.tools",
     "contribution": 1.3863,
-    "finding": 52,
+    "finding": 50,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "An attack or tunnelling tool was installed"
    },
    {
     "capped": null,
     "check": "ssh.login",
     "contribution": 1.3863,
-    "finding": 54,
+    "finding": 52,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "Logins from an address never seen before"
    },
    {
     "capped": null,
     "check": "web.exploit",
     "contribution": 1.3863,
-    "finding": 57,
+    "finding": 55,
     "ratio": 4.0,
-    "share": 0.0152,
+    "share": 0.0157,
     "title": "A traversal attack answered"
    },
    {
@@ -4204,7 +4314,7 @@
     "contribution": 0.6931,
     "finding": 5,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A program in a scratch directory"
    },
    {
@@ -4213,7 +4323,7 @@
     "contribution": 0.6931,
     "finding": 10,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "The audit daemon stopped, not during a shutdown"
    },
    {
@@ -4222,7 +4332,7 @@
     "contribution": 0.6931,
     "finding": 14,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A new startup file"
    },
    {
@@ -4231,7 +4341,7 @@
     "contribution": 0.6931,
     "finding": 16,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A process has code mapped from a scratch or home file"
    },
    {
@@ -4240,7 +4350,7 @@
     "contribution": 0.6931,
     "finding": 25,
     "ratio": 20.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A script new since the baseline answered requests"
    },
    {
@@ -4249,61 +4359,61 @@
     "contribution": 0.6931,
     "finding": 43,
     "ratio": 4.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "An SSH session listening on a port (a remote forward)"
-   },
-   {
-    "capped": "family",
-    "check": "pack.detection",
-    "contribution": 0.6931,
-    "finding": 45,
-    "ratio": 4.0,
-    "share": 0.0076,
-    "title": "A web shell's name in a web root"
    },
    {
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.6931,
-    "finding": 51,
+    "finding": 49,
     "ratio": 4.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "A package repository was added"
    },
    {
     "capped": "family",
     "check": "software.tools",
     "contribution": 0.6931,
-    "finding": 53,
+    "finding": 51,
     "ratio": 4.0,
-    "share": 0.0076,
+    "share": 0.0078,
     "title": "An attack or tunnelling tool was installed"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.5363,
+    "contribution": 0.3024,
+    "finding": 35,
+    "ratio": 4.0,
+    "share": 0.0034,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.3024,
     "finding": 36,
     "ratio": 4.0,
-    "share": 0.0059,
+    "share": 0.0034,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.3024,
-    "finding": 48,
+    "finding": 46,
     "ratio": 4.0,
-    "share": 0.0033,
+    "share": 0.0034,
     "title": "A new systemd file"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.3024,
-    "finding": 49,
+    "finding": 47,
     "ratio": 4.0,
-    "share": 0.0033,
+    "share": 0.0034,
     "title": "A new systemd file"
    },
    {
@@ -4311,8 +4421,8 @@
     "check": "web.worker_child",
     "contribution": 0.231,
     "finding": 27,
-    "ratio": 100.0,
-    "share": 0.0025,
+    "ratio": 20.0,
+    "share": 0.0026,
     "title": "A web account started a shell running an attacker's command"
    },
    {
@@ -4320,8 +4430,8 @@
     "check": "web.worker_child",
     "contribution": 0.231,
     "finding": 28,
-    "ratio": 100.0,
-    "share": 0.0025,
+    "ratio": 20.0,
+    "share": 0.0026,
     "title": "A web account started a reconnaissance command"
    },
    {
@@ -4329,72 +4439,9 @@
     "check": "web.worker_child",
     "contribution": 0.231,
     "finding": 29,
-    "ratio": 100.0,
-    "share": 0.0025,
+    "ratio": 20.0,
+    "share": 0.0026,
     "title": "A web account started a reconnaissance command"
-   },
-   {
-    "capped": "family",
-    "check": "account.changes",
-    "contribution": 0.231,
-    "finding": 32,
-    "ratio": 4.0,
-    "share": 0.0025,
-    "title": "A new account"
-   },
-   {
-    "capped": "family",
-    "check": "account.changes",
-    "contribution": 0.231,
-    "finding": 33,
-    "ratio": 4.0,
-    "share": 0.0025,
-    "title": "A new account"
-   },
-   {
-    "capped": "family",
-    "check": "account.changes",
-    "contribution": 0.231,
-    "finding": 34,
-    "ratio": 4.0,
-    "share": 0.0025,
-    "title": "A new account"
-   },
-   {
-    "capped": "weak",
-    "check": "container.new",
-    "contribution": 0.174,
-    "finding": 59,
-    "ratio": 1.5,
-    "share": 0.0019,
-    "title": "A container new since the baseline"
-   },
-   {
-    "capped": "weak",
-    "check": "net.listener",
-    "contribution": 0.174,
-    "finding": 60,
-    "ratio": 1.5,
-    "share": 0.0019,
-    "title": "A new listening port"
-   },
-   {
-    "capped": "weak",
-    "check": "package.changed",
-    "contribution": 0.174,
-    "finding": 64,
-    "ratio": 1.5,
-    "share": 0.0019,
-    "title": "The package managers' checksum lists changed since the baseline"
-   },
-   {
-    "capped": "weak",
-    "check": "software.packages",
-    "contribution": 0.174,
-    "finding": 67,
-    "ratio": 1.5,
-    "share": 0.0019,
-    "title": "Packages installed since the baseline"
    },
    {
     "capped": "family",
@@ -4402,7 +4449,7 @@
     "contribution": 0.1733,
     "finding": 19,
     "ratio": 20.0,
-    "share": 0.0019,
+    "share": 0.002,
     "title": "A new authorized SSH key"
    },
    {
@@ -4411,7 +4458,7 @@
     "contribution": 0.1733,
     "finding": 20,
     "ratio": 20.0,
-    "share": 0.0019,
+    "share": 0.002,
     "title": "A new authorized SSH key"
    },
    {
@@ -4420,7 +4467,7 @@
     "contribution": 0.1733,
     "finding": 21,
     "ratio": 20.0,
-    "share": 0.0019,
+    "share": 0.002,
     "title": "A new authorized SSH key"
    },
    {
@@ -4429,81 +4476,160 @@
     "contribution": 0.1733,
     "finding": 22,
     "ratio": 20.0,
-    "share": 0.0019,
+    "share": 0.002,
     "title": "A new authorized SSH key"
    },
    {
     "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.0991,
-    "finding": 61,
-    "ratio": 1.5,
-    "share": 0.0011,
-    "title": "A new listening port"
+    "check": "account.changes",
+    "contribution": 0.1733,
+    "finding": 30,
+    "ratio": 4.0,
+    "share": 0.002,
+    "title": "A new account"
    },
    {
     "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.0991,
-    "finding": 62,
-    "ratio": 1.5,
-    "share": 0.0011,
-    "title": "A new listening port"
+    "check": "account.changes",
+    "contribution": 0.1733,
+    "finding": 31,
+    "ratio": 4.0,
+    "share": 0.002,
+    "title": "A new account"
    },
    {
     "capped": "family",
+    "check": "account.changes",
+    "contribution": 0.1733,
+    "finding": 32,
+    "ratio": 4.0,
+    "share": 0.002,
+    "title": "A new account"
+   },
+   {
+    "capped": "family",
+    "check": "account.changes",
+    "contribution": 0.1733,
+    "finding": 33,
+    "ratio": 4.0,
+    "share": 0.002,
+    "title": "A new account"
+   },
+   {
+    "capped": "weak",
+    "check": "container.new",
+    "contribution": 0.1201,
+    "finding": 59,
+    "ratio": 1.5,
+    "share": 0.0014,
+    "title": "A container new since the baseline"
+   },
+   {
+    "capped": "weak",
     "check": "net.listener",
-    "contribution": 0.0991,
+    "contribution": 0.1201,
+    "finding": 60,
+    "ratio": 1.5,
+    "share": 0.0014,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "weak",
+    "check": "net.peer",
+    "contribution": 0.1201,
     "finding": 63,
     "ratio": 1.5,
-    "share": 0.0011,
+    "share": 0.0014,
+    "title": "A new outgoing destination"
+   },
+   {
+    "capped": "weak",
+    "check": "net.transfer",
+    "contribution": 0.1201,
+    "finding": 64,
+    "ratio": 1.5,
+    "share": 0.0014,
+    "title": "A large archive in a scratch place"
+   },
+   {
+    "capped": "weak",
+    "check": "net.transfer",
+    "contribution": 0.1201,
+    "finding": 65,
+    "ratio": 1.5,
+    "share": 0.0014,
+    "title": "A transfer tool talking to a public address"
+   },
+   {
+    "capped": "weak",
+    "check": "package.changed",
+    "contribution": 0.1201,
+    "finding": 66,
+    "ratio": 1.5,
+    "share": 0.0014,
+    "title": "The package managers' checksum lists changed since the baseline"
+   },
+   {
+    "capped": "weak",
+    "check": "software.packages",
+    "contribution": 0.1201,
+    "finding": 69,
+    "ratio": 1.5,
+    "share": 0.0014,
+    "title": "Packages installed since the baseline"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.1027,
+    "finding": 61,
+    "ratio": 1.5,
+    "share": 0.0012,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.1027,
+    "finding": 62,
+    "ratio": 1.5,
+    "share": 0.0012,
     "title": "A new listening port"
    },
    {
     "capped": "family",
     "check": "account.log_changes",
-    "contribution": 0.0673,
+    "contribution": 0.0262,
     "finding": 58,
     "ratio": 1.5,
-    "share": 0.0007,
+    "share": 0.0003,
     "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
     "check": "persistence.changes",
-    "contribution": 0.0379,
-    "finding": 65,
+    "contribution": 0.0262,
+    "finding": 67,
     "ratio": 1.5,
-    "share": 0.0004,
+    "share": 0.0003,
     "title": "Start-up files copied from /etc/skel into new homes"
    }
   ],
   "hygiene_and_exposure": {
-   "band": "high",
+   "band": "medium",
    "counts": {
     "exposure": {
-     "high": 2
+     "medium": 2
     },
     "hygiene": {
      "info": 10
     }
    }
   },
-  "log_odds": 88.9603,
+  "log_odds": 84.6467,
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 1.0,
-  "raised_by": [
-   {
-    "log_raise": 1.6094379124341003,
-    "pack": "golden-test-2026-10",
-    "ratio": 5.0,
-    "share": 1.0,
-    "status": "vulnerable",
-    "version": 1
-   }
-  ],
-  "raised_prior": 0.0926,
   "version": 8
  },
  "whitelist": {

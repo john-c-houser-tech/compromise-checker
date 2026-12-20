@@ -120,6 +120,9 @@ ARCHIVE = re.compile(
     r"|cpio|part)$"
 )
 LARGE_ARCHIVE = 50 * 1024 * 1024
+# When an archive was written, for the data-leaving chain: its change time, which a program
+# can't set back the way it can its modification time (the modification time when it's missing).
+ARCHIVE_TIME = "ctime"
 # Bridges for containers and VMs: what they "send" goes into the guests.
 VIRTUAL_BRIDGES = re.compile(r"^(?:lo|docker\d*|br-|cni|cbr|virbr|lxdbr|podman|flannel|veth)")
 # ssh's options that take an argument (man ssh), and those that forward.
@@ -221,6 +224,23 @@ def _user(process, users) -> str:
     uids = process.get("uids") or []
     effective = uids[1] if len(uids) > 1 else (uids[0] if uids else None)
     return users.get(effective, str(effective))
+
+
+# Tools that send through an ssh they start, which holds the socket (scp, sftp, rsync -e ssh).
+OVER_SSH = {"scp", "sftp", "rsync"}
+
+
+def _transfer_tool(process, processes) -> dict[str, Any] | None:
+    """The transfer tool behind a socket's holder: the holder itself, or the
+    scp, sftp or rsync whose ssh holds it."""
+    name = _runs(process)[1]
+    if name in DOWNLOADERS:
+        return process
+    if name == "ssh":
+        parent = processes.get(process.get("ppid"))
+        if parent is not None and _runs(parent)[1] in OVER_SSH:
+            return parent
+    return None
 
 
 def _socket_finding(check_id, title, band, process, sock, users, variant=None):
@@ -1250,10 +1270,17 @@ def promiscuous(context: Context) -> list[Finding]:
     variants=("archive", "tool", "counters"),
 )
 def transfer(context: Context) -> list[Finding]:
-    """Each weak alone (low): mostly material for chains."""
+    """Each weak alone (low): mostly material for chains. An archive names
+    its owner and when it was written, so the data-leaving chain can tie it
+    to a transfer tool that account ran (plans/first-check-scoring-plan,
+    decision 4)."""
     findings = []
+    processes, users = _processes(context), _accounts_by_uid(context)
     for path, item in context.items("unusual_files").items():
         if (item.get("size") or 0) >= LARGE_ARCHIVE and ARCHIVE.search(path.lower()):
+            uid = item.get("uid")
+            owner = [f"account:{users.get(uid, str(uid))}"] if uid is not None else []
+            written = item.get(ARCHIVE_TIME) or item.get("mtime")
             findings.append(
                 Finding(
                     "net.transfer",
@@ -1261,30 +1288,33 @@ def transfer(context: Context) -> list[Finding]:
                     COMPROMISE,
                     "low",
                     f"{path} ({item.get('size') // (1024 * 1024)} MB)",
-                    [f"path:{path}"],
+                    [f"path:{path}", *owner],
                     [{"item": ["unusual_files", path]}],
+                    written,
+                    written,
                     variant="archive",
                 )
             )
-    processes, users = _processes(context), _accounts_by_uid(context)
     for sock in context.snapshot.live.get("sockets", []):
         remote = sock.get("remote") or []
         if not _open(sock) or not _public(str(remote[0])):
             continue
         for process in _holders(sock, processes):
-            if _runs(process)[1] not in DOWNLOADERS:
+            tool = _transfer_tool(process, processes)
+            if tool is None:
                 continue
-            findings.append(
-                _socket_finding(
-                    "net.transfer",
-                    "A transfer tool talking to a public address",
-                    "low",
-                    process,
-                    sock,
-                    users,
-                    "tool",
-                )
+            found = _socket_finding(
+                "net.transfer",
+                "A transfer tool talking to a public address",
+                "low",
+                tool,
+                sock,
+                users,
+                "tool",
             )
+            # Still talking when the collection ran: seen from its start until then.
+            found.last_seen = context.collected_at or found.last_seen
+            findings.append(found)
     for interface in context.snapshot.live.get("interfaces", []):
         name = str(interface.get("name"))
         rx, tx = interface.get("rx_bytes") or 0, interface.get("tx_bytes") or 0

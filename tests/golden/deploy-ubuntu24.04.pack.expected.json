@@ -222,7 +222,7 @@
   },
   {
    "check": "pack.exposure",
-   "findings": 1,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -363,13 +363,13 @@
  ],
  "exposures": [
   {
-   "exposed_from": null,
+   "exposed_from": "2026-10-20T00:00:00+00:00",
    "exposed_until": null,
    "fix_time_exact": false,
    "judged": true,
    "pack": "golden-test-2026-10",
-   "share": 0.0,
-   "status": "fixed",
+   "share": 1.0,
+   "status": "vulnerable",
    "version": 1,
    "window_end": null,
    "window_start": "2026-10-20T00:00:00+00:00"
@@ -445,6 +445,59 @@
    "title": "A new sudo rule without a password (NOPASSWD)",
    "uncertain": null,
    "variant": null
+  },
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "package:php8.3-fpm",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "packages",
+      "php8.3-fpm amd64"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "php8.3-fpm 8.3.6-0ubuntu0.24.04.14 is before the fix 8.3.6-0ubuntu0.24.04.15 (golden-test-2026-10 v1)",
+   "title": "A package is vulnerable to a threat a pack describes",
+   "uncertain": null,
+   "variant": "vulnerable"
+  },
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/8.3/fpm/php.ini pool app: on (PHP's default: set in no file); /etc/php/8.3/fpm/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "variant": "mitigation_missing"
   },
   {
    "attack": [
@@ -1265,29 +1318,6 @@
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
    "variant": "secrets"
-  },
-  {
-   "attack": [],
-   "band": "medium",
-   "category": "exposure",
-   "check": "pack.exposure",
-   "contribution": 0.0,
-   "entities": [
-    "setting:session.upload_progress.enabled",
-    "pack:golden-test-2026-10"
-   ],
-   "entities_complete": true,
-   "evidence": [],
-   "first_seen": null,
-   "last_seen": null,
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 4.0,
-   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/8.3/fpm/php.ini pool app: on (PHP's default: set in no file); /etc/php/8.3/fpm/php.ini pool www: on (PHP's default: set in no file)",
-   "title": "A threat pack's mitigation isn't in place",
-   "uncertain": null,
-   "variant": "mitigation_missing"
   },
   {
    "attack": [
@@ -3732,7 +3762,7 @@
     "capped": null,
     "check": "account.changes",
     "contribution": 1.3863,
-    "finding": 2,
+    "finding": 4,
     "ratio": 4.0,
     "share": 0.072,
     "title": "A new account"
@@ -3741,7 +3771,7 @@
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 5,
+    "finding": 7,
     "ratio": 4.0,
     "share": 0.072,
     "title": "An account or group was changed (from the logs)"
@@ -3750,7 +3780,7 @@
     "capped": null,
     "check": "files.unowned",
     "contribution": 1.3863,
-    "finding": 9,
+    "finding": 11,
     "ratio": 4.0,
     "share": 0.072,
     "title": "A new executable no package installed (in /usr/local or /opt)"
@@ -3759,7 +3789,7 @@
     "capped": null,
     "check": "net.config",
     "contribution": 1.3863,
-    "finding": 10,
+    "finding": 12,
     "ratio": 4.0,
     "share": 0.072,
     "title": "A network configuration file was changed"
@@ -3768,7 +3798,7 @@
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 14,
+    "finding": 16,
     "ratio": 4.0,
     "share": 0.072,
     "title": "A new hooks file"
@@ -3777,7 +3807,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 23,
+    "finding": 25,
     "ratio": 4.0,
     "share": 0.072,
     "title": "A package repository was added"
@@ -3786,7 +3816,7 @@
     "capped": "family",
     "check": "account.changes",
     "contribution": 0.3466,
-    "finding": 3,
+    "finding": 5,
     "ratio": 4.0,
     "share": 0.018,
     "title": "A new account"
@@ -3795,7 +3825,7 @@
     "capped": "family",
     "check": "account.changes",
     "contribution": 0.3466,
-    "finding": 4,
+    "finding": 6,
     "ratio": 4.0,
     "share": 0.018,
     "title": "A new account"
@@ -3804,7 +3834,7 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.3024,
-    "finding": 11,
+    "finding": 13,
     "ratio": 4.0,
     "share": 0.0157,
     "title": "A network configuration file was changed"
@@ -3813,28 +3843,10 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.3024,
-    "finding": 12,
+    "finding": 14,
     "ratio": 4.0,
     "share": 0.0157,
     "title": "Firewall rules added since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.1933,
-    "finding": 6,
-    "ratio": 4.0,
-    "share": 0.01,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.1933,
-    "finding": 7,
-    "ratio": 4.0,
-    "share": 0.01,
-    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
@@ -3846,10 +3858,28 @@
     "title": "An account or group was changed (from the logs)"
    },
    {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.1933,
+    "finding": 9,
+    "ratio": 4.0,
+    "share": 0.01,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.1933,
+    "finding": 10,
+    "ratio": 4.0,
+    "share": 0.01,
+    "title": "An account or group was changed (from the logs)"
+   },
+   {
     "capped": "weak",
     "check": "net.listener",
     "contribution": 0.1829,
-    "finding": 30,
+    "finding": 31,
     "ratio": 1.5,
     "share": 0.0095,
     "title": "A new listening port"
@@ -3858,7 +3888,7 @@
     "capped": "weak",
     "check": "pam.changes",
     "contribution": 0.1829,
-    "finding": 33,
+    "finding": 34,
     "ratio": 1.5,
     "share": 0.0095,
     "title": "PAM modules updated by Ubuntu's own packages"
@@ -3867,19 +3897,10 @@
     "capped": "weak",
     "check": "software.packages",
     "contribution": 0.1829,
-    "finding": 58,
+    "finding": 59,
     "ratio": 1.5,
     "share": 0.0095,
     "title": "Packages installed since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.1564,
-    "finding": 31,
-    "ratio": 1.5,
-    "share": 0.0081,
-    "title": "A new listening port"
    },
    {
     "capped": "family",
@@ -3892,21 +3913,12 @@
    },
    {
     "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0461,
-    "finding": 15,
-    "ratio": 4.0,
-    "share": 0.0024,
-    "title": "A new systemd file"
-   },
-   {
-    "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0461,
-    "finding": 16,
-    "ratio": 4.0,
-    "share": 0.0024,
-    "title": "A new systemd file"
+    "check": "net.listener",
+    "contribution": 0.1564,
+    "finding": 33,
+    "ratio": 1.5,
+    "share": 0.0081,
+    "title": "A new listening port"
    },
    {
     "capped": "family",
@@ -3960,25 +3972,34 @@
     "finding": 22,
     "ratio": 4.0,
     "share": 0.0024,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0461,
+    "finding": 23,
+    "ratio": 4.0,
+    "share": 0.0024,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0461,
+    "finding": 24,
+    "ratio": 4.0,
+    "share": 0.0024,
     "title": "Cron, systemd, start-up and hook files from Ubuntu packages installed since the baseline"
    },
    {
     "capped": "family",
     "check": "net.config",
     "contribution": 0.0399,
-    "finding": 29,
+    "finding": 30,
     "ratio": 1.5,
     "share": 0.0021,
     "title": "Empty firewall chains or tables removed since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.0255,
-    "finding": 27,
-    "ratio": 1.5,
-    "share": 0.0013,
-    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
@@ -3991,12 +4012,12 @@
    },
    {
     "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.0061,
-    "finding": 34,
+    "check": "account.log_changes",
+    "contribution": 0.0255,
+    "finding": 29,
     "ratio": 1.5,
-    "share": 0.0003,
-    "title": "A new systemd file"
+    "share": 0.0013,
+    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
@@ -4005,7 +4026,7 @@
     "finding": 35,
     "ratio": 1.5,
     "share": 0.0003,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -4113,7 +4134,7 @@
     "finding": 47,
     "ratio": 1.5,
     "share": 0.0003,
-    "title": "A new systemd file"
+    "title": "A systemd file changed"
    },
    {
     "capped": "family",
@@ -4194,7 +4215,7 @@
     "finding": 56,
     "ratio": 1.5,
     "share": 0.0003,
-    "title": "A systemd file changed"
+    "title": "A new systemd file"
    },
    {
     "capped": "family",
@@ -4203,24 +4224,45 @@
     "finding": 57,
     "ratio": 1.5,
     "share": 0.0003,
+    "title": "A systemd file changed"
+   },
+   {
+    "capped": "family",
+    "check": "persistence.changes",
+    "contribution": 0.0061,
+    "finding": 58,
+    "ratio": 1.5,
+    "share": 0.0003,
     "title": "Start-up files copied from /etc/skel into new homes"
    }
   ],
   "hygiene_and_exposure": {
-   "band": "medium",
+   "band": "high",
    "counts": {
     "exposure": {
-     "medium": 2
+     "high": 2,
+     "medium": 1
     },
     "hygiene": {
      "info": 4
     }
    }
   },
-  "log_odds": 15.3726,
+  "log_odds": 16.982,
   "prior": 0.02,
   "prior_source": "golden",
   "probability": 1.0,
+  "raised_by": [
+   {
+    "log_raise": 1.6094379124341003,
+    "pack": "golden-test-2026-10",
+    "ratio": 5.0,
+    "share": 1.0,
+    "status": "vulnerable",
+    "version": 1
+   }
+  ],
+  "raised_prior": 0.0926,
   "version": 8
  },
  "whitelist": {

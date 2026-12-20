@@ -808,6 +808,8 @@ most a ratio of 10.
   (`plans/first-check-scoring-plan-2026-12-20.md`).
 - **Correlation bonuses.** Sequences that match an attack chain within a time
   window earn an extra term: new account → sudo grant → outbound transfer;
+  a large archive in a scratch place and a transfer tool talking out, by one
+  account (`data-gathered-sent`, built with the weak-findings ceiling);
   web worker child process → file in a temporary directory → new outbound
   connection.
 

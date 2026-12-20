@@ -1,7 +1,8 @@
 # A made-up threat pack for the golden cases (plan 4.6): each case is
 # analysed with it as well as without (*.pack.expected.json). Its versions
-# put the cases' PHP just before the "fix", so both families are exposed
-# for the whole window; its detections fire on the detection cases only.
+# put the Ubuntu cases' PHP just before the "fix", so they are exposed for
+# the whole window, and the Rocky cases' after it, so they show a fixed
+# server; its detections fire on the exposed detection case only.
 # Never signed, never added to a checker home: the harness reads it as is.
 format: 1
 id: golden-test-2026-10
@@ -15,7 +16,8 @@ exposure:
   packages:
     - release: "ubuntu:24.04"
       binary_names: [php8.3-fpm]
-      fixed: "8.3.6-0ubuntu0.24.04.14"
+      # One past the cases' PHP: Ubuntu's .14 reached the images by 2026-12-20.
+      fixed: "8.3.6-0ubuntu0.24.04.15"
       source: https://example.org/golden-test
     - release: "rhel:9"
       binary_names: [php-fpm]

@@ -284,8 +284,109 @@ def test_chains_are_data():
         "new-account-escalated-used",
         "guessed-then-entrenched",
         "web-shell-used",
+        "data-gathered-sent",
     }
     assert all(c.ratio > 1 for c in CHAINS)
+
+
+# --- data gathered and sent out (plans/first-check-scoring-plan-2026-12-20.md, decision 4) ---
+
+
+def leaving(archive_at=DAY0, tool_at=LATER, archive_owner="www-data", tool_user="www-data"):
+    def low(variant, account, at):
+        return {**f("net.transfer", account, at), "variant": variant, "band": "low",
+                "last_seen": at}  # fmt: skip
+
+    return [low("archive", archive_owner, archive_at), low("tool", tool_user, tool_at)]
+
+
+def test_an_archive_and_a_transfer_tool_by_one_account_are_a_chain():
+    [chain] = find_chains(leaving(), [])
+    assert chain["chain"] == "data-gathered-sent" and chain["account"] == "www-data"
+    assert chain["findings"] == [0, 1]
+    # Either order: the tool may have been running before the archive was written.
+    [chain] = find_chains(leaving(archive_at=LATER, tool_at=DAY0), [])
+    assert chain["chain"] == "data-gathered-sent"
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"tool_user": "backup"}, "two accounts: two people's ordinary work"),
+        ({"tool_at": "2026-11-02T10:00:01+00:00"}, "more than 24 hours apart"),
+        ({"archive_at": "2026-10-31T09:59:59+00:00"}, "more than 24 hours apart, archive first"),
+    ],
+)
+def test_an_archive_and_a_tool_apart_are_no_chain(change, why):
+    assert find_chains(leaving(**change), []) == [], why
+
+
+def test_the_tool_s_own_account_completes_a_chain_of_findings_alone():
+    # Signed in as root, say: root's archive and root's curl are still a chain. A chain with a
+    # login step still never counts for it (its earlier visits' logins are in the logs).
+    own = Event(LATER, LATER, "x", "ssh.login.accepted", {"user": "root"}, own_session=True)
+    findings = leaving(archive_owner="root", tool_user="root")
+    [chain] = find_chains(findings, [own])
+    assert chain["chain"] == "data-gathered-sent" and chain["account"] == "root"
+    findings, events = escalation()
+    tool = Event(LATER, LATER, "x", "ssh.login.accepted", {"user": "eve"}, own_session=True)
+    assert find_chains(findings, [*events, tool]) == []
+
+
+def test_the_data_chain_adds_its_bonus():
+    findings = leaving()
+    chains = find_chains(findings, [])
+    result = score([dict(x) for x in findings], 0.02, chains)
+    assert [c["ratio"] for c in result["contributors"] if c["finding"] is None] == [5.0]
+    assert result["band"] == "Elevated"
+    assert result["probability"] == pytest.approx(0.187, abs=1e-3)
+
+
+def test_each_archive_is_tried_not_only_the_first():
+    # An old archive of the account's comes first; the new one, beside the tool, still counts.
+    old = {**leaving(archive_at="2026-09-01T10:00:00+00:00")[0], "summary": "/tmp/a-old.tar"}
+    findings = [old, *leaving()]
+    [chain] = find_chains(findings, [])
+    assert chain["chain"] == "data-gathered-sent" and chain["findings"] == [1, 2]
+
+
+def test_a_tool_still_running_counts_from_its_start_to_the_collection():
+    # Started 30 hours before the archive, still talking when the collection ran.
+    findings = leaving(archive_at=LATER, tool_at="2026-10-31T05:00:00+00:00")
+    assert find_chains(findings, []) == []
+    findings[1]["last_seen"] = "2026-11-01T12:00:00+00:00"  # the collection's time
+    [chain] = find_chains(findings, [])
+    assert chain["chain"] == "data-gathered-sent"
+
+
+def test_a_step_explained_or_with_no_time_completes_no_data_chain():
+    findings = leaving()
+    findings[1]["suppressed_by"] = {"rule": "backup-job"}
+    assert find_chains(findings, []) == []
+    findings = leaving()
+    findings[1]["first_seen"] = findings[1]["last_seen"] = None  # a tool whose start isn't known
+    assert find_chains(findings, []) == []
+
+
+def test_anchors_tried_are_bounded():
+    from checker.correlate import MAX_ANCHORS
+
+    olds = [
+        {**leaving(archive_at="2026-09-01T10:00:00+00:00")[0], "summary": f"/tmp/a{i:03}.tar"}
+        for i in range(MAX_ANCHORS)
+    ]
+    # Past the bound, the newest are tried, wherever they sit in the list.
+    [chain] = find_chains([*olds, *leaving()], [])
+    assert chain["chain"] == "data-gathered-sent"
+    # Newer ones that miss the tool's time fill the bound, and an older one that fits is
+    # past it: the work stays bounded.
+    newer = [
+        {**leaving(archive_at="2026-11-20T10:00:00+00:00")[0], "summary": f"/tmp/n{i:03}.tar"}
+        for i in range(MAX_ANCHORS)
+    ]
+    findings = leaving(archive_at="2026-11-01T09:00:00+00:00", tool_at=LATER)
+    assert find_chains([findings[0], *newer, findings[1]], [])  # the first is always tried
+    assert find_chains([*newer, *findings], []) == []
 
 
 def test_an_analysis_records_its_chains(home):

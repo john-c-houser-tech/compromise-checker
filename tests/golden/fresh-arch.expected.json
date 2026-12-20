@@ -245,7 +245,7 @@
   },
   {
    "check": "process.executable",
-   "findings": 0,
+   "findings": 3,
    "status": "ran"
   },
   {
@@ -255,7 +255,7 @@
   },
   {
    "check": "process.injected",
-   "findings": 16,
+   "findings": 10,
    "status": "ran"
   },
   {
@@ -358,11 +358,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 186
+     "event": 198
     }
    ],
-   "first_seen": "2026-12-18T06:59:52.306876+00:00",
-   "last_seen": "2026-12-18T06:59:52.306876+00:00",
+   "first_seen": "2026-12-20T17:09:24.165447+00:00",
+   "last_seen": "2026-12-20T17:09:24.165447+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -393,11 +393,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 182
+     "event": 194
     }
    ],
-   "first_seen": "2026-12-18T06:59:51.665114+00:00",
-   "last_seen": "2026-12-18T06:59:51.665114+00:00",
+   "first_seen": "2026-12-20T17:09:23.321344+00:00",
+   "last_seen": "2026-12-20T17:09:23.321344+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -494,11 +494,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 91
+     "event": 85
     }
    ],
-   "first_seen": "2026-12-18T06:59:20.732075+00:00",
-   "last_seen": "2026-12-18T06:59:20.732075+00:00",
+   "first_seen": "2026-12-20T17:08:38.003603+00:00",
+   "last_seen": "2026-12-20T17:08:38.003603+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -560,11 +560,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 181
+     "event": 193
     }
    ],
-   "first_seen": "2026-12-18T06:59:51.652318+00:00",
-   "last_seen": "2026-12-18T06:59:51.652318+00:00",
+   "first_seen": "2026-12-20T17:09:23.309985+00:00",
+   "last_seen": "2026-12-20T17:09:23.309985+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -578,29 +578,122 @@
    "attack": [],
    "band": "low",
    "category": "hygiene",
+   "check": "process.executable",
+   "contribution": 0.0,
+   "entities": [
+    "program:(sd-pam)",
+    "pid:349",
+    "exe:/usr/lib/systemd/systemd-executor (deleted)"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      349
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T17:08:39.290000+00:00",
+   "last_seen": "2026-12-20T17:08:39.290000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "(sd-pam) (pid 349): /usr/lib/systemd/systemd-executor (deleted)",
+   "title": "A process still running a replaced program (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.executable",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-logind",
+    "pid:278",
+    "exe:/usr/lib/systemd/systemd-logind (deleted)"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      278
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T17:08:33.700000+00:00",
+   "last_seen": "2026-12-20T17:08:33.700000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-logind (pid 278): /usr/lib/systemd/systemd-logind (deleted)",
+   "title": "A process still running a replaced program (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
+   "check": "process.executable",
+   "contribution": 0.0,
+   "entities": [
+    "program:systemd-network",
+    "pid:297",
+    "exe:/usr/lib/systemd/systemd-networkd (deleted)"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "live": [
+      "processes",
+      297
+     ]
+    }
+   ],
+   "first_seen": "2026-12-20T17:08:37.700000+00:00",
+   "last_seen": "2026-12-20T17:08:37.700000+00:00",
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 1.5,
+   "summary": "systemd-network (pid 297): /usr/lib/systemd/systemd-networkd (deleted)",
+   "title": "A process still running a replaced program (restart it after the update)",
+   "uncertain": null,
+   "variant": "replaced"
+  },
+  {
+   "attack": [],
+   "band": "low",
+   "category": "hygiene",
    "check": "process.injected",
    "contribution": 0.0,
    "entities": [
     "program:(sd-pam)",
-    "pid:376",
-    "exe:/usr/lib/systemd/systemd-executor"
+    "pid:349",
+    "exe:/usr/lib/systemd/systemd-executor (deleted)"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "live": [
       "processes",
-      376
+      349
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:22.400000+00:00",
-   "last_seen": "2026-12-18T06:59:22.400000+00:00",
+   "first_seen": "2026-12-20T17:08:39.290000+00:00",
+   "last_seen": "2026-12-20T17:08:39.290000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "(sd-pam) (pid 376): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libgssapi_krb5.so.2.2 (deleted)",
+   "summary": "(sd-pam) (pid 349): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libgssapi_krb5.so.2.2 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -613,7 +706,7 @@
    "contribution": 0.0,
    "entities": [
     "program:agetty",
-    "pid:338",
+    "pid:333",
     "exe:/usr/bin/agetty"
    ],
    "entities_complete": true,
@@ -621,17 +714,17 @@
     {
      "live": [
       "processes",
-      338
+      333
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:18.230000+00:00",
-   "last_seen": "2026-12-18T06:59:18.230000+00:00",
+   "first_seen": "2026-12-20T17:08:38.580000+00:00",
+   "last_seen": "2026-12-20T17:08:38.580000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "agetty (pid 338): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "summary": "agetty (pid 333): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libsystemd.so.0.45.0 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -644,7 +737,7 @@
    "contribution": 0.0,
    "entities": [
     "program:agetty",
-    "pid:339",
+    "pid:334",
     "exe:/usr/bin/agetty"
    ],
    "entities_complete": true,
@@ -652,17 +745,17 @@
     {
      "live": [
       "processes",
-      339
+      334
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:18.240000+00:00",
-   "last_seen": "2026-12-18T06:59:18.240000+00:00",
+   "first_seen": "2026-12-20T17:08:38.590000+00:00",
+   "last_seen": "2026-12-20T17:08:38.590000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "agetty (pid 339): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "summary": "agetty (pid 334): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libsystemd.so.0.45.0 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -675,7 +768,7 @@
    "contribution": 0.0,
    "entities": [
     "program:dbus-broker",
-    "pid:280",
+    "pid:274",
     "exe:/usr/bin/dbus-broker"
    ],
    "entities_complete": true,
@@ -683,17 +776,17 @@
     {
      "live": [
       "processes",
-      280
+      274
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:12.480000+00:00",
-   "last_seen": "2026-12-18T06:59:12.480000+00:00",
+   "first_seen": "2026-12-20T17:08:33.620000+00:00",
+   "last_seen": "2026-12-20T17:08:33.620000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "dbus-broker (pid 280): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libm.so.6 (deleted)",
+   "summary": "dbus-broker (pid 274): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libm.so.6 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -706,7 +799,7 @@
    "contribution": 0.0,
    "entities": [
     "program:dbus-broker-lau",
-    "pid:279",
+    "pid:270",
     "exe:/usr/bin/dbus-broker-launch"
    ],
    "entities_complete": true,
@@ -714,17 +807,17 @@
     {
      "live": [
       "processes",
-      279
+      270
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:12.450000+00:00",
-   "last_seen": "2026-12-18T06:59:12.450000+00:00",
+   "first_seen": "2026-12-20T17:08:33.540000+00:00",
+   "last_seen": "2026-12-20T17:08:33.540000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "dbus-broker-lau (pid 279): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libexpat.so.1.13.1 (deleted)",
+   "summary": "dbus-broker-lau (pid 270): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libexpat.so.1.13.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -737,7 +830,7 @@
    "contribution": 0.0,
    "entities": [
     "program:gpg-agent",
-    "pid:427",
+    "pid:422",
     "exe:/usr/bin/gpg-agent"
    ],
    "entities_complete": true,
@@ -745,17 +838,17 @@
     {
      "live": [
       "processes",
-      427
+      422
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:24.390000+00:00",
-   "last_seen": "2026-12-18T06:59:24.390000+00:00",
+   "first_seen": "2026-12-20T17:08:42.950000+00:00",
+   "last_seen": "2026-12-20T17:08:42.950000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "gpg-agent (pid 427): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libgcrypt.so.20.8.9 (deleted), /usr/lib/libgpg-error.so.0.42.1 (deleted)",
+   "summary": "gpg-agent (pid 422): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libgcrypt.so.20.8.9 (deleted), /usr/lib/libgpg-error.so.0.42.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -768,7 +861,7 @@
    "contribution": 0.0,
    "entities": [
     "program:sshd-session",
-    "pid:346",
+    "pid:341",
     "exe:/usr/lib/ssh/sshd-session"
    ],
    "entities_complete": true,
@@ -776,17 +869,17 @@
     {
      "live": [
       "processes",
-      346
+      341
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:21.060000+00:00",
-   "last_seen": "2026-12-18T06:59:21.060000+00:00",
+   "first_seen": "2026-12-20T17:08:38.870000+00:00",
+   "last_seen": "2026-12-20T17:08:38.870000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "sshd-session (pid 346): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
+   "summary": "sshd-session (pid 341): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -799,7 +892,7 @@
    "contribution": 0.0,
    "entities": [
     "program:sshd-session",
-    "pid:385",
+    "pid:358",
     "exe:/usr/lib/ssh/sshd-session"
    ],
    "entities_complete": true,
@@ -807,79 +900,17 @@
     {
      "live": [
       "processes",
-      385
+      358
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:22.710000+00:00",
-   "last_seen": "2026-12-18T06:59:22.710000+00:00",
+   "first_seen": "2026-12-20T17:08:39.920000+00:00",
+   "last_seen": "2026-12-20T17:08:39.920000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "sshd-session (pid 385): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd",
-    "pid:1",
-    "exe:/usr/lib/systemd/systemd"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      1
-     ]
-    }
-   ],
-   "first_seen": "2026-12-18T06:59:05.150000+00:00",
-   "last_seen": "2026-12-18T06:59:05.150000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd (pid 1): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd-journal",
-    "pid:213",
-    "exe:/usr/lib/systemd/systemd-journald"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      213
-     ]
-    }
-   ],
-   "first_seen": "2026-12-18T06:59:10.480000+00:00",
-   "last_seen": "2026-12-18T06:59:10.480000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd-journal (pid 213): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
+   "summary": "sshd-session (pid 358): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -892,25 +923,25 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-logind",
-    "pid:283",
-    "exe:/usr/lib/systemd/systemd-logind"
+    "pid:278",
+    "exe:/usr/lib/systemd/systemd-logind (deleted)"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "live": [
       "processes",
-      283
+      278
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:12.520000+00:00",
-   "last_seen": "2026-12-18T06:59:12.520000+00:00",
+   "first_seen": "2026-12-20T17:08:33.700000+00:00",
+   "last_seen": "2026-12-20T17:08:33.700000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-logind (pid 283): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "summary": "systemd-logind (pid 278): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/systemd/libsystemd-shared-262.2-1.so (deleted), /usr/lib/systemd/systemd-logind (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -923,149 +954,25 @@
    "contribution": 0.0,
    "entities": [
     "program:systemd-network",
-    "pid:300",
-    "exe:/usr/lib/systemd/systemd-networkd"
+    "pid:297",
+    "exe:/usr/lib/systemd/systemd-networkd (deleted)"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "live": [
       "processes",
-      300
+      297
      ]
     }
    ],
-   "first_seen": "2026-12-18T06:59:17.230000+00:00",
-   "last_seen": "2026-12-18T06:59:17.230000+00:00",
+   "first_seen": "2026-12-20T17:08:37.700000+00:00",
+   "last_seen": "2026-12-20T17:08:37.700000+00:00",
    "likelihood_ratio": null,
    "new": false,
    "raised_by_pack": null,
    "ratio": 1.5,
-   "summary": "systemd-network (pid 300): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd-resolve",
-    "pid:210",
-    "exe:/usr/lib/systemd/systemd-resolved"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      210
-     ]
-    }
-   ],
-   "first_seen": "2026-12-18T06:59:10.320000+00:00",
-   "last_seen": "2026-12-18T06:59:10.320000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd-resolve (pid 210): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libunistring.so.5.2.1 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd-timesyn",
-    "pid:216",
-    "exe:/usr/lib/systemd/systemd-timesyncd"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      216
-     ]
-    }
-   ],
-   "first_seen": "2026-12-18T06:59:10.510000+00:00",
-   "last_seen": "2026-12-18T06:59:10.510000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd-timesyn (pid 216): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libm.so.6 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd-udevd",
-    "pid:214",
-    "exe:/usr/bin/udevadm"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      214
-     ]
-    }
-   ],
-   "first_seen": "2026-12-18T06:59:10.480000+00:00",
-   "last_seen": "2026-12-18T06:59:10.480000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd-udevd (pid 214): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcrypto.so.4 (deleted), /usr/lib/liblzma.so.5.8.4 (deleted), /usr/lib/libm.so.6 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd-userdbd",
-    "pid:203",
-    "exe:/usr/lib/systemd/systemd-userdbd"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      203
-     ]
-    }
-   ],
-   "first_seen": "2026-12-18T06:59:10.140000+00:00",
-   "last_seen": "2026-12-18T06:59:10.140000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd-userdbd (pid 203): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted)",
+   "summary": "systemd-network (pid 297): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libsystemd.so.0.45.0 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted), /usr/lib/systemd/libsystemd-shared-262.2-1.so (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
    "variant": "replaced"
@@ -1111,11 +1018,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 197
+     "event": 206
     }
    ],
-   "first_seen": "2026-12-18T07:00:01.019771+00:00",
-   "last_seen": "2026-12-18T07:00:01.019771+00:00",
+   "first_seen": "2026-12-20T17:09:33.013699+00:00",
+   "last_seen": "2026-12-20T17:09:33.013699+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1556,7 +1463,7 @@
     },
     "hygiene": {
      "info": 13,
-     "low": 16
+     "low": 13
     }
    }
   },

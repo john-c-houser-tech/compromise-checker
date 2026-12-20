@@ -73,7 +73,7 @@
   },
   {
    "check": "files.web",
-   "findings": 0,
+   "findings": 1,
    "status": "ran"
   },
   {
@@ -255,7 +255,7 @@
   },
   {
    "check": "process.injected",
-   "findings": 5,
+   "findings": 0,
    "status": "ran"
   },
   {
@@ -358,11 +358,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 169
+     "event": 171
     }
    ],
-   "first_seen": "2026-10-29T15:48:54.063157+00:00",
-   "last_seen": "2026-10-29T15:48:54.063157+00:00",
+   "first_seen": "2026-12-20T18:04:32.093988+00:00",
+   "last_seen": "2026-12-20T18:04:32.093988+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -393,11 +393,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 166
+     "event": 167
     }
    ],
-   "first_seen": "2026-10-29T15:48:47.413328+00:00",
-   "last_seen": "2026-10-29T15:48:47.413328+00:00",
+   "first_seen": "2026-12-20T18:04:26.465482+00:00",
+   "last_seen": "2026-12-20T18:04:26.465482+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -423,14 +423,14 @@
    "check": "persistence.at_jobs",
    "contribution": 0.0,
    "entities": [
-    "path:/var/spool/cron/atjobs/a0000101c80f0c"
+    "path:/var/spool/cron/atjobs/a0000101c93414"
    ],
    "entities_complete": true,
    "evidence": [
     {
      "item": [
       "cron",
-      "/var/spool/cron/atjobs/a0000101c80f0c"
+      "/var/spool/cron/atjobs/a0000101c93414"
      ]
     }
    ],
@@ -440,7 +440,7 @@
    "new": false,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "/var/spool/cron/atjobs/a0000101c80f0c (owner UID 0)",
+   "summary": "/var/spool/cron/atjobs/a0000101c93414 (owner UID 0)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host ubuntu24.04",
@@ -463,21 +463,21 @@
    "contribution": 0.0,
    "entities": [
     "account:root",
-    "address:203.0.113.6"
+    "address:203.0.113.2"
    ],
    "entities_complete": true,
    "evidence": [
     {
-     "event": 123
+     "event": 127
     }
    ],
-   "first_seen": "2026-10-29T15:48:00.031112+00:00",
-   "last_seen": "2026-10-29T15:48:00.031112+00:00",
+   "first_seen": "2026-12-20T18:03:45.012485+00:00",
+   "last_seen": "2026-12-20T18:03:45.012485+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
    "ratio": 4.0,
-   "summary": "root from 203.0.113.6 (publickey)",
+   "summary": "root from 203.0.113.2 (publickey)",
    "suppressed_by": {
     "file": "tests/integration/proof-whitelist.yaml",
     "layer": "host ubuntu24.04",
@@ -488,6 +488,37 @@
    "title": "A direct root login over SSH",
    "uncertain": null,
    "variant": "root_login"
+  },
+  {
+   "attack": [
+    "T1552.001"
+   ],
+   "band": "medium",
+   "category": "exposure",
+   "check": "files.web",
+   "contribution": 0.0,
+   "entities": [
+    "path:/var/www/proof/.user.ini"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "web_files",
+      "/var/www/proof/.user.ini"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 4.0,
+   "summary": "/var/www/proof/.user.ini: a web server may serve it",
+   "title": "A secrets or repository file inside a web root",
+   "uncertain": null,
+   "variant": "secrets"
   },
   {
    "attack": [
@@ -503,11 +534,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 156
+     "event": 157
     }
    ],
-   "first_seen": "2026-10-29T15:48:38.234342+00:00",
-   "last_seen": "2026-10-29T15:48:38.234342+00:00",
+   "first_seen": "2026-12-20T18:04:17.502402+00:00",
+   "last_seen": "2026-12-20T18:04:17.502402+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -538,11 +569,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 161
+     "event": 162
     }
    ],
-   "first_seen": "2026-10-29T15:48:40.003550+00:00",
-   "last_seen": "2026-10-29T15:48:40.003550+00:00",
+   "first_seen": "2026-12-20T18:04:19.176774+00:00",
+   "last_seen": "2026-12-20T18:04:19.176774+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -573,11 +604,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 173
+     "event": 177
     }
    ],
-   "first_seen": "2026-10-29T15:48:58.562737+00:00",
-   "last_seen": "2026-10-29T15:48:58.562737+00:00",
+   "first_seen": "2026-12-20T18:04:36.387973+00:00",
+   "last_seen": "2026-12-20T18:04:36.387973+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -601,11 +632,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 171
+     "event": 175
     }
    ],
-   "first_seen": "2026-10-29T15:48:58.361825+00:00",
-   "last_seen": "2026-10-29T15:48:58.361825+00:00",
+   "first_seen": "2026-12-20T18:04:36.196677+00:00",
+   "last_seen": "2026-12-20T18:04:36.196677+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -629,11 +660,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 170
+     "event": 174
     }
    ],
-   "first_seen": "2026-10-29T15:48:56.080951+00:00",
-   "last_seen": "2026-10-29T15:48:56.080951+00:00",
+   "first_seen": "2026-12-20T18:04:34.009444+00:00",
+   "last_seen": "2026-12-20T18:04:34.009444+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -657,11 +688,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 172
+     "event": 176
     }
    ],
-   "first_seen": "2026-10-29T15:48:58.433011+00:00",
-   "last_seen": "2026-10-29T15:48:58.433011+00:00",
+   "first_seen": "2026-12-20T18:04:36.263017+00:00",
+   "last_seen": "2026-12-20T18:04:36.263017+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -670,161 +701,6 @@
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
    "variant": "created"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:(sd-pam)",
-    "pid:814",
-    "exe:/usr/lib/systemd/systemd-executor"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      814
-     ]
-    }
-   ],
-   "first_seen": "2026-10-29T15:48:00.520000+00:00",
-   "last_seen": "2026-10-29T15:48:00.520000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "(sd-pam) (pid 814): /usr/lib/x86_64-linux-gnu/libaudit.so.1.0.0 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:dbus-daemon",
-    "pid:664",
-    "exe:/usr/bin/dbus-daemon"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      664
-     ]
-    }
-   ],
-   "first_seen": "2026-10-29T15:47:58.160000+00:00",
-   "last_seen": "2026-10-29T15:47:58.160000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "dbus-daemon (pid 664): /usr/lib/x86_64-linux-gnu/libaudit.so.1.0.0 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:sshd",
-    "pid:790",
-    "exe:/usr/sbin/sshd"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      790
-     ]
-    }
-   ],
-   "first_seen": "2026-10-29T15:48:00.120000+00:00",
-   "last_seen": "2026-10-29T15:48:00.120000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "sshd (pid 790): /usr/lib/x86_64-linux-gnu/libaudit.so.1.0.0 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd",
-    "pid:813",
-    "exe:/usr/lib/systemd/systemd"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      813
-     ]
-    }
-   ],
-   "first_seen": "2026-10-29T15:48:00.490000+00:00",
-   "last_seen": "2026-10-29T15:48:00.490000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd (pid 813): /usr/lib/x86_64-linux-gnu/libaudit.so.1.0.0 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
-  },
-  {
-   "attack": [],
-   "band": "low",
-   "category": "hygiene",
-   "check": "process.injected",
-   "contribution": 0.0,
-   "entities": [
-    "program:systemd-logind",
-    "pid:673",
-    "exe:/usr/lib/systemd/systemd-logind"
-   ],
-   "entities_complete": true,
-   "evidence": [
-    {
-     "live": [
-      "processes",
-      673
-     ]
-    }
-   ],
-   "first_seen": "2026-10-29T15:47:58.460000+00:00",
-   "last_seen": "2026-10-29T15:47:58.460000+00:00",
-   "likelihood_ratio": null,
-   "new": false,
-   "raised_by_pack": null,
-   "ratio": 1.5,
-   "summary": "systemd-logind (pid 673): /usr/lib/x86_64-linux-gnu/libaudit.so.1.0.0 (deleted)",
-   "title": "A process still uses replaced system libraries (restart it after the update)",
-   "uncertain": null,
-   "variant": "replaced"
   },
   {
    "attack": [],
@@ -896,11 +772,11 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 203
+     "event": 218
     }
    ],
-   "first_seen": "2026-10-29T15:49:38.038178+00:00",
-   "last_seen": "2026-10-29T15:49:38.038178+00:00",
+   "first_seen": "2026-12-20T18:05:14.017513+00:00",
+   "last_seen": "2026-12-20T18:05:14.017513+00:00",
    "likelihood_ratio": null,
    "new": true,
    "raised_by_pack": null,
@@ -1069,18 +945,9 @@
     "capped": null,
     "check": "account.log_changes",
     "contribution": 0.4055,
-    "finding": 6,
-    "ratio": 1.5,
-    "share": 0.3691,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.231,
     "finding": 7,
     "ratio": 1.5,
-    "share": 0.2103,
+    "share": 0.3691,
     "title": "An account or group was changed (from the logs)"
    },
    {
@@ -1100,14 +967,25 @@
     "ratio": 1.5,
     "share": 0.2103,
     "title": "An account or group was changed (from the logs)"
+   },
+   {
+    "capped": "family",
+    "check": "account.log_changes",
+    "contribution": 0.231,
+    "finding": 10,
+    "ratio": 1.5,
+    "share": 0.2103,
+    "title": "An account or group was changed (from the logs)"
    }
   ],
   "hygiene_and_exposure": {
-   "band": "low",
+   "band": "medium",
    "counts": {
+    "exposure": {
+     "medium": 1
+    },
     "hygiene": {
-     "info": 5,
-     "low": 5
+     "info": 5
     }
    }
   },

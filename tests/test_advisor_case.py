@@ -329,7 +329,7 @@ def test_a_large_case_is_cut_and_says_so():
     target = case["target"]
     snapshots = {k: Snapshot.from_dict(v) for k, v in case["snapshots"].items()}
     events = [Event(**e) for e in case["events"][target]]
-    built = build_case(case["host"], result, events, snapshots[target], snapshots, max_chars=5000)
+    built = build_case(case["host"], result, events, snapshots[target], snapshots, max_chars=8000)
     assert 0 < len(built["findings"]) < len(result["findings"])
     assert built["omitted"]["findings"] == len(result["findings"]) - len(built["findings"])
     first = built["findings"][0]

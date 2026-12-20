@@ -5,23 +5,26 @@
 `plans/first-check-false-alarms-plan-2026-12-20.md` took the false alarms out of a production web
 server's first check, which had come back Critical, 92%. Its last step, the measurement
 (decision 5), built a case shaped like that server (`tests/test_first_check_shape.py`). Once the
-four fixes were in, that case should have come out Low. It came out **Elevated, about 17%**.
+four fixes were in, that case should have come out Low.
 
-Every finding left in that case is a low one (ratio 1.5), from four checks:
+It came out **Elevated, 11.5%**. From the 2% prior alone the case is 9.4%, just under Low's 10%
+edge. But the server also had three short, already-patched threat-pack exposures. They raise the
+prior's log-odds by 0.23, to 2.5%, and that tips the case over the edge.
 
-- accounts and groups that package installs made, as the logs record them;
+Every finding left in the case is a low one (ratio 1.5), from four checks:
+
+- the removal of an earlier setup attempt's account;
 - the operator's two mistyped sudo passwords;
 - two logins at hours unusual for the operator, on the night of the setup;
 - eth0 sending far more than it received. The finding's own summary calls that normal for a
   server that serves files.
 
-Each is ordinary on a long-running server. From the 2% prior, four of them from different checks
-make 4 × log 1.5 ≈ +1.6 in log-odds, plus what the family caps let through: about 17%.
+Each is ordinary on a server people work on. Four of them, from different checks, add
+4 × log 1.5 ≈ +1.6 to the log-odds.
 
-The real server's report agrees, as far as it can be read. Take the fixed findings out of its 92%
-(×5, ×4 and one ×1.5) and what's left is about 27%, Elevated: two lows that show, plus "5 more".
-The threat packs made no difference there: three short, patched exposure windows left the prior at
-2%. John's run of `checker analyze` on that collection will give the real figure.
+The real server's report points the same way, as far as it can be read. Take out the fixed
+findings (×5, ×4 and one ×1.5) and what's left of its 92% is about 27%, Elevated: two lows that
+show, plus "5 more". John's run of `checker analyze` on that collection will give the real figure.
 
 ## Why
 
@@ -47,7 +50,7 @@ holds back one check firing many times, but nothing holds back many checks each 
    log 4, one medium finding's worth.
    - **What it gives:** low findings alone can't take a host out of Low (2% → at most 7.5%), but
      they still add to anything stronger. A medium and some lows give about 25%, Elevated; a high
-     and some lows about 62%, High.
+     and some lows about 62%, High. The case above, with its exposure, comes to about 9.3%.
    - **Chains:** they keep their own bonus on top, so lows that tell one attack's story still count
      as that story.
    - **The cost:** an intruder whose traces were all weak would also stay Low. Today four such
@@ -62,16 +65,12 @@ holds back one check firing many times, but nothing holds back many checks each 
    Recommended: log 4.
    - **Smaller ceilings:** log 3 gives 5.8% at most; log 2 gives 3.9%, the same doubling the
      group and family caps allow.
-   - **Why log 4:** it keeps lows below Low's 10% edge with room for a small prior raise.
-     A threat pack's raise is capped at tenfold; at that cap, lows alone reach about 45%.
-3. **Package-made accounts stay as they are.**
-   Recommended: no change in this plan. An account a package's install made, seen in the logs,
-   could be told apart by its package's install time. The ceiling makes that unneeded for Low, and
-   it's a change to a check, which would want its own tests. It goes in the roadmap instead.
-
+   - **Why log 4:** it keeps lows alone below Low's 10% edge, with a little room for a prior
+     raise: 2.5% plus the ceiling gives 9.3%, as the case does. log 3 leaves more room, at 7.1%.
+     A threat pack's raise is capped at tenfold, and at that cap lows alone reach about 45%.
 ## Steps (one pull request each, after the decisions)
 
-1. **The ceiling** (decisions 1 and 2): a cap kind `weak` in `scoring._apply_caps`, applied after
+1. **The ceiling** (both decisions): a cap kind `weak` in `scoring._apply_caps`, applied after
    the group and family caps, shown as `capped: weak` on the findings it cuts.
    - `SCORING_VERSION` 8, so stored analyses are scored again.
    - Docs: `docs/scoring.md` (Rules, Bands' worked examples, Tuning) and DESIGN.md §11.3.
@@ -88,7 +87,6 @@ Each goes through the agent review, then John's alternate-model review, and merg
 
 - Recalibrating any band's ratio, or the prior.
 - How threat packs raise the prior.
-- Telling package-made accounts apart (decision 3, roadmap).
 
 ## As built
 

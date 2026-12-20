@@ -511,6 +511,8 @@ async def detect(
             known,
             deadline,
         )
+        # Kept alive: it waits idle through the baseline collection, and a router between
+        # here and the server may drop an idle connection before the behaviours are planted.
         async with asyncssh.connect(
             address,
             username="root",
@@ -519,6 +521,8 @@ async def detect(
             agent_path=None,
             gss_host=None,
             config=None,
+            keepalive_interval=15,
+            keepalive_count_max=8,
         ) as conn:
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             setup = proof.setup_script(

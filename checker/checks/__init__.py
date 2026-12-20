@@ -75,7 +75,8 @@ from checker.snapshot import Snapshot
 # information (step 4).
 # 50: a large archive in a scratch place names its owner and when it was written, for the
 # data-leaving chain (first-check scoring plan, decision 4).
-CHECKS_VERSION = 50
+# 51: a Composer package's script is timed against Composer's record of its packages too
+CHECKS_VERSION = 51
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

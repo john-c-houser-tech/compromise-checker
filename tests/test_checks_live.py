@@ -663,6 +663,35 @@ def test_only_a_script_composer_could_have_written_is_unpacked():
     assert band(composer_item(), type="l") == "low"
 
 
+def test_composer_s_record_of_its_packages_times_them_too():
+    # Composer rewrites autoload.php only when its content changes: an update since leaves it
+    # old, and writes vendor/composer/installed.php after the packages instead.
+    app = "/var/www/shop"
+    script = f"{app}/vendor/a/b/bin/run"
+    updated = T0 - timedelta(days=2)
+
+    def band(item, record=None):
+        items = {**autoload(app), script: item}
+        if record is not None:
+            items[f"{app}/vendor/composer/installed.php"] = record
+        (finding,) = of(run([], snap(web_files=items)), "files.backdated")
+        return finding.band
+
+    record = {"place": "/var/www", "type": "-", "ctime": updated.isoformat()}
+    unpacked = composer_item(ctime=(updated - timedelta(seconds=20)).isoformat())
+    assert band(unpacked) == "low"  # after autoload.php, with no record to go by
+    assert band(unpacked, record) == "info"
+    # Changed after the record too: dropped there since the last update.
+    dropped = composer_item(ctime=(updated + timedelta(hours=1)).isoformat())
+    assert band(dropped, record) == "low"
+    # A record that is a link, or has no time, times nothing.
+    assert band(unpacked, {**record, "type": "l"}) == "low"
+    assert band(unpacked, {**record, "ctime": None}) == "low"
+    # No autoload.php, no Composer application, whatever the record says.
+    items = {script: unpacked, f"{app}/vendor/composer/installed.php": record}
+    assert [f.band for f in of(run([], snap(web_files=items)), "files.backdated")] == ["low"]
+
+
 def test_only_an_application_that_could_be_one():
     for app in ("/var/www/html/uploads", "/var/www/shop/.hidden", "/var/www/shop/cache"):
         script = f"{app}/vendor/a/b/bin/run"

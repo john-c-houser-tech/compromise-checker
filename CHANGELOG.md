@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.6 (2026-12-22)
 
 - A log rotated or rewritten since the previous check is no longer reported
   as truncated when the new file happens to be given the old one's inode

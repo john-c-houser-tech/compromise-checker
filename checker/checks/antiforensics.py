@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
+from checker.checks.log_files import holds, same_file
 
 # Logs whose shrinking or vanishing matters most (by name, anywhere under
 # /var/log): login records and the authentication, system and audit logs.
@@ -112,22 +113,6 @@ def _files(snapshot) -> dict[str, dict[str, Any]]:
     return {f["path"]: f for f in snapshot.live.get("log_files", []) if f.get("path")}
 
 
-def _new_file(old: dict[str, Any], current: dict[str, Any]) -> bool:
-    """Whether the file at a log's path is another file than the previous
-    collection's, though it carries the same inode number: a filesystem gives a
-    deleted file's number to the next one made. Two creation times that differ
-    are two files (or an overlay filesystem's copy of one, so this is asked only
-    of a log that shrank). Where the previous collection didn't read it (an
-    older version's), a file created after the old one's last change, which that
-    collection did read. Unknown is the same file."""
-    now, then, changed = current.get("created"), old.get("created"), old.get("ctime")
-    if now is None:
-        return False
-    if then is not None:
-        return now != then
-    return changed is not None and now > changed
-
-
 @check(
     "logs.cleared",
     "Logs cleared, truncated, replaced or deleted since the previous collection",
@@ -137,11 +122,15 @@ def cleared(context: Context) -> list[Finding]:
     """Against the previous bundle's log manifest: a log that is the same file
     (its inode, and its creation time where known) but smaller is truncated, a
     key log gone is deleted, or replaced where a new file stands in its place,
-    unless a rotated copy really holds the old log: one carrying its inode
-    (rotation renames the file), or an uncompressed copy at least as large
-    (copytruncate). A file merely named like a rotated copy proves nothing
-    (anyone with root can create one); a compressed copy can't be checked by
-    size, so the log is still reported, at medium, naming it."""
+    unless a rotated copy really holds the old log: the same file, no smaller
+    (rotation renames it). For a truncated log only, an uncompressed copy made
+    since, at least as large, may be rotation too (copytruncate, which leaves
+    the log itself in place), or someone doing the same: a key log is then
+    reported at low, naming the copy (John, 2026-12-22). A copy that was there
+    at the previous collection holds only what it held then. A file merely
+    named like a rotated copy proves nothing (anyone with root can create one);
+    a compressed copy can't be checked by size, so the log is still reported,
+    at medium, naming it."""
     before, now = _files(context.previous_snapshot), _files(context.snapshot)
     if not before or not now:
         return []
@@ -151,24 +140,32 @@ def cleared(context: Context) -> list[Finding]:
         for s in (context.previous_snapshot, context.snapshot)
     )
     findings = []
+    listed: dict[Any, list[dict[str, Any]]] = {}
+    for earlier in before.values():
+        listed.setdefault(earlier.get("inode"), []).append(earlier)
 
-    def rotation(path: str, old: dict[str, Any]) -> str:
-        """ "held" if a rotated copy holds the old log, "compressed" if only
-        a compressed one might, else ""."""
-        might = ""
+    def rotation(path: str, old: dict[str, Any], how: str) -> tuple[str, str]:
+        """("held", its path) if a rotated copy holds the old log; ("copied", its
+        path) if one made since is as large, for a log cut short in place;
+        ("compressed", its path) if only a compressed one might; else ("", "")."""
+        copied = might = ""
         for other, info in now.items():
             if other == path or not other.startswith(path):
                 continue
             if not ROTATED.search(other[len(path) :] or "x") or info.get("type") != "f":
                 continue
-            if info.get("inode") == old.get("inode"):
-                return "held"
+            if holds(old, info):
+                return "held", other
+            if any(same_file(earlier, info) for earlier in listed.get(info.get("inode"), ())):
+                continue  # there at the previous collection, at this name or another
             if other.endswith((".gz", ".xz", ".bz2", ".zst")):
                 if (info.get("mtime") or 0) >= (old.get("mtime") or 0):
                     might = other
-            elif (info.get("size") or 0) >= (old.get("size") or 0) > 0:
-                return "held"
-        return might
+            elif how == "truncated" and (info.get("size") or 0) >= (old.get("size") or 0) > 0:
+                copied = other
+        if copied:
+            return "copied", copied
+        return ("compressed", might) if might else ("", "")
 
     for path, old in before.items():
         if old.get("type") != "f":
@@ -176,30 +173,29 @@ def cleared(context: Context) -> list[Finding]:
         current = now.get(path)
         key = bool(KEY_LOGS.search(path))
         if current is None:
+            # Even an empty one: without its file, btmp for one records nothing more.
             how = "deleted"
             if not key or not complete:
                 continue
-        elif current.get("inode") == old.get("inode"):
-            if (current.get("size") or 0) >= (old.get("size") or 0):
+        elif same_file(old, current):
+            if holds(old, current):
                 continue
             how = "truncated"
-            if _new_file(old, current):
-                if not key:
-                    continue
-                how = "replaced"
-        elif key:
+        elif key and old.get("size") != 0:
             # A new file in its place (`sed -i`, or rm and touch): fine only
-            # if rotation moved the old one aside.
+            # if rotation moved the old one aside, or it held nothing.
             how = "replaced"
         else:
             continue
-        rotated = rotation(path, old)
-        if rotated == "held":
+        rotated, copy = rotation(path, old, how)
+        if rotated == "held" or (rotated == "copied" and not key):
             continue
-        band = "high" if key and not rotated else "medium"
+        band = "low" if rotated == "copied" else "high" if key and not rotated else "medium"
         finding = _cleared(path, how, old, current, band)
-        if rotated:
-            finding.summary += f" (a compressed rotated copy exists, unverified: {rotated})"
+        if rotated == "copied":
+            finding.summary += f" (a copy as large was made since, unverified: {copy})"
+        elif rotated:
+            finding.summary += f" (a compressed rotated copy exists, unverified: {copy})"
         findings.append(finding)
     findings += _journal_removed(before, now, complete)
     return findings

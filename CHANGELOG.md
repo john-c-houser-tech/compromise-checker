@@ -9,6 +9,13 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- A log rotated or rewritten since the previous check is no longer reported
+  as truncated when the new file happens to be given the old one's inode
+  number. The check now also reads when each log file was created, which
+  tells a new file from one cut short.
+
 ## 0.3.5 (2026-12-21)
 
 - In the web interface, messages that say how something went ("Saved.", a

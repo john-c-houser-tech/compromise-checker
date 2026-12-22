@@ -289,6 +289,34 @@ def test_preparing_downloads_checks_and_hands_over(base, tmp_path, trusted):
     assert updates.status(base, program, old)["outcome"] == {}
 
 
+def test_taking_back_a_request_keeps_the_services_word_and_a_running_preparation(
+    base, tmp_path, monkeypatch
+):
+    folder = updates.updates_folder(base)
+    outcome = tmp_path / "outcome.json"
+    monkeypatch.setattr(updates, "OUTCOME_FILE", outcome)
+
+    def ask():
+        updates._progress(base, "0.2.0", "handed over")
+        (folder / "request").write_text("0.2.0\n")
+
+    # The service couldn't clear the request, and said what to do about it.
+    ask()
+    outcome.write_text(json.dumps({"at": "2099-01-01T00:00:00+00:00", "outcome": "failed"}))
+    assert updates.cancel(base)
+    assert updates.status(base, tmp_path)["outcome"]["outcome"] == "failed"
+    outcome.unlink()
+    # A preparation in a terminal has the progress to itself: the request still goes.
+    ask()
+    with updates.locked(folder / "work", wait=0):
+        assert updates.cancel(base)
+    assert updates.status(base, tmp_path)["progress"]["state"] == "handed over"
+    assert updates.status(base, tmp_path)["requested"] is False
+    ask()
+    assert updates.cancel(base)
+    assert updates.status(base, tmp_path)["progress"]["state"] == "taken back"
+
+
 def test_preparing_refuses_what_is_not_newer_or_not_asked_for(base, tmp_path, trusted):
     program = tmp_path / "opt"
     installed_at(program, "0.2.0")

@@ -527,10 +527,13 @@ def cancel(base: Path) -> bool:
     except FileNotFoundError:
         return False
     # The page would go on saying the service was asked. Written over, not deleted: its time is
-    # what keeps an earlier update's outcome from showing again.
-    progress = _read(updates_folder(base) / PROGRESS)
-    if progress.get("state") == "handed over":
-        with contextlib.suppress(OSError):  # the request is gone, whatever the page says
+    # what keeps an earlier update's outcome from showing again. An outcome since the request is
+    # the service's word on it, with what to do, so that stays. The request is gone whatever
+    # happens here, and a preparation running in a terminal has the progress to itself.
+    with contextlib.suppress(OSError, LockBusy), locked(updates_folder(base) / "work", wait=0):
+        progress = _read(updates_folder(base) / PROGRESS)
+        answered = str(_read(OUTCOME_FILE).get("at", "")) >= str(progress.get("at", ""))
+        if progress.get("state") == "handed over" and not answered:
             _progress(base, str(progress.get("version", "")), "taken back")
     return True
 

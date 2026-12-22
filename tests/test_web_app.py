@@ -11658,8 +11658,10 @@ def test_a_status_message_is_always_a_notice():
     """A status paragraph is a notice itself, and a status section says nothing outside one. The
     evidence key's section isn't a message: it holds the key, to be copied."""
     seen = 0
+    # The role written out, or worked out: "status", or "alert" when it's an error.
+    message = re.compile(r'<(?:p|div)\b[^>]*role="(?:status|\{\{[^>]*"status" \}\})"[^>]*>')
     for path in TEMPLATES.glob("*.j2"):
-        for element in re.findall(r"<(?:p|div)\b[^>]*role=\"status\"[^>]*>", path.read_text()):
+        for element in message.findall(path.read_text()):
             seen += 1
             assert "nudge" in element or "said_style" in element, (path.name, element)
         if path.name == "manage_evidence_key.html.j2":
@@ -11671,7 +11673,7 @@ def test_a_status_message_is_always_a_notice():
             outside = re.sub(r'<div class="nudge.*?</div>', "", section, flags=re.S)
             for element in re.findall(r"<(?:p|h\d|ul)\b[^>]*>", outside):
                 assert re.search(r'class="(nudge|error)', element), (path.name, element)
-    assert seen >= 9
+    assert seen >= 11
 
 
 def test_what_was_done_shows_as_a_success(web, inventory):

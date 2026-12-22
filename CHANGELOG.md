@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.5 (2026-12-21)
 
 - In the web interface, messages that say how something went ("Saved.", a
   changed password, a deletion, threat updates, an update's progress) are

@@ -123,11 +123,12 @@ def cleared(context: Context) -> list[Finding]:
     (its inode, and its creation time where known) but smaller is truncated, a
     key log gone is deleted, or replaced where a new file stands in its place,
     unless a rotated copy really holds the old log: the same file, no smaller
-    (rotation renames it), or an uncompressed copy made since, at least as
-    large (copytruncate). One that was there at the previous collection holds only
-    what it held then. A file merely named like a rotated copy proves nothing
-    (anyone with root can create one); a compressed copy can't be checked by
-    size, so the log is still reported, at medium, naming it."""
+    (rotation renames it), or, for a truncated log only, an uncompressed copy
+    made since, at least as large (copytruncate, which leaves the log itself in
+    place). One that was there at the previous collection holds only what it
+    held then. A file merely named like a rotated copy proves nothing (anyone
+    with root can create one); a compressed copy can't be checked by size, so
+    the log is still reported, at medium, naming it."""
     before, now = _files(context.previous_snapshot), _files(context.snapshot)
     if not before or not now:
         return []
@@ -141,7 +142,7 @@ def cleared(context: Context) -> list[Finding]:
     for earlier in before.values():
         listed.setdefault(earlier.get("inode"), []).append(earlier)
 
-    def rotation(path: str, old: dict[str, Any]) -> str:
+    def rotation(path: str, old: dict[str, Any], how: str) -> str:
         """ "held" if a rotated copy holds the old log, "compressed" if only
         a compressed one might, else ""."""
         might = ""
@@ -157,7 +158,7 @@ def cleared(context: Context) -> list[Finding]:
             if other.endswith((".gz", ".xz", ".bz2", ".zst")):
                 if (info.get("mtime") or 0) >= (old.get("mtime") or 0):
                     might = other
-            elif (info.get("size") or 0) >= (old.get("size") or 0) > 0:
+            elif how == "truncated" and (info.get("size") or 0) >= (old.get("size") or 0) > 0:
                 return "held"
         return might
 
@@ -167,6 +168,7 @@ def cleared(context: Context) -> list[Finding]:
         current = now.get(path)
         key = bool(KEY_LOGS.search(path))
         if current is None:
+            # Even an empty one: without its file, btmp for one records nothing more.
             how = "deleted"
             if not key or not complete:
                 continue
@@ -180,7 +182,7 @@ def cleared(context: Context) -> list[Finding]:
             how = "replaced"
         else:
             continue
-        rotated = rotation(path, old)
+        rotated = rotation(path, old, how)
         if rotated == "held":
             continue
         band = "high" if key and not rotated else "medium"

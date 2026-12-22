@@ -176,6 +176,24 @@ def test_a_rotated_copy_that_was_already_there_holds_nothing():
         assert cleared(was, emptied, made, {**renamed, **created}, earlier=before) == []
 
 
+def test_a_copy_made_since_explains_only_a_log_cut_short_in_place():
+    log = {"path": "/var/log/auth.log"}
+    old = {**log, "inode": 2, "size": 5000, "created": APRIL}
+    made = {**log, "path": "/var/log/auth.log.1", "inode": 7, "size": 5000, "created": SINCE}
+    assert cleared(old, {**old, "size": 0}, made) == []  # copytruncate
+    # Rotation that puts a new file there, or leaves none, renames the old one.
+    assert cleared(old, {**log, "inode": 9, "size": 0, "created": SINCE}, made) == [
+        ("replaced", "high")
+    ]
+    assert cleared(old, None, made) == [("deleted", "high")]
+
+
+def test_an_empty_key_log_deleted_is_still_reported():
+    old = {"path": "/var/log/btmp", "size": 0, "inode": 2, "created": APRIL}
+    other = {"path": "/var/log/wtmp", "size": 9, "inode": 3}
+    assert cleared(old, None, other) == [("deleted", "high")]
+
+
 def test_an_empty_key_log_made_anew_lost_nothing():
     log = {"path": "/var/log/btmp", "size": 0}
     old = {**log, "inode": 2, "created": APRIL}

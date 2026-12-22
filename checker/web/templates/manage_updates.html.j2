@@ -24,7 +24,7 @@
 </section>
 {% endif %}
 {% if progress and progress.state and progress.state != "taken back" and not outcome.outcome and not starting %}
-<p class="{{ "error" if progress.state == "failed" else "nudge" }}" role="{{ "alert" if progress.state == "failed" else "status" }}">{{ progress_words }}{% if progress.state not in ("failed", "handed over") %} Reload this page to follow it.{% elif progress.state == "handed over" %} The update service installs it and restarts the web interface, which takes a few minutes; this page may not answer for a moment. Reload it to see the outcome.{% endif %}</p>
+<p class="{{ "error" if progress.state == "failed" else "nudge started" }}" role="{{ "alert" if progress.state == "failed" else "status" }}">{{ progress_words }}{% if progress.state not in ("failed", "handed over") %} Reload this page to follow it.{% elif progress.state == "handed over" %} The update service installs it and restarts the web interface, which takes a few minutes; this page may not answer for a moment. Reload it to see the outcome.{% endif %}</p>
 {% endif %}
 <h2>The newest version</h2>
 {% if newest %}

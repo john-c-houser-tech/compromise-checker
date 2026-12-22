@@ -75,6 +75,13 @@ def full_access(request) -> bool:
         return False
 
 
+def done_notice(request):
+    """What the page should say an action just did, if one sent someone back to it."""
+    from checker.web import notices  # it needs Django set up further than this module does
+
+    return notices.done_notice(request)
+
+
 def two_factor_nudge(request) -> str | None:
     """What the reminder on every page should say, if anything: "off" or "unsaved"."""
     from checker.web import two_factor  # it needs Django set up further than this module does
@@ -207,6 +214,7 @@ def environment(**options) -> Environment:
     env.filters["wrapping"] = wrapping
     env.globals["url"] = lambda view, **kwargs: reverse(view, kwargs=kwargs or None)
     env.globals["product_name"] = product_name
+    env.globals["done_notice"] = done_notice
     env.globals["two_factor_nudge"] = two_factor_nudge
     env.globals["machine_notices"] = machine_notices
     env.globals["update_notice"] = update_notice

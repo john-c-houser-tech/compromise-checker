@@ -15,6 +15,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">{{ host.name }}</h1>
+{{ parts.done(done_notice(request)) }}
 {% if earlier %}<p><a href="{{ url('host', name=host.name) }}">See its results</a></p>{% endif %}
 
 {% if connect and not connect.unsuited %}

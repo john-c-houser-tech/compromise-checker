@@ -1,9 +1,9 @@
 """What a page says after an action sent someone back to it (U.11, second part).
 
 An action that redirects names what it did with one of the codes below, as `?done=CODE`, and only
-these words are ever shown: nothing from the address is. A code counts on its own page alone, and
-the page's template also holds one back when what the page itself shows says otherwise, since the
-address can be kept, reloaded or sent to someone."""
+these words are ever shown: nothing from the address is. The code is also remembered for
+the session that did it until it's shown, once, so an address that's kept, reloaded or sent to
+someone claims nothing."""
 
 from typing import NamedTuple
 from urllib.parse import urlencode
@@ -28,7 +28,7 @@ DONE = {
         "manage_server",
         "warning",
         "The server is added, but its password couldn't be saved.",
-        "Type it again under Its password, below.",
+        "Its password, below, is where to save it, or says why it can't be.",
     ),
     "server-changed": Notice("manage_server", "success", "The server's settings are saved."),
     "server-unchanged": Notice(
@@ -53,11 +53,19 @@ DONE = {
         "manage_threats",
         "success",
         "The threat update is stopped.",
-        "It isn't looked for any more.",
+        "It's left out the next time results are worked out.",
     ),
-    "threat-back": Notice("manage_threats", "success", "The threat update is back in use."),
+    "threat-back": Notice(
+        "manage_threats",
+        "success",
+        "The threat update is back in use.",
+        "It counts the next time results are worked out.",
+    ),
     "threat-rule": Notice(
-        "manage_threats", "success", "Which servers the threat updates apply to is saved."
+        "manage_threats",
+        "success",
+        "Which servers the threat updates apply to is saved.",
+        "It counts the next time results are worked out.",
     ),
     # The daily check
     "schedule-set": Notice("manage_schedule", "success", "The daily check is set."),
@@ -98,11 +106,27 @@ DONE = {
         "Two-factor sign-in is off.",
         "Until it's on again, your password alone is enough to get in.",
     ),
+    # Where everyone has to have it, the setup page is the only one that opens.
+    "two-factor-off-required": Notice(
+        "two_factor_setup",
+        "warning",
+        "Two-factor sign-in is off.",
+        "Set it up again to go on.",
+    ),
 }
 
 
-def say_done(code: str, **query: str) -> HttpResponseRedirect:
+# Each session's last code not yet shown. In this one process, as running checks are, and not in the
+# session itself: saving that would start its 8 hours again, for actions that ask for no password.
+_waiting: dict[str, str] = {}
+_MOST_WAITING = 1000
+
+
+def say_done(request, code: str, **query: str) -> HttpResponseRedirect:
     """Back to the code's page, which says so. `query` is what else the page needs."""
+    if len(_waiting) >= _MOST_WAITING:  # sessions that never came back for theirs
+        _waiting.clear()
+    _waiting[request.session.session_key] = code
     return HttpResponseRedirect(f"{reverse(DONE[code].page)}?{urlencode({**query, 'done': code})}")
 
 
@@ -111,6 +135,13 @@ def done_notice(request) -> Notice | None:
     that form."""
     if getattr(request, "method", "") != "GET":
         return None
-    notice = DONE.get(request.GET.get("done", ""))
+    code = request.GET.get("done", "")
+    notice = DONE.get(code)
     match = getattr(request, "resolver_match", None)
-    return notice if notice and notice.page == getattr(match, "url_name", None) else None
+    if notice is None or notice.page != getattr(match, "url_name", None):
+        return None
+    session = request.session.session_key
+    if _waiting.get(session) != code:
+        return None
+    _waiting.pop(session, None)
+    return notice

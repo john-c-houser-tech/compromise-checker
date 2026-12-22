@@ -15,9 +15,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">{{ host.name }}</h1>
-{% set notice = done_notice(request) %}
-{# Only while the page agrees: an address kept from before the key or the password went. #}
-{{ parts.done(notice, {"server-confirmed": trusted == "trusted", "server-password": password_box and password_box.saved, "server-added-no-password": password_box and not password_box.saved}.get(request.GET.get("done"), True)) }}
+{{ parts.done(done_notice(request)) }}
 {% if earlier %}<p><a href="{{ url('host', name=host.name) }}">See its results</a></p>{% endif %}
 
 {% if connect and not connect.unsuited %}

@@ -7,6 +7,7 @@
 {% block main %}
 {{ draw.coil("coil coil-large") }}
 <h1>Turn on two-factor sign-in</h1>
+{{ parts.done(done_notice(request)) }}
 {% if required %}<p>This server can be reached from other machines, so each account has to use two-factor sign-in before it can see anything.</p>{% endif %}
 {{ parts.problem_list(problems) }}
 {% if retry %}

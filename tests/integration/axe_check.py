@@ -202,7 +202,6 @@ def pages_of(home: Path) -> list[str]:
         "/checks",
         "/checks/new",
         "/manage",
-        "/manage?done=server-removed",  # what an action did (U.11)
         "/manage/add",
         "/manage/add?setup=new-account",
         "/manage/add?setup=existing-account",

@@ -11830,13 +11830,18 @@ def told(client, response):
     page = said(client.get(response["Location"]))
     found = re.findall(r'<p class="nudge ?([a-z]*)" role="status"><strong>(.*?)</strong>', page)
     assert len(found) == 1, found
+    again = said(client.get(response["Location"]))
+    assert f"<strong>{found[0][1]}</strong>" not in again, "said once"
     return found[0]
 
 
 def test_every_code_is_used_and_names_a_page_that_shows_it():
     from checker.web import notices, views
 
-    used = set(re.findall(r'"([a-z]+(?:-[a-z]+)*)"', Path(views.__file__).read_text()))
+    source = Path(views.__file__).read_text()
+    calls = re.findall(r"say_done\((.*?)\)\n", source, re.S)
+    calls += re.findall(r"return _deciding\((.*?)\n\n", source, re.S)
+    used = set(re.findall(r'"([a-z-]+)"', " ".join(calls)))
     for code, notice in notices.DONE.items():
         assert code in used, code
         assert notice.style in ("", "success", "warning"), code
@@ -11868,16 +11873,18 @@ def test_adding_a_server_says_so_and_whether_its_password_was_saved(web, invento
     def full(*args):
         raise OSError("no space left")
 
-    monkeypatch.setattr(credentials, "save_if_listed", full)
-    added = client.post("/manage/adding", existing_account(client, server_password="pw"))
-    style, words = told(client, added)
-    assert style == "warning" and "password couldn't be saved" in words
+    # The file can't be written, or the server's settings changed in the moment between.
+    for fails in (full, lambda *args: False):
+        with monkeypatch.context() as patched:
+            patched.setattr(credentials, "save_if_listed", fails)
+            added = client.post("/manage/adding", existing_account(client, server_password="pw"))
+        style, words = told(client, added)
+        assert style == "warning" and "password couldn't be saved" in words
+        client.post("/manage/server/remove", {"host": "new01", "confirm_password": PASSWORD})
 
 
 def test_confirming_a_server_says_so(web, unconfirmed, offered):
     client, _ = signed_in(web)
-    kept = "/manage/server?host=web01&done=server-confirmed"
-    assert "identity is confirmed.</strong>" not in said(client.get(kept)), "it isn't yet"
     right = client.post("/manage/server/trust-key", trust_form(printed(offered["key"])))
     assert told(client, right) == ("success", "The server's identity is confirmed.")
 
@@ -11897,15 +11904,13 @@ def test_changing_someone_s_access_or_removing_them_says_so(web):
 def test_the_daily_check_says_it_s_set_or_stopped_only_while_it_is(web, inventory, timer):
     client, _ = signed_in(web)
     confirm = {"confirm_password": PASSWORD}
-    kept = "/manage/schedule?done=schedule-set"
-    assert "The daily check is set." not in said(client.get(kept))
     done = client.post("/manage/schedule/save", {"at": "02:15", **confirm})
     assert told(client, done) == ("success", "The daily check is set.")
-    timer["active"] = "inactive"  # set, but it won't run
-    assert "The daily check is set." not in said(client.get(kept))
+    done = client.post("/manage/schedule/save", {"at": "02:30", **confirm})
+    timer["active"] = "inactive"  # set, but it won't run: the page's error stands alone
+    text = said(client.get(done["Location"]))
+    assert "The daily check is set." not in text and "its timer isn't running" in text
     timer["active"] = None
-    stopped = "/manage/schedule?done=schedule-stopped"
-    assert "The daily check is stopped." not in said(client.get(stopped))
     done = client.post("/manage/schedule/stop", confirm)
     assert told(client, done) == ("success", "The daily check is stopped.")
     done = client.post("/manage/schedule/stop", confirm)
@@ -11924,11 +11929,8 @@ def test_stopping_a_threat_update_and_putting_it_back_say_so(team_pack):
     assert style == "success" and words.endswith("apply to is saved.")
 
 
-def test_first_setup_s_steps_say_they_re_done_only_once_they_are(web, inventory):
+def test_first_setup_s_steps_say_they_re_done(web, inventory):
     client, _ = signed_in(web)
-    for code in ("key-saved", "choices", "machine-key"):
-        page = said(client.get(f"/first-setup?done={code}"))
-        assert 'class="nudge success"' not in page, code
     done = client.post("/first-setup/key-saved", {"x": "1"})
     assert told(client, done) == ("success", "Noted: the evidence key is backed up.")
     done = client.post("/first-setup/key-saved", {"back": "key"})
@@ -11963,12 +11965,7 @@ def test_deciding_says_what_was_decided(two_checks):
 
 def test_sign_in_security_says_codes_are_saved_and_two_factor_is_off(web):
     client, _ = signed_in(web)
-    kept = "/two-factor/manage?done=codes-saved"
-    assert "codes are saved.</strong>" not in said(client.get(kept)), "there are none"
     _, device = turn_on_two_factor(client)
-    assert "Two-factor sign-in is off.</strong>" not in said(
-        client.get("/two-factor/manage?done=two-factor-off")
-    )
     done = client.post("/two-factor/codes-saved", {"x": "1"})
     assert told(client, done) == ("success", "Noted: your recovery codes are saved.")
     done = client.post(
@@ -11977,12 +11974,45 @@ def test_sign_in_security_says_codes_are_saved_and_two_factor_is_off(web):
     assert told(client, done) == ("warning", "Two-factor sign-in is off.")
 
 
-@pytest.mark.parametrize("code", ["nonsense", "<b>x</b>", "", "server-removed", "file-discarded"])
-def test_a_code_that_isn_t_this_page_s_says_nothing(web, code):
+def test_a_kept_or_forged_address_claims_nothing(web, inventory):
+    """Only the session that did it is told, and only on that action's own page."""
+    from urllib.parse import urlencode
+
+    from django.urls import reverse
+
+    from checker.web import notices
+
     client, _ = signed_in(web)
-    plain = said(client.get("/manage/people"))
-    text = said(client.get("/manage/people", {"done": code}))
-    assert plain.count('role="status"') == text.count('role="status"') == 0
+    for code, notice in notices.DONE.items():
+        query = urlencode({"host": "web01", "done": code})
+        text = said(client.get(f"{reverse(notice.page)}?{query}"))
+        assert f"<strong>{notice.said}</strong>" not in text, code
+    done = client.post("/first-setup/key-saved", {"x": "1"})
+    for address in ("/manage/people?done=key-saved", "/first-setup?done=choices", "/first-setup"):
+        assert 'class="nudge success"' not in said(client.get(address)), address
+    assert told(client, done)[0] == "success", "still waiting for its own page"
+
+
+def test_saying_what_was_done_doesn_t_make_a_session_last_longer(web, inventory):
+    from django.contrib.sessions.models import Session
+
+    client, _ = signed_in(web)
+    client.get("/first-setup")
+    ends = Session.objects.get(pk=client.session.session_key).expire_date
+    done = client.post("/first-setup/key-saved", {"x": "1"})
+    assert told(client, done)[0] == "success"
+    assert Session.objects.get(pk=client.session.session_key).expire_date == ends
+
+
+def test_turning_two_factor_off_where_it_s_required_says_so_on_the_setup_page(
+    web, settings_override
+):
+    client, _, device = verified_client(web)
+    settings_override(CHECKER_TWO_FACTOR_REQUIRED=True)
+    form = {"confirm_password": PASSWORD, "confirm_code": fresh(device)}
+    done = client.post("/two-factor/turn-off", form)
+    assert done["Location"].startswith("/two-factor/setup?")
+    assert told(client, done) == ("warning", "Two-factor sign-in is off.")
 
 
 def test_a_refused_form_doesn_t_say_the_last_action_s_words(web, inventory):
@@ -12007,19 +12037,26 @@ def test_a_check_says_it_started_is_stopping_and_was_stopped(web, inventory, chi
     run_id = int(location.rsplit("/", 1)[1])
     text = said(client.get(location))
     assert '<p class="nudge started" role="status"><strong>Check started.</strong> This' in text
-    busy = said(client.get(f"{location}?busy=1"))
-    assert "Check started." not in busy and "<strong>Under way.</strong>" in busy
+    for later in ("busy=1", "at=1"):
+        text = said(client.get(f"{location}?{later}"))
+        assert "Check started." not in text and "<strong>Under way.</strong>" in text
     deadline = time.monotonic() + 10
     while "up" not in runs.output_lines(run_id) and time.monotonic() < deadline:
         time.sleep(0.02)
     stopping = said(client.get(client.post(f"{location}/stop", {"x": "1"})["Location"]))
     assert "<strong>Stopping.</strong>" in stopping and "it carries on" not in stopping
+    assert "Stop this check" not in stopping
     runs._running[run_id].process.kill()
     while runs.is_running(run_id) and time.monotonic() < deadline:
         time.sleep(0.02)
     text = said(client.get(location))
     assert '<p class="nudge" role="status"><strong>This was stopped.</strong>' in text
     assert "nudge started" not in text
+    from checker.web.models import CheckRun
+
+    CheckRun.objects.filter(pk=run_id).update(ended=runs.TOO_LONG)
+    text = said(client.get(location))
+    assert '<p class="nudge warning" role="status">Ran too long, so it was stopped.</p>' in text
 
 
 def test_optional_server_fields_say_so():

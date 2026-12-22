@@ -595,14 +595,17 @@ def two_factor_codes_saved(request) -> HttpResponse:
     two_factor.mark_codes_saved(request.user)
     if request.POST.get("then") == "servers":
         return HttpResponseRedirect(reverse("fleet") + "?ready=1")
-    return say_done("codes-saved")
+    return say_done(request, "codes-saved")
 
 
 @for_viewers
 @action("turned off two-factor", consequential=True)
 def two_factor_turn_off(request) -> HttpResponse:
     two_factor.turn_off(request.user)
-    return say_done("two-factor-off")
+    return say_done(
+        request,
+        "two-factor-off-required" if settings.CHECKER_TWO_FACTOR_REQUIRED else "two-factor-off",
+    )
 
 
 @for_viewers
@@ -1212,12 +1215,13 @@ def server_add(request) -> HttpResponse:
         raise ActionFailed(CANT_MANAGE) from None
     if to_save:
         try:
-            credentials.save_if_listed(host, typed, home())
+            saved = credentials.save_if_listed(host, typed, home())
         except (OSError, credentials.SavedPasswordsUnreadable) as exc:
             print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
-            # Added all the same: its page says no password is saved, and takes one.
-            return say_done("server-added-no-password", host=host.name)
-    return say_done("server-added", host=host.name)
+            saved = False
+        if not saved:  # or its settings changed meanwhile. Added all the same, and said so.
+            return say_done(request, "server-added-no-password", host=host.name)
+    return say_done(request, "server-added", host=host.name)
 
 
 def _as_its_set_up(post, setup: str):
@@ -1325,7 +1329,7 @@ def server_password_save(request) -> HttpResponse:
     if not listed:
         raise ActionFailed("That server's settings changed meanwhile, so nothing was saved.")
     request.action_detail = "saved; the password isn't recorded"
-    return say_done("server-password", host=name)
+    return say_done(request, "server-password", host=name)
 
 
 def _listed(request) -> str:
@@ -1371,7 +1375,7 @@ def server_change(request) -> HttpResponse:
         # For one account at one address and port: once the settings point elsewhere, or stop
         # using it, it isn't kept for a server that may now be someone else's.
         _forget_unless_used(before)
-    return say_done("server-changed" if changed else "server-unchanged", host=name)
+    return say_done(request, "server-changed" if changed else "server-unchanged", host=name)
 
 
 @action(
@@ -1426,7 +1430,7 @@ def server_remove(request) -> HttpResponse:
     except MANAGE_FAILURES as exc:
         print(f"checker web: removing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
-    return say_done("server-removed")
+    return say_done(request, "server-removed")
 
 
 def _key_offered(request, name: str):
@@ -1514,7 +1518,7 @@ def server_key_trust(request) -> HttpResponse:
             ) from None
         request.action_detail += "; set to ask for its password each time"
         _forget_unless_used(host)  # one saved earlier, as server_change does
-    return say_done("server-confirmed", host=name)
+    return say_done(request, "server-confirmed", host=name)
 
 
 def _password_kept(request, host, name: str, pasted: str) -> str:
@@ -1663,7 +1667,7 @@ def person_access(request) -> HttpResponse:
     except accounts.PersonProblem as exc:
         raise _person_refused(request, exc) from None
     request.action_detail = "now full access" if full else "now view only"
-    return say_done("access-full" if full else "access-view")
+    return say_done(request, "access-full" if full else "access-view")
 
 
 @action(
@@ -1686,7 +1690,7 @@ def person_remove(request) -> HttpResponse:
         accounts.remove(request.user, request.POST.get("name", ""))
     except accounts.PersonProblem as exc:
         raise _person_refused(request, exc) from None
-    return say_done("person-removed")
+    return say_done(request, "person-removed")
 
 
 def _threats_page(request, outcome=None, problems=(), status: int = 200, form: str = ""):
@@ -1777,7 +1781,7 @@ def threat_retire(request) -> HttpResponse:
         words = visible(str(exc), 800)
         raise ActionFailed(words, page=_threat_refused(request, "retire_", exc, words)) from None
     request.action_detail = " ".join(request.POST.get("reason", "").split())
-    return say_done("threat-stopped")
+    return say_done(request, "threat-stopped")
 
 
 @action("put back a threat update", consequential=True, target=_posted_pack)
@@ -1787,7 +1791,7 @@ def threat_put_back(request) -> HttpResponse:
     except threat_updates.UpdateProblem as exc:
         words = visible(str(exc), 800)
         raise ActionFailed(words, page=_threat_refused(request, "back_", exc, words)) from None
-    return say_done("threat-back")
+    return say_done(request, "threat-back")
 
 
 def _rule_page(
@@ -1853,7 +1857,7 @@ def threat_rule_save(request) -> HttpResponse:
     except MANAGE_FAILURES as exc:
         print(f"checker web: changing a rule failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_CHANGE_SETTINGS) from None
-    return say_done("threat-rule")
+    return say_done(request, "threat-rule")
 
 
 def _settings_page(
@@ -1993,7 +1997,7 @@ def schedule_save(request) -> HttpResponse:
             "That couldn't be done: the settings or the servers can't be read."
         ) from None
     request.action_detail = f"every day at {at[0]:02}:{at[1]:02}"
-    return say_done("schedule-set")
+    return say_done(request, "schedule-set")
 
 
 @action("stopped the daily check", consequential=True)
@@ -2011,7 +2015,7 @@ def schedule_stop(request) -> HttpResponse:
             "That couldn't be done: this machine's files can't be changed."
         ) from None
     request.action_detail = "stopped" if stopped else "there was none"
-    return say_done("schedule-stopped" if stopped else "schedule-none")
+    return say_done(request, "schedule-stopped" if stopped else "schedule-none")
 
 
 def _purge_page(request, done=None, problems=(), status: int = 200) -> HttpResponse:
@@ -2247,7 +2251,7 @@ def _evidence_key_named(request, **kwargs) -> str:
 def first_setup_key_saved(request) -> HttpResponse:
     """No password: it changes nothing but the reminder, and says who said so. Back to whichever
     page it was said on."""
-    return say_done("key-saved-here" if request.POST.get("back") == "key" else "key-saved")
+    return say_done(request, "key-saved-here" if request.POST.get("back") == "key" else "key-saved")
 
 
 def _key_page(request, shown: str = "", problems=(), status: int = 200) -> HttpResponse:
@@ -2311,7 +2315,7 @@ def first_setup_choices(request) -> HttpResponse:
         print(f"checker web: first setup's choices failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_CHANGE_SETTINGS) from None
     request.action_detail = setting_forms.changes_in_words(changed)
-    return say_done("choices")
+    return say_done(request, "choices")
 
 
 @action("made this machine's SSH key", consequential=True)
@@ -2326,7 +2330,7 @@ def first_setup_make_key(request) -> HttpResponse:
         raise ActionFailed(
             "That couldn't be done: this machine's files can't be written."
         ) from None
-    return say_done("machine-key")
+    return say_done(request, "machine-key")
 
 
 @login_required
@@ -2508,7 +2512,8 @@ def check_page(request, run_id: int) -> HttpResponse:
             "try_these": first_setup.what_to_try(lines) if checking else [],
             "check_hosts": json.loads(run.hosts),
             "busy": "busy" in request.GET,
-            "stopping": runs.is_stopping(run.id),
+            "seen_before": "at" in request.GET,  # an update of a page already open
+            "stopping": now_seen["stopping"],
             "from_decide": run.kind == "advice",
         },
     )
@@ -2695,7 +2700,7 @@ def _deciding(request, work, code: str, form: str = "") -> HttpResponse:
     except (OSError, *DATABASE_ERRORS, yaml.YAMLError, WhitelistError) as exc:
         print(f"checker web: a decision failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_DECIDE) from None
-    return say_done(code, host=name)
+    return say_done(request, code, host=name)
 
 
 def _reason_given(request) -> None:

@@ -545,12 +545,11 @@ desktop width in both themes, so no Linode is needed.
   **Second part** (John, 2026-12-21, from the plan he approved on 2026-12-20): every action that
   sends someone back to a page says there what it did, and a fifth style, started, says that
   something is under way. **As built:** the action's redirect carries a fixed code (`?done=`),
-  whose words are in `checker/web/notices.py`. Nothing else from the address is shown, a code
-  counts only on its own page, and the pages for the daily check, first setup, the evidence key,
-  a server's identity and password, and two-factor hold it back when what they show says
-  otherwise. Changing nothing isn't green; a server added without its password being saved, and
-  two-factor turned off, are warnings. A running check says "Check started", "Stopping" or, once
-  ended, "This was stopped", from its own state and not a code. Started has a blue of its own,
+  whose words are in `checker/web/notices.py`. Nothing else from the address is
+  shown. After the agent review, the code is also remembered for the session that did it until
+  it's shown, once, so an address kept, reloaded or sent to someone claims nothing. Changing
+  nothing isn't green; a server added without its password being saved, and two-factor turned
+  off, are warnings. A running check says "Check started", "Under way", "Stopping" or, once ended, "This was stopped", from its own state and not a code. Started has a blue of its own,
   since the existing blue-green is the Low result's colour. Pasting an SSH agent's key gets no
   notice: it goes back to step 2, which names the key.
 

@@ -324,12 +324,6 @@ def is_running(run_id: int) -> bool:
     return run_id in _running
 
 
-def is_stopping(run_id: int) -> bool:
-    """Someone pressed Stop, and it hasn't ended yet."""
-    child = _running.get(run_id)
-    return child is not None and bool(child.stopping_since)
-
-
 def _restarted_words(kind: str) -> str:
     return RESTARTED if kind == "check" else RESTARTED_ANALYSIS
 
@@ -364,12 +358,13 @@ def progress_lines(run_id: int) -> list[str]:
 
 
 def snapshot(run: CheckRun) -> dict:
-    """Its state, whether it's running, and when it ended, read together so a run ending this
-    moment can't show as neither (U.7, review). No end for one stopped by a restart: its end was
-    only written down at the next start, which could be days later."""
+    """Its state, whether it's running or being stopped, and when it ended, read together so a run
+    ending this moment can't show as neither (U.7, review). No end for one stopped by a
+    restart: its end was only written down at the next start, which could be days later."""
     state = state_of(run)
     with _lock:
-        running = is_running(run.id)
+        running, child = is_running(run.id), _running.get(run.id)
+        stopping = child is not None and bool(child.stopping_since)
         if running:
             end = timezone.now()
         elif run.id in _unrecorded:
@@ -379,7 +374,7 @@ def snapshot(run: CheckRun) -> dict:
             end, state = (row[0], row[1] or state) if row else (None, state)
     if state in (RESTARTED, RESTARTED_ANALYSIS):
         end = None
-    return {"state": state, "running": running, "end": end}
+    return {"state": state, "running": running, "stopping": stopping, "end": end}
 
 
 def output_lines(run_id: int) -> list[str]:

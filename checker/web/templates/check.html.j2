@@ -23,16 +23,17 @@
   </dl>
 </section>
 {% if run.running %}
-<p class="nudge started" role="status"><strong>{% if stopping %}Stopping.{% elif busy %}Under way.{% elif from_decide %}The AI advisor is asked.{% else %}{{ run.kind }} started.{% endif %}</strong> This page updates {{ update_words }}, and you can leave it{% if not stopping %}: it carries on{% endif %}.</p>
+<p class="nudge started" role="status"><strong>{% if stopping %}Stopping.{% elif busy or seen_before %}Under way.{% elif from_decide %}The AI advisor is asked.{% else %}{{ run.kind }} started.{% endif %}</strong> This page updates {{ update_words }}, and you can leave it{% if not stopping %}: it carries on{% endif %}.</p>
 <div class="run-controls">
   <form method="get" action="{{ request.path }}#latest"><input type="hidden" name="at" value="{{ stamp }}">{% if keep %}<input type="hidden" name="busy" value="1">{% endif %}<button>Refresh</button></form>
   <p class="note">Updated at {{ updated }}</p>
 </div>
 {{ update_every_form(update_choices, update_every, request.path ~ ("?busy=1" if keep else "")) }}
-{% if full_access(request) %}<form class="stop" method="post" action="{{ url('check_stop', run_id=run.id) }}">{{ csrf_input }}<button class="danger">Stop this check</button>
+{% if full_access(request) and not stopping %}<form class="stop" method="post" action="{{ url('check_stop', run_id=run.id) }}">{{ csrf_input }}<button class="danger">Stop this check</button>
   {% if run.kind == "Check" %}<p class="note">Stopping keeps what it has collected so far.</p>{% endif %}</form>{% endif %}
 {% else %}
-{% if run.state == "stopped" %}<p class="nudge" role="status"><strong>This was stopped.</strong>{% if run.kind == "Check" %} What it had collected by then is kept.{% endif %}</p>{% endif %}
+{% if run.state == "stopped" %}<p class="nudge" role="status"><strong>This was stopped.</strong></p>
+{% elif not run.state.startswith("finished") %}<p class="nudge warning" role="status">{{ run.state[:1] | upper }}{{ run.state[1:] }}.</p>{% endif %}
 {% if run.state in ("finished", "finished with problems") %}<p><a href="{{ url('fleet') }}">See your servers</a></p>{% endif %}
 {% if from_decide and full_access(request) %}<p><a href="{{ url('decide') }}?host={{ run.hosts | urlencode }}">See what it proposed</a></p>{% endif %}
 {% endif %}

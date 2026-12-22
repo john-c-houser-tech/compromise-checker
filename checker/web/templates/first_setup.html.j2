@@ -5,7 +5,7 @@
 {% block main %}
 {% set and_code = " and a code" if code_needed else "" %}
 <h1 class="page-title">First setup</h1>
-{{ parts.done(done_notice(request), {"key-saved": done.backup, "choices": done.choices, "machine-key": made}.get(request.GET.get("done"))) }}
+{{ parts.done(done_notice(request)) }}
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if not current %}<p><strong>Your first server is checked.</strong> <a href="{{ url('fleet') }}">See the results</a>.</p>{% endif %}
 {# Each step in three parts, the deeper reading in a disclosure (U.9-3; review: first setup). #}

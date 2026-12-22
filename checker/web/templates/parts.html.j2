@@ -41,6 +41,10 @@
    headings. #}
 {# `name` starts its ids, for a page where more than one form can list problems. `focus`: off for
    all but one list on a page. #}
+{# What an action just did (checker/web/notices.py). `holds`: whether the page shows the same. #}
+{% macro done(notice, holds=True) %}
+{% if notice and holds %}<p class="nudge{{ " " ~ notice.style if notice.style }}" role="status"><strong>{{ notice.said }}</strong>{{ " " ~ notice.more if notice.more }}</p>{% endif %}
+{% endmacro %}
 {% macro problem_list(problems, level=2, name="problems", focus=True) %}
 {% if problems %}
 <div class="problems" role="group" tabindex="-1"{% if focus %} autofocus{% endif %} aria-labelledby="{{ name }}-title" aria-describedby="{{ name }}-list">

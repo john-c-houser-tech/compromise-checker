@@ -4,6 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Threat updates</h1>
+{{ parts.done(done_notice(request)) }}
 <p class="note">Each update teaches this tool about one known attack. They're signed, and only ever read here: they run nothing on your servers. <a href="{{ url('threats') }}">See what they found</a>.</p>
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if outcome %}

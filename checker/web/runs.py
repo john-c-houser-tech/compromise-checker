@@ -324,6 +324,12 @@ def is_running(run_id: int) -> bool:
     return run_id in _running
 
 
+def is_stopping(run_id: int) -> bool:
+    """Someone pressed Stop, and it hasn't ended yet."""
+    child = _running.get(run_id)
+    return child is not None and bool(child.stopping_since)
+
+
 def _restarted_words(kind: str) -> str:
     return RESTARTED if kind == "check" else RESTARTED_ANALYSIS
 

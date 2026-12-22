@@ -4,6 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">People</h1>
+{{ parts.done(done_notice(request)) }}
 <p><strong>View only</strong> sees every server's results and evidence and the activity record, and changes nothing. <strong>Full access</strong> can also start checks, change servers and settings, delete evidence, and add or remove people. Anyone with an account can see the results, which describe weaknesses an attacker could use, so give accounts as you would the evidence itself.</p>
 {{ parts.problem_list(problems) }}
 {% if link %}

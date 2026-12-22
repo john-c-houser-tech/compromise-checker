@@ -4,6 +4,8 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Check every day</h1>
+{# Only while the page agrees: whether checks happen is what this page is for. #}
+{{ parts.done(done_notice(request), (installed and running and not another_home) if request.GET.get("done") == "schedule-set" else not installed) }}
 {% if problems_for != "stop_" %}{{ parts.problem_list(problems) }}{% endif %}
 {% if not installed %}
 <p>No daily check is set up, so servers are only checked when someone asks.</p>

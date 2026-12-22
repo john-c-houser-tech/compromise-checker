@@ -74,6 +74,67 @@ def test_rotation_is_not_clearing():
     assert of(run([], after, previous=before), "logs.cleared") == []
 
 
+APRIL = T0.timestamp() - 30 * 86400
+CHANGED = (T0 - timedelta(hours=1)).timestamp()
+SINCE = (T0 + timedelta(hours=9)).timestamp()
+
+
+def cleared(old, new, *others):
+    before, after = snap(logs(old)), snap(logs(new, *others))
+    return [(f.variant, f.band) for f in of(run([], after, previous=before), "logs.cleared")]
+
+
+def test_a_new_log_given_the_old_ones_inode_number_is_not_truncated():
+    # apt deletes and writes eipp.log.xz again: another file, the same number.
+    eipp = {"path": "/var/log/apt/eipp.log.xz", "inode": 3}
+    old, new = {**eipp, "size": 32024}, {**eipp, "size": 31712}
+    assert cleared({**old, "created": APRIL}, {**new, "created": SINCE}) == []
+    # The previous collection, from an older version, didn't read it.
+    assert cleared({**old, "ctime": CHANGED}, {**new, "created": SINCE}) == []
+    # Rotated twice: .1 was compressed and deleted, and the new log got its number.
+    log = {"path": "/var/log/nginx/app.error.log", "inode": 5}
+    copies = (
+        {"path": "/var/log/nginx/app.error.log.1", "size": 426, "inode": 6, "mtime": SINCE},
+        {"path": "/var/log/nginx/app.error.log.2.gz", "size": 275, "inode": 7, "mtime": SINCE},
+    )
+    old, new = {**log, "size": 634, "created": APRIL}, {**log, "size": 0, "created": SINCE}
+    assert cleared(old, new, *copies) == []
+
+
+def test_a_log_really_cut_short_is_still_truncated():
+    log = {"path": "/var/log/app.log", "inode": 3}
+    old, new = {**log, "size": 800}, {**log, "size": 0}
+    truncated = [("truncated", "medium")]
+    assert cleared({**old, "created": APRIL}, {**new, "created": APRIL}) == truncated
+    # Only one of the two says, and the old log was changed after that, or doesn't say when.
+    assert cleared({**old, "ctime": CHANGED}, {**new, "created": APRIL}) == truncated
+    assert cleared({**old, "ctime": CHANGED}, {**new, "created": CHANGED}) == truncated
+    assert cleared(old, {**new, "created": SINCE}) == truncated
+    # Unknown: read as the same file.
+    for unknown in ({}, {"created": None}):
+        assert cleared({**old, "created": APRIL}, {**new, **unknown}) == truncated
+        assert cleared({**old, "ctime": CHANGED}, {**new, **unknown}) == truncated
+
+
+def test_a_creation_time_that_is_no_number_is_refused():
+    from checker.record_shapes import misshapen
+
+    for bad in ("tomorrow", True, float("nan"), float("inf"), [1]):
+        assert misshapen("logging_state", "log_file", {"path": "/var/log/a", "created": bad}), bad
+    for good in (None, 1, 1.5):
+        data = {"path": "/var/log/a", "created": good, "ctime": 2.5}
+        assert not misshapen("logging_state", "log_file", data)
+
+
+def test_a_key_log_made_anew_with_its_old_inode_number_is_replaced():
+    log = {"path": "/var/log/auth.log", "inode": 2}
+    old = {**log, "size": 5000, "created": APRIL}
+    assert cleared(old, {**log, "size": 0, "created": SINCE}) == [("replaced", "high")]
+    # One that didn't shrink is left alone: an overlay filesystem copies a file on its first
+    # write, which keeps the number and gives a new creation time.
+    assert cleared(old, {**log, "size": 6000, "created": SINCE}) == []
+
+
 def test_logging_stopped_outside_a_shutdown():
     events = [
         ev("unit.stopped", 0, what="Security Auditing Service"),

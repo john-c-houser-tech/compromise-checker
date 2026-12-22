@@ -266,6 +266,7 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "tx_bytes": OPT_WHOLE,
     },
     ("logging_state", "audit_records"): {"lines": TEXTS},
+    ("logging_state", "log_file"): {"created": OPT_NUMBER, "ctime": OPT_NUMBER},
     ("logging_state", "mac_state"): {
         "selinux": OPT_TEXT,
         "apparmor": _or_none(_shaped({"profiles": _dict_of(OPT_TEXT)})),

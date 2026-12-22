@@ -12032,7 +12032,7 @@ def test_a_refused_form_doesn_t_say_the_last_action_s_words(web, inventory):
     assert refused.status_code == 400 and "They're removed." not in said(refused)
 
 
-def test_a_check_says_it_started_is_stopping_and_was_stopped(web, inventory, child):
+def test_a_check_says_it_started_is_stopping_and_was_stopped(web, inventory, child, agent):
     from django.utils import timezone
 
     from checker.web import runs

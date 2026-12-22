@@ -11993,6 +11993,15 @@ def test_a_kept_or_forged_address_claims_nothing(web, inventory):
     assert told(client, done)[0] == "success", "still waiting for its own page"
 
 
+def test_one_server_s_notice_doesn_t_show_on_another_s_page(web, unconfirmed):
+    client, _ = signed_in(web)
+    unconfirmed(*hosts_now().values(), key_host("web02"))
+    done = client.post("/manage/server/change", page_form(client, address="192.0.2.77"))
+    other = said(client.get(done["Location"].replace("web01", "web02")))
+    assert "The server's settings are saved." not in other
+    assert told(client, done) == ("success", "The server's settings are saved.")
+
+
 def test_saying_what_was_done_doesn_t_make_a_session_last_longer(web, inventory):
     from django.contrib.sessions.models import Session
 
@@ -12040,6 +12049,13 @@ def test_a_check_says_it_started_is_stopping_and_was_stopped(web, inventory, chi
     for later in ("busy=1", "at=1"):
         text = said(client.get(f"{location}?{later}"))
         assert "Check started." not in text and "<strong>Under way.</strong>" in text
+    from checker.web.models import CheckRun
+
+    # Opened from Checks a while after someone started it.
+    earlier = timezone.now() - timedelta(minutes=5)
+    CheckRun.objects.filter(pk=run_id).update(started_at=earlier)
+    text = said(client.get(location))
+    assert "Check started." not in text and "<strong>Under way.</strong>" in text
     deadline = time.monotonic() + 10
     while "up" not in runs.output_lines(run_id) and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -12052,8 +12068,6 @@ def test_a_check_says_it_started_is_stopping_and_was_stopped(web, inventory, chi
     text = said(client.get(location))
     assert '<p class="nudge" role="status"><strong>This was stopped.</strong>' in text
     assert "nudge started" not in text
-    from checker.web.models import CheckRun
-
     CheckRun.objects.filter(pk=run_id).update(ended=runs.TOO_LONG)
     text = said(client.get(location))
     assert '<p class="nudge warning" role="status">Ran too long, so it was stopped.</p>' in text

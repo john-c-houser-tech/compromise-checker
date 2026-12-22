@@ -23,7 +23,7 @@
   </dl>
 </section>
 {% if run.running %}
-<p class="nudge started" role="status"><strong>{% if stopping %}Stopping.{% elif busy or seen_before %}Under way.{% elif from_decide %}The AI advisor is asked.{% else %}{{ run.kind }} started.{% endif %}</strong> This page updates {{ update_words }}, and you can leave it{% if not stopping %}: it carries on{% endif %}.</p>
+<p class="nudge started" role="status"><strong>{% if stopping %}Stopping.{% elif busy or not just_started %}Under way.{% elif from_decide %}The AI advisor is asked.{% else %}{{ run.kind }} started.{% endif %}</strong> This page updates {{ update_words }}, and you can leave it{% if not stopping %}: it carries on{% endif %}.</p>
 <div class="run-controls">
   <form method="get" action="{{ request.path }}#latest"><input type="hidden" name="at" value="{{ stamp }}">{% if keep %}<input type="hidden" name="busy" value="1">{% endif %}<button>Refresh</button></form>
   <p class="note">Updated at {{ updated }}</p>

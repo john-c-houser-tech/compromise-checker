@@ -41,10 +41,6 @@
    headings. #}
 {# `name` starts its ids, for a page where more than one form can list problems. `focus`: off for
    all but one list on a page. #}
-{# What an action just did (checker/web/notices.py). `holds`: whether the page shows the same. #}
-{% macro done(notice, holds=True) %}
-{% if notice and holds %}<p class="nudge{{ " " ~ notice.style if notice.style }}" role="status"><strong>{{ notice.said }}</strong>{{ " " ~ notice.more if notice.more }}</p>{% endif %}
-{% endmacro %}
 {% macro problem_list(problems, level=2, name="problems", focus=True) %}
 {% if problems %}
 <div class="problems" role="group" tabindex="-1"{% if focus %} autofocus{% endif %} aria-labelledby="{{ name }}-title" aria-describedby="{{ name }}-list">
@@ -52,6 +48,10 @@
   <ul id="{{ name }}-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence | visible(800) }}</a>{% else %}{{ problem.sentence | visible(800) }}{% endif %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
+{% endmacro %}
+{# What an action just did (checker/web/notices.py). `holds`: whether the page shows the same. #}
+{% macro done(notice, holds=True) %}
+{% if notice and holds %}<p class="nudge{{ " " ~ notice.style if notice.style }}" role="status"><strong>{{ notice.said }}</strong>{{ " " ~ notice.more if notice.more }}</p>{% endif %}
 {% endmacro %}
 {% macro said(errors, key) %}{% if errors and errors.get(key) %} <p class="field-error" id="error-{{ key }}"><span class="visually-hidden">Error: </span>{{ errors[key] | visible(800) }}</p>{% endif %}{% endmacro %}
 {% macro also(errors, key) %}{% if errors and errors.get(key) %} error-{{ key }}{% endif %}{% endmacro %}

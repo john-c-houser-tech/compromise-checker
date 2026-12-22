@@ -2512,7 +2512,8 @@ def check_page(request, run_id: int) -> HttpResponse:
             "try_these": first_setup.what_to_try(lines) if checking else [],
             "check_hosts": json.loads(run.hosts),
             "busy": "busy" in request.GET,
-            "seen_before": "at" in request.GET,  # an update of a page already open
+            # Not on an update of a page already open, nor when someone opens it later from Checks.
+            "just_started": "at" not in request.GET and now - run.started_at < timedelta(minutes=1),
             "stopping": now_seen["stopping"],
             "from_decide": run.kind == "advice",
         },

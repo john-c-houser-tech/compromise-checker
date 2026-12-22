@@ -1,8 +1,8 @@
 """What a page says after an action sent someone back to it (U.11, second part).
 
 An action that redirects names what it did with one of the codes below, as `?done=CODE`, and only
-these words are ever shown: nothing from the address is. The code is also remembered for
-the session that did it until it's shown, once, so an address that's kept, reloaded or sent to
+these words are ever shown: nothing from the address is. The address is also remembered
+for the session that did it until it's shown, once, so an address that's kept, reloaded or sent to
 someone claims nothing."""
 
 from typing import NamedTuple
@@ -116,18 +116,21 @@ DONE = {
 }
 
 
-# Each session's last code not yet shown. In this one process, as running checks are, and not in the
-# session itself: saving that would start its 8 hours again, for actions that ask for no password.
+# Where each session's last action sent it, until that page has been shown: the whole address, so
+# one server's notice can't show on another's page. In this one process, as running checks are, and
+# not in the session itself: saving that would start its 8 hours again, for actions that ask for no
+# password.
 _waiting: dict[str, str] = {}
 _MOST_WAITING = 1000
 
 
 def say_done(request, code: str, **query: str) -> HttpResponseRedirect:
     """Back to the code's page, which says so. `query` is what else the page needs."""
+    address = f"{reverse(DONE[code].page)}?{urlencode({**query, 'done': code})}"
     if len(_waiting) >= _MOST_WAITING:  # sessions that never came back for theirs
         _waiting.clear()
-    _waiting[request.session.session_key] = code
-    return HttpResponseRedirect(f"{reverse(DONE[code].page)}?{urlencode({**query, 'done': code})}")
+    _waiting[request.session.session_key] = address
+    return HttpResponseRedirect(address)
 
 
 def done_notice(request) -> Notice | None:
@@ -135,13 +138,11 @@ def done_notice(request) -> Notice | None:
     that form."""
     if getattr(request, "method", "") != "GET":
         return None
-    code = request.GET.get("done", "")
-    notice = DONE.get(code)
-    match = getattr(request, "resolver_match", None)
-    if notice is None or notice.page != getattr(match, "url_name", None):
+    notice = DONE.get(request.GET.get("done", ""))
+    if notice is None:
         return None
     session = request.session.session_key
-    if _waiting.get(session) != code:
+    if _waiting.get(session) != request.get_full_path():
         return None
     _waiting.pop(session, None)
     return notice

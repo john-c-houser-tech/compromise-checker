@@ -2814,12 +2814,16 @@ def has_risky_mounts():
     )
 
 
-def on_overlay(target):
-    """Whether `target` is on an overlay filesystem, where a file's first write copies it, which
-    keeps its inode number but gives it a new creation time."""
+def keeps_creation_times(directory):
+    """Whether files in `directory` keep their creation time: not on an overlay filesystem,
+    where a file's first write copies it, which keeps its inode number but gives it a new
+    creation time. False too where the mount table doesn't say."""
+    resolved, _ = resolve_links(directory)
+    if resolved is None:
+        return False
     for point, fstype in mount_table():
-        if target == point or target.startswith(point.rstrip("/") + "/"):
-            return fstype in OVERLAY_FILESYSTEMS
+        if resolved == point or resolved.startswith(point.rstrip("/") + "/"):
+            return fstype not in OVERLAY_FILESYSTEMS
     return False
 
 
@@ -9399,7 +9403,7 @@ def _log_manifest(run, module):
             run.stream.record(module, "not_examined", {"path": directory, "reason": str(exc)})
             continue
         truncated = truncated or cut
-        overlay = on_overlay(directory)
+        kept = keeps_creation_times(directory)
         deeper = []
         for name in names:
             if count >= LOG_TREE_ENTRIES:
@@ -9431,7 +9435,7 @@ def _log_manifest(run, module):
             }
             if kind == "f":
                 # None where the filesystem doesn't keep it, or may change it.
-                data["created"] = None if overlay else created(real, info.st_ino)
+                data["created"] = created(real, info.st_ino) if kept else None
             if kind == "l":
                 try:
                     data["link"] = os.readlink(real)

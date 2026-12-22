@@ -79,8 +79,9 @@ CHANGED = (T0 - timedelta(hours=1)).timestamp()
 SINCE = (T0 + timedelta(hours=9)).timestamp()
 
 
-def cleared(old, new, *others):
-    before, after = snap(logs(old)), snap(logs(new, *others))
+def cleared(old, new, *others, earlier=()):
+    before = snap(logs(old, *earlier))
+    after = snap(logs(*([new] if new else []), *others))
     return [(f.variant, f.band) for f in of(run([], after, previous=before), "logs.cleared")]
 
 
@@ -149,6 +150,37 @@ def test_a_rotated_copy_holds_the_old_log_only_as_the_same_file_whole():
     assert cleared(old, new, {**copy, "size": 0, "created": SINCE}) == lost  # another file
     assert cleared(old, new, {**copy, "size": 0, "created": APRIL}) == lost  # emptied
     assert cleared(old, new, {**copy, "size": 0}) == lost
+
+
+def test_a_rotated_copy_that_was_already_there_holds_nothing():
+    log = {"path": "/var/log/auth.log"}
+    old = {**log, "inode": 2, "size": 5000, "mtime": CHANGED, "ctime": CHANGED}
+    week = {"path": "/var/log/auth.log.1", "inode": 3, "size": 90000, "mtime": APRIL}
+    touched = {**week, "mtime": SINCE, "ctime": SINCE}
+    renamed = {**touched, "path": "/var/log/auth.log.2"}
+    packed = {**touched, "path": "/var/log/auth.log.2.gz"}
+    for created in ({}, {"created": APRIL}):
+        was = {**old, **created}
+        before = [{**week, **created, "ctime": APRIL}]
+        for copy in (week, touched, renamed, packed):
+            there = {**copy, **created}
+            emptied = {**was, "size": 0, "mtime": SINCE, "ctime": SINCE}
+            assert cleared(was, emptied, there, earlier=before) == [("truncated", "high")]
+            assert cleared(was, None, there, earlier=before) == [("deleted", "high")]
+            anew = {**log, "inode": 9, "size": 0, "mtime": SINCE}
+            assert cleared(was, anew, there, earlier=before) == [("replaced", "high")]
+        # copytruncate: last week's copy moved on, and a new one was made.
+        made = {**log, "path": "/var/log/auth.log.1", "inode": 7, "size": 5100, "mtime": SINCE}
+        if created:
+            made["created"] = SINCE
+        assert cleared(was, emptied, made, {**renamed, **created}, earlier=before) == []
+
+
+def test_an_empty_key_log_made_anew_lost_nothing():
+    log = {"path": "/var/log/btmp", "size": 0}
+    old = {**log, "inode": 2, "created": APRIL}
+    assert cleared(old, {**log, "inode": 2, "created": SINCE}) == []
+    assert cleared(old, {**log, "inode": 5, "created": SINCE}) == []
 
 
 def test_logging_stopped_outside_a_shutdown():

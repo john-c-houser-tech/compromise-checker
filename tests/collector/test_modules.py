@@ -6050,7 +6050,20 @@ class LoggingStateTests(FixtureRoot):
         self.assertIn("/var/log/journal/abc/system.journal", files)
         self.assertFalse([n for n in sources(records) if n.startswith("/var/log")])
 
+    def test_a_linked_log_folder_is_judged_where_it_really_is(self):
+        self.write("data/log/app.log", b"x")
+        Path(self.root, "var").mkdir(exist_ok=True)
+        Path(self.root, "var/log").symlink_to("/data/log")
+        self.write(
+            "proc/self/mountinfo",
+            b"22 1 8:1 / / rw - ext4 none rw\n23 22 0:9 / /data rw - overlay none rw\n",
+        )
+        collector = load_collector(self.root)
+        self.assertFalse(collector.keeps_creation_times("/var/log"))
+        self.assertTrue(collector.keeps_creation_times("/var"))
+
     def test_a_logs_creation_time_stays_while_the_file_does(self):
+        self.write("proc/self/mountinfo", b"22 1 8:1 / / rw - ext4 none rw\n")
         log = Path(self.root, "var/log/app.log")
         self.write("var/log/app.log", b"x" * 100)
         Path(self.root, "var/log/link.log").symlink_to("app.log")
@@ -6080,8 +6093,9 @@ class LoggingStateTests(FixtureRoot):
             ("fuse.fuse-overlayfs", None, False),
             ("overlay", "ext4", True),  # a volume of its own for the logs
             ("ext4", None, True),
+            (None, None, False),  # a mount table that says nothing
         ):
-            table = f"22 1 0:20 / / rw - {root} none rw\n"
+            table = f"22 1 0:20 / / rw - {root} none rw\n" if root else ""
             if logs:
                 table += f"23 22 8:1 / /var/log rw - {logs} /dev/sdb1 rw\n"
             self.write("proc/self/mountinfo", table.encode())

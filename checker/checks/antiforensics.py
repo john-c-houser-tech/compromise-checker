@@ -123,8 +123,9 @@ def cleared(context: Context) -> list[Finding]:
     (its inode, and its creation time where known) but smaller is truncated, a
     key log gone is deleted, or replaced where a new file stands in its place,
     unless a rotated copy really holds the old log: the same file, no smaller
-    (rotation renames it), or an uncompressed copy at least as large
-    (copytruncate). A file merely named like a rotated copy proves nothing
+    (rotation renames it), or an uncompressed copy made since, at least as
+    large (copytruncate). One that was there at the previous collection holds only
+    what it held then. A file merely named like a rotated copy proves nothing
     (anyone with root can create one); a compressed copy can't be checked by
     size, so the log is still reported, at medium, naming it."""
     before, now = _files(context.previous_snapshot), _files(context.snapshot)
@@ -136,6 +137,9 @@ def cleared(context: Context) -> list[Finding]:
         for s in (context.previous_snapshot, context.snapshot)
     )
     findings = []
+    listed: dict[Any, list[dict[str, Any]]] = {}
+    for earlier in before.values():
+        listed.setdefault(earlier.get("inode"), []).append(earlier)
 
     def rotation(path: str, old: dict[str, Any]) -> str:
         """ "held" if a rotated copy holds the old log, "compressed" if only
@@ -148,6 +152,8 @@ def cleared(context: Context) -> list[Finding]:
                 continue
             if holds(old, info):
                 return "held"
+            if any(same_file(earlier, info) for earlier in listed.get(info.get("inode"), ())):
+                continue  # there at the previous collection, at this name or another
             if other.endswith((".gz", ".xz", ".bz2", ".zst")):
                 if (info.get("mtime") or 0) >= (old.get("mtime") or 0):
                     might = other
@@ -168,9 +174,9 @@ def cleared(context: Context) -> list[Finding]:
             if holds(old, current):
                 continue
             how = "truncated"
-        elif key:
+        elif key and old.get("size") != 0:
             # A new file in its place (`sed -i`, or rm and touch): fine only
-            # if rotation moved the old one aside.
+            # if rotation moved the old one aside, or it held nothing.
             how = "replaced"
         else:
             continue

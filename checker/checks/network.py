@@ -765,9 +765,10 @@ def _f2b_script(process: dict[str, Any]) -> str | None:
 def _f2b_log_carries_on(context: Context) -> bool:
     """fail2ban's live log at the previous collection is still here, whole: the same file (its
     inode, and creation time where known) no smaller, or renamed by one rotation into an
-    uncompressed copy, no smaller. Then nothing it held since then was emptied or replaced (John,
-    2026-11-30). Anything else, or no previous collection to compare with, can't show that: a host
-    collected rarely, or rotated more than once since, keeps the medium."""
+    uncompressed copy, no smaller. Then it isn't one emptied since and still smaller, nor another
+    in its place (John, 2026-11-30); one that has grown back past its old size can't be told.
+    Anything else, or no previous collection to compare with, can't show that: a host collected
+    rarely, or rotated more than once since, keeps the medium."""
 
     def log_files(snapshot: Any) -> dict[str, dict[str, Any]]:
         found = snapshot.live.get("log_files") if snapshot is not None else None

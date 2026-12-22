@@ -130,6 +130,9 @@ def test_a_key_log_made_anew_with_its_old_inode_number_is_replaced():
     log = {"path": "/var/log/auth.log", "inode": 2}
     old = {**log, "size": 5000, "created": APRIL}
     assert cleared(old, {**log, "size": 0, "created": SINCE}) == [("replaced", "high")]
+    # The same where the previous collection, from an older version, didn't read it.
+    older = {**log, "size": 5000, "ctime": CHANGED}
+    assert cleared(older, {**log, "size": 0, "created": SINCE}) == [("replaced", "high")]
     # One that didn't shrink is left alone: an overlay filesystem copies a file on its first
     # write, which keeps the number and gives a new creation time.
     assert cleared(old, {**log, "size": 6000, "created": SINCE}) == []

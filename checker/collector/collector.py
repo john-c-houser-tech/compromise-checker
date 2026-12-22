@@ -9331,9 +9331,10 @@ LOG_TREE_FIRST = ("/var/log/audit", "/var/log/journal")
 
 
 # statx(2), which os.stat doesn't offer: the C library's own call, so no
-# system call numbers. The offsets are of the kernel's struct statx.
+# system call numbers. Its flags, then where the kernel's struct statx (256
+# bytes) holds the inode number and the creation time.
 _AT_FDCWD, _AT_SYMLINK_NOFOLLOW, _STATX_INO, _STATX_BTIME = -100, 0x100, 0x100, 0x800
-_STATX_SIZE, _STATX_INODE, _STATX_CREATED = 256, 32, 80
+_STRUCT_STATX_BYTES, _INODE_OFFSET, _CREATED_OFFSET = 256, 32, 80
 
 
 def creation_time_reader():
@@ -9356,14 +9357,14 @@ def creation_time_reader():
     wanted = _STATX_INO | _STATX_BTIME
 
     def created(name, inode):
-        found = ctypes.create_string_buffer(_STATX_SIZE)
+        found = ctypes.create_string_buffer(_STRUCT_STATX_BYTES)
         if statx(_AT_FDCWD, os.fsencode(name), _AT_SYMLINK_NOFOLLOW, wanted, found) != 0:
             return None
         if struct.unpack_from("=I", found, 0)[0] & wanted != wanted:
             return None
-        if struct.unpack_from("=Q", found, _STATX_INODE)[0] != inode:
+        if struct.unpack_from("=Q", found, _INODE_OFFSET)[0] != inode:
             return None  # replaced since lstat: another file's time
-        seconds, nanoseconds = struct.unpack_from("=qI", found, _STATX_CREATED)
+        seconds, nanoseconds = struct.unpack_from("=qI", found, _CREATED_OFFSET)
         return seconds + nanoseconds / 1e9
 
     return created
@@ -9422,7 +9423,7 @@ def _log_manifest(run, module):
                 data["created"] = created(real, info.st_ino)
             if kind == "l":
                 try:
-                    data["link"] = os.readlink(path(absolute))
+                    data["link"] = os.readlink(real)
                 except OSError:
                     data["link"] = None
             run.stream.record(module, "log_file", data)

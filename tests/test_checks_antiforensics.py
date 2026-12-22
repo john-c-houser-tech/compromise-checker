@@ -74,6 +74,145 @@ def test_rotation_is_not_clearing():
     assert of(run([], after, previous=before), "logs.cleared") == []
 
 
+APRIL = T0.timestamp() - 30 * 86400
+CHANGED = (T0 - timedelta(hours=1)).timestamp()
+SINCE = (T0 + timedelta(hours=9)).timestamp()
+
+
+def cleared(old, new, *others, earlier=()):
+    before = snap(logs(old, *earlier))
+    after = snap(logs(*([new] if new else []), *others))
+    return [(f.variant, f.band) for f in of(run([], after, previous=before), "logs.cleared")]
+
+
+def test_a_new_log_given_the_old_ones_inode_number_is_not_truncated():
+    # apt deletes and writes eipp.log.xz again: another file, the same number.
+    eipp = {"path": "/var/log/apt/eipp.log.xz", "inode": 3}
+    old, new = {**eipp, "size": 32024}, {**eipp, "size": 31712}
+    assert cleared({**old, "created": APRIL}, {**new, "created": SINCE}) == []
+    # The previous collection, from an older version, didn't read it.
+    assert cleared({**old, "ctime": CHANGED}, {**new, "created": SINCE}) == []
+    # Rotated twice: .1 was compressed and deleted, and the new log got its number.
+    log = {"path": "/var/log/nginx/app.error.log", "inode": 5}
+    copies = (
+        {"path": "/var/log/nginx/app.error.log.1", "size": 426, "inode": 6, "mtime": SINCE},
+        {"path": "/var/log/nginx/app.error.log.2.gz", "size": 275, "inode": 7, "mtime": SINCE},
+    )
+    old, new = {**log, "size": 634, "created": APRIL}, {**log, "size": 0, "created": SINCE}
+    assert cleared(old, new, *copies) == []
+
+
+def test_a_log_really_cut_short_is_still_truncated():
+    log = {"path": "/var/log/app.log", "inode": 3}
+    old, new = {**log, "size": 800}, {**log, "size": 0}
+    truncated = [("truncated", "medium")]
+    assert cleared({**old, "created": APRIL}, {**new, "created": APRIL}) == truncated
+    # Only one of the two says, and the old log was changed after that, or doesn't say when.
+    assert cleared({**old, "ctime": CHANGED}, {**new, "created": APRIL}) == truncated
+    assert cleared({**old, "ctime": CHANGED}, {**new, "created": CHANGED}) == truncated
+    assert cleared(old, {**new, "created": SINCE}) == truncated
+    # Unknown: read as the same file.
+    for unknown in ({}, {"created": None}):
+        assert cleared({**old, "created": APRIL}, {**new, **unknown}) == truncated
+        assert cleared({**old, "ctime": CHANGED}, {**new, **unknown}) == truncated
+
+
+def test_a_creation_time_that_is_no_number_is_refused():
+    from checker.record_shapes import misshapen
+
+    for bad in ("tomorrow", True, float("nan"), float("inf"), [1]):
+        assert misshapen("logging_state", "log_file", {"path": "/var/log/a", "created": bad}), bad
+    for good in (None, 1, 1.5):
+        data = {"path": "/var/log/a", "created": good, "ctime": 2.5}
+        assert not misshapen("logging_state", "log_file", data)
+
+
+def test_a_key_log_made_anew_with_its_old_inode_number_is_replaced():
+    log = {"path": "/var/log/auth.log", "inode": 2}
+    old = {**log, "size": 5000, "created": APRIL}
+    assert cleared(old, {**log, "size": 0, "created": SINCE}) == [("replaced", "high")]
+    # The same where the previous collection, from an older version, didn't read it.
+    older = {**log, "size": 5000, "ctime": CHANGED}
+    assert cleared(older, {**log, "size": 0, "created": SINCE}) == [("replaced", "high")]
+    # Even where the new one has grown past it.
+    assert cleared(old, {**log, "size": 6000, "created": SINCE}) == [("replaced", "high")]
+    assert cleared(old, {**log, "size": 6000, "created": APRIL}) == []
+
+
+def test_a_rotated_copy_holds_the_old_log_only_as_the_same_file_whole():
+    log = {"path": "/var/log/auth.log"}
+    old = {**log, "inode": 2, "size": 5000, "created": APRIL, "ctime": CHANGED}
+    new = {**log, "inode": 9, "size": 0, "created": SINCE}
+    copy = {"path": "/var/log/auth.log.1", "inode": 2, "mtime": SINCE}
+    lost = [("replaced", "high")]
+    assert cleared(old, new, {**copy, "size": 5200, "created": APRIL}) == []  # renamed
+    assert cleared(old, new, {**copy, "size": 5200}) == []  # no creation time: its number
+    assert cleared(old, new, {**copy, "size": 0, "created": SINCE}) == lost  # another file
+    assert cleared(old, new, {**copy, "size": 0, "created": APRIL}) == lost  # emptied
+    assert cleared(old, new, {**copy, "size": 0}) == lost
+
+
+def test_a_rotated_copy_that_was_already_there_holds_nothing():
+    log = {"path": "/var/log/auth.log"}
+    old = {**log, "inode": 2, "size": 5000, "mtime": CHANGED, "ctime": CHANGED}
+    week = {"path": "/var/log/auth.log.1", "inode": 3, "size": 90000, "mtime": APRIL}
+    touched = {**week, "mtime": SINCE, "ctime": SINCE}
+    renamed = {**touched, "path": "/var/log/auth.log.2"}
+    packed = {**touched, "path": "/var/log/auth.log.2.gz"}
+    for created in ({}, {"created": APRIL}):
+        was = {**old, **created}
+        before = [{**week, **created, "ctime": APRIL}]
+        for copy in (week, touched, renamed, packed):
+            there = {**copy, **created}
+            emptied = {**was, "size": 0, "mtime": SINCE, "ctime": SINCE}
+            assert cleared(was, emptied, there, earlier=before) == [("truncated", "high")]
+            assert cleared(was, None, there, earlier=before) == [("deleted", "high")]
+            anew = {**log, "inode": 9, "size": 0, "mtime": SINCE}
+            assert cleared(was, anew, there, earlier=before) == [("replaced", "high")]
+        # copytruncate: last week's copy moved on, and a new one was made.
+        made = {**log, "path": "/var/log/auth.log.1", "inode": 7, "size": 5100, "mtime": SINCE}
+        if created:
+            made["created"] = SINCE
+        assert cleared(was, emptied, made, {**renamed, **created}, earlier=before) == [
+            ("truncated", "low")
+        ]
+
+
+def test_a_copy_made_since_explains_only_a_log_cut_short_in_place():
+    log = {"path": "/var/log/auth.log"}
+    old = {**log, "inode": 2, "size": 5000, "created": APRIL}
+    made = {**log, "path": "/var/log/auth.log.1", "inode": 7, "size": 5000, "created": SINCE}
+    # copytruncate, or someone doing the same: worth a line, naming the copy (John, 2026-12-22).
+    [found] = of(
+        run([], snap(logs({**old, "size": 0}, made)), previous=snap(logs(old))), "logs.cleared"
+    )
+    assert (found.variant, found.band) == ("truncated", "low")
+    assert "made since, unverified: /var/log/auth.log.1" in found.summary
+    app = {"path": "/var/log/app.log", "inode": 2, "size": 5000, "created": APRIL}
+    copy = {**made, "path": "/var/log/app.log.1"}
+    assert cleared(app, {**app, "size": 0}, copy) == []  # not a key log
+    # A copy that is smaller explains nothing.
+    assert cleared(old, {**old, "size": 0}, {**made, "size": 4999}) == [("truncated", "high")]
+    # Rotation that puts a new file there, or leaves none, renames the old one.
+    assert cleared(old, {**log, "inode": 9, "size": 0, "created": SINCE}, made) == [
+        ("replaced", "high")
+    ]
+    assert cleared(old, None, made) == [("deleted", "high")]
+
+
+def test_an_empty_key_log_deleted_is_still_reported():
+    old = {"path": "/var/log/btmp", "size": 0, "inode": 2, "created": APRIL}
+    other = {"path": "/var/log/wtmp", "size": 9, "inode": 3}
+    assert cleared(old, None, other) == [("deleted", "high")]
+
+
+def test_an_empty_key_log_made_anew_lost_nothing():
+    log = {"path": "/var/log/btmp", "size": 0}
+    old = {**log, "inode": 2, "created": APRIL}
+    assert cleared(old, {**log, "inode": 2, "created": SINCE}) == []
+    assert cleared(old, {**log, "inode": 5, "created": SINCE}) == []
+
+
 def test_logging_stopped_outside_a_shutdown():
     events = [
         ev("unit.stopped", 0, what="Security Auditing Service"),

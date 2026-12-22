@@ -62,7 +62,7 @@ try:
 except ImportError:
     resource = None
 
-COLLECTOR_VERSION = "0.3.5"
+COLLECTOR_VERSION = "0.3.6"
 PROTOCOL = 1
 MASKING_VERSION = 8
 
@@ -2775,6 +2775,7 @@ NETWORK_FILESYSTEMS = frozenset(
     "nfs nfs4 cifs smb3 smbfs ncpfs ceph glusterfs fuse.glusterfs lustre gpfs afs openafs"
     " 9p fuse.sshfs sshfs davfs fuse.davfs2 fuse.s3fs fuse.rclone beegfs fuse.cephfs".split()
 )
+OVERLAY_FILESYSTEMS = frozenset(("overlay", "aufs", "fuse.fuse-overlayfs"))
 _MOUNTS = None
 
 
@@ -2811,6 +2812,19 @@ def has_risky_mounts():
     return any(
         fstype.startswith("autofs") or fstype in NETWORK_FILESYSTEMS for _, fstype in mount_table()
     )
+
+
+def keeps_creation_times(directory):
+    """Whether files in `directory` keep their creation time: not on an overlay filesystem,
+    where a file's first write copies it, which keeps its inode number but gives it a new
+    creation time. False too where the mount table doesn't say."""
+    resolved, _ = resolve_links(directory)
+    if resolved is None:
+        return False
+    for point, fstype in mount_table():
+        if resolved == point or resolved.startswith(point.rstrip("/") + "/"):
+            return fstype not in OVERLAY_FILESYSTEMS
+    return False
 
 
 def mount_risk(target):
@@ -9330,11 +9344,52 @@ _AUDIT_NODE = re.compile(rb"^node=\S+ ")
 LOG_TREE_FIRST = ("/var/log/audit", "/var/log/journal")
 
 
+# statx(2), which os.stat doesn't offer: the C library's own call, so no
+# system call numbers. Its flags, then where the kernel's struct statx (256
+# bytes) holds the inode number and the creation time.
+_AT_FDCWD, _AT_SYMLINK_NOFOLLOW, _STATX_INO, _STATX_BTIME = -100, 0x100, 0x100, 0x800
+_STRUCT_STATX_BYTES, _INODE_OFFSET, _CREATED_OFFSET = 256, 32, 80
+
+
+def creation_time_reader():
+    """A function giving when a file was created, in seconds, or None where the
+    C library or the filesystem doesn't say. It reads a file's metadata as lstat
+    does: nothing is opened, and a final link isn't followed."""
+    try:
+        statx = ctypes.CDLL(None, use_errno=True).statx
+    except (OSError, AttributeError):  # no ctypes, or a C library without it
+        return lambda name, inode: None
+    statx.argtypes = [
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_uint,
+        ctypes.c_char_p,
+    ]
+    statx.restype = ctypes.c_int
+
+    wanted = _STATX_INO | _STATX_BTIME
+
+    def created(name, inode):
+        found = ctypes.create_string_buffer(_STRUCT_STATX_BYTES)
+        if statx(_AT_FDCWD, os.fsencode(name), _AT_SYMLINK_NOFOLLOW, wanted, found) != 0:
+            return None
+        if struct.unpack_from("=I", found, 0)[0] & wanted != wanted:
+            return None
+        if struct.unpack_from("=Q", found, _INODE_OFFSET)[0] != inode:
+            return None  # replaced since lstat: another file's time
+        seconds, nanoseconds = struct.unpack_from("=qI", found, _CREATED_OFFSET)
+        return seconds + nanoseconds / 1e9
+
+    return created
+
+
 def _log_manifest(run, module):
     """Every file and link under /var/log (three levels, at most 5,000
     entries), breadth first, the audit and journal folders first: name,
     type, size, inode, times. Never contents."""
     count, truncated = 0, False
+    created = creation_time_reader()
     pending = collections.deque([(LOG_TREE, 0)])
     while pending:
         run.check_time()
@@ -9348,6 +9403,7 @@ def _log_manifest(run, module):
             run.stream.record(module, "not_examined", {"path": directory, "reason": str(exc)})
             continue
         truncated = truncated or cut
+        kept = keeps_creation_times(directory)
         deeper = []
         for name in names:
             if count >= LOG_TREE_ENTRIES:
@@ -9355,7 +9411,8 @@ def _log_manifest(run, module):
                 break
             absolute = f"{directory}/{name}"
             try:
-                info = os.lstat(path(absolute))
+                real = path(absolute)
+                info = os.lstat(real)
             except OSError:
                 continue
             count += 1
@@ -9376,9 +9433,12 @@ def _log_manifest(run, module):
                 "mtime": info.st_mtime,
                 "ctime": info.st_ctime,
             }
+            if kind == "f":
+                # None where the filesystem doesn't keep it, or may change it.
+                data["created"] = created(real, info.st_ino) if kept else None
             if kind == "l":
                 try:
-                    data["link"] = os.readlink(path(absolute))
+                    data["link"] = os.readlink(real)
                 except OSError:
                     data["link"] = None
             run.stream.record(module, "log_file", data)

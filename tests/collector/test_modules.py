@@ -6050,6 +6050,91 @@ class LoggingStateTests(FixtureRoot):
         self.assertIn("/var/log/journal/abc/system.journal", files)
         self.assertFalse([n for n in sources(records) if n.startswith("/var/log")])
 
+    def test_a_linked_log_folder_is_judged_where_it_really_is(self):
+        self.write("data/log/app.log", b"x")
+        Path(self.root, "var").mkdir(exist_ok=True)
+        Path(self.root, "var/log").symlink_to("/data/log")
+        self.write(
+            "proc/self/mountinfo",
+            b"22 1 8:1 / / rw - ext4 none rw\n23 22 0:9 / /data rw - overlay none rw\n",
+        )
+        collector = load_collector(self.root)
+        self.assertFalse(collector.keeps_creation_times("/var/log"))
+        self.assertTrue(collector.keeps_creation_times("/var"))
+
+    def test_a_logs_creation_time_stays_while_the_file_does(self):
+        self.write("proc/self/mountinfo", b"22 1 8:1 / / rw - ext4 none rw\n")
+        log = Path(self.root, "var/log/app.log")
+        self.write("var/log/app.log", b"x" * 100)
+        Path(self.root, "var/log/link.log").symlink_to("app.log")
+
+        def manifest():
+            records = collect(self.root, ["logging_state"])
+            return {r["data"]["path"]: r["data"] for r in named(records, "log_file")}
+
+        first = manifest()
+        created = first["/var/log/app.log"]["created"]
+        self.assertNotIn("created", first["/var/log/link.log"])
+        if created is None:
+            self.skipTest("this filesystem or C library gives no creation time")
+        self.assertLess(abs(created - time.time()), 600)
+        os.utime(str(log), (1, 1))
+        os.truncate(str(log), 0)  # cut short: the same file
+        self.assertEqual(manifest()["/var/log/app.log"]["created"], created)
+        time.sleep(0.05)
+        log.unlink()
+        log.write_bytes(b"y")  # made anew, whatever its number
+        self.assertGreater(manifest()["/var/log/app.log"]["created"], created)
+
+    def test_no_creation_time_from_an_overlay_filesystem(self):
+        self.write("var/log/app.log", b"x")
+        for root, logs, told in (
+            ("overlay", None, False),
+            ("fuse.fuse-overlayfs", None, False),
+            ("overlay", "ext4", True),  # a volume of its own for the logs
+            ("ext4", None, True),
+            (None, None, False),  # a mount table that says nothing
+        ):
+            table = f"22 1 0:20 / / rw - {root} none rw\n" if root else ""
+            if logs:
+                table += f"23 22 8:1 / /var/log rw - {logs} /dev/sdb1 rw\n"
+            self.write("proc/self/mountinfo", table.encode())
+            [log] = named(collect(self.root, ["logging_state"]), "log_file")
+            created = log["data"]["created"]
+            if told and created is None:
+                self.skipTest("this filesystem or C library gives no creation time")
+            self.assertEqual(created is not None, told, (root, logs))
+
+    def test_a_path_refused_after_lstat_doesnt_end_the_manifest(self):
+        collector = load_collector(self.root)
+        for name in ("a.log", "b.log"):
+            self.write(f"var/log/{name}", b"x")
+        whole, asked = collector.path, []
+
+        def path(absolute):
+            asked.append(absolute)
+            if asked.count("/var/log/a.log") > 1:
+                raise collector.UnsafePath(absolute, "a network mount")
+            return whole(absolute)
+
+        collector.path = path
+        out = io.BytesIO()
+        collector.main(settings(["logging_state"]), out=out)
+        records = [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+        paths = [r["data"]["path"] for r in named(records, "log_file")]
+        self.assertLessEqual({"/var/log/a.log", "/var/log/b.log"}, set(paths))
+        self.assertEqual(len(named(records, "log_manifest")), 1)
+
+    def test_no_creation_time_without_ctypes_or_for_another_file(self):
+        collector = load_collector(self.root)
+        self.write("var/log/app.log", b"x")
+        name = str(Path(self.root, "var/log/app.log"))
+        read = collector.creation_time_reader()
+        self.assertIsNone(read(name, os.lstat(name).st_ino + 1))
+        self.assertIsNone(read(name + ".gone", 1))
+        collector.ctypes = None
+        self.assertIsNone(collector.creation_time_reader()(name, os.lstat(name).st_ino))
+
     def test_only_audit_records_about_audit_and_selinux_in_the_window(self):
         now, old = int(NOW), int(NOW - 90 * DAY)
         self.write(

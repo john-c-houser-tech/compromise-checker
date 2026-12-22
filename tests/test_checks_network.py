@@ -840,6 +840,26 @@ def test_a_log_that_cant_show_no_ban_leaves_it_medium():
     assert f2b_case(events=(elsewhere,)) == [("medium", "firewall")]
 
 
+def test_fail2bans_log_made_anew_with_its_old_inode_number_leaves_it_medium():
+    then = {**f2b_log_file(), "created": 100.5}
+    kept = {**f2b_log_file(size=1200), "created": 100.5}
+    assert f2b_case(log_then=[then], log_now=[kept]) == [("info", "f2b_after_reboot")]
+    anew = {**kept, "created": 200.5}
+    assert f2b_case(log_then=[then], log_now=[anew]) == [("medium", "firewall")]
+    # The same where the earlier collection didn't read it; and for its renamed copy.
+    older = {**f2b_log_file(), "ctime": 150.0}
+    assert f2b_case(log_then=[older], log_now=[kept]) == [("info", "f2b_after_reboot")]
+    assert f2b_case(log_then=[older], log_now=[anew]) == [("medium", "firewall")]
+    live = f2b_log_file(inode=11, size=10)
+    renamed = {"path": "/var/log/fail2ban.log.1"}
+    assert f2b_case(log_then=[then], log_now=[live, {**kept, **renamed}]) == [
+        ("info", "f2b_after_reboot")
+    ]
+    assert f2b_case(log_then=[then], log_now=[live, {**anew, **renamed}]) == [
+        ("medium", "firewall")
+    ]
+
+
 def test_only_a_whole_table_of_fail2bans_is_explained():
     # Part of the table still there: something took the rest.
     kept = {"nft: [inet f2b-table] table inet f2b-table {": _F2B, **UFW}

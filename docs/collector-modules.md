@@ -925,7 +925,10 @@ reconfigured logging and audit, SELinux and AppArmor turned down.
 **Reads:**
 - a manifest of `/var/log` (three levels, at most 5,000 entries, breadth
   first with `audit` and `journal` first, so a cut-short listing keeps
-  them): each entry's name, type, size, inode, times and link target.
+  them): each entry's name, type, size, inode, times and link target, and when
+  each file was created (`created`, from `statx`, empty where the filesystem
+  doesn't keep it, and on an overlay filesystem, where a file's first write
+  changes it).
   **Never a log's contents** through this module;
 - journald, rsyslog, auditd and SELinux configuration as masked text:
   `/etc/systemd/journald.conf`, `/usr/lib/systemd/journald.conf` and the

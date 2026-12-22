@@ -313,6 +313,13 @@ Each change, with the reason the results gave for it:
   setup made (the server's account setting is "new"), its last creation
   within a day before that check, as it is now and with no root-equivalent
   primary group, and its own group created with it; anything else counts.
+- **A key log copied and then emptied in place is low** (`logs.cleared`):
+  smaller, the same file, with an uncompressed copy at least as large made
+  since the previous check. Rotation by `copytruncate` and someone clearing
+  the log look the same. It wasn't reported before; at medium, a server that
+  rotates `auth.log` this way would go to Elevated after each rotation. A
+  replaced or deleted one stays high, since rotation renames the old log
+  then (John, 2026-12-22).
 - **The `base` profile applies to every host** unless `base_profile` is
   off. Only a whitelist file named it before, so a server added in the
   web interface never had it.

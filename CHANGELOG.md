@@ -9,6 +9,21 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.6 (2026-12-22)
+
+- A log rotated or rewritten since the previous check is no longer reported
+  as truncated when the new file happens to be given the old one's inode
+  number. The check now also reads when each log file was created, which
+  tells a new file from one cut short.
+- An emptied, deleted or replaced log is explained by log rotation only when
+  a rotated copy is the old log, whole. An older copy no longer explains it,
+  nor does a file that was given the old log's inode number, where the
+  server's filesystem keeps creation times.
+- An important log (such as `auth.log` or `wtmp`) copied and then emptied in
+  place since the previous check is a minor finding that names the copy.
+  Some log rotation works that way (`copytruncate`), and so can someone
+  clearing a log.
+
 ## 0.3.5 (2026-12-21)
 
 - In the web interface, messages that say how something went ("Saved.", a

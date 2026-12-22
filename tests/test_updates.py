@@ -282,6 +282,11 @@ def test_preparing_downloads_checks_and_hands_over(base, tmp_path, trusted):
     assert "ready" in updates.words_for(updates.status(base, program)["progress"])
     assert updates.cancel(base) and not updates.cancel(base)
     assert updates.status(base, program)["requested"] is False
+    # The page stops saying the service was asked, and an earlier update's outcome stays away.
+    assert updates.status(base, program)["progress"]["state"] == "taken back"
+    old = tmp_path / "old-outcome.json"
+    old.write_text(json.dumps({"at": "2026-11-01T00:00:00+00:00", "outcome": "failed"}))
+    assert updates.status(base, program, old)["outcome"] == {}
 
 
 def test_preparing_refuses_what_is_not_newer_or_not_asked_for(base, tmp_path, trusted):

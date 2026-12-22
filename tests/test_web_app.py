@@ -11611,7 +11611,7 @@ def test_warnings_look_unlike_errors_and_only_errors_interrupt():
     css = (TEMPLATES.parent / "static/style.css").read_text()
     error = _rule(css, "p.error::before")
     warning = _rule(css, "p.warning::before, .nudge.warning::before")
-    info = _rule(css, ".nudge:not(.warning, .success)::before")
+    info = _rule(css, ".nudge:not(.warning):not(.success)::before")
     success = _rule(css, ".nudge.success::before")
     assert "border-radius: 50%" in error and "var(--critical)" in error
     assert (
@@ -11655,13 +11655,23 @@ def test_warnings_look_unlike_errors_and_only_errors_interrupt():
 
 
 def test_a_status_message_is_always_a_notice():
-    """A status paragraph is a notice itself; a status section holds them, or the evidence key."""
+    """A status paragraph is a notice itself, and a status section says nothing outside one. The
+    evidence key's section isn't a message: it holds the key, to be copied."""
     seen = 0
     for path in TEMPLATES.glob("*.j2"):
         for element in re.findall(r"<(?:p|div)\b[^>]*role=\"status\"[^>]*>", path.read_text()):
             seen += 1
             assert "nudge" in element or "said_style" in element, (path.name, element)
-    assert seen >= 7
+        if path.name == "manage_evidence_key.html.j2":
+            continue
+        for section in re.findall(
+            r'<section role="status">(.*?)</section>', path.read_text(), re.S
+        ):
+            seen += 1
+            outside = re.sub(r'<div class="nudge.*?</div>', "", section, flags=re.S)
+            for element in re.findall(r"<(?:p|h\d|ul)\b[^>]*>", outside):
+                assert re.search(r'class="(nudge|error)', element), (path.name, element)
+    assert seen >= 9
 
 
 def test_what_was_done_shows_as_a_success(web, inventory):
@@ -11689,6 +11699,20 @@ def test_a_purge_that_deleted_nothing_isn_t_a_success(web, inventory, monkeypatc
     assert '<p class="error">2 files couldn\'t be deleted.' in text
 
 
+@pytest.mark.parametrize("left", ["failed", "changed"])
+def test_a_purge_that_left_files_behind_isn_t_a_success(web, inventory, monkeypatch, left):
+    from checker.web import purging
+
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    partly = {"checks": 1, "files": 5, "failed": 0, "changed": 0, "moved": [], "summary": "some"}
+    monkeypatch.setattr(purging, "run", lambda base, post: {**partly, left: 2})
+    text = said(client.post("/manage/delete/confirm", form))
+    assert re.search(r'<div class="nudge">\s*<p><strong>Deleted 1 check and 5 files', text)
+    assert "nudge success" not in text and '<p class="error">2 ' in text
+
+
 def test_a_threat_update_is_a_success_only_when_all_of_it_worked(web, inventory, monkeypatch):
     from checker.packs.pull import Pulled, PullError
 
@@ -11705,6 +11729,7 @@ def test_a_threat_update_is_a_success_only_when_all_of_it_worked(web, inventory,
     assert notice(done=Pulled(added=added, problems=["no file"])) == "nudge"
     assert notice(done=Pulled(added=added, withdrawn=["old-pack"])) == "nudge"
     assert notice(done=Pulled(added=added, retired_by_keys=["old-pack-v1.yaml"])) == "nudge"
+    assert notice(done=Pulled(added=added, notes=["the index is 60 days old"])) == "nudge"
     stopped = PullError("index signature")
     stopped.pulled = Pulled(added=added)
     assert notice(error=stopped) == "nudge"
@@ -11734,7 +11759,7 @@ def test_an_update_s_messages_say_how_it_went_in_their_style(web, monkeypatch, t
 
     progress("failed")
     text = said(client.get("/manage/updates"))
-    assert '<p class="error" role="status">Version 0.2.0 couldn\'t be prepared' in text
+    assert '<p class="error" role="alert">Version 0.2.0 couldn\'t be prepared' in text
     # Started again: the earlier attempt's failure isn't this one's, and the page says one thing.
     form = {"version": "0.2.0", "confirm_password": PASSWORD}
     text = said(client.post("/manage/updates/start", form))
@@ -11746,12 +11771,19 @@ def test_an_update_s_messages_say_how_it_went_in_their_style(web, monkeypatch, t
     (folder / "request").write_text("0.2.0\n")
     text = said(client.post("/manage/updates/cancel", {"a": "b"}))
     assert '<p class="nudge success" role="status">The request is taken back.' in text
+    assert "has been asked to install it" not in text and "Update to 0.2.0" in text
+    text = said(client.get("/manage/updates"))  # nor on a later visit
+    assert "has been asked to install it" not in text and "Update to 0.2.0" in text
     outcome("installed")
     text = said(client.get("/manage/updates"))
     assert '<p class="nudge success"><strong>Version 0.2.0 was installed</strong>' in text
     outcome("nothing")
     text = said(client.get("/manage/updates"))
     assert '<p class="nudge">The update service was asked, but found nothing' in text
+    outcome("failed")
+    assert "The update didn't happen" in said(client.get("/manage/updates"))
+    text = said(client.post("/manage/updates/start", form))
+    assert "Getting version 0.2.0." in text and "The update didn't happen" not in text
     outcome("rolled back")
     text = said(client.get("/manage/updates"))
     assert "nudge success" not in text and '<p class="error"><strong>Version 0.2.0 was' in text
@@ -11768,7 +11800,7 @@ def test_a_check_for_updates_that_didn_t_finish_is_an_error(web, monkeypatch, tm
     text = said(client.post("/manage/updates/check", {"a": "b"}))
     assert '<p class="nudge" role="status">No newer version was found.</p>' in text
     text = said(client.post("/manage/updates/check", {"a": "b"}))
-    assert '<p class="error" role="status">The check didn\'t finish. the network' in text
+    assert '<p class="error" role="alert">The check didn\'t finish. the network' in text
 
 
 def test_optional_server_fields_say_so():

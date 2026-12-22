@@ -851,7 +851,7 @@ code { font-size: 0.9em; overflow-wrap: anywhere; }
 .nudge { background: var(--sheet); border: 1px solid var(--rule); }
 .nudge.success { background: color-mix(in srgb, var(--accent) var(--wash), var(--sheet)); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .nudge.success::before { content: "\2713"; content: "\2713" / ""; border-radius: 50%; background: var(--accent); }
-.nudge:not(.warning, .success)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
+.nudge:not(.warning):not(.success)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
 .nudge a { font-weight: 700; }
 div.nudge { margin-block: 1rem; }
 .nudge h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }

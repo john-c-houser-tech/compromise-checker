@@ -5,9 +5,10 @@
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Updates</h1>
 {{ parts.problem_list(problems) }}
-{% if said %}<p class="{{ said_style }}" role="status">{{ said }}</p>{% endif %}
+{% if said %}<p class="{{ said_style }}" role="{{ "alert" if said_style == "error" else "status" }}">{{ said }}</p>{% endif %}
 <p>This machine runs version <strong>{{ version }}</strong>{% if prerelease %}, a pre-release{% elif prerelease is none %}, not installed by the installer, so updates are done by hand{% endif %}.</p>
-{% if outcome and outcome.outcome %}
+{# Just started, the line above says so: the outcome and the progress may be an earlier attempt's. #}
+{% if outcome and outcome.outcome and not starting %}
 <section role="status">
   {% if outcome.outcome == "installed" %}
   <p class="nudge success"><strong>Version {{ outcome.version }} was installed</strong>{% if outcome.from %} in place of {{ outcome.from }}{% endif %}, {{ outcome.at | when }}. The previous version is kept on this machine.</p>
@@ -22,14 +23,13 @@
   {% endif %}
 </section>
 {% endif %}
-{# Just started, the line above says so, and the progress may still be an earlier attempt's. #}
-{% if progress and progress.state and not outcome.outcome and not starting %}
-<p class="{{ "error" if progress.state == "failed" else "nudge" }}" role="status">{{ progress_words }}{% if progress.state not in ("failed", "handed over") %} Reload this page to follow it.{% elif progress.state == "handed over" %} The update service installs it and restarts the web interface, which takes a few minutes; this page may not answer for a moment. Reload it to see the outcome.{% endif %}</p>
+{% if progress and progress.state and progress.state != "taken back" and not outcome.outcome and not starting %}
+<p class="{{ "error" if progress.state == "failed" else "nudge" }}" role="{{ "alert" if progress.state == "failed" else "status" }}">{{ progress_words }}{% if progress.state not in ("failed", "handed over") %} Reload this page to follow it.{% elif progress.state == "handed over" %} The update service installs it and restarts the web interface, which takes a few minutes; this page may not answer for a moment. Reload it to see the outcome.{% endif %}</p>
 {% endif %}
 <h2>The newest version</h2>
 {% if newest %}
 <p{% if newest.security_fix %} class="warning"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>It fixes a security problem</strong>, so install it soon.{% endif %}</p>
-{% if by_installer and not requested and (not progress.state or progress.state in ("failed", "handed over")) %}
+{% if by_installer and not requested and (not progress.state or progress.state in ("failed", "handed over", "taken back")) %}
 <form method="post" action="{{ url('update_start') }}">
   {{ csrf_input }}
   <input type="hidden" name="version" value="{{ newest.version }}">

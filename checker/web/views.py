@@ -2098,7 +2098,7 @@ def _updates_page(
     found = updates.status(home())
     state = (found.get("progress") or {}).get("state")
     offered = bool(found.get("newest")) and found.get("by_installer") and not found.get("requested")
-    present = bool(offered) and (not state or state in ("failed", "handed over"))
+    present = bool(offered) and (not state or state in ("failed", "handed over", "taken back"))
     context = {
         **found,
         "problem_found": found.pop("problem", None),

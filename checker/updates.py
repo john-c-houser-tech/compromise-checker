@@ -526,6 +526,12 @@ def cancel(base: Path) -> bool:
         request.unlink()
     except FileNotFoundError:
         return False
+    # The page would go on saying the service was asked. Written over, not deleted: its time is
+    # what keeps an earlier update's outcome from showing again.
+    progress = _read(updates_folder(base) / PROGRESS)
+    if progress.get("state") == "handed over":
+        with contextlib.suppress(OSError):  # the request is gone, whatever the page says
+            _progress(base, str(progress.get("version", "")), "taken back")
     return True
 
 

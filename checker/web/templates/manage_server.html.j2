@@ -154,7 +154,7 @@
 {% if trusted == "unreadable" %}
 <p class="error">The file of trusted keys on this machine can't be read.</p>
 {% elif offer and offer.status == "same" %}
-<p>It's offering the key already confirmed, <code>{{ offer.fingerprint }}</code>, so there's nothing to do.</p>
+<p class="nudge" role="status">It's offering the key already confirmed, <code>{{ offer.fingerprint }}</code>, so there's nothing to do.</p>
 {% elif offer %}
 {% if offer.status == "changed" %}
 <p class="error" role="alert">This server is offering a different key from the one confirmed before. It may have been rebuilt, or something between here and the server may be pretending to be it. Checks stay stopped until you've found out which.</p>

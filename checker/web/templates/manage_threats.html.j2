@@ -7,10 +7,10 @@
 <p class="note">Each update teaches this tool about one known attack. They're signed, and only ever read here: they run nothing on your servers. <a href="{{ url('threats') }}">See what they found</a>.</p>
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if outcome %}
-{# Green only when all of it worked: a fetch that stopped, or an update no longer used, isn't good
-   news. #}
+{# Green only when all of it worked: a fetch that stopped, an update no longer used, or a note
+   (something left alone, an old list) isn't good news. #}
 {% set lost = outcome.withdrawn or outcome.retired_by_keys %}
-{% set tone = " warning" if outcome.problems and not outcome.changed else " success" if outcome.changed and not (lost or problems or outcome.problems) else "" %}
+{% set tone = " warning" if outcome.problems and not outcome.changed else " success" if outcome.changed and not (lost or problems or outcome.problems or outcome.notes) else "" %}
 <section role="status">
   <div class="nudge{{ tone }}">
   {% if outcome.up_to_date %}<p><strong>You already have the latest.</strong></p>

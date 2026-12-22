@@ -7,8 +7,8 @@
 {{ parts.problem_list(problems) }}
 {% if done %}
 <section role="status">
-  {# Green only when something went: with nothing deleted, what follows says why. #}
-  <div class="nudge{% if done.checks or done.files %} success{% endif %}">
+  {# Green only when all of it worked: a file left behind may still hold what was deleted. #}
+  <div class="nudge{% if (done.checks or done.files) and not (done.failed or done.changed) %} success{% endif %}">
   <p><strong>Deleted {{ done.checks }} check{{ "" if done.checks == 1 else "s" }} and {{ done.files }} file{{ "" if done.files == 1 else "s" }}.</strong></p>
   {% for host in done.moved %}<p>{{ host }}'s baseline went too. Its oldest remaining check becomes the baseline when results are next worked out.</p>{% endfor %}
   </div>

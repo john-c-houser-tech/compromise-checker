@@ -15,6 +15,8 @@ reviewed.
   changed password, a deletion, threat updates, an update's progress) are
   boxed notices instead of plain text, with a green one when what was asked
   for was done.
+- After an update request is taken back, the Updates page no longer says the
+  update service was asked to install it.
 
 ## 0.3.4 (2026-12-20)
 

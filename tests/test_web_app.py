@@ -3914,7 +3914,8 @@ def test_made_to_set_it_up_saving_the_codes_goes_on_to_the_servers(web, settings
     response = client.post("/two-factor/codes-saved", {"then": "servers"})
     assert response.status_code == 302 and response["Location"] == "/?ready=1"
     text = client.get("/?ready=1").content.decode()
-    assert '<p role="status">Two-factor sign-in is on, and your account is ready.</p>' in text
+    ready = "Two-factor sign-in is on, and your account is ready."
+    assert f'<p class="nudge success" role="status">{ready}</p>' in text
     assert "may not have been saved" not in text
     assert "your account is ready" not in client.get("/").content.decode()
 
@@ -11610,16 +11611,18 @@ def test_warnings_look_unlike_errors_and_only_errors_interrupt():
     css = (TEMPLATES.parent / "static/style.css").read_text()
     error = _rule(css, "p.error::before")
     warning = _rule(css, "p.warning::before, .nudge.warning::before")
-    info = _rule(css, ".nudge:not(.warning)::before")
+    info = _rule(css, ".nudge:not(.warning, .success)::before")
+    success = _rule(css, ".nudge.success::before")
     assert "border-radius: 50%" in error and "var(--critical)" in error
     assert (
         "clip-path: polygon(50% 0, 100% 100%, 0 100%)" in warning and "var(--elevated)" in warning
     )
     assert "var(--critical)" not in warning and "border-radius: 0" in warning
     assert "var(--quiet)" in info
+    assert "var(--accent)" in success and "border-radius: 50%" in success
     # Each mark is kept out of what a screen reader says, with a plain mark before it for
     # browsers that can't do that.
-    for words, rule in (("!", error), ("!", warning), ("i", info)):
+    for words, rule in (("!", error), ("!", warning), ("i", info), ("\\2713", success)):
         assert f'content: "{words}"; content: "{words}" / "";' in rule
     assert "var(--critical)" in _rule(css, "main button.danger, .button.danger")
     decide = (TEMPLATES / "decide.html.j2").read_text()
@@ -11646,6 +11649,126 @@ def test_warnings_look_unlike_errors_and_only_errors_interrupt():
         '<div class="nudge warning" role="status">'
         in (TEMPLATES / "manage_people.html.j2").read_text()
     )
+
+
+# U.11, status messages as notices (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-21).
+
+
+def test_a_status_message_is_always_a_notice():
+    """A status paragraph is a notice itself; a status section holds them, or the evidence key."""
+    seen = 0
+    for path in TEMPLATES.glob("*.j2"):
+        for element in re.findall(r"<(?:p|div)\b[^>]*role=\"status\"[^>]*>", path.read_text()):
+            seen += 1
+            assert "nudge" in element or "said_style" in element, (path.name, element)
+    assert seen >= 7
+
+
+def test_what_was_done_shows_as_a_success(web, inventory):
+    client, home = signed_in(web)
+    saved = client.post("/manage/settings/save", settings_form(client))
+    text = said(client.get(saved["Location"]))
+    assert '<p class="nudge success" role="status"><strong>Saved.</strong></p>' in text
+    assert "nudge success" not in said(client.get("/manage/settings"))
+    stored(home, "b1", 30)
+    done = said(client.post("/manage/delete/confirm", purge_form(client, **ONE_SERVER)))
+    assert re.search(r'<div class="nudge success">\s*<p><strong>Deleted 1 check', done)
+
+
+def test_a_purge_that_deleted_nothing_isn_t_a_success(web, inventory, monkeypatch):
+    from checker.web import purging
+
+    client, home = signed_in(web)
+    stored(home, "b1", 30)
+    form = purge_form(client, **ONE_SERVER)
+    nothing = {"checks": 0, "files": 0, "failed": 2, "changed": 0, "moved": [], "summary": "none"}
+    monkeypatch.setattr(purging, "run", lambda base, post: nothing)
+    text = said(client.post("/manage/delete/confirm", form))
+    assert re.search(r'<div class="nudge">\s*<p><strong>Deleted 0 checks', text)
+    assert "nudge success" not in text
+    assert '<p class="error">2 files couldn\'t be deleted.' in text
+
+
+def test_a_threat_update_is_a_success_only_when_all_of_it_worked(web, inventory, monkeypatch):
+    from checker.packs.pull import Pulled, PullError
+
+    client, _ = signed_in(web)
+
+    def notice(**kwargs):
+        text = said(pulled_page(client, monkeypatch, **kwargs))
+        return re.search(r'<section role="status">\s*<div class="(nudge[^"]*)">', text).group(1)
+
+    added = [("a-pack", 1, "added")]
+    assert notice(done=Pulled(added=added)) == "nudge success"
+    assert notice(done=Pulled()) == "nudge"
+    assert notice(done=Pulled(problems=["no file"])) == "nudge warning"
+    assert notice(done=Pulled(added=added, problems=["no file"])) == "nudge"
+    assert notice(done=Pulled(added=added, withdrawn=["old-pack"])) == "nudge"
+    assert notice(done=Pulled(added=added, retired_by_keys=["old-pack-v1.yaml"])) == "nudge"
+    stopped = PullError("index signature")
+    stopped.pulled = Pulled(added=added)
+    assert notice(error=stopped) == "nudge"
+
+
+def test_an_update_s_messages_say_how_it_went_in_their_style(web, monkeypatch, tmp_path):
+    from checker import updates
+
+    client, home = signed_in(web)
+    _installed(monkeypatch, tmp_path)
+    _found(home)
+    monkeypatch.setattr(updates, "check_in_background", lambda base: False)
+    monkeypatch.setattr(updates, "prepare_in_background", lambda base, version: True)
+    folder = home[0] / "updates"
+
+    def progress(state):
+        at = "2026-11-04T00:00:01+00:00"
+        words = {"at": at, "version": "0.2.0", "state": state, "words": "no space left"}
+        (folder / "progress.json").write_text(json.dumps(words))
+
+    def outcome(state):
+        at = "2099-11-21T11:00:00+00:00"
+        words = {"at": at, "outcome": state, "version": "0.2.0", "from": "0.1.0", "words": "x"}
+        path = tmp_path / "outcome.json"
+        path.write_text(json.dumps(words))
+        monkeypatch.setattr(updates, "OUTCOME_FILE", path)
+
+    progress("failed")
+    text = said(client.get("/manage/updates"))
+    assert '<p class="error" role="status">Version 0.2.0 couldn\'t be prepared' in text
+    # Started again: the earlier attempt's failure isn't this one's, and the page says one thing.
+    form = {"version": "0.2.0", "confirm_password": PASSWORD}
+    text = said(client.post("/manage/updates/start", form))
+    assert '<p class="nudge" role="status">Getting version 0.2.0.' in text
+    assert "couldn't be prepared" not in text
+    progress("handed over")
+    text = said(client.get("/manage/updates"))
+    assert '<p class="nudge" role="status">Version 0.2.0 is ready' in text
+    (folder / "request").write_text("0.2.0\n")
+    text = said(client.post("/manage/updates/cancel", {"a": "b"}))
+    assert '<p class="nudge success" role="status">The request is taken back.' in text
+    outcome("installed")
+    text = said(client.get("/manage/updates"))
+    assert '<p class="nudge success"><strong>Version 0.2.0 was installed</strong>' in text
+    outcome("nothing")
+    text = said(client.get("/manage/updates"))
+    assert '<p class="nudge">The update service was asked, but found nothing' in text
+    outcome("rolled back")
+    text = said(client.get("/manage/updates"))
+    assert "nudge success" not in text and '<p class="error"><strong>Version 0.2.0 was' in text
+
+
+def test_a_check_for_updates_that_didn_t_finish_is_an_error(web, monkeypatch, tmp_path):
+    from checker import updates
+
+    client, _ = signed_in(web)
+    _installed(monkeypatch, tmp_path)
+    monkeypatch.setattr(updates, "check_in_background", lambda base: False)
+    answers = iter([{"newest": None}, {"newest": None, "problem": "the network is down"}])
+    monkeypatch.setattr(updates, "check_now", lambda base: next(answers))
+    text = said(client.post("/manage/updates/check", {"a": "b"}))
+    assert '<p class="nudge" role="status">No newer version was found.</p>' in text
+    text = said(client.post("/manage/updates/check", {"a": "b"}))
+    assert '<p class="error" role="status">The check didn\'t finish. the network' in text
 
 
 def test_optional_server_fields_say_so():

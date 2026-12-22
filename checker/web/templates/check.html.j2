@@ -23,7 +23,7 @@
   </dl>
 </section>
 {% if run.running %}
-<p role="status">This page updates {{ update_words }}, and you can leave it: it carries on.</p>
+<p class="nudge" role="status">This page updates {{ update_words }}, and you can leave it: it carries on.</p>
 <div class="run-controls">
   <form method="get" action="{{ request.path }}#latest"><input type="hidden" name="at" value="{{ stamp }}">{% if keep %}<input type="hidden" name="busy" value="1">{% endif %}<button>Refresh</button></form>
   <p class="note">Updated at {{ updated }}</p>

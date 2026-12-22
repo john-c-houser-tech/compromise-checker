@@ -2086,7 +2086,15 @@ def purge_confirm(request) -> HttpResponse:
         return _unavailable(request, "The evidence was deleted, but this page can't be shown.")
 
 
-def _updates_page(request, problems=(), said: str = "", status: int = 200) -> HttpResponse:
+def _updates_page(
+    request,
+    problems=(),
+    said: str = "",
+    said_style: str = "nudge",
+    starting=False,
+    status: int = 200,
+) -> HttpResponse:
+    """`said_style` is the notice `said` is shown as: information, unless the caller says."""
     found = updates.status(home())
     state = (found.get("progress") or {}).get("state")
     offered = bool(found.get("newest")) and found.get("by_installer") and not found.get("requested")
@@ -2096,6 +2104,8 @@ def _updates_page(request, problems=(), said: str = "", status: int = 200) -> Ht
         "problem_found": found.pop("problem", None),
         **_form_problems(_placed(problems, "", present)[0]),
         "said": said,
+        "said_style": said_style,
+        "starting": starting,
         "progress_words": updates.words_for(found["progress"]),
         "code_needed": two_factor.code_needed(request),
     }
@@ -2133,16 +2143,18 @@ def update_check(request) -> HttpResponse:
         print(f"checker web: the check for updates failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed("The check couldn't be made.") from None
     newest = found.get("newest")
+    style = "nudge"
     if found.get("problem"):
         request.action_detail = f"couldn't tell: {found['problem']}"
         said = "The check didn't finish. " + found["problem"]
+        style = "error"
     elif newest:
         request.action_detail = f"version {newest['version']} is available"
         said = f"Version {newest['version']} is available."
     else:
         request.action_detail = "nothing newer"
         said = "No newer version was found."
-    return _updates_page(request, said=said)
+    return _updates_page(request, said=said, said_style=style)
 
 
 def _posted_version(request, **kwargs) -> str:
@@ -2167,14 +2179,20 @@ def update_start(request) -> HttpResponse:
         raise ActionFailed("This machine wasn't set up by the installer, so updates are by hand.")
     if not updates.prepare_in_background(home(), version):
         raise ActionFailed("A check or an update is already under way. Reload the page.")
-    return _updates_page(request, said=f"Getting version {version}. Reload this page to follow it.")
+    return _updates_page(
+        request, said=f"Getting version {version}. Reload this page to follow it.", starting=True
+    )
 
 
 @action("took back an update request")
 def update_cancel(request) -> HttpResponse:
     if not updates.cancel(home()):
         raise ActionFailed("There was no request waiting.")
-    return _updates_page(request, said="The request is taken back. Nothing was installed.")
+    return _updates_page(
+        request,
+        said="The request is taken back. Nothing was installed.",
+        said_style="nudge success",
+    )
 
 
 def _first_setup_page(

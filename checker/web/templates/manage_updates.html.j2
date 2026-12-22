@@ -5,12 +5,12 @@
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Updates</h1>
 {{ parts.problem_list(problems) }}
-{% if said %}<p role="status">{{ said }}</p>{% endif %}
+{% if said %}<p class="{{ said_style }}" role="status">{{ said }}</p>{% endif %}
 <p>This machine runs version <strong>{{ version }}</strong>{% if prerelease %}, a pre-release{% elif prerelease is none %}, not installed by the installer, so updates are done by hand{% endif %}.</p>
 {% if outcome and outcome.outcome %}
 <section role="status">
   {% if outcome.outcome == "installed" %}
-  <p><strong>Version {{ outcome.version }} was installed</strong>{% if outcome.from %} in place of {{ outcome.from }}{% endif %}, {{ outcome.at | when }}. The previous version is kept on this machine.</p>
+  <p class="nudge success"><strong>Version {{ outcome.version }} was installed</strong>{% if outcome.from %} in place of {{ outcome.from }}{% endif %}, {{ outcome.at | when }}. The previous version is kept on this machine.</p>
   {% elif outcome.outcome == "rolled back" %}
   <p class="error"><strong>Version {{ outcome.version }} was installed but didn't answer, so this machine went back to {{ outcome.from }}</strong>, {{ outcome.at | when }}. {{ outcome.words }}</p>
   {% elif outcome.outcome == "refused" %}
@@ -18,12 +18,13 @@
   {% elif outcome.outcome == "failed" %}
   <p class="error"><strong>The update didn't happen</strong>, {{ outcome.at | when }}: {{ outcome.words }} Whoever looks after this machine can read the details with <code>journalctl -u compromise-checker-update</code>.</p>
   {% elif outcome.outcome == "nothing" %}
-  <p>The update service was asked, but found nothing to install, {{ outcome.at | when }}.</p>
+  <p class="nudge">The update service was asked, but found nothing to install, {{ outcome.at | when }}.</p>
   {% endif %}
 </section>
 {% endif %}
-{% if progress and progress.state and not outcome.outcome %}
-<p role="status">{{ progress_words }}{% if progress.state not in ("failed", "handed over") %} Reload this page to follow it.{% elif progress.state == "handed over" %} The update service installs it and restarts the web interface, which takes a few minutes; this page may not answer for a moment. Reload it to see the outcome.{% endif %}</p>
+{# Just started, the line above says so, and the progress may still be an earlier attempt's. #}
+{% if progress and progress.state and not outcome.outcome and not starting %}
+<p class="{{ "error" if progress.state == "failed" else "nudge" }}" role="status">{{ progress_words }}{% if progress.state not in ("failed", "handed over") %} Reload this page to follow it.{% elif progress.state == "handed over" %} The update service installs it and restarts the web interface, which takes a few minutes; this page may not answer for a moment. Reload it to see the outcome.{% endif %}</p>
 {% endif %}
 <h2>The newest version</h2>
 {% if newest %}

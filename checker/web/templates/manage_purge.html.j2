@@ -7,10 +7,13 @@
 {{ parts.problem_list(problems) }}
 {% if done %}
 <section role="status">
+  {# Green only when something went: with nothing deleted, what follows says why. #}
+  <div class="nudge{% if done.checks or done.files %} success{% endif %}">
   <p><strong>Deleted {{ done.checks }} check{{ "" if done.checks == 1 else "s" }} and {{ done.files }} file{{ "" if done.files == 1 else "s" }}.</strong></p>
+  {% for host in done.moved %}<p>{{ host }}'s baseline went too. Its oldest remaining check becomes the baseline when results are next worked out.</p>{% endfor %}
+  </div>
   {% if done.failed %}<p class="error">{{ done.failed }} file{{ "" if done.failed == 1 else "s" }} couldn't be deleted. The next time evidence is deleted, it tries again.</p>{% endif %}
   {% if done.changed %}<p class="error">{{ done.changed }} report or proposal file{{ "" if done.changed == 1 else "s" }} had changed, so they were left as they are. Someone should look at them on this machine, since they may show what was deleted.</p>{% endif %}
-  {% for host in done.moved %}<p>{{ host }}'s baseline went too. Its oldest remaining check becomes the baseline when results are next worked out.</p>{% endfor %}
 </section>
 {% else %}
 <p class="note">This can't be undone. A record that it happened stays. A check that's stored here is evidence: if you think a server was broken into, get advice before deleting anything. The daily check, and any check started from a page, also delete what's past the days kept, so stop the daily check and raise the days kept in Settings until you've had that advice. <a href="{{ url('help') }}#evidence-kept">How long evidence is kept</a></p>

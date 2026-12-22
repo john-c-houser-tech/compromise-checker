@@ -540,7 +540,8 @@ desktop width in both themes, so no Linode is needed.
   (both had been green), the errors' `role="alert"`, a server offering the key already confirmed,
   and two contradictions on the Updates page. Just after an update is started, it no longer also
   shows an earlier attempt's progress or outcome; and once a request is taken back, it no longer
-  goes on saying the service was asked to install it (`updates.cancel` records "taken back").
+  goes on saying the service was asked to install it (`updates.cancel` records "taken back", and
+  logs a line when it can't).
 
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.

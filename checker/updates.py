@@ -530,11 +530,20 @@ def cancel(base: Path) -> bool:
     # what keeps an earlier update's outcome from showing again. An outcome since the request is
     # the service's word on it, with what to do, so that stays. The request is gone whatever
     # happens here, and a preparation running in a terminal has the progress to itself.
-    with contextlib.suppress(OSError, LockBusy), locked(updates_folder(base) / "work", wait=0):
-        progress = _read(updates_folder(base) / PROGRESS)
-        answered = str(_read(OUTCOME_FILE).get("at", "")) >= str(progress.get("at", ""))
-        if progress.get("state") == "handed over" and not answered:
-            _progress(base, str(progress.get("version", "")), "taken back")
+    try:
+        with locked(updates_folder(base) / "work", wait=0):
+            progress = _read(updates_folder(base) / PROGRESS)
+            answered = str(_read(OUTCOME_FILE).get("at", "")) >= str(progress.get("at", ""))
+            if progress.get("state") == "handed over" and not answered:
+                _progress(base, str(progress.get("version", "")), "taken back")
+    except LockBusy:
+        pass
+    except OSError as exc:
+        print(
+            "checker web: the update request was taken back, but that couldn't be written down:"
+            f" {type(exc).__name__}",
+            file=sys.stderr,
+        )
     return True
 
 

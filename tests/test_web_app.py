@@ -8529,6 +8529,8 @@ def _installed(monkeypatch, tmp_path, version="0.1.0", prerelease=False):
     _release(current, version, prerelease=prerelease)
     (program / "current").symlink_to(current)
     monkeypatch.setattr(updates, "PROGRAM", program)
+    # Not this machine's own, which is there wherever the tool is installed and has been updated.
+    monkeypatch.setattr(updates, "OUTCOME_FILE", tmp_path / "no-outcome-yet.json")
     return program
 
 

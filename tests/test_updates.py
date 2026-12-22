@@ -289,6 +289,20 @@ def test_preparing_downloads_checks_and_hands_over(base, tmp_path, trusted):
     assert updates.status(base, program, old)["outcome"] == {}
 
 
+def test_taking_back_a_request_says_so_when_it_cant_be_written_down(base, monkeypatch, capsys):
+    folder = updates.updates_folder(base)
+    updates._progress(base, "0.2.0", "handed over")
+    (folder / "request").write_text("0.2.0\n")
+
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(updates, "_progress", full)
+    assert updates.cancel(base) and not (folder / "request").exists()
+    said = capsys.readouterr().err
+    assert "couldn't be written down: OSError" in said and str(folder) not in said
+
+
 def test_taking_back_a_request_keeps_the_services_word_and_a_running_preparation(
     base, tmp_path, monkeypatch
 ):

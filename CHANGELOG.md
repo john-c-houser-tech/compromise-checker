@@ -16,9 +16,12 @@ reviewed.
   number. The check now also reads when each log file was created, which
   tells a new file from one cut short.
 - An emptied, deleted or replaced log is explained by log rotation only when
-  a rotated copy is the old log, whole, or for a log cut short in place, a
-  copy made since the previous check. An older copy no longer explains it,
+  a rotated copy is the old log, whole. An older copy no longer explains it,
   nor does a file that was given the old log's inode number.
+- An important log (such as `auth.log` or `wtmp`) copied and then emptied in
+  place since the previous check is a minor finding that names the copy.
+  Some log rotation works that way (`copytruncate`), and so can someone
+  clearing a log.
 
 ## 0.3.5 (2026-12-21)
 

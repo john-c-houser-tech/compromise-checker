@@ -123,12 +123,14 @@ def cleared(context: Context) -> list[Finding]:
     (its inode, and its creation time where known) but smaller is truncated, a
     key log gone is deleted, or replaced where a new file stands in its place,
     unless a rotated copy really holds the old log: the same file, no smaller
-    (rotation renames it), or, for a truncated log only, an uncompressed copy
-    made since, at least as large (copytruncate, which leaves the log itself in
-    place). One that was there at the previous collection holds only what it
-    held then. A file merely named like a rotated copy proves nothing (anyone
-    with root can create one); a compressed copy can't be checked by size, so
-    the log is still reported, at medium, naming it."""
+    (rotation renames it). For a truncated log only, an uncompressed copy made
+    since, at least as large, may be rotation too (copytruncate, which leaves
+    the log itself in place), or someone doing the same: a key log is then
+    reported at low, naming the copy (John, 2026-12-22). A copy that was there
+    at the previous collection holds only what it held then. A file merely
+    named like a rotated copy proves nothing (anyone with root can create one);
+    a compressed copy can't be checked by size, so the log is still reported,
+    at medium, naming it."""
     before, now = _files(context.previous_snapshot), _files(context.snapshot)
     if not before or not now:
         return []
@@ -142,25 +144,28 @@ def cleared(context: Context) -> list[Finding]:
     for earlier in before.values():
         listed.setdefault(earlier.get("inode"), []).append(earlier)
 
-    def rotation(path: str, old: dict[str, Any], how: str) -> str:
-        """ "held" if a rotated copy holds the old log, "compressed" if only
-        a compressed one might, else ""."""
-        might = ""
+    def rotation(path: str, old: dict[str, Any], how: str) -> tuple[str, str]:
+        """("held", its path) if a rotated copy holds the old log; ("copied", its
+        path) if one made since is as large, for a log cut short in place;
+        ("compressed", its path) if only a compressed one might; else ("", "")."""
+        copied = might = ""
         for other, info in now.items():
             if other == path or not other.startswith(path):
                 continue
             if not ROTATED.search(other[len(path) :] or "x") or info.get("type") != "f":
                 continue
             if holds(old, info):
-                return "held"
+                return "held", other
             if any(same_file(earlier, info) for earlier in listed.get(info.get("inode"), ())):
                 continue  # there at the previous collection, at this name or another
             if other.endswith((".gz", ".xz", ".bz2", ".zst")):
                 if (info.get("mtime") or 0) >= (old.get("mtime") or 0):
                     might = other
             elif how == "truncated" and (info.get("size") or 0) >= (old.get("size") or 0) > 0:
-                return "held"
-        return might
+                copied = other
+        if copied:
+            return "copied", copied
+        return ("compressed", might) if might else ("", "")
 
     for path, old in before.items():
         if old.get("type") != "f":
@@ -182,13 +187,15 @@ def cleared(context: Context) -> list[Finding]:
             how = "replaced"
         else:
             continue
-        rotated = rotation(path, old, how)
-        if rotated == "held":
+        rotated, copy = rotation(path, old, how)
+        if rotated == "held" or (rotated == "copied" and not key):
             continue
-        band = "high" if key and not rotated else "medium"
+        band = "low" if rotated == "copied" else "high" if key and not rotated else "medium"
         finding = _cleared(path, how, old, current, band)
-        if rotated:
-            finding.summary += f" (a compressed rotated copy exists, unverified: {rotated})"
+        if rotated == "copied":
+            finding.summary += f" (a copy as large was made since, unverified: {copy})"
+        elif rotated:
+            finding.summary += f" (a compressed rotated copy exists, unverified: {copy})"
         findings.append(finding)
     findings += _journal_removed(before, now, complete)
     return findings

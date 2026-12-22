@@ -173,14 +173,26 @@ def test_a_rotated_copy_that_was_already_there_holds_nothing():
         made = {**log, "path": "/var/log/auth.log.1", "inode": 7, "size": 5100, "mtime": SINCE}
         if created:
             made["created"] = SINCE
-        assert cleared(was, emptied, made, {**renamed, **created}, earlier=before) == []
+        assert cleared(was, emptied, made, {**renamed, **created}, earlier=before) == [
+            ("truncated", "low")
+        ]
 
 
 def test_a_copy_made_since_explains_only_a_log_cut_short_in_place():
     log = {"path": "/var/log/auth.log"}
     old = {**log, "inode": 2, "size": 5000, "created": APRIL}
     made = {**log, "path": "/var/log/auth.log.1", "inode": 7, "size": 5000, "created": SINCE}
-    assert cleared(old, {**old, "size": 0}, made) == []  # copytruncate
+    # copytruncate, or someone doing the same: worth a line, naming the copy (John, 2026-12-22).
+    [found] = of(
+        run([], snap(logs({**old, "size": 0}, made)), previous=snap(logs(old))), "logs.cleared"
+    )
+    assert (found.variant, found.band) == ("truncated", "low")
+    assert "made since, unverified: /var/log/auth.log.1" in found.summary
+    app = {"path": "/var/log/app.log", "inode": 2, "size": 5000, "created": APRIL}
+    copy = {**made, "path": "/var/log/app.log.1"}
+    assert cleared(app, {**app, "size": 0}, copy) == []  # not a key log
+    # A copy that is smaller explains nothing.
+    assert cleared(old, {**old, "size": 0}, {**made, "size": 4999}) == [("truncated", "high")]
     # Rotation that puts a new file there, or leaves none, renames the old one.
     assert cleared(old, {**log, "inode": 9, "size": 0, "created": SINCE}, made) == [
         ("replaced", "high")

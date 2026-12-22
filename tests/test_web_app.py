@@ -8909,7 +8909,8 @@ def test_an_existing_account_s_password_is_saved_for_it_alone(web, inventory):
     assert "no password is saved" not in said(client.get("/manage/server?host=new01")).lower()
 
 
-def save_on_its_page(client, server="new01", password="pw2"):  # noqa: S107 - a test's
+# With a space, so that no random token in a page can hold it.
+def save_on_its_page(client, server="new01", password="second pw"):  # noqa: S107 - a test's
     form = {"host": server, "server_password": password, "confirm_password": PASSWORD}
     return client.post("/manage/server/password", form)
 
@@ -8928,9 +8929,9 @@ def test_a_saved_password_goes_when_its_server_moves_or_goes(web, inventory):
     page = said(client.get("/manage/server?host=new01"))
     assert "No password is saved for it yet." in page and 'id="f-server_password"' in page
     assert save_on_its_page(client).status_code == 302
-    assert credentials.saved_password(moved, home[0]) == "pw2"
+    assert credentials.saved_password(moved, home[0]) == "second pw"
     page = said(client.get("/manage/server?host=new01"))
-    assert "A password is saved for it on this machine" in page and "pw2" not in page
+    assert "A password is saved for it on this machine" in page and "second pw" not in page
     assert (
         records_of("saved a server's password")[-1].detail == "saved; the password isn't recorded"
     )

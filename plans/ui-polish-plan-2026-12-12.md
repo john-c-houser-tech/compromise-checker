@@ -525,6 +525,34 @@ desktop width in both themes, so no Linode is needed.
   starts each such box (John, 2026-12-13), left off boxes whose words came from the AI advisor
   or the check itself, and out of copied text.
 
+- **U.11 Status messages as notices** (John, 2026-12-21). U.2a gave errors, warnings and
+  information a boxed style, but the messages that say how something went stayed plain text and
+  were easy to miss: "Saved." in Settings, the changed password, the account made ready, an
+  update's steps and outcome, and the line on a running check. Each becomes a notice, and a fourth
+  style, success, says that what was asked for was done.
+  **As built:** success is the brand's green with a check mark, never the colour of a result, so
+  it doesn't read as "this server is clean". It's used only when all of it worked. A purge that
+  deleted nothing or left a file behind, and a threat update that stopped, left something out or
+  stopped using something, isn't green; a check for updates that didn't finish, and an update that
+  couldn't be prepared, are errors. The evidence key, shown to be copied, isn't a status message
+  and stays as it is.
+  After the two agent reviews: the purge with files left behind and the threat update with a note
+  (both had been green), the errors' `role="alert"`, a server offering the key already confirmed,
+  and two contradictions on the Updates page. Just after an update is started, it no longer also
+  shows an earlier attempt's progress or outcome; and once a request is taken back, it no longer
+  goes on saying the service was asked to install it (`updates.cancel` records "taken back", and
+  logs a line when it can't).
+  **Second part** (John, 2026-12-21, from the plan he approved on 2026-12-20): every action that
+  sends someone back to a page says there what it did, and a fifth style, started, says that
+  something is under way. **As built:** the action's redirect carries a fixed code (`?done=`),
+  whose words are in `checker/web/notices.py`. Nothing else from the address is
+  shown. After the agent review, the code is also remembered for the session that did it until
+  it's shown, once, so an address kept, reloaded or sent to someone claims nothing. Changing
+  nothing isn't green; a server added without its password being saved, and two-factor turned
+  off, are warnings. A running check says "Check started", "Under way", "Stopping" or, once ended, "This was stopped", from its own state and not a code. Started has a blue of its own,
+  since the existing blue-green is the Low result's colour. Pasting an SSH agent's key gets no
+  notice: it goes back to step 2, which names the key.
+
 U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
 settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.
 

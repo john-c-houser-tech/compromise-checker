@@ -1,5 +1,6 @@
 {% extends "base.html.j2" %}
 {% import "icons.html.j2" as draw %}
+{% import "parts.html.j2" as parts %}
 {% block title %}Manage: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="page-title">
@@ -9,6 +10,7 @@
 </section>
 {% endblock %}
 {% block main %}
+{{ parts.done(done_notice(request)) }}
 <ul class="tiles" role="list">
   {% for view, icon, words in [("first_setup", "forward", "First setup"), ("manage_add", "add", "Add a server"), ("manage_threats", "threats", "Threat updates"), ("manage_settings", "manage", "Settings"), ("manage_schedule", "checks", "Check every day"), ("manage_purge", "evidence", "Delete stored evidence"), ("manage_evidence_key", "security", "Evidence key"), ("manage_updates", "checks", "Updates"), ("manage_people", "security", "People")] %}
   <li><a href="{{ url(view) }}"><span class="tile-icon">{{ draw.icon(icon) }}</span>{{ words }}</a></li>

@@ -4,14 +4,21 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">Threat updates</h1>
+{{ parts.done(done_notice(request)) }}
 <p class="note">Each update teaches this tool about one known attack. They're signed, and only ever read here: they run nothing on your servers. <a href="{{ url('threats') }}">See what they found</a>.</p>
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if outcome %}
+{# Green only when all of it worked: a fetch that stopped, an update no longer used, or a note
+   (something left alone, an old list) isn't good news. #}
+{% set lost = outcome.withdrawn or outcome.retired_by_keys %}
+{% set tone = " warning" if outcome.problems and not outcome.changed else " success" if outcome.changed and not (lost or problems or outcome.problems or outcome.notes) else "" %}
 <section role="status">
+  <div class="nudge{{ tone }}">
   {% if outcome.up_to_date %}<p><strong>You already have the latest.</strong></p>
   {% elif outcome.changed %}<h2>What changed</h2>
   {% elif outcome.problems %}<p><strong>Not everything could be taken.</strong></p>
   {% else %}<p><strong>Nothing new.</strong></p>{% endif %}
+  {% if outcome.key_list or outcome.added or lost or outcome.notes %}
   <ul>
     {% if outcome.key_list %}<li>A new list of trusted signing keys is in use.</li>{% endif %}
     {% for id, version, how in outcome.added %}<li>{{ id }} version {{ version }}: {{ how }}.</li>{% endfor %}
@@ -19,8 +26,10 @@
     {% for name in outcome.retired_by_keys %}<li>{{ name }} is no longer used, because its signing key isn't trusted any more.</li>{% endfor %}
     {% for note in outcome.notes %}<li>{{ note }}</li>{% endfor %}
   </ul>
-  {% for words in outcome.problems %}<p class="error">{{ words }}</p>{% endfor %}
+  {% endif %}
   {% if outcome.changed %}<p class="note">This applies the next time results are worked out, from each server's page.</p>{% endif %}
+  </div>
+  {% for words in outcome.problems %}<p class="error">{{ words }}</p>{% endfor %}
 </section>
 {% endif %}
 <form method="post" action="{{ url('threats_pull') }}">

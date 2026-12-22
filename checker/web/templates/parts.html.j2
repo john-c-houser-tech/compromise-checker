@@ -49,6 +49,10 @@
 </div>
 {% endif %}
 {% endmacro %}
+{# What an action just did (checker/web/notices.py). `holds`: whether the page shows the same. #}
+{% macro done(notice, holds=True) %}
+{% if notice and holds %}<p class="nudge{{ " " ~ notice.style if notice.style }}" role="status"><strong>{{ notice.said }}</strong>{{ " " ~ notice.more if notice.more }}</p>{% endif %}
+{% endmacro %}
 {% macro said(errors, key) %}{% if errors and errors.get(key) %} <p class="field-error" id="error-{{ key }}"><span class="visually-hidden">Error: </span>{{ errors[key] | visible(800) }}</p>{% endif %}{% endmacro %}
 {% macro also(errors, key) %}{% if errors and errors.get(key) %} error-{{ key }}{% endif %}{% endmacro %}
 {% macro invalid(errors, key) %}{% if errors and errors.get(key) %} aria-invalid="true"{% endif %}{% endmacro %}

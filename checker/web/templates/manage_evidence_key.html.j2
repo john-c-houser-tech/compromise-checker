@@ -4,6 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
 <h1 class="page-title">The evidence key</h1>
+{{ parts.done(done_notice(request)) }}
 {{ parts.problem_list(problems) }}
 {% if not evidence_key %}
 <p>Everything this tool stores is encrypted to one key, and that key isn't kept on this machine, so it can't be shown here. Whoever keeps it looks after its backup.</p>

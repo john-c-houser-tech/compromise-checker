@@ -4,6 +4,7 @@
 {% block main %}
 <p class="back"><a href="{{ url('host', name=name) }}">Back to {{ name }}</a></p>
 <h1 class="page-title">Decide what's normal on {{ name }}</h1>
+{{ parts.done(done_notice(request)) }}
 {% if not problems_for %}{{ parts.problem_list(problems) }}{% endif %}
 {% if worried %}<p class="warning">This server is assessed as worrying. Don't accept anything here until you know why: both of these can hide what an intruder did.</p>{% endif %}
 

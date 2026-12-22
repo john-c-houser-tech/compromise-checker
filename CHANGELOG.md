@@ -9,6 +9,21 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.5 (2026-12-21)
+
+- In the web interface, messages that say how something went ("Saved.", a
+  changed password, a deletion, threat updates, an update's progress) are
+  boxed notices instead of plain text, with a green one when what was asked
+  for was done.
+- Actions that used to send you back to a page without a word now say what
+  they did: adding, changing or removing a server, changing someone's access
+  or removing them, setting or stopping the daily check, first setup's steps,
+  stopping a threat update or putting it back, accepting a baseline, and
+  deciding on a proposed rule. Something under way, such as a running check or
+  an update being fetched, has a blue notice of its own.
+- After an update request is taken back, the Updates page no longer says the
+  update service was asked to install it.
+
 ## 0.3.4 (2026-12-20)
 
 - A script in a Composer package is also timed against Composer's record

@@ -64,6 +64,7 @@ from checker.web.app import HERE
 from checker.web.manage import _shown
 from checker.web.middleware import before_second_step, for_viewers, setting_it_up
 from checker.web.models import UPDATE_CHOICES, UPDATE_EVERY, ActionRecord, CheckRun, Preferences
+from checker.web.notices import say_done
 from checker.web.problems import Problem, as_problems, beside_fields, in_form, on_form
 from checker.whitelist import WhitelistError
 
@@ -594,14 +595,17 @@ def two_factor_codes_saved(request) -> HttpResponse:
     two_factor.mark_codes_saved(request.user)
     if request.POST.get("then") == "servers":
         return HttpResponseRedirect(reverse("fleet") + "?ready=1")
-    return HttpResponseRedirect(reverse("two_factor_manage"))
+    return say_done(request, "codes-saved")
 
 
 @for_viewers
 @action("turned off two-factor", consequential=True)
 def two_factor_turn_off(request) -> HttpResponse:
     two_factor.turn_off(request.user)
-    return HttpResponseRedirect(reverse("two_factor_manage"))
+    return say_done(
+        request,
+        "two-factor-off-required" if settings.CHECKER_TWO_FACTOR_REQUIRED else "two-factor-off",
+    )
 
 
 @for_viewers
@@ -1148,10 +1152,6 @@ def manage_server(request) -> HttpResponse:
         return _unreadable_inventory(request, exc)
 
 
-def _back_to_server(name: str) -> HttpResponse:
-    return HttpResponseRedirect(f"{reverse('manage_server')}?{urlencode({'host': name})}")
-
-
 CANT_MANAGE = "That couldn't be done: the list of servers or the evidence store can't be written."
 CANT_CHANGE_SETTINGS = "That couldn't be done: the settings or the evidence store can't be written."
 GONE = "That server isn't in the list of servers any more."
@@ -1215,11 +1215,13 @@ def server_add(request) -> HttpResponse:
         raise ActionFailed(CANT_MANAGE) from None
     if to_save:
         try:
-            credentials.save_if_listed(host, typed, home())
+            saved = credentials.save_if_listed(host, typed, home())
         except (OSError, credentials.SavedPasswordsUnreadable) as exc:
             print(f"checker web: saving a password failed: {type(exc).__name__}", file=sys.stderr)
-            # Added all the same: its page says no password is saved, and takes one.
-    return _back_to_server(host.name)
+            saved = False
+        if not saved:  # or its settings changed meanwhile. Added all the same, and said so.
+            return say_done(request, "server-added-no-password", host=host.name)
+    return say_done(request, "server-added", host=host.name)
 
 
 def _as_its_set_up(post, setup: str):
@@ -1327,7 +1329,7 @@ def server_password_save(request) -> HttpResponse:
     if not listed:
         raise ActionFailed("That server's settings changed meanwhile, so nothing was saved.")
     request.action_detail = "saved; the password isn't recorded"
-    return _back_to_server(name)
+    return say_done(request, "server-password", host=name)
 
 
 def _listed(request) -> str:
@@ -1373,7 +1375,7 @@ def server_change(request) -> HttpResponse:
         # For one account at one address and port: once the settings point elsewhere, or stop
         # using it, it isn't kept for a server that may now be someone else's.
         _forget_unless_used(before)
-    return _back_to_server(name)
+    return say_done(request, "server-changed" if changed else "server-unchanged", host=name)
 
 
 @action(
@@ -1428,7 +1430,7 @@ def server_remove(request) -> HttpResponse:
     except MANAGE_FAILURES as exc:
         print(f"checker web: removing a server failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_MANAGE) from None
-    return HttpResponseRedirect(reverse("manage"))
+    return say_done(request, "server-removed")
 
 
 def _key_offered(request, name: str):
@@ -1516,7 +1518,7 @@ def server_key_trust(request) -> HttpResponse:
             ) from None
         request.action_detail += "; set to ask for its password each time"
         _forget_unless_used(host)  # one saved earlier, as server_change does
-    return _back_to_server(name)
+    return say_done(request, "server-confirmed", host=name)
 
 
 def _password_kept(request, host, name: str, pasted: str) -> str:
@@ -1665,7 +1667,7 @@ def person_access(request) -> HttpResponse:
     except accounts.PersonProblem as exc:
         raise _person_refused(request, exc) from None
     request.action_detail = "now full access" if full else "now view only"
-    return HttpResponseRedirect(reverse("manage_people"))
+    return say_done(request, "access-full" if full else "access-view")
 
 
 @action(
@@ -1688,7 +1690,7 @@ def person_remove(request) -> HttpResponse:
         accounts.remove(request.user, request.POST.get("name", ""))
     except accounts.PersonProblem as exc:
         raise _person_refused(request, exc) from None
-    return HttpResponseRedirect(reverse("manage_people"))
+    return say_done(request, "person-removed")
 
 
 def _threats_page(request, outcome=None, problems=(), status: int = 200, form: str = ""):
@@ -1709,10 +1711,6 @@ def _threats_page(request, outcome=None, problems=(), status: int = 200, form: s
         "code_needed": two_factor.code_needed(request),
     }
     return render(request, "manage_threats.html.j2", context, status=status)
-
-
-def _back_to_threats() -> HttpResponse:
-    return HttpResponseRedirect(reverse("manage_threats"))
 
 
 @login_required
@@ -1783,7 +1781,7 @@ def threat_retire(request) -> HttpResponse:
         words = visible(str(exc), 800)
         raise ActionFailed(words, page=_threat_refused(request, "retire_", exc, words)) from None
     request.action_detail = " ".join(request.POST.get("reason", "").split())
-    return _back_to_threats()
+    return say_done(request, "threat-stopped")
 
 
 @action("put back a threat update", consequential=True, target=_posted_pack)
@@ -1793,7 +1791,7 @@ def threat_put_back(request) -> HttpResponse:
     except threat_updates.UpdateProblem as exc:
         words = visible(str(exc), 800)
         raise ActionFailed(words, page=_threat_refused(request, "back_", exc, words)) from None
-    return _back_to_threats()
+    return say_done(request, "threat-back")
 
 
 def _rule_page(
@@ -1859,7 +1857,7 @@ def threat_rule_save(request) -> HttpResponse:
     except MANAGE_FAILURES as exc:
         print(f"checker web: changing a rule failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_CHANGE_SETTINGS) from None
-    return _back_to_threats()
+    return say_done(request, "threat-rule")
 
 
 def _settings_page(
@@ -1999,7 +1997,7 @@ def schedule_save(request) -> HttpResponse:
             "That couldn't be done: the settings or the servers can't be read."
         ) from None
     request.action_detail = f"every day at {at[0]:02}:{at[1]:02}"
-    return HttpResponseRedirect(reverse("manage_schedule"))
+    return say_done(request, "schedule-set")
 
 
 @action("stopped the daily check", consequential=True)
@@ -2017,7 +2015,7 @@ def schedule_stop(request) -> HttpResponse:
             "That couldn't be done: this machine's files can't be changed."
         ) from None
     request.action_detail = "stopped" if stopped else "there was none"
-    return HttpResponseRedirect(reverse("manage_schedule"))
+    return say_done(request, "schedule-stopped" if stopped else "schedule-none")
 
 
 def _purge_page(request, done=None, problems=(), status: int = 200) -> HttpResponse:
@@ -2086,16 +2084,26 @@ def purge_confirm(request) -> HttpResponse:
         return _unavailable(request, "The evidence was deleted, but this page can't be shown.")
 
 
-def _updates_page(request, problems=(), said: str = "", status: int = 200) -> HttpResponse:
+def _updates_page(
+    request,
+    problems=(),
+    said: str = "",
+    said_style: str = "nudge",
+    starting=False,
+    status: int = 200,
+) -> HttpResponse:
+    """`said_style` is the notice `said` is shown as: information, unless the caller says."""
     found = updates.status(home())
     state = (found.get("progress") or {}).get("state")
     offered = bool(found.get("newest")) and found.get("by_installer") and not found.get("requested")
-    present = bool(offered) and (not state or state in ("failed", "handed over"))
+    present = bool(offered) and (not state or state in ("failed", "handed over", "taken back"))
     context = {
         **found,
         "problem_found": found.pop("problem", None),
         **_form_problems(_placed(problems, "", present)[0]),
         "said": said,
+        "said_style": said_style,
+        "starting": starting,
         "progress_words": updates.words_for(found["progress"]),
         "code_needed": two_factor.code_needed(request),
     }
@@ -2133,16 +2141,18 @@ def update_check(request) -> HttpResponse:
         print(f"checker web: the check for updates failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed("The check couldn't be made.") from None
     newest = found.get("newest")
+    style = "nudge"
     if found.get("problem"):
         request.action_detail = f"couldn't tell: {found['problem']}"
         said = "The check didn't finish. " + found["problem"]
+        style = "error"
     elif newest:
         request.action_detail = f"version {newest['version']} is available"
         said = f"Version {newest['version']} is available."
     else:
         request.action_detail = "nothing newer"
         said = "No newer version was found."
-    return _updates_page(request, said=said)
+    return _updates_page(request, said=said, said_style=style)
 
 
 def _posted_version(request, **kwargs) -> str:
@@ -2167,14 +2177,23 @@ def update_start(request) -> HttpResponse:
         raise ActionFailed("This machine wasn't set up by the installer, so updates are by hand.")
     if not updates.prepare_in_background(home(), version):
         raise ActionFailed("A check or an update is already under way. Reload the page.")
-    return _updates_page(request, said=f"Getting version {version}. Reload this page to follow it.")
+    return _updates_page(
+        request,
+        said=f"Getting version {version}. Reload this page to follow it.",
+        said_style="nudge started",
+        starting=True,
+    )
 
 
 @action("took back an update request")
 def update_cancel(request) -> HttpResponse:
     if not updates.cancel(home()):
         raise ActionFailed("There was no request waiting.")
-    return _updates_page(request, said="The request is taken back. Nothing was installed.")
+    return _updates_page(
+        request,
+        said="The request is taken back. Nothing was installed.",
+        said_style="nudge success",
+    )
 
 
 def _first_setup_page(
@@ -2232,8 +2251,7 @@ def _evidence_key_named(request, **kwargs) -> str:
 def first_setup_key_saved(request) -> HttpResponse:
     """No password: it changes nothing but the reminder, and says who said so. Back to whichever
     page it was said on."""
-    back = "manage_evidence_key" if request.POST.get("back") == "key" else "first_setup"
-    return HttpResponseRedirect(reverse(back))
+    return say_done(request, "key-saved-here" if request.POST.get("back") == "key" else "key-saved")
 
 
 def _key_page(request, shown: str = "", problems=(), status: int = 200) -> HttpResponse:
@@ -2297,7 +2315,7 @@ def first_setup_choices(request) -> HttpResponse:
         print(f"checker web: first setup's choices failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_CHANGE_SETTINGS) from None
     request.action_detail = setting_forms.changes_in_words(changed)
-    return HttpResponseRedirect(reverse("first_setup"))
+    return say_done(request, "choices")
 
 
 @action("made this machine's SSH key", consequential=True)
@@ -2312,7 +2330,7 @@ def first_setup_make_key(request) -> HttpResponse:
         raise ActionFailed(
             "That couldn't be done: this machine's files can't be written."
         ) from None
-    return HttpResponseRedirect(reverse("first_setup"))
+    return say_done(request, "machine-key")
 
 
 @login_required
@@ -2494,6 +2512,9 @@ def check_page(request, run_id: int) -> HttpResponse:
             "try_these": first_setup.what_to_try(lines) if checking else [],
             "check_hosts": json.loads(run.hosts),
             "busy": "busy" in request.GET,
+            # Not on an update of a page already open, nor when someone opens it later from Checks.
+            "just_started": "at" not in request.GET and now - run.started_at < timedelta(minutes=1),
+            "stopping": now_seen["stopping"],
             "from_decide": run.kind == "advice",
         },
     )
@@ -2647,10 +2668,6 @@ def _approve_form(request) -> str:
     return _approve_prefix(file, digest)
 
 
-def _back_to_decide(name: str) -> HttpResponse:
-    return HttpResponseRedirect(f"{reverse('decide')}?{urlencode({'host': name})}")
-
-
 def _rule_from_form(request) -> tuple[str, str, str]:
     post = request.POST
     return post.get("host", ""), post.get("file", ""), post.get("digest", "")
@@ -2659,9 +2676,10 @@ def _rule_from_form(request) -> tuple[str, str, str]:
 CANT_DECIDE = "That couldn't be done: a file or the evidence store can't be read or written."
 
 
-def _deciding(request, work, form: str = "") -> HttpResponse:
-    """Whatever stands in its way, in words, and the record says it failed. With `form`, the
-    prefix of the form that was sent, the words are listed above it on the page again."""
+def _deciding(request, work, code: str, form: str = "") -> HttpResponse:
+    """`code` is what its page says once it's done (notices.DONE). Whatever stands in its way, in
+    words, and the record says it failed. With `form`, the prefix of the form that was sent, the
+    words are listed above it on the page again."""
     name = request.POST.get("host", "")
     try:
         if not _known_host(name):
@@ -2683,7 +2701,7 @@ def _deciding(request, work, form: str = "") -> HttpResponse:
     except (OSError, *DATABASE_ERRORS, yaml.YAMLError, WhitelistError) as exc:
         print(f"checker web: a decision failed: {type(exc).__name__}", file=sys.stderr)
         raise ActionFailed(CANT_DECIDE) from None
-    return _back_to_decide(name)
+    return say_done(request, code, host=name)
 
 
 def _reason_given(request) -> None:
@@ -2718,6 +2736,7 @@ def baseline_accept(request) -> HttpResponse:
             request.POST.get("reason", ""),
             request.user.get_username(),
         ),
+        "baseline",
         "accept_",
     )
 
@@ -2734,6 +2753,7 @@ def rule_approve(request) -> HttpResponse:
     return _deciding(
         request,
         lambda name: decide.approve(home(), name, file, digest, sight, who),
+        "rule-approved",
         _approve_form(request),
     )
 
@@ -2741,13 +2761,15 @@ def rule_approve(request) -> HttpResponse:
 @action("refused a whitelist rule", target=_posted_rule)
 def rule_refuse(request) -> HttpResponse:
     _, file, digest = _rule_from_form(request)
-    return _deciding(request, lambda name: decide.refuse(home(), name, file, digest))
+    return _deciding(
+        request, lambda name: decide.refuse(home(), name, file, digest), "rule-refused"
+    )
 
 
 @action("discarded a proposal file", target=_posted_rule)
 def rule_discard(request) -> HttpResponse:
     _, file, _ = _rule_from_form(request)
-    return _deciding(request, lambda name: decide.discard(home(), name, file))
+    return _deciding(request, lambda name: decide.discard(home(), name, file), "file-discarded")
 
 
 @action(

@@ -11,7 +11,7 @@
   font-display: swap;
 }
 /* Compromise Checker, a NouriLoop LLC product: NouriLoop's green, its warm off-white page and its
-   Coil mark. Green is the brand and the controls; red, orange, amber, teal and violet only ever say
+   Coil mark. Green is the brand and the controls, blue is something under way; red, orange, amber, teal and violet only ever say
    how worrying something is. Light and dark follow the browser, unless chosen in the top bar. */
 :root {
   color-scheme: light;
@@ -39,6 +39,7 @@
   --elevated: #a16207;
   --low: #1f6f8b;
   --unknown: #5b5f97;
+  --started: #2459a9;
   --on-tone: #ffffff;
   --wash: 10%;
   --shadow: 0 1px 2px rgba(30, 36, 32, 0.06), 0 4px 14px rgba(30, 36, 32, 0.05);
@@ -72,6 +73,7 @@
     --elevated: #f0b84a;
     --low: #6cc4e0;
     --unknown: #b0b3f0;
+    --started: #8fb8ff;
     --on-tone: currentcolor;
     --wash: 14%;
     --shadow: none;
@@ -103,6 +105,7 @@
   --elevated: #f0b84a;
   --low: #6cc4e0;
   --unknown: #b0b3f0;
+  --started: #8fb8ff;
   --on-tone: currentcolor;
   --wash: 14%;
   --shadow: none;
@@ -806,8 +809,11 @@ form .field > label { margin: 0; }
 form .field > small { display: block; font-weight: 400; color: var(--quiet); max-width: 62ch; }
 form .field > label.tick + small { padding-inline-start: 1.5rem; }
 main form button { margin-top: 0.5rem; }
-/* Three kinds of notice, told apart by their mark and their words as well as their colour: an
-   error (something failed or can't be done), a warning (something needs care) and information. */
+/* Five kinds of notice, told apart by their mark and their words as well as their colour: an
+   error (something failed or can't be done), a warning (something needs care), information,
+   started (what was asked for is under way) and success (it was done). Success is the brand's
+   green and started is a blue of its own, never the colour of a result: neither says anything
+   about whether a server is clean. */
 .error { color: var(--critical); font-weight: 700; }
 .warning { color: var(--elevated); font-weight: 700; }
 p.error, p.warning, .nudge { position: relative; padding-block: 0.75rem; padding-inline: 2.875rem 1rem; border-radius: 12px; max-width: 75ch; overflow-wrap: break-word; }
@@ -847,8 +853,15 @@ code { font-size: 0.9em; overflow-wrap: anywhere; }
 }
 
 .nudge { background: var(--sheet); border: 1px solid var(--rule); }
-.nudge:not(.warning)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
+.nudge.success { background: color-mix(in srgb, var(--accent) var(--wash), var(--sheet)); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.nudge.success::before { content: "\2713"; content: "\2713" / ""; border-radius: 50%; background: var(--accent); }
+.nudge.started { background: color-mix(in srgb, var(--started) var(--wash), var(--sheet)); border-color: color-mix(in srgb, var(--started) 40%, transparent); }
+.nudge.started::before { content: "\2192"; content: "\2192" / ""; border-radius: 50%; background: var(--started); }
+.nudge:not(.warning):not(.success):not(.started)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
 .nudge a { font-weight: 700; }
+div.nudge { margin-block: 1rem; }
+.nudge h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+.nudge ul { margin-block: 0.5rem; padding-inline-start: 1.25rem; }
 /* A form's problems: listed at the top, each linking to its field, and said again beside it. The
    field's thicker border and the bold words beside it mark it as well as their colour. */
 .problems { margin: 1rem 0; padding: 1rem 1.25rem; max-width: 75ch; border: 2px solid var(--critical); border-radius: 12px; background: color-mix(in srgb, var(--critical) var(--wash), var(--sheet)); overflow-wrap: break-word; }

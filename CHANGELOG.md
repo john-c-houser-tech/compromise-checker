@@ -9,6 +9,15 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- In the web interface, messages that say how something went ("Saved.", a
+  changed password, a deletion, threat updates, an update's progress) are
+  boxed notices instead of plain text, with a green one when what was asked
+  for was done.
+- After an update request is taken back, the Updates page no longer says the
+  update service was asked to install it.
+
 ## 0.3.4 (2026-12-20)
 
 - A script in a Composer package is also timed against Composer's record

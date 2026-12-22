@@ -806,8 +806,10 @@ form .field > label { margin: 0; }
 form .field > small { display: block; font-weight: 400; color: var(--quiet); max-width: 62ch; }
 form .field > label.tick + small { padding-inline-start: 1.5rem; }
 main form button { margin-top: 0.5rem; }
-/* Three kinds of notice, told apart by their mark and their words as well as their colour: an
-   error (something failed or can't be done), a warning (something needs care) and information. */
+/* Four kinds of notice, told apart by their mark and their words as well as their colour: an
+   error (something failed or can't be done), a warning (something needs care), information, and
+   success (what was asked for was done). Success is the brand's green, never the colour of a
+   result: it says nothing about whether a server is clean. */
 .error { color: var(--critical); font-weight: 700; }
 .warning { color: var(--elevated); font-weight: 700; }
 p.error, p.warning, .nudge { position: relative; padding-block: 0.75rem; padding-inline: 2.875rem 1rem; border-radius: 12px; max-width: 75ch; overflow-wrap: break-word; }
@@ -847,8 +849,13 @@ code { font-size: 0.9em; overflow-wrap: anywhere; }
 }
 
 .nudge { background: var(--sheet); border: 1px solid var(--rule); }
-.nudge:not(.warning)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
+.nudge.success { background: color-mix(in srgb, var(--accent) var(--wash), var(--sheet)); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.nudge.success::before { content: "\2713"; content: "\2713" / ""; border-radius: 50%; background: var(--accent); }
+.nudge:not(.warning):not(.success)::before { content: "i"; content: "i" / ""; border-radius: 50%; background: var(--quiet); font-family: Georgia, serif; font-style: italic; }
 .nudge a { font-weight: 700; }
+div.nudge { margin-block: 1rem; }
+.nudge h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+.nudge ul { margin-block: 0.5rem; padding-inline-start: 1.25rem; }
 /* A form's problems: listed at the top, each linking to its field, and said again beside it. The
    field's thicker border and the bold words beside it mark it as well as their colour. */
 .problems { margin: 1rem 0; padding: 1rem 1.25rem; max-width: 75ch; border: 2px solid var(--critical); border-radius: 12px; background: color-mix(in srgb, var(--critical) var(--wash), var(--sheet)); overflow-wrap: break-word; }

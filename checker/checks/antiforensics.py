@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
+from checker.checks.log_files import holds, same_file
 
 # Logs whose shrinking or vanishing matters most (by name, anywhere under
 # /var/log): login records and the authentication, system and audit logs.
@@ -112,22 +113,6 @@ def _files(snapshot) -> dict[str, dict[str, Any]]:
     return {f["path"]: f for f in snapshot.live.get("log_files", []) if f.get("path")}
 
 
-def _new_file(old: dict[str, Any], current: dict[str, Any]) -> bool:
-    """Whether the file at a log's path is another file than the previous
-    collection's, though it carries the same inode number: a filesystem gives a
-    deleted file's number to the next one made. Two creation times that differ
-    are two files (or an overlay filesystem's copy of one, so this is asked only
-    of a log that shrank). Where the previous collection didn't read it (an
-    older version's), a file created after the old one's last change, which that
-    collection did read. Unknown is the same file."""
-    now, then, changed = current.get("created"), old.get("created"), old.get("ctime")
-    if now is None:
-        return False
-    if then is not None:
-        return now != then
-    return changed is not None and now > changed
-
-
 @check(
     "logs.cleared",
     "Logs cleared, truncated, replaced or deleted since the previous collection",
@@ -137,8 +122,8 @@ def cleared(context: Context) -> list[Finding]:
     """Against the previous bundle's log manifest: a log that is the same file
     (its inode, and its creation time where known) but smaller is truncated, a
     key log gone is deleted, or replaced where a new file stands in its place,
-    unless a rotated copy really holds the old log: one carrying its inode
-    (rotation renames the file), or an uncompressed copy at least as large
+    unless a rotated copy really holds the old log: the same file, no smaller
+    (rotation renames it), or an uncompressed copy at least as large
     (copytruncate). A file merely named like a rotated copy proves nothing
     (anyone with root can create one); a compressed copy can't be checked by
     size, so the log is still reported, at medium, naming it."""
@@ -161,7 +146,7 @@ def cleared(context: Context) -> list[Finding]:
                 continue
             if not ROTATED.search(other[len(path) :] or "x") or info.get("type") != "f":
                 continue
-            if info.get("inode") == old.get("inode"):
+            if holds(old, info):
                 return "held"
             if other.endswith((".gz", ".xz", ".bz2", ".zst")):
                 if (info.get("mtime") or 0) >= (old.get("mtime") or 0):
@@ -179,14 +164,10 @@ def cleared(context: Context) -> list[Finding]:
             how = "deleted"
             if not key or not complete:
                 continue
-        elif current.get("inode") == old.get("inode"):
-            if (current.get("size") or 0) >= (old.get("size") or 0):
+        elif same_file(old, current):
+            if holds(old, current):
                 continue
             how = "truncated"
-            if _new_file(old, current):
-                if not key:
-                    continue
-                how = "replaced"
         elif key:
             # A new file in its place (`sed -i`, or rm and touch): fine only
             # if rotation moved the old one aside.

@@ -2775,6 +2775,7 @@ NETWORK_FILESYSTEMS = frozenset(
     "nfs nfs4 cifs smb3 smbfs ncpfs ceph glusterfs fuse.glusterfs lustre gpfs afs openafs"
     " 9p fuse.sshfs sshfs davfs fuse.davfs2 fuse.s3fs fuse.rclone beegfs fuse.cephfs".split()
 )
+OVERLAY_FILESYSTEMS = frozenset(("overlay", "aufs", "fuse.fuse-overlayfs"))
 _MOUNTS = None
 
 
@@ -2811,6 +2812,15 @@ def has_risky_mounts():
     return any(
         fstype.startswith("autofs") or fstype in NETWORK_FILESYSTEMS for _, fstype in mount_table()
     )
+
+
+def on_overlay(target):
+    """Whether `target` is on an overlay filesystem, where a file's first write copies it, which
+    keeps its inode number but gives it a new creation time."""
+    for point, fstype in mount_table():
+        if target == point or target.startswith(point.rstrip("/") + "/"):
+            return fstype in OVERLAY_FILESYSTEMS
+    return False
 
 
 def mount_risk(target):
@@ -9389,6 +9399,7 @@ def _log_manifest(run, module):
             run.stream.record(module, "not_examined", {"path": directory, "reason": str(exc)})
             continue
         truncated = truncated or cut
+        overlay = on_overlay(directory)
         deeper = []
         for name in names:
             if count >= LOG_TREE_ENTRIES:
@@ -9419,8 +9430,8 @@ def _log_manifest(run, module):
                 "ctime": info.st_ctime,
             }
             if kind == "f":
-                # None where the filesystem doesn't keep it.
-                data["created"] = created(real, info.st_ino)
+                # None where the filesystem doesn't keep it, or may change it.
+                data["created"] = None if overlay else created(real, info.st_ino)
             if kind == "l":
                 try:
                     data["link"] = os.readlink(real)

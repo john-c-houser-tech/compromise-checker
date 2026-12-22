@@ -6073,6 +6073,24 @@ class LoggingStateTests(FixtureRoot):
         log.write_bytes(b"y")  # made anew, whatever its number
         self.assertGreater(manifest()["/var/log/app.log"]["created"], created)
 
+    def test_no_creation_time_from_an_overlay_filesystem(self):
+        self.write("var/log/app.log", b"x")
+        for root, logs, told in (
+            ("overlay", None, False),
+            ("fuse.fuse-overlayfs", None, False),
+            ("overlay", "ext4", True),  # a volume of its own for the logs
+            ("ext4", None, True),
+        ):
+            table = f"22 1 0:20 / / rw - {root} none rw\n"
+            if logs:
+                table += f"23 22 8:1 / /var/log rw - {logs} /dev/sdb1 rw\n"
+            self.write("proc/self/mountinfo", table.encode())
+            [log] = named(collect(self.root, ["logging_state"]), "log_file")
+            created = log["data"]["created"]
+            if told and created is None:
+                self.skipTest("this filesystem or C library gives no creation time")
+            self.assertEqual(created is not None, told, (root, logs))
+
     def test_a_path_refused_after_lstat_doesnt_end_the_manifest(self):
         collector = load_collector(self.root)
         for name in ("a.log", "b.log"):

@@ -133,9 +133,22 @@ def test_a_key_log_made_anew_with_its_old_inode_number_is_replaced():
     # The same where the previous collection, from an older version, didn't read it.
     older = {**log, "size": 5000, "ctime": CHANGED}
     assert cleared(older, {**log, "size": 0, "created": SINCE}) == [("replaced", "high")]
-    # One that didn't shrink is left alone: an overlay filesystem copies a file on its first
-    # write, which keeps the number and gives a new creation time.
-    assert cleared(old, {**log, "size": 6000, "created": SINCE}) == []
+    # Even where the new one has grown past it.
+    assert cleared(old, {**log, "size": 6000, "created": SINCE}) == [("replaced", "high")]
+    assert cleared(old, {**log, "size": 6000, "created": APRIL}) == []
+
+
+def test_a_rotated_copy_holds_the_old_log_only_as_the_same_file_whole():
+    log = {"path": "/var/log/auth.log"}
+    old = {**log, "inode": 2, "size": 5000, "created": APRIL, "ctime": CHANGED}
+    new = {**log, "inode": 9, "size": 0, "created": SINCE}
+    copy = {"path": "/var/log/auth.log.1", "inode": 2, "mtime": SINCE}
+    lost = [("replaced", "high")]
+    assert cleared(old, new, {**copy, "size": 5200, "created": APRIL}) == []  # renamed
+    assert cleared(old, new, {**copy, "size": 5200}) == []  # no creation time: its number
+    assert cleared(old, new, {**copy, "size": 0, "created": SINCE}) == lost  # another file
+    assert cleared(old, new, {**copy, "size": 0, "created": APRIL}) == lost  # emptied
+    assert cleared(old, new, {**copy, "size": 0}) == lost
 
 
 def test_logging_stopped_outside_a_shutdown():

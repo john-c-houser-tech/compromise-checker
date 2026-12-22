@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
+from checker.checks.log_files import holds
 from checker.checks.packaged import (
     NEW_VARIANT,
     VARIANT,
@@ -763,10 +764,10 @@ def _f2b_script(process: dict[str, Any]) -> str | None:
 
 def _f2b_log_carries_on(context: Context) -> bool:
     """fail2ban's live log at the previous collection is still here, whole: the same file (its
-    inode) no smaller, or renamed by one rotation into an uncompressed copy, no smaller. Then
-    nothing it held since then was emptied or replaced (John, 2026-11-30). Anything else, or no
-    previous collection to compare with, can't show that: a host collected rarely, or rotated
-    more than once since, keeps the medium."""
+    inode, and creation time where known) no smaller, or renamed by one rotation into an
+    uncompressed copy, no smaller. Then nothing it held since then was emptied or replaced (John,
+    2026-11-30). Anything else, or no previous collection to compare with, can't show that: a host
+    collected rarely, or rotated more than once since, keeps the medium."""
 
     def log_files(snapshot: Any) -> dict[str, dict[str, Any]]:
         found = snapshot.live.get("log_files") if snapshot is not None else None
@@ -791,8 +792,7 @@ def _f2b_log_carries_on(context: Context) -> bool:
     return any(
         (path == F2B_LIVE_LOG or _F2B_RENAMED.fullmatch(path))
         and whole_file(entry)
-        and entry["inode"] == then["inode"]
-        and entry["size"] >= then["size"]
+        and holds(then, entry)
         for path, entry in now.items()
     )
 

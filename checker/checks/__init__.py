@@ -77,7 +77,9 @@ from checker.snapshot import Snapshot
 # data-leaving chain (first-check scoring plan, decision 4).
 # 51: a Composer package's script is timed against Composer's record of its packages too
 # 52: a new log file that was given a deleted one's inode number isn't a truncated log
-CHECKS_VERSION = 52
+# 53: one rule for whether two collections' logs are the same file, in logs.cleared and
+# net.config; a rotated copy holds the old log only when it's no smaller
+CHECKS_VERSION = 53
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

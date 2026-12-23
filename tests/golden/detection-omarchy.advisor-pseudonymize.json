@@ -517,7 +517,7 @@
    "suppressed_by": null,
    "title": "A web account started a shell running an attacker's command",
    "from_host": {
-    "summary": "http ran bash 1 time, e.g. sh -c id",
+    "summary": "http ran bash 1 time, e.g. sh -c -- uname -a",
     "entities": [
      "account:http",
      "program:bash"
@@ -527,7 +527,7 @@
      {
       "when": "2026-12-20T17:16:05",
       "where": "web_logs:audit",
-      "text": "sh -c id"
+      "text": "sh -c -- uname -a"
      }
     ],
     "uncertain": null,
@@ -781,7 +781,51 @@
    "band": "high",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.231,
+   "suppressed_by": null,
+   "title": "A web account started a shell running an attacker's command",
+   "from_host": {
+    "summary": "http ran bash 4 times, e.g. sh -c -- id",
+    "entities": [
+     "account:http",
+     "program:bash"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-20T17:16:05",
+      "where": "web_logs:audit",
+      "text": "sh -c -- id"
+     },
+     {
+      "when": "2026-12-20T17:16:05",
+      "where": "web_logs:audit",
+      "text": "sh -c id"
+     },
+     {
+      "when": "2026-12-20T17:16:05",
+      "where": "web_logs:audit",
+      "text": "sh -c -- id"
+     },
+     {
+      "when": "2026-12-20T17:16:05",
+      "where": "web_logs:audit",
+      "text": "sh -c -- id"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-20T17:16:05.029702+00:00",
+    "last_seen": "2026-12-20T17:16:05.029702+00:00"
+   }
+  },
+  {
+   "id": "F-28",
+   "check": "web.worker_child",
+   "variant": "history",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
    "suppressed_by": null,
    "title": "A web account started a reconnaissance command",
    "from_host": {
@@ -819,13 +863,13 @@
    }
   },
   {
-   "id": "F-28",
+   "id": "F-29",
    "check": "web.worker_child",
    "variant": "history",
    "band": "high",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.231,
    "suppressed_by": null,
    "title": "A web account started a reconnaissance command",
    "from_host": {
@@ -848,7 +892,7 @@
    }
   },
   {
-   "id": "F-33",
+   "id": "F-34",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -876,7 +920,7 @@
    }
   },
   {
-   "id": "F-36",
+   "id": "F-37",
    "check": "mail.domains",
    "variant": null,
    "band": "medium",
@@ -986,7 +1030,7 @@
    }
   },
   {
-   "id": "F-37",
+   "id": "F-38",
    "check": "mail.volume",
    "variant": "deliveries",
    "band": "medium",
@@ -1037,7 +1081,7 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-39",
    "check": "mail.web_user",
    "variant": null,
    "band": "medium",
@@ -1088,7 +1132,7 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-40",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -1115,7 +1159,7 @@
    }
   },
   {
-   "id": "F-41",
+   "id": "F-42",
    "check": "net.metadata",
    "variant": null,
    "band": "medium",
@@ -1146,7 +1190,7 @@
    }
   },
   {
-   "id": "F-42",
+   "id": "F-43",
    "check": "net.tunnel",
    "variant": null,
    "band": "medium",
@@ -1176,7 +1220,7 @@
    }
   },
   {
-   "id": "F-44",
+   "id": "F-45",
    "check": "package.changed",
    "variant": "permissions",
    "band": "medium",
@@ -1204,7 +1248,7 @@
    }
   },
   {
-   "id": "F-47",
+   "id": "F-48",
    "check": "persistence.changes",
    "variant": "cron",
    "band": "medium",
@@ -1231,7 +1275,7 @@
    }
   },
   {
-   "id": "F-53",
+   "id": "F-54",
    "check": "software.tools",
    "variant": "attack_tool",
    "band": "medium",
@@ -1258,7 +1302,7 @@
    }
   },
   {
-   "id": "F-54",
+   "id": "F-55",
    "check": "ssh.login",
    "variant": "new_address",
    "band": "medium",
@@ -1287,7 +1331,7 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-58",
    "check": "web.exploit",
    "variant": "answered",
    "band": "medium",
@@ -1315,7 +1359,7 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-41",
    "check": "net.config",
    "variant": "firewall",
    "band": "medium",
@@ -1359,7 +1403,7 @@
    }
   },
   {
-   "id": "F-43",
+   "id": "F-44",
    "check": "net.tunnel",
    "variant": null,
    "band": "medium",
@@ -1387,7 +1431,7 @@
    }
   },
   {
-   "id": "F-52",
+   "id": "F-53",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -1414,7 +1458,7 @@
    }
   },
   {
-   "id": "F-45",
+   "id": "F-46",
    "check": "pam.changes",
    "variant": null,
    "band": "medium",
@@ -1441,7 +1485,7 @@
    }
   },
   {
-   "id": "F-46",
+   "id": "F-47",
    "check": "pam.changes",
    "variant": null,
    "band": "medium",
@@ -1468,7 +1512,7 @@
    }
   },
   {
-   "id": "F-34",
+   "id": "F-35",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -1496,7 +1540,7 @@
    }
   },
   {
-   "id": "F-35",
+   "id": "F-36",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -1524,7 +1568,7 @@
    }
   },
   {
-   "id": "F-49",
+   "id": "F-50",
    "check": "persistence.changes",
    "variant": "systemd",
    "band": "medium",
@@ -1551,7 +1595,7 @@
    }
   },
   {
-   "id": "F-50",
+   "id": "F-51",
    "check": "persistence.changes",
    "variant": "systemd",
    "band": "medium",
@@ -1578,7 +1622,7 @@
    }
   },
   {
-   "id": "F-29",
+   "id": "F-30",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1605,7 +1649,7 @@
    }
   },
   {
-   "id": "F-30",
+   "id": "F-31",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1632,7 +1676,7 @@
    }
   },
   {
-   "id": "F-31",
+   "id": "F-32",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1659,7 +1703,7 @@
    }
   },
   {
-   "id": "F-32",
+   "id": "F-33",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1686,7 +1730,7 @@
    }
   },
   {
-   "id": "F-48",
+   "id": "F-49",
    "check": "persistence.changes",
    "variant": "hooks",
    "band": "medium",
@@ -1713,7 +1757,7 @@
    }
   },
   {
-   "id": "F-51",
+   "id": "F-52",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -1740,7 +1784,7 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-59",
    "check": "files.web",
    "variant": "secrets",
    "band": "medium",
@@ -1767,7 +1811,7 @@
    }
   },
   {
-   "id": "F-60",
+   "id": "F-61",
    "check": "container.new",
    "variant": "new",
    "band": "low",
@@ -1795,7 +1839,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-62",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1824,7 +1868,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-66",
    "check": "net.peer",
    "variant": "new_destination",
    "band": "low",
@@ -1852,7 +1896,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-67",
    "check": "net.transfer",
    "variant": "archive",
    "band": "low",
@@ -1880,7 +1924,7 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-68",
    "check": "net.transfer",
    "variant": "tool",
    "band": "low",
@@ -1911,7 +1955,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-70",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -1943,7 +1987,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-63",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1972,7 +2016,7 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-64",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -2001,7 +2045,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-65",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -2030,7 +2074,7 @@
    }
   },
   {
-   "id": "F-59",
+   "id": "F-60",
    "check": "account.log_changes",
    "variant": "created",
    "band": "low",
@@ -2058,7 +2102,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-69",
    "check": "persistence.changes",
    "variant": "skel_copy",
    "band": "low",
@@ -2135,7 +2179,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-71",
    "check": "process.injected",
    "variant": "replaced",
    "band": "low",
@@ -2164,7 +2208,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-72",
    "check": "process.injected",
    "variant": "replaced",
    "band": "low",
@@ -2193,7 +2237,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-73",
    "check": "process.injected",
    "variant": "replaced",
    "band": "low",
@@ -2222,7 +2266,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-74",
    "check": "process.injected",
    "variant": "replaced",
    "band": "low",
@@ -2251,7 +2295,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-75",
    "check": "process.injected",
    "variant": "replaced",
    "band": "low",
@@ -2280,7 +2324,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-76",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2308,7 +2352,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-77",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2336,7 +2380,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-80",
    "check": "package.changed",
    "variant": "lists",
    "band": "info",
@@ -2380,7 +2424,7 @@
    }
   },
   {
-   "id": "F-80",
+   "id": "F-81",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2407,7 +2451,7 @@
    }
   },
   {
-   "id": "F-81",
+   "id": "F-82",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2434,7 +2478,7 @@
    }
   },
   {
-   "id": "F-82",
+   "id": "F-83",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2461,7 +2505,7 @@
    }
   },
   {
-   "id": "F-83",
+   "id": "F-84",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2488,7 +2532,7 @@
    }
   },
   {
-   "id": "F-84",
+   "id": "F-85",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2515,7 +2559,7 @@
    }
   },
   {
-   "id": "F-85",
+   "id": "F-86",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2542,7 +2586,7 @@
    }
   },
   {
-   "id": "F-86",
+   "id": "F-87",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2569,7 +2613,7 @@
    }
   },
   {
-   "id": "F-87",
+   "id": "F-88",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2596,7 +2640,7 @@
    }
   },
   {
-   "id": "F-88",
+   "id": "F-89",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2623,7 +2667,7 @@
    }
   },
   {
-   "id": "F-89",
+   "id": "F-90",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2650,7 +2694,7 @@
    }
   },
   {
-   "id": "F-90",
+   "id": "F-91",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2677,7 +2721,7 @@
    }
   },
   {
-   "id": "F-91",
+   "id": "F-92",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2704,7 +2748,7 @@
    }
   },
   {
-   "id": "F-92",
+   "id": "F-93",
    "check": "persistence.homes",
    "variant": "unit",
    "band": "info",
@@ -2731,7 +2775,7 @@
    }
   },
   {
-   "id": "F-93",
+   "id": "F-94",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2758,7 +2802,7 @@
    }
   },
   {
-   "id": "F-94",
+   "id": "F-95",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2785,7 +2829,7 @@
    }
   },
   {
-   "id": "F-95",
+   "id": "F-96",
    "check": "persistence.homes",
    "variant": "autostart",
    "band": "info",
@@ -2812,7 +2856,7 @@
    }
   },
   {
-   "id": "F-96",
+   "id": "F-97",
    "check": "web.exploit",
    "variant": "refused",
    "band": "info",
@@ -2840,7 +2884,7 @@
    }
   },
   {
-   "id": "F-97",
+   "id": "F-98",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2868,7 +2912,7 @@
    }
   },
   {
-   "id": "F-98",
+   "id": "F-99",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2896,7 +2940,7 @@
    }
   },
   {
-   "id": "F-99",
+   "id": "F-100",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2924,7 +2968,7 @@
    }
   },
   {
-   "id": "F-100",
+   "id": "F-101",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2952,7 +2996,7 @@
    }
   },
   {
-   "id": "F-101",
+   "id": "F-102",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2980,7 +3024,7 @@
    }
   },
   {
-   "id": "F-102",
+   "id": "F-103",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3008,7 +3052,7 @@
    }
   },
   {
-   "id": "F-103",
+   "id": "F-104",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3036,7 +3080,7 @@
    }
   },
   {
-   "id": "F-104",
+   "id": "F-105",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3064,7 +3108,7 @@
    }
   },
   {
-   "id": "F-105",
+   "id": "F-106",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3092,7 +3136,7 @@
    }
   },
   {
-   "id": "F-106",
+   "id": "F-107",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3120,7 +3164,7 @@
    }
   },
   {
-   "id": "F-107",
+   "id": "F-108",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3148,7 +3192,7 @@
    }
   },
   {
-   "id": "F-108",
+   "id": "F-109",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3176,7 +3220,7 @@
    }
   },
   {
-   "id": "F-109",
+   "id": "F-110",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3204,7 +3248,7 @@
    }
   },
   {
-   "id": "F-110",
+   "id": "F-111",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3232,7 +3276,7 @@
    }
   },
   {
-   "id": "F-111",
+   "id": "F-112",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3260,7 +3304,7 @@
    }
   },
   {
-   "id": "F-112",
+   "id": "F-113",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3288,7 +3332,7 @@
    }
   },
   {
-   "id": "F-113",
+   "id": "F-114",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3316,7 +3360,7 @@
    }
   },
   {
-   "id": "F-114",
+   "id": "F-115",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3344,7 +3388,7 @@
    }
   },
   {
-   "id": "F-115",
+   "id": "F-116",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3372,7 +3416,7 @@
    }
   },
   {
-   "id": "F-116",
+   "id": "F-117",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3400,7 +3444,7 @@
    }
   },
   {
-   "id": "F-117",
+   "id": "F-118",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3428,7 +3472,7 @@
    }
   },
   {
-   "id": "F-118",
+   "id": "F-119",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3456,7 +3500,7 @@
    }
   },
   {
-   "id": "F-119",
+   "id": "F-120",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3484,7 +3528,7 @@
    }
   },
   {
-   "id": "F-120",
+   "id": "F-121",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3512,7 +3556,7 @@
    }
   },
   {
-   "id": "F-121",
+   "id": "F-122",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3540,7 +3584,7 @@
    }
   },
   {
-   "id": "F-122",
+   "id": "F-123",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3568,7 +3612,7 @@
    }
   },
   {
-   "id": "F-123",
+   "id": "F-124",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3596,7 +3640,7 @@
    }
   },
   {
-   "id": "F-124",
+   "id": "F-125",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3624,7 +3668,7 @@
    }
   },
   {
-   "id": "F-125",
+   "id": "F-126",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3652,7 +3696,7 @@
    }
   },
   {
-   "id": "F-126",
+   "id": "F-127",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3680,7 +3724,7 @@
    }
   },
   {
-   "id": "F-127",
+   "id": "F-128",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -3708,7 +3752,7 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-56",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -3737,7 +3781,7 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-57",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -3766,7 +3810,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-78",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3794,7 +3838,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-79",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -3846,8 +3890,8 @@
    "chain": "data-gathered-sent",
    "title": "A large archive in a scratch place, and a transfer tool talking out, by one account",
    "findings": [
-    "F-66",
-    "F-67"
+    "F-67",
+    "F-68"
    ],
    "account": "USER-4-0000"
   }

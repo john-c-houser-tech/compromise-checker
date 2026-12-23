@@ -240,7 +240,7 @@ def facts(assessment: dict, requests: dict, at: datetime) -> dict:
         "score": assessment["score"],
         # What a detection of the pack's couldn't be judged on.
         "gaps": [g for g in assessment["coverage"]["gaps"] if g.startswith(f"pack {PACK_ID} ")],
-        "requests": requests,  # counted per network, those not kept as events too
+        "requests": requests,  # counted per network: only those not kept as events
         "at": at,
     }
 
@@ -309,7 +309,10 @@ def claims_attack(seen: dict, before: dict) -> list[tuple[str, bool]]:
         ("the request it answered is a finding", bool(hits)),
         ("each is weighed high", _all(ratio(f) == high for f in shells + files + hits)),
         ("the second script is a finding", bool(named(seen, "files.web", f"path:{HIDDEN}"))),
-        ("the two log lines were read", sum(seen["requests"].get(NETWORK, {}).values()) == 2),
+        (
+            "the two log lines were read, and not kept as a script's requests",
+            sum(seen["requests"].get(NETWORK, {}).values()) == 2,
+        ),
         (
             "known limit: a request with %3F isn't matched to its script",
             not named(seen, "web.new_script_hit", f"path:{HIDDEN}"),

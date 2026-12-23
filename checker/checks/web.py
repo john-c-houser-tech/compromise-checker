@@ -80,7 +80,7 @@ OUTSIDE = re.compile(r"^/(?:tmp|var/tmp|dev/shm|var/www|srv|run/user|home)/")
 # PHP's mail() runs the mailer through a shell: `sh -c "/usr/sbin/sendmail
 # -t -i"` (options and addresses only).
 PHP_MAIL = re.compile(
-    r"^(?:/bin/|/usr/bin/)?sh -c ['\"]?/usr/(?:s?bin|lib)/(?:sendmail|msmtp|ssmtp)"
+    r"^(?:/bin/|/usr/bin/)?sh -c (?:-- )?['\"]?/usr/(?:s?bin|lib)/(?:sendmail|msmtp|ssmtp)"
     r"(?: +[-\w.@+=']+)*['\"]?$"
 )
 # Programs that put a user in a login session: a web account's shell under
@@ -113,11 +113,18 @@ def _program(path: str | None, comm: str | None = None) -> str:
 
 def _shell_text(command: str) -> str | None:
     """What `sh -c TEXT` was asked to run, or None for a shell not run with
-    a command (an interactive one, or `-i`)."""
+    a command (an interactive one, or `-i`). glibc's system() and popen(),
+    and so PHP's exec(), run `sh -c -- TEXT` since 2.38 (Ubuntu 24.04)."""
     words = command.split(None, 2)
     if len(words) >= 3 and words[1] in ("-c", "-ec", "-ce"):
-        return words[2]
+        return words[2].removeprefix("-- ")
     return None
+
+
+def _first_command(text: str) -> str:
+    """The name of the first program a shell's command runs. It ends at a
+    space or at the shell's own punctuation: `id;…`, `id|…`, `id&&…`."""
+    return _program(re.split(r"[\s;&|<>]", text.strip("'\" \t\r\n"), maxsplit=1)[0])
 
 
 def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str] | None:
@@ -132,8 +139,7 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
             return "an interactive shell", "high"
         if PHP_MAIL.match(command.strip()):
             return None
-        # The first command ends at a space or at the shell's own punctuation: `id;…`, `id|…`.
-        first = _program(re.split(r"[\s;&|<>]", text.strip().strip("'\""), maxsplit=1)[0])
+        first = _first_command(text)
         chained = {_program(w) for w in re.split(r"[;&|`]+|\$\(", text)[1:] for w in w.split()[:1]}
         if (
             SHELL_DANGER.search(text)
@@ -281,7 +287,7 @@ def worker_child(context: Context) -> list[Finding]:
         # One finding per kind of command: an attacker's among a site's own
         # jobs stays apart.
         text = _shell_text(command) if program in SHELLS else None
-        head = _program((text or command).strip("'\" ").split(" ", 1)[0]) or program
+        head = _first_command(text or command) or program
         groups.setdefault((webs[uid], program, head), []).append((index, event, judged))
     for (account, program, _), found in sorted(groups.items()):
         events = [e for _, e, _ in found]

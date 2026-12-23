@@ -188,7 +188,8 @@ def test_live_children_of_web_workers():
 @pytest.mark.parametrize(
     "asked",
     ["id", "id -a", "id; sleep 9", "id;sleep 9", "whoami|cat", "id&&ls", "id&", "id>/x",
-     "/usr/bin/id;ls", "'id;ls'", "id\nls", "sleep 9; id"],
+     "/usr/bin/id;ls", "'id;ls'", "id\nls", "sleep 9; id",
+     "-- id", "-- id; ls", "-- whoami|cat", "-- \nid"],
 )  # fmt: skip
 def test_a_shell_s_first_command_ends_at_the_shell_s_punctuation(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") == (
@@ -200,10 +201,18 @@ def test_a_shell_s_first_command_ends_at_the_shell_s_punctuation(asked):
 @pytest.mark.parametrize(
     "asked",
     ["convert a.png b.png", "identify a.png; ls", "id-card a; ls", "ls;identify a.png",
-     "lastlog-report|gzip", "./ids;ls", "grep -E 'foo|last' x"],
+     "lastlog-report|gzip", "./ids;ls", "grep -E 'foo|last' x",
+     "-- convert a.png b.png", "-- /usr/sbin/sendmail -t -i", "/usr/sbin/sendmail -t -i"],
 )  # fmt: skip
 def test_a_site_s_own_shell_commands_stay_unflagged(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") is None
+
+
+def test_a_first_command_s_variations_are_one_finding():
+    asked = ["id", "id -a", "id;ls", "id|cat", "-- id", "-- id&&pwd"]
+    events = [exec_(i, 33, "/usr/bin/dash", f"sh -c {text}") for i, text in enumerate(asked)]
+    [found] = history(events)
+    assert "ran dash 6 times" in found.summary
 
 
 def test_web_accounts_named_at_setup_are_judged_too():

@@ -202,7 +202,8 @@ def test_a_shell_s_first_command_ends_at_the_shell_s_punctuation(asked):
     "asked",
     ["convert a.png b.png", "identify a.png; ls", "id-card a; ls", "ls;identify a.png",
      "lastlog-report|gzip", "./ids;ls", "grep -E 'foo|last' x",
-     "-- convert a.png b.png", "-- /usr/sbin/sendmail -t -i", "/usr/sbin/sendmail -t -i"],
+     "-- convert a.png b.png", "-- /usr/sbin/sendmail -t -i -f wget@x.org",
+     "/usr/sbin/sendmail -t -i"],
 )  # fmt: skip
 def test_a_site_s_own_shell_commands_stay_unflagged(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") is None

@@ -1,7 +1,8 @@
 """The Apache mod_rewrite pack (CVE-2024-38474) on real servers: each stage of a throwaway
 Linode must be judged as the stage says. No exploit is run: the vulnerable Apache is an older
 vendor build, pinned, the "uploaded" script is a harmless one put there by this proof and asked
-for by its own address, and one log line is written in the shape the flaw's requests have.
+for by its own address, and two log lines are written with the encoded question mark the flaw's
+requests have.
 
 Stages, each collected and analysed:
 
@@ -9,12 +10,17 @@ Stages, each collected and analysed:
 2. a site's own job: a CGI program leaves a Python process running, as some sites do. The pack
    raises that finding to its own weight, and no further.
 3. attack: a script appears in the upload folder, answers a request, and leaves a shell behind
-   it that is to run `id`. A second script is there too, asked for only through the log line.
+   it that is to run `id`. A second script is there too, asked for only through the log lines.
 4. fixed, not restarted: the vendor's current Apache, the old one still running.
 5. fixed, restarted.
 
-What stage 3 also holds down is a limit: a request with an encoded question mark (`%3F`) isn't
-matched to the script it runs, so `web.new_script_hit` sees only a script asked for directly.
+What the pack adds is the exposure and the raise in stage 2. The attack's signs are the checker's
+own, already high: the pack names them and leaves their weight as it is.
+
+Stage 3 also holds down a limit: a script's request with an encoded question mark (`%3F`) after
+its name isn't kept as a script's request, so `web.new_script_hit` sees only one asked for
+without it. The flaw's own requests carry the file's path as the rewrite has it too, and that
+isn't mapped to the file either.
 
 Not covered: the flaw itself, whether a server's RewriteRules are unsafe (the checker can't
 tell), and the raise of a deploy's low `files.web` finding.
@@ -31,27 +37,32 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import asyncssh
 import detection_proof as detection
 import readonly_proof as proof
 
+from checker.analysis import snapshot_of
 from checker.assess import analyze
-from checker.checks import COMPROMISE
+from checker.checks import COMPROMISE, parse_time
 from checker.evidence import Store, database_file, initialise, load_config, load_identity
 from checker.inventory import Host
 from checker.packs.format import read
-from checker.scoring import BAND_RATIOS, ratio
+from checker.scoring import BAND_RATIOS, logit, ratio
 
 PACK_ID = "apache-2024-07"
 UPLOADS = "/var/www/html/uploads"
 SHELL = f"{UPLOADS}/cc-proof-shell.cgi"  # asked for by its own address
 HIDDEN = f"{UPLOADS}/cc-proof-hidden.cgi"  # asked for only as the flaw does
+LEFT = "sleep 3600; id"  # what the shell left behind runs
+NETWORK = "198.51.100.0/24"  # where the log lines say their requests came from
 SIGNS = ("web.worker_child", "files.web", "web.new_script_hit")
 
 QUIET_APT = r"""
@@ -169,7 +180,7 @@ ATTACK = r"""
 cat > @SHELL@ <<'CGI'
 #!/bin/bash
 printf 'Content-Type: text/plain\n\nran\n'
-setsid sh -c 'sleep 3600; id' </dev/null >/dev/null 2>&1 &
+setsid sh -c '@LEFT@' </dev/null >/dev/null 2>&1 &
 CGI
 cat > @HIDDEN@ <<'CGI'
 #!/bin/bash
@@ -180,10 +191,12 @@ chmod 755 @SHELL@ @HIDDEN@
 ! command -v chcon >/dev/null || ! selinuxenabled 2>/dev/null \
     || chcon -t httpd_sys_script_exec_t @SHELL@ @HIDDEN@
 curl -fsS http://127.0.0.1/uploads/cc-proof-shell.cgi | grep -q ran
-echo "198.51.100.7 - - [$(date '+%d/%b/%Y:%H:%M:%S %z')]" \
-    '"GET /html@HIDDEN@%3F HTTP/1.1" 200 12 "-" "cc-proof"' >> @LOG@
+for path in /uploads/cc-proof-hidden.cgi /html@HIDDEN@; do
+    echo "198.51.100.7 - - [$(date '+%d/%b/%Y:%H:%M:%S %z')]" \
+        "\"GET $path%3F HTTP/1.1\" 200 12 \"-\" \"cc-proof\"" >> @LOG@
+done
 sleep 1
-pgrep -u @ACCOUNT@ -f 'sleep 3600; id' >/dev/null
+pgrep -u @ACCOUNT@ -f '@LEFT@' >/dev/null
 """
 
 
@@ -196,6 +209,7 @@ def fill(script: str, s: Scenario) -> str:
         ("CONF", s.conf),
         ("UNIT", s.unit),
         ("LOG", s.log),
+        ("LEFT", LEFT),
     ):
         script = script.replace(f"@{name}@", value)
     return script
@@ -209,7 +223,7 @@ class Result:
     error: str | None = None
 
 
-def facts(assessment: dict) -> dict:
+def facts(assessment: dict, requests: dict, at: datetime) -> dict:
     """What the claims are made on. A finding the whitelist explains, or that isn't a sign of
     compromise (a secrets file in a web root), isn't one of the pack's signs."""
     exposure = next(e for e in assessment["exposures"] if e["pack"] == PACK_ID)
@@ -224,6 +238,10 @@ def facts(assessment: dict) -> dict:
             if f["check"] in SIGNS and f["category"] == COMPROMISE and not f.get("suppressed_by")
         ],
         "score": assessment["score"],
+        # What a detection of the pack's couldn't be judged on.
+        "gaps": [g for g in assessment["coverage"]["gaps"] if g.startswith(f"pack {PACK_ID} ")],
+        "requests": requests,  # counted per network, those not kept as events too
+        "at": at,
     }
 
 
@@ -248,12 +266,19 @@ def _all(held) -> bool:
     return bool(held) and all(held)
 
 
-def claims_vulnerable(seen: dict) -> list[tuple[str, bool]]:
+def live(found: list[dict]) -> list[dict]:
+    """Those of a process running now, not the audit log's of one that started."""
+    return [f for f in found if f.get("variant") == "live"]
+
+
+def claims_vulnerable(seen: dict, weight: float) -> list[tuple[str, bool]]:
     score = seen["score"]
+    raised = logit(score.get("raised_prior") or score["prior"]) - logit(score["prior"])
     return [
         ("reads vulnerable", seen["exposure"]["status"] == "vulnerable"),
+        ("exposed for all of the window", seen["exposure"]["share"] == 1),
         ("the package is a finding", "vulnerable" in seen["variants"]),
-        ("the prior is raised", (score.get("raised_prior") or 0) > score["prior"]),
+        ("the prior is raised as the pack says", abs(math.exp(raised) - weight) < 0.05),
         ("none of the pack's signs shows", not seen["signs"]),
     ]
 
@@ -262,35 +287,38 @@ def claims_job(seen: dict, weight: float) -> list[tuple[str, bool]]:
     jobs = programs(seen, "python")
     raised = min(weight, BAND_RATIOS["high"])  # one band over medium, at most
     return [
-        ("the job is a finding", bool(jobs)),
+        ("the running job is a finding", bool(live(jobs))),
         ("raised to the pack's weight, no further", _all(ratio(f) == raised for f in jobs)),
         (
             "and says which pack raised it",
             _all(str(f.get("raised_by_pack")).startswith(PACK_ID) for f in jobs),
         ),
+        ("nothing else is taken for a sign", len(jobs) == len(seen["signs"])),
+        ("the pack's detections could all be judged", not seen["gaps"]),
     ]
 
 
 def claims_attack(seen: dict, before: dict) -> list[tuple[str, bool]]:
     high = BAND_RATIOS["high"]
-    shells = programs(seen, "sh", "dash", "bash")
+    shells = [f for f in live(programs(seen, "sh", "dash", "bash")) if LEFT in f["summary"]]
     files = named(seen, "files.web", f"path:{SHELL}")
     hits = named(seen, "web.new_script_hit", f"path:{SHELL}")
-    found = shells + files + hits
     return [
-        ("the shell is a finding", bool(shells)),
+        ("the shell left running is a finding", bool(shells)),
         ("the uploaded script is a finding", bool(files)),
         ("the request it answered is a finding", bool(hits)),
-        ("none is weighed below high", _all(ratio(f) >= high for f in found)),
+        ("each is weighed high", _all(ratio(f) == high for f in shells + files + hits)),
         ("the second script is a finding", bool(named(seen, "files.web", f"path:{HIDDEN}"))),
+        ("the two log lines were read", sum(seen["requests"].get(NETWORK, {}).values()) == 2),
         (
-            "known limit: a request in the flaw's shape isn't matched to it",
+            "known limit: a request with %3F isn't matched to its script",
             not named(seen, "web.new_script_hit", f"path:{HIDDEN}"),
         ),
         (
-            "the score is higher than before",
-            seen["score"]["probability"] > before["score"]["probability"],
+            "the score is higher than with the job alone",
+            seen["score"]["log_odds"] > before["score"]["log_odds"],
         ),
+        ("the pack's detections could all be judged", not seen["gaps"]),
     ]
 
 
@@ -303,11 +331,16 @@ def claims_fixed(seen: dict) -> list[tuple[str, bool]]:
     ]
 
 
-def claims_restarted(seen: dict) -> list[tuple[str, bool]]:
+def claims_restarted(seen: dict, attacked: dict) -> list[tuple[str, bool]]:
+    until = parse_time(seen["exposure"]["exposed_until"])
+    slack = timedelta(minutes=1)  # the server's clock and this computer's
     return [
         ("reads fixed", seen["exposure"]["status"] == "fixed"),
         ("the old Apache is gone", "stale_code" not in seen["variants"]),
-        ("the exposure has an end", seen["exposure"]["exposed_until"] is not None),
+        (
+            "the exposure ended after the attack",
+            until is not None and attacked["at"] - slack <= until <= seen["at"] + slack,
+        ),
         ("was exposed is said", "was_exposed" in seen["variants"]),
         (
             "the uploaded script is still a finding",
@@ -325,7 +358,8 @@ def expect(result: Result, stage: str, claims: list[tuple[str, bool]], seen: dic
     summary = (
         f"status {seen['exposure']['status']}, share {seen['exposure']['share']},"
         f" exposure findings {sorted(v for v in seen['variants'] if v)},"
-        f" score {seen['score']['probability']:.3g} {seen['score']['band']}, signs [{signs}]"
+        f" score {seen['score']['probability']:.3g} {seen['score']['band']}, signs [{signs}],"
+        f" gaps {seen['gaps']}"
     )
     print(f"{result.scenario}: {stage}: {summary}")
     for claim, held in claims:
@@ -387,26 +421,35 @@ async def prove(api, scenario: Scenario, pack, region: str, work: Path) -> Resul
                 await detection.collect(home, config, scanner, known)
                 store = Store(database_file(home))
                 try:
-                    return facts(analyze(
-                        store, scenario.name, load_identity(Path(config.identity_file)),
-                        load_config(home).recipients, packs=[pack],
+                    identity = load_identity(Path(config.identity_file))
+                    recipients = load_config(home).recipients
+                    assessment = analyze(
+                        store, scenario.name, identity, recipients, packs=[pack],
                         whitelist=proof.proof_whitelist(home, scenario.name),
-                    ))  # fmt: skip
+                    )  # fmt: skip
+                    row = store.bundle(assessment["bundle_id"])
+                    counted = snapshot_of(store, row, identity, recipients).live["web_requests"]
+                    return facts(assessment, counted["requests_by_network"], datetime.now(UTC))
                 finally:
                     store.close()
 
             weight = next(d.likelihood_ratio for d in pack.detections if d.check == SIGNS[0])
             await shell(scenario.install + SITE)
             clean = await look()
-            expect(result, "vulnerable", claims_vulnerable(clean), clean)
+            expect(
+                result,
+                "vulnerable",
+                claims_vulnerable(clean, pack.exposure.likelihood_ratio),
+                clean,
+            )
 
             await shell(JOB)
-            seen = await look()
-            expect(result, "a site's own job", claims_job(seen, weight), seen)
+            job = await look()
+            expect(result, "a site's own job", claims_job(job, weight), job)
 
             await shell(JOB_DONE + ATTACK)
-            seen = await look()
-            expect(result, "attack", claims_attack(seen, clean), seen)
+            attacked = await look()
+            expect(result, "attack", claims_attack(attacked, job), attacked)
 
             await shell(scenario.fix)
             seen = await look()
@@ -414,7 +457,7 @@ async def prove(api, scenario: Scenario, pack, region: str, work: Path) -> Resul
 
             await shell("systemctl restart @UNIT@\n")
             seen = await look()
-            expect(result, "fixed, restarted", claims_restarted(seen), seen)
+            expect(result, "fixed, restarted", claims_restarted(seen, attacked), seen)
     except Exception as exc:
         result.error = f"{type(exc).__name__}: {exc}"
     finally:
@@ -465,18 +508,20 @@ async def main() -> int:
     proof._cancel_on_sigterm()
     api = proof.Linode(proof.linode_token())
     await asyncio.to_thread(proof.sweep, api)
+    good = False
     try:
         with tempfile.TemporaryDirectory(prefix="cc-apache-") as work:
             results = await asyncio.gather(
                 *(prove(api, s, pack, args.region, Path(work)) for s in chosen)
             )
+        good = report(results)  # before the last calls to Linode: one that fails can't lose it
     finally:
         await asyncio.to_thread(proof.sweep_run, api)
-    left = [n["label"] for n in await asyncio.to_thread(api.tagged)
-            if n["label"].startswith(f"{proof.LABEL_PREFIX}{proof.RUN}-")]  # fmt: skip
+    mine = f"{proof.LABEL_PREFIX}{proof.RUN}-"
+    left = [n["label"] for n in await asyncio.to_thread(api.tagged) if n["label"].startswith(mine)]
     if left:
         print(f"SERVERS LEFT RUNNING, delete them by hand: {', '.join(left)}")
-    return 0 if report(results) and not left else 1
+    return 0 if good and not left else 1
 
 
 if __name__ == "__main__":

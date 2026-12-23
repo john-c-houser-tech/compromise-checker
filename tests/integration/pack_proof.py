@@ -428,7 +428,7 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
         await proof.wait_for_ssh(root, known, deadline)
         async with asyncssh.connect(
             address, username="root", client_keys=[root_key], known_hosts=str(known),
-            agent_path=None, gss_host=None, config=None,
+            agent_path=None, gss_host=None, config=None, keepalive_interval=30,
         ) as conn:  # fmt: skip
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             setup = proof.SETUP.replace("{controller}", controller.split()[0]).replace(

@@ -132,7 +132,8 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
             return "an interactive shell", "high"
         if PHP_MAIL.match(command.strip()):
             return None
-        first = _program(text.strip().strip("'\"").split(" ", 1)[0])
+        # The first command ends at a space or at the shell's own punctuation: `id;…`, `id|…`.
+        first = _program(re.split(r"[\s;&|<>]", text.strip().strip("'\""), maxsplit=1)[0])
         chained = {_program(w) for w in re.split(r"[;&|`]+|\$\(", text)[1:] for w in w.split()[:1]}
         if (
             SHELL_DANGER.search(text)

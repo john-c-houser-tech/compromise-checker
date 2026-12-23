@@ -532,7 +532,7 @@
    "suppressed_by": null,
    "title": "A web account started a shell running an attacker's command",
    "from_host": {
-    "summary": "www-data ran dash 1 time, e.g. sh -c id",
+    "summary": "www-data ran dash 1 time, e.g. sh -c -- uname -a",
     "entities": [
      "account:www-data",
      "program:dash"
@@ -540,14 +540,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-20T18:09:46",
+      "when": "2026-12-20T18:09:45",
       "where": "web_logs:audit",
-      "text": "sh -c id"
+      "text": "sh -c -- uname -a"
      }
     ],
     "uncertain": null,
-    "first_seen": "2026-12-20T18:09:46.021295+00:00",
-    "last_seen": "2026-12-20T18:09:46.021295+00:00"
+    "first_seen": "2026-12-20T18:09:45.021295+00:00",
+    "last_seen": "2026-12-20T18:09:45.021295+00:00"
    }
   },
   {
@@ -794,7 +794,51 @@
    "band": "high",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.231,
+   "suppressed_by": null,
+   "title": "A web account started a shell running an attacker's command",
+   "from_host": {
+    "summary": "www-data ran dash 4 times, e.g. sh -c -- id",
+    "entities": [
+     "account:www-data",
+     "program:dash"
+    ],
+    "entities_complete": true,
+    "excerpts": [
+     {
+      "when": "2026-12-20T18:09:45",
+      "where": "web_logs:audit",
+      "text": "sh -c -- id"
+     },
+     {
+      "when": "2026-12-20T18:09:46",
+      "where": "web_logs:audit",
+      "text": "sh -c id"
+     },
+     {
+      "when": "2026-12-20T18:09:46",
+      "where": "web_logs:audit",
+      "text": "sh -c -- id"
+     },
+     {
+      "when": "2026-12-20T18:09:46",
+      "where": "web_logs:audit",
+      "text": "sh -c -- id"
+     }
+    ],
+    "uncertain": null,
+    "first_seen": "2026-12-20T18:09:45.021295+00:00",
+    "last_seen": "2026-12-20T18:09:46.021295+00:00"
+   }
+  },
+  {
+   "id": "F-28",
+   "check": "web.worker_child",
+   "variant": "history",
+   "band": "high",
+   "category": "compromise indicator",
+   "new": true,
+   "contribution": 0.231,
    "suppressed_by": null,
    "title": "A web account started a reconnaissance command",
    "from_host": {
@@ -832,13 +876,13 @@
    }
   },
   {
-   "id": "F-28",
+   "id": "F-29",
    "check": "web.worker_child",
    "variant": "history",
    "band": "high",
    "category": "compromise indicator",
    "new": true,
-   "contribution": 0.3466,
+   "contribution": 0.231,
    "suppressed_by": null,
    "title": "A web account started a reconnaissance command",
    "from_host": {
@@ -861,7 +905,7 @@
    }
   },
   {
-   "id": "F-32",
+   "id": "F-33",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -889,7 +933,7 @@
    }
   },
   {
-   "id": "F-35",
+   "id": "F-36",
    "check": "mail.domains",
    "variant": null,
    "band": "medium",
@@ -999,7 +1043,7 @@
    }
   },
   {
-   "id": "F-36",
+   "id": "F-37",
    "check": "mail.volume",
    "variant": "deliveries",
    "band": "medium",
@@ -1050,7 +1094,7 @@
    }
   },
   {
-   "id": "F-37",
+   "id": "F-38",
    "check": "mail.web_user",
    "variant": null,
    "band": "medium",
@@ -1101,7 +1145,7 @@
    }
   },
   {
-   "id": "F-38",
+   "id": "F-39",
    "check": "net.config",
    "variant": "file",
    "band": "medium",
@@ -1128,7 +1172,7 @@
    }
   },
   {
-   "id": "F-40",
+   "id": "F-41",
    "check": "net.metadata",
    "variant": null,
    "band": "medium",
@@ -1159,7 +1203,7 @@
    }
   },
   {
-   "id": "F-41",
+   "id": "F-42",
    "check": "net.tunnel",
    "variant": null,
    "band": "medium",
@@ -1189,7 +1233,7 @@
    }
   },
   {
-   "id": "F-44",
+   "id": "F-45",
    "check": "persistence.changes",
    "variant": "cron",
    "band": "medium",
@@ -1216,7 +1260,7 @@
    }
   },
   {
-   "id": "F-47",
+   "id": "F-48",
    "check": "software.repository",
    "variant": "key",
    "band": "medium",
@@ -1243,7 +1287,7 @@
    }
   },
   {
-   "id": "F-49",
+   "id": "F-50",
    "check": "software.tools",
    "variant": "attack_tool",
    "band": "medium",
@@ -1270,7 +1314,7 @@
    }
   },
   {
-   "id": "F-50",
+   "id": "F-51",
    "check": "ssh.login",
    "variant": "new_address",
    "band": "medium",
@@ -1299,7 +1343,7 @@
    }
   },
   {
-   "id": "F-53",
+   "id": "F-54",
    "check": "web.exploit",
    "variant": "answered",
    "band": "medium",
@@ -1327,7 +1371,7 @@
    }
   },
   {
-   "id": "F-39",
+   "id": "F-40",
    "check": "net.config",
    "variant": "firewall",
    "band": "medium",
@@ -1356,7 +1400,7 @@
    }
   },
   {
-   "id": "F-42",
+   "id": "F-43",
    "check": "net.tunnel",
    "variant": null,
    "band": "medium",
@@ -1384,7 +1428,7 @@
    }
   },
   {
-   "id": "F-48",
+   "id": "F-49",
    "check": "software.repository",
    "variant": "repository",
    "band": "medium",
@@ -1411,7 +1455,7 @@
    }
   },
   {
-   "id": "F-33",
+   "id": "F-34",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -1439,7 +1483,7 @@
    }
   },
   {
-   "id": "F-34",
+   "id": "F-35",
    "check": "account.log_changes",
    "variant": "created",
    "band": "medium",
@@ -1467,7 +1511,7 @@
    }
   },
   {
-   "id": "F-45",
+   "id": "F-46",
    "check": "persistence.changes",
    "variant": "systemd",
    "band": "medium",
@@ -1494,7 +1538,7 @@
    }
   },
   {
-   "id": "F-46",
+   "id": "F-47",
    "check": "persistence.changes",
    "variant": "systemd",
    "band": "medium",
@@ -1521,7 +1565,7 @@
    }
   },
   {
-   "id": "F-29",
+   "id": "F-30",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1548,7 +1592,7 @@
    }
   },
   {
-   "id": "F-30",
+   "id": "F-31",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1575,7 +1619,7 @@
    }
   },
   {
-   "id": "F-31",
+   "id": "F-32",
    "check": "account.changes",
    "variant": "new",
    "band": "medium",
@@ -1602,7 +1646,7 @@
    }
   },
   {
-   "id": "F-54",
+   "id": "F-55",
    "check": "files.web",
    "variant": "secrets",
    "band": "medium",
@@ -1629,7 +1673,7 @@
    }
   },
   {
-   "id": "F-55",
+   "id": "F-56",
    "check": "container.new",
    "variant": "new",
    "band": "low",
@@ -1657,7 +1701,7 @@
    }
   },
   {
-   "id": "F-56",
+   "id": "F-57",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1686,7 +1730,7 @@
    }
   },
   {
-   "id": "F-59",
+   "id": "F-60",
    "check": "net.peer",
    "variant": "new_destination",
    "band": "low",
@@ -1714,7 +1758,7 @@
    }
   },
   {
-   "id": "F-60",
+   "id": "F-61",
    "check": "net.transfer",
    "variant": "archive",
    "band": "low",
@@ -1742,7 +1786,7 @@
    }
   },
   {
-   "id": "F-61",
+   "id": "F-62",
    "check": "net.transfer",
    "variant": "tool",
    "band": "low",
@@ -1773,7 +1817,7 @@
    }
   },
   {
-   "id": "F-63",
+   "id": "F-64",
    "check": "software.packages",
    "variant": "installed",
    "band": "low",
@@ -1824,7 +1868,7 @@
    }
   },
   {
-   "id": "F-57",
+   "id": "F-58",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1853,7 +1897,7 @@
    }
   },
   {
-   "id": "F-58",
+   "id": "F-59",
    "check": "net.listener",
    "variant": null,
    "band": "low",
@@ -1882,7 +1926,7 @@
    }
   },
   {
-   "id": "F-62",
+   "id": "F-63",
    "check": "persistence.changes",
    "variant": "skel_copy",
    "band": "low",
@@ -1933,7 +1977,7 @@
    }
   },
   {
-   "id": "F-66",
+   "id": "F-67",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -1961,7 +2005,7 @@
    }
   },
   {
-   "id": "F-67",
+   "id": "F-68",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -1989,7 +2033,7 @@
    }
   },
   {
-   "id": "F-68",
+   "id": "F-69",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2017,7 +2061,7 @@
    }
   },
   {
-   "id": "F-69",
+   "id": "F-70",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2045,7 +2089,7 @@
    }
   },
   {
-   "id": "F-72",
+   "id": "F-73",
    "check": "files.unowned",
    "variant": null,
    "band": "info",
@@ -2072,7 +2116,7 @@
    }
   },
   {
-   "id": "F-73",
+   "id": "F-74",
    "check": "package.changed",
    "variant": "lists",
    "band": "info",
@@ -2116,7 +2160,7 @@
    }
   },
   {
-   "id": "F-74",
+   "id": "F-75",
    "check": "persistence.homes",
    "variant": "unit",
    "band": "info",
@@ -2143,7 +2187,7 @@
    }
   },
   {
-   "id": "F-75",
+   "id": "F-76",
    "check": "web.exploit",
    "variant": "refused",
    "band": "info",
@@ -2171,7 +2215,7 @@
    }
   },
   {
-   "id": "F-76",
+   "id": "F-77",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2199,7 +2243,7 @@
    }
   },
   {
-   "id": "F-77",
+   "id": "F-78",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2227,7 +2271,7 @@
    }
   },
   {
-   "id": "F-78",
+   "id": "F-79",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2255,7 +2299,7 @@
    }
   },
   {
-   "id": "F-79",
+   "id": "F-80",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2283,7 +2327,7 @@
    }
   },
   {
-   "id": "F-80",
+   "id": "F-81",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2311,7 +2355,7 @@
    }
   },
   {
-   "id": "F-81",
+   "id": "F-82",
    "check": "package.changed",
    "variant": "config",
    "band": "info",
@@ -2339,7 +2383,7 @@
    }
   },
   {
-   "id": "F-43",
+   "id": "F-44",
    "check": "persistence.at_jobs",
    "variant": null,
    "band": "medium",
@@ -2366,7 +2410,7 @@
    }
   },
   {
-   "id": "F-51",
+   "id": "F-52",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -2395,7 +2439,7 @@
    }
   },
   {
-   "id": "F-52",
+   "id": "F-53",
    "check": "ssh.login",
    "variant": "root_login",
    "band": "medium",
@@ -2424,7 +2468,7 @@
    }
   },
   {
-   "id": "F-64",
+   "id": "F-65",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2452,7 +2496,7 @@
    }
   },
   {
-   "id": "F-65",
+   "id": "F-66",
    "check": "account.log_changes",
    "variant": "group_created",
    "band": "info",
@@ -2480,7 +2524,7 @@
    }
   },
   {
-   "id": "F-70",
+   "id": "F-71",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2508,7 +2552,7 @@
    }
   },
   {
-   "id": "F-71",
+   "id": "F-72",
    "check": "account.log_changes",
    "variant": "created",
    "band": "info",
@@ -2560,8 +2604,8 @@
    "chain": "data-gathered-sent",
    "title": "A large archive in a scratch place, and a transfer tool talking out, by one account",
    "findings": [
-    "F-60",
-    "F-61"
+    "F-61",
+    "F-62"
    ],
    "account": "USER-3-0000"
   }

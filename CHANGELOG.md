@@ -14,6 +14,8 @@ reviewed.
 - The installer refuses a download redirected to an address that isn't HTTPS.
   The release files it downloads were, and still are, checked against the
   release's signature before any of them is used.
+- When a download fails, the installer gives the reason on one short line of
+  plain text.
 
 ## 0.3.7 (2026-12-23)
 

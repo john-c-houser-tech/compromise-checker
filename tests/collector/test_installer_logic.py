@@ -2711,6 +2711,38 @@ class Fetching(unittest.TestCase):
             with self.assertRaisesRegex(installer.Stop, "unprotected"):
                 self._read_redirected(to)
 
+    def test_why_a_download_failed_is_one_short_line_of_plain_text(self):
+        real = installer.urllib.request.OpenerDirector.open
+
+        def failing(opener, url, timeout):
+            said = "Not\x07 now,\n" + "x" * 1000
+            raise installer.urllib.error.HTTPError(url, 500, said, {}, None)
+
+        installer.urllib.request.OpenerDirector.open = failing
+        try:
+            with self.assertRaises(installer.Stop) as stopped:
+                installer._read_url("https://example.com/x", 10)
+        finally:
+            installer.urllib.request.OpenerDirector.open = real
+        said = str(stopped.exception)
+        self.assertIn("Couldn't download https://example.com/x: HTTP Error 500: Not now, xxx", said)
+        self.assertTrue(said.endswith("x. Check this machine's internet."))
+        self.assertTrue(said.isprintable())
+        self.assertLess(len(said), 400)
+
+    def test_an_impossible_port_is_a_plain_message(self):
+        real = installer.urllib.request.OpenerDirector.open
+
+        def failing(opener, url, timeout):  # as Python 3.9's socket does
+            raise OverflowError("Python int too large to convert to C long")
+
+        installer.urllib.request.OpenerDirector.open = failing
+        try:
+            with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
+                installer._read_url("https://example.com/x", 10)
+        finally:
+            installer.urllib.request.OpenerDirector.open = real
+
     def test_a_redirect_to_no_address_at_all_is_a_plain_message(self):
         with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
             self._read_redirected("https://[bad/y")

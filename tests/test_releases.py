@@ -955,9 +955,17 @@ def test_every_curl_that_follows_redirects_follows_them_only_to_https():
     for folder in ("release", "scripts", "tests/integration"):
         for path in sorted((ROOT / folder).rglob("*")):
             if path.suffix in (".py", ".sh"):
-                text = path.read_text(encoding="utf-8")
-                for command in re.findall(r"\bcurl [^\n]*-[a-zA-Z]*L\b", text):
-                    followed.append((path.name, command))
-    assert {name for name, _ in followed} >= {"release.py", "stackscript.sh"}
+                text = path.read_text(encoding="utf-8").replace("\\\n", " ")
+                for command in re.findall(r"\bcurl [^\n]*", text):
+                    if re.search(r"\s(-[a-zA-Z]*L|--location)", command):
+                        followed.append((path.name, command))
+    # Each by name: one written in a way this doesn't see is missed here, not passed over.
+    assert {name for name, _ in followed} == {
+        "release.py",
+        "stackscript.sh",
+        "demo.py",
+        "install_proof.py",
+        "php2shell_proof.py",
+    }
     for name, command in followed:
         assert "--proto-redir '=https'" in command, name

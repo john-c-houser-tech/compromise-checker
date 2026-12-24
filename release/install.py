@@ -285,8 +285,13 @@ def _read_url(url: str, limit: int) -> bytes:
     try:
         with opener.open(url, timeout=60) as answer:
             data = answer.read(limit + 1)
-    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
-        # ValueError: a redirect to something that isn't an address
+    except (
+        urllib.error.URLError,
+        http.client.HTTPException,
+        OSError,
+        ValueError,  # a redirect to something that isn't an address
+        OverflowError,  # or, on Python 3.9, to an impossible port
+    ) as exc:
         why = " ".join(plain_text(str(exc)).split())[:300]
         raise Stop(f"Couldn't download {url}: {why}. Check this machine's internet.") from None
     if len(data) > limit:

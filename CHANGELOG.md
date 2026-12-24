@@ -15,7 +15,7 @@ reviewed.
   The release files it downloads were, and still are, checked against the
   release's signature before any of them is used.
 - When a download fails, the installer gives the reason on one short line of
-  plain text, as its other messages do.
+  plain text.
 
 ## 0.3.7 (2026-12-23)
 

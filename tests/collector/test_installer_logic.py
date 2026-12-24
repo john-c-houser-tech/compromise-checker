@@ -2730,6 +2730,19 @@ class Fetching(unittest.TestCase):
         self.assertTrue(said.isprintable())
         self.assertLess(len(said), 400)
 
+    def test_an_impossible_port_is_a_plain_message(self):
+        real = installer.urllib.request.OpenerDirector.open
+
+        def failing(opener, url, timeout):  # as Python 3.9's socket does
+            raise OverflowError("Python int too large to convert to C long")
+
+        installer.urllib.request.OpenerDirector.open = failing
+        try:
+            with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
+                installer._read_url("https://example.com/x", 10)
+        finally:
+            installer.urllib.request.OpenerDirector.open = real
+
     def test_a_redirect_to_no_address_at_all_is_a_plain_message(self):
         with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
             self._read_redirected("https://[bad/y")

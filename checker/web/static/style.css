@@ -792,7 +792,16 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .record th, .record td { text-align: start; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--rule); overflow-wrap: break-word; vertical-align: top; }
 .record tbody tr:last-child td, .record tbody tr:last-child th { border-bottom: 0; }
 .record tbody th { font-weight: 400; }
-@media (max-width: 52rem) { .record th, .record td { padding: 0.5rem 0.625rem; } }
+/* A column is never narrower than its longest word, so one long path or server name used to push the
+   others off the edge. The cap is on what a column may insist on: a longer word breaks, and the table
+   still shares out all its width. */
+.record tbody th, .record tbody td { max-width: 14rem; }
+.record tbody .moment { white-space: nowrap; }
+@media (max-width: 52rem) {
+  .record th, .record td { padding: 0.5rem 0.625rem; }
+  .record tbody th, .record tbody td { max-width: 11rem; }
+  .record tbody .moment { white-space: normal; min-width: 7.75rem; }  /* the day, then the time */
+}
 /* Its own positioned box, so a hidden label in the table is inside what scrolls, not out past it
    widening the page (U.10-2). */
 .record-wrap { position: relative; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius); }

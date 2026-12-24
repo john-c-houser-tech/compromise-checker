@@ -11548,7 +11548,7 @@ def test_tables_name_themselves_their_columns_and_their_rows(web, inventory):
         ), page
         assert f'<caption id="{caption}" class="visually-hidden">' in text, page
         # Activity has no one thing to name each row by: its rows have none.
-        assert ('<th scope="row">' in text) == (page != "/activity"), page
+        assert ('<th scope="row"' in text) == (page != "/activity"), page
         assert "<th>" not in text, page
     assert '<th scope="row">' in said(client.get("/manage")).split("web01")[0][-200:]
 
@@ -14368,6 +14368,25 @@ def test_a_name_with_nowhere_to_break_keeps_to_the_page(web):
         assert "max-width: 100%" in rule(selector) and "overflow-wrap: anywhere" in rule(selector)
     # A hidden label in the scrolling table stays inside what scrolls.
     assert "position: relative" in rule(".record-wrap")
+
+
+def test_one_long_value_leaves_a_table_s_other_columns_alone(web):
+    """A column is never narrower than its longest word: a long path or server name in one row
+    crushed Activity's dates to five lines and pushed its last column out of sight (John,
+    2026-12-23). What a column may insist on is capped, and a date keeps to one line where
+    there's room."""
+    css = said(web[0].get("/style.css"))
+    wide, narrow = css.split("\n.record tbody th, .record tbody td { max-width: ")[1].split(
+        "@media (max-width: 52rem) {", 1
+    )
+    assert wide.startswith("14rem;")
+    assert "\n.record tbody .moment { white-space: nowrap; }" in wide
+    narrow = narrow.split("\n}")[0]
+    assert ".record tbody th, .record tbody td { max-width: 11rem; }" in narrow
+    assert ".record tbody .moment { white-space: normal; min-width: 7.75rem; }" in narrow
+    templates = Path(__file__).parent.parent / "checker/web/templates"
+    assert '<tr><td class="moment">' in (templates / "activity.html.j2").read_text()
+    assert '<th scope="row" class="moment">' in (templates / "checks.html.j2").read_text()
 
 
 SAID_FROM_SERVER = '<span class="visually-hidden said-only">From the server: </span>'

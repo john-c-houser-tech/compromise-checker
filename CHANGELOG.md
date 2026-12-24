@@ -19,6 +19,10 @@ reviewed.
 - The install line and the Linode StackScript follow a redirect only to an
   HTTPS address. What they download was, and still is, checked before it's
   used.
+- The tables on the web pages (Activity, Checks, the servers and people under
+  Manage, and threat updates) keep their columns readable when one row holds
+  a long path or name. It used to squeeze the dates onto five lines and push
+  the last column out of sight.
 
 ## 0.3.7 (2026-12-23)
 

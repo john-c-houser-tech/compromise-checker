@@ -6,7 +6,7 @@ import pytest
 from test_checks import T0, ev, of, run
 from test_checks_live import proc, snap
 
-from checker.checks import Context, run_checks
+from checker.checks import Context, run_checks, web
 from checker.correlate import find_chains
 from checker.snapshot import compare
 
@@ -183,6 +183,37 @@ def test_live_children_of_web_workers():
     found = history([], live=live)
     assert sorted(int(f.summary.split("pid ")[1].split(",")[0]) for f in found) == [101, 102, 500]
     assert {f.variant for f in found} == {"live"}
+
+
+@pytest.mark.parametrize(
+    "asked",
+    ["id", "id -a", "id; sleep 9", "id;sleep 9", "whoami|cat", "id&&ls", "id&", "id>/x",
+     "/usr/bin/id;ls", "'id;ls'", "id\nls", "sleep 9; id",
+     "-- id", "-- id; ls", "-- whoami|cat", "-- \nid"],
+)  # fmt: skip
+def test_a_shell_s_first_command_ends_at_the_shell_s_punctuation(asked):
+    assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") == (
+        "a shell running an attacker's command",
+        "high",
+    )
+
+
+@pytest.mark.parametrize(
+    "asked",
+    ["convert a.png b.png", "identify a.png; ls", "id-card a; ls", "ls;identify a.png",
+     "lastlog-report|gzip", "./ids;ls", "grep -E 'foo|last' x",
+     "-- convert a.png b.png", "-- /usr/sbin/sendmail -t -i -f wget@x.org",
+     "/usr/sbin/sendmail -t -i"],
+)  # fmt: skip
+def test_a_site_s_own_shell_commands_stay_unflagged(asked):
+    assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") is None
+
+
+def test_a_first_command_s_variations_are_one_finding():
+    asked = ["id", "id -a", "id;ls", "id|cat", "-- id", "-- id&&pwd"]
+    events = [exec_(i, 33, "/usr/bin/dash", f"sh -c {text}") for i, text in enumerate(asked)]
+    [found] = history(events)
+    assert "ran dash 6 times" in found.summary
 
 
 def test_web_accounts_named_at_setup_are_judged_too():

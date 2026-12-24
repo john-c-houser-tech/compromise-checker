@@ -9,6 +9,16 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.7 (2026-12-23)
+
+- More of the commands run through a web shell are found. A command was
+  missed when punctuation came straight after it (`id; ls`, `whoami|cat`),
+  and, on Ubuntu 24.04 and other systems with glibc 2.38 or newer, when it
+  was run through PHP's `exec()`, `system()` or `shell_exec()`, unless the
+  audit log showed the command's own start. A site of your own that runs
+  `hostname`, `uname` or `ps` that way now gets a high finding on those
+  systems, as it already did on older ones.
+
 ## 0.3.6 (2026-12-22)
 
 - A log rotated or rewritten since the previous check is no longer reported

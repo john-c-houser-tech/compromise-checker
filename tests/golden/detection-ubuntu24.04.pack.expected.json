@@ -357,7 +357,7 @@
   },
   {
    "check": "web.worker_child",
-   "findings": 3,
+   "findings": 4,
    "status": "ran"
   }
  ],
@@ -1372,16 +1372,16 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 301
+     "event": 295
     }
    ],
-   "first_seen": "2026-12-20T18:09:46.021295+00:00",
-   "last_seen": "2026-12-20T18:09:46.021295+00:00",
+   "first_seen": "2026-12-20T18:09:45.021295+00:00",
+   "last_seen": "2026-12-20T18:09:45.021295+00:00",
    "likelihood_ratio": 100.0,
    "new": true,
    "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
    "ratio": 100.0,
-   "summary": "www-data ran dash 1 time, e.g. sh -c id",
+   "summary": "www-data ran dash 1 time, e.g. sh -c -- uname -a",
    "title": "A web account started a shell running an attacker's command",
    "uncertain": null,
    "variant": "history"
@@ -1394,7 +1394,46 @@
    "band": "high",
    "category": "compromise indicator",
    "check": "web.worker_child",
-   "contribution": 0.3466,
+   "contribution": 0.231,
+   "entities": [
+    "account:www-data",
+    "program:dash"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "event": 293
+    },
+    {
+     "event": 301
+    },
+    {
+     "event": 303
+    },
+    {
+     "event": 305
+    }
+   ],
+   "first_seen": "2026-12-20T18:09:45.021295+00:00",
+   "last_seen": "2026-12-20T18:09:46.021295+00:00",
+   "likelihood_ratio": 100.0,
+   "new": true,
+   "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
+   "ratio": 100.0,
+   "summary": "www-data ran dash 4 times, e.g. sh -c -- id",
+   "title": "A web account started a shell running an attacker's command",
+   "uncertain": null,
+   "variant": "history"
+  },
+  {
+   "attack": [
+    "T1505.003",
+    "T1059.004"
+   ],
+   "band": "high",
+   "category": "compromise indicator",
+   "check": "web.worker_child",
+   "contribution": 0.231,
    "entities": [
     "account:www-data",
     "program:id"
@@ -1433,7 +1472,7 @@
    "band": "high",
    "category": "compromise indicator",
    "check": "web.worker_child",
-   "contribution": 0.3466,
+   "contribution": 0.231,
    "entities": [
     "account:www-data",
     "program:uname"
@@ -4039,8 +4078,8 @@
     "chain": "data-gathered-sent",
     "events": [],
     "findings": [
-     63,
-     64
+     64,
+     65
     ],
     "ratio": 5.0,
     "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
@@ -4213,7 +4252,7 @@
     "capped": null,
     "check": "pack.detection",
     "contribution": 2.0794,
-    "finding": 44,
+    "finding": 45,
     "ratio": 8.0,
     "share": 0.0224,
     "title": "A web account probing the host"
@@ -4267,8 +4306,8 @@
      "chain": "data-gathered-sent",
      "events": [],
      "findings": [
-      63,
-      64
+      64,
+      65
      ],
      "ratio": 5.0,
      "title": "A large archive in a scratch place, and a transfer tool talking out, by one account"
@@ -4284,7 +4323,7 @@
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 33,
+    "finding": 34,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "An account or group was changed (from the logs)"
@@ -4293,7 +4332,7 @@
     "capped": null,
     "check": "mail.domains",
     "contribution": 1.3863,
-    "finding": 36,
+    "finding": 37,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "Mail to many recipient domains never written to before"
@@ -4302,7 +4341,7 @@
     "capped": null,
     "check": "mail.volume",
     "contribution": 1.3863,
-    "finding": 37,
+    "finding": 38,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "A sudden jump in outgoing mail"
@@ -4311,7 +4350,7 @@
     "capped": null,
     "check": "mail.web_user",
     "contribution": 1.3863,
-    "finding": 38,
+    "finding": 39,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "Mail submitted by a web-server account"
@@ -4320,7 +4359,7 @@
     "capped": null,
     "check": "net.config",
     "contribution": 1.3863,
-    "finding": 39,
+    "finding": 40,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "A network configuration file was changed"
@@ -4329,7 +4368,7 @@
     "capped": null,
     "check": "net.metadata",
     "contribution": 1.3863,
-    "finding": 41,
+    "finding": 42,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "A program other than the cloud agent reached the metadata address"
@@ -4338,7 +4377,7 @@
     "capped": null,
     "check": "net.tunnel",
     "contribution": 1.3863,
-    "finding": 42,
+    "finding": 43,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "An SSH client forwarding ports (a tunnel)"
@@ -4347,7 +4386,7 @@
     "capped": null,
     "check": "persistence.changes",
     "contribution": 1.3863,
-    "finding": 47,
+    "finding": 48,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "A new cron file"
@@ -4356,7 +4395,7 @@
     "capped": null,
     "check": "software.repository",
     "contribution": 1.3863,
-    "finding": 50,
+    "finding": 51,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "A package signing key was added"
@@ -4365,7 +4404,7 @@
     "capped": null,
     "check": "software.tools",
     "contribution": 1.3863,
-    "finding": 52,
+    "finding": 53,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "An attack or tunnelling tool was installed"
@@ -4374,7 +4413,7 @@
     "capped": null,
     "check": "ssh.login",
     "contribution": 1.3863,
-    "finding": 53,
+    "finding": 54,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "Logins from an address never seen before"
@@ -4383,7 +4422,7 @@
     "capped": null,
     "check": "web.exploit",
     "contribution": 1.3863,
-    "finding": 56,
+    "finding": 57,
     "ratio": 4.0,
     "share": 0.0149,
     "title": "A traversal attack answered"
@@ -4428,7 +4467,7 @@
     "capped": "family",
     "check": "net.config",
     "contribution": 0.6931,
-    "finding": 40,
+    "finding": 41,
     "ratio": 4.0,
     "share": 0.0075,
     "title": "Firewall rules added since the baseline"
@@ -4437,7 +4476,7 @@
     "capped": "family",
     "check": "net.tunnel",
     "contribution": 0.6931,
-    "finding": 43,
+    "finding": 44,
     "ratio": 4.0,
     "share": 0.0075,
     "title": "An SSH session listening on a port (a remote forward)"
@@ -4446,7 +4485,7 @@
     "capped": "family",
     "check": "pack.detection",
     "contribution": 0.6931,
-    "finding": 45,
+    "finding": 46,
     "ratio": 4.0,
     "share": 0.0075,
     "title": "A web shell's name in a web root"
@@ -4455,7 +4494,7 @@
     "capped": "family",
     "check": "software.repository",
     "contribution": 0.6931,
-    "finding": 51,
+    "finding": 52,
     "ratio": 4.0,
     "share": 0.0075,
     "title": "A package repository was added"
@@ -4498,33 +4537,6 @@
    },
    {
     "capped": "family",
-    "check": "web.worker_child",
-    "contribution": 0.3466,
-    "finding": 26,
-    "ratio": 100.0,
-    "share": 0.0037,
-    "title": "A web account started a reconnaissance command"
-   },
-   {
-    "capped": "family",
-    "check": "web.worker_child",
-    "contribution": 0.3466,
-    "finding": 27,
-    "ratio": 100.0,
-    "share": 0.0037,
-    "title": "A web account started a reconnaissance command"
-   },
-   {
-    "capped": "family",
-    "check": "account.log_changes",
-    "contribution": 0.3466,
-    "finding": 34,
-    "ratio": 4.0,
-    "share": 0.0037,
-    "title": "An account or group was changed (from the logs)"
-   },
-   {
-    "capped": "family",
     "check": "account.log_changes",
     "contribution": 0.3466,
     "finding": 35,
@@ -4534,12 +4546,12 @@
    },
    {
     "capped": "family",
-    "check": "persistence.changes",
-    "contribution": 0.3024,
-    "finding": 48,
+    "check": "account.log_changes",
+    "contribution": 0.3466,
+    "finding": 36,
     "ratio": 4.0,
-    "share": 0.0033,
-    "title": "A new systemd file"
+    "share": 0.0037,
+    "title": "An account or group was changed (from the logs)"
    },
    {
     "capped": "family",
@@ -4552,12 +4564,39 @@
    },
    {
     "capped": "family",
-    "check": "account.changes",
-    "contribution": 0.231,
-    "finding": 30,
+    "check": "persistence.changes",
+    "contribution": 0.3024,
+    "finding": 50,
     "ratio": 4.0,
+    "share": 0.0033,
+    "title": "A new systemd file"
+   },
+   {
+    "capped": "family",
+    "check": "web.worker_child",
+    "contribution": 0.231,
+    "finding": 26,
+    "ratio": 100.0,
     "share": 0.0025,
-    "title": "A new account"
+    "title": "A web account started a shell running an attacker's command"
+   },
+   {
+    "capped": "family",
+    "check": "web.worker_child",
+    "contribution": 0.231,
+    "finding": 27,
+    "ratio": 100.0,
+    "share": 0.0025,
+    "title": "A web account started a reconnaissance command"
+   },
+   {
+    "capped": "family",
+    "check": "web.worker_child",
+    "contribution": 0.231,
+    "finding": 28,
+    "ratio": 100.0,
+    "share": 0.0025,
+    "title": "A web account started a reconnaissance command"
    },
    {
     "capped": "family",
@@ -4578,10 +4617,19 @@
     "title": "A new account"
    },
    {
+    "capped": "family",
+    "check": "account.changes",
+    "contribution": 0.231,
+    "finding": 33,
+    "ratio": 4.0,
+    "share": 0.0025,
+    "title": "A new account"
+   },
+   {
     "capped": "weak",
     "check": "container.new",
     "contribution": 0.1386,
-    "finding": 58,
+    "finding": 59,
     "ratio": 1.5,
     "share": 0.0015,
     "title": "A container new since the baseline"
@@ -4590,7 +4638,7 @@
     "capped": "weak",
     "check": "net.listener",
     "contribution": 0.1386,
-    "finding": 59,
+    "finding": 60,
     "ratio": 1.5,
     "share": 0.0015,
     "title": "A new listening port"
@@ -4599,7 +4647,7 @@
     "capped": "weak",
     "check": "net.peer",
     "contribution": 0.1386,
-    "finding": 62,
+    "finding": 63,
     "ratio": 1.5,
     "share": 0.0015,
     "title": "A new outgoing destination"
@@ -4608,7 +4656,7 @@
     "capped": "weak",
     "check": "net.transfer",
     "contribution": 0.1386,
-    "finding": 63,
+    "finding": 64,
     "ratio": 1.5,
     "share": 0.0015,
     "title": "A large archive in a scratch place"
@@ -4617,7 +4665,7 @@
     "capped": "weak",
     "check": "net.transfer",
     "contribution": 0.1386,
-    "finding": 64,
+    "finding": 65,
     "ratio": 1.5,
     "share": 0.0015,
     "title": "A transfer tool talking to a public address"
@@ -4626,19 +4674,10 @@
     "capped": "weak",
     "check": "software.packages",
     "contribution": 0.1386,
-    "finding": 66,
+    "finding": 67,
     "ratio": 1.5,
     "share": 0.0015,
     "title": "Packages installed since the baseline"
-   },
-   {
-    "capped": "family",
-    "check": "net.listener",
-    "contribution": 0.1185,
-    "finding": 60,
-    "ratio": 1.5,
-    "share": 0.0013,
-    "title": "A new listening port"
    },
    {
     "capped": "family",
@@ -4651,9 +4690,18 @@
    },
    {
     "capped": "family",
+    "check": "net.listener",
+    "contribution": 0.1185,
+    "finding": 62,
+    "ratio": 1.5,
+    "share": 0.0013,
+    "title": "A new listening port"
+   },
+   {
+    "capped": "family",
     "check": "persistence.changes",
     "contribution": 0.0302,
-    "finding": 65,
+    "finding": 66,
     "ratio": 1.5,
     "share": 0.0003,
     "title": "Start-up files copied from /etc/skel into new homes"

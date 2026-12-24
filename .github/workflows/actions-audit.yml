@@ -62,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Open the issue, or comment on it
-        if: needs.audit.outputs.summary != ''
+        if: needs.audit.result == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           AUDIT_SUMMARY: ${{ needs.audit.outputs.summary }}

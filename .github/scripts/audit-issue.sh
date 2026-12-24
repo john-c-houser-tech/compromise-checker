@@ -30,8 +30,10 @@ open_issues() {
 case "${1:-}" in
     open)
         summary=$(printf '%s\n' "${AUDIT_SUMMARY:-}" | sed '/^[[:space:]]*$/d')
-        headline=$(printf '%s\n' "$summary" | sed -n 's/^Found \(.*\):$/\1/p')
-        headline=${headline:-the pinned GitHub Actions could not be checked}
+        # The audit says what's wrong on lines starting "Found" or "Some".
+        headline=$(printf '%s\n' "$summary" | sed -n 's/^Found //p; s/^Some /some /p' | sed 's/:$//' \
+            | paste -sd '|' | sed 's/|/, and /g')
+        headline=${headline:-it stopped before the lookup}
 
         body=$(mktemp)
         {

@@ -10,8 +10,8 @@ updates:
     schedule:
       interval: weekly
     # A release is proposed once it's a week old, so one that turns out bad has time to be found
-    # and withdrawn (John, 2026-12-23). GitHub's own default is 3 days. That includes a security
-    # fix: GitHub raises no security alert for an Action pinned to a commit hash. The weekly
+    # and withdrawn (John, 2026-12-23). GitHub's own default is 3 days. Security fixes
+    # wait too: GitHub raises no security alert for an Action pinned to a commit hash. The weekly
     # Actions audit (workflows/actions-audit.yml) looks them up instead, and if it finds one, its
     # hash is changed by hand.
     cooldown:

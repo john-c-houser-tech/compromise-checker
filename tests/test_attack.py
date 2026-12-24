@@ -68,6 +68,23 @@ def test_the_names_file_holds_every_technique_a_server_can_show():
         assert PLACES & set(known["platforms"]), technique
 
 
+def test_the_names_are_downloaded_only_over_https(monkeypatch):
+    """Through the pack puller's opener, which refuses a redirect to plain HTTP: nothing else
+    vouches for this file."""
+    asked = []
+
+    class Opener:
+        def open(self, url, timeout):
+            asked.append(url)
+            raise OSError("offline")
+
+    monkeypatch.setattr(names_script, "opener", Opener)
+    monkeypatch.setattr("sys.argv", ["attack_names.py"])
+    with pytest.raises(OSError, match="offline"):
+        names_script.main()
+    assert len(asked) == 1 and asked[0].startswith("https://")
+
+
 def test_hygiene_gets_none_and_exposures_only_where_one_fits():
     for check in load_checks():
         assert attack.techniques(check, HYGIENE) == []

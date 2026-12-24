@@ -779,3 +779,35 @@ def test_a_write_the_proof_doesn_t_know_says_which_command_made_it():
     )
     [parsed] = proof.parse_audit(raw, {("c000003e", "190"): "fsetxattr"})
     assert (parsed["pid"], parsed["ppid"], parsed["proctitle"]) == ("812", "790", "sudo -n")
+
+
+def test_a_redirect_from_the_api_isnt_followed_so_the_token_goes_nowhere_else(monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    asked = []
+
+    class Moved(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(302 if self.path == "/v4/account" else 200)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Moved)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(proof, "API", f"http://127.0.0.1:{server.server_port}/v4")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    try:
+        assert proof.Linode("token").call("GET", "/regions") == {}
+        with pytest.raises(RuntimeError, match="302"):
+            proof.Linode("token").call("GET", "/account")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert asked == ["/v4/regions", "/v4/account"]

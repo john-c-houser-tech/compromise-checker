@@ -16,6 +16,9 @@ reviewed.
   release's signature before any of them is used.
 - When a download fails, the installer gives the reason on one short line of
   plain text.
+- The install line and the Linode StackScript follow a redirect only to an
+  HTTPS address. What they download was, and still is, checked before it's
+  used.
 
 ## 0.3.7 (2026-12-23)
 

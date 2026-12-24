@@ -617,7 +617,8 @@ def test_the_pasted_line_pins_the_installer_and_shuts_out_what_is_beside_it(tmp_
     manifest = read_manifest(*signed(key, body()), public(key, tmp_path))
     line = script.pasted_line(manifest, "a" * 64)
     assert f'/v{VERSION}/{INSTALLER} -o "$d/{INSTALLER}"' in line
-    assert "&& curl --tlsv1.2 -fsSL https://" in line  # 1.3 when the host has it, never below 1.2
+    # TLS 1.3 when the host has it, never below 1.2, and a redirect only to HTTPS.
+    assert "&& curl --tlsv1.2 --proto-redir '=https' -fsSL https://" in line
     assert f'"{"a" * 64}  $d/{INSTALLER}" | sha256sum -c -' in line
     assert f'sudo python3 -I "$d/{INSTALLER}"' in line
     assert line.index("sha256sum") < line.index("sudo")
@@ -947,3 +948,24 @@ def test_the_stackscript_keeps_the_setup_link_off_the_console():
     assert "AbC_-123xyz" not in done.stdout
     assert "https://h.example/s/(in the log and on the console) now" in done.stdout
     assert "/usr/s/lib stays" in done.stdout
+
+
+def test_every_curl_that_follows_redirects_follows_them_only_to_https():
+    followed = []
+    for folder in ("release", "scripts", "tests/integration"):
+        for path in sorted((ROOT / folder).rglob("*")):
+            if path.suffix in (".py", ".sh"):
+                text = path.read_text(encoding="utf-8").replace("\\\n", " ")
+                for command in re.findall(r"\bcurl [^\n]*", text):
+                    if re.search(r"\s(-[a-zA-Z]*L|--location)", command):
+                        followed.append((path.name, command))
+    # Each by name: one written in a way this doesn't see is missed here, not passed over.
+    assert {name for name, _ in followed} == {
+        "release.py",
+        "stackscript.sh",
+        "demo.py",
+        "install_proof.py",
+        "php2shell_proof.py",
+    }
+    for name, command in followed:
+        assert "--proto-redir '=https'" in command, name

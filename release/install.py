@@ -267,11 +267,23 @@ def tls_client(verify: bool = True) -> ssl.SSLContext:
     return context
 
 
+class _HttpsOnly(urllib.request.HTTPRedirectHandler):
+    """GitHub's downloads redirect. urllib would follow one to plain HTTP too: this won't."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise Stop(f"Refusing to download over an unprotected connection: {newurl[:200]}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _read_url(url: str, limit: int) -> bytes:
     if not url.startswith("https://"):
         raise Stop(f"Refusing to download over an unprotected connection: {url}")
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=tls_client()), _HttpsOnly()
+    )
     try:
-        with urllib.request.urlopen(url, timeout=60, context=tls_client()) as answer:  # noqa: S310
+        with opener.open(url, timeout=60) as answer:
             data = answer.read(limit + 1)
     except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         raise Stop(f"Couldn't download {url}: {exc}. Check this machine's internet.") from None

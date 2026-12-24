@@ -9,6 +9,12 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- The installer refuses a download redirected to an address that isn't HTTPS.
+  What it downloads was, and still is, checked against the release's
+  signature before any of it is used.
+
 ## 0.3.7 (2026-12-23)
 
 - More of the commands run through a web shell are found. A command was

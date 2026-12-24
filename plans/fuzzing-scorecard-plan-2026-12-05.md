@@ -140,8 +140,9 @@ with each step.
 - **S.2** (2026-12-10). Every Action in `ci.yml` is pinned to the commit hash of its current
   release, with the version in a comment (`release-notes-label.yml` uses none).
   `.github/dependabot.yml` watches the Actions only, weekly, one grouped pull request into
-  `dev`. CodeQL's default setup is a repository setting, not a file: turned on for Python and
-  the workflows on 2026-12-10.
+  `dev`. Since 2026-12-23 it proposes a release only once it's 7 days old (John). CodeQL's
+  default setup is a repository setting, not a file: turned on for Python and the workflows on
+  2026-12-10.
 
 - **S.4** (2026-12-17). CodeQL moved from default setup to `.github/workflows/codeql.yml` (John,
   2026-12-17). Default setup scans only pull requests into `main`, so the work arriving through

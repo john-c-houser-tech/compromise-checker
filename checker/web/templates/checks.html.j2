@@ -18,7 +18,7 @@
   <thead><tr><th scope="col">Started</th><th scope="col">What</th><th scope="col">Servers</th><th scope="col">Who</th><th scope="col">How it went</th></tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><th scope="row" class="moment"><a href="{{ url('check', run_id=r.id) }}">{{ r.started.isoformat() | when }}</a></th><td>{{ r.kind }}</td><td>{{ r.hosts }}</td><td>{{ r.who }}</td><td>{{ r.state }}</td></tr>
+    <tr><th scope="row" class="moment"><a href="{{ url('check', run_id=r.id) }}">{{ r.started.isoformat() | when }}</a></th><td>{{ r.kind }}</td><td class="roomy">{{ r.hosts }}</td><td>{{ r.who }}</td><td>{{ r.state }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

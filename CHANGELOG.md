@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.8 (2026-12-24)
 
 - The installer refuses a download redirected to an address that isn't HTTPS.
   The release files it downloads were, and still are, checked against the

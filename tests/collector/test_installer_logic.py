@@ -3,8 +3,10 @@ CI runs this with each system's own python3, which is what the installer first r
 files with a real key is in tests/test_installer.py."""
 
 import base64
+import email.message
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -14,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.response
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -2670,6 +2673,80 @@ class Fetching(unittest.TestCase):
         with self.assertRaisesRegex(installer.Stop, "unprotected"):
             installer._read_url("http://example.com/x", 10)
 
+    def _read_redirected(self, to):
+        """_read_url of an address that redirects to `to`, with canned HTTPS answers. Nothing
+        answers at a plain HTTP address, so following one there fails another way."""
+        asked = []
+        real = installer.urllib.request.HTTPSHandler
+
+        class Canned(real):
+            def https_open(self, request):
+                asked.append(request.full_url)
+                first = len(asked) == 1
+                headers = email.message.Message()
+                if first:
+                    headers["Location"] = to
+                answer = urllib.response.addinfourl(
+                    io.BytesIO(b"" if first else b"content"),
+                    headers,
+                    request.full_url,
+                    302 if first else 200,
+                )
+                answer.msg = "Found" if first else "OK"
+                return answer
+
+        installer.urllib.request.HTTPSHandler = Canned
+        try:
+            return installer._read_url("https://example.com/x", 10), asked
+        finally:
+            installer.urllib.request.HTTPSHandler = real
+
+    def test_a_redirect_to_https_is_followed(self):
+        content, asked = self._read_redirected("https://cdn.example/y")
+        self.assertEqual(content, b"content")
+        self.assertEqual(asked, ["https://example.com/x", "https://cdn.example/y"])
+
+    def test_a_redirect_away_from_https_is_refused(self):
+        for to in ("http://127.0.0.1:9/y", "HTTP://127.0.0.1:9/y", "ftp://127.0.0.1:9/y"):
+            with self.assertRaisesRegex(installer.Stop, "unprotected"):
+                self._read_redirected(to)
+
+    def test_why_a_download_failed_is_one_short_line_of_plain_text(self):
+        real = installer.urllib.request.OpenerDirector.open
+
+        def failing(opener, url, timeout):
+            said = "Not\x07 now,\n" + "x" * 1000
+            raise installer.urllib.error.HTTPError(url, 500, said, {}, None)
+
+        installer.urllib.request.OpenerDirector.open = failing
+        try:
+            with self.assertRaises(installer.Stop) as stopped:
+                installer._read_url("https://example.com/x", 10)
+        finally:
+            installer.urllib.request.OpenerDirector.open = real
+        said = str(stopped.exception)
+        self.assertIn("Couldn't download https://example.com/x: HTTP Error 500: Not now, xxx", said)
+        self.assertTrue(said.endswith("x. Check this machine's internet."))
+        self.assertTrue(said.isprintable())
+        self.assertLess(len(said), 400)
+
+    def test_an_impossible_port_is_a_plain_message(self):
+        real = installer.urllib.request.OpenerDirector.open
+
+        def failing(opener, url, timeout):  # as Python 3.9's socket does
+            raise OverflowError("Python int too large to convert to C long")
+
+        installer.urllib.request.OpenerDirector.open = failing
+        try:
+            with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
+                installer._read_url("https://example.com/x", 10)
+        finally:
+            installer.urllib.request.OpenerDirector.open = real
+
+    def test_a_redirect_to_no_address_at_all_is_a_plain_message(self):
+        with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
+            self._read_redirected("https://[bad/y")
+
     def test_tls_is_1_2_or_newer_checked_or_not(self):
         for verify in (True, False):
             context = installer.tls_client(verify)
@@ -2699,12 +2776,17 @@ class Fetching(unittest.TestCase):
 
     def test_the_download_and_the_certificate_read_use_tls_1_2_or_newer(self):
         seen = []
-        real_open = installer.urllib.request.urlopen
+        real_open = installer.urllib.request.OpenerDirector.open
+        real_handler = installer.urllib.request.HTTPSHandler
         real_connect = installer.socket.create_connection
 
-        def urlopen(url, timeout, context):
-            seen.append(context)
+        def offline(opener, url, timeout):
             raise OSError("offline")
+
+        class Handler(real_handler):
+            def __init__(self, context=None):
+                seen.append(context)
+                super().__init__(context=context)
 
         def connect(address, timeout):
             raise OSError("nothing listening")
@@ -2716,7 +2798,8 @@ class Fetching(unittest.TestCase):
             seen.append(context)
             return context
 
-        installer.urllib.request.urlopen = urlopen
+        installer.urllib.request.OpenerDirector.open = offline
+        installer.urllib.request.HTTPSHandler = Handler
         installer.socket.create_connection = connect
         installer.tls_client = client
         try:
@@ -2724,11 +2807,14 @@ class Fetching(unittest.TestCase):
                 installer._read_url("https://example.com/x", 10)
             self.assertIsNone(installer.served_certificate("example.com"))
         finally:
-            installer.urllib.request.urlopen = real_open
+            installer.urllib.request.OpenerDirector.open = real_open
+            installer.urllib.request.HTTPSHandler = real_handler
             installer.socket.create_connection = real_connect
             installer.tls_client = real_client
         self.assertEqual(len(seen), 3)  # the download's (made and passed) and the read's
         self.assertIs(seen[0], seen[1])
+        self.assertTrue(seen[0].check_hostname)
+        self.assertEqual(seen[0].verify_mode, installer.ssl.CERT_REQUIRED)
         for context in seen:
             self.assertGreaterEqual(context.minimum_version, installer.ssl.TLSVersion.TLSv1_2)
         self.assertFalse(seen[2].check_hostname)

@@ -23,13 +23,13 @@ import argparse
 import hashlib
 import json
 import sys
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from checker import attack  # noqa: E402
+from checker.packs.pull import opener  # noqa: E402
 
 SOURCE = (
     "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/"
@@ -183,7 +183,7 @@ def main() -> int:
         data = args.stix.read_bytes()
     else:
         url = SOURCE.format(args.version)
-        with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - https, fixed
+        with opener().open(url, timeout=120) as answer:  # HTTPS only, redirects too
             data = answer.read(LIMIT + 1)
         if len(data) > LIMIT:
             print(f"{url} is larger than {LIMIT} bytes", file=sys.stderr)

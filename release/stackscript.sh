@@ -34,7 +34,8 @@ command -v python3 > /dev/null || stop "python3 isn't on this image."
 work=$(mktemp -d) || stop "couldn't make a folder."
 chmod 700 "$work"
 for name in install.py release.json release.json.minisig requirements.lock "$WHEEL"; do
-    curl --tlsv1.2 -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 600 \
+    curl --tlsv1.2 --proto-redir '=https' -fsSL --retry 5 --retry-all-errors --retry-delay 5 \
+        --connect-timeout 20 --max-time 600 \
         "$DOWNLOADS/v$VERSION/$name" -o "$work/$name" \
         || stop "couldn't download $name from $DOWNLOADS. Check this Linode's internet, and the version."
 done

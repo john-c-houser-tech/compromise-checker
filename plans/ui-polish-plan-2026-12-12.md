@@ -553,9 +553,6 @@ desktop width in both themes, so no Linode is needed.
   since the existing blue-green is the Low result's colour. Pasting an SSH agent's key gets no
   notice: it goes back to step 2, which names the key.
 
-U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
-settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.
-
 - **U.12 Tables beside a long value** (John, 2026-12-23, from the Activity page on a laptop: dates
   on five lines and "From" cut off; fix asked for 2026-12-24). **As built:** a column is never
   narrower than its longest word, so one long path or server name stretched its own column and
@@ -566,6 +563,9 @@ settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go 
   Threat updates) takes the room the others leave. Left as they are: a long server name or a full
   IPv6 address can break mid-word, and a wide table still scrolls inside its box on a phone.
   Measured from 320 to 1366 px in Chromium and Firefox; not in Safari.
+
+U.1 and U.2 can start now and run in parallel. U.4 goes before U.5 and U.5b so they use the
+settled band words; U.5 goes before U.5b, whose steps link into it. U.3b can go any time.
 
 ## Decisions
 

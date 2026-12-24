@@ -182,6 +182,13 @@ def linode_token() -> str:
     sys.exit(f"No LINODE_TOKEN and no 1Password item {OP_ITEM!r} readable with `op`.")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Following a redirect would hand the token to wherever it leads."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # so it's an HTTPError, as any other refusal
+
+
 class Linode:
     def __init__(self, token: str) -> None:
         self._token = token
@@ -194,7 +201,7 @@ class Linode:
             headers={"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            with urllib.request.build_opener(_NoRedirect()).open(request, timeout=30) as response:
                 text = response.read().decode()
         except urllib.error.HTTPError as exc:
             raise RuntimeError(

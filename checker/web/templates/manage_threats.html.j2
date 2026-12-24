@@ -95,7 +95,7 @@
   <tr>
     <th scope="row">{{ server.name }}</th>
     <td>{{ server.from }}</td>
-    <td>{{ (server.applied | join(", ") or "Nothing") | visible(20000) }}</td>
+    <td class="roomy">{{ (server.applied | join(", ") or "Nothing") | visible(20000) }}</td>
     <td><a href="{{ url('threat_rule') }}?for=host:{{ server.name | urlencode }}">Change<span class="visually-hidden"> threat updates for {{ server.name }}</span></a></td>
   </tr>
   {% endfor %}

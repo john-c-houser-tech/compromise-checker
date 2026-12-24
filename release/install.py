@@ -287,7 +287,8 @@ def _read_url(url: str, limit: int) -> bytes:
             data = answer.read(limit + 1)
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         # ValueError: a redirect to something that isn't an address
-        raise Stop(f"Couldn't download {url}: {exc}. Check this machine's internet.") from None
+        why = " ".join(plain_text(str(exc)).split())[:300]
+        raise Stop(f"Couldn't download {url}: {why}. Check this machine's internet.") from None
     if len(data) > limit:
         raise Stop(f"{url} is larger than it should be.")
     return data

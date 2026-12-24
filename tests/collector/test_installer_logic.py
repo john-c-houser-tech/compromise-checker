@@ -2711,6 +2711,10 @@ class Fetching(unittest.TestCase):
             with self.assertRaisesRegex(installer.Stop, "unprotected"):
                 self._read_redirected(to)
 
+    def test_a_redirect_to_no_address_at_all_is_a_plain_message(self):
+        with self.assertRaisesRegex(installer.Stop, "Couldn't download"):
+            self._read_redirected("https://[bad/y")
+
     def test_tls_is_1_2_or_newer_checked_or_not(self):
         for verify in (True, False):
             context = installer.tls_client(verify)
@@ -2777,6 +2781,8 @@ class Fetching(unittest.TestCase):
             installer.tls_client = real_client
         self.assertEqual(len(seen), 3)  # the download's (made and passed) and the read's
         self.assertIs(seen[0], seen[1])
+        self.assertTrue(seen[0].check_hostname)
+        self.assertEqual(seen[0].verify_mode, installer.ssl.CERT_REQUIRED)
         for context in seen:
             self.assertGreaterEqual(context.minimum_version, installer.ssl.TLSVersion.TLSv1_2)
         self.assertFalse(seen[2].check_hostname)

@@ -12,8 +12,8 @@ reviewed.
 ## Unreleased
 
 - The installer refuses a download redirected to an address that isn't HTTPS.
-  What it downloads was, and still is, checked against the release's
-  signature before any of it is used.
+  The release files it downloads were, and still are, checked against the
+  release's signature before any of them is used.
 
 ## 0.3.7 (2026-12-23)
 

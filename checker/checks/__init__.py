@@ -79,7 +79,8 @@ from checker.snapshot import Snapshot
 # 52: a new log file that was given a deleted one's inode number isn't a truncated log
 # 53: one rule for whether two collections' logs are the same file, in logs.cleared and
 # net.config; a rotated copy holds the old log only when it's no smaller
-CHECKS_VERSION = 53
+# 54: a web shell's command is read up to the shell's own punctuation, and after `sh -c --`
+CHECKS_VERSION = 54
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

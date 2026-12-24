@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.7 (2026-12-23)
 
 - More of the commands run through a web shell are found. A command was
   missed when punctuation came straight after it (`id; ls`, `whoami|cat`),

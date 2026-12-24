@@ -1,0 +1,76 @@
+# Once a week, looks up the GitHub Actions these workflows use in GitHub's
+# advisory list, because GitHub raises no security alert for an Action pinned
+# to a commit hash (John, 2026-12-23). A failure on main opens an issue, or
+# comments on the open one, and the next pass closes it. It also runs on a pull
+# request that changes a workflow, so a new or updated Action is looked up
+# before it's merged; that run opens no issue.
+name: Actions audit
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - '.github/workflows/**'
+      - '.github/scripts/**'
+
+# One run at a time for a branch, so two can't both open an issue.
+concurrency: actions-audit-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Pinned Actions
+    runs-on: ubuntu-latest
+    outputs:
+      summary: ${{ steps.audit.outputs.summary }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look them up in GitHub's advisory list
+        id: audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          summary=$(.github/scripts/audit-actions.sh) || status=$?
+          printf '%s\n' "$summary"
+          if [ "$status" -ne 0 ]; then
+            delimiter="summary_$(openssl rand -hex 8)"
+            printf 'summary<<%s\n%s\n%s\n' "$delimiter" "$summary" "$delimiter" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+  # Only this job can write to issues, and it runs nothing but the script.
+  issue:
+    name: Tracking issue
+    needs: audit
+    if: >-
+      always() && github.event_name != 'pull_request' &&
+      github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open the issue, or comment on it
+        if: needs.audit.outputs.summary != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT_SUMMARY: ${{ needs.audit.outputs.summary }}
+        run: .github/scripts/audit-issue.sh open
+      - name: Close the issue
+        # Trouble closing it must not turn a passing audit red.
+        continue-on-error: true
+        if: needs.audit.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/audit-issue.sh close

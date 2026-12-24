@@ -71,18 +71,21 @@ class GitHub:
         return (self.folder / "calls").read_text().splitlines()
 
     def audit(self, *lines: str) -> tuple[int, str]:
-        (self.folder / "workflows" / "ci.yml").write_text("".join(f"      {x}\n" for x in lines))
+        workflow = "".join(f"      {x}\n" for x in lines)
+        (self.folder / "workflows" / "ci.yml").write_text(workflow, errors="surrogateescape")
         env = {
             **os.environ,
             "PATH": f"{self.folder}:{os.environ['PATH']}",
             "FOLDER": str(self.folder),
             "AUDIT_RETRY_SECONDS": "0",
+            "LC_ALL": "C.UTF-8",
         }
         done = subprocess.run(
             [str(SCRIPT), str(self.folder / "workflows")],
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="surrogateescape",
             timeout=30,
         )
         return done.returncode, done.stdout
@@ -171,6 +174,7 @@ def test_an_advisory_is_still_reported_when_another_lookup_fails(github):
         "- uses : a/b@v6",
         "- uses:",
         "- uses: ./.github/actions/x",
+        "- uses: a/b@main  # caf\udce9",  # a stray byte, 0xE9
     ],
 )
 def test_an_action_that_cannot_be_read_is_not_a_pass(github, line):
@@ -184,6 +188,13 @@ def test_every_workflow_and_step_is_read_but_comments_are_not(github):
     (github.folder / "workflows" / "other.yaml").write_text(pin("owner/named", "v1.0.0", dash="  "))
     assert github.audit(pin("actions/checkout"), "# uses: a/b@v6")[0] == 0
     assert any("affects=owner/named@1.0.0" in call for call in github.calls())
+
+
+def test_an_action_after_a_carriage_return_is_read(github):
+    """YAML ends a comment at a lone carriage return too."""
+    status, output = github.audit(pin("actions/checkout") + "\r", "# note\r- uses: a/b@v6")
+    assert status == 2
+    assert output == f"{UNCHECKED}no commit hash with its full version in: - uses: a/b@v6\n"
 
 
 def test_a_folder_with_no_actions_is_not_a_pass(github):

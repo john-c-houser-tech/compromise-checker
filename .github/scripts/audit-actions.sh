@@ -63,11 +63,12 @@ check() {
     done <<< "$(printf '%s\n' "$name" "$spellings" | sort -u)"
 }
 
-# Any line with a `uses` key, however it's written, so one that can't be read is reported.
+# Any line with a `uses` key in its usual spellings, so one that can't be read is reported.
+# -a and tr: grep would leave out a line with a stray byte, and YAML also ends one at a \r.
 # All three parts of the version are needed: the list takes "v3" for 3.0.0.
 uses='(^|[^[:alnum:]_-])uses["'\'']?[[:space:]]*:'
 pinned='^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+([[:alnum:]_.-]+/[[:alnum:]_.-]+)(/[^@[:space:]]*)?@([0-9a-f]{40})[[:space:]]+#[[:space:]]*(v?[0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$'
-if ! lines=$(grep -rhE --include='*.yml' --include='*.yaml' "$uses" "$folder"); then
+if ! lines=$(grep -arhE --include='*.yml' --include='*.yaml' "$uses" "$folder" | tr '\r' '\n'); then
     problems+=("no actions found in $folder, or not all of it could be read")
 fi
 actions=()

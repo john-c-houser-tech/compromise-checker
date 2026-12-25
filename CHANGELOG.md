@@ -16,6 +16,8 @@ reviewed.
 - The AI advisor's cost estimates know the current Claude models. Cache reads
   on Claude Sonnet 5.5 were priced twice too high, and a prompt over 100,000
   tokens to Claude Haiku 5.5 five times too low.
+- On the web pages, small labels are a little larger, the filters on the front
+  page are easier to tap, and a long list of findings has links back up.
 
 ## 0.3.8 (2026-12-24)
 

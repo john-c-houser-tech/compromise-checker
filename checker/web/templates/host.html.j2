@@ -219,6 +219,8 @@
     <ul>{% for f in section.minor %}<li>{{ f.title }} <span class="from-server">{{ said_from_server() }}{{ f.summary }}</span>{% if f.lowered %} Lowered by your maintenance window.{% endif %}</li>{% endfor %}</ul>
   </details>
   {% endif %}
+  {# Only on a page long enough to have filters (the design review, 2026-12-10). #}
+  {% if filters.offered %}<p class="back-up">{% if overview_shown %}<a href="#overview-name">Back to the list of findings<span class="visually-hidden">, from {{ section.title }}</span></a>{% endif %}<a href="#server-name">Back to top<span class="visually-hidden">, from {{ section.title }}</span></a></p>{% endif %}
 </section>
 {% endfor %}
 {% if caveat %}

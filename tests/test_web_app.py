@@ -13528,6 +13528,35 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     assert '<a href="/hosts/x#E-1">See F-2 in order</a>' in row, "to its first step"
 
 
+def test_a_long_order_of_events_is_in_pages(web, monkeypatch):
+    """Every step can be reached (John, 2026-12-25), and a finding's link opens its page."""
+    from urllib.parse import quote
+
+    from checker.web import wording
+
+    client, _ = signed_in(web)
+    monkeypatch.setattr(wording, "STEPS_PAGE", 1)
+    events = [log_event(line="line 0"), log_event(line="line 1")]
+
+    def page(path):
+        return _evidence_page(monkeypatch, client, lambda same: same, events, path=path)
+
+    first = page("/hosts/x?wrap=1")
+    assert "line 0" in first and "line 1" not in first
+    assert "Steps 1 to 1 of 2, page 1 of 2" in first
+    assert "in order (page 1 of 2)" in first.split("</title>")[0], "tabs and history tell"
+    assert '<a href="/hosts/x?page=2&wrap=1">Later</a>' in first and ">Earlier<" not in first
+    second = page("/hosts/x?page=2")
+    assert "line 1" in second and "line 0" not in second
+    assert '<a href="/hosts/x">Earlier</a>' in second and ">Later<" not in second
+    for odd in ("0", "-1", "x", "1" * 5000, chr(0xB2)):
+        assert "line 0" in page(f"/hosts/x?page={quote(odd)}"), odd
+    findings = page("/hosts/x/findings")
+    assert 'href="/hosts/x?page=2#E-1">See F-2 in order' in findings
+    monkeypatch.setattr(wording, "STEPS_PAGE", 2)
+    assert "step-pages" not in page("/hosts/x"), "one page needs no links"
+
+
 def test_long_evidence_lines_scroll_or_wrap_as_the_address_says(web, monkeypatch):
     client, _ = signed_in(web)
     events = [log_event(line="GET /a/b/c?</pre><script>x</script>"), log_event(line="sh -c id")]
@@ -13912,6 +13941,11 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     assert "wrap-switch" not in wrapped, "no evidence lines here: no switch"
     page = said(client.get("/hosts/x"))
     assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
+    assert page.count('href="#server-name">Back to top') == page.count('<section class="findings">')
+    assert (
+        'href="#overview-name">Back to the list of findings' in page
+        and 'id="overview-name"' in page
+    )
     assert '<details><summary><h2 id="overview-name">All 16 findings</h2></summary>' in page, (
         "folded on a busy server; one section, so not split"
     )

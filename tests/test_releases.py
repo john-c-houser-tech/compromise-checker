@@ -925,7 +925,7 @@ def test_the_stackscript_is_the_template_with_this_release_s_facts():
     )
     assert 'DOWNLOADS="http://198.51.100.9:8123"' in trial and "flags+=(--x)" in trial
     command = release_script.stackscript_command(ROOT / "dist" / "stackscript-0.1.0.sh", manifest)
-    assert command.startswith("linode-cli stackscripts update STACKSCRIPT_ID --script")
+    assert command.startswith("linode-cli stackscripts update 2285474 --script")
     assert '--rev_note "0.1.0"' in command
 
 

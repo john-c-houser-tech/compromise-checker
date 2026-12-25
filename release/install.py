@@ -198,6 +198,10 @@ def check_signature(data: bytes, signature: bytes, key_line: str) -> None:
     comment = lines[2][len(b"trusted comment: ") :]
     if len(blob) != 74 or blob[:2] != b"ED" or len(whole) != 64 or len(comment) > MAX_COMMENT:
         raise Stop("The release's signature file isn't in the right form.")
+    try:
+        comment.decode("utf-8")
+    except UnicodeDecodeError:  # as the tool's own check has it
+        raise Stop("The release's signature file isn't in the right form.") from None
     if blob[2:10] != key[2:10]:
         raise Stop("This release wasn't signed with the release key. It wasn't installed.")
     prehashed = hashlib.blake2b(data, digest_size=64).digest()
@@ -219,7 +223,7 @@ def read_manifest(data: bytes, version: str) -> dict:
         raise Stop("The release's list of files is too large.")
     try:
         manifest = json.loads(data)
-    except ValueError:
+    except (ValueError, RecursionError):  # RecursionError: nested too deeply
         raise Stop("The release's list of files can't be read.") from None
     if not isinstance(manifest, dict) or manifest.get("schema") != 1:
         raise Stop("This release's format is one this installer can't read. Get a newer installer.")
@@ -273,6 +277,7 @@ class _HttpsOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
             raise Stop(f"Refusing to download over an unprotected connection: {newurl[:200]}")
+        fp.close()  # urllib would read the redirect's own body first, however long
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

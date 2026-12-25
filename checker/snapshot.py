@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 35
+SNAPSHOT_VERSION = 36
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -48,8 +48,10 @@ SNAPSHOT_VERSION = 35
 # the check against Arch's and Omarchy's signed packages, A.4b); 34: the system's start-up places
 # in the scope record (home_startup_scope's "system", A.5c); 35: pacman packages' own
 # declarations of their files' modes and owners (live "declared_states": tmpfiles.d, Postfix's
-# postfix-files, each exactly its package's, A.6)
+# postfix-files, each exactly its package's, A.6); 36: whether there is a login database that isn't
+# read (live "login_database_unread")
 
+WTMPDB = "/var/lib/wtmpdb/wtmp.db"  # where newer systems keep logins and boots, in SQLite
 MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
 MAX_DECLARED_LINES = 20000
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
@@ -2620,6 +2622,10 @@ class SnapshotBuilder:
             self.live[name] = data
             if name == "exec_records_summary" and data.get("truncated"):
                 self._module_gap("web_logs", "audit log read cut short", name, {})
+
+    def _on_login_records(self, name: str, data: dict[str, Any]) -> None:
+        if name == "login_database" and data.get("path") == WTMPDB:
+            self.live["login_database_unread"] = True
 
     def _on_mail(self, name: str, data: dict[str, Any]) -> None:
         if name == "mail_queue":

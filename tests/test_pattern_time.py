@@ -23,8 +23,7 @@ from typing import Any
 import pytest
 
 import checker
-from checker import authselect, events, releases
-from checker.advisor import roles
+from checker import authselect, events, releases, shellcommands
 from checker.packs import format as packs_format
 
 FILLS = (
@@ -116,6 +115,8 @@ ANCHORED: dict[str | bytes, Any] = {
     packs_format._CHECK.pattern: "fullmatch",
     packs_format._HOST.pattern: "fullmatch",
     releases._VERSION.pattern: "fullmatch",
+    shellcommands._ASSIGNED.pattern: "match",
+    shellcommands._BRACES.pattern: "fullmatch",
     COLLECTOR._NSS_LINE.pattern: "fullmatch",
     COLLECTOR._NSS_COMMENTED.pattern: "fullmatch",
     COLLECTOR._SUDO_FIRST_USER.pattern: "match",
@@ -125,11 +126,6 @@ ANCHORED: dict[str | bytes, Any] = {
     events._SudoCommand._reason.pattern: "match",
     # Matched only up to the line's last "=" (sudo_rule_users).
     COLLECTOR._SUDO_RULE_USERS.pattern: COLLECTOR.sudo_rule_users,
-}
-# Patterns that never read text from a server, and why.
-NOT_FROM_SERVERS = {
-    # The advisor's check of its own replies, which the model's token limit keeps short.
-    roles.DESTINATION.pattern,
 }
 
 
@@ -220,7 +216,7 @@ def test_the_rules_are_found():
     assert len(PATTERNS) > 150
     assert any(isinstance(p, str) and "segfault" in p for p in PATTERNS)
     assert any(isinstance(p, bytes) and p.startswith(rb"\(\s*\)") for p in PATTERNS)
-    assert set(ANCHORED) <= set(PATTERNS) and NOT_FROM_SERVERS <= set(PATTERNS)
+    assert set(ANCHORED) <= set(PATTERNS)
 
 
 # Below this at 32,000 characters, a line isn't slow whatever its ratio: the
@@ -232,7 +228,7 @@ FLOOR = 0.05
 
 @pytest.mark.parametrize(
     "pattern",
-    sorted(set(PATTERNS) - NOT_FROM_SERVERS, key=repr),
+    sorted(set(PATTERNS), key=repr),
     ids=lambda p: repr(p)[:60],
 )
 def test_a_long_line_takes_time_in_step_with_its_length(pattern):

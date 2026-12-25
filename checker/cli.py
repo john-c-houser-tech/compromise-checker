@@ -710,6 +710,15 @@ def cmd_bundle_show(args: argparse.Namespace) -> int:
     try:
         row = store.bundle(args.bundle)
         identity = _identity(args, base)
+        problem = open_text(row["problem"], identity)
+        if (problem or "").startswith(READER_FAILED):
+            # What stopped its reader, which has a memory limit of its own, could take all this
+            # machine's memory here: said, not read again.
+            print(f"Bundle     {row['id']}")
+            print(f"Status     {row['status']}")
+            print(f"Problem    {_shown(problem)}")
+            print("Its reader stopped on this collection, so its content isn't read here.")
+            return 0
         observer = open_bundle(Path(row["path"]), identity)
     except EvidenceError as exc:
         print(f"checker: {exc}", file=sys.stderr)
@@ -722,7 +731,6 @@ def cmd_bundle_show(args: argparse.Namespace) -> int:
     host = manifest.get("host", {})
     print(f"Bundle     {row['id']}")
     print(f"Status     {row['status']}")
-    problem = open_text(row["problem"], identity)
     if problem:
         print(f"Problem    {_shown(problem)}")
     print(

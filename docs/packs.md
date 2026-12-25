@@ -113,7 +113,9 @@ scanner's, not this tool's.
   reads "can't judge", older or newer. When the list can't be read, or `verify`
   is off, the package is judged as Arch's and a coverage line says so. If the
   pack also has an entry for Omarchy's builds of it, both are tried, and it
-  reads "can't judge" unless they agree. A coverage line also says when the
+  reads "can't judge" unless they agree. An entry for Omarchy's builds alone says
+  nothing of Arch's, which read "not affected": when both are affected, name both.
+  A coverage line also says when the
   server uses other repositories (`chaotic-aur`, say), since a package may be
   from one of those, and when a collection doesn't record whether a package was
   built on the machine. The list is today's, so a package Omarchy has since

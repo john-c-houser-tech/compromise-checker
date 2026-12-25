@@ -8,6 +8,7 @@ import pytest
 from test_snapshot import add_bundle, host_records
 
 from checker import cli
+from checker import whitelist as whitelisting
 from checker.assess import analyze, load_assessment
 from checker.report import read_report, write_report
 from checker.whitelist import (
@@ -1349,3 +1350,8 @@ def test_a_long_pattern_is_quick_to_try():
         assert not path_matches("/" + "a*?" * 1365, "/" + "a" * 1300)
         assert not path_matches("/" + "*a" * 2000 + "b", "/" + "a" * 4000)
     assert time.perf_counter() - started < 5
+    # A pattern is taken apart once, however many findings it is tried against.
+    before = whitelisting._places.cache_info().misses
+    for n in range(50):
+        path_matches("/x-*-taken-apart-once", f"/x-{n}")
+    assert whitelisting._places.cache_info().misses == before + 1

@@ -215,7 +215,8 @@ def test_a_site_s_own_shell_commands_stay_unflagged(asked):
      "env -i A=1 id", "exec id", "command id", "nohup id &", "echo $(id)", 'echo "$(id)"',
      'echo "`id`"', "true;(id)", "true && A=1 id", "true\nid", "if id; then ls; fi",
      "for i in 1; do id; done", "-- (id)", 'echo "a$(true;id)b"', "/usr/bin/env /usr/bin/id",
-     "w$@hoami", "(id;ls) >f"],
+     "w$@hoami", "(id;ls) >f",
+     "find . -exec sh -c 'x;id' \\;", "eval 'x;id'", "xargs sh -c 'x|id'"],
 )  # fmt: skip
 def test_what_leads_up_to_a_command_doesnt_hide_it(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") == (
@@ -230,7 +231,10 @@ def test_what_leads_up_to_a_command_doesnt_hide_it(asked):
      "convert \\( a.png \\) b.png", "echo '$(id)'", "A=id convert a b", "(convert a b)",
      "env LANG=C convert a b", "convert a -resize $((w / 2)) b",
      "case $t in a) x;; last) y;; esac", "mysql db <<E\nSELECT\nid ,name\nFROM t\nE",
-     "awk '{ps = 1}' x", "echo id"],
+     "awk '{ps = 1}' x", "echo id",
+     "mysql db -e 'SELECT `id` FROM t'", "grep -E 'uid|id|name' f", "sed 's|last|x|' f",
+     "awk '{x=1; last=$1; w = 2}' f", "jq '.items | last | .id' f", "/opt/x/backup.sh 'a|id'",
+     'x $((w * $(x "f") / 100))'],
 )  # fmt: skip
 def test_what_only_looks_like_a_command_stays_unflagged(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") is None

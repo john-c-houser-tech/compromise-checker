@@ -880,9 +880,11 @@ def test_a_pattern_over_interpreters_needs_an_account():
     gone = ("/usr/bin/pone (deleted)", "/usr/bin/ptwo (deleted)")
     for pattern in ("/usr/bin/p* (deleted)", "/usr/bin/* (deleted)", "/usr/bin/p*d)"):
         assert "interpreter" in _exe_rule(pattern, *gone), pattern
-    for version in ("3.11", "3.13", "8.4", "-22"):
+    for version in ("3.11", "3.13", "8.4", "-22", "-static", "-mri"):
         named = [f"/usr/bin/tool{x}{version}" for x in "ab"]
         assert "interpreter" in _exe_rule(f"/usr/bin/*{version}", *named), version
+    services = [f"/usr/lib/systemd/systemd-{x}" for x in ("logind", "networkd")]
+    assert "interpreter" not in (_exe_rule("/usr/lib/systemd/systemd-*", *services) or "")
     assert _exe_rule("/opt/app/worker-*", "/opt/app/worker-1", "/opt/app/worker-2") is None
 
 

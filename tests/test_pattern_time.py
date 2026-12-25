@@ -116,6 +116,7 @@ ANCHORED: dict[str | bytes, Any] = {
     packs_format._HOST.pattern: "fullmatch",
     releases._VERSION.pattern: "fullmatch",
     shellcommands._ASSIGNED.pattern: "match",
+    shellcommands._BRACES.pattern: "fullmatch",
     COLLECTOR._NSS_LINE.pattern: "fullmatch",
     COLLECTOR._NSS_COMMENTED.pattern: "fullmatch",
     COLLECTOR._SUDO_FIRST_USER.pattern: "match",

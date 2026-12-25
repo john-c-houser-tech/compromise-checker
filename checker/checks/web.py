@@ -98,6 +98,12 @@ LOGIN_SESSION = {
     "cron",
     "crond",
 }
+# What runs text it is given, by name or as a word anywhere in a command (find -exec sh).
+RUNS_TEXT = re.compile(
+    r"(?:^|[\s;&|`('\"=/{])(?:(?:ba|da|a|z|k|mk)?sh|busybox|eval|exec|-exec|xargs|parallel|ssh|su|sudo"
+    r"|doas|runuser|watch|script|trap|system|popen|proc_open|passthru|shell_exec"
+    r"|(?:php|perl|python|ruby|node)[0-9.]*\s+-\w*[cer])(?=$|[\s;&|`)('\"])"
+)
 AUID_UNSET = 4294967295
 MAX_EVIDENCE = 50
 ERROR_BURST = 20
@@ -143,11 +149,14 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
             return "an interactive shell", "high"
         if PHP_MAIL.match(command.strip()):
             return None
-        # What follows the shell's punctuation counts inside quotes too: it may be text to be run.
-        after = {_program(w) for w in re.split(r"[;&|`]+|\$\(", text)[1:] for w in w.split()[:1]}
+        started, after = _commands(text, program), set()
+        if RUNS_TEXT.search(text) or RUNS_TEXT.search(" ".join(started)):
+            # Quoted text may be run too, so what follows a shell's punctuation in it counts.
+            parts = re.split(r"[;&|`]+|\$\(", text)[1:]
+            after = {_program(w.strip("'\"")) for part in parts for w in part.split()[:1]}
         if (
             SHELL_DANGER.search(text)
-            or RECON.intersection(_commands(text, program))
+            or RECON.intersection(started)
             or after & RECON
             or READS_SECRETS.search(text)
         ):

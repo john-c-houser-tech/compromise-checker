@@ -45,6 +45,26 @@ from checker.shellcommands import commands
         ("case x in (a|b) id;; last) ps;; esac; w", ["id", "ps", "w"]),
         ("it's id; ps", ["it's", "ps"]),
         ("", []),
+        # The re-review's (2026-12-25): each hid what followed, or took an argument for a command.
+        ("case a in a) for i in 1; do (id); done;; esac", ["for", "id"]),
+        ("case a in a) x in; (id);; esac", ["x", "id"]),
+        ('x "$(case a in a) y;; esac)"; (id); x ""', ["x", "y", "id", "x"]),
+        ("x $(case $t in a) y;; esac) last", ["x", "y"]),
+        ("env - id", ["id"]),
+        ("env a.b=1 id", ["id"]),
+        ("env -S 'A=1 id -a'", ["id"]),
+        ("env -iu A id", ["id"]),
+        ("f () { id; }; f", ["f", "id", "f"]),
+        ("if (a) then id; fi", ["a", "id"]),
+        ("x `y # z` && (id)", ["x", "y", "id"]),
+        ("x `y \\`id\\``", ["x", "y", "id"]),
+        ("x $z#;(id)", ["x", "id"]),
+        ("who${x%y}ami", ["whoami"]),
+        ("${x:=id}", ["id"]),
+        ("$(:) id", [":", "id"]),
+        ("{id,-a}", ["id"]),
+        ("(cat <<E) | x\nid ,name\nE", ["cat", "x"]),
+        ("'if' id", ["if"]),
     ],
 )
 def test_the_programs_a_text_starts(text, found):
@@ -74,6 +94,28 @@ def test_a_word_that_isnt_a_command_isnt_one(text, shell):
     assert not {"id", "last", "w", "ps"} & set(commands(text, shell))
 
 
+@pytest.mark.parametrize(
+    "text, found",
+    [
+        ("if ((w > 5 && last < 3)) then x; fi", ["x"]),
+        ("for ((w=0;w<3;w++)) do id; done", ["for", "id"]),
+        ("[[ $a =~ ^(id|last)$ ]] && x", ["x"]),
+        ("if [[ a ]] then id; fi", ["id"]),
+        ("[[ $(id) ]]", ["id"]),
+        ("x $'\\'' ; (id) ; x ''", ["x", "id", "x"]),
+        ("$'\\x69d'", ["id"]),
+    ],
+)
+def test_what_only_bash_has(text, found):
+    assert commands(text, "bash") == found
+
+
+def test_sh_may_be_either_shell():
+    """They read a quote after a dollar sign differently: what either would start counts."""
+    assert "id" in commands("x $'\\'' ; (id) ; x ''")
+    assert "id" in commands("[[ a || (id) ]]"), "dash has no [["
+
+
 def test_double_parentheses_are_arithmetic_only_where_they_are():
     """In dash they are a subshell in a subshell, and what they hold runs."""
     assert commands("(( last += 1 )); x", "bash") == ["x"]
@@ -83,7 +125,8 @@ def test_double_parentheses_are_arithmetic_only_where_they_are():
 @pytest.mark.parametrize(
     "piece",
     ["`", "$(", "$((", ";", "(", "((", "A=1 ", "A='", ";A='", '"', "env ", "$(`", "\\", "'x' ",
-     "<<a\n", "$(<<a\n", "<<a <<b ", "case x in ", "a=(", "2>", "${a:-", "$a", "#", ")"],
+     "<<a\n", "$(<<a\n", "<<a <<b ", "case x in ", "a=(", "2>", "${a:-", "$a", "#", ")",
+     "((<<a", "a[]=()", "\\`", "[[ (", "{a,"],
 )  # fmt: skip
 def test_a_long_text_is_read_quickly(piece):
     started = time.perf_counter()

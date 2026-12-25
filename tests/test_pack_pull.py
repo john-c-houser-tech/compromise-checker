@@ -897,7 +897,9 @@ def test_the_deadline_covers_a_proxys_answer(monkeypatch):
             with connection:
                 connection.recv(4096)
                 connection.sendall(b"HTTP/1.1 200 OK\r\nX: ")
-                while not over.wait(0.05):
+                for _ in range(100):  # five seconds: without the limit, it fails and doesn't hang
+                    if over.wait(0.05):
+                        break
                     connection.sendall(b"x")
         except OSError:
             pass  # the pull hung up

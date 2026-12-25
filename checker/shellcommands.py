@@ -14,26 +14,34 @@ import re
 _ASSIGNED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=")
 # A variable's use, and the plain text it stands for when it holds nothing.
 _VARIABLE = re.compile(
-    r"\$(?:\{[A-Za-z0-9_@*#?!]*\}|\{[A-Za-z_][A-Za-z0-9_]*:?-([\w./-]*)\}"
+    r"\$(?:\{[A-Za-z_][A-Za-z0-9_]*:?[-=]([\w./-]*)\}"
+    r"|\{[!#]?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?!$-])(?:[%#/^,:+?@\[][^{}'\"`$\\\s]*)?\}"
     r"|[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-])"
 )
+_COMMENT_ENDS = re.compile(r"[`\n]")
+_NO_ARGUMENTS = re.compile(r"\(\s*\)")  # after a function's name
+_BRACES = re.compile(r"([^{}]*)\{([^{},]*),[^{}]*\}([^{}]*)")  # {id,-a}: bash makes it `id -a`
+# A substitution whose quotes hold no parenthesis, so that counting them finds its end.
+_SIMPLE = re.compile(r"\$\((?:[^()'\"\\`]|'[^'()]*'|\"[^\"()`\\]*\")*+\)")
+_ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|([0-7]{1,3})|(.))", re.DOTALL)
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
+_ANSI = re.compile(r"\$'((?:[^'\\]|\\.)*+)'", re.DOTALL)
 _SPACE = {"$IFS", "${IFS}"}  # unquoted, it parts words as a space does
 # The shell's own words that a command follows.
 _KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!", "{", "}", "fi", "done",
              "esac", "coproc"}  # fmt: skip
-# Programs that run the command after their options: the options that take a value, and how
-# many words come before the command.
-_WRAPPERS: dict[str, tuple[set[str], int]] = {
-    "env": ({"-u", "--unset", "-C", "--chdir"}, 0),
-    "exec": ({"-a"}, 0),
-    "command": (set(), 0),
-    "builtin": (set(), 0),
-    "nohup": (set(), 0),
-    "setsid": (set(), 0),
-    "time": ({"-f", "--format", "-o", "--output"}, 0),
-    "nice": ({"-n", "--adjustment"}, 0),
-    "stdbuf": ({"-i", "-o", "-e", "--input", "--output", "--error"}, 0),
-    "timeout": ({"-s", "--signal", "-k", "--kill-after"}, 1),
+# Programs that run the command after their options: the options that take a value.
+_WRAPPERS: dict[str, set[str]] = {
+    "env": {"-u", "--unset", "-C", "--chdir"},
+    "exec": {"-a"},
+    "command": set(),
+    "builtin": set(),
+    "nohup": set(),
+    "setsid": set(),
+    "time": {"-f", "--format", "-o", "--output"},
+    "nice": {"-n", "--adjustment"},
+    "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "timeout": {"-s", "--signal", "-k", "--kill-after"},
 }
 _SHELLS = {"sh", "bash", "dash", "zsh", "ksh", "mksh", "ash", "busybox"}
 # Shells where `((…))` alone is arithmetic. In others (dash) it is a subshell in a subshell.
@@ -41,14 +49,13 @@ _ARITHMETIC = {"bash", "rbash", "zsh", "ksh", "ksh93", "mksh"}
 # Here documents whose end is looked for. Each look can read to the text's end; past this many
 # their text is read as commands.
 MAX_DOCUMENTS = 50
-_NOT_ARITHMETIC = "'\"\\;\n"
 
 
 class _Frame:
     """One level of the text: the whole, a subshell, a substitution, a quoted string."""
 
-    __slots__ = ("case", "end", "expects", "here", "kind", "pattern", "redirects", "skip",
-                 "started", "word", "wrapper")  # fmt: skip
+    __slots__ = ("awaits", "case", "end", "expects", "here", "kind", "loop", "pattern", "quoted",
+                 "redirects", "skip", "splits", "started", "test", "word", "wrapper")  # fmt: skip
 
     def __init__(self, kind: str, expects: bool = True, end: int = -1) -> None:
         self.kind = kind
@@ -56,10 +63,15 @@ class _Frame:
         self.end = end  # where arithmetic or a here document ends
         self.word: list[str] = []
         self.started = False  # a word is, even an empty one ('')
+        self.quoted = False  # part of it is, so it is none of the shell's own words
         self.wrapper: str | None = None  # env, exec…, whose command is still to come
         self.skip = 0  # words before it that aren't it
         self.redirects = False  # the next word is a file's name
+        self.splits = False  # the next word is itself words (env -S)
+        self.loop = False  # the last word was `for`
+        self.test = False  # between bash's `[[` and `]]`
         self.case = 0  # `case`s not ended
+        self.awaits = 0  # after `case`: 2, its word is to come; 1, its `in`
         self.pattern = False  # in a `case`, where its patterns stand
         self.here: list[tuple[str, bool, bool]] = []  # here documents to come: see _here
 
@@ -79,14 +91,27 @@ def _name(word: str) -> str:
     return word.removesuffix(" (deleted)").rsplit("/", 1)[-1]
 
 
+def _unescaped(match: re.Match[str]) -> str:
+    """One escape in $'…'."""
+    code, wide, octal, char = match.groups()
+    if char is not None:
+        return _ESCAPES.get(char, char)
+    return chr(int(code or wide, 16) if code or wide else int(octal, 8))
+
+
 def commands(text: str, shell: str = "sh") -> list[str]:
     """The names of the programs `text` starts, in order. `shell`: the one that reads it."""
-    return _Reader(text, shell).read()
+    if shell in _ARITHMETIC or shell == "dash" or "$'" not in text:
+        return _Reader(text, shell, shell in _ARITHMETIC).read()
+    # `sh` may be bash or dash, which read $'…' differently: what either would start.
+    return _Reader(text, shell, True).read() + _Reader(text, shell, False).read()
 
 
 class _Reader:
-    def __init__(self, text: str, shell: str) -> None:
+    def __init__(self, text: str, shell: str, ansi: bool) -> None:
         self.text = text
+        self.ansi = ansi  # whether $'…' has escapes in it
+        self.braces = shell in _ARITHMETIC or shell == "sh"
         self.names: list[str] = []
         self.runs_shell = False  # whether one of them is a shell
         self.documents = 0  # here documents looked for
@@ -94,74 +119,123 @@ class _Reader:
         self.last_double = text.rfind('"')
         self.last_single = text.rfind("'")
         self.arithmetic = shell in _ARITHMETIC
-        self.odd = [0]  # how many characters no arithmetic has, up to each place
-        for char in text:
-            self.odd.append(self.odd[-1] + (char in _NOT_ARITHMETIC))
+        # How many characters no arithmetic has, up to each place: quotes, and what ends a
+        # command (which a `for ((;;))` has). Those in a substitution within it are its own.
+        self.quotes, self.ends = [0], [0]
+        for char in _SIMPLE.sub(lambda m: " " * len(m.group()), text):
+            self.quotes.append(self.quotes[-1] + (char in "'\"\\"))
+            self.ends.append(self.ends[-1] + (char in ";\n"))
         self.stack = [_Frame("top")]
-        self.ticks = 0  # backticks open
+        self.ticks = {"`": 0, "\\`": 0}  # backticks open, and escaped ones within them
 
     def _push(self, kind: str, expects: bool = True, end: int = -1) -> None:
         self.stack.append(_Frame(kind, expects, end))
-        self.ticks += kind == "`"
+        if kind in self.ticks:
+            self.ticks[kind] += 1
 
     def _pop(self) -> None:
         self._word_ends()
-        self.ticks -= self.stack.pop().kind == "`"
-        self.stack[-1].started = True  # part of the word it stands in
+        ended, f = self.stack.pop(), self.stack[-1]
+        if ended.kind in self.ticks:
+            self.ticks[ended.kind] -= 1
+        if ended.kind == "(":  # a subshell, which `then` can follow
+            f.here += ended.here
+        else:
+            f.started = True  # part of the word it stands in
 
-    def _sums_end(self, at: int) -> int:
+    def _sums_end(self, at: int, loop: bool = False) -> int:
         """Where the arithmetic opened by the `((` at `at` ends, or -1 if it isn't any."""
         inner, outer = self.closes.get(at + 1, -1), self.closes.get(at, -1)
-        if inner < 0 or outer != inner + 1 or self.odd[outer] != self.odd[at]:
+        if inner < 0 or outer != inner + 1 or self.quotes[outer] != self.quotes[at]:
             return -1
-        return outer
+        return outer if loop or self.ends[outer] == self.ends[at] else -1
+
+    def _starts(self, word: str) -> None:
+        """`word` is a command's name."""
+        f = self.stack[-1]
+        if self.braces and (braces := _BRACES.fullmatch(word)):
+            word = "".join(braces.groups())
+        if not word and not f.quoted:
+            return  # a substitution alone, which may give nothing: the next word is the name then
+        self.names.append(_name(word))
+        self.runs_shell = self.runs_shell or self.names[-1] in _SHELLS
+        f.expects, f.wrapper = False, None
+
+    def _split(self, words: str) -> None:
+        """The words `env -S` was given as one."""
+        for word in words.split():
+            if "=" not in word and not word.startswith("-"):
+                self._starts(word)
+                return
 
     def _word_ends(self) -> None:
         f = self.stack[-1]
         if not f.started:
             return
         word, f.word, f.started = "".join(f.word), [], False
+        own = "" if f.quoted else word  # what may be one of the shell's own words
+        loop, f.loop = f.loop, False
         if f.redirects:
-            f.redirects = False
+            f.redirects, f.loop = False, loop
+        elif f.test:
+            if own == "]]":
+                f.test, f.expects = False, True  # `then` can follow
         elif f.pattern:
-            if word == "esac":
+            if own == "esac":
                 f.pattern, f.case = False, f.case - 1
-        elif f.case and word == "in" and not f.expects:
-            f.pattern = True
+        elif f.awaits:
+            f.awaits -= 1
+            f.pattern = not f.awaits and own == "in"
         elif not f.expects:
-            return
+            pass
         elif f.skip:
             f.skip -= 1
-        elif _ASSIGNED.match(word):
-            return
-        elif f.wrapper and word.startswith("-") and word != "-":
-            valued, _ = _WRAPPERS[f.wrapper]
-            if f.wrapper == "command" and re.fullmatch(r"-p*[vV][pvV]*", word):
-                f.expects, f.wrapper = False, None  # `command -v ps` only asks where ps is
-            else:
-                f.skip += word in valued
-        elif f.wrapper and f.wrapper == "timeout" and word[:1] in "0123456789.":
-            return  # how long
-        elif word == "case":
-            f.case, f.expects = f.case + 1, False
-        elif word == "esac" and f.case:
+        elif f.splits:
+            f.splits = False
+            self._split(word)
+        elif _ASSIGNED.match(word) or (f.wrapper == "env" and "=" in word and word[0] != "-"):
+            pass
+        elif f.wrapper and word.startswith("-"):
+            self._option(f, word)
+        elif f.wrapper == "timeout" and word[:1] in tuple("0123456789."):
+            pass  # how long
+        elif own == "case":
+            f.case, f.awaits, f.expects = f.case + 1, 2, False
+        elif own == "esac" and f.case:
             f.case -= 1
-        elif word == "function":
+        elif own == "function":
             f.skip = 1
-        elif word in _KEYWORDS:
+        elif own in _KEYWORDS:
             f.wrapper = None
         elif _name(word) in _WRAPPERS:
             f.wrapper = _name(word)
+        elif own == "[[" and self.arithmetic:
+            f.test, f.wrapper = True, None
         else:
-            if word:  # one made of a substitution alone has no name to give
-                self.names.append(_name(word))
-                self.runs_shell = self.runs_shell or self.names[-1] in _SHELLS
-            f.expects, f.wrapper = False, None
+            f.loop = own in ("for", "select")
+            self._starts(word)
+        f.quoted = False
+
+    def _option(self, f: _Frame, word: str) -> None:
+        """An option of a program that runs what comes after its options."""
+        valued = _WRAPPERS[f.wrapper or ""]
+        if f.wrapper == "command" and re.fullmatch(r"-p*[vV][pvV]*", word):
+            f.expects, f.wrapper = False, None  # `command -v ps` only asks where ps is
+        elif f.wrapper == "env" and (found := re.match(r"-[iv0]*S|--split-string(?:=|$)", word)):
+            if rest := word[found.end() :]:
+                self._split(rest)
+            else:
+                f.splits = True
+        elif word.startswith("--"):
+            f.skip += word in valued
+        else:  # the first letter that takes a value takes the rest, or the next word
+            first = next((i for i, x in enumerate(word) if i and f"-{x}" in valued), 0)
+            f.skip += first == len(word) - 1 and first > 0
 
     def _command_ends(self) -> None:
         self._word_ends()
         f = self.stack[-1]
-        f.redirects, f.wrapper, f.skip = False, None, 0
+        f.redirects, f.wrapper, f.skip, f.splits, f.loop = False, None, 0, False, False
         if f.kind != "array":
             f.expects = True
 
@@ -228,16 +302,18 @@ class _Reader:
             self._push("sum", False, end + 1)
             return at + 3
         if text.startswith("$(", at):
-            self._push("(")
+            self._push("$(")
             return at + 2
-        if text.startswith("`", at):
-            if self.ticks:
-                while self.stack[-1].kind != "`":
+        # Within backticks, escaped ones are the next level.
+        for tick in ("\\`",) if self.ticks["`"] and text.startswith("\\`", at) else ("`",):
+            if text.startswith(tick, at):
+                if self.ticks[tick]:
+                    while self.stack[-1].kind != tick:
+                        self._pop()
                     self._pop()
-                self._pop()
-            else:
-                self._push("`")
-            return at + 1
+                else:
+                    self._push(tick)
+                return at + len(tick)
         return at
 
     def _variable(self, at: int, frame: _Frame) -> int:
@@ -248,6 +324,8 @@ class _Reader:
         if found.group(1):
             frame.word.append(found.group(1))
             frame.started = True
+        elif frame.awaits == 2:
+            frame.started = True  # `case $x in`: its word, if an empty one
         elif frame is self.stack[-1] and found.group() in _SPACE:
             self._word_ends()
         return found.end()
@@ -278,31 +356,42 @@ class _Reader:
         if (after := self._variable(at, f)) != at:
             return after
         if char == "$" and text.startswith(("'", '"'), at + 1):
-            return at + 1  # $'…': the quotes alone matter here
+            if self.ansi and (found := _ANSI.match(text, at)):
+                f.word.append(_ESCAPED.sub(_unescaped, found.group(1)))
+                f.started = f.quoted = True
+                return found.end()
+            return at + 1  # the quotes alone matter here
         if char == "\\":
             if text.startswith("\n", at + 1):
                 return at + 2  # a line carried on
+            f.quoted = True
             f.word.append(text[at + 1 : at + 2])
             f.started = True
             return at + 2
         if char == "'" and self.last_single > at:
             end = text.index("'", at + 1)
             f.word.append(text[at + 1 : end])
-            f.started = True
+            f.started = f.quoted = True
             return end + 1
         if char == '"' and self.last_double > at:
-            f.started = True
+            f.started = f.quoted = True
             self._push('"')
             return at + 1
-        if char == "#" and not f.started:
-            end = text.find("\n", at)
-            return len(text) if end < 0 else end
+        if char == "#" and not f.started and (not at or text[at - 1] in " \t\n;&|()<>`"):
+            found = _COMMENT_ENDS.search(text, at)
+            while found and found.group() == "`" and not self.ticks["`"]:
+                found = _COMMENT_ENDS.search(text, found.end())
+            return found.start() if found else len(text)
         if char == "\n":
             self._command_ends()
             return self._line_ends(at + 1)
         if char.isspace():
             self._word_ends()
             return at + 1
+        if f.test and char in ";&|<>()":
+            self._word_ends()
+            if f.test and not text.startswith(("<(", ">("), at):
+                return at + 1  # in a test these start nothing
         if char in ";&|":
             if f.pattern and char == "|":
                 self._word_ends()
@@ -328,7 +417,7 @@ class _Reader:
             f.word, f.started = [], False  # which file, as in 2>
         self._word_ends()
         if text.startswith("(", at + 1):  # <(…): its commands run
-            self._push("(")
+            self._push("$(")
             return at + 2
         if text.startswith("<<", at) and not text.startswith("<<<", at):
             return self._here(at)
@@ -341,19 +430,21 @@ class _Reader:
         text, f = self.text, self.stack[-1]
         if f.pattern:
             return at + 1  # case x in (a) …
-        if f.started:
-            if _ASSIGNED.fullmatch("".join(f.word)):  # a list: names=(id ls)
-                self._push("array", False)
-                return at + 1
-            empty = re.compile(r"\(\s*\)").match(text, at)
-            if empty and f.expects:  # a function's name
-                f.word, f.started = [], False
-                return empty.end()
+        if f.started and _ASSIGNED.fullmatch("".join(f.word)):  # a list: names=(id ls)
+            f.word = ["a="]
+            self._push("array", False)
+            return at + 1
+        if empty := _NO_ARGUMENTS.match(text, at):  # a function: what it does comes next
+            if f.expects:
+                f.word, f.started, f.quoted = [], False, False
             self._word_ends()
-        elif self.arithmetic and f.expects and text.startswith("((", at):
-            end = self._sums_end(at)
+            f.expects = True
+            return empty.end()
+        self._word_ends()
+        if self.arithmetic and (f.expects or f.loop) and text.startswith("((", at):
+            end = self._sums_end(at, f.loop)
             if end >= 0:
-                f.expects = False
+                f.expects = True  # `then` or `do` can follow
                 self._push("sum", False, end + 1)
                 return at + 2
         self._push("(")
@@ -361,10 +452,10 @@ class _Reader:
 
     def _closed(self, at: int) -> int:
         f = self.stack[-1]
+        self._word_ends()
         if f.pattern:
-            self._word_ends()
             f.pattern, f.expects = False, True
-        elif f.kind in ("(", "array"):
+        elif f.kind in ("(", "$(", "array"):
             self._pop()
         else:
             self._command_ends()

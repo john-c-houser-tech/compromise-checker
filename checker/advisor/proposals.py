@@ -116,6 +116,7 @@ def _interpreter_names() -> tuple[str, ...]:
     names += [f"node{dash}{n}" for n in range(8, 41) for dash in ("", "-")]
     names += [f"lua5.{n}" for n in range(1, 6)]
     names += [f"{name}{v}" for name in ("tclsh", "wish") for v in ("8.5", "8.6", "8.7", "9.0")]
+    names += [f"{n}{end}" for n in names if n[-1].isalpha() for end in ("-static", "-dbg", "-mri")]
     return tuple(names)
 
 
@@ -228,13 +229,16 @@ def _identity(finding: dict[str, Any]) -> tuple:
 
 def _covers_interpreter(pattern: str) -> bool:
     """Whether an exe pattern with a wildcard covers a program that runs any script."""
-    last = "/" + pattern.rpartition("/")[2]
+    directory, _, last = pattern.rpartition("/")
+    last = "/" + last
     if not WILDCARDS.search(last):
         return False
     # A replaced or removed program's exe says so after its name.
     return any(
         path_matches(last, f"/{name}{said}")
         for name in INTERPRETER_NAMES
+        # systemd's own services are named systemd-… too, in a folder systemd-run isn't in.
+        if not name.startswith("systemd-run") or directory.endswith("bin")
         for said in ("", " (deleted)")
     )
 
@@ -267,7 +271,10 @@ def _exactness(rule: Rule, named: list[dict[str, Any]]) -> str | None:
         if any(INTERPRETERS.search(e.removesuffix(" (deleted)")) for e in exes) or (
             _covers_interpreter(rule.match.exe)
         ):
-            return "its exe is an interpreter, which runs any script: name the account too"
+            return (
+                "its exe is an interpreter, which runs any script: name the account too, or add"
+                " it by hand"
+            )
     if rule.match.address is not None:
         network = ipaddress.ip_network(rule.match.address)
         if network.prefixlen < WIDEST[network.version]:

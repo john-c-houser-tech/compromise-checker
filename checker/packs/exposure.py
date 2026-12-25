@@ -10,6 +10,9 @@ Rules (plans/phase4, 4.3):
 - An installed version the family's parser refuses (the package database
   is the server's own, which an intruder can write) is "can't judge":
   reported, and counted as exposed for the prior, never as fixed.
+- On Arch and Omarchy an entry judges only its own repository's builds
+  (Origins): one from Omarchy's repository, or built on the machine, that
+  only Arch's entry names is "can't judge", older than Arch's fix or not.
 - A fixed host was exposed from the window's start until, at the latest,
   the fixed version's install time. That is when the package was last
   installed or updated, so the fix may have come earlier (a later routine
@@ -39,9 +42,48 @@ FAMILIES = {
     "rhel": ("rhel", "rpm"),
     "rocky": ("rhel", "rpm"),
     "almalinux": ("rhel", "rpm"),
+    # Rolling: one release, whatever version Omarchy gives itself. Not Arch's other
+    # derivatives, whose own repositories hold packages of their own numbering.
+    "arch": ("arch", "pacman"),
+    "omarchy": ("arch", "pacman"),
 }
 VULNERABLE, FIXED, CANT_JUDGE = "vulnerable", "fixed", "can't judge"
 NOT_AFFECTED, NOT_COVERED, UNKNOWN_RELEASE = "not affected", "not covered", "unknown release"
+
+
+@dataclass(frozen=True)
+class Origins:
+    """Whose builds a pacman machine's packages are, by name (checker/official.py,
+    pack_origins): pacman's records name no repository. `local`: built on the machine, or
+    installed from a file; `omarchy`: in Omarchy's repository, on an Omarchy machine."""
+
+    local: frozenset[str] = frozenset()
+    omarchy: frozenset[str] = frozenset()
+
+
+class Entries:
+    """One release's entries of a pack, and which of them may judge a package."""
+
+    def __init__(self, entries: list, origins: Origins):
+        self.entries, self.origins = entries, origins
+
+    def named(self, name: str) -> list:
+        """The entries that name it and are for the repository its build is from."""
+        if name in self.origins.local:
+            return []
+        omarchy = name in self.origins.omarchy
+        return [e for e in self.entries if name in e.binary_names and e.omarchy == omarchy]
+
+    def another(self, name: str) -> str | None:
+        """Why no entry can judge a package that one names, when its build is another's: Arch's
+        fix is Arch's numbering. (An entry for Omarchy's builds alone says nothing of Arch's.)"""
+        if self.named(name) or not any(name in e.binary_names for e in self.entries):
+            return None
+        if name in self.origins.local:
+            return "built on the machine or installed from a file, not a build the pack covers"
+        if name in self.origins.omarchy:
+            return "Omarchy's repository has its own build, and the pack covers only Arch's"
+        return None
 
 
 @dataclass
@@ -105,6 +147,8 @@ def release_of(host: dict[str, Any]) -> tuple[str | None, str | None]:
     os_facts = host.get("os") or {}
     family = FAMILIES.get(str(os_facts.get("id") or "").lower())
     version = str(os_facts.get("version_id") or "")
+    if family is not None and family[0] == "arch":
+        return family
     if family is None or not version:
         return None, None
     name, manager = family
@@ -164,6 +208,7 @@ def judge(
     earlier: list[tuple[datetime, dict[str, dict[str, Any]]]] | None = None,
     history_complete: bool = False,
     web: Any = None,
+    origins: Origins | None = None,
 ) -> Exposure:
     """The exposure of one host to one pack: its packages (_judge_packages)
     and, for a pack with applications, their installs in the web roots
@@ -171,13 +216,15 @@ def judge(
     is exposed through either: the worse status, and the longer exposure."""
     if not pack.exposure.applications:
         return _judge_packages(
-            pack, host, packages, processes, now, complete, history, earlier, history_complete
-        )
+            pack, host, packages, processes, now, complete, history, earlier, history_complete,
+            origins,
+        )  # fmt: skip
     from checker.packs.applications import WebEvidence
 
     found = _judge_packages(
-        pack, host, packages, processes, now, complete, history, earlier, history_complete
-    )
+        pack, host, packages, processes, now, complete, history, earlier, history_complete,
+        origins,
+    )  # fmt: skip
     uncovered = found.status if found.status in (NOT_COVERED, UNKNOWN_RELEASE) else None
     if not pack.exposure.packages or uncovered:
         found.status = NOT_AFFECTED  # the applications don't depend on the release
@@ -197,6 +244,7 @@ def _judge_packages(
     history: list[dict[str, Any]] | None = None,
     earlier: list[tuple[datetime, dict[str, dict[str, Any]]]] | None = None,
     history_complete: bool = False,
+    origins: Origins | None = None,
 ) -> Exposure:
     """The exposure of one host (its host facts, installed packages, and
     live processes, as collected at `now`) to one pack. `complete`: the
@@ -206,7 +254,7 @@ def _judge_packages(
     fix exactly; `history_complete`: it was read whole (only then does a
     first install mean nothing was there before); `earlier`: earlier
     collections' package listings, with when they were collected, which
-    bound it."""
+    bound it. `origins`: whose builds a pacman machine's packages are."""
     now = now if now.tzinfo else now.replace(tzinfo=UTC)
     window = pack.exposure
     start = window.window_start
@@ -225,18 +273,24 @@ def _judge_packages(
     found.release = release or str((host.get("os") or {}).get("id") or "unknown")
     if release is None:
         return found
-    entries = [e for e in window.packages if e.release == release]
-    if not entries:
+    covering = [e for e in window.packages if e.release == release]
+    if not covering:
         found.status = NOT_COVERED
         return found
+    entries = Entries(covering, origins or Origins())
     for key, item in sorted(packages.items()):
         name = key.split(" ", 1)[0]
         version = str(item.get("version"))
         if item.get("manager") != manager:
             continue
-        named = [e for e in entries if name in e.binary_names]
+        named = entries.named(name)
         matching = [e for e in named if _matches(e, version)]
         installed = _time(item.get("installed"))
+        if why := entries.another(name):
+            found.packages.append(
+                Judged(key, name, version[:100], installed.isoformat() if installed else None,
+                       CANT_JUDGE, None, why)
+            )  # fmt: skip
         if named and not matching and window.other_builds == "cant_judge":
             found.packages.append(
                 Judged(key, name, version[:100], installed.isoformat() if installed else None,
@@ -355,13 +409,17 @@ def _judge_applications(found: Exposure, pack: Pack, web: Any, now: datetime) ->
             found.removed_at = None
 
 
-def _state(name: str, version: str | None, entries: list, manager: str, other_builds: str) -> str:
+def _state(
+    name: str, version: str | None, entries: Entries, manager: str, other_builds: str
+) -> str:
     """A version's standing against the pack: VULNERABLE, FIXED, CANT_JUDGE,
     or "absent" (removed, or not a version any entry covers, unless the pack
     counts such a build as one it can't judge)."""
     if version is None:
         return "absent"
-    named = [e for e in entries if name in e.binary_names]
+    named = entries.named(name)
+    if entries.another(name):
+        return CANT_JUDGE
     matching = [e for e in named if _matches(e, version)]
     if not matching:
         return CANT_JUDGE if named and other_builds == "cant_judge" else "absent"
@@ -386,7 +444,7 @@ def _arrival(
     package: Judged,
     history: list,
     earlier: list,
-    entries: list,
+    entries: Entries,
     manager: str,
     complete: bool,
     other_builds: str,
@@ -439,7 +497,7 @@ def _arrival(
 
 
 def _vulnerable_before(
-    history: list, earlier: list, entries: list, manager: str, when: str, other_builds: str
+    history: list, earlier: list, entries: Entries, manager: str, when: str, other_builds: str
 ) -> bool:
     """Whether anything the pack covers was still vulnerable (or couldn't be
     judged) just before `when`: the last change before it, under any name
@@ -479,7 +537,7 @@ def _vulnerable_before(
 
 
 def _removed(
-    history: list, entries: list, manager: str, start: datetime, other_builds: str
+    history: list, entries: Entries, manager: str, start: datetime, other_builds: str
 ) -> datetime | None:
     """When the last vulnerable version an entry covers was removed in the
     window, if one was (the package history says so)."""

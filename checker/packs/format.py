@@ -35,6 +35,10 @@ reads them, with copies of the three.
           versions: "8.1.*"                # one module stream
           fixed: null                      # no fix yet: every one is affected
           source: https://access.redhat.com/security/cve/CVE-2026-109618
+        - release: arch                    # one: Arch is rolling (Omarchy as arch)
+          binary_names: [php-fpm]
+          fixed: "8.5.13-1"                # Arch's own builds only
+          source: https://security.archlinux.org/CVE-2026-109618
       stale_code: {programs: ["php-fpm*"]}
     mitigations:
       - id: upload-progress-off
@@ -78,11 +82,14 @@ the way to tell apart repositories (Ubuntu's archive, the Sury PPA) and
 streams (RHEL's PHP modules) that ship the same name on one release. When
 a package matches several entries (an entry with no pattern matches every
 version), it is vulnerable if any of them says so: the Ubuntu archive's
-fixed version can't vouch for a Sury build that sorts above it. A version
-no entry matches is not affected, unless the pack says `other_builds:
+fixed version can't vouch for a Sury build that sorts above it. On Arch and
+Omarchy an entry judges only builds from the repository it is for: Arch's
+own, or with `repository: omarchy` Omarchy's. A build from Omarchy's
+repository, or built on the machine, that only Arch's entry names can't be
+judged by it. A version no entry matches is not affected, unless the pack says `other_builds:
 cant_judge`, for a threat in every build of the package.
 
-A fixed version carries the vendor's revision (dpkg) or release (rpm):
+A fixed version carries the vendor's revision (dpkg) or release (rpm, pacman):
 "8.3.6" alone would count every distribution build of 8.3.6 as fixed,
 backported fix or not.
 
@@ -146,7 +153,8 @@ MAX_PROBLEMS = 20
 MAX_LR = 10.0  # no pack outweighs the core checks (decision D3)
 
 _ID = r"[a-z0-9][a-z0-9-]{0,62}"
-_RELEASE = re.compile(r"ubuntu:\d{2}\.\d{2}|rhel:\d{1,2}")
+_RELEASE = re.compile(r"ubuntu:\d{2}\.\d{2}|rhel:\d{1,2}|arch")
+OMARCHY = "omarchy"  # the one pacman repository whose builds aren't Arch's own
 _PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]{0,99}")
 _VERSION = re.compile(r"[A-Za-z0-9.+~:^_-]{1,100}")
 _VERSION_GLOB = re.compile(r"[A-Za-z0-9.+~:^_*?-]{1,100}")
@@ -260,20 +268,29 @@ class Package(_Strict):
     no fix yet, so every matching version is affected. `native: true` marks
     an Ubuntu package that is native (ca-certificates, base-files): its version
     has no revision, so the whole of it is the vendor's, and the rule that a
-    fixed version carries a revision is waived for this entry alone."""
+    fixed version carries a revision is waived for this entry alone.
+    `repository` (Arch only) says which repository's builds it judges: with
+    none, or one of Arch's (which of them changes nothing: a name is in only
+    one, and the evidence doesn't say), Arch's own; `omarchy`, Omarchy's."""
 
-    release: str  # "ubuntu:24.04", "rhel:9" (Rocky Linux and AlmaLinux as rhel)
+    release: str  # "ubuntu:24.04", "rhel:9" (Rocky Linux and AlmaLinux as rhel), "arch"
     binary_names: list[str] = Field(min_length=1, max_length=50)
     versions: str | None = None  # a glob on the installed version
     fixed: str | None
     source: str  # the vendor's advisory the fixed version came from
     native: bool = False  # a native Ubuntu package: versions with no revision
+    repository: Literal["core", "extra", "multilib", "omarchy"] | None = None  # Arch only
+
+    @property
+    def omarchy(self) -> bool:
+        """Whether it judges Omarchy's own builds, not Arch's."""
+        return self.repository == OMARCHY
 
     @field_validator("release")
     @classmethod
     def _release(cls, value: str) -> str:
         if not _RELEASE.fullmatch(value):
-            raise ValueError("a release is ubuntu:YY.MM or rhel:N, e.g. ubuntu:24.04, rhel:9")
+            raise ValueError("a release is ubuntu:YY.MM, rhel:N or arch, e.g. ubuntu:24.04, rhel:9")
         return value
 
     @field_validator("binary_names")
@@ -313,9 +330,11 @@ class Package(_Strict):
 
         if self.native and not self.release.startswith("ubuntu:"):
             raise ValueError(
-                f"{self.release}: native is for Ubuntu's native packages; an RPM version"
-                " always has a release"
+                f"{self.release}: native is for Ubuntu's native packages; an RPM or pacman"
+                " version always has a release"
             )
+        if self.repository is not None and self.release != "arch":
+            raise ValueError(f"{self.release}: repository is for Arch's and Omarchy's packages")
         if self.fixed is not None:
             vendors = re.search(r"[^-]-[^-]+$", self.fixed.split(":", 1)[-1])
             if self.native and vendors:
@@ -329,7 +348,13 @@ class Package(_Strict):
                     f" (8.3.6-0ubuntu0.24.04.6, not 8.3.6), or, for a native Ubuntu package"
                     f" whose versions have none, native: true: {self.fixed!r}"
                 )
-            family = "dpkg" if self.release.startswith("ubuntu:") else "rpm"
+            family = (
+                "dpkg"
+                if self.release.startswith("ubuntu:")
+                else "pacman"
+                if self.release == "arch"
+                else "rpm"
+            )
             try:
                 compare(family, self.fixed, self.fixed)
             except VersionError as exc:
@@ -503,9 +528,9 @@ class Exposure(_Strict):
             and self.window_end < self.first_seen_in_wild
         ):
             raise ValueError("window_end is before first_seen_in_wild")
-        seen: dict[tuple[str, str | None], set[str]] = {}
+        seen: dict[tuple[str, bool, str | None], set[str]] = {}
         for package in self.packages:
-            names = seen.setdefault((package.release, package.versions), set())
+            names = seen.setdefault((package.release, package.omarchy, package.versions), set())
             if names & set(package.binary_names):
                 raise ValueError(
                     f"{package.release}: a package is in two entries with the same versions"

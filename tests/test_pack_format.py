@@ -77,7 +77,7 @@ def test_a_good_pack_reads_whole():
         ("version: 2", "version: '2'", "version: Input should be a valid integer"),
         ("likelihood_ratio: 5", "likelihood_ratio: 11", "less than or equal to 10"),
         ("likelihood_ratio: 5", "likelihood_ratio: 1", "greater than 1"),
-        ('release: "ubuntu:24.04"', 'release: "debian:12"', "ubuntu:YY.MM or rhel:N"),
+        ('release: "ubuntu:24.04"', 'release: "debian:12"', "ubuntu:YY.MM, rhel:N or arch"),
         ('release: "rhel:9"\n      binary_names: [php-fpm]\n      fixed: "8.3.15-1.el9_6"',
          'release: "ubuntu:24.04"\n      binary_names: [php8.3-fpm]\n      fixed: "8.3.6-1"',
          "same versions pattern"),
@@ -569,3 +569,58 @@ def test_native_is_only_for_ubuntu_and_only_without_a_revision():
 def test_a_fixed_version_is_read_as_its_family_reads_it(old, new):
     with pytest.raises(PackError, match="dpkg|rpm"):
         read(changed(old, new))
+
+
+# --- Arch and Omarchy (the Arch and Omarchy plan, decision 4) ------------------------------------
+
+
+def arch(fixed='"8.5.13-1"', extra="", release="arch") -> bytes:
+    return GOOD.replace(
+        "  stale_code:",
+        f'    - release: "{release}"\n'
+        "      binary_names: [php-fpm]\n"
+        f"      fixed: {fixed}\n{extra}"
+        "      source: https://security.archlinux.org/CVE-2026-109618\n"
+        "  stale_code:",
+        1,
+    ).encode()
+
+
+def test_an_arch_entry_is_read_with_pacman_s_versions():
+    entry = read(arch()).exposure.packages[-1]
+    assert (entry.release, entry.repository, entry.omarchy) == ("arch", None, False)
+    for own in ("core", "extra", "multilib"):
+        assert not read(arch(extra=f"      repository: {own}\n")).exposure.packages[-1].omarchy
+    assert read(arch(extra="      repository: omarchy\n")).exposure.packages[-1].omarchy
+    read(arch(fixed='"1:4.1.1-1.4"'))
+    read(arch(fixed="null"))
+    with pytest.raises(PackError, match="revision or release"):
+        read(arch(fixed='"8.5.13"'))
+    with pytest.raises(PackError, match="native is for Ubuntu"):
+        read(arch(extra="      native: true\n"))
+    with pytest.raises(PackError):
+        read(arch(extra="      repository: aur\n"))
+    with pytest.raises(PackError, match="repository is for Arch"):
+        read(arch(fixed='"8.3.15-1.el10"', extra="      repository: extra\n", release="rhel:10"))
+    for release in ("arch:2026", "omarchy", "archlinux", "arch\\n"):
+        with pytest.raises(PackError):
+            read(arch(release=release))
+
+
+def test_arch_s_and_omarchy_s_builds_of_one_package_are_two_entries():
+    def two(first, second):
+        one = arch(extra=first).decode()
+        return read(
+            one.replace(
+                "  stale_code:",
+                '    - release: "arch"\n      binary_names: [php-fpm]\n'
+                f'      fixed: "8.5.12-1.4"\n{second}'
+                "      source: https://example.org/x\n  stale_code:",
+                1,
+            ).encode()
+        )
+
+    assert len(two("", "      repository: omarchy\n").exposure.packages) == 4
+    # core and extra are both Arch's: nothing in the evidence tells them apart.
+    with pytest.raises(PackError, match="two entries"):
+        two("      repository: core\n", "      repository: extra\n")

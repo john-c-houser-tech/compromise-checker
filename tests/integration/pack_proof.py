@@ -54,7 +54,7 @@ from checker.analysis import snapshot_of
 from checker.assess import analyze
 from checker.evidence import Store, database_file, initialise, load_config, load_identity
 from checker.inventory import Host
-from checker.packs.exposure import FIXED, VULNERABLE, _state, judge
+from checker.packs.exposure import FIXED, VULNERABLE, Entries, Origins, _state, judge
 from checker.packs.format import read
 from checker.packs.versions import VersionError, compare
 
@@ -210,7 +210,8 @@ def choose(pack, group: Group, offered: dict[str, list[str]]) -> Choice:
     The builds are picked by the pack's own reading, so a fix set one build
     off would still pass: what can be seen of that is listed for a look."""
     manager = manager_of(group.release)
-    entries = [e for e in pack.exposure.packages if e.release == group.release]
+    covering = [e for e in pack.exposure.packages if e.release == group.release]
+    entries = Entries(covering, Origins())
     other = pack.exposure.other_builds
     choice = Choice()
     for name in group.names:
@@ -232,7 +233,7 @@ def choose(pack, group: Group, offered: dict[str, list[str]]) -> Choice:
     fixed = [v for v in ordered if states[v] == FIXED]
     choice.vulnerable = vulnerable[-1] if vulnerable else None
     choice.fixed = fixed[0] if fixed else None
-    fixes = dict.fromkeys(e.fixed for e in entries if lead in e.binary_names and e.fixed)
+    fixes = dict.fromkeys(e.fixed for e in covering if lead in e.binary_names and e.fixed)
     for fix in fixes:
         if fix not in offered[lead]:
             choice.looks.append(f"the pack's fix {fix} for {lead} isn't offered by the archive")

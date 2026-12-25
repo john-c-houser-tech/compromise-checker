@@ -81,7 +81,9 @@ from checker.snapshot import Snapshot
 # net.config; a rotated copy holds the old log only when it's no smaller
 # 54: a web shell's command is read up to the shell's own punctuation, and after `sh -c --`
 # 55: and past what only leads up to it: a subshell, a variable set for it, `env`, `exec`
-CHECKS_VERSION = 55
+# 56: Arch and Omarchy are judged by a threat pack's `arch` entries, each build by the entry
+# for its own repository
+CHECKS_VERSION = 56
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

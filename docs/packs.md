@@ -95,6 +95,28 @@ scanner's, not this tool's.
   pack: a pull there reports it as a problem every time (keeping the pack's earlier
   version, and pulling the others) until the checker is upgraded. So one goes out
   only after a checker release that reads it.
+- **Arch and Omarchy** are one release, `arch`: both are rolling, so there is no
+  version to name. An entry judges only its own repository's builds: Arch's
+  (`core`, `extra`, `multilib`), or Omarchy's with `repository: omarchy`.
+
+  ```yaml
+      - release: arch
+        binary_names: [php-fpm]
+        fixed: "8.5.13-1"            # with pacman's release, as installed
+        source: https://security.archlinux.org/CVE-2026-109618
+  ```
+
+  Pacman's records don't say which repository a package came from. On an Omarchy
+  machine the checker asks Omarchy's package list whether that repository has its
+  own build of a package an entry names. If it has, or the package was built on
+  the machine or installed from a file, Arch's fix says nothing about it: it
+  reads "can't judge", older or newer. When the list can't be read, or `verify`
+  is off, the package is judged as Arch's and a coverage line says so. The list
+  is today's, so a package Omarchy has since stopped building reads as Arch's.
+  Other systems based on Arch (Manjaro, EndeavourOS) aren't covered.
+  `pack_proof.py` doesn't prove Arch entries yet. Checker 0.3.9 and earlier
+  refuse a pack with one, as 0.1.1 did `native`: it goes out only after a
+  checker release that reads it.
 - **Several repositories on one release** are told apart by a `versions` glob on
   the installed version. A package matching several entries is vulnerable if
   any says so.

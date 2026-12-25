@@ -34,6 +34,8 @@ from checker.inventory import Inventory
 from checker.official import (
     authselect_targets,
     config_targets,
+    pack_names,
+    pack_origins,
     stored_is_current,
     verify_pam,
     wants_omarchy_names,
@@ -355,10 +357,12 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
     php_complete = php is not None and php.complete
     web = _web_evidence(context) if any(p.exposure.applications for p in context.packs) else None
     context.exposures = []
+    named = pack_names(context.packs, context.snapshot, context.baseline_snapshot)
+    origins, _ = pack_origins(context.snapshot, context.official, named)
     for pack in context.packs:
         found = judge(
             pack, context.items("host"), context.items("packages"), processes, now, complete,
-            history, earlier, history_complete, web,
+            history, earlier, history_complete, web, origins,
         )  # fmt: skip
         if found.status not in (NOT_AFFECTED, NOT_COVERED, UNKNOWN_RELEASE):
             found.mitigations = judge_mitigations(
@@ -403,20 +407,21 @@ def _web_evidence(context: Context) -> Any:
 
 def official_results(
     store, row, identity, recipients, snapshot, baseline_snapshot, since_baseline, baseline_id,
-    verifier, previous_snapshot=None, previous_id=None,
+    verifier, previous_snapshot=None, previous_id=None, packs=None,
 ) -> dict[str, Any] | None:  # fmt: skip
     """This collection's PAM module results: stored ones made against the
     same baseline, else (with a verifier) checked now and stored."""
     stored = load_official(store, row, identity)
     # Results that failed on this machine's side (network, time) are asked
     # again whenever a verifier is at hand.
-    if stored_is_current(stored, baseline_id, retrying=verifier is not None):
+    named = pack_names(packs, snapshot, baseline_snapshot)
+    if stored_is_current(stored, baseline_id, retrying=verifier is not None, named=named):
         return stored
     if verifier is None or not (
         official_targets(snapshot, since_baseline, every=True)
         or config_targets(snapshot, since_baseline)
         or authselect_targets(snapshot, since_baseline)
-        or wants_omarchy_names(snapshot, baseline_snapshot)
+        or wants_omarchy_names(snapshot, baseline_snapshot, named)
     ):
         return None
     previous_results = None
@@ -434,7 +439,7 @@ def official_results(
                 break
     results = verify_pam(
         snapshot, baseline_snapshot, since_baseline, verifier, baseline_id,
-        previous_snapshot, previous_results, reported,
+        previous_snapshot, previous_results, reported, named,
     )  # fmt: skip
     store_official(store, row, recipients, results)
     return results
@@ -668,7 +673,7 @@ def analyze(
 
     official = official_results(
         store, row, identity, recipients, snapshot, baseline_snapshot, since_baseline,
-        found.baseline_id, verifier, previous_snapshot, previous_id,
+        found.baseline_id, verifier, previous_snapshot, previous_id, packs,
     )  # fmt: skip
     notes += official_notes(official, len(official_targets(snapshot, since_baseline)))
 

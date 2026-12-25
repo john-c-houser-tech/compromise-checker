@@ -3010,3 +3010,100 @@ def test_the_web_page_says_what_a_package_s_own_pam_exec_line_is():
 
     what, todo = BY_VARIANT[("pam.changes", "package_exec")]
     assert "signed package" in what and todo.startswith("Nothing to do")
+
+
+# --- Whose builds a pack's Arch packages are (Arch in threat packs) -------------------------------
+
+
+def _omarchy_with(names, local=(), os=("omarchy", "4.6.3")):
+    taken = arch_snap("1.7.0-3", GOOD, 100, os=os)
+    for name in (*names, *local):
+        taken.sections["packages"].items[f"{name} x86_64"] = {
+            "version": "8.5.13-1", "manager": "pacman", "installed": 1,
+        }  # fmt: skip
+        taken.live["package_builds"][f"{name} x86_64"] = {
+            "built": 1, "validation": "none" if name in local else "pgp",
+        }  # fmt: skip
+    return taken
+
+
+class _Lists(FakeVerifier):
+    def __init__(self, names):
+        super().__init__({ARCH_UNIX: {"sha256": GOOD}})
+        self.names, self.asked = names, 0
+
+    def omarchy_names(self):
+        self.asked += 1
+        return self.names
+
+
+def test_omarchy_s_list_says_whose_build_a_pack_s_package_is():
+    from test_pack_format import arch
+
+    from checker.packs.format import read
+
+    pack = read(arch())  # names php-fpm
+    server = _omarchy_with(["php-fpm", "expat"])
+    named = official.pack_names([pack], server)
+    assert named == {"php-fpm"}  # installed, and named by an Arch entry
+    # Nothing to ask on Arch, with no pack, or with none of its packages installed.
+    assert not official.pack_names([pack], _omarchy_with(["php-fpm"], os=("arch", None)))
+    assert not official.pack_names([], server)
+    assert not official.pack_names([pack], _omarchy_with(["expat"]))
+    assert not official.wants_omarchy_names(server) and official.wants_omarchy_names(
+        server, None, named
+    )
+
+    def results(names, taken=server):
+        verifier = _Lists(names)
+        return official.verify_pam(
+            taken, taken, compare(taken, taken), verifier, "b0", pack_names=named
+        ), verifier  # fmt: skip
+
+    for names, own in ((frozenset({"php-fpm"}), {"php-fpm"}), (frozenset({"expat"}), set())):
+        found, verifier = results(names)
+        assert verifier.asked == 1
+        origins, unread = official.pack_origins(server, found, named)
+        assert (origins.omarchy, origins.local, unread) == (own, set(), "")
+        assert official.stored_is_current(found, "b0", True, named)
+        # A newer pack naming another package has the list asked again; a report rebuilt doesn't.
+        assert not official.stored_is_current(found, "b0", True, named | {"expat"})
+        assert official.stored_is_current(found, "b0", False, named | {"expat"})
+    # Unread, or never asked (verify off): said.
+    found, _ = results("Omarchy's package list couldn't be read: no network")
+    assert official.pack_origins(server, found, named)[1].endswith("no network")
+    assert "verify off" in official.pack_origins(server, None, named)[1]
+    # A local build needs no list to be told apart.
+    made = _omarchy_with([], local=["php-fpm"])
+    origins, unread = official.pack_origins(made, None, named)
+    assert origins.local == {"php-fpm"} and unread == ""
+
+
+def test_the_pack_check_says_when_omarchy_s_builds_cant_be_told_apart():
+    from test_pack_format import arch
+
+    from checker.assess import _exposures
+    from checker.checks import Context
+    from checker.checks.packs import exposure
+    from checker.packs.format import read
+
+    def run(official_results, os=("omarchy", "4.6.3")):
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=_omarchy_with(["php-fpm"], os=os),
+            packs=[read(arch())], collected_at="2026-10-30T00:00:00+00:00",
+            official=official_results,
+        )  # fmt: skip
+        _exposures(context)
+        return context, exposure(context)
+
+    context, _ = run({"omarchy_names": {"unread": "no network", "transient": True}})
+    assert context.exposures[0].status == "fixed"
+    assert any("php-fpm came from Omarchy's own" in g and "no network" in g for g in context.gaps)
+    for own, status in ((False, "fixed"), (True, "can't judge")):
+        context, found = run({"omarchy_names": {"taken": [], "omarchy": {"php-fpm": own}}})
+        assert context.exposures[0].status == status
+        assert not any("isn't known" in g for g in context.gaps)
+        assert ("cant_judge" in {f.variant for f in found}) is own
+    context, _ = run(None, os=("arch", None))
+    assert context.exposures[0].status == "fixed"
+    assert not any("isn't known" in g for g in context.gaps)

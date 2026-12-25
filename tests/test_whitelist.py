@@ -1315,3 +1315,37 @@ def test_stale_leaves_the_base_profile_s_rules_out(home):
         hosts.add(Host(name="web01", address="192.0.2.1", user="u"))
     found = stale(store, identity, {"web01": load(base, "web01", None)}, 90)
     assert found["stale"] == []
+
+
+def test_a_name_against_a_pattern_agrees_with_trying_every_way():
+    """_segment's one pass, against the definition written out."""
+    import random
+
+    from checker.whitelist import _segment
+
+    def every_way(pattern, name):
+        if not pattern:
+            return not name
+        if pattern[0] == "*":
+            return any(every_way(pattern[1:], name[i:]) for i in range(len(name) + 1))
+        return bool(name) and pattern[0] in ("?", name[0]) and every_way(pattern[1:], name[1:])
+
+    pick = random.Random(7)  # noqa: S311 - the same strings each run
+    seen = set()
+    for _ in range(20_000):
+        pattern = "".join(pick.choices("ab*?", k=pick.randrange(8)))
+        name = "".join(pick.choices("ab*", k=pick.randrange(8)))
+        result = _segment(pattern, name)
+        assert result == every_way(pattern, name), (pattern, name)
+        seen.add(result)
+    assert seen == {True, False}
+
+
+def test_a_long_pattern_is_quick_to_try():
+    import time
+
+    started = time.perf_counter()
+    for _ in range(20):
+        assert not path_matches("/" + "a*?" * 1365, "/" + "a" * 3999 + "/x")
+        assert not path_matches("/" + "*a" * 2000 + "b", "/" + "a" * 4000)
+    assert time.perf_counter() - started < 5

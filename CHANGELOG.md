@@ -9,6 +9,29 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- Security fixes, for text a server, a download or the AI advisor could send:
+  - A server that was broken into could log lines with forged times and push an
+    attack out of "What happened, in order", which left out the middle of a
+    long list. The page now shows every step, 100 to a page, and each finding's
+    "in order" link opens the page its first step is on. The saved report,
+    which still shows at most 300 events, gives each finding its first and
+    latest ones before any finding's others, the most serious first.
+  - More of the commands run through a web shell are found: a command inside
+    `(…)`, `$(…)` or backticks, on a line of its own, or after a variable or
+    `env`, `exec`, `nohup` and the like.
+  - The advisor can't offer a rule that accepts an interpreter (Python, PHP,
+    a shell and the like) for every account by way of a pattern such as
+    `/usr/bin/p*`, or for ones it didn't know, such as `php-fpm8.3`.
+  - A pull of the threat packs ends at its time limit whatever the source
+    sends, and an analysis no longer waits for one to finish.
+  - Malformed release lists, signatures, package versions, very long patterns
+    and very long advisor answers are refused or read quickly. Some could stop
+    a command with an error or keep it busy.
+  - `checker bundle show` doesn't reopen a collection whose reader ran out of
+    memory.
+
 ## 0.3.8 (2026-12-24)
 
 - The installer refuses a download redirected to an address that isn't HTTPS.

@@ -2679,6 +2679,10 @@ class Fetching(unittest.TestCase):
         asked = []
         real = installer.urllib.request.HTTPSHandler
 
+        class Body(io.BytesIO):
+            def read(self, *args):  # once closed, nothing: as an HTTPResponse has it
+                return b"" if self.closed else super().read(*args)
+
         class Canned(real):
             def https_open(self, request):
                 asked.append(request.full_url)
@@ -2687,7 +2691,7 @@ class Fetching(unittest.TestCase):
                 if first:
                     headers["Location"] = to
                 answer = urllib.response.addinfourl(
-                    io.BytesIO(b"" if first else b"content"),
+                    Body(b"" if first else b"content"),
                     headers,
                     request.full_url,
                     302 if first else 200,

@@ -36,12 +36,12 @@ class Key:
     def sign(self, data: bytes, comment: str = "timestamp:1793000000", algorithm=b"ED") -> bytes:
         message = hashlib.blake2b(data, digest_size=64).digest() if algorithm == b"ED" else data
         sig = self.secret.sign(message)
-        whole = self.secret.sign(sig + comment.encode())
+        whole = self.secret.sign(sig + comment.encode("utf-8", "surrogateescape"))
         line = base64.b64encode(algorithm + self.id + sig).decode()
         return (
             f"untrusted comment: signature from minisign secret key\n{line}\n"
             f"trusted comment: {comment}\n{base64.b64encode(whole).decode()}\n"
-        ).encode()
+        ).encode("utf-8", "surrogateescape")
 
 
 # --- Signatures --------------------------------------------------------------------------------

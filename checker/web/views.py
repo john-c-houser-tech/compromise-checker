@@ -6,6 +6,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import re
 import sys
 from datetime import UTC, timedelta
 from urllib.parse import urlencode, urlsplit
@@ -756,7 +757,9 @@ def _show_server(request, name: str, view: str) -> HttpResponse:
         return not_found(request)
     host, assessment, advice, enabled = found
     details = wording.host_details(assessment)
-    evidence, why = _evidence_for(name, assessment)
+    asked = request.GET.get("page", "")
+    page = int(asked) if re.fullmatch(r"[0-9]{1,6}", asked) else 1
+    evidence, why = _evidence_for(name, assessment, page)
     if evidence is not None:
         try:
             details = wording.with_evidence(details, evidence)
@@ -813,7 +816,9 @@ UNREADABLE_EVIDENCE = (
 )
 
 
-def _evidence_for(name: str, assessment: dict | None) -> tuple[dict | None, str | None]:
+def _evidence_for(
+    name: str, assessment: dict | None, page: int = 1
+) -> tuple[dict | None, str | None]:
     """What a server's findings rest on, for its page, or None and why not. With no result
     there's nothing to say. A newer check landing between the two reads would put its numbers
     on the other check's findings, so then nothing is shown and a reload sorts it out."""
@@ -822,7 +827,7 @@ def _evidence_for(name: str, assessment: dict | None) -> tuple[dict | None, str 
     try:
         stored = read_evidence(home(), name)
         if stored is not None and stored.get("assessment") == assessment:
-            return wording.evidence_details(stored), None
+            return wording.evidence_details(stored, page), None
     except Exception as exc:  # noqa: BLE001 - the page still shows its findings without it
         print(f"checker web: can't read the evidence: {type(exc).__name__}", file=sys.stderr)
         return None, UNREADABLE_EVIDENCE

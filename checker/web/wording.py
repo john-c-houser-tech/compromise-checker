@@ -799,20 +799,27 @@ def _log_reach(reach: object) -> str | None:
     return f"Its login logs go back {int(furthest)} days. Anything earlier can't be seen."
 
 
-def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[dict] = ()) -> dict:
+STEPS_PAGE = 100  # steps of the order of events on one page
+
+
+def sequence_of(
+    listed: list[dict], events: list, assessment: dict, also: list[dict] = (), page: int = 1
+) -> dict:
     """What happened, in order (U.5b): each logged event behind a finding as a step, to the
     second or finer, with the time since the step before, its log, and the findings it led
     to; the threat packs' windows as marks among them. `listed` are the findings with a card,
     which a step links to; `also` are the "For information" ones, whose events are steps too
     but with no card to link to (John, 2026-12-12). A step's anchor is its event's place in
-    this check's parse, so it stays put. Steps are grouped by day (UTC). Past MAX_TIMELINE
-    steps both ends are kept: the first signs and the latest.
+    this check's parse, so it stays put. Steps are grouped by day (UTC). Past
+    STEPS_PAGE steps they are in pages, and `page` is the one given (the nearest there is), so
+    none is left out: log lines with forged times could otherwise push an attack's own steps
+    into a part not shown (John, 2026-12-25). `first_step` says which page each is on.
 
     A finding about a state has no time of its own: one resting on a change goes in as "some
     time between" the two checks it fell between (U.5b-2): the last check and this one when it
     was certainly made since the last (`since_previous`), the baseline's and this one
     otherwise, placed at the earlier. A step whose finding is part of a pattern says so."""
-    from checker.report import MAX_MARKED, MAX_TIMELINE, _brief, exposure_marks
+    from checker.report import MAX_MARKED, _brief, exposure_marks
 
     steps: dict[int, dict] = {}
     carded = [(f, True) for f in listed] + [(f, False) for f in also]
@@ -870,13 +877,8 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     # Lines logged in the same second keep the log's own order.
     ordered = sorted(steps.values(), key=lambda s: (s["moment"], s["index"]))
     count = len(ordered)
-    # Decided before any cut: a step tied to a finding with a card.
+    # A step tied to a finding with a card, on whichever page.
     leads = any(f["linked"] for s in ordered for f in s["findings"])
-    if count > MAX_TIMELINE:
-        head, tail = ordered[: MAX_TIMELINE // 3], ordered[-(MAX_TIMELINE - MAX_TIMELINE // 3) :]
-        left_out = count - len(head) - len(tail)
-        said = f"{left_out} step{'' if left_out == 1 else 's'} not shown"
-        ordered = [*head, {"kind": "cut", "moment": head[-1]["moment"], "text": said}, *tail]
     marks = []
     windows = []
     exposures = assessment.get("exposures") if isinstance(assessment, dict) else None
@@ -902,9 +904,7 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
     items = sorted([*ordered, *marks, *between], key=lambda s: (s.get("seen", False), s["moment"]))
     before = None
     for item in items:
-        if item["kind"] == "cut":
-            before = None  # the time since a step not shown would mislead
-        elif item["kind"] == "step":
+        if item["kind"] == "step":
             item["clock"] = _clock(item["shown"])
             if before is not None:
                 if item["precise"] and before["precise"]:
@@ -917,12 +917,22 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                     seconds = (shown - before["shown"].replace(microsecond=0)).total_seconds()
                     item["gap"] = _gap(max(seconds, 0), precise=False)
             before = item
+    # A page is STEPS_PAGE steps and what falls among them; what's after the last step is on the
+    # last page.
+    pages = max(1, math.ceil(count / STEPS_PAGE))
+    page = min(max(page, 1), pages)
+    steps_before = 0
+    for item in items:
+        item["page"] = min(steps_before // STEPS_PAGE + 1, pages)
+        steps_before += item["kind"] == "step"
     # Under the day its shown time falls on (a rounded 23:59:59.6 is the next day's 00:00:00),
     # and never back to a day already passed.
     # Seen at this check has a heading of its own, after the days: the check can run past
     # midnight, so the last day's heading may not be its date.
     days: list[dict] = []
     for item in items:
+        if item["page"] != page:
+            continue
         day = item.get("shown", item["moment"]).date()
         if item.get("seen"):
             days.append({"day": day, "date": "", "heading": "At this check", "items": [item]})
@@ -938,14 +948,20 @@ def sequence_of(listed: list[dict], events: list, assessment: dict, also: list[d
                 # The address after the page's, for "See F-n in order": a finding between two
                 # checks lands on its own line, and a folded list is asked to open, so no
                 # browser needs to open it by itself.
+                asked = [f"page={item['page']}"] if item["page"] > 1 else []
                 where = f"#{item['anchor']}"
                 if item["kind"] == "between":
-                    opened = f"?open={item['anchor']}" if item["folded"] else ""
-                    where = f"{opened}#{item['anchor']}-F-{led_to['number']}"
+                    asked += [f"open={item['anchor']}"] if item["folded"] else []
+                    where = f"#{item['anchor']}-F-{led_to['number']}"
+                where = f"?{'&'.join(asked)}{where}" if asked else where
                 first_step.setdefault(led_to["number"], where)
     return {
         "days": days,
         "count": count,
+        "page": page,
+        "pages": pages,
+        "first": (page - 1) * STEPS_PAGE + 1,  # the steps on this page, counted from 1
+        "last": min(page * STEPS_PAGE, count),
         "first_step": first_step,
         "leads": leads,
         "between": any(not item["seen"] for item in between),
@@ -1091,7 +1107,7 @@ def _gap(seconds: float, precise: bool = True) -> str:
     return f"{said} {hours} h later" if hours else f"{said} later"
 
 
-def evidence_details(stored: dict) -> dict:
+def evidence_details(stored: dict, page: int = 1) -> dict:
     """What a server's findings rest on, for its page. Parts that can't be worked out or
     weren't stored are said to be missing: the rest of the page still shows."""
     from checker.report import current_versions, excerpts
@@ -1100,6 +1116,8 @@ def evidence_details(stored: dict) -> dict:
     nothing = {
         "days": [],
         "count": 0,
+        "page": 1,
+        "pages": 1,
         "first_step": {},
         "leads": False,
         "between": False,
@@ -1155,7 +1173,7 @@ def evidence_details(stored: dict) -> dict:
         )
     try:
         rest = [f for f in in_effect if f not in listed]
-        sequence = sequence_of(listed, events or [], assessment, also=rest)
+        sequence = sequence_of(listed, events or [], assessment, also=rest, page=page)
     except Exception:  # noqa: BLE001 - as above
         sequence, notes = None, [*notes, "The order of events couldn't be worked out."]
     if sequence is not None and events and any(_event_refs(f) for f in in_effect):

@@ -20,6 +20,7 @@ import pytest
 
 from checker import cli
 from checker import collect as collect_module
+from checker.bundle_reader import READER_FAILED
 from checker.collect import collect_hosts
 from checker.evidence import (
     BUNDLE_COLUMNS,
@@ -1291,6 +1292,25 @@ def test_bundle_show_escapes_the_servers_text(checker_home, capsys):
     assert "\x1b" not in out and "\u202e" not in out
     assert "web\\x1b[2J\\u202e01" in out and "\\ud800" in out
     assert "Problem    sudo: \\x1b[31mok\\\\x1b" in out
+
+
+def test_bundle_show_doesnt_read_what_stopped_its_reader(checker_home, capsys, monkeypatch):
+    """The reader has a memory limit; this command, reading the same stream, has none."""
+    config, _ = initialise(checker_home)
+    store = Store(database_file(checker_home))
+    row = dict.fromkeys(BUNDLE_COLUMNS)
+    row.update(id="b1", host="h", run_id="r", path="/nowhere", status="broken",
+               started_at="2026-12-05T00:00:00+00:00", ended_at="2026-12-05T00:00:00+00:00",
+               collector_sha256="x", plaintext_sha256="x", plaintext_bytes=1,
+               ciphertext_sha256="x", ciphertext_bytes=1, recipients=json.dumps(config.recipients),
+               problem=seal_text(f"{READER_FAILED} (MemoryError)", config.recipients))  # fmt: skip
+    store.record_bundle(row)
+    store.close()
+    monkeypatch.setattr(cli, "open_bundle", lambda *a: pytest.fail("read again"))
+    args = cli.build_parser().parse_args(["bundle", "show", "b1"])
+    assert cli.cmd_bundle_show(args) == 0
+    out = capsys.readouterr().out
+    assert "broken" in out and "MemoryError" in out and "isn't read here" in out
 
 
 async def test_a_peer_that_accepts_and_stays_silent_answered(server, monkeypatch):

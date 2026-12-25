@@ -365,9 +365,12 @@ IMPERATIVE_COMMAND = re.compile(
     r"\b(?:run|then|execute|afterwards|next|use)\b[^.;\n]{0,24}?" + COMMAND_TRANSFER.pattern,
     re.IGNORECASE,
 )
+# The last two are tried only where a run of such characters starts, so a long answer without a
+# destination is read once through, not again from each of its characters.
 DESTINATION = re.compile(
     r"\b(?:IP|DOMAIN|EMAIL|HOST)[-\u2010-\u2015\u2212\u2011]\d+|https?://|ftp://|"
-    r"[\w.-]+@[\w.-]+|\b[\w-]+(?:\.[\w-]+)+/[\w./%?=&-]*",
+    r"(?<![\w.-])[\w.-]+@[\w.-]+|"
+    r"(?<![\w-])(?<![\w-]\.)(?:-+\.)*-*\w[\w-]*(?:\.[\w-]+)+/[\w./%?=&-]*",
     re.IGNORECASE,
 )
 _ADDRESS_LIKE = re.compile(r"(?<![\w:.])[0-9A-Fa-f:.]{3,}(?![\w:])")

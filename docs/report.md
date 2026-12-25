@@ -29,8 +29,9 @@ first.
   - its exposure and hygiene findings, in a section of their own (DESIGN.md
     §2 principle 9);
   - a timeline of the logged events behind the findings (past 300, the
-    first 100 and the last 200, with a note of how many are left out:
-    the earliest are often the first signs), with each threat pack's
+    findings take turns, the most serious first: each one's first event,
+    then its latest, and so on, so no finding's events push out another's;
+    a note says how many are left out at each place), with each threat pack's
     window and the host's exposure in it marked (from, and until, "at the
     latest" where only the fix's last install time is known);
   - its coverage: each log's reach, the gaps, and the checks that didn't run.

@@ -737,13 +737,14 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .step-body { min-width: 0; } /* a long line scrolls in its own box, never widening the page */
 .step-source { font-size: 0.875rem; }
 .step.mark { font-weight: 700; color: var(--unknown); }
-.step.cut { display: block; }
+.step-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; margin: 1rem 0; }
+.step-pages p { margin: 0; }
+.step-pages a { display: inline-flex; align-items: center; min-height: 44px; }
 .step.between { display: block; }
 .step.between > * + *, .step.between details > * + * { margin-top: 0.25rem; }
 .step.between summary { min-height: 44px; display: list-item; padding: 0.5rem 0; }
 .step.between .led-to { scroll-margin-top: 4.5rem; }
 .step.between .led-to:target { background: var(--accent-soft); }
-.step.cut { color: var(--quiet); font-weight: 400; font-style: italic; }
 @media (max-width: 40rem) {
   .step { grid-template-columns: 1fr; }
 }

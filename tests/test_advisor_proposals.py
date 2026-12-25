@@ -842,3 +842,45 @@ def test_a_request_that_came_to_nothing_shows_for_every_role(sudo_host):
     for title in ("whitelist proposals", "coverage suggestions", "remediation"):
         assert f"AI advisor, {title}: a request (claude-opus-5-5," in html
     assert html.count("declined by the model&#39;s safety checks (cyber)") >= 3
+
+
+def _exe_rule(exe, *named, account=None):
+    from checker.advisor.proposals import _exactness, _rule
+
+    match = {"check": "process.executable", "exe": exe}
+    if account:
+        match["account"] = account
+    rule = _rule({"id": "x", "match": match, "reason": "r", "expires_in_days": 5}, TODAY)
+    return _exactness(
+        rule, [finding("process.executable", "medium", [f"exe:{e}"], "x") for e in named]
+    )
+
+
+@pytest.mark.parametrize(
+    "exe",
+    ["/usr/sbin/php-fpm8.3", "/usr/bin/php8.3-fpm", "/usr/bin/pypy3", "/usr/bin/env",
+     "/usr/bin/gawk", "/usr/bin/Rscript", "/usr/bin/tclsh8.6", "/usr/libexec/platform-python3.9",
+     "/usr/lib64/ld-linux-x86-64.so.2", "/usr/bin/python3.12", "/usr/bin/bash"],
+)  # fmt: skip
+def test_every_interpreter_needs_an_account(exe):
+    assert "interpreter" in _exe_rule(exe, exe)
+    assert _exe_rule(exe, exe, account="deploy") is None
+
+
+def test_a_pattern_over_interpreters_needs_an_account():
+    """The guard used to test the pattern, not what it stands for."""
+    named = ("/usr/bin/python3.12", "/usr/bin/perl")
+    assert "interpreter" in _exe_rule("/usr/bin/p*", *named)
+    # Nor may it cover one the findings don't name, hidden once it ran.
+    assert "interpreter" in _exe_rule("/usr/bin/p*", "/usr/bin/pone", "/usr/bin/ptwo")
+    assert _exe_rule("/opt/app/worker-*", "/opt/app/worker-1", "/opt/app/worker-2") is None
+
+
+@pytest.mark.parametrize("exe", ["/usr/bin/envoy", "/usr/bin/shotwell", "/usr/sbin/nginx"])
+def test_a_name_that_only_starts_like_an_interpreter_s_doesnt(exe):
+    assert _exe_rule(exe, exe) is None
+
+
+def test_a_path_too_long_to_try_is_only_by_hand():
+    (result,) = judged(proposal(exe="/usr/bin/" + "a" * 600))
+    assert not result.accepted and "longer than 512 characters" in result.reason

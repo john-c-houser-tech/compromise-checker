@@ -45,6 +45,8 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import math
+import socket
 import ssl
 import time
 import urllib.error
@@ -67,7 +69,7 @@ INDEX = "index.yaml"
 MAX_INDEX_BYTES = MAX_BYTES  # what the YAML reader reads at most
 MAX_KEY_LIST_BYTES = 64 * 1024
 TIMEOUT = 30.0  # seconds a socket may wait for each read
-DEADLINE = 120.0  # seconds a whole file may take, however it trickles in
+DEADLINE = 120.0  # seconds a whole file may take: connecting, redirects, headers and all
 SKEW_DAYS = 1  # an index issued further ahead of this clock is pointed out
 # An index older than this is pointed out (pull, `packs list`): the index is
 # signed again at least monthly, even with nothing new, so a source that
@@ -145,15 +147,81 @@ class _HttpsOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
             raise urllib.error.URLError(f"refused a redirect away from HTTPS, to {newurl[:200]}")
+        fp.close()  # urllib would read the redirect's own body first, however long
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def opener() -> urllib.request.OpenerDirector:
-    """HTTPS with the system's certificates, TLS 1.2 or newer, and redirects only to HTTPS."""
+class _Late(TimeoutError):
+    """The whole request's time is up."""
+
+
+def _left(until: float) -> float:
+    """Seconds a socket may wait now: TIMEOUT, or what is left of the request's time."""
+    left = until - time.monotonic()
+    if left <= 0:
+        raise _Late
+    return min(TIMEOUT, left)
+
+
+def _connect_until(until: float):
+    """socket.create_connection, for one name's addresses together: each alone has the timeout."""
+
+    def connect(address, timeout=None, source_address=None):
+        host, port = address
+        failed: OSError | None = None
+        for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+            try:
+                return socket.create_connection(info[4][:2], _left(until), source_address)
+            except _Late:
+                raise
+            except OSError as exc:
+                failed = exc
+        raise failed or OSError(f"{host} has no address")
+
+    return connect
+
+
+def _tls_until(until: float) -> type[ssl.SSLSocket]:
+    """A TLS socket each of whose reads waits no longer than what is left of the request's time:
+    a server sending its headers a byte at a time would otherwise get the timeout afresh for
+    each byte. (The handshake has one timeout for the whole of it already.)"""
+
+    class Until(ssl.SSLSocket):
+        def recv_into(self, *args, **kwargs):
+            self.settimeout(_left(until))
+            return super().recv_into(*args, **kwargs)
+
+        def do_handshake(self, *args, **kwargs):
+            self.settimeout(_left(until))
+            return super().do_handshake(*args, **kwargs)
+
+    return Until
+
+
+class _Until(urllib.request.HTTPSHandler):
+    """HTTPS connections that share one deadline, a redirect's with the first one's."""
+
+    def __init__(self, context: ssl.SSLContext, until: float) -> None:
+        super().__init__(context=context)
+        self._until = until
+
+    def https_open(self, req):
+        def connection(host, **kwargs):
+            made = http.client.HTTPSConnection(host, context=self._context, **kwargs)
+            made._create_connection = _connect_until(self._until)
+            return made
+
+        return self.do_open(connection, req)
+
+
+def opener(until: float = math.inf) -> urllib.request.OpenerDirector:
+    """HTTPS with the system's certificates, TLS 1.2 or newer, and redirects only to HTTPS;
+    `until`, a time.monotonic(), is when everything about its request must be over."""
     context = ssl.create_default_context()
     if context.minimum_version < ssl.TLSVersion.TLSv1_2:  # a stricter system setting stays
         context.minimum_version = ssl.TLSVersion.TLSv1_2
-    return urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _HttpsOnly())
+    context.sslsocket_class = _tls_until(until)
+    return urllib.request.build_opener(_Until(context, until), _HttpsOnly())
 
 
 def fetch(url: str, limit: int) -> bytes | None:
@@ -164,13 +232,14 @@ def fetch(url: str, limit: int) -> bytes | None:
     request = urllib.request.Request(  # noqa: S310 - https only, checked above
         url, headers={"User-Agent": "compromise-checker"}
     )
-    started = time.monotonic()
+    until = time.monotonic() + DEADLINE
+    late = f"{url[:200]}: took longer than {DEADLINE:.0f} seconds"
     try:
-        with opener().open(request, timeout=TIMEOUT) as response:
+        with opener(until).open(request, timeout=TIMEOUT) as response:
             chunks, size = [], 0
             while size <= limit:
-                if time.monotonic() - started > DEADLINE:
-                    raise PullError(f"{url[:200]}: took longer than {DEADLINE:.0f} seconds")
+                if time.monotonic() > until:
+                    raise PullError(late)
                 # read1: what one read of the socket gives, so a server
                 # sending a byte at a time can't hold the loop past the
                 # deadline by more than one socket timeout.
@@ -184,6 +253,8 @@ def fetch(url: str, limit: int) -> bytes | None:
             return None
         raise PullError(f"{url[:200]}: the server answered {exc.code}") from None
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
+        if time.monotonic() > until:
+            raise PullError(late) from None
         reason = getattr(exc, "reason", None) or f"{type(exc).__name__}: {exc}"
         raise PullError(f"{url[:200]}: {reason}") from None
     if size > limit:

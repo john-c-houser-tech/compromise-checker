@@ -38,7 +38,8 @@ Each server has its own page. It opens on what happened, in order: the logged st
 findings, each to the second with the time since the step before, so the pace shows. A finding about
 a change, with no logged time of its own, sits between the two checks it fell between; anything else
 the check saw with no time of its own, such as a program running then, is at the end, as seen at
-that check; and a step that's part of a pattern says so. A switch at the top goes to what was found,
+that check; and a step that's part of a pattern says so. Past 100 steps they are in pages, and a
+finding's "in order" link opens the page its first step is on. A switch at the top goes to what was found,
 and under each finding the excerpts it rests on, each with its source, time and finding number (a
 long line scrolls sideways, or wraps with "Wrap long lines"), and for whoever looks into it, the
 collection's fingerprints and record of custody. A server with no step tied to a finding rated above
@@ -55,7 +56,7 @@ results from this tool, with addresses replaced:
 
 To take them again: `tests/integration/demo.py up --days N` runs the demo fleet's story on
 throwaway servers, `demo.py save DIR` brings its data down, and `tests/integration/screenshots.py
---dataset DIR` photographs it. It works on a throwaway copy, so the saved folder is only read.
+--dataset DIR` photographs it, as the pages were when it was saved. It works on a throwaway copy, so the saved folder is only read.
 Every page is scrubbed of the demo's addresses and any public address on its way to the browser,
 and the run stops if any survive.
 

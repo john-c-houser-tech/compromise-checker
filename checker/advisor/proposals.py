@@ -50,7 +50,7 @@ from pydantic import ValidationError
 
 from checker.correlate import CHAINS
 from checker.report import visible
-from checker.whitelist import Rule, matches
+from checker.whitelist import Rule, matches, path_matches
 
 MAX_DAYS = 90
 OWNER_PLACEHOLDER = "proposal"  # only for validating; the file leaves it empty
@@ -75,12 +75,55 @@ HAND_ONLY = CRITICAL_CHECKS | CHAIN_CHECKS | {"web.exploit"}
 # process's own name, which it sets itself: it narrows nothing).
 MUST_NAME = ("account", "group", "key", "module", "package", "address", "path", "exe",
              "container", "image")  # fmt: skip
-# Interpreters run whatever script they are given: as an exe they narrow
-# nothing by themselves.
+# Interpreters, and programs that start whatever they are given (env, sudo, the
+# dynamic loader), run any script: as an exe they narrow nothing by themselves.
 INTERPRETERS = re.compile(
-    r"(?:^|/)(?:python[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node(?:js)?|java|php[0-9.]*(?:-fpm)?"
-    r"|bash|dash|sh|zsh|ksh|busybox|lua[0-9.]*|deno|bun)$"
+    r"(?:^|/)(?:(?:platform-)?python[0-9.]*[dt]?|pypy[0-9.]*|perl[0-9.]*|j?ruby[0-9.]*"
+    r"|node(?:js)?[0-9.]*|java|php[0-9.]*(?:-?(?:fpm|cgi|cli|dbg)[0-9.]*)?|lsphp[0-9.]*"
+    r"|r?bash|dash|a?sh|zsh[0-9.-]*|m?ksh[0-9]*|t?csh|fish|pwsh|busybox|toybox"
+    r"|lua(?:jit)?[0-9.-]*|deno|bun|[gmn]?awk|original-awk|Rscript|R|tclsh[0-9.]*|wish[0-9.]*"
+    r"|expect|guile[0-9.]*|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs"
+    r"|flock|script|sudo|su|doas|runuser|gdb|strace|unshare|nsenter|chroot|setpriv|systemd-run"
+    r"|ld\.so|ld-linux[\w.-]*|ld-musl[\w.-]*|ld-[0-9.]+\.so)"
+    r"(?:-[0-9.]+|-dbg|-mri|[.-]static|-(?:x86_64|aarch64|i[3-6]86)[\w.-]*)?$"
 )
+
+
+def _interpreter_names() -> tuple[str, ...]:
+    """Names such programs have, tried against a proposed pattern: it may cover one that none
+    of the findings names, which would then be hidden when it ran."""
+    names = (
+        "python python2 python3 platform-python pypy pypy3 perl ruby jruby node nodejs java php"
+        " php-fpm php-cgi lsphp bash rbash dash sh ash zsh zsh5 ksh ksh93 mksh csh tcsh fish pwsh"
+        " busybox busybox.static toybox lua luajit deno bun awk gawk mawk nawk original-awk"
+        " Rscript R tclsh wish expect guile guile-2.2 guile-3.0 env nohup setsid timeout nice"
+        " ionice stdbuf xargs flock script sudo su doas runuser gdb strace unshare nsenter chroot"
+        " setpriv systemd-run ld.so ld-linux-x86-64.so.2 ld-linux-aarch64.so.1"
+        " ld-musl-x86_64.so.1"
+    ).split()
+    names += [f"python2.{n}" for n in range(4, 8)]
+    for n in range(31):
+        names += [f"python3.{n}", f"python3.{n}-dbg", f"platform-python3.{n}", f"pypy3.{n}"]
+    for major in (5, 7, 8, 9):
+        names += [f"php{major}", f"lsphp{major}"]
+        for minor in range(10):
+            v, short = f"{major}.{minor}", f"{major}{minor}"
+            names += [f"php{v}", f"php{short}", f"php-fpm{v}", f"php{v}-fpm", f"php-cgi{v}",
+                      f"php{v}-cgi", f"lsphp{short}", f"lsphp{v}"]  # fmt: skip
+    names += [f"ruby{major}.{minor}" for major in (2, 3, 4) for minor in range(10)]
+    names += [f"perl5.{n}" for n in range(8, 61)]
+    names += [f"perl5.{n}.{p}" for n in range(8, 61, 2) for p in range(5)]
+    names += [f"node{dash}{n}" for n in range(8, 41) for dash in ("", "-")]
+    names += [f"lua5.{n}" for n in range(1, 6)]
+    names += [f"{name}{v}" for name in ("tclsh", "wish") for v in ("8.5", "8.6", "8.7", "9.0")]
+    names += [f"{n}{end}" for n in names if n[-1].isalpha() for end in ("-static", "-dbg", "-mri")]
+    return tuple(names)
+
+
+INTERPRETER_NAMES = _interpreter_names()
+# A proposed path or exe longer than this is only by hand: real file names stop at 255
+# characters, and a long pattern takes long to try against every stored finding.
+MAX_PATTERN = 512
 FINDING_ID = re.compile(r"F-([1-9][0-9]{0,5})")
 WILDCARDS = re.compile(r"[*?]")
 WIDEST = {4: 24, 6: 64}  # the widest network a proposal may name
@@ -184,6 +227,22 @@ def _identity(finding: dict[str, Any]) -> tuple:
     )
 
 
+def _covers_interpreter(pattern: str) -> bool:
+    """Whether an exe pattern with a wildcard covers a program that runs any script."""
+    directory, _, last = pattern.rpartition("/")
+    last = "/" + last
+    if not WILDCARDS.search(last):
+        return False
+    # A replaced or removed program's exe says so after its name.
+    return any(
+        path_matches(last, f"/{name}{said}")
+        for name in INTERPRETER_NAMES
+        # systemd's own services are named systemd-… too, in a folder systemd-run isn't in.
+        if not name.startswith("systemd-run") or directory.endswith("bin")
+        for said in ("", " (deleted)")
+    )
+
+
 def _exactness(rule: Rule, named: list[dict[str, Any]]) -> str | None:
     """Why the rule is wider than its findings need, or None."""
     for kind in MUST_NAME:
@@ -207,9 +266,15 @@ def _exactness(rule: Rule, named: list[dict[str, Any]]) -> str | None:
             return f"its {kind} pattern must stay in the findings' one directory"
         if not last.strip("*?"):
             return f"its {kind} pattern's last part is wildcards alone"
-    exe = rule.match.exe
-    if exe is not None and INTERPRETERS.search(exe) and rule.match.account is None:
-        return "its exe is an interpreter, which runs any script: name the account too"
+    if rule.match.exe is not None and rule.match.account is None:
+        exes = {rule.match.exe, *(v for f in named for v in _entities(f, "exe"))}
+        if any(INTERPRETERS.search(e.removesuffix(" (deleted)")) for e in exes) or (
+            _covers_interpreter(rule.match.exe)
+        ):
+            return (
+                "its exe is an interpreter, which runs any script: name the account too, or add"
+                " it by hand"
+            )
     if rule.match.address is not None:
         network = ipaddress.ip_network(rule.match.address)
         if network.prefixlen < WIDEST[network.version]:
@@ -369,6 +434,11 @@ def judge(
             problem = "its layer must be host or group"
         elif proposal.get("layer") == "group" and not group:
             problem = "it is for the group, and the host is in none"
+        elif any(len(p or "") > MAX_PATTERN for p in (rule.match.path, rule.match.exe)):
+            problem = f"it names a path longer than {MAX_PATTERN} characters: only by hand"
+        elif wide := [k for k in ("path", "exe") if "**" in (getattr(rule.match, k) or "")]:
+            # Before it is tried: against a long path, one takes long.
+            problem = f"its {wide[0]} pattern uses **: only by hand"
         elif rule.match.check in HAND_ONLY:
             problem = f"{rule.match.check} can raise critical findings: its rules are only by hand"
         named: list[int] = []

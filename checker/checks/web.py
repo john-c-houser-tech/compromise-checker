@@ -23,6 +23,7 @@ from urllib.parse import unquote
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time, span
 from checker.checks.files import SCRIPT
 from checker.events import WEB_SCRIPT_PATH, Event
+from checker.shellcommands import commands, read
 
 WEB_USERS = {"www-data", "apache", "nginx", "http", "wwwrun", "lighttpd"}
 # The processes that run web applications' code.
@@ -97,6 +98,12 @@ LOGIN_SESSION = {
     "cron",
     "crond",
 }
+# What runs text it is given, by name or as a word anywhere in a command (find -exec sh).
+RUNS_TEXT = re.compile(
+    r"(?:^|[\s;&|`('\"=/{])(?:(?:ba|da|a|z|k|mk)?sh|busybox|eval|exec|-exec|xargs|parallel|ssh|su|sudo"
+    r"|doas|runuser|watch|script|trap|system|popen|proc_open|passthru|shell_exec"
+    r"|(?:php|perl|python|ruby|node)[0-9.]*\s+-\w*[cer])(?=$|[\s;&|`)('\"])"
+)
 AUID_UNSET = 4294967295
 MAX_EVIDENCE = 50
 ERROR_BURST = 20
@@ -121,10 +128,12 @@ def _shell_text(command: str) -> str | None:
     return None
 
 
-def _first_command(text: str) -> str:
-    """The name of the first program a shell's command runs. It ends at a
-    space or at the shell's own punctuation: `id;…`, `id|…`, `id&&…`."""
-    return _program(re.split(r"[\s;&|<>]", text.strip("'\" \t\r\n"), maxsplit=1)[0])
+def _unquoted(text: str) -> str:
+    """A command without quotes around the whole of it, as some logs write it."""
+    text = text.strip()
+    if len(text) > 1 and text[0] in "'\"" and text[-1] == text[0] and text.count(text[0]) == 2:
+        text = text[1:-1]
+    return text
 
 
 def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str] | None:
@@ -139,12 +148,15 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
             return "an interactive shell", "high"
         if PHP_MAIL.match(command.strip()):
             return None
-        first = _first_command(text)
-        chained = {_program(w) for w in re.split(r"[;&|`]+|\$\(", text)[1:] for w in w.split()[:1]}
+        (started, unclear), after = read(_unquoted(text), program), set()
+        if unclear or RUNS_TEXT.search(text) or RUNS_TEXT.search(" ".join(started)):
+            # Quoted text may be run too, so what follows a shell's punctuation in it counts.
+            parts = re.split(r"[;&|`]+|\$\(", text)[1:]
+            after = {_program(w.strip("'\"")) for part in parts for w in part.split()[:1]}
         if (
             SHELL_DANGER.search(text)
-            or first in RECON
-            or chained & RECON
+            or RECON.intersection(started)
+            or after & RECON
             or READS_SECRETS.search(text)
         ):
             return "a shell running an attacker's command", "high"
@@ -287,7 +299,10 @@ def worker_child(context: Context) -> list[Finding]:
         # One finding per kind of command: an attacker's among a site's own
         # jobs stays apart.
         text = _shell_text(command) if program in SHELLS else None
-        head = _first_command(text or command) or program
+        if text:
+            head = next(iter(commands(_unquoted(text), program)), program)
+        else:
+            head = _program(next(iter(command.split()), "")) or program
         groups.setdefault((webs[uid], program, head), []).append((index, event, judged))
     for (account, program, _), found in sorted(groups.items()):
         events = [e for _, e, _ in found]

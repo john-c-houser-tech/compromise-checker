@@ -497,3 +497,19 @@ def test_a_background_start_is_refused_while_a_terminal_holds_the_lock(base, tmp
     after = sorted(p.name for p in folder.iterdir())
     assert "progress.json" not in after and "check.json" not in after, (before, after)
     assert not updates._lock.locked(), "released again"
+
+
+@pytest.mark.parametrize("bad", [b"[" * 60_000, b'{"a":' * 60_000])
+def test_a_list_nested_too_deeply_is_said_so(bad):
+    with pytest.raises(updates.UpdateError, match="couldn't be read"):
+        updates.versions_listed(bad)
+
+
+def test_a_version_of_thousands_of_digits_is_left_out():
+    """int() refuses more than 4,300 digits, and the list isn't signed."""
+    from checker import releases
+
+    text = listing(("v1.2." + "3" * 4301, False, False), ("v0.1.0", False, False))
+    assert updates.versions_listed(text) == ["0.1.0"]
+    with pytest.raises(releases.ReleaseError):
+        releases.version_key("1.2." + "3" * 4301)

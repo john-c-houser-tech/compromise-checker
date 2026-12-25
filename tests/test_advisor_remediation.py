@@ -398,3 +398,35 @@ def test_a_plan_for_a_case_whose_text_addresses_an_ai_is_shown_with_a_warning(
     assert cli.main(["advise", "web01", "--role", "remediation", "--yes"]) == 0
     out = capsys.readouterr().out
     assert "Warning: text in the case (F-" in out and "Preserve evidence first:" in out
+
+
+@pytest.mark.parametrize("filler", ["a-", "a", "a.", "-.", "a.-", "a@", "1:"])
+def test_a_long_answer_is_checked_quickly(filler):
+    """Reading one took time with the square of its length."""
+    import time
+
+    long = filler * (30_000 // len(filler))
+    started = time.perf_counter()
+    try:
+        check(answer(tell=[{"role": long, "what": long, "when": long}]))
+    except InvalidAnswer:
+        pass
+    assert time.perf_counter() - started < 2
+
+
+def test_a_destination_is_found_where_it_used_to_be():
+    """Against the pattern as it was, which tried every character of a run."""
+    import random
+    import re
+
+    from checker.advisor.roles import DESTINATION
+
+    before = re.compile(r"[\w.-]+@[\w.-]+|\b[\w-]+(?:\.[\w-]+)+/[\w./%?=&-]*", re.IGNORECASE)
+    pick = random.Random(3)  # noqa: S311 - the same strings each run
+    seen = set()
+    for _ in range(60_000):
+        text = "".join(pick.choices("ab.-/@ ", k=pick.randrange(12)))
+        found = bool(DESTINATION.search(text))
+        assert found == bool(before.search(text)), text
+        seen.add(found)
+    assert seen == {True, False}

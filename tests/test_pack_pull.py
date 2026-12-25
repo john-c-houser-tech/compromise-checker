@@ -323,7 +323,9 @@ def test_a_redirect_away_from_https_is_refused():
     request = urllib.request.Request(SOURCE + "index.yaml")  # noqa: S310 - never opened
     with pytest.raises(urllib.error.URLError, match="away from HTTPS"):
         handler.redirect_request(request, None, 302, "Found", {}, "http://evil.example/")
-    moved = handler.redirect_request(request, None, 302, "Found", {}, "https://cdn.example/x")
+    answer = io.BytesIO(b"x" * 100)
+    moved = handler.redirect_request(request, answer, 302, "Found", {}, "https://cdn.example/x")
+    assert answer.closed, "its own body, however long, isn't read"
     assert moved.full_url == "https://cdn.example/x"
 
 
@@ -629,7 +631,7 @@ def test_a_server_sending_a_byte_at_a_time_is_cut_off_at_the_deadline(monkeypatc
         def open(self, request, timeout):
             return response
 
-    monkeypatch.setattr(pulling, "opener", lambda: Opener())
+    monkeypatch.setattr(pulling, "opener", lambda until: Opener())
     monkeypatch.setattr(pulling, "DEADLINE", 0.3)
     started = time.monotonic()
     try:
@@ -739,3 +741,179 @@ def test_a_revocation_that_came_with_the_tool_is_said_by_the_pull(nouriloop, hom
     done = run(home, repo)
     assert done.retired_by_keys == ["example-2026-10-v2.yaml"] and done.key_list is None
     assert done.added == [("example-2026-10", 3, "added")]
+
+
+@pytest.fixture
+def tls_server(tmp_path, monkeypatch):
+    """A server on this machine whose certificate the pull trusts: what it sends is up to the
+    test, given the connection and how many came before it."""
+    import socket
+    import threading
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    made = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), True)
+        .sign(key, hashes.SHA256())
+    )
+    pem = tmp_path / "server.pem"
+    pem.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        + made.public_bytes(serialization.Encoding.PEM)
+    )
+    real = ssl.create_default_context
+    monkeypatch.setattr(ssl, "create_default_context", lambda: real(cafile=str(pem)))
+    serving = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    serving.load_cert_chain(pem)
+    listener = socket.create_server(("127.0.0.1", 0))
+    over = threading.Event()
+
+    def start(answer):
+        def one(raw, count):
+            try:
+                with serving.wrap_socket(raw, server_side=True) as connection:
+                    connection.recv(4096)
+                    answer(connection, count, over)
+            except OSError:
+                pass  # the pull hung up
+
+        def serve():
+            count = 0
+            while not over.is_set():
+                try:
+                    raw, _ = listener.accept()
+                except OSError:
+                    return
+                threading.Thread(target=one, args=(raw, count), daemon=True).start()
+                count += 1
+
+        threading.Thread(target=serve, daemon=True).start()
+        return f"https://localhost:{listener.getsockname()[1]}/"
+
+    yield start
+    over.set()
+    listener.close()
+
+
+def test_a_file_comes_over_real_tls_and_through_a_redirect(tls_server):
+    def answer(connection, count, over):
+        if count == 0:
+            connection.sendall(b"HTTP/1.1 302 Found\r\nLocation: /moved\r\n\r\n")
+        else:
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")
+
+    assert fetch(tls_server(answer) + "x", 100) == b"hello"
+
+
+@pytest.mark.parametrize("slow", ["headers", "redirects"])
+def test_the_deadline_covers_headers_and_redirects(tls_server, monkeypatch, slow):
+    """Each read, and each redirect, used to get the socket's own timeout afresh."""
+    import time
+
+    def answer(connection, count, over):
+        if slow == "headers":
+            connection.sendall(b"HTTP/1.1 200 OK\r\nX: ")
+            while not over.wait(0.05):
+                connection.sendall(b"x")
+        else:
+            over.wait(0.4)
+            connection.sendall(b"HTTP/1.1 302 Found\r\nLocation: /%d\r\n\r\n" % count)
+
+    monkeypatch.setattr(pulling, "DEADLINE", 1.0)
+    url = tls_server(answer)
+    started = time.monotonic()
+    with pytest.raises(PullError, match="took longer than"):
+        fetch(url + "x", 100)
+    assert time.monotonic() - started < 3
+
+
+def test_every_address_of_a_name_shares_the_deadline(monkeypatch):
+    import socket
+    import time
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *a, **k: [(0, 0, 0, "", (f"192.0.2.{n}", 443)) for n in range(99)],
+    )
+    waits = []
+
+    def refuses(address, timeout, source_address):
+        waits.append(timeout)
+        time.sleep(0.02)
+        raise TimeoutError
+
+    monkeypatch.setattr(socket, "create_connection", refuses)
+    connect = pulling._connect_until(time.monotonic() + 0.1)
+    with pytest.raises(TimeoutError):
+        connect(("packs.example.org", 443))
+    assert 1 < len(waits) < 10 and max(waits) <= 0.1
+
+
+def test_an_analysis_goes_on_when_a_pull_holds_the_packs(home, repo, monkeypatch):
+    from checker.files import locked
+    from checker.packs import store
+
+    repo.index(1, [GOOD])
+    run(home, repo)
+    base = home[0]
+    keys = load_config(base).packs.trusted_keys
+    monkeypatch.setattr(store, "LOCK_WAIT", 0.2)
+    monkeypatch.setattr(store, "shipped_newer", lambda home: True)
+    monkeypatch.setattr(store, "adopt", lambda *a: pytest.fail("adopted without the lock"))
+    with locked(base / "packs" / "state"):
+        packs, problems = store.in_force(base, keys)
+    assert [p.id for p in packs] == ["example-2026-10"] and problems == []
+
+
+def test_the_deadline_covers_a_proxys_answer(monkeypatch):
+    """Before TLS starts, a proxy's reply came through a socket with its own timeout each read."""
+    import socket
+    import threading
+    import time
+
+    listener, over = socket.create_server(("127.0.0.1", 0)), threading.Event()
+
+    def trickles():
+        try:
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(4096)
+                connection.sendall(b"HTTP/1.1 200 OK\r\nX: ")
+                for _ in range(100):  # five seconds: without the limit, it fails and doesn't hang
+                    if over.wait(0.05):
+                        break
+                    connection.sendall(b"x")
+        except OSError:
+            pass  # the pull hung up
+
+    threading.Thread(target=trickles, daemon=True).start()
+    monkeypatch.setenv("https_proxy", f"http://127.0.0.1:{listener.getsockname()[1]}")
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.setattr(pulling, "DEADLINE", 1.0)
+    started = time.monotonic()
+    try:
+        with pytest.raises(PullError, match="took longer than"):
+            fetch("https://packs.example.org/x", 100)
+        assert time.monotonic() - started < 3
+    finally:
+        over.set()
+        listener.close()

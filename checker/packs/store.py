@@ -16,12 +16,13 @@ import os
 import re
 import tempfile
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from checker.files import locked
+from checker.files import LockBusy, locked
 from checker.packs.format import MAX_BYTES, Pack, PackError, read
 from checker.packs.signing import MAX_SIGNATURE_BYTES, SignatureError, verify
 from checker.packs.state import read_state, write_state
@@ -31,6 +32,7 @@ _ACTIVE = re.compile(r"(?P<id>[a-z0-9][a-z0-9-]{0,62})-v(?P<version>[1-9][0-9]{0
 _RETIRED = re.compile(
     r"(?P<id>[a-z0-9][a-z0-9-]{0,62})-v(?P<version>[1-9][0-9]{0,4})-(?P<sha>[0-9a-f]{16})\.yaml"
 )
+LOCK_WAIT = 10.0  # seconds an analysis waits for a pull to finish before it goes on without
 
 
 class StoreError(Exception):
@@ -122,7 +124,9 @@ def in_force(home: Path, organization: list[Any]) -> tuple[list[Pack], list[str]
     try:
         retired = []
         if shipped_newer(home):  # the lock only then: a pull may hold it for minutes
-            with locked(home / "packs" / "state"):
+            # A pull still holding it after LOCK_WAIT isn't waited for: the shipped key list
+            # counts already when keys are read (`active`), and the next analysis adopts it.
+            with suppress(LockBusy), locked(home / "packs" / "state", LOCK_WAIT):
                 retired = adopt(home, organization)
         usable, problems = active(home, organization)
     except Exception as exc:  # noqa: BLE001 - said, not hidden; the analysis goes on

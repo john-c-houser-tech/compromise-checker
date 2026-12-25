@@ -77,6 +77,7 @@ def test_the_two_agree_on_what_is_wrong():
         (data, b"not a signature"),
         (data, b""),
         (data, good.encode() + b"x" * 5000),
+        (data, key.sign(data, comment="not UTF-8: " + chr(0xDCFF))),
     ]
     for content, signature in cases:
         assert not _installer_agrees(content, signature, key)
@@ -395,3 +396,8 @@ def test_the_console_note_puts_the_link_on_a_line_of_its_own():
     link = "https://172-232-170-46.ip.linodeusercontent.com/s/" + "A" * 22
     note = installer.console_notice(link, "")
     assert link in note.splitlines() and len(link) <= 80
+
+
+def test_a_list_nested_too_deeply_stops_plainly():
+    with pytest.raises(installer.Stop, match="can't be read"):
+        installer.read_manifest(b"[" * 60_000, "0.1.0")

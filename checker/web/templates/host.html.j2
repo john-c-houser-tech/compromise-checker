@@ -4,9 +4,17 @@
 {# Long lines of evidence scroll sideways, or wrap: remembered in the address (U.6). #}
 {% macro wrap_switch() %}<p class="wrap-switch">{% if wrap %}Long lines of evidence are wrapped. <a href="{{ wrap_url }}">Show each on one line</a>{% else %}A long line of evidence scrolls sideways. <a href="{{ wrap_url }}">Wrap long lines</a>{% endif %}</p>{% endmacro %}
 {% macro patterns(s) %}{% for title in s.patterns %}<p class="linked">{{ draw.icon("link") }}<span><strong>Part of a pattern{% if title %}:{% else %}.{% endif %}</strong>{% if title %} {{ title }}.{% endif %}</span></p>{% endfor %}{% endmacro %}
+{# The order of events in pages (John, 2026-12-25), above and below the list. #}
+{% macro step_pages(name) %}{% if sequence.pages > 1 %}
+{% macro to(n, words) %}<a href="{{ (in_order_url ~ ("?page=" ~ n if n > 1 else "")) | wrapping(wrap) }}">{{ words }}</a>{% endmacro %}
+<nav class="step-pages" aria-label="{{ name }}">
+  <p>Steps {{ sequence.first }} to {{ sequence.last }} of {{ sequence.count }}, page {{ sequence.page }} of {{ sequence.pages }}</p>
+  {% if sequence.page > 1 %}{{ to(1, "First") }}{{ to(sequence.page - 1, "Earlier") }}{% endif %}
+  {% if sequence.page < sequence.pages %}{{ to(sequence.page + 1, "Later") }}{{ to(sequence.pages, "Last") }}{% endif %}
+</nav>{% endif %}{% endmacro %}
 {# The view in the title too, so a tab, the history and a screen reader's page announcement tell
    the two apart (U.10-2, the review's acceptance check). #}
-{% block title %}{{ row.host.host }}{% if switch %}: {{ "what happened, in order" if view == "sequence" else "findings and evidence" }}{% endif %}: {{ product_name() }}{% endblock %}
+{% block title %}{{ row.host.host }}{% if switch %}: {% if view == "sequence" %}what happened, in order{% if sequence.pages > 1 %} (page {{ sequence.page }} of {{ sequence.pages }}){% endif %}{% else %}findings and evidence{% endif %}{% endif %}: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="server-name">
   <div class="band-in host-band tone-{{ row.tone }}">
@@ -101,10 +109,11 @@
   <h2 id="sequence-name">What happened, in order</h2>
   <p class="note">Times are in UTC, from the server's logs, corrected for its clock where that could be measured. Each step says how long after the one before it came. A server that was broken into can have false logs.</p>
   {% if sequence.between %}<p class="note">A change found by comparing with an earlier check has no logged time: it's shown at the earlier of the two checks it fell between, with the times this tool made them.</p>{% endif %}
-  {% if sequence.seen %}<p class="note">What this check saw with no time of its own, such as a program running now, is at the end.</p>{% endif %}
+  {% if sequence.seen %}<p class="note">What this check saw with no time of its own, such as a program running now, is at the end{% if sequence.pages > 1 %}, on the last page{% endif %}.</p>{% endif %}
   {# The first step may only be where the logs begin. #}
   {% if reach is not none %}<p class="note">{{ reach }}</p>{% endif %}
   {{ wrap_switch() }}
+  {{ step_pages("Pages of steps") }}
   {% for day in sequence.days %}
   <h3>{{ day.heading }}</h3>
   <ol class="happened" role="list">
@@ -131,12 +140,11 @@
     </li>
     {% elif s.kind == "mark" %}
     <li class="step mark"><p class="step-time"><time datetime="{{ s.when }}">{{ s.clock }}</time></p><p>{{ s.text }}</p></li>
-    {% else %}
-    <li class="step cut"><p>{{ s.text }}</p></li>
     {% endif %}
     {% endfor %}
   </ol>
   {% endfor %}
+  {{ step_pages("Pages of steps, again") }}
 </section>
 {% else %}
 {% if all_sections | selectattr("findings") | list %}{{ finding_scale() }}{% endif %}

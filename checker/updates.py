@@ -50,7 +50,9 @@ CHECKED = "check.json"
 PROGRESS = "progress.json"
 OUTCOME_FILE = Path("/var/lib/compromise-checker-update/outcome.json")  # the root service's
 PIP_SECONDS = 1200
-_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+# At most six digits a part: the list isn't signed, and Python refuses to read a number of
+# thousands of digits.
+_TAG = re.compile(r"v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
 _lock = threading.Lock()  # one check or preparation at a time in this process
 
 
@@ -98,7 +100,7 @@ def versions_listed(listing: bytes) -> list[str]:
     version is a hint of where to look for a signed manifest, never a fact about it."""
     try:
         found = json.loads(listing)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # RecursionError: nested too deeply
         raise UpdateError("GitHub's list of releases couldn't be read") from exc
     if not isinstance(found, list):
         raise UpdateError("GitHub's list of releases couldn't be read")

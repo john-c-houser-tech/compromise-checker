@@ -833,23 +833,16 @@ def test_a_time_at_the_calendars_end_loses_only_its_own_step():
     assert found["count"] == 1 and found["first_step"] == {1: "#E-1"}
 
 
-def test_which_view_leads_is_decided_before_the_cut(monkeypatch):
-    from checker import report
-    from checker.web.wording import sequence_of
+def test_which_view_leads_is_decided_over_every_page(monkeypatch):
+    from checker.web import wording
 
-    monkeypatch.setattr(report, "MAX_TIMELINE", 3)
+    monkeypatch.setattr(wording, "STEPS_PAGE", 3)
     events = [_event(f"2026-11-19T05:00:{n:02d}+00:00", f"line {n}") for n in range(9)]
-    info = [
-        {
-            "number": 2,
-            "band": "info",
-            "title": "i",
-            "evidence": [{"event": n} for n in range(9) if n != 4],
-        }
-    ]
+    noted = [{"event": n} for n in range(9) if n != 4]
+    info = [{"number": 2, "band": "info", "title": "i", "evidence": noted}]
     listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 4}]}]
-    found = sequence_of(listed, events, {}, also=info)
-    assert found["leads"] and found["first_step"] == {}, "its step is in the cut middle"
+    found = wording.sequence_of(listed, events, {}, also=info)
+    assert found["leads"] and found["first_step"] == {1: "?page=2#E-4"}, "its step is on page 2"
 
 
 def test_a_steps_time_is_to_the_second_and_finer_where_the_log_gives_it():
@@ -915,22 +908,34 @@ def test_for_information_findings_add_their_steps_without_a_link():
     assert found["count"] == 2 and found["first_step"] == {1: "#E-1"}, "no link back from F-2"
 
 
-def test_a_long_sequence_keeps_both_ends_and_says_what_it_left_out(monkeypatch):
-    from checker import report
-    from checker.web.wording import sequence_of
+def test_a_long_sequence_is_in_pages_and_leaves_nothing_out(monkeypatch):
+    from checker.web import wording
 
-    monkeypatch.setattr(report, "MAX_TIMELINE", 6)
+    monkeypatch.setattr(wording, "STEPS_PAGE", 4)
     events = [_event(f"2026-11-19T05:00:{n:02d}+00:00", f"line {n}") for n in range(10)]
     listed = [
-        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": n} for n in range(10)]}
+        {"number": 1, "band": "high", "title": "t", "evidence": [{"event": n} for n in range(10)]},
+        {"number": 2, "band": "high", "title": "u", "evidence": [{"event": 6}]},
+        {"number": 3, "band": "high", "title": "v", "evidence": [{"snapshot": ["s", "k"]}]},
     ]
-    items = sequence_of(listed, events, {})["days"][0]["items"]
-    assert [i.get("text") for i in items if i["kind"] == "cut"] == ["4 steps not shown"]
-    monkeypatch.setattr(report, "MAX_TIMELINE", 9)
-    items = sequence_of(listed, events, {})["days"][0]["items"]
-    assert [i.get("text") for i in items if i["kind"] == "cut"] == ["1 step not shown"]
-    after = items[[i["kind"] for i in items].index("cut") + 1]
-    assert "gap" not in after, "no time since a step that isn't shown"
+
+    def shown(page):
+        found = wording.sequence_of(listed, events, {"span": SPAN}, page=page)
+        steps = [i for day in found["days"] for i in day["items"] if i["kind"] == "step"]
+        return found, [s["index"] for s in steps], steps
+
+    pages = [shown(n) for n in (1, 2, 3)]
+    assert [indexes for _, indexes, _ in pages] == [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9]]
+    assert [(f["first"], f["last"], f["count"], f["pages"]) for f, _, _ in pages] == [
+        (1, 4, 10, 3), (5, 8, 10, 3), (9, 10, 10, 3),
+    ]  # fmt: skip
+    assert pages[1][2][0]["gap"] == "1 s later", "since the last step of the page before"
+    assert pages[0][0]["first_step"] == pages[2][0]["first_step"]
+    assert pages[0][0]["first_step"] == {1: "#E-0", 2: "?page=2#E-6", 3: "?page=3#seen-now-F-3"}
+    assert [d["heading"] for d in pages[2][0]["days"]][-1] == "At this check"
+    assert shown(0)[1] == [0, 1, 2, 3] and shown(99)[1] == [8, 9], "the nearest page there is"
+    monkeypatch.setattr(wording, "STEPS_PAGE", 5)
+    assert shown(2)[0]["pages"] == 2 and shown(2)[0]["days"][-1]["heading"] == "At this check"
 
 
 # U.5b-2: findings about a state, and patterns.
@@ -1147,3 +1152,27 @@ def test_how_long_a_check_has_taken(seconds, said):
     from checker.web.wording import elapsed
 
     assert elapsed(seconds) == said
+
+
+def test_a_page_never_starts_on_a_day_before_the_last_one(monkeypatch):
+    """A whole-second line shows rounded up, here into the next day."""
+    from checker.web import wording
+
+    monkeypatch.setattr(wording, "STEPS_PAGE", 1)
+    events = [
+        _event("2026-11-18T23:59:59.600000+00:00", time="2026-11-18T23:59:59+00:00"),
+        _event("2026-11-18T23:59:59.700000+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    headings = [
+        day["heading"]
+        for page in (1, 2)
+        for day in wording.sequence_of(listed, events, {}, page=page)["days"]
+    ]
+    together = [d["heading"] for d in _whole(monkeypatch, wording, listed, events)["days"]]
+    assert headings == ["19 Nov 2026, UTC"] * 2 and together == headings[:1]
+
+
+def _whole(monkeypatch, wording, listed, events):
+    monkeypatch.setattr(wording, "STEPS_PAGE", 100)
+    return wording.sequence_of(listed, events, {})

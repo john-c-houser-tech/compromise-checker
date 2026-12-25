@@ -22,10 +22,12 @@ import threading
 import time
 import unicodedata
 import webbrowser
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -414,10 +416,36 @@ def host_report(
     return report
 
 
+def steps_kept(by_finding: list[list[int]], limit: int) -> set[int]:
+    """Which steps to show when there are more than `limit`. `by_finding`: each finding's steps
+    in time order, the most serious finding first. The findings take turns, one step each: its
+    first, then its two latest left, and so on. So no finding's steps, however many or however
+    its log lines were dated, push out another's: a line forged to sit before or after an attack
+    could otherwise fill both ends and leave the attack in the part not shown."""
+    kept: set[int] = set()
+    waiting = [deque(steps) for steps in by_finding if steps]
+    turn = 0
+    while waiting and len(kept) < limit:
+        for steps in waiting:
+            while steps:
+                step = steps.popleft() if turn % 3 == 0 else steps.pop()
+                if step not in kept:
+                    kept.add(step)
+                    break
+            if len(kept) >= limit:
+                break
+        waiting = [steps for steps in waiting if steps]
+        turn += 1
+    return kept
+
+
 def timeline_of(findings: list[dict], events: list, assessment: dict) -> list[dict]:
-    """The logged events behind these findings, in order, with each threat pack's window."""
+    """The logged events behind these findings, in order, with each threat pack's window. Past
+    MAX_TIMELINE, the ones steps_kept chooses, and how many were left out at each place."""
     timeline: dict[int, dict] = {}
+    cited: list[tuple[str, set[int]]] = []  # each finding's band and events
     for finding in findings:
+        cited.append((finding.get("band", ""), set()))
         for ref in finding.get("evidence", []):
             index = ref.get("event")
             if isinstance(index, int) and 0 <= index < len(events) and events[index].corrected:
@@ -434,18 +462,30 @@ def timeline_of(findings: list[dict], events: list, assessment: dict) -> list[di
                 )
                 if finding["title"] not in entry["findings"]:
                     entry["findings"].append(finding["title"])
-    ordered = sorted(timeline.values(), key=lambda e: e["when"])
-    if len(ordered) > MAX_TIMELINE:
-        # The earliest events are often the first signs: keep both ends.
-        head, tail = ordered[: MAX_TIMELINE // 3], ordered[-(MAX_TIMELINE - MAX_TIMELINE // 3) :]
-        gap = {
-            "when": "",
-            "type": "",
-            "text": f"… {len(ordered) - len(head) - len(tail)} events not shown …",
-            "findings": [],
-            "after": head[-1]["when"],  # where it goes among the threat packs' marks
-        }
-        ordered = [*head, gap, *tail]
+                cited[-1][1].add(index)
+    places = sorted(timeline, key=lambda i: timeline[i]["when"])
+    ordered = [timeline[i] for i in places]
+    if len(places) > MAX_TIMELINE:
+        rank = {index: n for n, index in enumerate(places)}
+        order = {band: n for n, band in enumerate(BANDS)}
+        cited.sort(key=lambda c: order.get(str(c[0]), len(BANDS)))
+        kept = steps_kept([sorted(c, key=rank.__getitem__) for _, c in cited], MAX_TIMELINE)
+        ordered = []
+        for shown, run in groupby(places, key=kept.__contains__):
+            entries = [timeline[i] for i in run]
+            if shown:
+                ordered += entries
+                continue
+            s = "" if len(entries) == 1 else "s"
+            ordered.append(
+                {
+                    "when": "",
+                    "type": "",
+                    "text": f"… {len(entries)} event{s} not shown …",
+                    "findings": [],
+                    "after": entries[0]["when"],  # its place among the threat packs' marks
+                }
+            )
     return sorted([*ordered, *exposure_marks(assessment)], key=lambda e: e.get("after", e["when"]))
 
 

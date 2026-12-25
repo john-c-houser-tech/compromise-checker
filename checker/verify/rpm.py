@@ -298,7 +298,9 @@ def split_evr(evr: str) -> tuple[int | None, str, str]:
     epoch = None
     if ":" in evr:
         head, evr = evr.split(":", 1)
-        if not head.isdigit():
+        # The server's own claim: rpm's epochs are 32-bit, and int() refuses thousands of digits
+        # and some characters isdigit() takes (a superscript two).
+        if not re.fullmatch(r"[0-9]{1,10}", head):
             raise PackageError(f"an odd epoch: {head[:20]}")
         epoch = int(head)
     version, _, release = evr.rpartition("-")

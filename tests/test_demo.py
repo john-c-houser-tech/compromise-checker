@@ -2227,6 +2227,57 @@ def test_the_pictures_folder_can_never_be_the_dataset_or_hold_it(tmp_path):
     assert "an earlier run's copy" in screenshots.refusal(dataset, other)
 
 
+def test_the_pictures_show_the_day_the_dataset_was_saved(tmp_path, monkeypatch):
+    """Its servers were checked just before; by today's clock they'd all be out of date."""
+    pytest.importorskip("playwright")
+    from datetime import UTC, datetime, timedelta
+
+    import screenshots
+
+    from checker import fleet
+    from checker.packs import pull
+    from checker.web import wording
+
+    for module in (fleet, pull, wording):
+        monkeypatch.setattr(module, "datetime", module.datetime)  # put back afterwards
+    (tmp_path / "demo.json").write_text('{"saved": "2026-12-17T17:25:22+00:00"}')
+    moment = screenshots.saved_at(tmp_path)
+    screenshots.as_of(moment)
+    checked = moment - timedelta(hours=3)
+    host = fleet.FleetHost("x", state="analysed", band="Low", collected_at=checked.isoformat())
+    assert "3 hours ago" in str(wording.row(host))
+    assert fleet.datetime.now(UTC) == pull.datetime.now(UTC) == moment < datetime.now(UTC)
+
+    def page(environ, start_response):
+        start_response("200 OK", [("Content-Type", "text/html")])
+        return [b'<div class="main-in">x</div>']
+
+    shown = screenshots.scrubbing(page, [], [], moment)({"PATH_INFO": "/"}, lambda *a, **k: None)
+    assert b"Demo fleet, as of 17 December 2026: throwaway" in shown[0]
+    for odd in ("{}", '{"saved": "2026-12-17T17:25:22"}', "no"):
+        (tmp_path / "demo.json").write_text(odd)
+        with pytest.raises(SystemExit, match="saved"):
+            screenshots.saved_at(tmp_path)
+
+
+def test_the_pictures_and_their_results_come_from_the_same_code(monkeypatch):
+    pytest.importorskip("playwright")
+    from types import SimpleNamespace
+
+    import screenshots
+
+    import checker
+
+    for installed, stops in ((checker.__file__, False), ("/other/checker/__init__.py", True)):
+        done = SimpleNamespace(stdout=installed + "\n")
+        monkeypatch.setattr(screenshots.subprocess, "run", lambda *a, out=done, **k: out)
+        if stops:
+            with pytest.raises(SystemExit, match="/other/checker"):
+                screenshots.own_code()
+        else:
+            screenshots.own_code()
+
+
 def test_scoring_again_takes_newer_code_only_when_asked_and_never_past_an_expired_rule(
     tmp_path, monkeypatch, capsys
 ):

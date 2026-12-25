@@ -5,7 +5,9 @@ The pages are served from a throwaway copy of the dataset, with an account made 
 the copy: the dataset itself, whose record of the pages' use is the only one, is only read. Every
 page passes through the golden tests' scrubber on its way to the browser, and the run stops if any
 public address, or any address the demo's servers had, survives. Each page says it's a demo
-fleet. Needs the `shots` extra and a Chromium.
+fleet, and as of when: the pages are shown as they were when the dataset was saved, or an older
+one's would all say its servers haven't been checked recently (John, 2026-12-25). Needs the
+`shots` extra and a Chromium.
 
     python tests/integration/screenshots.py --dataset ~/demo-saves/RUN --out docs/screenshots
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import re
 import secrets
@@ -25,6 +28,7 @@ import sys
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from wsgiref.simple_server import WSGIRequestHandler, make_server
@@ -50,9 +54,48 @@ NAMES = {
 }
 FORBIDDEN = re.compile(r"linode|\bli\d+-\d+\b", re.IGNORECASE)
 BANNER = (
-    '<p class="note">Demo fleet: throwaway servers, attacked on purpose. Real results from'
-    " this tool. Addresses replaced.</p>"
+    '<p class="note">Demo fleet, as of {day}: throwaway servers, attacked on purpose. Real'
+    " results from this tool. Addresses replaced.</p>"
 )
+
+
+def saved_at(dataset: Path) -> datetime:
+    """When `demo.py save` brought the dataset down, just after its last checks."""
+    try:
+        moment = datetime.fromisoformat(json.loads((dataset / "demo.json").read_text())["saved"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"screenshots: {dataset} doesn't say when it was saved ({exc!r})")
+    if moment.tzinfo is None:
+        sys.exit(f"screenshots: {dataset} was saved at a time with no time zone")
+    return moment
+
+
+def as_of(moment: datetime) -> None:
+    """From here on, the pages say how long ago something was as they would have at `moment`.
+    Sign-in and the codes for it keep the real time."""
+    import checker.fleet
+    import checker.packs.pull
+    import checker.web.wording
+
+    class Then(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment.astimezone(tz)
+
+    for module in (checker.fleet, checker.packs.pull, checker.web.wording):
+        module.datetime = Then
+
+
+def own_code() -> None:
+    """Stops a run whose results would be worked out by another checkout's code than its pages:
+    `python -I` runs the one installed here, wherever this file is."""
+    import checker
+
+    code = "import checker; print(checker.__file__)"
+    run = [sys.executable, "-I", "-c", code]
+    installed = subprocess.run(run, capture_output=True, text=True, check=True).stdout.strip()
+    if Path(installed).resolve() != Path(checker.__file__).resolve():
+        sys.exit(f"screenshots: the pages are {checker.__file__}'s, but {installed} is installed")
 
 
 def named(text: str, names: dict[str, str]) -> str:
@@ -66,8 +109,12 @@ def named(text: str, names: dict[str, str]) -> str:
     return text
 
 
-def scrubbing(wsgi, protect: list[str], pages: list[str], names: dict[str, str] = NAMES):
+def scrubbing(
+    wsgi, protect: list[str], pages: list[str], moment: datetime, names: dict[str, str] = NAMES
+):
     """The pages as the browser gets them: scrubbed and checked, or not at all."""
+
+    banner = BANNER.format(day=f"{moment.day} {moment:%B %Y}")
 
     def application(environ, start_response):
         held = {}
@@ -86,7 +133,7 @@ def scrubbing(wsgi, protect: list[str], pages: list[str], names: dict[str, str] 
             column = '<div class="main-in">'
             if text and column not in text:  # a redirect has no body to label
                 raise ValueError("no place for the demo fleet's label")
-            text = text.replace(column, f"{column}\n{BANNER}", 1)
+            text = text.replace(column, f"{column}\n{banner}", 1)
             pages.append(environ["PATH_INFO"])
             body = text.encode()
             headers = [(k, v) for k, v in headers if k.lower() != "content-length"]
@@ -125,11 +172,13 @@ def main() -> int:
     scratch = Path(tempfile.mkdtemp(prefix=".shots-data-", dir=dataset.parent))
     try:
         home = demo.working_copy(dataset, scratch)
+        own_code()
+        moment = saved_at(dataset)
         # From here on, the checker's code reads this copy and never the laptop's own home.
         os.environ["CHECKER_HOME"] = str(home)
         score_again(home, scoring_changed=args.scoring_changed)
         names = NAMES | {name: "admin" for name in demo.names_of(dataset)}
-        return photograph(home, demo.addresses_of(dataset), names, args)
+        return photograph(home, demo.addresses_of(dataset), names, args, moment)
     except demo.DemoError as exc:
         sys.exit(f"screenshots: {exc}")
     finally:
@@ -312,7 +361,9 @@ def refusal(dataset: Path, out: Path) -> str | None:
     return None
 
 
-def photograph(home: Path, protect: list[str], names: dict[str, str], args) -> int:
+def photograph(
+    home: Path, protect: list[str], names: dict[str, str], args, moment: datetime
+) -> int:
     """The pages of the copy at `home`, signed in as an account made in the copy's web.db."""
     os.environ["CHECKER_HOME"] = str(home)
     os.environ["CHECKER_PRODUCT_NAME"] = args.name
@@ -320,10 +371,10 @@ def photograph(home: Path, protect: list[str], names: dict[str, str], args) -> i
     from django.core.wsgi import get_wsgi_application
 
     password, device = make_account(home)
+    as_of(moment)
     seen: list[str] = []
-    server = make_server(
-        "127.0.0.1", 0, scrubbing(get_wsgi_application(), protect, seen, names), handler_class=Quiet
-    )
+    pages = scrubbing(get_wsgi_application(), protect, seen, moment, names)
+    server = make_server("127.0.0.1", 0, pages, handler_class=Quiet)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     # Into a new folder first: the pictures there now are replaced only by a run that finishes.

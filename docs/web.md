@@ -56,7 +56,7 @@ results from this tool, with addresses replaced:
 
 To take them again: `tests/integration/demo.py up --days N` runs the demo fleet's story on
 throwaway servers, `demo.py save DIR` brings its data down, and `tests/integration/screenshots.py
---dataset DIR` photographs it. It works on a throwaway copy, so the saved folder is only read.
+--dataset DIR` photographs it, as the pages were when it was saved. It works on a throwaway copy, so the saved folder is only read.
 Every page is scrubbed of the demo's addresses and any public address on its way to the browser,
 and the run stops if any survive.
 

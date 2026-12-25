@@ -69,8 +69,8 @@ What changes, by part:
   (`auth_journal`); nothing assumes a file log is there.
 - **Persistence.** pacman hooks, plus the places a desktop starts programs from (decision 2).
 - **PAM.** Arch's files are package-owned and checked like the others; no authselect handling.
-- **Threat packs.** Vulnerable version ranges for Arch from Arch's security tracker, added to packs
-  where a threat applies (decision 4). Omarchy's own packages have no tracker.
+- **Threat packs.** Fixed versions for Arch from its package archive, added to packs where a threat
+  applies (decision 4). Omarchy's own packages have no such archive.
 - **Scanner account.** The same read-only sudo rule; `docs/scanner-account.md` gains Arch's steps
   (the account, its key and a `/etc/sudoers.d` file, as on the others).
 - **Golden cases and tests.** The collector's tests run in CI in the `archlinux` container image, as
@@ -130,6 +130,11 @@ machine is usually someone's own computer, so an install there is a different sh
    tracker, which the pack drafter gains as a source, added when a new or updated pack's threat
    touches Arch packages. Omarchy's own builds have no tracker, so they are "can't judge" (the rule
    for builds from an unlisted repository) unless a pack names the `omarchy` repository.
+   **Changed (John, 2026-12-25):** the fixed versions come from Arch's package archive, not its
+   tracker. The tracker was down, and an archived copy from August had one CVE from 2026 and none
+   from the live packs. The drafter proposes the first Arch build that reaches the upstream version
+   that fixed the threat, and a person confirms it, as for the Sury and Remi builds. A server with an
+   older build that Arch patched then reads vulnerable until the fix is written by hand.
 5. **Installing on someone's own computer.** Settled: as recommended (John, 2026-12-17). The Omarchy
    install checks the release's signature as now; in place of the check for other use it shows what
    holding the servers' administrator keys on this computer means and what helps (disk encryption,
@@ -288,8 +293,8 @@ machine is usually someone's own computer, so an install there is a different sh
   at the reboot, Omarchy having turned off systemd-networkd (#439). The install on John's laptop
   waits for the next release: 0.2.0's installer refuses Omarchy.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
-  The format reads `release: arch` from the release after 0.3.9; Arch's tracker as a source for
-  the pack drafter is still to do.
+  The format reads `release: arch` from the release after 0.3.9; the pack drafter proposes Arch's
+  builds from its archive (its PR #37). Still to do: Arch in `pack_proof.py`.
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each
   new account's copies of Omarchy's `/etc/skel` (autostart entries, Hyprland's Lua, its toggles)
@@ -309,5 +314,5 @@ machine is usually someone's own computer, so an install there is a different sh
 
 - The Omarchy 4.6.1 laptop: `/etc/os-release`, `/etc/pacman.conf`, `/var/lib/pacman/local/`, `pacman -Q`.
 - Arch Linux Archive: <https://archive.archlinux.org/packages/>
-- Arch's security tracker: <https://security.archlinux.org/>
+- Arch's security tracker (not used, decision 4): <https://security.archlinux.org/>
 - Omarchy: <https://omarchy.org/>, its package repository <https://pkgs.omarchy.org/stable/x86_64/>

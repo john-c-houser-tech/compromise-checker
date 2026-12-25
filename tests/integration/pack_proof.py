@@ -19,10 +19,13 @@ stream is enabled), and Rocky and Alma offer only the current minor
 release's builds.
 
 Arch's builds come from its package archive, which keeps them all, and pacman
-checks their signatures. Arch is rolling: when pacman refuses an older build on
-today's system (its libraries have moved on), and for a kernel, only pacman's
-record of the build is made, which is what a collection reads. Omarchy's own
-builds aren't proved: its repository keeps no older ones.
+checks their signatures. Arch is rolling, so an older build of something the
+server runs on can break it, though pacman takes it (an older openssh refuses
+every new login). So only packages the server didn't have are installed. For
+one already there, a kernel, or a build pacman refuses, only pacman's record of
+it is made, which is what a collection reads. One that conflicts with a package
+already there (nginx-mainline with nginx) can't be proved: it fails. Omarchy's
+own builds aren't proved: its repository keeps no older ones.
 
 No exploit is run and nothing else is planted: a pack's detections need a
 proof of their own, like php2shell_proof.py. The pack is read as a file,
@@ -94,7 +97,7 @@ ARCHIVED = re.compile(r'href="([^"<>]{1,400}\.pkg\.tar\.(?:zst|xz|gz))"')
 ARCH_FILE = re.compile(r"(.+)-([^-]+-[^-]+)-(?:x86_64|any)\.pkg\.tar\.[a-z]+")
 ARCH_KERNEL = re.compile(r"linux(-lts|-zen|-hardened|-rt|-rt-lts)?(-headers)?")
 RECORD_ONLY = "pack proof: pacman's record only"
-MAX_LINES = 5  # of one kind, for one package: Arch's archive goes back years
+MAX_LINES = 5  # of one kind, for one of Arch's packages
 
 
 def manager_of(release: str) -> str:
@@ -232,7 +235,7 @@ def parse_archive(text: str) -> dict[tuple[str, str], str]:
 
 
 def _few(lines: list[str]) -> list[str]:
-    """The last of these, with how many came before."""
+    """The last of these (oldest first), with how many came before."""
     if len(lines) <= MAX_LINES:
         return lines
     return [f"{len(lines) - MAX_LINES} more like the next, older", *lines[-MAX_LINES:]]
@@ -282,8 +285,9 @@ def choose(pack, group: Group, offered: dict[str, list[str]]) -> Choice:
                 )
             elif state not in (VULNERABLE, FIXED):
                 unjudged.append(f"{name} {version} is offered and reads {state}")
-        choice.uncovered += _few(uncovered)
-        choice.unjudged += _few(unjudged)
+        few = _few if manager == "pacman" else list  # its archive goes back years, in order
+        choice.uncovered += few(uncovered)
+        choice.unjudged += few(unjudged)
     lead = next((n for n in group.names if offered.get(n)), None)
     if lead is None:
         return choice
@@ -327,23 +331,39 @@ def arch_record(addresses: list[str]) -> str:
     return f"pacman -U --noconfirm --dbonly -dd {wanted}"
 
 
+def record_only(names: tuple[str, ...], before: str) -> bool:
+    """Whether a group's Arch builds are only recorded: one was there already (`before`, the
+    installed listing), so the server may need it, or is a kernel, whose modules would
+    replace the running one's."""
+    there = set(before.split())
+    return any(n in there or ARCH_KERNEL.fullmatch(n) for n in names)
+
+
 def arch_install(names: list[str], addresses: list[str], recorded: bool) -> str:
-    """The shell that installs these builds from Arch's archive, their signatures checked. One
-    pacman refuses is only recorded; so is a kernel, whose modules would replace the running
-    one's. `recorded`: one of this group's was already. The record then disagrees with the
-    files, so pacman no longer refuses a build that breaks the system: none is installed."""
+    """The shell that installs these builds from Arch's archive, their signatures checked, or
+    only records them (`recorded`: record_only, or one of the group's was already). One pacman
+    refuses is recorded too, once what the group installed before it is gone: the record would
+    otherwise not agree with the files left."""
     record = f"echo {shlex.quote(RECORD_ONLY)}; {arch_record(addresses)}"
-    if recorded or any(ARCH_KERNEL.fullmatch(n) for n in names):
+    if recorded:
         return record + "\n"
     wanted = " ".join(shlex.quote(a) for a in addresses)
-    return f"pacman -U --noconfirm {wanted} 2>&1 || {{ {record}; }}\n"
+    quoted = " ".join(shlex.quote(n) for n in names)
+    return (
+        f"pacman -U --noconfirm {wanted} 2>&1 || {{\n"
+        f"had=$(pacman -Qq {quoted} 2>/dev/null || true)\n"
+        f'[ -z "$had" ] || pacman -R --noconfirm $had\n'
+        f"{record}\n}}\n"
+    )
 
 
-def arch_restore(versions: str, names: tuple[str, ...], files: dict[tuple[str, str], str]) -> str:
+def arch_restore(
+    versions: str, now: str, names: tuple[str, ...], files: dict[tuple[str, str], str]
+) -> str:
     """After a group whose builds were only recorded: the shell that puts back the record of
-    those there before it (`versions`: `pacman -Q` then), so it agrees with the files again."""
-    before = dict(line.split() for line in versions.splitlines())
-    back = [files[n, before[n]] for n in names if n in before]
+    those there before it, so it agrees with the files again (`pacman -Q` then and now)."""
+    before, after = (dict(line.split() for line in t.splitlines()) for t in (versions, now))
+    back = [files[n, before[n]] for n in names if n in before and after.get(n) != before[n]]
     return arch_record(back) + "\n" if back else "true\n"
 
 
@@ -386,6 +406,11 @@ def added(before: str, after: str) -> list[str]:
 _KEEP = re.compile(r"(linux-(image|modules|headers)|kernel)(-|$)")
 
 
+def kept(release: str, name: str) -> bool:
+    """On Arch none is: a kernel a group added was only recorded."""
+    return manager_of(release) != "pacman" and bool(_KEEP.match(name))
+
+
 def remove(release: str, names: list[str]) -> str:
     """The shell that takes away what a group added (two .NET versions' host packages
     conflict on Ubuntu 22.04). dpkg --purge, rpm -e and pacman -R refuse rather than take a
@@ -404,7 +429,9 @@ async def tidy(shell, release: str, before: str) -> list[str]:
     still ends the release."""
     problems = []
     try:
-        brought = [n for n in added(before, await shell(installed(release))) if not _KEEP.match(n)]
+        brought = [
+            n for n in added(before, await shell(installed(release))) if not kept(release, n)
+        ]
     except RuntimeError as exc:
         return [f"couldn't list what it added: {exc}"]
     if brought:
@@ -421,7 +448,7 @@ async def tidy(shell, release: str, before: str) -> list[str]:
         # dpkg --purge and rpm -e take only what they're named: the install took these
         # (an obsoleted package, say).
         problems.append(f"something already there is gone: {', '.join(gone[:10])}")
-    left = [n for n in added(before, now) if not _KEEP.match(n)]
+    left = [n for n in added(before, now) if not kept(release, n)]
     if left:
         problems.append(f"left behind (the next group may meet them): {', '.join(left[:10])}")
     return problems
@@ -617,6 +644,8 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
                     if release == "arch":
                         files.update(parse_archive(listed))
                         versions = await shell("pacman -Q\n")
+                        if record_only(group.names, before):
+                            recorded.add(group)
                     for name in group.names:
                         shown = offered.get(name, [])
                         if release == "arch" and len(shown) > 20:  # the archive goes back years
@@ -652,7 +681,8 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
                     result.failed.append(f"{what}: {type(exc).__name__}: {exc}")
                 if group in recorded:
                     try:
-                        await shell(arch_restore(versions, group.names, files))
+                        now = await shell("pacman -Q\n")
+                        await shell(arch_restore(versions, now, group.names, files))
                     except (RuntimeError, KeyError) as exc:
                         result.failed.append(f"{what}: its record wasn't put back: {exc}")
                 # What this group added goes, so the next doesn't meet it (one already
@@ -705,6 +735,8 @@ async def main() -> int:
     args = parser.parse_args()
     pack = read(args.pack.read_bytes())
     have, missing = plan(pack, args.alma)
+    # A server would prove nothing: said, and none is made.
+    idle = [r for r in have if all(g.unproved for g in groups(pack, r))]
     if args.release:
         unknown = set(args.release) - set(have) - set(missing)
         if unknown:
@@ -722,12 +754,18 @@ async def main() -> int:
         print(f"  {release} on {image}: {names}")
     for release in missing:
         print(f"  {release}: no image, can't be proved here")
+    skipped = [Result(r, unproved=["no image for this release"]) for r in missing] + [
+        Result(r, unproved=[f"{'/'.join(g.names)}: {g.unproved}" for g in groups(pack, r)])
+        for r in have
+        if r in idle
+    ]
+    have = {r: i for r, i in have.items() if r not in idle}
     print(f"{len(have)} servers, about {len(have) * CENTS_PER_SERVER}¢")
     if not args.go:
         print("Nothing created: add --go to run it.")
         return 0
     if not have:
-        return report([Result(r, unproved=["no image for this release"]) for r in missing])
+        return report(skipped)
     proof._cancel_on_sigterm()
     api = proof.Linode(proof.linode_token())
     await asyncio.to_thread(proof.sweep, api)
@@ -742,7 +780,7 @@ async def main() -> int:
             if n["label"].startswith(f"{proof.LABEL_PREFIX}{proof.RUN}-")]  # fmt: skip
     if left:
         print(f"SERVERS LEFT RUNNING, delete them by hand: {', '.join(left)}")
-    results += [Result(r, unproved=["no image for this release"]) for r in missing]
+    results += skipped
     status = report(results)
     return 1 if left else status
 

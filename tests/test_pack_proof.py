@@ -443,6 +443,10 @@ def test_a_long_archive_is_cut_short_in_the_report():
     lines = pp.choose(pp.only(whole, group), group, offered).uncovered
     assert len(lines) == pp.MAX_LINES + 1 and lines[0].startswith("35 more")
     assert lines[-1].startswith("demo 7.39-1 is offered")
+    # Ubuntu's lists stay whole: madison's is short, and newest first.
+    group = pp.groups(pack("not_affected"), "ubuntu:24.04")[0]
+    offered = {"demo": [f"9.{n}-1" for n in range(9, 0, -1)]}
+    assert len(pp.choose(pack("not_affected"), group, offered).uncovered) == 9
 
 
 def test_an_arch_build_is_installed_signed_or_else_only_recorded():
@@ -450,24 +454,60 @@ def test_an_arch_build_is_installed_signed_or_else_only_recorded():
     script = pp.arch_install(["demo"], [address], False)
     normal, _, record = script.partition(" || ")
     assert normal == "pacman -U --noconfirm https://a/demo-1:2-1.zst 2>&1"
+    # What the group installed before a refused build goes first, files and record together.
+    assert record.index("pacman -R --noconfirm $had") < record.index("--dbonly")
     assert "--dbonly -dd https://a/demo-1:2-1.zst" in record and pp.RECORD_ONLY[:10] in record
     # Once recorded, the record no longer stops pacman breaking the system (openssl 3.6.1 went
     # in for real over a recorded 3.6.0, 2026-12-25): the group's next is only recorded too.
-    for only in (
-        pp.arch_install(["linux"], ["https://a/linux"], False),
-        pp.arch_install(["demo"], [address], True),
-    ):
-        assert only.count("pacman") == 2 and "--dbonly" in only and "||" not in only
+    only = pp.arch_install(["demo"], [address], True)
+    assert only.count("pacman") == 2 and "--dbonly" in only and "||" not in only
     assert not pp.ARCH_KERNEL.fullmatch("linux-firmware")
     assert pp.remove("arch", ["demo"]) == "pacman -R --noconfirm demo\n"
     assert pp.installed("arch") == "pacman -Qq\n"
 
 
+def test_a_package_the_server_had_is_never_replaced():
+    # An older openssh, which pacman takes, refuses every new login until sshd restarts.
+    before = "openssh\nlinux\npython\n"
+    assert pp.record_only(("openssh",), before) and pp.record_only(("demo", "python"), before)
+    assert pp.record_only(("linux-lts", "linux-lts-headers"), before)
+    assert not pp.record_only(("demo", "open"), before)
+
+
+def test_tidy_on_arch_takes_away_a_recorded_kernel_s_headers():
+    import asyncio
+
+    calls = []
+
+    async def shell(script):
+        calls.append(script)
+        return "openssh\nlinux-headers\n" if len(calls) == 1 else "openssh\n"
+
+    assert asyncio.run(pp.tidy(shell, "arch", "openssh\n")) == []
+    assert calls[1] == "pacman -R --noconfirm linux-headers\n"
+
+
+def test_no_server_for_a_release_it_cant_prove(tmp_path, monkeypatch, capsys):
+    import asyncio
+
+    ours = ARCH[ARCH.index('    - release: arch\n      binary_names: ["demo"]') :]
+    path = tmp_path / "PACK.yaml"
+    path.write_text(PACK.replace("{other}", "cant_judge").replace("\nremediation:", "\n" + ours))
+    made = []
+    monkeypatch.setattr(pp.proof, "linode_token", lambda: made.append(1))
+    monkeypatch.setattr(sys, "argv", ["x", "--pack", str(path), "--release", "arch", "--go"])
+    assert asyncio.run(pp.main()) == 2 and made == []
+    out = capsys.readouterr().out
+    assert "0 servers" in out and "look      demo: Omarchy's own builds" in out
+
+
 def test_a_recorded_group_s_own_versions_are_put_back():
     files = {("demo", "3-1"): "https://a/demo-3", ("demo", "2-1"): "https://a/demo-2"}
-    back = pp.arch_restore("bash 5-1\ndemo 3-1\n", ("demo", "demo-libs"), files)
+    was, now = "bash 5-1\ndemo 3-1\n", "bash 5-1\ndemo 2-1\n"
+    back = pp.arch_restore(was, now, ("demo", "demo-libs"), files)
     assert back == "pacman -U --noconfirm --dbonly -dd https://a/demo-3\n"
-    assert pp.arch_restore("bash 5-1\n", ("demo",), files) == "true\n"  # tidy takes it away
+    assert pp.arch_restore(was, was, ("demo",), {}) == "true\n"
+    assert pp.arch_restore("bash 5-1\n", now, ("demo",), files) == "true\n"  # tidy takes it
 
 
 def _listed(tmp_path, code, page):

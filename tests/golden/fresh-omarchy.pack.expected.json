@@ -211,7 +211,7 @@
   },
   {
    "check": "pack.exposure",
-   "findings": 0,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -345,19 +345,72 @@
  ],
  "exposures": [
   {
-   "exposed_from": null,
+   "exposed_from": "2026-10-20T00:00:00+00:00",
    "exposed_until": null,
    "fix_time_exact": false,
    "judged": true,
    "pack": "golden-test-2026-10",
-   "share": 0.0,
-   "status": "unknown release",
+   "share": 1.0,
+   "status": "vulnerable",
    "version": 1,
    "window_end": null,
    "window_start": "2026-10-20T00:00:00+00:00"
   }
  ],
  "findings": [
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "package:php-fpm",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "packages",
+      "php-fpm x86_64"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "php-fpm 8.5.13-1 is before the fix 8.5.15-1 (golden-test-2026-10 v1)",
+   "title": "A package is vulnerable to a threat a pack describes",
+   "uncertain": null,
+   "variant": "vulnerable"
+  },
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "variant": "mitigation_missing"
+  },
   {
    "attack": [
     "T1136.001"
@@ -2052,18 +2105,18 @@
  ],
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
-  "pack golden-test-2026-10 v1 has no entry for this host's release (omarchy)",
+  "pack golden-test-2026-10 v1: whether php-fpm came from Omarchy's own repository isn't known (this collection wasn't checked against the signed packages (verify off, or not run)); judged as Arch's",
   "login hours not judged for 1 account: fewer than 10 logins or 21 days of history"
  ],
  "score": {
-  "band": "High",
+  "band": "Critical",
   "chains": [],
   "contributors": [
    {
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 0,
+    "finding": 2,
     "ratio": 4.0,
     "share": 0.2637,
     "title": "An account or group was changed (from the logs)"
@@ -2072,7 +2125,7 @@
     "capped": null,
     "check": "package.changed",
     "contribution": 1.3863,
-    "finding": 3,
+    "finding": 5,
     "ratio": 4.0,
     "share": 0.2637,
     "title": "A package file became writable by its group or everyone"
@@ -2081,7 +2134,7 @@
     "capped": null,
     "check": "pam.changes",
     "contribution": 1.3863,
-    "finding": 4,
+    "finding": 6,
     "ratio": 4.0,
     "share": 0.2637,
     "title": "PAM runs a program (pam_exec)"
@@ -2090,7 +2143,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.6931,
-    "finding": 5,
+    "finding": 7,
     "ratio": 4.0,
     "share": 0.1318,
     "title": "PAM runs a program (pam_exec)"
@@ -2099,16 +2152,17 @@
     "capped": null,
     "check": "account.log_changes",
     "contribution": 0.4055,
-    "finding": 8,
+    "finding": 10,
     "ratio": 1.5,
     "share": 0.0771,
     "title": "An account or group was changed (from the logs)"
    }
   ],
   "hygiene_and_exposure": {
-   "band": "medium",
+   "band": "high",
    "counts": {
     "exposure": {
+     "high": 2,
      "medium": 1
     },
     "hygiene": {
@@ -2117,10 +2171,21 @@
     }
    }
   },
-  "log_odds": 1.3657,
+  "log_odds": 2.9751,
   "prior": 0.02,
   "prior_source": "golden",
-  "probability": 0.7967,
+  "probability": 0.9514,
+  "raised_by": [
+   {
+    "log_raise": 1.6094379124341003,
+    "pack": "golden-test-2026-10",
+    "ratio": 5.0,
+    "share": 1.0,
+    "status": "vulnerable",
+    "version": 1
+   }
+  ],
+  "raised_prior": 0.0926,
   "version": 8
  },
  "whitelist": {

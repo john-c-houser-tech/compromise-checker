@@ -1,10 +1,10 @@
 # Compromise Checker — Design
 
 *Draft 2, 2026-10-25. NouriLoop LLC. Status: reviewed by John; all open questions
-in section 19 decided. Nothing is built yet.*
+in section 19 decided. This is the design as it was decided before the tool was
+built, kept for its reasons; the pages in [docs/](docs/) say how it works now.*
 
-"Compromise Checker" is a working name. The product name is undecided, so it
-appears only in configuration, never in code (the same rule as Auditor).
+The product name appears only in configuration, never in code.
 
 ---
 
@@ -913,9 +913,9 @@ need is reachable in a browser, in plain words, and easy installation follows it
 checker init                         # create config, keys, database
 checker hosts add web01 --group web --user scanner --key agent
 checker trust web01                  # first contact: show and accept host key
-checker scan web01                   # collect + analyse + report
-checker scan --group web --parallel 10
-checker rescore --since 2026-10-01   # re-analyse stored evidence (new pack or whitelist)
+checker run web01                    # collect + analyse + report
+checker run --group web --parallel 10
+checker analyze --all                # re-analyse stored evidence (new pack or whitelist)
 checker report web01 --format pdf
 checker baseline accept web01 --reason "Planned upgrade to 24.04"
 checker whitelist test whitelist/groups/web.yaml

@@ -3012,8 +3012,10 @@ def cmd_packs_show(args: argparse.Namespace) -> int:
         which = f" (installed versions {entry.versions})" if entry.versions else ""
         fixed = entry.fixed or "no fix yet"
         native = " (native: versions have no revision)" if entry.native else ""
+        builds = " (Omarchy's builds)" if entry.omarchy else ""
         print(
-            f"  {entry.release}: {', '.join(entry.binary_names)}{which}{native}: fixed in {fixed}"
+            f"  {entry.release}{builds}: {', '.join(entry.binary_names)}{which}{native}:"
+            f" fixed in {fixed}"
         )
     for app in exposure.applications:
         low = f", from {app.affected_from}" if app.affected_from else ""

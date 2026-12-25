@@ -527,6 +527,7 @@ def verify_pam(
     previous_results: dict[str, Any] | None = None,
     reported: dict[str, Any] | None = None,
     pack_names: frozenset[str] = frozenset(),
+    stored: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """{"version", "baseline_id", "checked_at", "files": {path: result}}:
     each result has an "outcome" (matched, differs, absent, link, ghost or
@@ -534,7 +535,7 @@ def verify_pam(
     A result marked "transient" failed on this machine's side (network,
     time, gpgv) and is asked again the next time a verifier is given."""
     # First, before any package's download can use up the time: the list is small.
-    names = _omarchy_names(snapshot, baseline, verifier, pack_names)
+    names = _omarchy_names(snapshot, baseline, verifier, pack_names, stored)
     files = {}
     asked: dict[Lookup, Any] = {}  # one package update changes many modules: ask once
     seen = _newest_seen(previous, previous_results)
@@ -625,39 +626,75 @@ def omarchy_machine(snapshot: Snapshot, baseline: Snapshot | None = None) -> boo
 
 
 def pack_names(packs: Any, snapshot: Snapshot, baseline: Snapshot | None = None) -> frozenset[str]:
-    """The installed packages the packs' Arch entries name, on Omarchy: whether each is
-    Omarchy's own build or Arch's takes Omarchy's package list (checker/packs/exposure.py,
-    Origins). None elsewhere."""
+    """The packages the packs' Arch entries name, on Omarchy, installed or not (one removed
+    since is judged too): whether each is Omarchy's own build or Arch's takes Omarchy's package
+    list (checker/packs/exposure.py, Origins). None elsewhere."""
     if not omarchy_machine(snapshot, baseline):
         return frozenset()
-    section = snapshot.sections.get("packages")
-    installed = {key.rsplit(" ", 1)[0] for key in (section.items if section else {})}
     return frozenset(
         name
         for pack in packs or ()
         for entry in pack.exposure.packages
         if entry.release == "arch"
         for name in entry.binary_names
-        if name in installed
     )
 
 
+def _omarchy_told(official: Any) -> dict[str, bool]:
+    """{package: whether Omarchy's repository has it}, as stored results say; what isn't shaped
+    so counts as not asked."""
+    asked = official.get("omarchy_names") if isinstance(official, dict) else None
+    told = asked.get("omarchy") if isinstance(asked, dict) else None
+    return {
+        name: theirs
+        for name, theirs in (told.items() if isinstance(told, dict) else ())
+        if isinstance(name, str) and isinstance(theirs, bool)
+    }
+
+
+# Whose builds are Arch's own; Omarchy's repository is told apart by its list.
+_ARCH_REPOSITORIES = {"core", "extra", "multilib", "core-testing", "extra-testing",
+                      "multilib-testing"}  # fmt: skip
+
+
 def pack_origins(
-    snapshot: Snapshot, official: dict[str, Any] | None, named: frozenset[str]
-) -> tuple[Origins, str]:
-    """(whose builds the server's pacman packages are, why Omarchy's couldn't be told from
-    Arch's: "" when they could, or needn't). `named`: pack_names' answer."""
-    local = frozenset(key.rsplit(" ", 1)[0] for key in family.foreign_packages(snapshot))
+    snapshot: Snapshot,
+    official: dict[str, Any] | None,
+    named: frozenset[str],
+    earlier: tuple[Snapshot | None, ...] = (),
+    omarchy: bool = False,
+) -> Origins:
+    """Whose builds the server's pacman packages are. `named`: pack_names' answer; `earlier`:
+    earlier collections, newest first, for a package removed since; `omarchy`: omarchy_machine's
+    answer."""
+    builds: dict[str, Any] = {}
+    for taken in (snapshot, *earlier):
+        if taken is None:
+            continue
+        section = taken.sections.get("packages")
+        recorded = taken.live.get("package_builds")
+        for key, item in (section.items if section else {}).items():
+            if isinstance(item, dict) and item.get("manager") == "pacman":
+                build = recorded.get(key) if isinstance(recorded, dict) else None
+                builds.setdefault(
+                    key.rsplit(" ", 1)[0],
+                    build.get("validation") if isinstance(build, dict) else None,
+                )
+    told = _omarchy_told(official)
     asked = (official or {}).get("omarchy_names")
-    asked = asked if isinstance(asked, dict) else {}
-    omarchy = asked.get("omarchy")
-    if named <= local or (isinstance(omarchy, dict) and named <= set(omarchy)):
-        own = omarchy if isinstance(omarchy, dict) else {}
-        return Origins(local, frozenset(n for n, theirs in own.items() if theirs is True)), ""
-    return Origins(local), str(
-        asked.get("unread")
-        or "this collection wasn't checked against the signed packages (verify off, or not run)"
-    )[:200]
+    why = asked.get("unread") if isinstance(asked, dict) else None
+    known = _ARCH_REPOSITORIES | ({"omarchy"} if omarchy else set())
+    return Origins(
+        local=frozenset(n for n, validation in builds.items() if family.local_build(validation)),
+        omarchy=frozenset(n for n, theirs in told.items() if theirs and n in named),
+        unknown=named - set(told),
+        why_unknown=str(
+            why
+            or "this collection wasn't checked against the signed packages (verify off, or not run)"
+        )[:200],
+        unrecorded=frozenset(n for n, validation in builds.items() if not validation),
+        others=tuple(r for r in _repositories(snapshot) if r not in known),
+    )
 
 
 def wants_omarchy_names(
@@ -674,12 +711,15 @@ def _omarchy_names(
     baseline: Snapshot | None,
     verifier: Any,
     named: frozenset[str] = frozenset(),
+    stored: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """On Omarchy, which of the packages built on the machine (or installed from a file) take a
     name Omarchy's repository has (the Arch and Omarchy plan, decision 3, A.5b):
     {"omarchy_names": {"taken": [names]}}, or {"unread": reason, "transient": True} when its
     package list couldn't be read (asked again next time). Nothing elsewhere, or with none.
-    With packages a threat pack names, "omarchy" says of each whether that repository has it."""
+    With packages a threat pack names, "omarchy" says of each whether that repository has it.
+    `stored`: this collection's own results from before, whose answers stay when the list can't
+    be read now."""
     if not wants_omarchy_names(snapshot, baseline, named):
         return {}
     foreign = family.foreign_packages(snapshot)
@@ -689,8 +729,14 @@ def _omarchy_names(
     names = ask()
     if isinstance(names, str):
         flags = getattr(verifier, "omarchy_flags", None) or {}
+        before = (stored or {}).get("omarchy_names")
+        before = before if isinstance(before, dict) else {}
+        kept = {"taken": before["taken"]} if isinstance(before.get("taken"), list) else {}
+        if told := _omarchy_told(stored):
+            kept["omarchy"] = told
         return {
             "omarchy_names": {
+                **kept,
                 "unread": names,
                 "transient": True,
                 **{f: True for f in ("offline", "starved") if flags.get(f)},
@@ -1320,7 +1366,7 @@ def stored_is_current(
         and (
             any(isinstance(r, dict) and r.get("transient") for r in _all_results(stored))
             or (isinstance(asked, dict) and asked.get("transient"))
-            or not named <= set((asked if isinstance(asked, dict) else {}).get("omarchy") or ())
+            or not named <= set(_omarchy_told(stored))
         )
     )
 

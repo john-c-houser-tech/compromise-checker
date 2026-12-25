@@ -13,8 +13,9 @@ reviewed.
 
 - A threat pack can cover Arch and Omarchy (`release: arch`), with versions
   compared as pacman compares them. Omarchy's own builds, and packages built on
-  the machine, are never judged by Arch's fix. No pack has an Arch entry yet:
-  0.3.9 and earlier refuse a pack that does.
+  the machine, aren't judged by Arch's fix; where the two can't be told apart, a
+  coverage line says so. No pack has an Arch entry yet: 0.3.9 and earlier refuse
+  a pack that does.
 
 ## 0.3.9 (2026-12-25)
 

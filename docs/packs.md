@@ -111,8 +111,13 @@ scanner's, not this tool's.
   own build of a package an entry names. If it has, or the package was built on
   the machine or installed from a file, Arch's fix says nothing about it: it
   reads "can't judge", older or newer. When the list can't be read, or `verify`
-  is off, the package is judged as Arch's and a coverage line says so. The list
-  is today's, so a package Omarchy has since stopped building reads as Arch's.
+  is off, the package is judged as Arch's and a coverage line says so. If the
+  pack also has an entry for Omarchy's builds of it, both are tried, and it
+  reads "can't judge" unless they agree. A coverage line also says when the
+  server uses other repositories (`chaotic-aur`, say), since a package may be
+  from one of those, and when a collection doesn't record whether a package was
+  built on the machine. The list is today's, so a package Omarchy has since
+  stopped building reads as Arch's.
   Other systems based on Arch (Manjaro, EndeavourOS) aren't covered.
   `pack_proof.py` doesn't prove Arch entries yet. Checker 0.3.9 and earlier
   refuse a pack with one, as 0.1.1 did `native`: it goes out only after a

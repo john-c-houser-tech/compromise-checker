@@ -157,6 +157,9 @@ _RELEASE = re.compile(r"ubuntu:\d{2}\.\d{2}|rhel:\d{1,2}|arch")
 OMARCHY = "omarchy"  # the one pacman repository whose builds aren't Arch's own
 _PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]{0,99}")
 _VERSION = re.compile(r"[A-Za-z0-9.+~:^_-]{1,100}")
+# A pacman package's: its version holds no hyphen or colon, and its release is a number, with a
+# part for a rebuild (PKGBUILD(5)).
+PACMAN_VERSION = re.compile(r"(?:[0-9]{1,10}:)?[^\s:/-]{1,200}-[0-9]{1,10}(?:\.[0-9]{1,10})?")
 _VERSION_GLOB = re.compile(r"[A-Za-z0-9.+~:^_*?-]{1,100}")
 _GLOB = re.compile(r"[A-Za-z0-9._+@*?/-]{1,64}")
 _CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
@@ -355,6 +358,11 @@ class Package(_Strict):
                 if self.release == "arch"
                 else "rpm"
             )
+            if family == "pacman" and not PACMAN_VERSION.fullmatch(self.fixed):
+                raise ValueError(
+                    f"{self.release}: a fixed version is written as pacman shows it, with a"
+                    f" numbered release (8.5.13-1, 1:2.0-1.1): {self.fixed!r}"
+                )
             try:
                 compare(family, self.fixed, self.fixed)
             except VersionError as exc:

@@ -34,6 +34,7 @@ from checker.inventory import Inventory
 from checker.official import (
     authselect_targets,
     config_targets,
+    omarchy_machine,
     pack_names,
     pack_origins,
     stored_is_current,
@@ -358,7 +359,11 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
     web = _web_evidence(context) if any(p.exposure.applications for p in context.packs) else None
     context.exposures = []
     named = pack_names(context.packs, context.snapshot, context.baseline_snapshot)
-    origins, _ = pack_origins(context.snapshot, context.official, named)
+    origins = context.pack_origins = pack_origins(
+        context.snapshot, context.official, named,
+        (context.previous_snapshot, context.baseline_snapshot),
+        omarchy_machine(context.snapshot, context.baseline_snapshot),
+    )  # fmt: skip
     for pack in context.packs:
         found = judge(
             pack, context.items("host"), context.items("packages"), processes, now, complete,
@@ -439,7 +444,7 @@ def official_results(
                 break
     results = verify_pam(
         snapshot, baseline_snapshot, since_baseline, verifier, baseline_id,
-        previous_snapshot, previous_results, reported, named,
+        previous_snapshot, previous_results, reported, named, stored,
     )  # fmt: skip
     store_official(store, row, recipients, results)
     return results

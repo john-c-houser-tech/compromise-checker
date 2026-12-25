@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from checker.checks import EXPOSURE, Context, Finding, check
-from checker.official import pack_names, pack_origins
+from checker.family import plain
 from checker.packs.exposure import CANT_JUDGE, FIXED, NOT_COVERED, UNKNOWN_RELEASE, VULNERABLE
 from checker.packs.mitigation import IN_PLACE, MISSING, NOT_SEEN, normal
 
@@ -30,6 +30,30 @@ def _days(start: str, until: str | None, now: str | None) -> str:
     return f"{seconds / 86400:.1f} days"
 
 
+def _untold(item, named: str, origins) -> list[str]:
+    """Coverage lines for the packages judged as Arch's whose build may be another's."""
+    if origins is None:
+        return []
+    names = item.untold
+    reasons = (
+        ({n for n in names if n in origins.unknown},
+         f"came from Omarchy's own repository isn't known ({origins.why_unknown})"),
+        ({n for n in names if n in origins.unrecorded},
+         "was built on the machine isn't recorded in this collection"),
+        ({n for n in names if n not in origins.omarchy} if origins.others else set(),
+         "came from another repository isn't known: the server also uses"
+         f" {', '.join(plain(r) for r in origins.others[:5])}"
+         + (f" and {len(origins.others) - 5} more" if len(origins.others) > 5 else "")),
+    )  # fmt: skip
+    return [
+        f"pack {named}: whether {', '.join(sorted(about)[:5])}"
+        + (f" and {len(about) - 5} more" if len(about) > 5 else "")
+        + f" {why}; judged as Arch's"
+        for about, why in reasons
+        if about
+    ]
+
+
 @check("pack.detection", "A threat pack's own detection, while the host was exposed")
 def detection(context: Context) -> list[Finding]:
     """The packs' own rules over events and the snapshot
@@ -47,8 +71,6 @@ def detection(context: Context) -> list[Finding]:
 )
 def exposure(context: Context) -> list[Finding]:
     found = []
-    arch = pack_names(context.packs, context.snapshot, context.baseline_snapshot)
-    _, unread = pack_origins(context.snapshot, context.official, arch)
     for item in context.exposures:
         named = f"{item.pack_id} v{item.pack_version}"
         pack = f"pack:{item.pack_id}"
@@ -57,13 +79,7 @@ def exposure(context: Context) -> list[Finding]:
                 f"pack {named} has no entry for this host's release ({item.release})"
             )
             continue
-        untold = sorted({j.name for j in item.packages} & arch) if unread else []
-        if untold:
-            context.gaps.append(
-                f"pack {named}: whether {', '.join(untold[:5])}"
-                + (f" and {len(untold) - 5} more" if len(untold) > 5 else "")
-                + f" came from Omarchy's own repository isn't known ({unread}); judged as Arch's"
-            )
+        context.gaps += _untold(item, named, context.pack_origins)
         for judged in item.packages:
             entities = [f"package:{judged.name}", pack]
             if judged.status == VULNERABLE:

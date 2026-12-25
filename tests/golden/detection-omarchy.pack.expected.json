@@ -5777,6 +5777,7 @@
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
   "pack golden-test-2026-10 v1: whether php-fpm came from Omarchy's own repository isn't known (this collection wasn't checked against the signed packages (verify off, or not run)); judged as Arch's",
+  "pack golden-test-2026-10 v1: whether php-fpm came from another repository isn't known: the server also uses cc-proof; judged as Arch's",
   "login hours not judged for 2 accounts: fewer than 10 logins or 21 days of history"
  ],
  "score": {

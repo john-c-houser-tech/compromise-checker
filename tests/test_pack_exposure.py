@@ -580,3 +580,44 @@ def test_pacman_s_log_dates_an_arch_fix():
                   history_complete=True)  # fmt: skip
     assert found.status == FIXED and found.exposed_until == at and found.fix_time_exact
     assert found.share == pytest.approx(0.2)
+
+
+def test_a_build_that_may_be_either_s_is_judged_as_arch_s_unless_the_pack_says_otherwise():
+    either = Origins(unknown=frozenset({"php-fpm"}), why_unknown="no network")
+
+    def status(pack, version):
+        return judge(pack, OMARCHY, pacman(version), [], NOW, origins=either)
+
+    found = status(ARCH_PACK, "8.5.12-1")
+    assert (found.status, found.untold) == (VULNERABLE, ["php-fpm"])
+    assert status(ARCH_PACK, "8.5.13-1").status == FIXED
+    # Only Omarchy's builds named: one before its fix isn't "not affected".
+    theirs = read(arch(fixed='"8.5.13-2"', extra=OWN))
+    assert status(theirs, "8.5.13-1").status == CANT_JUDGE and status(theirs, "8.5.13-1").share == 1
+    assert status(theirs, "8.5.13-2").status == FIXED
+    # Both: only what both say.
+    entry = """    - release: arch
+      binary_names: [php-fpm]
+      repository: omarchy
+      fixed: "8.5.13-2"
+      source: https://example.org/omarchy
+"""
+    both = read(arch().decode().replace("  stale_code:", entry + "  stale_code:", 1).encode())
+    for version, expected in (("8.5.12-1", VULNERABLE), ("8.5.13-1", CANT_JUDGE),
+                              ("8.5.13-2", FIXED)):  # fmt: skip
+        assert status(both, version).status == expected
+
+
+def test_pacman_s_records_change_nothing_on_another_distribution():
+    # A folder under /var/lib/pacman/local on Ubuntu, "built on the machine", named as its package.
+    names = frozenset({"php8.3-fpm"})
+    for origins in (Origins(local=names), Origins(omarchy=names), Origins(unknown=names),
+                    Origins(others=("x",)), Origins(unrecorded=names)):  # fmt: skip
+        for version in ("8.3.6-0ubuntu0.24.04.5", "8.3.6-0ubuntu0.24.04.6"):
+            plain = judge(PACK, UBUNTU, dpkg(version), [], NOW)
+            assert judge(PACK, UBUNTU, dpkg(version), [], NOW, origins=origins) == plain
+
+
+@pytest.mark.parametrize("version", ["8.5.13", "['x']", "8.5.13-", "8.5.14-1.el9", "None", "a:9-1"])
+def test_what_pacman_never_writes_is_never_fixed(version):
+    assert judge(ARCH_PACK, ARCH, pacman(version), [], NOW).status == CANT_JUDGE

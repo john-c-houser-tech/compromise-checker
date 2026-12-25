@@ -8,6 +8,7 @@ baseline, and how the results are stored with the collection and used.
 from __future__ import annotations
 
 import shutil
+from types import SimpleNamespace
 
 import pytest
 from test_snapshot import add_bundle, host_records, rec
@@ -3017,6 +3018,10 @@ def test_the_web_page_says_what_a_package_s_own_pam_exec_line_is():
 
 def _omarchy_with(names, local=(), os=("omarchy", "4.6.3")):
     taken = arch_snap("1.7.0-3", GOOD, 100, os=os)
+    order = ("omarchy", "core", "extra") if os[0] == "omarchy" else ("core", "extra")
+    taken.sections["package_sources"] = Section(
+        {f"[{name}]": {"position": i, "sig_level": None} for i, name in enumerate(order)}
+    )
     for name in (*names, *local):
         taken.sections["packages"].items[f"{name} x86_64"] = {
             "version": "8.5.13-1", "manager": "pacman", "installed": 1,
@@ -3045,11 +3050,11 @@ def test_omarchy_s_list_says_whose_build_a_pack_s_package_is():
     pack = read(arch())  # names php-fpm
     server = _omarchy_with(["php-fpm", "expat"])
     named = official.pack_names([pack], server)
-    assert named == {"php-fpm"}  # installed, and named by an Arch entry
-    # Nothing to ask on Arch, with no pack, or with none of its packages installed.
+    assert named == {"php-fpm"}  # an Arch entry's, installed or not: one removed is judged too
+    # Nothing to ask on Arch, or with no pack.
     assert not official.pack_names([pack], _omarchy_with(["php-fpm"], os=("arch", None)))
     assert not official.pack_names([], server)
-    assert not official.pack_names([pack], _omarchy_with(["expat"]))
+    assert official.pack_names([pack], _omarchy_with(["expat"])) == named
     assert not official.wants_omarchy_names(server) and official.wants_omarchy_names(
         server, None, named
     )
@@ -3063,23 +3068,49 @@ def test_omarchy_s_list_says_whose_build_a_pack_s_package_is():
     for names, own in ((frozenset({"php-fpm"}), {"php-fpm"}), (frozenset({"expat"}), set())):
         found, verifier = results(names)
         assert verifier.asked == 1
-        origins, unread = official.pack_origins(server, found, named)
-        assert (origins.omarchy, origins.local, unread) == (own, set(), "")
+        origins = official.pack_origins(server, found, named)
+        assert (origins.omarchy, origins.local, origins.unknown) == (own, set(), set())
         assert official.stored_is_current(found, "b0", True, named)
         # A newer pack naming another package has the list asked again; a report rebuilt doesn't.
         assert not official.stored_is_current(found, "b0", True, named | {"expat"})
         assert official.stored_is_current(found, "b0", False, named | {"expat"})
-    # Unread, or never asked (verify off): said.
+    # Unread, or never asked (verify off): not known, and why.
     found, _ = results("Omarchy's package list couldn't be read: no network")
-    assert official.pack_origins(server, found, named)[1].endswith("no network")
-    assert "verify off" in official.pack_origins(server, None, named)[1]
-    # A local build needs no list to be told apart.
-    made = _omarchy_with([], local=["php-fpm"])
-    origins, unread = official.pack_origins(made, None, named)
-    assert origins.local == {"php-fpm"} and unread == ""
+    origins = official.pack_origins(server, found, named)
+    assert origins.unknown == named and origins.why_unknown.endswith("no network")
+    assert "verify off" in official.pack_origins(server, None, named).why_unknown
+    assert official.pack_origins(_omarchy_with([], local=["php-fpm"]), None, named).local == named
+    # One removed since is what the newest collection that had it says.
+    gone, had = _omarchy_with([]), _omarchy_with([], local=["php-fpm"])
+    assert official.pack_origins(gone, None, named, (None, had)).local == named
+    assert official.pack_origins(gone, None, named, (server, had)).local == set()
 
 
-def test_the_pack_check_says_when_omarchy_s_builds_cant_be_told_apart():
+def test_a_newer_pack_loses_no_answer_omarchy_s_list_gave():
+    server = _omarchy_with(["php-fpm", "expat"])
+    both = frozenset({"php-fpm", "expat"})
+    stored = {"omarchy_names": {"taken": ["yay"], "omarchy": {"php-fpm": True}}}
+    # Rebuilt with no verifier: what was answered stands, and only the new one isn't known.
+    origins = official.pack_origins(server, stored, both)
+    assert (origins.omarchy, origins.unknown) == ({"php-fpm"}, {"expat"})
+    # Asked again while the list can't be read: kept, and asked again next time.
+    again = official.verify_pam(
+        server, server, compare(server, server), _Lists("no network"), "b0",
+        pack_names=both, stored=stored,
+    )  # fmt: skip
+    assert again["omarchy_names"] == {
+        "taken": ["yay"], "omarchy": {"php-fpm": True}, "unread": "no network", "transient": True,
+    }  # fmt: skip
+    assert official.pack_origins(server, again, both).unknown == {"expat"}
+    assert not official.stored_is_current(again, "b0", True, both)
+    # A stored value of another shape counts as not asked, everywhere the same.
+    for odd in (5, True, ["php-fpm"], [["a"]], "php-fpm", {"php-fpm": "yes"}, None):
+        results = dict(again, omarchy_names={"taken": [], "omarchy": odd})
+        assert not official.stored_is_current(results, "b0", True, frozenset({"php-fpm"}))
+        assert official.pack_origins(server, results, both).unknown == both
+
+
+def _pack_check(taken, results, pack=None, **context):
     from test_pack_format import arch
 
     from checker.assess import _exposures
@@ -3087,23 +3118,83 @@ def test_the_pack_check_says_when_omarchy_s_builds_cant_be_told_apart():
     from checker.checks.packs import exposure
     from checker.packs.format import read
 
-    def run(official_results, os=("omarchy", "4.6.3")):
-        context = Context(
-            host="h", bundle_id="b", events=[], snapshot=_omarchy_with(["php-fpm"], os=os),
-            packs=[read(arch())], collected_at="2026-10-30T00:00:00+00:00",
-            official=official_results,
-        )  # fmt: skip
-        _exposures(context)
-        return context, exposure(context)
+    context = Context(
+        host="h", bundle_id="b", events=[], snapshot=taken, packs=[read(pack or arch())],
+        collected_at="2026-10-30T00:00:00+00:00", official=results, **context,
+    )  # fmt: skip
+    _exposures(context)
+    found = exposure(context)
+    return context.exposures[0], found, [g for g in context.gaps if "judged as Arch's" in g]
 
-    context, _ = run({"omarchy_names": {"unread": "no network", "transient": True}})
-    assert context.exposures[0].status == "fixed"
-    assert any("php-fpm came from Omarchy's own" in g and "no network" in g for g in context.gaps)
+
+def test_the_pack_check_says_when_omarchy_s_builds_cant_be_told_apart():
+    server = _omarchy_with(["php-fpm"])
+    unread = {"omarchy_names": {"unread": "no network", "transient": True}}
+    found, _, [gap] = _pack_check(server, unread)
+    assert found.status == "fixed"
+    assert "php-fpm came from Omarchy's own" in gap and "no network" in gap
     for own, status in ((False, "fixed"), (True, "can't judge")):
-        context, found = run({"omarchy_names": {"taken": [], "omarchy": {"php-fpm": own}}})
-        assert context.exposures[0].status == status
-        assert not any("isn't known" in g for g in context.gaps)
-        assert ("cant_judge" in {f.variant for f in found}) is own
-    context, _ = run(None, os=("arch", None))
-    assert context.exposures[0].status == "fixed"
-    assert not any("isn't known" in g for g in context.gaps)
+        results = {"omarchy_names": {"taken": [], "omarchy": {"php-fpm": own}}}
+        found, findings, gaps = _pack_check(server, results)
+        assert (found.status, gaps) == (status, [])
+        assert ("cant_judge" in {f.variant for f in findings}) is own
+    found, _, gaps = _pack_check(_omarchy_with(["php-fpm"], os=("arch", None)), None)
+    assert (found.status, gaps) == ("fixed", [])
+    # Built on the machine: known, whatever the list says; nor is one the server hasn't said.
+    found, _, gaps = _pack_check(_omarchy_with(["expat"], local=["php-fpm"]), unread)
+    assert (found.status, gaps) == ("can't judge", [])
+    assert _pack_check(_omarchy_with(["expat"]), unread)[2] == []
+
+
+def test_the_pack_check_says_what_else_leaves_a_build_s_origin_open():
+    # An entry whose pattern doesn't match says nothing of the version, and the line still stands.
+    from test_pack_format import arch
+
+    unread = {"omarchy_names": {"unread": "no network"}}
+    pack = arch(extra='      versions: "8.4.*"\n', fixed='"8.4.9-1"')
+    found, _, gaps = _pack_check(_omarchy_with(["php-fpm"]), unread, pack)
+    assert found.status == "not affected" and len(gaps) == 1
+    # Whether it was built on the machine wasn't recorded.
+    plain = _omarchy_with(["php-fpm"], os=("arch", None))
+    plain.live["package_builds"] = {}
+    assert "isn't recorded" in _pack_check(plain, None)[2][0]
+    # A repository no entry can be for; Omarchy's own on a server that isn't one among them.
+    server = _omarchy_with(["php-fpm"], os=("arch", None))
+    order = ("chaotic-aur", "core", "extra", "omarchy")
+    server.sections["package_sources"] = Section(
+        {f"[{name}]": {"position": i, "sig_level": None} for i, name in enumerate(order)}
+    )
+    [gap] = _pack_check(server, None)[2]
+    assert "also uses chaotic-aur, omarchy;" in gap
+
+
+def test_a_package_removed_from_omarchy_is_judged_by_whose_it_was():
+    from test_pack_format import arch
+
+    gone, had = _omarchy_with([]), _omarchy_with([], local=["php-fpm"])
+    gone.sections["packages"].items.pop("php-fpm x86_64", None)
+    removal = SimpleNamespace(
+        type="package.remove", time="2026-10-28T00:00:00+00:00", corrected=None,
+        own_session=False,
+        fields={"manager": "pacman", "name": "php-fpm", "version": None, "previous": "8.5.14-1"},
+    )  # fmt: skip
+
+    def status(names, **context):
+        context = dict(context, events=[removal])
+        from checker.assess import _exposures
+        from checker.checks import Context
+        from checker.packs.format import read
+
+        made = Context(
+            host="h", bundle_id="b", snapshot=gone, packs=[read(arch())],
+            collected_at="2026-10-30T00:00:00+00:00", official=names, **context,
+        )  # fmt: skip
+        _exposures(made)
+        return made.exposures[0]
+
+    theirs = {"omarchy_names": {"omarchy": {"php-fpm": True}}}
+    archs = {"omarchy_names": {"omarchy": {"php-fpm": False}}}
+    assert status(theirs).removed_at and status(theirs).share > 0
+    assert status(archs).status == "not affected"
+    assert status(archs, previous_snapshot=had).removed_at  # built on the machine, it said then
+    assert status(None).untold == ["php-fpm"]

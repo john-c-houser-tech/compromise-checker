@@ -174,6 +174,7 @@ class Context:
     packs: list[Any] = field(default_factory=list)
     collected_at: str | None = None
     exposures: list[Any] = field(default_factory=list)
+    pack_origins: Any = None  # whose builds pacman's packages are (checker.packs.exposure.Origins)
     # PAM modules (every one since V.7) checked against the distribution's own
     # packages (checker.official): {"files": {path: result}, ...}, or None when that
     # wasn't done for this collection (turned off, or not run).

@@ -596,6 +596,10 @@ def test_an_arch_entry_is_read_with_pacman_s_versions():
     read(arch(fixed="null"))
     with pytest.raises(PackError, match="revision or release"):
         read(arch(fixed='"8.5.13"'))
+    # A fix copied from another distribution isn't one pacman could install.
+    for other in ("8.3.6-0ubuntu0.24.04.6", "8.5.13-1.el9", "8.5.13-rc1", "a:8-1", ":8-1"):
+        with pytest.raises(PackError):
+            read(arch(fixed=f'"{other}"'))
     with pytest.raises(PackError, match="native is for Ubuntu"):
         read(arch(extra="      native: true\n"))
     with pytest.raises(PackError):

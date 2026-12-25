@@ -102,8 +102,8 @@ scanner's, not this tool's.
   ```yaml
       - release: arch
         binary_names: [php-fpm]
-        fixed: "8.5.13-1"            # with pacman's release, as installed
-        source: https://security.archlinux.org/CVE-2026-109618
+        fixed: "8.5.12-1"            # with pacman's release, as installed
+        source: https://archive.archlinux.org/packages/p/php-fpm/
   ```
 
   Pacman's records don't say which repository a package came from. On an Omarchy

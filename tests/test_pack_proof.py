@@ -380,3 +380,117 @@ def test_a_listing_that_fails_is_the_groups_failure():
 
     problems = asyncio.run(pp.tidy(Broken([]), "ubuntu:22.04", "sshd\n"))
     assert problems == ["couldn't list what it added: on the server: dpkg-query: error"]
+
+
+ARCH = """
+    - release: arch
+      binary_names: ["demo", "demo-libs"]
+      fixed: "1:8.5.12-1"
+      source: "https://archive.archlinux.org/packages/d/demo/"
+    - release: arch
+      binary_names: ["demo"]
+      fixed: "8.5.12-1.1"
+      repository: omarchy
+      source: "https://example.org/omarchy"
+remediation:"""
+
+
+def arch_pack(other="cant_judge", entries=ARCH):
+    return read(PACK.replace("{other}", other).replace("\nremediation:", entries).encode())
+
+
+def index(name, *versions, kind="x86_64"):
+    """An index page as Arch's archive writes it."""
+    rows = []
+    for v in versions:
+        for file in (f"{name}-{v}-{kind}.pkg.tar.zst", f"{name}-{v}-{kind}.pkg.tar.zst.sig"):
+            href = file.replace(":", "%3A").replace("+", "%2B")
+            rows.append(f'<a href="{href}">{file[:40]}..&gt;</a>  21-Oct-2026 09:01   4M')
+    return '<html>\n<a href="../">../</a>\n' + "\n".join(rows) + "\n</pre></body>\n</html>\n"
+
+
+def test_arch_has_an_image_and_omarchy_s_builds_are_left_for_a_look():
+    whole = arch_pack()
+    assert pp.plan(whole)[0]["arch"] == "arch" and "arch" in pp.proof.IMAGES
+    ours, theirs = pp.groups(whole, "arch")
+    assert ours == pp.Group("arch", ("demo", "demo-libs"), True) and ours.unproved is None
+    assert theirs.omarchy and "Omarchy's own builds" in theirs.unproved
+    assert [e.fixed for e in pp.only(whole, ours).exposure.packages] == ["1:8.5.12-1"]
+
+
+def test_arch_s_archive_is_read_and_the_builds_beside_the_fix_chosen():
+    text = index("demo", "20230101-1", "1:8.5.9-1", "1:8.5.12-1", "1:8.5.11-1", "1:8.5.12+r1-2")
+    text += index("demo-libs", "1:8.5.11-1", kind="any") + index("demo", "9.0-1", kind="i686")
+    offered = pp.offered_from("arch", text)
+    assert offered == {
+        "demo": ["20230101-1", "1:8.5.9-1", "1:8.5.11-1", "1:8.5.12-1", "1:8.5.12+r1-2"],
+        "demo-libs": ["1:8.5.11-1"],
+    }
+    whole = arch_pack()
+    group = pp.groups(whole, "arch")[0]
+    choice = pp.choose(pp.only(whole, group), group, offered)
+    assert (choice.vulnerable, choice.fixed) == ("1:8.5.11-1", "1:8.5.12-1")
+    assert choice == pp.Choice("1:8.5.11-1", "1:8.5.12-1")
+    assert pp.parse_archive(text)["demo-libs", "1:8.5.11-1"] == (
+        "https://archive.archlinux.org/packages/d/demo-libs/demo-libs-1:8.5.11-1-any.pkg.tar.zst"
+    )
+
+
+def test_a_long_archive_is_cut_short_in_the_report():
+    narrow = ARCH.replace('fixed: "1:8.5.12-1"', 'versions: "1:8.5.*"\n      fixed: "1:8.5.12-1"')
+    group = pp.groups(whole := arch_pack("not_affected", narrow), "arch")[0]
+    offered = {"demo": [f"7.{n}-1" for n in range(40)] + ["1:8.5.12-1"]}
+    lines = pp.choose(pp.only(whole, group), group, offered).uncovered
+    assert len(lines) == pp.MAX_LINES + 1 and lines[0].startswith("35 more")
+    assert lines[-1].startswith("demo 7.39-1 is offered")
+
+
+def test_an_arch_build_is_installed_signed_or_else_only_recorded():
+    address = "https://a/demo-1:2-1.zst"
+    script = pp.arch_install(["demo"], [address], False)
+    normal, _, record = script.partition(" || ")
+    assert normal == "pacman -U --noconfirm https://a/demo-1:2-1.zst 2>&1"
+    assert "--dbonly -dd https://a/demo-1:2-1.zst" in record and pp.RECORD_ONLY[:10] in record
+    # Once recorded, the record no longer stops pacman breaking the system (openssl 3.6.1 went
+    # in for real over a recorded 3.6.0, 2026-12-25): the group's next is only recorded too.
+    for only in (
+        pp.arch_install(["linux"], ["https://a/linux"], False),
+        pp.arch_install(["demo"], [address], True),
+    ):
+        assert only.count("pacman") == 2 and "--dbonly" in only and "||" not in only
+    assert not pp.ARCH_KERNEL.fullmatch("linux-firmware")
+    assert pp.remove("arch", ["demo"]) == "pacman -R --noconfirm demo\n"
+    assert pp.installed("arch") == "pacman -Qq\n"
+
+
+def test_a_recorded_group_s_own_versions_are_put_back():
+    files = {("demo", "3-1"): "https://a/demo-3", ("demo", "2-1"): "https://a/demo-2"}
+    back = pp.arch_restore("bash 5-1\ndemo 3-1\n", ("demo", "demo-libs"), files)
+    assert back == "pacman -U --noconfirm --dbonly -dd https://a/demo-3\n"
+    assert pp.arch_restore("bash 5-1\n", ("demo",), files) == "true\n"  # tidy takes it away
+
+
+def _listed(tmp_path, code, page):
+    """The Arch listing script run with a stand-in for curl."""
+    import subprocess
+
+    (tmp_path / "page").write_text(page)
+    (tmp_path / "curl").write_text(
+        '#!/bin/bash\nwhile [ "$1" != -o ]; do shift; done\n'
+        f'cp "{tmp_path}/page" "$2"\nprintf {code}\n'
+    )
+    (tmp_path / "curl").chmod(0o755)
+    return subprocess.run(
+        ["/usr/bin/bash", "-eu", "-c", pp.listing("arch", ("demo",))],
+        capture_output=True, text=True, env={"PATH": f"{tmp_path}:/usr/bin:/bin"}, timeout=20,
+    )  # fmt: skip
+
+
+def test_a_page_of_the_archive_is_read_whole_or_fails(tmp_path):
+    page = index("demo", "1-1")
+    assert pp.offered_from("arch", _listed(tmp_path, 200, page).stdout) == {"demo": ["1-1"]}
+    gone = _listed(tmp_path, 404, "<html>404</html>")
+    assert (gone.returncode, gone.stdout) == (0, "")
+    for code, text in ((200, page[:-20]), (503, page)):
+        failed = _listed(tmp_path, code, text)
+        assert failed.returncode == 1 and "archive.archlinux.org/packages/d/demo/" in failed.stderr

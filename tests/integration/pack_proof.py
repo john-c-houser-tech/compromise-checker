@@ -18,6 +18,12 @@ RHEL module streams aren't proved yet (their builds are hidden until the
 stream is enabled), and Rocky and Alma offer only the current minor
 release's builds.
 
+Arch's builds come from its package archive, which keeps them all, and pacman
+checks their signatures. Arch is rolling: when pacman refuses an older build on
+today's system (its libraries have moved on), and for a kernel, only pacman's
+record of the build is made, which is what a collection reads. Omarchy's own
+builds aren't proved: its repository keeps no older ones.
+
 No exploit is run and nothing else is planted: a pack's detections need a
 proof of their own, like php2shell_proof.py. The pack is read as a file,
 unsigned, so it is proved before it is signed. The servers are deleted
@@ -42,6 +48,7 @@ import shlex
 import sys
 import tempfile
 import time
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -65,6 +72,7 @@ IMAGES = {
     "ubuntu:26.04": "ubuntu26.04",
     "rhel:9": "rocky9",
     "rhel:10": "rocky10",
+    "arch": "arch",
 }
 ALMA = {"rhel:9": "alma9", "rhel:10": "alma10"}
 CENTS_PER_SERVER = 1  # a Nanode's hour, rounded up
@@ -80,7 +88,18 @@ systemctl disable --now dnf-makecache.timer dnf-automatic.timer || true
 """
 
 
+ARCHIVE = "https://archive.archlinux.org/packages/"
+# A build in one of the archive's index pages, by its link.
+ARCHIVED = re.compile(r'href="([^"<>]{1,400}\.pkg\.tar\.(?:zst|xz|gz))"')
+ARCH_FILE = re.compile(r"(.+)-([^-]+-[^-]+)-(?:x86_64|any)\.pkg\.tar\.[a-z]+")
+ARCH_KERNEL = re.compile(r"linux(-lts|-zen|-hardened|-rt|-rt-lts)?(-headers)?")
+RECORD_ONLY = "pack proof: pacman's record only"
+MAX_LINES = 5  # of one kind, for one package: Arch's archive goes back years
+
+
 def manager_of(release: str) -> str:
+    if release == "arch":
+        return "pacman"
     return "dpkg" if release.startswith("ubuntu:") else "rpm"
 
 
@@ -99,14 +118,30 @@ class Group:
     names: tuple[str, ...]
     has_fix: bool
     module: bool = False
+    omarchy: bool = False  # Omarchy's own builds
+
+    @property
+    def unproved(self) -> str | None:
+        """Why this proof can't prove it."""
+        if self.module:
+            return "a module stream's entries, not proved here yet (they need the stream enabled)"
+        if self.omarchy:
+            return "Omarchy's own builds, not proved here (its repository keeps no older ones)"
+        return None
 
 
 def groups(pack, release: str) -> list[Group]:
-    """The release's package groups, in the pack's order; module streams last."""
+    """The release's package groups, in the pack's order; module streams and Omarchy's
+    own builds last."""
     found: list[tuple[list[str], bool]] = []
     modules: dict[tuple[str, ...], bool] = {}
+    omarchy: dict[tuple[str, ...], bool] = {}
     for entry in pack.exposure.packages:
         if entry.release != release:
+            continue
+        if entry.omarchy:
+            key = tuple(entry.binary_names)
+            omarchy[key] = omarchy.get(key, False) or entry.fixed is not None
             continue
         if is_module(entry):
             key = tuple(entry.binary_names)
@@ -124,9 +159,11 @@ def groups(pack, release: str) -> list[Group]:
         merged += [n for n in names if n not in merged]
         found[touching[0]] = (merged, fix)
         found = [g for i, g in enumerate(found) if i not in touching[1:]]
-    return [Group(release, tuple(n), f) for n, f in found] + [
-        Group(release, n, f, module=True) for n, f in modules.items()
-    ]
+    return (
+        [Group(release, tuple(n), f) for n, f in found]
+        + [Group(release, n, f, module=True) for n, f in modules.items()]
+        + [Group(release, n, f, omarchy=True) for n, f in omarchy.items()]
+    )
 
 
 def only(pack, group: Group):
@@ -135,7 +172,9 @@ def only(pack, group: Group):
     keep = [
         e
         for e in pack.exposure.packages
-        if e.release == group.release and set(e.binary_names) & set(group.names)
+        if e.release == group.release
+        and e.omarchy == group.omarchy
+        and set(e.binary_names) & set(group.names)
     ]
     return pack.model_copy(update={"exposure": pack.exposure.model_copy(update={"packages": keep})})
 
@@ -181,6 +220,24 @@ def parse_repoquery(text: str) -> dict[str, list[str]]:
     return found
 
 
+def parse_archive(text: str) -> dict[tuple[str, str], str]:
+    """(name, version) -> address, from the index pages of Arch's package archive."""
+    found = {}
+    for link in ARCHIVED.findall(text):
+        file = urllib.parse.unquote(link)
+        match = ARCH_FILE.fullmatch(file)
+        if match and "/" not in file:
+            found[match[1], match[2]] = f"{ARCHIVE}{file[0].lower()}/{match[1]}/{file}"
+    return found
+
+
+def _few(lines: list[str]) -> list[str]:
+    """The last of these, with how many came before."""
+    if len(lines) <= MAX_LINES:
+        return lines
+    return [f"{len(lines) - MAX_LINES} more like the next, older", *lines[-MAX_LINES:]]
+
+
 @dataclass
 class Choice:
     vulnerable: str | None = None  # the newest build the pack calls vulnerable
@@ -215,15 +272,18 @@ def choose(pack, group: Group, offered: dict[str, list[str]]) -> Choice:
     other = pack.exposure.other_builds
     choice = Choice()
     for name in group.names:
+        uncovered, unjudged = [], []
         for version in offered.get(name, []):
             state = _state(name, version, entries, manager, other)
             if state == "absent":
-                choice.uncovered.append(
+                uncovered.append(
                     f"{name} {version} is offered, no pattern matches it, and the pack reads"
                     " that as not affected (other_builds): check it isn't affected"
                 )
             elif state not in (VULNERABLE, FIXED):
-                choice.unjudged.append(f"{name} {version} is offered and reads {state}")
+                unjudged.append(f"{name} {version} is offered and reads {state}")
+        choice.uncovered += _few(uncovered)
+        choice.unjudged += _few(unjudged)
     lead = next((n for n in group.names if offered.get(n)), None)
     if lead is None:
         return choice
@@ -261,6 +321,32 @@ def install(release: str, names: list[str], version: str) -> str:
     return QUIET_DNF + f"$DNF install {wanted}\n"
 
 
+def arch_record(addresses: list[str]) -> str:
+    """The shell that has pacman record these builds as installed and touch no file."""
+    wanted = " ".join(shlex.quote(a) for a in addresses)
+    return f"pacman -U --noconfirm --dbonly -dd {wanted}"
+
+
+def arch_install(names: list[str], addresses: list[str], recorded: bool) -> str:
+    """The shell that installs these builds from Arch's archive, their signatures checked. One
+    pacman refuses is only recorded; so is a kernel, whose modules would replace the running
+    one's. `recorded`: one of this group's was already. The record then disagrees with the
+    files, so pacman no longer refuses a build that breaks the system: none is installed."""
+    record = f"echo {shlex.quote(RECORD_ONLY)}; {arch_record(addresses)}"
+    if recorded or any(ARCH_KERNEL.fullmatch(n) for n in names):
+        return record + "\n"
+    wanted = " ".join(shlex.quote(a) for a in addresses)
+    return f"pacman -U --noconfirm {wanted} 2>&1 || {{ {record}; }}\n"
+
+
+def arch_restore(versions: str, names: tuple[str, ...], files: dict[tuple[str, str], str]) -> str:
+    """After a group whose builds were only recorded: the shell that puts back the record of
+    those there before it (`versions`: `pacman -Q` then), so it agrees with the files again."""
+    before = dict(line.split() for line in versions.splitlines())
+    back = [files[n, before[n]] for n in names if n in before]
+    return arch_record(back) + "\n" if back else "true\n"
+
+
 def installed(release: str) -> str:
     """The shell that names every package dpkg or rpm holds, one a line: any state but
     gone (a failed install leaves half-installed or unpacked ones, which count). With
@@ -270,6 +356,8 @@ def installed(release: str) -> str:
             r"set -o pipefail; dpkg-query -W -f='${db:Status-Status} ${Package}\n'"
             """ | awk '$1 != "not-installed" && $1 != "config-files" {print $2}'\n"""
         )
+    if manager_of(release) == "pacman":
+        return "pacman -Qq\n"
     return r"set -o pipefail; rpm -qa --qf '%{NAME}\n'" + "\n"
 
 
@@ -283,6 +371,8 @@ def settle(release: str) -> str:
             " unattended-upgrades.service || true\n"
             "$APT update -q >/dev/null\n"
         )
+    if manager_of(release) == "pacman":
+        return "true\n"  # Arch updates nothing by itself
     return QUIET_DNF + "systemctl stop dnf-makecache.service dnf-automatic.service || true\n"
 
 
@@ -298,11 +388,13 @@ _KEEP = re.compile(r"(linux-(image|modules|headers)|kernel)(-|$)")
 
 def remove(release: str, names: list[str]) -> str:
     """The shell that takes away what a group added (two .NET versions' host packages
-    conflict on Ubuntu 22.04). dpkg --purge and rpm -e refuse rather than take a
+    conflict on Ubuntu 22.04). dpkg --purge, rpm -e and pacman -R refuse rather than take a
     package something else still needs, so nothing already there goes with them."""
     quoted = " ".join(shlex.quote(n) for n in names)
     if manager_of(release) == "dpkg":
         return f"export DEBIAN_FRONTEND=noninteractive\ndpkg --purge {quoted}\n"
+    if manager_of(release) == "pacman":
+        return f"pacman -R --noconfirm {quoted}\n"
     return f"rpm -e {quoted}\n"
 
 
@@ -337,12 +429,24 @@ async def tidy(shell, release: str, before: str) -> list[str]:
 
 def listing(release: str, names: tuple[str, ...]) -> str:
     """The shell that lists every build the archive offers (repoquery lists
-    every version on dnf 4 and 5 alike)."""
+    every version on dnf 4 and 5 alike). For Arch, its archive's index pages: a
+    package it doesn't have is left out, and a page that can't be read whole fails."""
     quoted = " ".join(shlex.quote(n) for n in names)
     if manager_of(release) == "dpkg":
         return (
             QUIET_APT
             + f'$APT update -q >/dev/null\nfor n in {quoted}; do apt-cache madison "$n"; done\n'
+        )
+    if manager_of(release) == "pacman":
+        return "page=$(mktemp)\n" + "".join(
+            f"code=$(curl -sS --retry 3 --max-time 120 -o \"$page\" -w '%{{http_code}}' {url})\n"
+            'case "$code" in\n'
+            "    200) tail -n 3 \"$page\" | grep -q '</html>'"
+            f' || {{ echo "cut off: {url}" >&2; exit 1; }}; cat "$page" ;;\n'
+            "    404) ;;\n"
+            f'    *) echo "HTTP $code: {url}" >&2; exit 1 ;;\n'
+            "esac\n"
+            for url in (f"{ARCHIVE}{n[0].lower()}/{urllib.parse.quote(n, safe='')}/" for n in names)
         )
     qf = "%{name} %{epoch}:%{version}-%{release}\\n"
     return (
@@ -353,6 +457,11 @@ def listing(release: str, names: tuple[str, ...]) -> str:
 
 
 def offered_from(release: str, text: str) -> dict[str, list[str]]:
+    if manager_of(release) == "pacman":
+        found: dict[str, list[str]] = {}
+        for name, version in parse_archive(text):
+            found.setdefault(name, []).append(version)
+        return {n: _sorted("pacman", v) for n, v in found.items()}
     return parse_madison(text) if manager_of(release) == "dpkg" else parse_repoquery(text)
 
 
@@ -471,18 +580,28 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
                 result.unproved += [
                     f"{what}: {n} isn't offered at {version}, left as it was" for n in left
                 ]
-                await shell(install(release, names, version))
+                title = f"{what} {version}"
+                if release == "arch":
+                    addresses = [files[n, version] for n in names]
+                    script = arch_install(names, addresses, group in recorded)
+                else:
+                    script = install(release, names, version)
+                said = await shell(script)
+                if RECORD_ONLY in said:
+                    recorded.add(group)
+                    title += " (pacman's record only)"
+                    for line in said.partition(RECORD_ONLY)[0].splitlines()[-3:]:
+                        print(f"{release}: {title}: {line}")
                 seen = await look(alone, tuple(names), group.names)
-                expect_stage(result, f"{what} {version}", seen, version, wanted)
+                expect_stage(result, title, seen, version, wanted)
 
             await shell(settle(release))
+            files: dict[tuple[str, str], str] = {}  # Arch's builds, by name and version
+            recorded: set[Group] = set()  # Arch: groups whose builds pacman only recorded
             for group in groups(pack, release):
                 what = "/".join(group.names)
-                if group.module:
-                    result.unproved.append(
-                        f"{what}: a module stream's entries, not proved here yet"
-                        " (they need the stream enabled)"
-                    )
+                if group.unproved:
+                    result.unproved.append(f"{what}: {group.unproved}")
                     continue
                 try:
                     before = await shell(installed(release))
@@ -493,9 +612,16 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
                     continue
                 try:
                     alone = only(pack, group)
-                    offered = offered_from(release, await shell(listing(release, group.names)))
+                    listed = await shell(listing(release, group.names))
+                    offered = offered_from(release, listed)
+                    if release == "arch":
+                        files.update(parse_archive(listed))
+                        versions = await shell("pacman -Q\n")
                     for name in group.names:
-                        builds = ", ".join(offered.get(name, [])) or "none"
+                        shown = offered.get(name, [])
+                        if release == "arch" and len(shown) > 20:  # the archive goes back years
+                            shown = [f"{len(shown) - 20} older", *shown[-20:]]
+                        builds = ", ".join(shown) or "none"
                         print(f"{release}: offered {name}: {builds}")
                     choice = choose(alone, group, offered)
                     result.unproved += [f"{what}: {line}" for line in choice.uncovered]
@@ -524,6 +650,11 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
                     raise  # the connection or a timeout: the release ends here
                 except Exception as exc:  # this group only: the next is judged apart
                     result.failed.append(f"{what}: {type(exc).__name__}: {exc}")
+                if group in recorded:
+                    try:
+                        await shell(arch_restore(versions, group.names, files))
+                    except (RuntimeError, KeyError) as exc:
+                        result.failed.append(f"{what}: its record wasn't put back: {exc}")
                 # What this group added goes, so the next doesn't meet it (one already
                 # there stays, at the version the group left).
                 result.failed += [f"{what}: {p}" for p in await tidy(shell, release, before)]
@@ -583,7 +714,9 @@ async def main() -> int:
     print(f"{pack.id} version {pack.version}:")
     for release, image in have.items():
         names = "; ".join(
-            "/".join(g.names) + (" (a module stream: not proved)" if g.module else "")
+            "/".join(g.names)
+            + (" (a module stream: not proved)" if g.module else "")
+            + (" (Omarchy's own builds: not proved)" if g.omarchy else "")
             for g in groups(pack, release)
         )
         print(f"  {release} on {image}: {names}")

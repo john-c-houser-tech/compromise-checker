@@ -1,11 +1,7 @@
 # Security and Privacy Policy
 
-**Compromise Checker** (working title), published by NouriLoop LLC.
-Version 0.1 (draft), 2026-10-29.
-
-This policy describes how the software behaves from its first release. Builds
-made before that release may not do everything described here yet; the
-README's *Status* section says what is built so far.
+**Compromise Checker**, published by NouriLoop LLC.
+Last updated 2026-12-25.
 
 ---
 
@@ -125,7 +121,7 @@ findings.
   a password: the tool refuses one that does. The password, if there is one,
   stays in your own `.pgpass` file.
 - Passwords come from a prompt, a page of the web interface, the operating
-  system's keyring, your secrets manager, or a file this tool keeps. A typed one is kept in memory
+  system's keyring, or a file this tool keeps. A typed one is kept in memory
   only for the run. None is ever written to logs or placed on a command line, where other users
   and audit logs could see it. A sudo password travels inside the encrypted SSH session.
 - A server password you choose to save, so scheduled checks can run, is kept in a file only the
@@ -212,10 +208,7 @@ that may include access tokens, and sometimes secrets typed into commands.
 - **Shell history.** Information *about* history files (whether they exist,
   their size and dates, and whether history has been switched off) is always
   collected, because switching history off is a common way of covering
-  tracks. The *commands themselves* are collected only if your organization
-  chooses this during setup, and then only for root, service accounts and
-  accounts with administrator rights unless you also enable it for ordinary
-  users.
+  tracks. The commands themselves are never collected.
 - **Containers.** Where Docker or Podman runs, what each container is
   allowed to do is read from the runtimes' own state files, never by
   connecting to them: its name and image, whether it is privileged, its
@@ -459,8 +452,6 @@ Nothing, unless you choose one of these (two of them, the package downloads and 
 version, are on until you turn them off):
 
 - the AI advisor (section 9);
-- optional reputation checks, which send IP addresses or file fingerprints
-  (never files) to a reputation service you configure;
 - notifications from `checker run`, if you set a notify command: the tool
   runs your command on your machine and gives it a short summary in the
   tool's own words (host names, bands, check names, finding titles and the
@@ -605,7 +596,7 @@ The tool gives you control of the data it collects, so these remain yours:
 - having authority to assess the servers you check;
 - telling staff or users about monitoring where your policies or local law
   require it;
-- your agreement with any AI or reputation provider you choose to use;
+- your agreement with any AI provider you choose to use;
 - keeping the evidence encryption key and reports safe, securing the database
   server if you use one and deciding how long its backups are kept, and setting a
   retention period that meets your own obligations.

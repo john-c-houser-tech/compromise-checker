@@ -89,8 +89,8 @@ The account is called `compromise-checker`, not `scanner`: Arch already has a
 2026-12-19). An account made under the old name elsewhere keeps working; give its
 name with `--user`.
 
-Arch-family support is being built ([the plan](../plans/arch-omarchy-plan-2026-12-17.md)):
-until it is finished, a report says which of its checks aren't made yet.
+Signed threat packs don't cover Arch and Omarchy yet; a report says which other checks
+couldn't be made on a server.
 
 ## On the controller
 

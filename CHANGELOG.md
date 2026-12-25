@@ -14,7 +14,8 @@ reviewed.
 - Security fixes, for text a server, a download or the AI advisor could send:
   - A server that was broken into could log lines with forged times and push an
     attack out of "What happened, in order", which left out the middle of a
-    long list. The page now shows every step, 100 to a page, and each finding's
+    long list. The page now shows every step the findings rest
+    on, 100 to a page, and each finding's
     "in order" link opens the page its first step is on. The saved report,
     which still shows at most 300 events, gives each finding its first and
     latest ones before any finding's others, the most serious first.

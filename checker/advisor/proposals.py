@@ -75,7 +75,7 @@ HAND_ONLY = CRITICAL_CHECKS | CHAIN_CHECKS | {"web.exploit"}
 # process's own name, which it sets itself: it narrows nothing).
 MUST_NAME = ("account", "group", "key", "module", "package", "address", "path", "exe",
              "container", "image")  # fmt: skip
-# Interpreters, and programs that start whatever they are given (env, the
+# Interpreters, and programs that start whatever they are given (env, sudo, the
 # dynamic loader), run any script: as an exe they narrow nothing by themselves.
 INTERPRETERS = re.compile(
     r"(?:^|/)(?:(?:platform-)?python[0-9.]*[dt]?|pypy[0-9.]*|perl[0-9.]*|j?ruby[0-9.]*"
@@ -83,20 +83,43 @@ INTERPRETERS = re.compile(
     r"|r?bash|dash|a?sh|zsh[0-9.-]*|m?ksh[0-9]*|t?csh|fish|pwsh|busybox|toybox"
     r"|lua(?:jit)?[0-9.-]*|deno|bun|[gmn]?awk|original-awk|Rscript|R|tclsh[0-9.]*|wish[0-9.]*"
     r"|expect|guile[0-9.]*|env|nohup|setsid|timeout|nice|ionice|stdbuf|xargs"
-    r"|ld\.so|ld-linux[\w.-]*|ld-[0-9.]+\.so)$"
+    r"|flock|script|sudo|su|doas|runuser|gdb|strace|unshare|nsenter|chroot|setpriv|systemd-run"
+    r"|ld\.so|ld-linux[\w.-]*|ld-musl[\w.-]*|ld-[0-9.]+\.so)"
+    r"(?:-[0-9.]+|-dbg|-mri|[.-]static|-(?:x86_64|aarch64|i[3-6]86)[\w.-]*)?$"
 )
-# Names such programs have, tried against a proposed pattern: it may cover one that none of
-# the findings names, which would then be hidden when it ran.
-INTERPRETER_NAMES = (
-    "python", "python3", "python3.9", "python3.10", "python3.12", "python3.14", "platform-python",
-    "platform-python3.9", "pypy3", "perl", "perl5.38.2", "ruby", "ruby3.2", "node", "nodejs",
-    "java", "php", "php8", "php8.3", "php-fpm", "php-fpm8.3", "php8.3-fpm", "php-cgi",
-    "php-cgi8.3", "lsphp", "lsphp83", "bash", "rbash", "dash", "sh", "ash", "zsh", "zsh5", "ksh",
-    "ksh93", "mksh", "csh", "tcsh", "fish", "pwsh", "busybox", "toybox", "lua", "lua5.4", "luajit",
-    "deno", "bun", "awk", "gawk", "mawk", "nawk", "original-awk", "Rscript", "R", "tclsh",
-    "tclsh8.6", "wish", "expect", "guile", "guile-3.0", "env", "nohup", "setsid", "timeout",
-    "nice", "ionice", "stdbuf", "xargs", "ld.so", "ld-linux-x86-64.so.2",
-)  # fmt: skip
+
+
+def _interpreter_names() -> tuple[str, ...]:
+    """Names such programs have, tried against a proposed pattern: it may cover one that none
+    of the findings names, which would then be hidden when it ran."""
+    names = (
+        "python python2 python3 platform-python pypy pypy3 perl ruby jruby node nodejs java php"
+        " php-fpm php-cgi lsphp bash rbash dash sh ash zsh zsh5 ksh ksh93 mksh csh tcsh fish pwsh"
+        " busybox busybox.static toybox lua luajit deno bun awk gawk mawk nawk original-awk"
+        " Rscript R tclsh wish expect guile guile-2.2 guile-3.0 env nohup setsid timeout nice"
+        " ionice stdbuf xargs flock script sudo su doas runuser gdb strace unshare nsenter chroot"
+        " setpriv systemd-run ld.so ld-linux-x86-64.so.2 ld-linux-aarch64.so.1"
+        " ld-musl-x86_64.so.1"
+    ).split()
+    names += [f"python2.{n}" for n in range(4, 8)]
+    for n in range(31):
+        names += [f"python3.{n}", f"python3.{n}-dbg", f"platform-python3.{n}", f"pypy3.{n}"]
+    for major in (5, 7, 8, 9):
+        names += [f"php{major}", f"lsphp{major}"]
+        for minor in range(10):
+            v, short = f"{major}.{minor}", f"{major}{minor}"
+            names += [f"php{v}", f"php{short}", f"php-fpm{v}", f"php{v}-fpm", f"php-cgi{v}",
+                      f"php{v}-cgi", f"lsphp{short}", f"lsphp{v}"]  # fmt: skip
+    names += [f"ruby{major}.{minor}" for major in (2, 3, 4) for minor in range(10)]
+    names += [f"perl5.{n}" for n in range(8, 61)]
+    names += [f"perl5.{n}.{p}" for n in range(8, 61, 2) for p in range(5)]
+    names += [f"node{dash}{n}" for n in range(8, 41) for dash in ("", "-")]
+    names += [f"lua5.{n}" for n in range(1, 6)]
+    names += [f"{name}{v}" for name in ("tclsh", "wish") for v in ("8.5", "8.6", "8.7", "9.0")]
+    return tuple(names)
+
+
+INTERPRETER_NAMES = _interpreter_names()
 # A proposed path or exe longer than this is only by hand: real file names stop at 255
 # characters, and a long pattern takes long to try against every stored finding.
 MAX_PATTERN = 512
@@ -208,7 +231,12 @@ def _covers_interpreter(pattern: str) -> bool:
     last = "/" + pattern.rpartition("/")[2]
     if not WILDCARDS.search(last):
         return False
-    return any(path_matches(last, f"/{name}") for name in INTERPRETER_NAMES)
+    # A replaced or removed program's exe says so after its name.
+    return any(
+        path_matches(last, f"/{name}{said}")
+        for name in INTERPRETER_NAMES
+        for said in ("", " (deleted)")
+    )
 
 
 def _exactness(rule: Rule, named: list[dict[str, Any]]) -> str | None:
@@ -401,6 +429,9 @@ def judge(
             problem = "it is for the group, and the host is in none"
         elif any(len(p or "") > MAX_PATTERN for p in (rule.match.path, rule.match.exe)):
             problem = f"it names a path longer than {MAX_PATTERN} characters: only by hand"
+        elif wide := [k for k in ("path", "exe") if "**" in (getattr(rule.match, k) or "")]:
+            # Before it is tried: against a long path, one takes long.
+            problem = f"its {wide[0]} pattern uses **: only by hand"
         elif rule.match.check in HAND_ONLY:
             problem = f"{rule.match.check} can raise critical findings: its rules are only by hand"
         named: list[int] = []

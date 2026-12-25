@@ -1018,12 +1018,10 @@ def path_matches(pattern: str, path: str) -> bool:
     return after[0]
 
 
-def _segment(pattern: str, name: str) -> bool:
-    """One directory's name against `*` and `?`. Every place in the pattern the name could have
-    reached is one bit of a number, moved along together: one step for each character of the
-    name, however many wildcards there are, and never any going back."""
-    if "*" not in pattern and "?" not in pattern:
-        return pattern == name
+@functools.lru_cache(maxsize=4096)
+def _places(pattern: str) -> tuple[int, int, int, dict[str, int]]:
+    """A pattern's length with runs of `*` as one, and where in it stars, `?` and each other
+    character stand, as the bits of a number."""
     pattern = re.sub(r"\*{2,}", "*", pattern)
     stars = anything = 0
     letters: dict[str, int] = {}
@@ -1034,13 +1032,23 @@ def _segment(pattern: str, name: str) -> bool:
             anything |= 1 << i
         else:
             letters[p] = letters.get(p, 0) | 1 << i
+    return len(pattern), stars, anything, letters
+
+
+def _segment(pattern: str, name: str) -> bool:
+    """One directory's name against `*` and `?`. Every place in the pattern the name could have
+    reached is one bit of a number, moved along together: one step for each character of the
+    name, however many wildcards there are, and never any going back."""
+    if "*" not in pattern and "?" not in pattern:
+        return pattern == name
+    length, stars, anything, letters = _places(pattern)
     reached = 1 | (stars & 1) << 1  # a star can also match nothing
     for char in name:
         reached = (reached & (letters.get(char, 0) | anything)) << 1 | (reached & stars)
         if not reached:
             return False
         reached |= (reached & stars) << 1
-    return bool(reached >> len(pattern) & 1)
+    return bool(reached >> length & 1)
 
 
 # --- Loading -----------------------------------------------------------------------------

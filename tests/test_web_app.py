@@ -13544,6 +13544,7 @@ def test_a_long_order_of_events_is_in_pages(web, monkeypatch):
     first = page("/hosts/x?wrap=1")
     assert "line 0" in first and "line 1" not in first
     assert "Steps 1 to 1 of 2, page 1 of 2" in first
+    assert "in order (page 1 of 2)" in first.split("</title>")[0], "tabs and history tell"
     assert '<a href="/hosts/x?page=2&wrap=1">Later</a>' in first and ">Earlier<" not in first
     second = page("/hosts/x?page=2")
     assert "line 1" in second and "line 0" not in second

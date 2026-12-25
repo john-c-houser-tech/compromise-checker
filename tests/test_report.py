@@ -777,15 +777,19 @@ def test_a_report_s_timeline_keeps_every_finding_s_first_and_latest():
     def event(when, line):
         return SimpleNamespace(corrected=when, type="t", line=line, fields={})
 
-    events = [event(f"2026-11-18T05:{n // 60:02d}:{n % 60:02d}+00:00", "noise") for n in range(900)]
+    """Its lines dated before and after the attack, the noise used to fill both ends."""
+    events = [
+        event(f"2026-11-{16 if n < 450 else 18}T05:{n // 60:02d}:{n % 60:02d}+00:00", "noise")
+        for n in range(900)
+    ]
     events += [event(f"2026-11-17T00:00:{n:02d}+00:00", "attack") for n in range(3)]
     noisy = {"title": "n", "band": "low", "evidence": [{"event": n} for n in range(900)]}
     serious = {"title": "s", "band": "high", "evidence": [{"event": 900 + n} for n in range(3)]}
     found = timeline_of([noisy, serious], events, {})
-    assert [e["text"] for e in found[:3]] == ["attack"] * 3
+    assert [e["text"] for e in found if e["text"] == "attack"] == ["attack"] * 3
     assert sum(1 for e in found if e["when"]) == 300
-    [gap] = [e for e in found if not e["when"]]
-    assert gap["text"] == "… 603 events not shown …"
+    gaps = [int(e["text"].split()[1]) for e in found if not e["when"]]
+    assert sum(gaps) == 603, "every event left out is counted"
 
 
 def test_which_steps_are_kept_takes_turns():

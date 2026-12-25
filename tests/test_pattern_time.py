@@ -23,8 +23,7 @@ from typing import Any
 import pytest
 
 import checker
-from checker import authselect, events, releases
-from checker.checks import web as web_checks
+from checker import authselect, events, releases, shellcommands
 from checker.packs import format as packs_format
 
 FILLS = (
@@ -116,7 +115,7 @@ ANCHORED: dict[str | bytes, Any] = {
     packs_format._CHECK.pattern: "fullmatch",
     packs_format._HOST.pattern: "fullmatch",
     releases._VERSION.pattern: "fullmatch",
-    web_checks._BEFORE.pattern: "match",
+    shellcommands._ASSIGNED.pattern: "match",
     COLLECTOR._NSS_LINE.pattern: "fullmatch",
     COLLECTOR._NSS_COMMENTED.pattern: "fullmatch",
     COLLECTOR._SUDO_FIRST_USER.pattern: "match",

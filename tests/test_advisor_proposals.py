@@ -860,7 +860,10 @@ def _exe_rule(exe, *named, account=None):
     "exe",
     ["/usr/sbin/php-fpm8.3", "/usr/bin/php8.3-fpm", "/usr/bin/pypy3", "/usr/bin/env",
      "/usr/bin/gawk", "/usr/bin/Rscript", "/usr/bin/tclsh8.6", "/usr/libexec/platform-python3.9",
-     "/usr/lib64/ld-linux-x86-64.so.2", "/usr/bin/python3.12", "/usr/bin/bash"],
+     "/usr/lib64/ld-linux-x86-64.so.2", "/usr/bin/python3.12", "/usr/bin/bash", "/usr/bin/node-22",
+     "/usr/bin/perl5.38-x86_64-linux-gnu", "/usr/bin/ruby-mri", "/usr/bin/python3.12-dbg",
+     "/usr/bin/busybox.static", "/usr/lib/ld-musl-x86_64.so.1", "/usr/bin/sudo",
+     "/usr/bin/python3.12 (deleted)"],
 )  # fmt: skip
 def test_every_interpreter_needs_an_account(exe):
     assert "interpreter" in _exe_rule(exe, exe)
@@ -873,6 +876,13 @@ def test_a_pattern_over_interpreters_needs_an_account():
     assert "interpreter" in _exe_rule("/usr/bin/p*", *named)
     # Nor may it cover one the findings don't name, hidden once it ran.
     assert "interpreter" in _exe_rule("/usr/bin/p*", "/usr/bin/pone", "/usr/bin/ptwo")
+    # Nor one that was replaced or removed, as its finding then writes it.
+    gone = ("/usr/bin/pone (deleted)", "/usr/bin/ptwo (deleted)")
+    for pattern in ("/usr/bin/p* (deleted)", "/usr/bin/* (deleted)", "/usr/bin/p*d)"):
+        assert "interpreter" in _exe_rule(pattern, *gone), pattern
+    for version in ("3.11", "3.13", "8.4", "-22"):
+        named = [f"/usr/bin/tool{x}{version}" for x in "ab"]
+        assert "interpreter" in _exe_rule(f"/usr/bin/*{version}", *named), version
     assert _exe_rule("/opt/app/worker-*", "/opt/app/worker-1", "/opt/app/worker-2") is None
 
 
@@ -884,3 +894,11 @@ def test_a_name_that_only_starts_like_an_interpreter_s_doesnt(exe):
 def test_a_path_too_long_to_try_is_only_by_hand():
     (result,) = judged(proposal(exe="/usr/bin/" + "a" * 600))
     assert not result.accepted and "longer than 512 characters" in result.reason
+
+
+def test_a_pattern_over_many_folders_is_refused_before_it_is_tried(monkeypatch):
+    from checker.advisor import proposals
+
+    monkeypatch.setattr(proposals, "matches", lambda *a: pytest.fail("tried"))
+    (result,) = judged(proposal(exe="/a/**/*/*/b"))
+    assert not result.accepted and "uses **: only by hand" in result.reason

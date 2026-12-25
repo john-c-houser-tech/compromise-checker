@@ -14,7 +14,7 @@
 </nav>{% endif %}{% endmacro %}
 {# The view in the title too, so a tab, the history and a screen reader's page announcement tell
    the two apart (U.10-2, the review's acceptance check). #}
-{% block title %}{{ row.host.host }}{% if switch %}: {{ "what happened, in order" if view == "sequence" else "findings and evidence" }}{% endif %}: {{ product_name() }}{% endblock %}
+{% block title %}{{ row.host.host }}{% if switch %}: {% if view == "sequence" %}what happened, in order{% if sequence.pages > 1 %} (page {{ sequence.page }} of {{ sequence.pages }}){% endif %}{% else %}findings and evidence{% endif %}{% endif %}: {{ product_name() }}{% endblock %}
 {% block band %}
 <section class="band" aria-labelledby="server-name">
   <div class="band-in host-band tone-{{ row.tone }}">

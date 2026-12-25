@@ -69,7 +69,9 @@ INDEX = "index.yaml"
 MAX_INDEX_BYTES = MAX_BYTES  # what the YAML reader reads at most
 MAX_KEY_LIST_BYTES = 64 * 1024
 TIMEOUT = 30.0  # seconds a socket may wait for each read
-DEADLINE = 120.0  # seconds a whole file may take: connecting, redirects, headers and all
+# Seconds a whole file may take: connecting, redirects, headers and all. Only looking up a name
+# isn't counted, which has the system resolver's own limits.
+DEADLINE = 120.0
 SKEW_DAYS = 1  # an index issued further ahead of this clock is pointed out
 # An index older than this is pointed out (pull, `packs list`): the index is
 # signed again at least monthly, even with nothing new, so a source that
@@ -163,6 +165,18 @@ def _left(until: float) -> float:
     return min(TIMEOUT, left)
 
 
+def _plain_until(until: float) -> type[socket.socket]:
+    """A socket each of whose reads waits no longer than what is left: before TLS, what is read
+    is a proxy's answer."""
+
+    class Until(socket.socket):
+        def recv_into(self, *args, **kwargs):
+            self.settimeout(_left(until))
+            return super().recv_into(*args, **kwargs)
+
+    return Until
+
+
 def _connect_until(until: float):
     """socket.create_connection, for one name's addresses together: each alone has the timeout."""
 
@@ -171,11 +185,16 @@ def _connect_until(until: float):
         failed: OSError | None = None
         for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
             try:
-                return socket.create_connection(info[4][:2], _left(until), source_address)
+                made = socket.create_connection(info[4][:2], _left(until), source_address)
             except _Late:
                 raise
             except OSError as exc:
                 failed = exc
+                continue
+            waits = made.gettimeout()
+            made = _plain_until(until)(fileno=made.detach())
+            made.settimeout(waits)
+            return made
         raise failed or OSError(f"{host} has no address")
 
     return connect

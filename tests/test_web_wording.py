@@ -1152,3 +1152,27 @@ def test_how_long_a_check_has_taken(seconds, said):
     from checker.web.wording import elapsed
 
     assert elapsed(seconds) == said
+
+
+def test_a_page_never_starts_on_a_day_before_the_last_one(monkeypatch):
+    """A whole-second line shows rounded up, here into the next day."""
+    from checker.web import wording
+
+    monkeypatch.setattr(wording, "STEPS_PAGE", 1)
+    events = [
+        _event("2026-11-18T23:59:59.600000+00:00", time="2026-11-18T23:59:59+00:00"),
+        _event("2026-11-18T23:59:59.700000+00:00"),
+    ]
+    listed = [{"number": 1, "band": "high", "title": "t", "evidence": [{"event": 0}, {"event": 1}]}]
+    headings = [
+        day["heading"]
+        for page in (1, 2)
+        for day in wording.sequence_of(listed, events, {}, page=page)["days"]
+    ]
+    together = [d["heading"] for d in _whole(monkeypatch, wording, listed, events)["days"]]
+    assert headings == ["19 Nov 2026, UTC"] * 2 and together == headings[:1]
+
+
+def _whole(monkeypatch, wording, listed, events):
+    monkeypatch.setattr(wording, "STEPS_PAGE", 100)
+    return wording.sequence_of(listed, events, {})

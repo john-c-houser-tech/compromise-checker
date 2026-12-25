@@ -23,6 +23,7 @@ from urllib.parse import unquote
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time, span
 from checker.checks.files import SCRIPT
 from checker.events import WEB_SCRIPT_PATH, Event
+from checker.shellcommands import commands
 
 WEB_USERS = {"www-data", "apache", "nginx", "http", "wwwrun", "lighttpd"}
 # The processes that run web applications' code.
@@ -121,84 +122,13 @@ def _shell_text(command: str) -> str | None:
     return None
 
 
-# What can stand before a command without being one: a group or a subshell
-# (`(id)`, `{ id; }`, `$(id)`), `!`, a variable set for it (`A=1 id`).
-_BEFORE = re.compile(
-    r"[\s({!`]+|\$\("
-    r"|[A-Za-z_]\w{0,99}=(?:'[^']{0,400}'|\"[^\"]{0,400}\"|[^\s;&|<>()'\"]*)(?=\s)"
-)
-# Programs, and the shell's own words, that run the command after them.
-_RUNS_NEXT = {"env", "exec", "command", "builtin", "nohup", "setsid", "time", "then", "do", "if",
-              "while", "until", "else"}  # fmt: skip
-_COMMAND_END = re.compile(r"[\s;&|<>()`]")
-
-
-def _first_command(text: str) -> str:
-    """The name of the first program a shell's command runs, past what only
-    leads up to it. It ends at a space or at the shell's own punctuation:
-    `id;…`, `id|…`, `id&&…`, `(id)`."""
-    return _command_at(text, 0)[0]
-
-
-def _command_at(text: str, at: int) -> tuple[str, int]:
-    """The name of the program that runs at `at`, and where its name ends."""
-    runs_next = False
-    while True:
-        while before := _BEFORE.match(text, at):
-            at = before.end()
-        ended = _COMMAND_END.search(text, at)
-        end = ended.start() if ended else len(text)
-        word = text[at:end]
-        if len(word) > 2 and word[0] in "'\"" and word[-1] == word[0]:
-            word = word[1:-1]
-        leads = _program(word) in _RUNS_NEXT or (runs_next and word.startswith("-"))
-        if leads and ended and ended.group().isspace():
-            # `command -v ps` only asks where ps is.
-            at, runs_next = end, word != "command"
-            continue
-        return _program(word), end
-
-
-def _chained(text: str) -> set[str]:
-    """The names of the programs a shell's command runs after its first: after `;`, `&`, `|` and
-    a line's end, and in `$(…)` and backticks. A name after such punctuation counts inside
-    quotes too, as text to be run may be, but only on its own: `grep -E 'a|(last)'` asks for
-    nothing of the kind."""
-    names = {_program(w) for w in re.split(r"[;&|`]+|\$\(", text)[1:] for w in w.split()[:1]}
-    quote, outer, at = "", [], 0
-    read = 0  # up to where the last command was read: what leads up to it holds no other
-
-    def command() -> None:
-        nonlocal read
-        if at >= read:
-            name, read = _command_at(text, at)
-            names.add(name)
-
-    while at < len(text):
-        char = text[at]
-        at += 1
-        if quote == "'":
-            quote = "" if char == "'" else quote
-        elif char == "\\":
-            at += 1
-        elif char == "$" and text.startswith("(", at):
-            at += 1
-            outer.append(quote)  # a command of its own, whatever it is quoted in
-            quote = ""
-            command()
-        elif char == "`":
-            command()
-        elif char == '"':
-            quote = "" if quote else char
-        elif quote:
-            continue
-        elif char == "'":
-            quote = char
-        elif char == ")" and outer:
-            quote = outer.pop()
-        elif char in ";&|\n":
-            command()
-    return names
+def _commands(text: str, shell: str = "sh") -> list[str]:
+    """The names of the programs a shell's command starts, in order; quotes around the whole
+    of it, as some logs write it, aside."""
+    text = text.strip()
+    if len(text) > 1 and text[0] in "'\"" and text[-1] == text[0] and text.count(text[0]) == 2:
+        text = text[1:-1]
+    return commands(text, shell)
 
 
 def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str] | None:
@@ -213,12 +143,12 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
             return "an interactive shell", "high"
         if PHP_MAIL.match(command.strip()):
             return None
-        text = text.strip("'\" \t\r\n")
-        first, chained = _first_command(text), _chained(text)
+        # What follows the shell's punctuation counts inside quotes too: it may be text to be run.
+        after = {_program(w) for w in re.split(r"[;&|`]+|\$\(", text)[1:] for w in w.split()[:1]}
         if (
             SHELL_DANGER.search(text)
-            or first in RECON
-            or chained & RECON
+            or RECON.intersection(_commands(text, program))
+            or after & RECON
             or READS_SECRETS.search(text)
         ):
             return "a shell running an attacker's command", "high"
@@ -361,7 +291,10 @@ def worker_child(context: Context) -> list[Finding]:
         # One finding per kind of command: an attacker's among a site's own
         # jobs stays apart.
         text = _shell_text(command) if program in SHELLS else None
-        head = _first_command(text or command) or program
+        if text:
+            head = next(iter(_commands(text, program)), program)
+        else:
+            head = _program(next(iter(command.split()), "")) or program
         groups.setdefault((webs[uid], program, head), []).append((index, event, judged))
     for (account, program, _), found in sorted(groups.items()):
         events = [e for _, e, _ in found]

@@ -930,12 +930,14 @@ def sequence_of(
     # Seen at this check has a heading of its own, after the days: the check can run past
     # midnight, so the last day's heading may not be its date.
     days: list[dict] = []
+    day = None
     for item in items:
+        its_day = item.get("shown", item["moment"]).date()
+        day = its_day if day is None or its_day > day else day  # over every page
         if item["page"] != page:
             continue
-        day = item.get("shown", item["moment"]).date()
         if item.get("seen"):
-            days.append({"day": day, "date": "", "heading": "At this check", "items": [item]})
+            days.append({"day": its_day, "date": "", "heading": "At this check", "items": [item]})
             continue
         if not days or day > days[-1]["day"]:
             date = day.strftime("%-d %b %Y")

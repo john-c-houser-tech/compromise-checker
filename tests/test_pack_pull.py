@@ -881,3 +881,37 @@ def test_an_analysis_goes_on_when_a_pull_holds_the_packs(home, repo, monkeypatch
     with locked(base / "packs" / "state"):
         packs, problems = store.in_force(base, keys)
     assert [p.id for p in packs] == ["example-2026-10"] and problems == []
+
+
+def test_the_deadline_covers_a_proxys_answer(monkeypatch):
+    """Before TLS starts, a proxy's reply came through a socket with its own timeout each read."""
+    import socket
+    import threading
+    import time
+
+    listener, over = socket.create_server(("127.0.0.1", 0)), threading.Event()
+
+    def trickles():
+        try:
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(4096)
+                connection.sendall(b"HTTP/1.1 200 OK\r\nX: ")
+                while not over.wait(0.05):
+                    connection.sendall(b"x")
+        except OSError:
+            pass  # the pull hung up
+
+    threading.Thread(target=trickles, daemon=True).start()
+    monkeypatch.setenv("https_proxy", f"http://127.0.0.1:{listener.getsockname()[1]}")
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.setattr(pulling, "DEADLINE", 1.0)
+    started = time.monotonic()
+    try:
+        with pytest.raises(PullError, match="took longer than"):
+            fetch("https://packs.example.org/x", 100)
+        assert time.monotonic() - started < 3
+    finally:
+        over.set()
+        listener.close()

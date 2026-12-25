@@ -226,6 +226,28 @@ def test_a_log_set_aside_is_in_the_coverage(home):
     assert "set aside: auth_log: /var/log/auth.log.1: its facts not" in _gaps(first)
 
 
+@pytest.mark.sqlite_only
+@pytest.mark.parametrize(
+    "path, said",
+    [("/var/lib/wtmpdb/wtmp.db", 1), ("/var/lib/lastlog/lastlog2.db", 0), ("/x", 0)],
+)
+def test_a_login_database_left_unread_is_in_the_coverage(home, path, said):
+    """Newer systems keep logins in SQLite (wtmpdb), which the collector describes only.
+    lastlog2 holds no more than each account's last login."""
+    from checker.advisor.case import gap_kind
+    from checker.web.finding_words import gap_words
+
+    _, store, identity, config = home
+    found = {"type": "record", "module": "login_records", "name": "login_database"}
+    record = {**found, "data": {"path": path, "size": 1}}
+    add_bundle(home, "b1", 0, host_records(extra=[record]))
+    first = analyze(store, "web01", identity, config.recipients)
+    gaps = [g for g in first["coverage"]["gaps"] if g.startswith("login database not read")]
+    assert len(gaps) == said
+    for gap in gaps:
+        assert gap_kind(gap) == "a login database not read" and gap_words(gap) != gap
+
+
 @pytest.mark.lenient
 def test_a_record_that_breaks_a_builder_is_noted_and_the_rest_read(monkeypatch):
     def broken(*_args):

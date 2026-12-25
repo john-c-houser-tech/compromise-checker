@@ -9,6 +9,14 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- A report says so when a server keeps logins in the newer login database
+  (wtmpdb), which isn't read yet.
+- The AI advisor's cost estimates know the current Claude models. Cache reads
+  on Claude Sonnet 5.5 were priced twice too high, and a prompt over 100,000
+  tokens to Claude Haiku 5.5 five times too low.
+
 ## 0.3.8 (2026-12-24)
 
 - The installer refuses a download redirected to an address that isn't HTTPS.

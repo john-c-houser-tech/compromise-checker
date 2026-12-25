@@ -937,6 +937,7 @@ GAP_KINDS: list[tuple[str, str]] = [
     (r"the host's clock is ", "the host's clock is off"),
     (r"the host's time zone is unknown", "the host's time zone is unknown"),
     (r"this tool's own SSH login was not recognised", "this tool's own login not recognised"),
+    (r"login database not read", "a login database not read"),
     (r"web access logs not collected", "web access logs not collected"),
     (r"no audit log", "no audit log"),
     (r"no program starts in the audit log", "no program starts in the audit log"),

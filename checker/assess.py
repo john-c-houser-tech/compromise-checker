@@ -42,7 +42,7 @@ from checker.official import summary as official_counts
 from checker.official import targets as official_targets
 from checker.packs.detect import raise_referenced
 from checker.scoring import DEFAULT_PRIOR, SCORING_VERSION, score
-from checker.snapshot import FULL, SNAPSHOT_VERSION, Snapshot, compare
+from checker.snapshot import FULL, SNAPSHOT_VERSION, WTMPDB, Snapshot, compare
 from checker.whitelist import Whitelist
 
 # Logs whose reach (how far back they go) the coverage reports.
@@ -122,6 +122,11 @@ def coverage(
         gaps.append("no system journal events: kernel messages and shutdowns can't be checked")
     if not any(e.type in ("system.boot_journal", "system.boot") for e in events):
         gaps.append("no boot list or boot records: reboots can't be classified")
+    if snapshot.live.get("login_database_unread"):
+        gaps.append(
+            f"login database not read ({WTMPDB}): logins and boots kept only there aren't seen;"
+            " the login log and the journal are read"
+        )
     gaps += web_gaps(snapshot)
     others = (snapshot.live.get("containers_summary") or {}).get("not_inventoried") or []
     if others:

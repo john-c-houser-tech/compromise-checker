@@ -706,3 +706,15 @@ def test_an_answer_set_aside_carries_no_warning(enabled, monkeypatch):
     monkeypatch.setattr(proposals, "ADDRESSED", re.compile(r"root under another name"))
     advice = run(enabled, Provider(lambda body: answer_message(body, finding="F-999")))
     assert advice.status == "invalid" and advice.warning == ""
+
+
+def test_a_long_prompt_to_haiku_is_priced_as_one():
+    """Over 100,000 tokens, cache reads included, a request pays five times as much."""
+    from checker.advisor.prices import cost, estimate
+
+    short, long = (estimate("claude-haiku-5-5", n, 16_000) for n in (100_000, 100_001))
+    assert short.likely == pytest.approx(100_000 * 0.125 / 1e6 + 4_000 * 0.50 / 1e6)
+    assert long.likely == pytest.approx(100_001 * 0.625 / 1e6 + 4_000 * 2.50 / 1e6)
+    usage = {"input_tokens": 1, "cache_read_input_tokens": 100_000, "output_tokens": 0}
+    assert cost("claude-haiku-5-5", usage) == pytest.approx((0.50 + 100_000 * 0.05) / 1e6)
+    assert cost("claude-opus-5-6", usage) == pytest.approx((4 + 100_000 * 0.20) / 1e6)

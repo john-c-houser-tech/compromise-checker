@@ -13,11 +13,15 @@ import re
 
 _ASSIGNED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=")
 # A variable's use, and the plain text it stands for when it holds nothing.
+_NAMED = r"(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?!$-])"
 _VARIABLE = re.compile(
-    r"\$(?:\{[A-Za-z_][A-Za-z0-9_]*:?[-=]([\w./-]*)\}"
-    r"|\{[!#]?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?!$-])(?:[%#/^,:+?@\[][^{}'\"`$\\\s]*)?\}"
+    r"\$(?:\{" + _NAMED + r":?[-=]([\w./-]*)\}"
+    r"|\{[!#]?" + _NAMED + r"(?!:?[-=])(?:[%#/^,:+?@\[][^{}<>'\"`$\\\s]*)?\}"
     r"|[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-])"
 )
+# The start of one with more in it than plain text; and with a value for when it holds nothing.
+_OPENED = re.compile(r"\$\{(?:[!#]?" + _NAMED + r")?")
+_GIVEN = re.compile(r"\$\{" + _NAMED + r":?[-=]")
 _COMMENT_ENDS = re.compile(r"[`\n]")
 _NO_ARGUMENTS = re.compile(r"\(\s*\)")  # after a function's name
 _BRACES = re.compile(r"([^{}]*)\{([^{},]*),[^{}]*\}([^{}]*)")  # {id,-a}: bash makes it `id -a`
@@ -54,8 +58,9 @@ MAX_DOCUMENTS = 50
 class _Frame:
     """One level of the text: the whole, a subshell, a substitution, a quoted string."""
 
-    __slots__ = ("awaits", "case", "end", "expects", "here", "kind", "loop", "pattern", "quoted",
-                 "redirects", "skip", "splits", "started", "test", "word", "wrapper")  # fmt: skip
+    __slots__ = ("assigns", "awaits", "base", "begun", "case", "dropped", "end", "expects",
+                 "given", "here", "kind", "loop", "pattern", "quoted", "redirects", "skip",
+                 "splits", "started", "test", "word", "wrapper")  # fmt: skip
 
     def __init__(self, kind: str, expects: bool = True, end: int = -1) -> None:
         self.kind = kind
@@ -63,6 +68,11 @@ class _Frame:
         self.end = end  # where arithmetic or a here document ends
         self.word: list[str] = []
         self.started = False  # a word is, even an empty one ('')
+        self.assigns: bool | None = None  # it sets a variable, so nothing in it parts words
+        self.begun = False  # something stood before the next word: `case` is then only a name
+        self.base = self  # the level whose word a string's or a variable's text goes into
+        self.given: list[bool] = []  # `${`s open, and whether their text is used
+        self.dropped = 0  # how many of them it isn't
         self.quoted = False  # part of it is, so it is none of the shell's own words
         self.wrapper: str | None = None  # env, exec…, whose command is still to come
         self.skip = 0  # words before it that aren't it
@@ -129,7 +139,12 @@ class _Reader:
         self.ticks = {"`": 0, "\\`": 0}  # backticks open, and escaped ones within them
 
     def _push(self, kind: str, expects: bool = True, end: int = -1) -> None:
-        self.stack.append(_Frame(kind, expects, end))
+        frame = _Frame(kind, expects, end)
+        if kind in ('"', "${"):
+            above = self.stack[-1]
+            # What stands in a part that isn't used goes into the string's own word, and nowhere.
+            frame.base = frame if above.dropped else above.base
+        self.stack.append(frame)
         if kind in self.ticks:
             self.ticks[kind] += 1
 
@@ -150,28 +165,29 @@ class _Reader:
             return -1
         return outer if loop or self.ends[outer] == self.ends[at] else -1
 
-    def _starts(self, word: str) -> None:
+    def _starts(self, f: _Frame, word: str) -> None:
         """`word` is a command's name."""
-        f = self.stack[-1]
         if self.braces and (braces := _BRACES.fullmatch(word)):
             word = "".join(braces.groups())
         if not word and not f.quoted:
+            f.begun = True
             return  # a substitution alone, which may give nothing: the next word is the name then
         self.names.append(_name(word))
         self.runs_shell = self.runs_shell or self.names[-1] in _SHELLS
         f.expects, f.wrapper = False, None
 
-    def _split(self, words: str) -> None:
+    def _split(self, f: _Frame, words: str) -> None:
         """The words `env -S` was given as one."""
         for word in words.split():
             if "=" not in word and not word.startswith("-"):
-                self._starts(word)
+                self._starts(f, word)
                 return
 
-    def _word_ends(self) -> None:
-        f = self.stack[-1]
+    def _word_ends(self, f: _Frame | None = None) -> None:
+        f = f or self.stack[-1]
         if not f.started:
             return
+        f.assigns = None
         word, f.word, f.started = "".join(f.word), [], False
         own = "" if f.quoted else word  # what may be one of the shell's own words
         loop, f.loop = f.loop, False
@@ -179,7 +195,7 @@ class _Reader:
             f.redirects, f.loop = False, loop
         elif f.test:
             if own == "]]":
-                f.test, f.expects = False, True  # `then` can follow
+                f.test, f.expects, f.begun = False, True, False  # `then` can follow
         elif f.pattern:
             if own == "esac":
                 f.pattern, f.case = False, f.case - 1
@@ -192,14 +208,15 @@ class _Reader:
             f.skip -= 1
         elif f.splits:
             f.splits = False
-            self._split(word)
+            self._split(f, word)
         elif _ASSIGNED.match(word) or (f.wrapper == "env" and "=" in word and word[0] != "-"):
-            pass
+            f.begun = True
         elif f.wrapper and word.startswith("-"):
             self._option(f, word)
+            f.begun = f.begun or word != "-p"  # bash's own `time` takes this one
         elif f.wrapper == "timeout" and word[:1] in tuple("0123456789."):
             pass  # how long
-        elif own == "case":
+        elif own == "case" and not f.begun:
             f.case, f.awaits, f.expects = f.case + 1, 2, False
         elif own == "esac" and f.case:
             f.case -= 1
@@ -209,11 +226,12 @@ class _Reader:
             f.wrapper = None
         elif _name(word) in _WRAPPERS:
             f.wrapper = _name(word)
-        elif own == "[[" and self.arithmetic:
+            f.begun = f.begun or own != "time" or not self.arithmetic
+        elif own == "[[" and self.arithmetic and not f.begun:
             f.test, f.wrapper = True, None
         else:
             f.loop = own in ("for", "select")
-            self._starts(word)
+            self._starts(f, word)
         f.quoted = False
 
     def _option(self, f: _Frame, word: str) -> None:
@@ -223,7 +241,7 @@ class _Reader:
             f.expects, f.wrapper = False, None  # `command -v ps` only asks where ps is
         elif f.wrapper == "env" and (found := re.match(r"-[iv0]*S|--split-string(?:=|$)", word)):
             if rest := word[found.end() :]:
-                self._split(rest)
+                self._split(f, rest)
             else:
                 f.splits = True
         elif word.startswith("--"):
@@ -236,6 +254,7 @@ class _Reader:
         self._word_ends()
         f = self.stack[-1]
         f.redirects, f.wrapper, f.skip, f.splits, f.loop = False, None, 0, False, False
+        f.begun = False
         if f.kind != "array":
             f.expects = True
 
@@ -288,7 +307,10 @@ class _Reader:
             if f.end >= 0 and at >= f.end:
                 self.stack.pop()
                 continue
-            at = self._quoted(at) if f.kind in ('"', "here", "sum") else self._plain(at)
+            if f.kind == "${":
+                at = self._in_variable(at)
+            else:
+                at = self._quoted(at) if f.kind in ('"', "here", "sum") else self._plain(at)
         while len(self.stack) > 1:
             self._pop()
         self._word_ends()
@@ -316,19 +338,71 @@ class _Reader:
                 return at + len(tick)
         return at
 
-    def _variable(self, at: int, frame: _Frame) -> int:
-        """Past a variable at `at`, or `at` itself if none is there."""
-        found = _VARIABLE.match(self.text, at)
-        if not found:
+    def _variable(self, at: int) -> int:
+        """Past a variable at `at`, or into it, or `at` itself if none is there."""
+        text, top, frame = self.text, self.stack[-1], self.stack[-1].base
+        found = _VARIABLE.match(text, at)
+        if not found and not text.startswith("${", at):
             return at
-        if found.group(1):
-            frame.word.append(found.group(1))
-            frame.started = True
-        elif frame.awaits == 2:
+        if frame.assigns is None:
+            word = "".join(frame.word)
+            frame.assigns = frame.expects and not frame.wrapper and bool(_ASSIGNED.match(word))
+        frame.begun = True
+        if frame.awaits == 2:
             frame.started = True  # `case $x in`: its word, if an empty one
-        elif frame is self.stack[-1] and found.group() in _SPACE:
-            self._word_ends()
+        if not found:
+            given = _GIVEN.match(text, at)
+            if top.kind != "${":
+                self._push("${", False)
+                top = self.stack[-1]
+            top.given.append(bool(given))
+            top.dropped += not given
+            return given.end() if given else at + len(_OPENED.match(text, at)[0])
+        if found.group(1):
+            if not top.dropped:
+                frame.word.append(found.group(1))
+                frame.started = True
+        elif found.group() in _SPACE and self._parts(top):
+            self._word_ends(frame)
         return found.end()
+
+    def _parts(self, top: _Frame) -> bool:
+        """Whether a space that a variable gives here would end a word."""
+        if top.kind == '"' or (top.kind == "${" and self.stack[-2].kind == '"') or top.dropped:
+            return False
+        return not top.base.assigns and top.base.awaits != 2
+
+    def _in_variable(self, at: int) -> int:
+        """In `${x:-…}`: its text stands for the variable, spaces and all, and nothing in it but
+        quotes and substitutions means anything to the shell."""
+        text, f = self.text, self.stack[-1]
+        if (after := self._substitutes(at)) != at or (after := self._variable(at)) != at:
+            return after
+        char, quoted = text[at], self.stack[-2].kind == '"'
+        if char == "}":
+            f.dropped -= not f.given.pop()
+            if not f.given:
+                self.stack.pop()
+            return at + 1
+        if char in "<>" and text.startswith("(", at + 1) and not quoted:
+            self._push("$(")
+            return at + 2
+        if char == '"' and self.last_double > at:
+            self._push('"')
+            return at + 1
+        end = at + 1
+        if char == "\\":
+            char, end = text[at + 1 : at + 2], at + 2
+        elif char == "'" and self.last_single > at and not (quoted and f.given[-1]):
+            end = text.index("'", at + 1)
+            char, end = text[at + 1 : end], end + 1
+        elif char.isspace() and self._parts(f):
+            self._word_ends(f.base)
+            return end
+        if not f.dropped:
+            f.base.word.append(char)
+            f.base.started = True
+        return end
 
     def _quoted(self, at: int) -> int:
         """In double quotes, a here document or arithmetic, only substitutions mean anything."""
@@ -336,7 +410,7 @@ class _Reader:
         if after != at:
             return after
         f, char = self.stack[-1], self.text[at]
-        if f.kind == '"' and (after := self._variable(at, self.stack[-2])) != at:
+        if f.kind == '"' and (after := self._variable(at)) != at:
             return after
         if char == '"' and f.kind == '"':
             self.stack.pop()
@@ -344,7 +418,7 @@ class _Reader:
         if char == "\\":
             char, at = self.text[at + 1 : at + 2], at + 1
         if f.kind == '"':
-            self.stack[-2].word.append(char)
+            f.base.word.append(char)
         return at + 1
 
     def _plain(self, at: int) -> int:
@@ -353,7 +427,7 @@ class _Reader:
         if after != at:
             return after
         f, char = self.stack[-1], text[at]
-        if (after := self._variable(at, f)) != at:
+        if (after := self._variable(at)) != at:
             return after
         if char == "$" and text.startswith(("'", '"'), at + 1):
             if self.ansi and (found := _ANSI.match(text, at)):
@@ -390,6 +464,7 @@ class _Reader:
             return at + 1
         if f.test and char in ";&|<>()":
             self._word_ends()
+            f.test = f.test and char != ";"  # no test has one: it wasn't one
             if f.test and not text.startswith(("<(", ">("), at):
                 return at + 1  # in a test these start nothing
         if char in ";&|":
@@ -416,6 +491,7 @@ class _Reader:
         if f.started and "".join(f.word).isdecimal():
             f.word, f.started = [], False  # which file, as in 2>
         self._word_ends()
+        f.begun = True
         if text.startswith("(", at + 1):  # <(…): its commands run
             self._push("$(")
             return at + 2
@@ -438,7 +514,7 @@ class _Reader:
             if f.expects:
                 f.word, f.started, f.quoted = [], False, False
             self._word_ends()
-            f.expects = True
+            f.expects, f.begun = True, False
             return empty.end()
         self._word_ends()
         if self.arithmetic and (f.expects or f.loop) and text.startswith("((", at):
@@ -454,7 +530,7 @@ class _Reader:
         f = self.stack[-1]
         self._word_ends()
         if f.pattern:
-            f.pattern, f.expects = False, True
+            f.pattern, f.expects, f.begun = False, True, False
         elif f.kind in ("(", "$(", "array"):
             self._pop()
         else:

@@ -65,6 +65,21 @@ from checker.shellcommands import commands
         ("{id,-a}", ["id"]),
         ("(cat <<E) | x\nid ,name\nE", ["cat", "x"]),
         ("'if' id", ["if"]),
+        # The third review's: a word before one of the shell's own, and a variable's long default.
+        ("a=1 case x in; id", ["case", "id"]),
+        (">f case x in; id", ["case", "id"]),
+        ("$z case x in; id", ["case", "id"]),
+        ("echo ${u:-a # b `id`}", ["echo", "id"]),
+        ("cat ${u:-# `id`}; ps", ["cat", "id", "ps"]),
+        ("${u:-id -a}", ["id"]),
+        ("${1:-id}", ["id"]),
+        ("${u:-${v:-i\\d} x} y", ["id"]),
+        ('"${u:-a b}" id', ["a b"]),
+        ("x ${u:-;} last", ["x"]),
+        ("a=${u:-b c} id", ["id"]),
+        ("a=x$IFS-y id", ["id"]),
+        ('${u%"z z"}id', ["id"]),
+        ("case ${u% z} in a) id;; last) ps;; esac", ["id", "ps"]),
     ],
 )
 def test_the_programs_a_text_starts(text, found):
@@ -102,6 +117,10 @@ def test_a_word_that_isnt_a_command_isnt_one(text, shell):
         ("[[ $a =~ ^(id|last)$ ]] && x", ["x"]),
         ("if [[ a ]] then id; fi", ["id"]),
         ("[[ $(id) ]]", ["id"]),
+        ("a=1 [[ x; id", ["[[", "id"]),
+        ("exec [[ x; id", ["[[", "id"]),
+        ("time [[ a ]] && id", ["id"]),
+        ("echo ${u:-<(id)}", ["echo", "id"]),
         ("x $'\\'' ; (id) ; x ''", ["x", "id", "x"]),
         ("$'\\x69d'", ["id"]),
     ],
@@ -126,7 +145,7 @@ def test_double_parentheses_are_arithmetic_only_where_they_are():
     "piece",
     ["`", "$(", "$((", ";", "(", "((", "A=1 ", "A='", ";A='", '"', "env ", "$(`", "\\", "'x' ",
      "<<a\n", "$(<<a\n", "<<a <<b ", "case x in ", "a=(", "2>", "${a:-", "$a", "#", ")",
-     "((<<a", "a[]=()", "\\`", "[[ (", "{a,"],
+     "((<<a", "a[]=()", "\\`", "[[ (", "{a,", "${a ", "${a:-b ", "a=${b c}", "a=b$IFS"],
 )  # fmt: skip
 def test_a_long_text_is_read_quickly(piece):
     started = time.perf_counter()

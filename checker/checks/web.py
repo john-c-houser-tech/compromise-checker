@@ -150,7 +150,10 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
         if PHP_MAIL.match(command.strip()):
             return None
         started, after = _commands(text, program), set()
-        if RUNS_TEXT.search(text) or RUNS_TEXT.search(" ".join(started)):
+        # Bash also runs what is in backticks in single quotes within arithmetic, or a here
+        # document in what only looks like it.
+        unclear = "((" in text and ("'" in text or "<<" in text)
+        if unclear or RUNS_TEXT.search(text) or RUNS_TEXT.search(" ".join(started)):
             # Quoted text may be run too, so what follows a shell's punctuation in it counts.
             parts = re.split(r"[;&|`]+|\$\(", text)[1:]
             after = {_program(w.strip("'\"")) for part in parts for w in part.split()[:1]}

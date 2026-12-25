@@ -216,7 +216,8 @@ def test_a_site_s_own_shell_commands_stay_unflagged(asked):
      'echo "`id`"', "true;(id)", "true && A=1 id", "true\nid", "if id; then ls; fi",
      "for i in 1; do id; done", "-- (id)", 'echo "a$(true;id)b"', "/usr/bin/env /usr/bin/id",
      "w$@hoami", "(id;ls) >f",
-     "find . -exec sh -c 'x;id' \\;", "eval 'x;id'", "xargs sh -c 'x|id'"],
+     "find . -exec sh -c 'x;id' \\;", "eval 'x;id'", "xargs sh -c 'x|id'",
+     "a=1 case x in; id", "echo ${u:-a # b `id`}", "((x '`id`'))"],
 )  # fmt: skip
 def test_what_leads_up_to_a_command_doesnt_hide_it(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") == (

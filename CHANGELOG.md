@@ -21,12 +21,15 @@ reviewed.
     latest ones before any finding's others, the most serious first.
   - More of the commands run through a web shell are found: a command inside
     `(…)`, `$(…)` or backticks, on a line of its own, or after a variable or
-    `env`, `exec`, `nohup` and the like.
+    `env`, `exec`, `nohup` and the like. A name that only appears in quotes, such
+    as an `id` column in a database command, no longer counts as a command.
   - The advisor can't offer a rule that accepts an interpreter (Python, PHP,
     a shell and the like) for every account by way of a pattern such as
     `/usr/bin/p*`, or for ones it didn't know, such as `php-fpm8.3`.
   - A pull of the threat packs ends at its time limit whatever the source
-    sends, and an analysis no longer waits for one to finish.
+    sends, and an analysis no longer waits for one to finish. The check for a
+    newer version and an update's downloads have the same limit, 120 seconds
+    for each file.
   - Malformed release lists, signatures, package versions, very long patterns
     and very long advisor answers are refused or read quickly. Some could stop
     a command with an error or keep it busy.

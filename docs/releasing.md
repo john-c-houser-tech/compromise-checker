@@ -90,8 +90,8 @@ From the newest commit on `main`, after the change that sets the version has bee
 
 7. Push the tag, and publish it with that command: `git push origin vVERSION`.
 8. Publish Linode's form. `verify` also writes `dist/stackscript-VERSION.sh`, the StackScript for this
-   release, with the installer's hash in it, and prints the `linode-cli stackscripts update` command. Run it with
-   the public StackScript's ID and a Linode token that may write StackScripts. The first time, create it instead:
+   release, with the installer's hash in it, and prints the `linode-cli stackscripts update` command, with
+   the public StackScript's ID in it. Run it with a Linode token that may write StackScripts. The first time, create it instead:
 
        linode-cli stackscripts create --label compromise-checker --is_public true \
            --images linode/ubuntu24.04 --images linode/ubuntu26.04 --images linode/rocky9 --images linode/rocky10 \

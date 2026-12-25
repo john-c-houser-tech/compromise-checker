@@ -248,6 +248,23 @@ def test_a_login_database_left_unread_is_in_the_coverage(home, path, said):
         assert gap_kind(gap) == "a login database not read" and gap_words(gap) != gap
 
 
+@pytest.mark.sqlite_only
+def test_a_login_database_new_to_the_coverage_is_no_cover_up(home):
+    """An upgrade, of the server or of this tool, isn't a server that shows less than before."""
+    from checker.fleet import fleet_host
+
+    _, store, identity, config = home
+    found = {"type": "record", "module": "login_records", "name": "login_database"}
+    record = {**found, "data": {"path": "/var/lib/wtmpdb/wtmp.db", "size": 1}}
+    add_bundle(home, "b1", 0, host_records())
+    analyze(store, "web01", identity, config.recipients)
+    add_bundle(home, "b2", 1, host_records(extra=[record]))
+    second = analyze(store, "web01", identity, config.recipients)
+    assert any(g.startswith("login database not read") for g in second["coverage"]["gaps"])
+    host = fleet_host(store, "web01", identity)
+    assert not [d for d in host.doubts if "login database" in d or "less than before" in d]
+
+
 @pytest.mark.lenient
 def test_a_record_that_breaks_a_builder_is_noted_and_the_rest_read(monkeypatch):
     def broken(*_args):

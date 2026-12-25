@@ -665,7 +665,7 @@ GAP_WORDS = (
     (
         "login database not read",
         "The newer login database this server keeps, so logins and restarts recorded only there"
-        " are missed. The login log and the system's own log are read.",
+        " are missed.",
     ),
     ("no boot list", "Any record of restarts, so it can't tell why this server restarted."),
     ("the host's clock is", "The right time: this server's clock is off, so times may be wrong."),

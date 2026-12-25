@@ -124,8 +124,7 @@ def coverage(
         gaps.append("no boot list or boot records: reboots can't be classified")
     if snapshot.live.get("login_database_unread"):
         gaps.append(
-            f"login database not read ({WTMPDB}): logins and boots kept only there aren't seen;"
-            " the login log and the journal are read"
+            f"login database not read ({WTMPDB}): logins and boots kept only there aren't seen"
         )
     gaps += web_gaps(snapshot)
     others = (snapshot.live.get("containers_summary") or {}).get("not_inventoried") or []

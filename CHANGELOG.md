@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.9 (2026-12-25)
 
 - Security fixes, for text a server, a download or the AI advisor could send:
   - A server that was broken into could log lines with forged times and push an

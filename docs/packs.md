@@ -121,9 +121,9 @@ scanner's, not this tool's.
   built on the machine. The list is today's, so a package Omarchy has since
   stopped building reads as Arch's.
   Other systems based on Arch (Manjaro, EndeavourOS) aren't covered.
-  `pack_proof.py` proves entries for Arch's builds, not for Omarchy's. Checker 0.3.9 and earlier
-  refuse a pack with one, as 0.1.1 did `native`: it goes out only after a
-  checker release that reads it.
+  `pack_proof.py` proves entries for Arch's builds, not for Omarchy's.
+  Checker 0.3.9 and earlier refuse a pack with one, as 0.1.1 did `native`: it
+  goes out only after a checker release that reads it.
 - **Several repositories on one release** are told apart by a `versions` glob on
   the installed version. A package matching several entries is vulnerable if
   any says so.
@@ -251,7 +251,8 @@ Releases are signed by hand; no key is held by CI or any server.
    whether the fix version is the vendor's (step 1 does), and doesn't prove
    RHEL module streams yet, nor Omarchy's own builds. Arch's come from its package
    archive. One for a package the server already had, a kernel, or a build pacman
-   refuses is only recorded by pacman, which is what a collection reads. A pack's detections need a proof of their own:
+   refuses is only recorded by pacman, which is what a collection reads. A
+   pack's detections need a proof of their own:
    `tests/integration/php2shell_proof.py` is the model (it runs no exploit).
 3. Sign the pack: `minisign -S -s pack.key -m PACK.yaml -t "ID version N"`.
 4. Write the index, in a clone of the packs repository: `checker packs index .`

@@ -507,6 +507,8 @@ def test_a_recorded_group_s_own_versions_are_put_back():
     back = pp.arch_restore(was, now, ("demo", "demo-libs"), files)
     assert back == "pacman -U --noconfirm --dbonly -dd https://a/demo-3\n"
     assert pp.arch_restore(was, was, ("demo",), {}) == "true\n"
+    with pytest.raises(RuntimeError, match="doesn't list the server's own demo 3-1"):
+        pp.arch_restore(was, now, ("demo",), {})
     assert pp.arch_restore("bash 5-1\n", now, ("demo",), files) == "true\n"  # tidy takes it
 
 

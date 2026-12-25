@@ -363,7 +363,10 @@ def arch_restore(
     """After a group whose builds were only recorded: the shell that puts back the record of
     those there before it, so it agrees with the files again (`pacman -Q` then and now)."""
     before, after = (dict(line.split() for line in t.splitlines()) for t in (versions, now))
-    back = [files[n, before[n]] for n in names if n in before and after.get(n) != before[n]]
+    changed = [(n, before[n]) for n in names if n in before and after.get(n) != before[n]]
+    if missing := [f"{n} {v}" for n, v in changed if (n, v) not in files]:
+        raise RuntimeError(f"Arch's archive doesn't list the server's own {', '.join(missing)}")
+    back = [files[c] for c in changed]
     return arch_record(back) + "\n" if back else "true\n"
 
 
@@ -683,7 +686,7 @@ async def prove(api, release: str, image: str, pack, region: str, work: Path) ->
                     try:
                         now = await shell("pacman -Q\n")
                         await shell(arch_restore(versions, now, group.names, files))
-                    except (RuntimeError, KeyError) as exc:
+                    except RuntimeError as exc:
                         result.failed.append(f"{what}: its record wasn't put back: {exc}")
                 # What this group added goes, so the next doesn't meet it (one already
                 # there stays, at the version the group left).

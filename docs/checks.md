@@ -1,6 +1,6 @@
 # Checks
 
-`checker analyze HOST` (or `--all`) runs every check (DESIGN.md §8.1–8.7) on a host's latest
+`checker analyze HOST` (or `--all`) runs every check below on a host's latest
 bundle (or `--bundle ID`) and lists the findings, most serious first, with
 what the collection couldn't see. Each analysis is stored as an encrypted
 **assessment**. Checks read the bundle's [events](events.md) and
@@ -155,8 +155,8 @@ reboots inside them informational ([whitelists](whitelists.md#maintenance-window
 Logins at unusual hours (DESIGN.md §8.3) need a per-host profile and come
 later.
 
-**Expected noise on a new server**, until whitelists and profiles (later
-phases): the provisioner's account creation (cloud-init's `useradd` and
+**Expected noise on a new server**, until a [whitelist](whitelists.md) or a shipped profile
+covers it: the provisioner's account creation (cloud-init's `useradd` and
 `sudo` membership) while those log lines are within reach, though they are
 not `new` after the first analysis; direct root logins where admins log in
 as root.
@@ -179,8 +179,6 @@ as root.
 | | other programs and libraries | medium | no |
 | | other package files | low | no |
 | | edited configuration files (hygiene) | info | no |
-
-On Arch, a package can set a file's mode and owner after installing it: systemd-tmpfiles' rules (`z /var/log/journal 2755 root systemd-journal`), Postfix's own table (`/etc/postfix/postfix-files`, which makes `postdrop` set-group-ID), and nginx, which gives its temporary folders to its worker account. `package.changed` doesn't report a mode, owner or group that the file's own package declares so. The declarations count only from a package installed from a repository, and only when the file is exactly its package's, by the SHA-256 in pacman's database on the server. As systemd-tmpfiles reads them, a file of the same name in `/etc` or `/run` hides the package's, and the first line for a path is the one in force: an administrator's earlier line, a line that only applies when creating the path, a line that sets nothing, or one whose specifiers or globs could name the path, leaves the difference reported. A path's own line wins over a folder's `Z` line, which reaches only below a path three levels deep or more. When a tmpfiles file couldn't be read, or names a path in quotes or with escapes, nothing is explained from tmpfiles. nginx's temporary folders may have its worker account as owner, with the group unchanged. The line in force must match the file's whole state now: its mode, and its owner and group by number (an account or group name given twice explains nothing). That is the same database the expected modes and owners come from, so root on the server could change both; checking package files against the signed packages off the server is a later step. A declaration never explains a program gaining set-user-ID, or set-group-ID unless Postfix's table declares it.
 | | on RHEL, rpm's other differences: a set-user-ID or set-group-ID bit gained, capabilities changed, a link pointing elsewhere (high); another mode change, owner or group (high for critical programs, else medium) | | no |
 | | the package managers' checksum lists changed (expected after updates; a rewrite to hide a replaced file shows here too) | low | yes |
 | `files.privileged` | a set-user-ID, set-group-ID or capability file new since the baseline | high | yes |
@@ -189,6 +187,8 @@ On Arch, a package can set a file's mode and owner after installing it: systemd-
 | | outside the system directories includes files right in `/` | | |
 | | a capability attribute that can't be read | medium | no |
 | `files.unowned` | executables in system directories no package installed (only when package ownership was loaded completely): new ones high (medium in `/usr/local`, `/opt`, and for files packages generate after installing, such as Python caches); others medium (info for those), on every analysis | | no |
+
+On Arch, a package can set a file's mode and owner after installing it: systemd-tmpfiles' rules (`z /var/log/journal 2755 root systemd-journal`), Postfix's own table (`/etc/postfix/postfix-files`, which makes `postdrop` set-group-ID), and nginx, which gives its temporary folders to its worker account. `package.changed` doesn't report a mode, owner or group that the file's own package declares so. The declarations count only from a package installed from a repository, and only when the file is exactly its package's, by the SHA-256 in pacman's database on the server. As systemd-tmpfiles reads them, a file of the same name in `/etc` or `/run` hides the package's, and the first line for a path is the one in force: an administrator's earlier line, a line that only applies when creating the path, a line that sets nothing, or one whose specifiers or globs could name the path, leaves the difference reported. A path's own line wins over a folder's `Z` line, which reaches only below a path three levels deep or more. When a tmpfiles file couldn't be read, or names a path in quotes or with escapes, nothing is explained from tmpfiles. nginx's temporary folders may have its worker account as owner, with the group unchanged. The line in force must match the file's whole state now: its mode, and its owner and group by number (an account or group name given twice explains nothing). That is the same database the expected modes and owners come from, so root on the server could change both; checking package files against the signed packages off the server is a later step. A declaration never explains a program gaining set-user-ID, or set-group-ID unless Postfix's table declares it.
 
 A package's own set-user-ID programs are ordinary and not reported; walk
 errors are coverage gaps, not findings; systemd's own masking device nodes
@@ -272,9 +272,7 @@ mail. Days are UTC days.
 | Check | What | Band | Baseline |
 |---|---|---|---|
 | `mail.web_user` | mail submitted by a web-server account (`www-data`, `apache`, `nginx`, `http`, `wwwrun`, `lighttpd`): Postfix's `pickup` names the UID, Exim's `<=` line (`P=local`) the user. One finding per account, counting messages. Hosts whose web apps send mail whitelist it | medium | no |
-| `mail.relay` | a setting that routes mail elsewhere added, changed or removed since the baseline: Postfix's `relayhost`, `smtp_fallback_relay`, `default_transport`, `relay_transport`, `transport_maps`, `sender_dependent_relayhost_maps`; Exim's `dc_smarthost`, `route_list`, `route_data` (`relay`, a compromise sign); one added or
-removed with no value, `error` or `local` is a mail server installed or
-removed, which `software.packages` reports, and isn't one. Relaying open to anyone, while the server listens beyond loopback (`open_relay`, exposure): trusted networks (`mynetworks`, `dc_relay_nets`, `relay_from_hosts`) wider than any one host's own — a /0 to /7 of any kind (IPv6 /0 to /15), or a public network wider than a /24 (/48) — or `mynetworks_style = class`; Postfix restrictions that never refuse mail for other domains (neither `smtpd_relay_restrictions`, which refuses by default, nor `smtpd_recipient_restrictions` has `reject_unauth_destination`, `defer_unauth_destination`, `reject`, `defer`, `defer_all` or `defer_if_permit` before a `permit`; a list with `$variables` isn't judged); Exim relaying to every domain (`*`) | medium | partly |
+| `mail.relay` | a setting that routes mail elsewhere added, changed or removed since the baseline: Postfix's `relayhost`, `smtp_fallback_relay`, `default_transport`, `relay_transport`, `transport_maps`, `sender_dependent_relayhost_maps`; Exim's `dc_smarthost`, `route_list`, `route_data` (`relay`, a compromise sign); one added or removed with no value, `error` or `local` is a mail server installed or removed, which `software.packages` reports, and isn't one. Relaying open to anyone, while the server listens beyond loopback (`open_relay`, exposure): trusted networks (`mynetworks`, `dc_relay_nets`, `relay_from_hosts`) wider than any one host's own — a /0 to /7 of any kind (IPv6 /0 to /15), or a public network wider than a /24 (/48) — or `mynetworks_style = class`; Postfix restrictions that never refuse mail for other domains (neither `smtpd_relay_restrictions`, which refuses by default, nor `smtpd_recipient_restrictions` has `reject_unauth_destination`, `defer_unauth_destination`, `reject`, `defer`, `defer_all` or `defer_if_permit` before a `permit`; a list with `$variables` isn't judged); Exim relaying to every domain (`*`) | medium | partly |
 | `mail.volume` | a day with more deliveries attempted after the baseline was collected than both 100 and ten times the daily average before it (from every bundle's mail logs, over the days they reach back) (`deliveries`); messages waiting (Postfix's deferred queue, Exim's spool) over 500, or 50 or more and ten times the baseline's (`queue`; a baseline without queue counts gets only the 500 limit) | medium | yes |
 | `mail.domains` | more than 50 recipient domains, in one day after the baseline, that no delivery in any bundle went to before | medium | yes |
 

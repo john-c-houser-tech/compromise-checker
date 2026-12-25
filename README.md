@@ -208,7 +208,8 @@ The main commands and their options are described in
 | [Security and privacy policy](docs/security-and-privacy-policy.md) | What the tool does on your servers and with your data. |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability. |
 | [Installing](docs/install.md) · [Setting up a server](docs/scanner-account.md) · [The web interface](docs/web.md) | Getting it running. |
-| [Commands](docs/commands.md) | Every command and option. |
+| [Commands](docs/commands.md) | Every command, and what its options do. |
+| [How it compares](docs/comparison.md) | Where it differs from other tools. |
 | [Checks](docs/checks.md) · [Scoring](docs/scoring.md) · [Whitelists](docs/whitelists.md) · [Threat packs](docs/packs.md) · [The AI advisor](docs/advisor.md) | How it decides. |
 | [Reports](docs/report.md) · [Scheduling](docs/scheduling.md) · [Retention](docs/retention.md) | Day to day. |
 | [DESIGN.md](DESIGN.md) · [plans/](plans/) | The architecture, the decisions made so far, and the build plan for each phase. |

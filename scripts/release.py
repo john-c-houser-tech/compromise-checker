@@ -507,10 +507,13 @@ def stackscript_for(
     return text
 
 
+STACKSCRIPT = 2285474  # the public one (docs/releasing.md)
+
+
 def stackscript_command(path: Path, manifest: Manifest) -> str:
     script = shlex.quote(str(path))
     return (
-        f'linode-cli stackscripts update STACKSCRIPT_ID --script "$(cat {script})"'
+        f'linode-cli stackscripts update {STACKSCRIPT} --script "$(cat {script})"'
         f' --rev_note "{manifest.version}"'
     )
 

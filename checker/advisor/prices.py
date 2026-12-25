@@ -6,7 +6,7 @@ before sending."""
 from dataclasses import dataclass
 from typing import Any
 
-PRICES_AS_OF = "2026-10-29"
+PRICES_AS_OF = "2026-12-25"
 
 
 @dataclass(frozen=True)
@@ -14,20 +14,31 @@ class Price:
     input: float
     output: float
     cache_read: float
+    # What a request with a prompt over LONG_PROMPT tokens costs instead, if that differs.
+    long: "Price | None" = None
+
+    def at(self, prompt_tokens: int) -> "Price":
+        return self.long if self.long and prompt_tokens > LONG_PROMPT else self
 
     @property
     def cache_write(self) -> float:  # five-minute cache writes cost 1.25 times input
         return self.input * 1.25
 
 
-# Cache reads for Claude Opus 4.8 and Claude Haiku 5.5 are taken as a tenth
-# of input, the usual rate; the others are as published.
+LONG_PROMPT = 100_000  # tokens, cache reads and writes included
+
+# All as published (platform.claude.com/docs/en/about-claude/pricing).
 PRICES = {
+    "claude-fable-5-2": Price(8.00, 40.00, 0.20),
+    "claude-fable-5-1": Price(10.00, 50.00, 0.25),
+    "claude-opus-5-6": Price(4.00, 20.00, 0.20),
     "claude-opus-5-5": Price(4.00, 20.00, 0.20),
     "claude-opus-5": Price(5.00, 25.00, 0.50),
     "claude-opus-4-8": Price(5.00, 25.00, 0.50),
-    "claude-sonnet-5-5": Price(2.00, 10.00, 0.20),
-    "claude-haiku-5-5": Price(0.10, 0.50, 0.01),
+    "claude-sonnet-5-6": Price(2.00, 10.00, 0.10),
+    "claude-sonnet-5-5": Price(2.00, 10.00, 0.10),
+    "claude-sonnet-5": Price(2.00, 10.00, 0.20),
+    "claude-haiku-5-5": Price(0.10, 0.50, 0.01, long=Price(0.50, 2.50, 0.05)),
 }
 
 
@@ -73,6 +84,7 @@ def estimate(
     price = PRICES.get(model)
     if price is None:
         return None
+    price = price.at(input_tokens)
     first_input = input_tokens * price.cache_write / 1e6
     likely = first_input + TYPICAL_OUTPUT * price.output / 1e6
     most = first_input + max_output_tokens * price.output / 1e6
@@ -83,6 +95,8 @@ def estimate(
 
 
 def _priced(price: Price, usage: dict[str, Any]) -> float:
+    kinds = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    price = price.at(sum(usage.get(kind) or 0 for kind in kinds))
     return (
         (usage.get("input_tokens") or 0) * price.input
         + (usage.get("cache_creation_input_tokens") or 0) * price.cache_write

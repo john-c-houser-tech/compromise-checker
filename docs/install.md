@@ -190,7 +190,7 @@ The firewall limits only what comes in. Going out, the tool itself reaches:
   PyPI when an update is installed;
 - Let's Encrypt, if you gave a web address;
 - GitHub, for threat packs, when someone pulls them;
-- whatever you turn on yourself: the AI advisor, a reputation service, your notify command, a PostgreSQL
+- whatever you turn on yourself: the AI advisor, your notify command, a PostgreSQL
   index on another server.
 
 The machine's own automatic security updates reach the system's usual package servers as well.

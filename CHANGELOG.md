@@ -14,11 +14,11 @@ reviewed.
 - Security fixes, for text a server, a download or the AI advisor could send:
   - A server that was broken into could log lines with forged times and push an
     attack out of "What happened, in order", which left out the middle of a
-    long list. The page now shows every step the findings rest
-    on, 100 to a page, and each finding's
-    "in order" link opens the page its first step is on. The saved report,
-    which still shows at most 300 events, gives each finding its first and
-    latest ones before any finding's others, the most serious first.
+    long list. The page now shows every step the findings rest on, 100 to a
+    page, and each finding's "in order" link opens the page its first step is
+    on. The saved report, which still shows at most 300 events, gives each
+    finding its first and latest ones before any finding's others, the most
+    serious first.
   - More of the commands run through a web shell are found: a command inside
     `(…)`, `$(…)` or backticks, on a line of its own, or after a variable or
     `env`, `exec`, `nohup` and the like. A name that only appears in quotes, such
@@ -35,6 +35,13 @@ reviewed.
     a command with an error or keep it busy.
   - `checker bundle show` doesn't reopen a collection whose reader ran out of
     memory.
+- A report says so when a server keeps logins in the newer login database
+  (wtmpdb), which isn't read yet.
+- The AI advisor's cost estimates know the current Claude models. Cache reads
+  on Claude Sonnet 5.5 were priced twice too high, and a prompt over 100,000
+  tokens to Claude Haiku 5.5 five times too low.
+- On the web pages, small labels are a little larger, the filters on the front
+  page are easier to tap, and a long list of findings has links back up.
 
 ## 0.3.8 (2026-12-24)
 

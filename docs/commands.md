@@ -1,8 +1,9 @@
 # Commands
 
-The main `checker` commands, with what they do and their options. The [README](../README.md)
+The `checker` commands, with what they do and their main options. The [README](../README.md)
 gives the picture; this page gives the detail. `checker --help` lists every command, and
-`checker COMMAND --help` every option, including some not described here.
+`checker COMMAND --help` every option. A command that reads stored evidence takes
+`--identity FILE` for the evidence private key, when the configuration doesn't say where it is.
 
 ## `checker init`
 
@@ -70,17 +71,28 @@ pasted into a `command:` source is refused.
 
 ## `checker packs pull|list|show|add|retire|check|keys|trust|index`
 
-Signed threat packs ([packs](packs.md)); nothing is downloaded unless you pull.
+Signed threat packs ([packs](packs.md)); nothing is downloaded unless you pull. `pull --source
+ADDRESS` takes them from another repository than the configured one; `packs list --retired` lists
+the retired ones too. `packs trust add NAME KEY.pub` accepts packs signed with your organization's
+own minisign key, and `packs trust remove NAME` stops accepting it. `packs keys add keys.yaml`
+takes a newer signed list of keys copied over by hand; `packs index DIRECTORY` writes the index
+of a packs repository you publish.
 
 ## `checker hosts add|list|remove|packs` and `checker trust`
 
-The inventory (`--web-root DIR`, repeatable, sets a host's own web roots;
+The inventory. `hosts add NAME --address ADDRESS --user USER` adds a server: `--port`, `--auth
+agent|key|password` (`--key FILE` with `key`), `--sudo root|nopasswd|password`, `--password-source
+prompt|keyring`, `--group`, `--python` (the interpreter on the server), and `--prior` (its own
+starting chance of compromise). `hosts list` lists them; `hosts remove NAME` takes one off the list,
+with its saved password (`--web-root DIR`, repeatable, sets a host's own web roots;
 `hosts packs HOST [RULE]` shows or sets which threat packs apply to it;
 `hosts port-scan HOST [on|off]` shows, or turns on or off, the outside port scan: before each
 check, the controller tries every TCP port of the host, at each address of it it can reach, and
 tries the ports that answered again after. It is on unless `hosts add --no-port-scan` or this
 turned it off, and a change is recorded. A scan can set off an intrusion detection system
-between here and the host), and verified SSH host keys (no way to switch verification off).
+between here and the host), and verified SSH host keys (no way to switch verification off): `trust HOST` shows a server's
+key to accept, `--expect SHA256:…` accepts only that one, and `--replace` takes a new key for a server
+that was rebuilt.
 
 ## `checker collect`
 
@@ -88,7 +100,8 @@ Logs in (key, agent or password; sudo with or without a password, or root), runs
 collector read-only, and stores the result as an `age`-encrypted, hashed bundle with a chain
 of custody. Collects host facts, logs, persistence, the network, software, mail, web servers
 and containers, with secrets masked before they leave the server (email addresses' local parts
-are fingerprinted, the domain kept).
+are fingerprinted, the domain kept). Name the hosts, or give `--group GROUP` or `--all`; `--days`
+sets how far back the logs are read (30), and `--parallel` how many hosts at a time (5).
 
 ## `checker mail-hash ADDRESS…`
 
@@ -96,19 +109,22 @@ Shows how known email addresses appear in the collected mail logs, so they can b
 
 ## `checker bundle list|show|verify`
 
-Inspect and re-check stored evidence.
+Inspect and re-check stored evidence: `list [--host HOST]`, `show BUNDLE` (what was collected,
+what was masked and what went wrong), `verify BUNDLE` (its hashes, against the ones recorded).
 
 ## `checker events BUNDLE`
 
 Parse a bundle into events (logins, sudo, account changes, kernel and systemd messages, login
-records), with the tool's own session recognised and left out ([how](events.md)).
+records), with the tool's own session recognised and left out ([how](events.md)); `--own` includes it. `--type ssh.` shows one kind,
+and `--reparse` reads the bundle again.
 
 ## `checker changes HOST`
 
 What changed on a host since its previous bundle and since its baseline: accounts, sudo rules,
 authorized keys, sshd settings, persistence files, listening sockets, kernel modules and
 more. The host's first analysis is its baseline; `checker baseline accept HOST --reason …`
-moves it after a reviewed change ([how](snapshots.md)).
+moves it after a reviewed change, and `checker baseline show HOST` lists the baselines so far,
+with the reasons ([how](snapshots.md)).
 
 ## `checker analyze HOST|--all`
 
@@ -118,14 +134,21 @@ or wiped, software changes, mail, web applications, containers), links findings 
 an attack's story into chains, and lists the findings by category and band, with what the
 collection couldn't see, and scores the host: a probability of compromise with its band and what
 drove it, from a prior set per host, group or configuration; each analysis is stored encrypted
-([checks](checks.md), [scoring](scoring.md)).
+([checks](checks.md), [scoring](scoring.md)). `--bundle ID` takes an earlier bundle, `--info` lists
+informational findings too, and `--suppressed` the ones the whitelist hides.
+
+## `checker fleet`
+
+Every host at a glance, from what is stored (`--group GROUP` for one group): it collects,
+analyses and writes nothing.
 
 ## `checker report HOST|--all`
 
 Writes one self-contained, confidential HTML report: findings with their evidence, a timeline,
 coverage, and the collection's hashes and chain of custody, encrypted to the evidence key
 (`--plain` for plain HTML to hand on); `checker report --open [FILE]` shows one in the browser,
-served from memory on this machine, never written in plain ([report](report.md)).
+served from memory on this machine, never written in plain. `--format pdf|json` writes a PDF, or
+JSON for other tools, and `--output FILE` says where ([report](report.md)).
 
 ## `checker whitelist check|test|stale`
 
@@ -143,7 +166,23 @@ Collects, analyses, writes the report and purges what has expired, in one pass, 
 need a look (band risen, a new high or critical finding, not collected); `notify_command` hands
 that short summary to a command of yours (mail, a webhook). `--unattended` asks nothing and leaves
 out, with a warning, hosts that would need a prompt. `checker schedule install --at HH:MM` runs
-it every day (a systemd user timer, or a launchd agent on macOS) ([scheduling](scheduling.md)).
+it every day (a systemd user timer, or a launchd agent on macOS) ([scheduling](scheduling.md)); `schedule show` says what is
+installed, and `schedule remove` takes it off.
+
+## `checker web`
+
+Starts the web interface, on this machine only unless `--bind ADDRESS:PORT` says otherwise;
+`--public-url` for the address people use behind a proxy, or `--tls-cert` and `--tls-key` to serve
+HTTPS itself ([the web interface](web.md)). `web-setup-link` makes a new link for the first
+account, `web-password USERNAME` sets a new password for someone who lost theirs, and
+`web-two-factor-off USERNAME` turns off two-factor sign-in for someone whose phone and recovery
+codes are both gone. Run these as the user who runs the web interface; the last two are recorded.
+
+## `checker store move --to POSTGRESQL_ADDRESS`
+
+Moves the stored results, and the web interface's accounts and record, from SQLite's files to a
+PostgreSQL database: copied, checked, then the old files removed (after asking, or with `--yes`).
+Encrypted evidence files stay where they are.
 
 ## `checker update [VERSION] [--from DIR] [--check]`
 

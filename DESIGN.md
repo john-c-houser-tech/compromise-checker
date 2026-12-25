@@ -567,12 +567,6 @@ strings (distributions backport fixes without changing the upstream version
 number). Services still running code from before a patch was installed.
 Mitigation settings in place or missing. See section 10.
 
-### 8.15 Optional enrichment (controller side)
-
-IP reputation for login sources and outbound destinations, and hash lookups
-for suspicious binaries. Only addresses and hashes leave the organization,
-never files, and only when enabled.
-
 ---
 
 ## 9. Whitelists

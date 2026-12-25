@@ -445,7 +445,7 @@ otherwise replaced by `[MASKED:unknown_user]` (counted in the summary) — the
 same rule masking applies to failed-login names in the authentication logs.
 `wtmp` records successful logins, whose names are kept. The SQLite login databases of newer systems
 (`/var/lib/wtmpdb/wtmp.db`, `/var/lib/lastlog/lastlog2.db`) are described
-(`login_database`), not yet read.
+(`login_database`), not yet read; the report's coverage says so when a server has the first.
 
 ## `crash_dumps`
 

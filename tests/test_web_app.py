@@ -13912,6 +13912,11 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     assert "wrap-switch" not in wrapped, "no evidence lines here: no switch"
     page = said(client.get("/hosts/x"))
     assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
+    assert page.count('href="#server-name">Back to top') == page.count('<section class="findings">')
+    assert (
+        'href="#overview-name">Back to the list of findings' in page
+        and 'id="overview-name"' in page
+    )
     assert '<details><summary><h2 id="overview-name">All 16 findings</h2></summary>' in page, (
         "folded on a busy server; one section, so not split"
     )

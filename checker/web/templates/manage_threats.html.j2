@@ -79,10 +79,10 @@
 
 <h2>Which servers they apply to</h2>
 <p class="note">A server's own choice comes first, then its group's, then the one for all servers. Keeping an update off a server means it isn't looked for there.</p>
-<p><strong>All servers:</strong> {{ all_rule | visible(20000) }}. <a href="{{ url('threat_rule') }}?for=all">Change</a></p>
+<p><strong>All servers:</strong> {{ all_rule | visible(20000) }}. <a href="{{ url('threat_rule') }}?for=all">Change<span class="visually-hidden"> threat updates for all servers</span></a></p>
 {% if groups %}
 <ul>
-  {% for group in groups %}<li><strong>Group {{ group.name }}</strong>: {{ (group.rule or "follows the rule for all servers") | visible(20000) }}. <a href="{{ url('threat_rule') }}?for=group:{{ group.name | urlencode }}">Change</a></li>{% endfor %}
+  {% for group in groups %}<li><strong>Group {{ group.name }}</strong>: {{ (group.rule or "follows the rule for all servers") | visible(20000) }}. <a href="{{ url('threat_rule') }}?for=group:{{ group.name | urlencode }}">Change<span class="visually-hidden"> threat updates for group {{ group.name }}</span></a></li>{% endfor %}
 </ul>
 {% endif %}
 {% if servers %}

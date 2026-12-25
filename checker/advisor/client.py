@@ -86,10 +86,10 @@ class Outcome:
 def output_format(role: str) -> dict[str, Any]:
     """The role's schema as the API takes it (the SDK's own conversion, as
     `messages.parse` makes it)."""
-    from anthropic.lib._parse._transform import to_json_output_format
+    from anthropic import transform_schema
 
     schema, _ = ROLES[role]
-    return dict(to_json_output_format(schema))
+    return {"type": "json_schema", "schema": transform_schema(schema)}
 
 
 @dataclass

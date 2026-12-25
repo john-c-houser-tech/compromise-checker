@@ -662,6 +662,11 @@ GAP_WORDS = (
         "no system journal events",
         "The system's own log, so it can't see shutdowns or system errors.",
     ),
+    (
+        "login database not read",
+        "The newer login database this server keeps, so logins and restarts recorded only there"
+        " are missed.",
+    ),
     ("no boot list", "Any record of restarts, so it can't tell why this server restarted."),
     ("the host's clock is", "The right time: this server's clock is off, so times may be wrong."),
     ("the host's time zone", "This server's time zone, so times in some logs may be off by hours."),

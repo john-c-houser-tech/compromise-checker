@@ -76,6 +76,11 @@ from checker.shellcommands import commands
         ("${u:-${v:-i\\d} x} y", ["id"]),
         ('"${u:-a b}" id', ["a b"]),
         ("x ${u:-;} last", ["x"]),
+        ('x ${u:-"a"}; id', ["x", "id"]),
+        ('x ${u:-"a b"} | id', ["x", "id"]),
+        ('x ${u:+"a"}\nid', ["x", "id"]),
+        ('${u:-"a"}; id', ["a", "id"]),
+        ("${u:-''}; id", ["", "id"]),
         ("a=${u:-b c} id", ["id"]),
         ("a=x$IFS-y id", ["id"]),
         ('${u%"z z"}id', ["id"]),
@@ -148,6 +153,6 @@ def test_double_parentheses_are_arithmetic_only_where_they_are():
      "((<<a", "a[]=()", "\\`", "[[ (", "{a,", "${a ", "${a:-b ", "a=${b c}", "a=b$IFS"],
 )  # fmt: skip
 def test_a_long_text_is_read_quickly(piece):
-    started = time.perf_counter()
+    started = time.process_time()
     commands(piece * (50_000 // len(piece)), "bash")
-    assert time.perf_counter() - started < 2
+    assert time.process_time() - started < 2

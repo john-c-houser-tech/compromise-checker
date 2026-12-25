@@ -217,7 +217,8 @@ def test_a_site_s_own_shell_commands_stay_unflagged(asked):
      "for i in 1; do id; done", "-- (id)", 'echo "a$(true;id)b"', "/usr/bin/env /usr/bin/id",
      "w$@hoami", "(id;ls) >f",
      "find . -exec sh -c 'x;id' \\;", "eval 'x;id'", "xargs sh -c 'x|id'",
-     "a=1 case x in; id", "echo ${u:-a # b `id`}", "((x '`id`'))"],
+     "a=1 case x in; id", "echo ${u:-a # b `id`}",
+     'x ${u:-"a"}; id'],
 )  # fmt: skip
 def test_what_leads_up_to_a_command_doesnt_hide_it(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") == (
@@ -233,6 +234,7 @@ def test_what_leads_up_to_a_command_doesnt_hide_it(asked):
      "env LANG=C convert a b", "convert a -resize $((w / 2)) b",
      "case $t in a) x;; last) y;; esac", "mysql db <<E\nSELECT\nid ,name\nFROM t\nE",
      "awk '{ps = 1}' x", "echo id",
+     "awk '{ if (($1 + $2) > 5) print; id = 1 }' f",
      "mysql db -e 'SELECT `id` FROM t'", "grep -E 'uid|id|name' f", "sed 's|last|x|' f",
      "awk '{x=1; last=$1; w = 2}' f", "jq '.items | last | .id' f", "/opt/x/backup.sh 'a|id'",
      'x $((w * $(x "f") / 100))'],
@@ -241,15 +243,21 @@ def test_what_only_looks_like_a_command_stays_unflagged(asked):
     assert web.judge("dash", f"sh -c {asked}", "/usr/bin/dash") is None
 
 
+@pytest.mark.parametrize("shell", ["bash", "sh"])
+def test_backticks_in_quotes_run_in_bashs_arithmetic(shell):
+    """And `sh` may be bash."""
+    assert web.judge(shell, f"{shell} -c ((x '`id`'))", f"/usr/bin/{shell}")
+
+
 @pytest.mark.parametrize(
     "piece", ["`", "$(", ";", "(", "A=1 ", "A='", ";A='", '"', "env ", "$(`", "\\", "; ", "'x' "]
 )
 def test_a_long_command_is_judged_quickly(piece):
     import time
 
-    started = time.perf_counter()
+    started = time.process_time()
     web.judge("dash", "sh -c " + piece * (100_000 // len(piece)), "/usr/bin/dash")
-    assert time.perf_counter() - started < 2
+    assert time.process_time() - started < 2
 
 
 def test_a_first_command_s_variations_are_one_finding():

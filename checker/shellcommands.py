@@ -111,19 +111,28 @@ def _unescaped(match: re.Match[str]) -> str:
 
 def commands(text: str, shell: str = "sh") -> list[str]:
     """The names of the programs `text` starts, in order. `shell`: the one that reads it."""
+    return read(text, shell)[0]
+
+
+def read(text: str, shell: str = "sh") -> tuple[list[str], bool]:
+    """Those names, and whether something in it can be read in more than one way: a `((` that may
+    be arithmetic, where bash runs what is in backticks even in single quotes, or may not."""
     if shell in _ARITHMETIC or shell == "dash" or "$'" not in text:
-        return _Reader(text, shell, shell in _ARITHMETIC).read()
+        reader = _Reader(text, shell, shell in _ARITHMETIC)
+        return reader.read(), reader.unclear
     # `sh` may be bash or dash, which read $'…' differently: what either would start.
-    return _Reader(text, shell, True).read() + _Reader(text, shell, False).read()
+    one, other = _Reader(text, shell, True), _Reader(text, shell, False)
+    return one.read() + other.read(), one.unclear or other.unclear
 
 
 class _Reader:
     def __init__(self, text: str, shell: str, ansi: bool) -> None:
         self.text = text
         self.ansi = ansi  # whether $'…' has escapes in it
-        self.braces = shell in _ARITHMETIC or shell == "sh"
+        self.braces = shell in _ARITHMETIC or shell == "sh"  # it is bash, or may be
         self.names: list[str] = []
         self.runs_shell = False  # whether one of them is a shell
+        self.unclear = False  # see read()
         self.documents = 0  # here documents looked for
         self.closes = _closing(text)
         self.last_double = text.rfind('"')
@@ -161,9 +170,11 @@ class _Reader:
     def _sums_end(self, at: int, loop: bool = False) -> int:
         """Where the arithmetic opened by the `((` at `at` ends, or -1 if it isn't any."""
         inner, outer = self.closes.get(at + 1, -1), self.closes.get(at, -1)
-        if inner < 0 or outer != inner + 1 or self.quotes[outer] != self.quotes[at]:
-            return -1
-        return outer if loop or self.ends[outer] == self.ends[at] else -1
+        if inner >= 0 and outer == inner + 1 and self.quotes[outer] == self.quotes[at]:
+            if loop or self.ends[outer] == self.ends[at]:
+                return outer
+        self.unclear = True
+        return -1
 
     def _starts(self, f: _Frame, word: str) -> None:
         """`word` is a command's name."""
@@ -388,6 +399,8 @@ class _Reader:
             self._push("$(")
             return at + 2
         if char == '"' and self.last_double > at:
+            if not f.dropped:
+                f.base.started = f.base.quoted = True
             self._push('"')
             return at + 1
         end = at + 1
@@ -396,6 +409,7 @@ class _Reader:
         elif char == "'" and self.last_single > at and not (quoted and f.given[-1]):
             end = text.index("'", at + 1)
             char, end = text[at + 1 : end], end + 1
+            f.base.quoted = f.base.quoted or not f.dropped
         elif char.isspace() and self._parts(f):
             self._word_ends(f.base)
             return end
@@ -517,9 +531,9 @@ class _Reader:
             f.expects, f.begun = True, False
             return empty.end()
         self._word_ends()
-        if self.arithmetic and (f.expects or f.loop) and text.startswith("((", at):
-            end = self._sums_end(at, f.loop)
-            if end >= 0:
+        if self.braces and (f.expects or f.loop) and text.startswith("((", at):
+            end = self._sums_end(at, f.loop)  # for `sh`, only to see whether it's unclear
+            if end >= 0 and self.arithmetic:
                 f.expects = True  # `then` or `do` can follow
                 self._push("sum", False, end + 1)
                 return at + 2

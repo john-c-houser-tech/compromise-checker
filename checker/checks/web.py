@@ -23,7 +23,7 @@ from urllib.parse import unquote
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time, span
 from checker.checks.files import SCRIPT
 from checker.events import WEB_SCRIPT_PATH, Event
-from checker.shellcommands import commands
+from checker.shellcommands import commands, read
 
 WEB_USERS = {"www-data", "apache", "nginx", "http", "wwwrun", "lighttpd"}
 # The processes that run web applications' code.
@@ -128,13 +128,12 @@ def _shell_text(command: str) -> str | None:
     return None
 
 
-def _commands(text: str, shell: str = "sh") -> list[str]:
-    """The names of the programs a shell's command starts, in order; quotes around the whole
-    of it, as some logs write it, aside."""
+def _unquoted(text: str) -> str:
+    """A command without quotes around the whole of it, as some logs write it."""
     text = text.strip()
     if len(text) > 1 and text[0] in "'\"" and text[-1] == text[0] and text.count(text[0]) == 2:
         text = text[1:-1]
-    return commands(text, shell)
+    return text
 
 
 def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str] | None:
@@ -149,10 +148,7 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
             return "an interactive shell", "high"
         if PHP_MAIL.match(command.strip()):
             return None
-        started, after = _commands(text, program), set()
-        # Bash also runs what is in backticks in single quotes within arithmetic, or a here
-        # document in what only looks like it.
-        unclear = "((" in text and ("'" in text or "<<" in text)
+        (started, unclear), after = read(_unquoted(text), program), set()
         if unclear or RUNS_TEXT.search(text) or RUNS_TEXT.search(" ".join(started)):
             # Quoted text may be run too, so what follows a shell's punctuation in it counts.
             parts = re.split(r"[;&|`]+|\$\(", text)[1:]
@@ -304,7 +300,7 @@ def worker_child(context: Context) -> list[Finding]:
         # jobs stays apart.
         text = _shell_text(command) if program in SHELLS else None
         if text:
-            head = next(iter(_commands(text, program)), program)
+            head = next(iter(commands(_unquoted(text), program)), program)
         else:
             head = _program(next(iter(command.split()), "")) or program
         groups.setdefault((webs[uid], program, head), []).append((index, event, judged))

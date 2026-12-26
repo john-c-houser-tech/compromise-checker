@@ -170,17 +170,19 @@ The main commands and their options are described in
   ([proof](tests/integration/readonly_proof.py); results in the
   [Phase 1](plans/phase1-build-plan-2026-10-26.md) and
   [Phase 2](plans/phase2-build-plan-2026-10-28.md) plans).
-- **It catches break-ins.** Thirty scripted compromises on Ubuntu 24.04 and
-  Rocky Linux 9, from a second root account and a backdoor key to a web shell
-  and a container that mounts the host's disk, each produced its finding at
-  its band or above. Both attack chains were recognised: a new account given
-  sudo and used, and a web shell answering, then starting a shell
+- **It catches break-ins.** In December 2026, thirty-two signs of scripted
+  compromises on Ubuntu 24.04 and Rocky Linux 9, from a second root account
+  and a backdoor key to a web shell and a container that mounts the host's
+  disk, each produced its finding at its band or above. All three attack
+  chains were recognised: a new account given sudo and used; a web shell
+  answering, then starting a shell; and a large archive made, then a transfer
+  to a public address by the same account
   ([proof](tests/integration/detection_proof.py)).
 - **It stays calm on clean servers.** Fresh servers on all seven images score
   Low (5.8%), with the proof's own setup whitelisted and the `base` profile;
   the compromised ones score Critical
   ([calibration](docs/scoring.md#calibration)).
-- **It installs.** The published 0.1.1 was installed from its real download on
+- **It installs.** The published 0.3.8 was installed from its real download on
   new servers of all four supported systems, with and without a web address,
   and each came back after a restart. An installer whose hash is wrong is
   refused before it runs. Separately, an update to a newer test release was
@@ -192,7 +194,7 @@ The main commands and their options are described in
   ([proof](tests/integration/install_proof.py)).
 - **Arch and Omarchy.** The same proofs ran on servers made Arch and Omarchy.
   The collector wrote nothing, and every planted compromise produced its
-  finding, with both attack chains recognised. Their fresh servers don't read
+  finding, with all three attack chains recognised. Their fresh servers don't read
   Low yet: Elevated on Arch and High on Omarchy, mostly from Linode's Arch
   image and the proofs' own setup, which the calibration hasn't covered for
   them yet.

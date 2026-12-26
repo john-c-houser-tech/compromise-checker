@@ -1,6 +1,6 @@
 # Findings that can't be flooded — 2026-12-25
 
-> **Status: BUILT, 2026-12-25**, in private until released (draft advisory
+> **Status: BUILT, and released in 0.3.10 on 2026-12-25** (advisory
 > GHSA-3fr7-2c7q-qgr5).
 
 **Goal:** whoever controls a server controls how much it logs. A flood of

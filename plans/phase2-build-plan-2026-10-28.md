@@ -1,7 +1,7 @@
 # Phase 2 build plan — 2026-10-28
 
 > **Status: AGREED 2026-10-28** — outline and details reviewed by John;
-> decisions 1–5 settled. Nothing built yet.
+> decisions 1–5 settled. **BUILT** (October 2026); see the "as built" notes.
 
 **Goal (DESIGN.md §18, Phase 2):** the tool says how likely it is that a
 host is compromised, and an operator can make a real server's report quiet

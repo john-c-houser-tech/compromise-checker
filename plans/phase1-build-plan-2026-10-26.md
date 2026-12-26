@@ -1,6 +1,7 @@
 # Phase 1 build plan — 2026-10-26
 
-> **Status: PROPOSED** — waiting for John's review. Nothing built yet.
+> **Status: BUILT** (October 2026). What changed on the way is in the "As
+> built" notes.
 
 **Goal (DESIGN.md §18, Phase 1):** the tool turns collections into findings.
 The collector gathers what checks 8.1–8.7 need; the controller parses it

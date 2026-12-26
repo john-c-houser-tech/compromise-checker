@@ -211,7 +211,8 @@ from:
   baseline in that collection (both read whole), and every change it cites is in the
   comparison with it. The window holds that collection and this one;
 - any other change since the baseline: the window holds the baseline's collection and this one;
-- an event from the logs: the window holds its times, which the host vouches for (not a
+- an event from the logs: the window holds its times (for a burst of web errors, those of
+  the network's other errors too), which the host vouches for (not a
   syslog date read in an assumed time zone, and the host's clock within two minutes of the
   controller's).
 

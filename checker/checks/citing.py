@@ -95,8 +95,16 @@ def cite(
     if len(every) > room:
         chosen |= dict.fromkeys(every[:ENDS] + every[-ENDS:], 2)
     ones, others = set(sorts.values()), set(kinds)
-    ranked = [(i, 0) for i in _by_weight(list(sorts.values()), looks)]
-    ranked += [(i, 1) for i in _by_weight([i for i in kinds if i not in ones], looks)]
+    # In turns, one of the next sort and the next most serious event there is: many sorts that
+    # matter less don't push out the second event of one that matters more.
+    first = deque(_by_weight(list(sorts.values()), looks))
+    second = deque(_by_weight([i for i in kinds if i not in ones], looks))
+    ranked = []
+    while first or second:
+        if first:
+            ranked.append((first.popleft(), 0))
+        if second:
+            ranked.append((second.popleft(), 1))
     ranked += [(i, 2) for i in _from_both_ends(i for i in every if i not in others)]
     places = {i: (tier, n if tier == 0 else i) for n, (i, tier) in enumerate(ranked)}
     chosen |= dict(islice(((i, t) for i, t in ranked if i not in chosen), room - len(chosen)))

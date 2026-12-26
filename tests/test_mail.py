@@ -332,6 +332,14 @@ def test_mail_an_earlier_collection_holds_too_is_counted(overlap):
     assert (len(found.evidence), found.uncited) == (50, 100)
 
 
+def test_a_day_s_times_are_when_its_mail_was_first_tried():
+    tried = [sent(10 + n, f"B{n}", kind="mail.deferred") for n in range(150)]
+    again = [sent(3 * 24 * 60 + n, f"B{n}") for n in range(150)]
+    [found] = of(run(again, snap(), baseline=snap(), earlier=[tried]), "mail.volume")
+    assert found.summary.startswith(str(T0.date()))
+    assert (found.first_seen, found.last_seen) == (tried[0].corrected, tried[-1].corrected)
+
+
 def test_retries_and_repeats_arent_new_mail():
     # 150 attempts of the same 15 messages, logged in two places.
     retries = [sent(10 + n, f"Q{n % 15}", kind="mail.deferred") for n in range(150)]

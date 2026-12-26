@@ -89,6 +89,16 @@ def time_of(text: str | None) -> datetime | None:
     return moment if moment is not None and moment.tzinfo is not None else None
 
 
+def _moved(at: datetime, by: timedelta) -> datetime:
+    """`at` moved by `by`, or the first or last time there is: a server can date a line in the
+    year 1 or 9999."""
+    try:
+        return at + by
+    except OverflowError:
+        end = datetime.max if by > timedelta(0) else datetime.min
+        return end.replace(tzinfo=UTC)
+
+
 def command_matches(pattern: str, text: str) -> bool:
     """The whole command against a pattern: `*` any run of characters
     (spaces and slashes too), `?` one, the rest literal. Without
@@ -163,8 +173,8 @@ class Partners:
     def near(self, event: Event, at: datetime) -> Iterator[int]:
         """Those with the same account (and address, when asked), within the time on its side."""
         side = self.condition.direction
-        start = at if side == "after" else at - self.within
-        end = at if side == "before" else at + self.within
+        start = at if side == "after" else _moved(at, -self.within)
+        end = at if side == "before" else _moved(at, self.within)
         times = self._alike.get(self._same(event), [])
         for when, index in times[bisect_left(times, (start, -1)) :]:
             if when > end:
@@ -433,7 +443,7 @@ def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found |
             login = None
             for i, e in logins.get((step.event, account), []):
                 when = time_of(e.corrected)
-                if when is not None and after <= when <= after + chain.within:
+                if when is not None and after <= when <= _moved(after, chain.within):
                     login = i
                     break
             if login is None:
@@ -450,13 +460,17 @@ def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found |
             when = time_of(f.get("first_seen"))
             last = time_of(f.get("last_seen")) or when
             if chain.ordered and anchor is not None:
-                if when is not None and last >= anchor and when <= (until or anchor) + chain.within:
+                if (
+                    when is not None
+                    and last >= anchor
+                    and when <= _moved(until or anchor, chain.within)
+                ):
                     matching.append((i, when, cites))
             elif when is None:
                 if f.get("new"):  # state, changed since the previous bundle
                     matching.append((i, None, cites))
             elif anchor is None or (
-                when <= anchor + chain.within and last >= anchor - chain.within
+                when <= _moved(anchor, chain.within) and last >= _moved(anchor, -chain.within)
             ):  # its time, from first seen to last, comes within the chain's of the anchor
                 matching.append((i, when, cites))
         if not matching:

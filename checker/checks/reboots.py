@@ -121,14 +121,14 @@ def reboots(context: Context) -> list[Finding]:
             continue
         when = max(s[0] for s in down)
         evidence = [{"event": index}] + [{"event": s[1]} for s in down]
-        by = [c for c in commands if when - OPERATOR_WINDOW <= c[0] <= when]
+        by = [c for c in commands if timedelta(0) <= when - c[0] <= OPERATOR_WINDOW]
         # The power button (a cloud provider's console sends one too).
         button = [
             s
             for s in down
             if s[2].type == "system.shutdown_requested" and not s[2].fields.get("what")
         ]
-        planned = [u for u in updates if when - UPDATER_WINDOW <= u[0] <= when]
+        planned = [u for u in updates if timedelta(0) <= when - u[0] <= UPDATER_WINDOW]
         if by:
             users = sorted({c[2].fields.get("user", "?") for c in by})
             title, band, variant = "A reboot by an operator", "info", "operator"

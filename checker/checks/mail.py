@@ -350,8 +350,10 @@ def volume(context: Context) -> list[Finding]:
         for day, found in sorted(_days_after(deliveries, current, since).items()):
             if len(found) <= limit:
                 continue
-            events = [e for _, e in sorted(found, key=lambda f: f[0])]
-            first, last = span(events)
+            found.sort(key=lambda f: f[0])
+            events = [e for _, e in found]
+            # When they were first tried: this bundle's own event may be a retry, days later.
+            first, last = found[0][0].isoformat(), found[-1][0].isoformat()
             evidence, uncited = _cite(context, events)
             findings.append(
                 Finding(
@@ -425,18 +427,19 @@ def domains(context: Context) -> list[Finding]:
         domain = event.fields.get("domain") or ""
         if domain and (domain not in first_seen or moment < first_seen[domain][0]):
             first_seen[domain] = (moment, key)
-    by_day: dict[str, dict[str, list[Event]]] = {}
+    by_day: dict[str, dict[str, tuple[datetime, Event]]] = {}
     for domain, (moment, key) in first_seen.items():
         if key in current and moment >= since:
             day = moment.date().isoformat()
-            by_day.setdefault(day, {})[domain] = [current[key][1]]
+            by_day.setdefault(day, {})[domain] = (moment, current[key][1])
     findings = []
     for day, new in sorted(by_day.items()):
         if len(new) <= NEW_DOMAINS:
             continue
         names = sorted(new)
-        events = sorted((e for found in new.values() for e in found[:1]), key=lambda e: e.corrected)
-        first, last = span(events)
+        found = sorted(new.values(), key=lambda f: f[0])
+        events = [e for _, e in found]
+        first, last = found[0][0].isoformat(), found[-1][0].isoformat()
         evidence, uncited = _cite(context, events)
         findings.append(
             Finding(

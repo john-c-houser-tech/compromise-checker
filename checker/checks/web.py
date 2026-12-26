@@ -76,7 +76,7 @@ READS_SECRETS = re.compile(r"/etc/(?:passwd|shadow|group|sudoers|hosts)\b")
 SHELL_DANGER = re.compile(
     r"/dev/(?:tcp|udp)/|\|\s*(?:ba|da|z)?sh\b|base64\s+(?:-d|--decode)|\bmkfifo\b"
     r"|\b(?:curl|wget|nc|ncat|socat|telnet)\b|\bopenssl\s+s_client\b|\bpython[\d.]*\s+-c\b"
-    r"|\bperl\s+-e\b|\bphp\s+-r\b|\b(?:ba)?sh\s+-i\b|\bchmod\s+(?:\+|[0-7]*[1357][0-7]*\b)"
+    r"|\bperl\s+-e\b|\bphp\s+-r\b|\b(?:ba)?sh\s+-i\b|\bchmod\s+(?:\+|(?=[0-7]*[1357])[0-7]++\b)"
     r"|/(?:tmp|dev/shm|var/tmp)/"
 )
 # Programs run from where nothing installed should run from.
@@ -110,10 +110,12 @@ RUNS_TEXT = re.compile(
 # What sets one command apart from another for the order they're shown in (_command_look).
 WRITES = re.compile(r">(?!\s*(?:&|/dev/null\b))")  # to a file
 FROM_VARIABLE = re.compile(r"(?:^|[\s;&|(`{])[\"']?\$")  # a word is, maybe a command's name
-COMMENT = re.compile(r"(^|[\s;&|()])#.*")
+COMMENT = re.compile(r"(^|[ \t;&|()])#.*")  # only what a shell takes for a blank
 HOLDS_A_HASH = re.compile(r"['\"\\$`\n]|<<")  # with these, a # may not start a comment
 # An interpreter's option whose value is a program: -c, -Ic, -e, -r, --eval.
-INLINE = re.compile(r"^(?:-\w*[cerRBEpn]|--(?:eval|print|run)(?:=.*)?)$")
+INLINE = re.compile(
+    r"^(?:-(?:[A-Za-z0-9]{0,4}[cer]$|[cer]|[A-Za-z]{1,4}[ce]\W)|--(?:eval|print|run))"
+)
 SCRIPT_FILE = re.compile(r"\.(?:py|pl|rb|php|phar|m?js|cjs|lua)$")
 AUID_UNSET = 4294967295
 ERROR_BURST = 20
@@ -228,7 +230,8 @@ def _inline(command: str) -> bool:
     for word in command.split()[1:]:
         if INLINE.match(word):
             return True
-        if word != "-" and (SCRIPT_FILE.search(word) or "/" in word):
+        # The first word that can only be a file's name; `a=/b` may be an option's value.
+        if word[0] != "-" and "=" not in word and (SCRIPT_FILE.search(word) or "/" in word):
             return False
     return True
 
@@ -240,6 +243,7 @@ def _command_look(program: str, command: str, shell: bool) -> tuple[int, Hashabl
     if text is None:
         return 3, "interactive"
     text = _unquoted(text)
+    looks_bad = bool(SHELL_DANGER.search(text) or READS_SECRETS.search(text))
     if not HOLDS_A_HASH.search(text):
         text = COMMENT.sub(r"\1", text)
     danger = frozenset(m.group().strip() for m in SHELL_DANGER.finditer(text))
@@ -259,7 +263,9 @@ def _command_look(program: str, command: str, shell: bool) -> tuple[int, Hashabl
     if danger or starts:
         weight = 3
     else:
-        weight = 1 if names and RECON.issuperset(names) and not any(signs) else 2
+        # What only a comment holds counts for something: a shell may read it otherwise.
+        plain = names and RECON.issuperset(names) and not looks_bad and not any(signs)
+        weight = 1 if plain else 2
     return weight, (names, danger, signs)
 
 

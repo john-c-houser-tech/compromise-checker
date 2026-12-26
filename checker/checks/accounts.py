@@ -332,7 +332,7 @@ def _made_for_this_tool(context: Context) -> set[int]:
     if not made:
         return set()
     index, event, at = max(made, key=lambda m: m[2])
-    if not collected - SETUP_WINDOW <= at <= collected:
+    if not timedelta(0) <= collected - at <= SETUP_WINDOW:
         return set()
     if any(
         e.type in ("account.deleted", "account.renamed") and later is not None and later >= at
@@ -705,7 +705,7 @@ def guessed(context: Context) -> list[Finding]:
         if not address or moment is None:
             continue
         before = [
-            i for t, i in failures.get(address, []) if moment - GUESSING_WINDOW <= t <= moment
+            i for t, i in failures.get(address, []) if timedelta(0) <= moment - t <= GUESSING_WINDOW
         ]
         if len(before) < GUESSES_BEFORE_SUCCESS:
             continue

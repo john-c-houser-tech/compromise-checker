@@ -958,6 +958,18 @@ def test_the_host_page_says_what_was_found_in_plain_words(web):
     ) in text
 
 
+@pytest.mark.parametrize(("known", "shown"), [(True, True), (False, False), (None, False)])
+def test_the_host_page_says_when_its_ssh_takes_only_older_key_exchanges(web, known, shown):
+    client, home = signed_in(web)
+    session = {} if known is None else {"user": "checks", "only_older_key_exchange": known}
+    add_bundle(home, "b1", 10, ROOTED, session=session)
+    analyze(home[1], "web01", identity_of(home), home[3].recipients, "b1")
+    for page in ("/hosts/web01", "/hosts/web01/findings"):
+        text = client.get(page).content.decode()
+        assert ("<h2>Older SSH settings</h2>" in text) is shown
+        assert ("doesn't change the estimate" in text) is shown
+
+
 def test_the_host_page_leaves_the_evidence_store_alone(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)

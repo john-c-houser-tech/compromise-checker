@@ -550,6 +550,7 @@ def _host_details(assessment: dict) -> dict:
         else [],
         "reach": _log_reach(coverage.get("log_reach")),
         "caveat": caveat,
+        "older_ssh": assessment.get("only_older_key_exchange") is True,
     }
 
 

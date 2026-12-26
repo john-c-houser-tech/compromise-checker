@@ -83,7 +83,8 @@ from checker.snapshot import Snapshot
 # 55: and past what only leads up to it: a subshell, a variable set for it, `env`, `exec`
 # 56: Arch and Omarchy are judged by a threat pack's `arch` entries, each build by the entry
 # for its own repository
-CHECKS_VERSION = 56
+# 57: a finding on many events cites the most serious first, and counts the ones it leaves out
+CHECKS_VERSION = 57
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"
@@ -125,6 +126,8 @@ class Finding:
     # A threat pack's ATT&CK techniques for it (its own detection's, or its threat's for an
     # exposure), which `attack` is made from once the band is final (checker/attack.py).
     pack_attack: list[str] | None = None
+    # How many more logged events it rests on than `evidence` cites (checker/checks/citing.py).
+    uncited: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         found = asdict(self)

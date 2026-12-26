@@ -242,7 +242,18 @@ def excerpts(
     more = len(finding.get("evidence", [])) - len(shown)
     if more > 0:
         shown.append({"when": "", "where": "", "text": f"… and {more} more"})
+    if note := partly_cited(finding):
+        shown.append({"when": "", "where": "", "text": note})
     return shown
+
+
+def partly_cited(finding: dict) -> str | None:
+    """Said on a finding that rests on more logged events than it cites."""
+    left_out = finding.get("uncited")
+    if not isinstance(left_out, int) or isinstance(left_out, bool) or left_out <= 0:
+        return None
+    cited = sum(1 for ref in finding.get("evidence") or [] if "event" in ref)
+    return f"{cited:,} of {cited + left_out:,} logged events are listed, the most serious first."
 
 
 def reassess(
@@ -575,6 +586,7 @@ _JSON_FINDING = (
     "summary",
     "entities",
     "entities_complete",
+    "uncited",
     "first_seen",
     "last_seen",
     "new",

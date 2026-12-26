@@ -16,6 +16,21 @@ reviewed.
   the machine, aren't judged by Arch's fix; where the two can't be told apart, a
   coverage line says so. No pack has an Arch entry yet: 0.3.9 and earlier refuse
   a pack that does.
+- Security fix: an intruder could flood a server's logs to hide what they did.
+  - A finding about web requests, mail, a web account's commands or a threat
+    pack's events lists at most 50, and used to pick the first and newest, or
+    only the first, so a serious command in the middle of a flood of harmless
+    ones wasn't listed. The most serious are now listed and shown first, then
+    one of each different command, path or recipient. A finding says when it
+    leaves events out: "50 of 200 logged events are listed, the most serious
+    first."
+  - A whitelist rule with `correlated_with` checked only the events a finding
+    listed, so logins or mail past that number were hidden without a check. Such
+    a rule no longer hides a finding that leaves events out, and logins at
+    unusual hours are all listed.
+  - A web shell's command padded past the 4,096 characters the collector keeps
+    showed nothing. It's now a medium finding, "A web account ran a command too
+    long to read in full", unless what was kept is already a finding.
 
 ## 0.3.9 (2026-12-25)
 

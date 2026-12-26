@@ -124,6 +124,43 @@ def test_the_newest_events_are_cited_too():
     assert len(cited) == 50 and cited[0] == 0 and cited[-1] == 119
 
 
+PADDED = "sh -c :" + " " * 4089  # cut there: what follows wasn't read
+
+
+def test_a_shell_command_too_long_to_read_in_full():
+    padded = exec_(1, 33, "/usr/bin/dash", PADDED, argv_cut=True)
+    [found] = history([padded, exec_(2, 33, "/usr/bin/dash", "sh -c id")] * 2)[1:]
+    assert (found.title, found.band) == (
+        "A web account ran a command too long to read in full",
+        "medium",
+    )
+    assert found.variant == "too_long" and found.summary.startswith("www-data ran dash 2 times")
+    # Read whole, or not a shell's, or an administrator's: nothing.
+    assert history([exec_(1, 33, "/usr/bin/dash", PADDED)]) == []
+    assert history([exec_(1, 33, "/usr/bin/convert", "convert a", argv_cut=True)]) == []
+    assert history([exec_(1, 33, "/usr/bin/dash", PADDED, auid=1000, argv_cut=True)]) == []
+
+
+def test_a_cut_command_that_shows_enough_is_the_finding_it_was():
+    cut = exec_(1, 33, "/usr/bin/dash", "sh -c id;" + " " * 4087, argv_cut=True)
+    [found] = history([exec_(0, 33, "/usr/bin/dash", "sh -c id")] * 9 + [cut])
+    assert (found.band, found.variant) == ("high", "history")
+    assert found.evidence[0] == {"event": 9}  # its end wasn't read: shown first
+
+
+def test_a_running_shell_whose_command_was_cut():
+    live = [
+        web_proc(100, "php-fpm8.3", exe="/usr/sbin/php-fpm8.3", uid=0),
+        web_proc(101, "sh", ppid=100, exe="/usr/bin/dash", cmdline=PADDED, cmdline_truncated=True),
+    ]
+    [found] = history([], live={"processes": live})
+    assert (found.title, found.band, found.variant) == (
+        "A web account ran a command too long to read in full",
+        "medium",
+        "too_long",
+    )
+
+
 def test_euid_alone_counts():
     event = exec_(1, 1000, "/usr/bin/id", "id")
     event.fields["euid"] = 33

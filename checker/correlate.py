@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_left
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -87,6 +89,16 @@ def time_of(text: str | None) -> datetime | None:
     return moment if moment is not None and moment.tzinfo is not None else None
 
 
+def _moved(at: datetime, by: timedelta) -> datetime:
+    """`at` moved by `by`, or the first or last time there is: a server can date a line in the
+    year 1 or 9999."""
+    try:
+        return at + by
+    except OverflowError:
+        end = datetime.max if by > timedelta(0) else datetime.min
+        return end.replace(tzinfo=UTC)
+
+
 def command_matches(pattern: str, text: str) -> bool:
     """The whole command against a pattern: `*` any run of characters
     (spaces and slashes too), `?` one, the rest literal. Without
@@ -149,6 +161,40 @@ class Partners:
                 if command_matches(condition.command, str(e.fields.get("command") or ""))
             ]
         self.found = found
+        self._alike: dict[tuple, list[tuple[datetime, int]]] = {}
+        for i, e, when in found:
+            self._alike.setdefault(self._same(e), []).append((when, i))
+        for times in self._alike.values():
+            times.sort()
+
+    def _same(self, event: Event) -> tuple:
+        return tuple(event.fields.get(SAME_FIELD[name]) for name in self.condition.same)
+
+    def near(self, event: Event, at: datetime) -> Iterator[int]:
+        """Those with the same account (and address, when asked), within the time on its side."""
+        side = self.condition.direction
+        start = at if side == "after" else _moved(at, -self.within)
+        end = at if side == "before" else _moved(at, self.within)
+        times = self._alike.get(self._same(event), [])
+        for when, index in times[bisect_left(times, (start, -1)) :]:
+            if when > end:
+                return
+            yield index
+
+
+# A finding stored before findings counted what they leave out (CHECKS_VERSION 57) may have left
+# some out once it cites this many: the fewest any check then stopped at.
+_CITED_THEN = 20
+
+
+def cites_every_event(finding: dict[str, Any]) -> bool:
+    """Whether a finding cites every logged event it rests on. What is said of all its events
+    (each has a partner, each has a sure time) can't be said when it doesn't."""
+    left_out = finding.get("uncited")
+    if isinstance(left_out, int) and not isinstance(left_out, bool):
+        return left_out == 0
+    refs = finding.get("evidence") or []
+    return sum(1 for r in refs if isinstance(r, dict) and "event" in r) < _CITED_THEN
 
 
 def correlated(
@@ -158,9 +204,9 @@ def correlated(
     condition's type, not the tool's own, within its time on the side it
     says, by the same account (and from the same address, when asked),
     running a matching command when it names one, and not itself one of
-    the events the finding cites. No events, or a finding citing none: no
-    match."""
-    if not events:
+    the events the finding cites. No events, or a finding citing none, or only some of
+    those it rests on: no match."""
+    if not events or not cites_every_event(finding):
         return False
     cited_at = [
         ref["event"]
@@ -180,30 +226,11 @@ def correlated(
 
 
 def _partnered(partners: Partners, event: Event, cited: set[int]) -> bool:
-    condition = partners.condition
     at = time_of(event.corrected)
-    if at is None:
-        return False
-    wanted = {}
-    for name in condition.same:
-        value = event.fields.get(SAME_FIELD[name])
-        if not value:
-            return False  # nothing to be the same as
-        wanted[SAME_FIELD[name]] = value
-    for index, other, when in partners.found:
-        if index in cited:
-            continue  # a finding's own events don't vouch for each other
-        gap = when - at
-        if condition.direction == "after" and not timedelta(0) <= gap <= partners.within:
-            continue
-        if condition.direction == "before" and not -partners.within <= gap <= timedelta(0):
-            continue
-        if condition.direction == "either" and abs(gap) > partners.within:
-            continue
-        if any(other.fields.get(f) != v for f, v in wanted.items()):
-            continue
-        return True
-    return False
+    if at is None or not all(event.fields.get(SAME_FIELD[n]) for n in partners.condition.same):
+        return False  # no time, or nothing to be the same as
+    # A finding's own events don't vouch for each other.
+    return any(index not in cited for index in partners.near(event, at))
 
 
 # --- Chains ------------------------------------------------------------------------------
@@ -416,7 +443,7 @@ def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found |
             login = None
             for i, e in logins.get((step.event, account), []):
                 when = time_of(e.corrected)
-                if when is not None and after <= when <= after + chain.within:
+                if when is not None and after <= when <= _moved(after, chain.within):
                     login = i
                     break
             if login is None:
@@ -433,13 +460,17 @@ def _attempt(chain, account, live, logins, previous, pick: int) -> tuple[Found |
             when = time_of(f.get("first_seen"))
             last = time_of(f.get("last_seen")) or when
             if chain.ordered and anchor is not None:
-                if when is not None and last >= anchor and when <= (until or anchor) + chain.within:
+                if (
+                    when is not None
+                    and last >= anchor
+                    and when <= _moved(until or anchor, chain.within)
+                ):
                     matching.append((i, when, cites))
             elif when is None:
                 if f.get("new"):  # state, changed since the previous bundle
                     matching.append((i, None, cites))
             elif anchor is None or (
-                when <= anchor + chain.within and last >= anchor - chain.within
+                when <= _moved(anchor, chain.within) and last >= _moved(anchor, -chain.within)
             ):  # its time, from first seen to last, comes within the chain's of the anchor
                 matching.append((i, when, cites))
         if not matching:

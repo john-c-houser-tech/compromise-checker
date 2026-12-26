@@ -14,13 +14,16 @@ login UID set) is left out, as the live rule leaves out login sessions."""
 
 from __future__ import annotations
 
+import functools
 import posixpath
 import re
+from collections.abc import Hashable
 from datetime import timedelta
 from typing import Any
 from urllib.parse import unquote
 
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time, span
+from checker.checks.citing import Look, cite, sort_of
 from checker.checks.files import SCRIPT
 from checker.events import WEB_SCRIPT_PATH, Event
 from checker.shellcommands import commands, read
@@ -73,7 +76,7 @@ READS_SECRETS = re.compile(r"/etc/(?:passwd|shadow|group|sudoers|hosts)\b")
 SHELL_DANGER = re.compile(
     r"/dev/(?:tcp|udp)/|\|\s*(?:ba|da|z)?sh\b|base64\s+(?:-d|--decode)|\bmkfifo\b"
     r"|\b(?:curl|wget|nc|ncat|socat|telnet)\b|\bopenssl\s+s_client\b|\bpython[\d.]*\s+-c\b"
-    r"|\bperl\s+-e\b|\bphp\s+-r\b|\b(?:ba)?sh\s+-i\b|\bchmod\s+(?:\+|[0-7]*[1357][0-7]*\b)"
+    r"|\bperl\s+-e\b|\bphp\s+-r\b|\b(?:ba)?sh\s+-i\b|\bchmod\s+(?:\+|(?=[0-7]*[1357])[0-7]++\b)"
     r"|/(?:tmp|dev/shm|var/tmp)/"
 )
 # Programs run from where nothing installed should run from.
@@ -104,8 +107,17 @@ RUNS_TEXT = re.compile(
     r"|doas|runuser|watch|script|trap|system|popen|proc_open|passthru|shell_exec"
     r"|(?:php|perl|python|ruby|node)[0-9.]*\s+-\w*[cer])(?=$|[\s;&|`)('\"])"
 )
+# What sets one command apart from another for the order they're shown in (_command_look).
+WRITES = re.compile(r">(?!\s*(?:&|/dev/null\b))")  # to a file
+FROM_VARIABLE = re.compile(r"(?:^|[\s;&|(`{])[\"']?\$")  # a word is, maybe a command's name
+COMMENT = re.compile(r"(^|[ \t;&|()])#.*")  # only what a shell takes for a blank
+HOLDS_A_HASH = re.compile(r"['\"\\$`\n]|<<")  # with these, a # may not start a comment
+# An interpreter's option whose value is a program: -c, -Ic, -e, -r, --eval.
+INLINE = re.compile(
+    r"^(?:-(?:[A-Za-z0-9]{0,4}[cer]$|[cer]|[A-Za-z]{1,4}[ce]\W)|--(?:eval|print|run))"
+)
+SCRIPT_FILE = re.compile(r"\.(?:py|pl|rb|php|phar|m?js|cjs|lua)$")
 AUID_UNSET = 4294967295
-MAX_EVIDENCE = 50
 ERROR_BURST = 20
 ERROR_WINDOW = timedelta(minutes=5)
 NOISE_FLOOR = 10  # refused requests, at the least, for the noise line
@@ -174,6 +186,20 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
     return None
 
 
+TOO_LONG = "too_long"  # the variant of a finding for a command only read in part
+
+
+def _judged(program: str, command: str, exe: str | None, cut: bool) -> tuple[str, str, str] | None:
+    """(what it did, band, variant or "") for judge(), and for a shell's command that was cut
+    before its end: what came after may be what matters, and padding costs nothing (John,
+    2026-12-25). A site's own very long commands are cut too, so it isn't rated higher."""
+    if judged := judge(program, command, exe):
+        return f"started {judged[0]}", judged[1], ""
+    if cut and program in SHELLS:
+        return "ran a command too long to read in full", "medium", TOO_LONG
+    return None
+
+
 def web_uids(context: Context) -> dict[int, str]:
     """The web server's accounts on this host, by UID: the usual names and
     any the organization named at setup (`web_users`, which the collector
@@ -199,18 +225,82 @@ def _after_previous(context: Context, moment: str | None) -> bool:
     return previous is None or at is None or at > previous
 
 
-def _cited(found: list[tuple]) -> list[dict[str, int]]:
-    """The first and the newest events of a group, MAX_EVIDENCE at most."""
-    indexes = [item[0] for item in found]
-    if len(indexes) > MAX_EVIDENCE:
-        indexes = indexes[: MAX_EVIDENCE // 2] + indexes[-MAX_EVIDENCE // 2 :]
-    return [{"event": i} for i in indexes]
+def _inline(command: str) -> bool:
+    """An interpreter given its program on the command line or on its input, not in a file."""
+    for word in command.split()[1:]:
+        if INLINE.match(word):
+            return True
+        # The first word that can only be a file's name; `a=/b` may be an option's value.
+        if word[0] != "-" and "=" not in word and (SCRIPT_FILE.search(word) or "/" in word):
+            return False
+    return True
+
+
+@functools.lru_cache(maxsize=256)
+def _command_look(program: str, command: str, shell: bool) -> tuple[int, Hashable]:
+    """How much a command matters among others in one finding, and what sort it is."""
+    text = _shell_text(command) if shell else command
+    if text is None:
+        return 3, "interactive"
+    text = _unquoted(text)
+    looks_bad = bool(SHELL_DANGER.search(text) or READS_SECRETS.search(text))
+    if not HOLDS_A_HASH.search(text):
+        text = COMMENT.sub(r"\1", text)
+    danger = frozenset(m.group().strip() for m in SHELL_DANGER.finditer(text))
+    danger |= frozenset(READS_SECRETS.findall(text))
+    if INTERPRETERS.match(program):
+        inline = _inline(command)
+        script = None if inline else next((w for w in command.split()[1:] if w[:1] != "-"), None)
+        return 3 if danger or inline else 1, (danger, inline, script)
+    if shell or program == "":  # a shell's text, or a command an event gives whole
+        started, unclear = read(text, program or "sh")
+    else:
+        started, unclear = [program], False
+    names = frozenset(_program(name) for name in started)
+    starts = names & (NETWORK_TOOLS | SCHEDULERS | SHELLS)
+    starts |= frozenset(name for name in names if INTERPRETERS.match(name))
+    signs = (bool(WRITES.search(text)), bool(FROM_VARIABLE.search(text)), unclear)
+    if danger or starts:
+        weight = 3
+    else:
+        # What only a comment holds counts for something: a shell may read it otherwise.
+        plain = names and RECON.issuperset(names) and not looks_bad and not any(signs)
+        weight = 1 if plain else 2
+    return weight, (names, danger, signs)
+
+
+def look(event: Event) -> Look:
+    """How a program start, a command or a request stands among the others of its finding: what
+    the finding cites and shows first (checker/checks/citing.py)."""
+    f = event.fields
+    if event.type == "process.exec":
+        exe, program = f.get("exe") or "", _program(f.get("exe"), f.get("comm"))
+        weight, sort = _command_look(program, str(f.get("argv") or program), program in SHELLS)
+        cut = bool(f.get("argv_cut"))  # what it ends in wasn't read
+        return Look(3 if cut or OUTSIDE.match(exe) else weight, sort_of(event, exe, sort, cut))
+    if f.get("command"):
+        weight, sort = _command_look("", str(f["command"]), False)
+        return Look(weight, sort_of(event, sort))
+    status = f.get("status")
+    if event.type != "web.request" or not isinstance(status, int):
+        return Look(0, sort_of(event))
+    answered = 200 <= status < 300
+    attacks = tuple(str(a) for k in ("attacks", "agent_attacks") for a in f.get(k) or ())
+    danger = frozenset()
+    if attacks:
+        # The path's query, the agent and the referrer may each be what the attack runs.
+        carried = " ".join(str(f.get(k) or "") for k in ("path", "agent", "referrer"))
+        danger = frozenset(m.group().strip() for m in SHELL_DANGER.finditer(unquote(carried)))
+        weight = (5 if answered else 3 if status >= 500 else 1) + bool(danger)
+    else:
+        weight = 1 if answered and f.get("method") == "POST" else 0
+    return Look(weight, sort_of(event, request_path(event), status // 100, attacks, danger))
 
 
 @check(
     "web.worker_child",
     "A web worker started a shell, interpreter, download tool or recon command",
-    variants=("live", "history"),
+    variants=("live", "history", TOO_LONG),
 )
 def worker_child(context: Context) -> list[Finding]:
     """★ Live from the process list (its parent a web worker, or run by a
@@ -237,7 +327,8 @@ def worker_child(context: Context) -> list[Finding]:
         if process.get("kernel_thread"):
             continue
         program = _program(process.get("exe"), process.get("comm"))
-        judged = judge(program, process.get("cmdline") or "", process.get("exe"))
+        cut = bool(process.get("cmdline_truncated"))
+        judged = _judged(program, process.get("cmdline") or "", process.get("exe"), cut)
         if judged is None:
             continue
         chain = ancestors(process)
@@ -253,12 +344,12 @@ def worker_child(context: Context) -> list[Finding]:
         )
         if not (by_worker or as_web):
             continue
-        kind, band = judged
+        did, band, variant = judged
         account = names.get(uid, str(uid))
         findings.append(
             Finding(
                 "web.worker_child",
-                f"A web worker started {kind}",
+                f"A web {'account' if variant else 'worker'} {did}",
                 COMPROMISE,
                 band,
                 f"{program} (pid {pid}, {account}), parent {parent_name or '?'}:"
@@ -269,7 +360,7 @@ def worker_child(context: Context) -> list[Finding]:
                 process.get("start_time"),
                 process.get("start_time"),
                 new=_after_previous(context, process.get("start_time")),
-                variant="live",
+                variant=variant or "live",
             )
         )
 
@@ -281,7 +372,8 @@ def worker_child(context: Context) -> list[Finding]:
         if WEB_WORKERS.match(_program(p.get("exe"), p.get("comm")))
         and p.get("loginuid") not in (None, AUID_UNSET)
     }
-    groups: dict[tuple[str, str, str], list[tuple[int, Event, tuple[str, str]]]] = {}
+    groups: dict[tuple[str, str, str, str], list[tuple[int, Event, tuple]]] = {}
+    looks: dict[int, Look] = {}
     for index, event in context.of("process.exec"):
         f = event.fields
         if f.get("success") is False:
@@ -293,35 +385,42 @@ def worker_child(context: Context) -> list[Finding]:
             continue  # an administrator's or a cron job's session, not the site's
         program = _program(f.get("exe"), f.get("comm"))
         command = f.get("argv") or ""
-        judged = judge(program, command, f.get("exe"))
+        judged = _judged(program, command, f.get("exe"), bool(f.get("argv_cut")))
         if judged is None:
             continue
         # One finding per kind of command: an attacker's among a site's own
         # jobs stays apart.
         text = _shell_text(command) if program in SHELLS else None
-        if text:
+        if judged[2]:
+            head = ""
+        elif text:
             head = next(iter(commands(_unquoted(text), program)), program)
         else:
             head = _program(next(iter(command.split()), "")) or program
-        groups.setdefault((webs[uid], program, head), []).append((index, event, judged))
-    for (account, program, _), found in sorted(groups.items()):
+        looks[index] = look(event)  # now, while its command is read
+        groups.setdefault((webs[uid], program, head, judged[2]), []).append((index, event, judged))
+    for (account, program, _, variant), found in sorted(groups.items()):
         events = [e for _, e, _ in found]
         first, last = span(events)
-        kind, band = max((j for _, _, j in found), key=lambda j: j[1] == "high")
-        example = (events[-1].fields.get("argv") or program)[:160]
+        did, band, _ = max((j for _, _, j in found), key=lambda j: j[1] == "high")
+        ranked = {id(e): looks[i] for i, e, _ in found}
+        evidence, uncited = cite([(i, e) for i, e, _ in found], lambda e, r=ranked: r[id(e)])
+        worst = context.events[evidence[0]["event"]]
+        example = " ".join((worst.fields.get("argv") or program).split())[:160]
         findings.append(
             Finding(
                 "web.worker_child",
-                f"A web account started {kind}",
+                f"A web account {did}",
                 COMPROMISE,
                 band,
                 f"{account} ran {program} {len(found)} time{'s' if len(found) != 1 else ''},"
                 f" e.g. {example}",
                 [f"account:{account}", f"program:{program}"],
-                _cited(found),
+                evidence,
                 first,
                 last,
-                variant="history",
+                variant=variant or "history",
+                uncited=uncited,
             )
         )
     return findings
@@ -377,6 +476,7 @@ def new_script_hit(context: Context) -> list[Finding]:
         first, last = span(events)
         clients = sorted({e.fields.get("network") or "?" for e in events})
         owner = webs.get((items.get(script) or {}).get("uid"))
+        evidence, uncited = cite(found, look)
         uncertain = context.uncertain("web_files")
         if script in ambiguous:
             uncertain = "another site's file of the same path may have answered"
@@ -391,11 +491,12 @@ def new_script_hit(context: Context) -> list[Finding]:
                 # The account: the web account that owns the file (as one a
                 # web shell wrote does), never every web account.
                 [f"path:{script}"] + ([f"account:{owner}"] if owner else []),
-                _cited(found) + [context.change_ref("web_files", script, "added")],
+                evidence + [context.change_ref("web_files", script, "added")],
                 first,
                 last,
                 new=_after_previous(context, last),
                 uncertain=uncertain,
+                uncited=uncited,
             )
         )
     return findings
@@ -436,6 +537,8 @@ def exploit(context: Context) -> list[Finding]:
         events = [e for _, e in found]
         first, last = span(events)
         statuses = sorted({str(e.fields.get("status")) for e in events})
+        evidence, uncited = cite(found, look)
+        worst = context.events[evidence[0]["event"]]
         findings.append(
             Finding(
                 "web.exploit",
@@ -443,15 +546,14 @@ def exploit(context: Context) -> list[Finding]:
                 COMPROMISE,
                 "medium" if answered else "info",
                 f"{network}: {len(found)} request{'s' if len(found) != 1 else ''}"
-                f" (status {', '.join(statuses[:SHOWN])}), e.g. {events[0].fields.get('path')}"[
-                    :300
-                ],
+                f" (status {', '.join(statuses[:SHOWN])}), e.g. {worst.fields.get('path')}"[:300],
                 [f"address:{network}"] if network != "unknown" else [],
-                _cited(found),
+                evidence,
                 first,
                 last,
                 variant="answered" if answered else "refused",
                 entities_complete=network != "unknown",
+                uncited=uncited,
             )
         )
     return findings
@@ -488,8 +590,9 @@ def errors(context: Context) -> list[Finding]:
         if size < ERROR_BURST:
             continue
         best = found[best_start : best_end + 1]
-        events = [e for _, _, e in best]
-        first, last = span(events)
+        first, last = span([e for _, _, e in best])
+        # Of all its errors, not only the densest five minutes': those can be made elsewhere.
+        evidence, uncited = cite([(i, e) for _, i, e in found], look)
         findings.append(
             Finding(
                 "web.errors",
@@ -498,10 +601,11 @@ def errors(context: Context) -> list[Finding]:
                 "low",
                 f"{network}: {size} errors within five minutes ({len(found)} in all)",
                 [f"address:{network}"] if network != "unknown" else [],
-                [{"event": i} for _, i, _ in best[:MAX_EVIDENCE]],
+                evidence,
                 first,
                 last,
                 entities_complete=network != "unknown",
+                uncited=uncited,
             )
         )
     return findings

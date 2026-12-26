@@ -9,6 +9,7 @@ A variable counts as holding nothing, so `who$xami` is whoami; a name one does h
 
 from __future__ import annotations
 
+import functools
 import re
 
 _ASSIGNED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=")
@@ -117,12 +118,18 @@ def commands(text: str, shell: str = "sh") -> list[str]:
 def read(text: str, shell: str = "sh") -> tuple[list[str], bool]:
     """Those names, and whether something in it can be read in more than one way: a `((` that may
     be arithmetic, where bash runs what is in backticks even in single quotes, or may not."""
+    names, unclear = _read(text, shell)
+    return list(names), unclear
+
+
+@functools.lru_cache(maxsize=64)  # one command is asked about several times in a row
+def _read(text: str, shell: str) -> tuple[tuple[str, ...], bool]:
     if shell in _ARITHMETIC or shell == "dash" or "$'" not in text:
         reader = _Reader(text, shell, shell in _ARITHMETIC)
-        return reader.read(), reader.unclear
+        return tuple(reader.read()), reader.unclear
     # `sh` may be bash or dash, which read $'…' differently: what either would start.
     one, other = _Reader(text, shell, True), _Reader(text, shell, False)
-    return one.read() + other.read(), one.unclear or other.unclear
+    return (*one.read(), *other.read()), one.unclear or other.unclear
 
 
 class _Reader:

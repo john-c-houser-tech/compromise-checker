@@ -395,6 +395,7 @@
    "summary": "deploy: ssh-ed25519 SHA256:rFHPNJSqK7pTiOAlOhus/ltQLqFuYWt8ctiEcH31SMY in /home/deploy/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_key"
   },
   {
@@ -430,6 +431,7 @@
    "summary": "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
    "title": "A new sudo rule without a password (NOPASSWD)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -464,6 +466,7 @@
    "summary": "appsvc (UID 997, shell /usr/sbin/nologin)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -498,6 +501,7 @@
    "summary": "deploy (UID 1003, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -532,6 +536,7 @@
    "summary": "postgres (UID 111, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -560,6 +565,7 @@
    "summary": "created: deploy UID 1003",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -588,6 +594,7 @@
    "summary": "created: postgres UID 111",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -617,6 +624,7 @@
    "summary": "member added: postgres group ssl-cert",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_member_added"
   },
   {
@@ -646,6 +654,7 @@
    "summary": "member added: postgres group ssl-cert",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_member_added"
   },
   {
@@ -680,6 +689,7 @@
    "summary": "/opt/app/backup.sh (SHA-256 69b50fd43283ce9a\u2026)",
    "title": "A new executable no package installed (in /usr/local or /opt)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -712,6 +722,7 @@
    "summary": "/etc/ufw/user.rules",
    "title": "A network configuration file was changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "file"
   },
   {
@@ -744,6 +755,7 @@
    "summary": "/etc/ufw/user6.rules",
    "title": "A network configuration file was changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "file"
   },
   {
@@ -800,6 +812,7 @@
    "summary": "2 rule line(s) added (2 read as JSON): nft: [ip filter / chain ufw-user-input] tcp dport 443 counter accept; nft: [ip6 filter / chain ufw6-user-input] tcp dport 443 counter accept; nft-json: [ip filter / chain ufw-user-input] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"counter\": {}}, {\"accept\": null}]} and 1 more",
    "title": "Firewall rules added since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "firewall"
   },
   {
@@ -838,6 +851,7 @@
    },
    "title": "A queued at job",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -873,6 +887,7 @@
    "summary": "/etc/apt/apt.conf.d/02autoremove-postgresql",
    "title": "A new hooks file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -908,6 +923,7 @@
    "summary": "/etc/systemd/system/app-backup.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -943,6 +959,7 @@
    "summary": "/etc/systemd/system/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -978,6 +995,7 @@
    "summary": "/etc/systemd/system/app.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1013,6 +1031,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1048,6 +1067,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1083,6 +1103,7 @@
    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1118,6 +1139,7 @@
    "summary": "/run/systemd/generator/postgresql.service.wants/postgresql@17-main.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1150,6 +1172,7 @@
    "summary": "1 file(s), each the same as in the signed package: postgresql-common 257build1.1",
    "title": "Cron, systemd, start-up and hook files from Ubuntu packages installed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "package_new"
   },
   {
@@ -1182,6 +1205,7 @@
    "summary": "/etc/apt/sources.list.d/pgdg.sources",
    "title": "A package repository was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "repository"
   },
   {
@@ -1219,6 +1243,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -1250,6 +1275,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -1278,6 +1304,7 @@
    "summary": "created: appsvc UID 997",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -1306,6 +1333,7 @@
    "summary": "created: group postgres",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -1368,6 +1396,7 @@
    "summary": "2 with no rule in them and every packet accepted, so their being removed lets no traffic through and blocks none: ip raw, ip raw / chain PREROUTING",
    "title": "Empty firewall chains or tables removed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "empty_chain"
   },
   {
@@ -1402,6 +1431,7 @@
    "summary": "tcp 127.0.0.1:5432 netns=net:[4026531840]: postgres",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1436,6 +1466,7 @@
    "summary": "tcp 127.0.0.1:8080 netns=net:[4026531840]: python3",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1470,6 +1501,7 @@
    "summary": "tcp6 ::1:5432 netns=net:[4026531840]: postgres",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1511,6 +1543,7 @@
    "summary": "2 file(s), each the same as in the signed package: libpam-systemd 255.4-1ubuntu8.18 -> 255.4-1ubuntu8.19",
    "title": "PAM modules updated by Ubuntu's own packages",
    "uncertain": null,
+   "uncited": 0,
    "variant": "official_update"
   },
   {
@@ -1546,6 +1579,7 @@
    "summary": "/usr/lib/systemd/system-generators/postgresql-generator",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1581,6 +1615,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1616,6 +1651,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1651,6 +1687,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1686,6 +1723,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1721,6 +1759,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1756,6 +1795,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1791,6 +1831,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1826,6 +1867,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1861,6 +1903,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1896,6 +1939,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1931,6 +1975,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1966,6 +2011,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2001,6 +2047,7 @@
    "summary": "/usr/lib/systemd/system/pg_basebackup@.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2036,6 +2083,7 @@
    "summary": "/usr/lib/systemd/system/pg_basebackup@.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2071,6 +2119,7 @@
    "summary": "/usr/lib/systemd/system/pg_compresswal@.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2106,6 +2155,7 @@
    "summary": "/usr/lib/systemd/system/pg_compresswal@.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2141,6 +2191,7 @@
    "summary": "/usr/lib/systemd/system/pg_dump@.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2176,6 +2227,7 @@
    "summary": "/usr/lib/systemd/system/pg_dump@.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2211,6 +2263,7 @@
    "summary": "/usr/lib/systemd/system/pg_receivewal@.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2246,6 +2299,7 @@
    "summary": "/usr/lib/systemd/system/postgresql.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2281,6 +2335,7 @@
    "summary": "/usr/lib/systemd/system/postgresql@.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2316,6 +2371,7 @@
    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2366,6 +2422,7 @@
    "summary": "3 file(s) in /home/deploy, each the same as /etc/skel's, which is as it was at the baseline: /home/deploy/.bash_logout, /home/deploy/.bashrc, /home/deploy/.profile",
    "title": "Start-up files copied from /etc/skel into new homes",
    "uncertain": null,
+   "uncited": 0,
    "variant": "skel_copy"
   },
   {
@@ -2542,6 +2599,7 @@
    "summary": "17: linux-modules-6.8.0-151-generic, linux-image-6.8.0-151-generic, linux-modules-extra-6.8.0-151-generic, linux-headers-6.8.0-151, linux-headers-6.8.0-151-generic, linux-tools-6.8.0-151, linux-tools-6.8.0-151-generic, libjson-perl and 9 more",
    "title": "Packages installed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "installed"
   },
   {
@@ -2575,6 +2633,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -2608,6 +2667,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -2634,6 +2694,7 @@
    "summary": "created: group postdrop (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -2660,6 +2721,7 @@
    "summary": "created: group postfix (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -2686,6 +2748,7 @@
    "summary": "created: group ssl-cert (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -2719,6 +2782,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -2745,6 +2809,7 @@
    "summary": "created: postfix UID 110 (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -2778,6 +2843,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -2811,6 +2877,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -2838,6 +2905,7 @@
    "summary": "root \u2192 postgres: 1 time(s)",
    "title": "su was used",
    "uncertain": null,
+   "uncited": 0,
    "variant": "su"
   },
   {
@@ -2867,6 +2935,7 @@
    "summary": "/usr/lib/python3/dist-packages/twisted/plugins/dropin.cache (SHA-256 c22c46421f20ce55\u2026)",
    "title": "An executable no package installed (made by a package after install)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -3049,6 +3118,7 @@
    "summary": "273 list file(s), each for a package installed, updated or removed since the baseline, or dpkg's own directory and status file",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "lists"
   },
   {
@@ -3078,6 +3148,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -3506,6 +3577,7 @@
    "summary": "45: krb5-locales, libc-bin, libc-dev-bin, libc-devtools, libc6, libc6-dev, libdw1t64, libelf1t64 and 37 more",
    "title": "Packages upgraded since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "upgraded"
   },
   {
@@ -3536,6 +3608,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3566,6 +3639,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3596,6 +3670,7 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3626,6 +3701,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],

@@ -409,6 +409,7 @@
    "summary": "deploy: ssh-ed25519 SHA256:F0QqdQP3w0q4nQP9fhqI8YmqdV4Pp8YcvayukjR8jAs in /home/deploy/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_key"
   },
   {
@@ -444,6 +445,7 @@
    "summary": "/etc/sudoers.d/deploy: deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app",
    "title": "A new sudo rule without a password (NOPASSWD)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -478,6 +480,7 @@
    "summary": "appsvc (UID 994, shell /sbin/nologin)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -512,6 +515,7 @@
    "summary": "deploy (UID 1003, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -546,6 +550,7 @@
    "summary": "postgres (UID 26, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -574,6 +579,7 @@
    "summary": "created: deploy UID 1003",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -602,6 +608,7 @@
    "summary": "created: postgres UID 26",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -636,6 +643,7 @@
    "summary": "/opt/app/backup.sh (SHA-256 54f22f77c6c0664c\u2026)",
    "title": "A new executable no package installed (in /usr/local or /opt)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -668,6 +676,7 @@
    "summary": "/etc/firewalld/zones",
    "title": "A network configuration file was changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "file"
   },
   {
@@ -700,6 +709,7 @@
    "summary": "/etc/firewalld/zones/public.xml",
    "title": "A network configuration file was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "file"
   },
   {
@@ -732,6 +742,7 @@
    "summary": "/etc/resolv.conf",
    "title": "A network configuration file was changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "file"
   },
   {
@@ -772,6 +783,7 @@
    "summary": "1 rule line(s) added (1 read as JSON): nft: [inet firewalld / chain filter_IN_public_allow] tcp dport 443 accept; nft-json: [inet firewalld / chain filter_IN_public_allow] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"dport\", \"protocol\": \"tcp\"}}, \"op\": \"==\", \"right\": 443}}, {\"accept\": null}]}",
    "title": "Firewall rules added since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "firewall"
   },
   {
@@ -1196,6 +1208,7 @@
    "summary": "95 rule line(s) removed (90 read as JSON): nft: [inet firewalld / chain filter_FWD_trusted] accept; nft: [inet firewalld / chain filter_FWD_trusted] chain filter_FWD_trusted {; nft: [inet firewalld / chain filter_FWD_trusted] jump filter_FORWARD_POLICIES_post and 182 more",
    "title": "Firewall rules removed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "firewall"
   },
   {
@@ -1238,6 +1251,7 @@
    "summary": "/etc/pam.d/postgresql: 2 line(s), each including one of the system's own stacks (password-auth) (from postgresql17-server, which isn't the distribution's: not checked)",
    "title": "A new PAM file that only uses the system's usual login checks",
    "uncertain": null,
+   "uncited": 0,
    "variant": "include_only"
   },
   {
@@ -1276,6 +1290,7 @@
    },
    "title": "A queued at job",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1310,6 +1325,7 @@
    "summary": "/etc/ld.so.conf.d/postgresql-pgdg-libs.conf",
    "title": "A new startup file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "loader"
   },
   {
@@ -1345,6 +1361,7 @@
    "summary": "/etc/systemd/system/app-backup.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1380,6 +1397,7 @@
    "summary": "/etc/systemd/system/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1415,6 +1433,7 @@
    "summary": "/etc/systemd/system/app.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1450,6 +1469,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/app.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1485,6 +1505,7 @@
    "summary": "/etc/systemd/system/multi-user.target.wants/postgresql-17.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1520,6 +1541,7 @@
    "summary": "/etc/systemd/system/timers.target.wants/app-backup.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -1556,6 +1578,7 @@
    "summary": "/var/lib/pgsql/.bash_profile",
    "title": "A new startup file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "startup"
   },
   {
@@ -1590,6 +1613,7 @@
    "summary": "/etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-RHEL",
    "title": "A package signing key was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "key"
   },
   {
@@ -1622,6 +1646,7 @@
    "summary": "/etc/yum.repos.d/pgdg-redhat-all.repo",
    "title": "A package repository was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "repository"
   },
   {
@@ -1656,6 +1681,7 @@
    "summary": "gpg-pubkey 08b40d20-6581afc1",
    "title": "A signing key was imported into rpm's database",
    "uncertain": null,
+   "uncited": 0,
    "variant": "key"
   },
   {
@@ -1693,6 +1719,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -1724,6 +1751,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -1747,6 +1775,7 @@
    "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php.ini pool app: on (PHP's default: set in no file); /etc/php.ini pool www: on (PHP's default: set in no file)",
    "title": "A threat pack's mitigation isn't in place",
    "uncertain": null,
+   "uncited": 0,
    "variant": "mitigation_missing"
   },
   {
@@ -1775,6 +1804,7 @@
    "summary": "created: appsvc UID 994",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -1803,6 +1833,7 @@
    "summary": "created: group postgres",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -1831,6 +1862,7 @@
    "summary": "created: group printadmin",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -1872,6 +1904,7 @@
    "summary": "2 file(s), each as authselect builds it from the signed package: authselect-libs 1.2.6-3.el9 -> 1.2.7-1.el9",
    "title": "Network configuration files updated by Rocky Linux's own packages",
    "uncertain": null,
+   "uncited": 0,
    "variant": "package_update"
   },
   {
@@ -1906,6 +1939,7 @@
    "summary": "tcp 127.0.0.1:5432 netns=net:[4026531840]: postgres",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1940,6 +1974,7 @@
    "summary": "tcp 127.0.0.1:8080 netns=net:[4026531840]: python3",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1974,6 +2009,7 @@
    "summary": "tcp6 ::1:5432 netns=net:[4026531840]: postgres",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2028,6 +2064,7 @@
    "summary": "4 list file(s), 4 not put down to a package installed, updated or removed since the baseline (rpm, rpmdb.sqlite, rpmdb.sqlite-shm and 1 more): expected after package installs and updates; a rewrite to hide a replaced file would show here too",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "lists"
   },
   {
@@ -2060,6 +2097,7 @@
    "summary": "1 file(s), each as authselect builds it from the signed package: authselect-libs 1.2.6-3.el9 -> 1.2.7-1.el9",
    "title": "PAM configuration files updated by Rocky Linux's own packages",
    "uncertain": null,
+   "uncited": 0,
    "variant": "package_update"
   },
   {
@@ -2587,6 +2625,7 @@
    "summary": "56 file(s), each the same as in the signed package: pam 1.5.1-28.el9_8.1 -> 1.5.1-29.el9, sssd-client 2.9.8-4.el9_8.1 -> 2.9.9-3.el9, systemd-pam 252-67.el9_8.6.rocky.0.1 -> 252-79.el9_9.1.rocky.0.1",
    "title": "PAM modules updated by Rocky Linux's own packages",
    "uncertain": null,
+   "uncited": 0,
    "variant": "official_update"
   },
   {
@@ -2622,6 +2661,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.opt-1.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2657,6 +2697,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/copr.cpython-39.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2692,6 +2733,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.opt-1.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2727,6 +2769,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/needs_restarting.cpython-39.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2762,6 +2805,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.opt-1.pyc: sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2797,6 +2841,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/reposync.cpython-39.pyc: sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2832,6 +2877,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.opt-1.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2867,6 +2913,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/__pycache__/system_upgrade.cpython-39.pyc: sha256",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2902,6 +2949,7 @@
    "summary": "/usr/lib/python3.9/site-packages/dnf-plugins/reposync.py: content_sha256, sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -2937,6 +2985,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-bless-boot-generator: sha256, size",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2972,6 +3021,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-cryptsetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3007,6 +3057,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-debug-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3042,6 +3093,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-fstab-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3077,6 +3129,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-getty-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3112,6 +3165,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-gpt-auto-generator: sha256, size",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3147,6 +3201,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-hibernate-resume-generator: sha256, size",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3182,6 +3237,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-integritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3217,6 +3273,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-rc-local-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3252,6 +3309,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-run-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3287,6 +3345,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-system-update-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3322,6 +3381,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-sysv-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3357,6 +3417,7 @@
    "summary": "/usr/lib/systemd/system-generators/systemd-veritysetup-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3392,6 +3453,7 @@
    "summary": "/usr/lib/systemd/system/postgresql-17.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3427,6 +3489,7 @@
    "summary": "/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator: sha256",
    "title": "A systemd file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -3462,6 +3525,7 @@
    "summary": "/usr/lib/udev/rules.d/60-block.rules: content_sha256, sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -3497,6 +3561,7 @@
    "summary": "/usr/lib/udev/rules.d/60-persistent-storage.rules: content_sha256, sha256, size",
    "title": "A hooks file changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -3532,6 +3597,7 @@
    "summary": "/usr/lib/udev/rules.d/82-net-auto-link-local.rules",
    "title": "A new hooks file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "hooks"
   },
   {
@@ -3582,6 +3648,7 @@
    "summary": "3 file(s) in /home/deploy, each the same as /etc/skel's, which is as it was at the baseline: /home/deploy/.bash_logout, /home/deploy/.bash_profile, /home/deploy/.bashrc",
    "title": "Start-up files copied from /etc/skel into new homes",
    "uncertain": null,
+   "uncited": 0,
    "variant": "skel_copy"
   },
   {
@@ -3641,6 +3708,7 @@
    "summary": "4 file(s), each the same as in the signed package: systemd 252-67.el9_8.6.rocky.0.1 -> 252-79.el9_9.1.rocky.0.1, tuned 2.27.0-2.el9_8 -> 2.28.0-1.el9",
    "title": "Cron, systemd, start-up and hook files updated by Rocky Linux's own packages",
    "uncertain": null,
+   "uncited": 0,
    "variant": "package_update"
   },
   {
@@ -3679,6 +3747,7 @@
    },
    "title": "A process has libffi code mapped from memory only",
    "uncertain": null,
+   "uncited": 0,
    "variant": "libffi"
   },
   {
@@ -3864,6 +3933,7 @@
    "summary": "18: graphite2, iw, libpng, freetype, harfbuzz, samba-common, samba-core-libs, samba-ndr-libs and 10 more",
    "title": "Packages installed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "installed"
   },
   {
@@ -3896,6 +3966,7 @@
    "summary": "1: rsyslog-logrotate",
    "title": "Packages removed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "removed"
   },
   {
@@ -3922,6 +3993,7 @@
    "summary": "created: apache UID 48 (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -3948,6 +4020,7 @@
    "summary": "created: group apache (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -3974,6 +4047,7 @@
    "summary": "created: group nginx (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -4000,6 +4074,7 @@
    "summary": "created: group postdrop (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -4026,6 +4101,7 @@
    "summary": "created: group postfix (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -4052,6 +4128,7 @@
    "summary": "created: nginx UID 995 (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -4085,6 +4162,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -4111,6 +4189,7 @@
    "summary": "created: postfix UID 89 (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -4144,6 +4223,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -4177,6 +4257,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -4204,6 +4285,7 @@
    "summary": "member added: postfix group mail (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_member_added"
   },
   {
@@ -4231,6 +4313,7 @@
    "summary": "member added: postfix group mail (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_member_added"
   },
   {
@@ -4260,6 +4343,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -4857,6 +4941,7 @@
    "summary": "174: NetworkManager, NetworkManager-libnm, NetworkManager-team, NetworkManager-tui, acl, attr, audit, audit-libs and 166 more",
    "title": "Packages upgraded since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "upgraded"
   },
   {
@@ -4890,6 +4975,7 @@
    "summary": "booted 2026-11-30T01:14:22.814471+00:00, after `sudo` by ops",
    "title": "A reboot by an operator",
    "uncertain": null,
+   "uncited": 0,
    "variant": "operator"
   },
   {
@@ -4920,6 +5006,7 @@
    "summary": "/etc/NetworkManager/NetworkManager.conf (NetworkManager): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -4950,6 +5037,7 @@
    "summary": "/etc/nsswitch.conf (glibc): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -4980,6 +5068,7 @@
    "summary": "/etc/pam.d/fingerprint-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -5010,6 +5099,7 @@
    "summary": "/etc/pam.d/password-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -5040,6 +5130,7 @@
    "summary": "/etc/pam.d/postlogin (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -5070,6 +5161,7 @@
    "summary": "/etc/pam.d/smartcard-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -5100,6 +5192,7 @@
    "summary": "/etc/pam.d/system-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -5130,6 +5223,7 @@
    "summary": "/etc/shadow (setup): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -5160,6 +5254,7 @@
    "summary": "/etc/ssh/sshd_config (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],

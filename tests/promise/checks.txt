@@ -1,0 +1,237 @@
+account.changes
+account.changes new
+account.changes removed
+account.changes root_group
+account.changes service_login
+account.log_changes
+account.log_changes created
+account.log_changes deleted
+account.log_changes group_created
+account.log_changes group_member_added
+account.log_changes group_member_removed
+account.log_changes group_members_set
+account.log_changes locked
+account.log_changes modified
+account.log_changes renamed
+account.log_changes unlocked
+account.password
+account.password password_changed
+account.password su
+account.password su_failed
+account.password sudo_denied
+account.password sudo_failed
+account.uid0
+agent.stopped
+agent.stopped moved
+clock.jump
+container.host_namespace
+container.new
+container.new image_changed
+container.new new
+container.privileged
+container.privileged new
+container.privileged standing
+files.backdated
+files.deceptive
+files.dev
+files.privileged
+files.privileged device
+files.scratch
+files.unowned
+files.web
+files.web changed_script
+files.web double_extension
+files.web link
+files.web new_script
+files.web outside
+files.web program
+files.web secrets
+files.web upload_script
+group.privileged
+history.disabled
+history.disabled deleted
+history.disabled emptied
+history.disabled link
+history.disabled startup
+kernel.core_dump
+kernel.errors
+kernel.oom_kill
+kernel.segfault
+kernel.taint
+kernel.taint flags
+kernel.taint unexplained
+kernel.taint unloaded
+logs.cleared
+logs.cleared deleted
+logs.cleared journal_removed
+logs.cleared replaced
+logs.cleared truncated
+logs.journald_config
+logs.stopped
+logs.stopped audit_daemon
+logs.stopped audit_rules
+logs.stopped moved
+logs.stopped not_running
+logs.stopped unit
+mac.disabled
+mac.disabled apparmor
+mac.disabled selinux
+mac.disabled selinux_audit
+mail.domains
+mail.relay
+mail.relay open_relay
+mail.relay relay
+mail.volume
+mail.volume deliveries
+mail.volume queue
+mail.web_user
+net.config
+net.config empty_chain
+net.config f2b_after_reboot
+net.config file
+net.config firewall
+net.config json_lost
+net.config package_new
+net.config package_update
+net.directory
+net.directory ldap_kerberos
+net.directory smb_winrm
+net.f2b_chain_rule
+net.firewall_comment
+net.hidden_listener
+net.listener
+net.managed_chain
+net.metadata
+net.peer
+net.peer new_destination
+net.peer tor
+net.promiscuous
+net.transfer
+net.transfer archive
+net.transfer counters
+net.transfer tool
+net.tunnel
+pack.detection
+pack.exposure
+pack.exposure cant_judge
+pack.exposure mitigation_missing
+pack.exposure stale_code
+pack.exposure vulnerable
+pack.exposure was_exposed
+package.changed
+package.changed config
+package.changed file
+package.changed lists
+package.changed mode
+package.changed permissions
+package.changed privilege
+package.changed program
+pam.changes
+pam.changes added
+pam.changes authselect_config
+pam.changes changed
+pam.changes differs
+pam.changes downgrade
+pam.changes elsewhere
+pam.changes first_look
+pam.changes include_only
+pam.changes new_package
+pam.changes official_update
+pam.changes owner_changed
+pam.changes owner_unverified
+pam.changes owners_cut
+pam.changes owners_unread
+pam.changes package_exec
+pam.changes package_new
+pam.changes package_update
+pam.changes packages_unread
+pam.changes service_link
+pam.changes unexamined
+pam.changes unhashed
+pam.changes version_unknown
+pam.changes version_unverified
+persistence.at_jobs
+persistence.changes
+persistence.changes at
+persistence.changes cron
+persistence.changes home_bin
+persistence.changes home_bin_system
+persistence.changes home_bin_unchecked
+persistence.changes hooks
+persistence.changes loader
+persistence.changes package_new
+persistence.changes package_update
+persistence.changes skel_copy
+persistence.changes startup
+persistence.changes systemd
+persistence.homes
+persistence.homes autostart
+persistence.homes home_bin_shadow
+persistence.homes linger
+persistence.homes unit
+persistence.ld_preload
+process.executable
+process.executable deleted
+process.executable kernel_thread
+process.executable memory
+process.executable replaced
+process.executable scratch
+process.hidden
+process.injected
+process.injected deleted
+process.injected libffi
+process.injected memory
+process.injected replaced
+process.injected scratch
+process.injected shared
+process.miner
+process.reverse_shell
+software.global
+software.packages
+software.packages automatic
+software.packages foreign
+software.packages installed
+software.packages omarchy_name
+software.packages removed
+software.packages replaced
+software.packages upgraded
+software.repository
+software.repository above
+software.repository key
+software.repository order
+software.repository repository
+software.repository signatures
+software.tools
+software.tools attack_tool
+software.tools compiler
+ssh.authorized_keys
+ssh.authorized_keys new_key
+ssh.authorized_keys options
+ssh.authorized_keys unattributed
+ssh.guessed
+ssh.login
+ssh.login new_address
+ssh.login root_login
+ssh.login_hours
+sshd.config
+sshd.config authentication
+sshd.config forwarding
+sshd.config keys
+sshd.config other
+sudo.rules
+system.reboot
+system.reboot operator
+system.reboot planned
+system.reboot power_button
+system.reboot unclean
+system.reboot unexplained
+web.errors
+web.exploit
+web.exploit answered
+web.exploit refused
+web.new_script_hit
+web.noise
+web.worker_child
+web.worker_child history
+web.worker_child live
+web.worker_child too_long

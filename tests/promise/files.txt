@@ -1,0 +1,319 @@
+config.yaml
+config.yaml.advisor
+config.yaml.advisor.api
+config.yaml.advisor.api = anthropic
+config.yaml.advisor.api = openai
+config.yaml.advisor.api_key_source
+config.yaml.advisor.base_url
+config.yaml.advisor.effort
+config.yaml.advisor.effort = high
+config.yaml.advisor.effort = low
+config.yaml.advisor.effort = max
+config.yaml.advisor.effort = medium
+config.yaml.advisor.effort = xhigh
+config.yaml.advisor.enabled
+config.yaml.advisor.fallback
+config.yaml.advisor.fallback = anthropic
+config.yaml.advisor.fallback = model
+config.yaml.advisor.fallback = off
+config.yaml.advisor.fallback_model
+config.yaml.advisor.fallback_model.api
+config.yaml.advisor.fallback_model.api = anthropic
+config.yaml.advisor.fallback_model.api = openai
+config.yaml.advisor.fallback_model.api_key_source
+config.yaml.advisor.fallback_model.base_url
+config.yaml.advisor.fallback_model.model
+config.yaml.advisor.inference_geo
+config.yaml.advisor.max_cost_per_run
+config.yaml.advisor.model
+config.yaml.advisor.redaction
+config.yaml.advisor.redaction = none
+config.yaml.advisor.redaction = pseudonymize
+config.yaml.advisor.redaction = strict
+config.yaml.advisor.triage_model
+config.yaml.analysis
+config.yaml.analysis.minutes_per_host
+config.yaml.base_profile
+config.yaml.database
+config.yaml.exec_records
+config.yaml.exec_records = all
+config.yaml.exec_records = privileged
+config.yaml.exec_records = web
+config.yaml.group_priors
+config.yaml.home_text
+config.yaml.home_text = all
+config.yaml.home_text = off
+config.yaml.home_text = privileged
+config.yaml.identity_file
+config.yaml.notify_command
+config.yaml.packs
+config.yaml.packs.apply
+config.yaml.packs.group_apply
+config.yaml.packs.source
+config.yaml.packs.trusted_keys
+config.yaml.packs.trusted_keys[].name
+config.yaml.packs.trusted_keys[].public_key
+config.yaml.prior
+config.yaml.recipients
+config.yaml.retention_days
+config.yaml.stale_after_days
+config.yaml.updates
+config.yaml.updates.check
+config.yaml.verify
+config.yaml.verify.almalinux
+config.yaml.verify.enabled
+config.yaml.verify.older_versions
+config.yaml.verify.rocky
+config.yaml.verify.seconds_per_run
+config.yaml.verify.seconds_per_server
+config.yaml.verify.ubuntu_archive
+config.yaml.web_access_logs
+config.yaml.web_users
+hosts.yaml
+hosts.yaml.hosts
+hosts.yaml.hosts[].account
+hosts.yaml.hosts[].account = existing
+hosts.yaml.hosts[].account = new
+hosts.yaml.hosts[].address
+hosts.yaml.hosts[].agent_key
+hosts.yaml.hosts[].auth
+hosts.yaml.hosts[].auth = agent
+hosts.yaml.hosts[].auth = key
+hosts.yaml.hosts[].auth = password
+hosts.yaml.hosts[].group
+hosts.yaml.hosts[].key_path
+hosts.yaml.hosts[].name
+hosts.yaml.hosts[].packs
+hosts.yaml.hosts[].password_source
+hosts.yaml.hosts[].password_source = keyring
+hosts.yaml.hosts[].password_source = prompt
+hosts.yaml.hosts[].password_source = saved
+hosts.yaml.hosts[].port
+hosts.yaml.hosts[].port_scan
+hosts.yaml.hosts[].prior
+hosts.yaml.hosts[].python
+hosts.yaml.hosts[].sudo
+hosts.yaml.hosts[].sudo = nopasswd
+hosts.yaml.hosts[].sudo = password
+hosts.yaml.hosts[].sudo = root
+hosts.yaml.hosts[].user
+hosts.yaml.hosts[].web_roots
+pack
+pack.attack
+pack.cves
+pack.detections
+pack.detections[].attack
+pack.detections[].check
+pack.detections[].counts
+pack.detections[].counts = since_exposed
+pack.detections[].counts = while_exposed
+pack.detections[].events
+pack.detections[].events.any_of
+pack.detections[].events.any_of[].fields
+pack.detections[].events.any_of[].fields.*.equals
+pack.detections[].events.any_of[].fields.*.glob
+pack.detections[].events.any_of[].fields.*.prefix
+pack.detections[].events.any_of[].type
+pack.detections[].events.by
+pack.detections[].events.count
+pack.detections[].events.count.at_least
+pack.detections[].events.count.within
+pack.detections[].id
+pack.detections[].likelihood_ratio
+pack.detections[].needs
+pack.detections[].needs[] = every_web_request
+pack.detections[].needs[] = process_starts
+pack.detections[].needs[] = request_content_type
+pack.detections[].needs[] = web_access_log
+pack.detections[].needs[] = web_error_log
+pack.detections[].snapshot
+pack.detections[].snapshot.fields
+pack.detections[].snapshot.fields.*.equals
+pack.detections[].snapshot.fields.*.glob
+pack.detections[].snapshot.fields.*.prefix
+pack.detections[].snapshot.key
+pack.detections[].snapshot.key.equals
+pack.detections[].snapshot.key.glob
+pack.detections[].snapshot.key.prefix
+pack.detections[].snapshot.section
+pack.detections[].snapshot.state
+pack.detections[].snapshot.state = absent
+pack.detections[].snapshot.state = added
+pack.detections[].snapshot.state = changed
+pack.detections[].snapshot.state = present
+pack.detections[].snapshot.state = removed
+pack.detections[].title
+pack.detections[].variant
+pack.exposure
+pack.exposure.applications
+pack.exposure.applications[].affected_from
+pack.exposure.applications[].fixed
+pack.exposure.applications[].folder
+pack.exposure.applications[].name
+pack.exposure.applications[].source
+pack.exposure.applications[].versions
+pack.exposure.first_seen_in_wild
+pack.exposure.likelihood_ratio
+pack.exposure.other_builds
+pack.exposure.other_builds = cant_judge
+pack.exposure.other_builds = not_affected
+pack.exposure.packages
+pack.exposure.packages[].binary_names
+pack.exposure.packages[].fixed
+pack.exposure.packages[].native
+pack.exposure.packages[].release
+pack.exposure.packages[].repository
+pack.exposure.packages[].repository = core
+pack.exposure.packages[].repository = extra
+pack.exposure.packages[].repository = multilib
+pack.exposure.packages[].repository = omarchy
+pack.exposure.packages[].source
+pack.exposure.packages[].versions
+pack.exposure.stale_code
+pack.exposure.stale_code.programs
+pack.exposure.window_end
+pack.exposure.window_start
+pack.format
+pack.format = 1
+pack.id
+pack.mitigations
+pack.mitigations[].covers
+pack.mitigations[].default
+pack.mitigations[].expect
+pack.mitigations[].id
+pack.mitigations[].setting
+pack.mitigations[].setting.kind
+pack.mitigations[].setting.kind = php_ini
+pack.mitigations[].setting.name
+pack.mitigations[].text
+pack.published
+pack.references
+pack.remediation
+pack.title
+pack.version
+required: config.yaml.packs.trusted_keys[].name
+required: config.yaml.packs.trusted_keys[].public_key
+required: config.yaml.recipients
+required: hosts.yaml.hosts[].address
+required: hosts.yaml.hosts[].name
+required: hosts.yaml.hosts[].user
+required: pack.detections[].events.any_of
+required: pack.detections[].events.any_of[].type
+required: pack.detections[].events.count.at_least
+required: pack.detections[].id
+required: pack.detections[].likelihood_ratio
+required: pack.detections[].snapshot.section
+required: pack.detections[].snapshot.state
+required: pack.exposure
+required: pack.exposure.applications[].fixed
+required: pack.exposure.applications[].folder
+required: pack.exposure.applications[].name
+required: pack.exposure.applications[].source
+required: pack.exposure.likelihood_ratio
+required: pack.exposure.packages[].binary_names
+required: pack.exposure.packages[].fixed
+required: pack.exposure.packages[].release
+required: pack.exposure.packages[].source
+required: pack.exposure.stale_code.programs
+required: pack.exposure.window_start
+required: pack.format
+required: pack.id
+required: pack.mitigations[].expect
+required: pack.mitigations[].id
+required: pack.mitigations[].setting
+required: pack.mitigations[].setting.kind
+required: pack.mitigations[].setting.name
+required: pack.mitigations[].text
+required: pack.published
+required: pack.references
+required: pack.remediation
+required: pack.title
+required: pack.version
+required: whitelist.accounts[].account
+required: whitelist.accounts[].during
+required: whitelist.accounts[].expires
+required: whitelist.accounts[].id
+required: whitelist.accounts[].owner
+required: whitelist.accounts[].reason
+required: whitelist.disable[].id
+required: whitelist.disable[].owner
+required: whitelist.disable[].reason
+required: whitelist.maintenance[].expires
+required: whitelist.maintenance[].id
+required: whitelist.maintenance[].owner
+required: whitelist.maintenance[].reason
+required: whitelist.rules[].expires
+required: whitelist.rules[].id
+required: whitelist.rules[].match
+required: whitelist.rules[].match.check
+required: whitelist.rules[].match.correlated_with.event
+required: whitelist.rules[].match.correlated_with.within
+required: whitelist.rules[].owner
+required: whitelist.rules[].reason
+whitelist
+whitelist.accounts
+whitelist.accounts[].account
+whitelist.accounts[].during
+whitelist.accounts[].expires
+whitelist.accounts[].expires = never
+whitelist.accounts[].home
+whitelist.accounts[].id
+whitelist.accounts[].owner
+whitelist.accounts[].reason
+whitelist.disable
+whitelist.disable[].id
+whitelist.disable[].owner
+whitelist.disable[].reason
+whitelist.maintenance
+whitelist.maintenance[].end
+whitelist.maintenance[].every
+whitelist.maintenance[].every[] = fri
+whitelist.maintenance[].every[] = mon
+whitelist.maintenance[].every[] = sat
+whitelist.maintenance[].every[] = sun
+whitelist.maintenance[].every[] = thu
+whitelist.maintenance[].every[] = tue
+whitelist.maintenance[].every[] = wed
+whitelist.maintenance[].expires
+whitelist.maintenance[].expires = never
+whitelist.maintenance[].from
+whitelist.maintenance[].id
+whitelist.maintenance[].owner
+whitelist.maintenance[].reason
+whitelist.maintenance[].start
+whitelist.maintenance[].to
+whitelist.maintenance[].tz
+whitelist.profiles
+whitelist.rules
+whitelist.rules[].broad
+whitelist.rules[].expires
+whitelist.rules[].expires = never
+whitelist.rules[].id
+whitelist.rules[].match
+whitelist.rules[].match.account
+whitelist.rules[].match.address
+whitelist.rules[].match.check
+whitelist.rules[].match.container
+whitelist.rules[].match.correlated_with
+whitelist.rules[].match.correlated_with.command
+whitelist.rules[].match.correlated_with.direction
+whitelist.rules[].match.correlated_with.direction = after
+whitelist.rules[].match.correlated_with.direction = before
+whitelist.rules[].match.correlated_with.direction = either
+whitelist.rules[].match.correlated_with.event
+whitelist.rules[].match.correlated_with.same
+whitelist.rules[].match.correlated_with.same[] = account
+whitelist.rules[].match.correlated_with.same[] = address
+whitelist.rules[].match.correlated_with.within
+whitelist.rules[].match.exe
+whitelist.rules[].match.group
+whitelist.rules[].match.image
+whitelist.rules[].match.key
+whitelist.rules[].match.module
+whitelist.rules[].match.pack
+whitelist.rules[].match.package
+whitelist.rules[].match.path
+whitelist.rules[].match.program
+whitelist.rules[].match.variant
+whitelist.rules[].owner
+whitelist.rules[].reason

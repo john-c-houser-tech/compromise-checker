@@ -1,0 +1,452 @@
+checker
+checker --help
+checker --version
+checker -h
+checker advise
+checker advise --all
+checker advise --bundle
+checker advise --bundle takes a value
+checker advise --help
+checker advise --identity
+checker advise --identity takes a value
+checker advise --redaction
+checker advise --redaction = none
+checker advise --redaction = pseudonymize
+checker advise --redaction = strict
+checker advise --redaction takes a value
+checker advise --role
+checker advise --role = coverage
+checker advise --role = explain
+checker advise --role = remediation
+checker advise --role = whitelist
+checker advise --role takes a value
+checker advise --show
+checker advise --yes
+checker advise -h
+checker advise argument-1
+checker analyze
+checker analyze --all
+checker analyze --bundle
+checker analyze --bundle takes a value
+checker analyze --help
+checker analyze --identity
+checker analyze --identity takes a value
+checker analyze --info
+checker analyze --suppressed
+checker analyze -h
+checker analyze argument-1
+checker baseline
+checker baseline --help
+checker baseline -h
+checker baseline accept
+checker baseline accept --bundle
+checker baseline accept --bundle takes a value
+checker baseline accept --help
+checker baseline accept --identity
+checker baseline accept --identity takes a value
+checker baseline accept --reason
+checker baseline accept --reason takes a value
+checker baseline accept -h
+checker baseline accept argument-1
+checker baseline show
+checker baseline show --help
+checker baseline show --identity
+checker baseline show --identity takes a value
+checker baseline show -h
+checker baseline show argument-1
+checker bundle
+checker bundle --help
+checker bundle -h
+checker bundle list
+checker bundle list --help
+checker bundle list --host
+checker bundle list --host takes a value
+checker bundle list -h
+checker bundle show
+checker bundle show --help
+checker bundle show --identity
+checker bundle show --identity takes a value
+checker bundle show -h
+checker bundle show argument-1
+checker bundle verify
+checker bundle verify --help
+checker bundle verify --identity
+checker bundle verify --identity takes a value
+checker bundle verify -h
+checker bundle verify argument-1
+checker changes
+checker changes --all
+checker changes --bundle
+checker changes --bundle takes a value
+checker changes --help
+checker changes --identity
+checker changes --identity takes a value
+checker changes -h
+checker changes argument-1
+checker collect
+checker collect --all
+checker collect --days
+checker collect --days takes a value
+checker collect --group
+checker collect --group takes a value
+checker collect --help
+checker collect --parallel
+checker collect --parallel takes a value
+checker collect -h
+checker collect argument-1
+checker collect argument-1 takes several
+checker config
+checker config --help
+checker config -h
+checker config check-key
+checker config check-key --help
+checker config check-key -h
+checker config history
+checker config history --help
+checker config history -h
+checker config set
+checker config set --help
+checker config set -h
+checker config set argument-1
+checker config set argument-2
+checker config show
+checker config show --help
+checker config show -h
+checker events
+checker events --help
+checker events --identity
+checker events --identity takes a value
+checker events --own
+checker events --reparse
+checker events --type
+checker events --type takes a value
+checker events -h
+checker events argument-1
+checker fleet
+checker fleet --group
+checker fleet --group takes a value
+checker fleet --help
+checker fleet --identity
+checker fleet --identity takes a value
+checker fleet -h
+checker hosts
+checker hosts --help
+checker hosts -h
+checker hosts add
+checker hosts add --address
+checker hosts add --address takes a value
+checker hosts add --auth
+checker hosts add --auth = agent
+checker hosts add --auth = key
+checker hosts add --auth = password
+checker hosts add --auth takes a value
+checker hosts add --group
+checker hosts add --group takes a value
+checker hosts add --help
+checker hosts add --key
+checker hosts add --key takes a value
+checker hosts add --no-port-scan
+checker hosts add --password-source
+checker hosts add --password-source = keyring
+checker hosts add --password-source = prompt
+checker hosts add --password-source takes a value
+checker hosts add --port
+checker hosts add --port takes a value
+checker hosts add --prior
+checker hosts add --prior takes a value
+checker hosts add --python
+checker hosts add --python takes a value
+checker hosts add --sudo
+checker hosts add --sudo = nopasswd
+checker hosts add --sudo = password
+checker hosts add --sudo = root
+checker hosts add --sudo takes a value
+checker hosts add --user
+checker hosts add --user takes a value
+checker hosts add --web-root
+checker hosts add --web-root takes a value
+checker hosts add --web-root takes several
+checker hosts add -h
+checker hosts add argument-1
+checker hosts list
+checker hosts list --help
+checker hosts list -h
+checker hosts packs
+checker hosts packs --help
+checker hosts packs -h
+checker hosts packs argument-1
+checker hosts packs argument-2
+checker hosts port-scan
+checker hosts port-scan --help
+checker hosts port-scan -h
+checker hosts port-scan argument-1
+checker hosts port-scan argument-2
+checker hosts port-scan argument-2 = off
+checker hosts port-scan argument-2 = on
+checker hosts remove
+checker hosts remove --help
+checker hosts remove -h
+checker hosts remove argument-1
+checker init
+checker init --advisor
+checker init --advisor = off
+checker init --advisor = on
+checker init --advisor takes a value
+checker init --advisor-key-source
+checker init --advisor-key-source takes a value
+checker init --advisor-redaction
+checker init --advisor-redaction = none
+checker init --advisor-redaction = pseudonymize
+checker init --advisor-redaction = strict
+checker init --advisor-redaction takes a value
+checker init --database
+checker init --database takes a value
+checker init --exec-records
+checker init --exec-records = all
+checker init --exec-records = privileged
+checker init --exec-records = web
+checker init --exec-records takes a value
+checker init --help
+checker init --home-text
+checker init --home-text = all
+checker init --home-text = off
+checker init --home-text = privileged
+checker init --home-text takes a value
+checker init --new-store
+checker init --recipient
+checker init --recipient takes a value
+checker init --web-access-logs
+checker init -h
+checker mail-hash
+checker mail-hash --help
+checker mail-hash -h
+checker mail-hash argument-1
+checker mail-hash argument-1 takes several
+checker packs
+checker packs --help
+checker packs -h
+checker packs add
+checker packs add --help
+checker packs add --signature
+checker packs add --signature takes a value
+checker packs add -h
+checker packs add argument-1
+checker packs check
+checker packs check --help
+checker packs check -h
+checker packs check argument-1
+checker packs index
+checker packs index --forget
+checker packs index --forget takes a value
+checker packs index --forget takes several
+checker packs index --help
+checker packs index --serial
+checker packs index --serial takes a value
+checker packs index --withdraw
+checker packs index --withdraw takes a value
+checker packs index --withdraw takes several
+checker packs index -h
+checker packs index argument-1
+checker packs keys
+checker packs keys --help
+checker packs keys -h
+checker packs keys add
+checker packs keys add --help
+checker packs keys add --signature
+checker packs keys add --signature takes a value
+checker packs keys add -h
+checker packs keys add argument-1
+checker packs list
+checker packs list --help
+checker packs list --retired
+checker packs list -h
+checker packs pull
+checker packs pull --help
+checker packs pull --source
+checker packs pull --source takes a value
+checker packs pull -h
+checker packs retire
+checker packs retire --help
+checker packs retire --reason
+checker packs retire --reason takes a value
+checker packs retire -h
+checker packs retire argument-1
+checker packs show
+checker packs show --help
+checker packs show -h
+checker packs show argument-1
+checker packs trust
+checker packs trust --help
+checker packs trust -h
+checker packs trust add
+checker packs trust add --help
+checker packs trust add -h
+checker packs trust add argument-1
+checker packs trust add argument-2
+checker packs trust remove
+checker packs trust remove --help
+checker packs trust remove -h
+checker packs trust remove argument-1
+checker purge
+checker purge --before
+checker purge --before takes a value
+checker purge --dry-run
+checker purge --expired
+checker purge --help
+checker purge --yes
+checker purge -h
+checker purge argument-1
+checker report
+checker report --all
+checker report --bundle
+checker report --bundle takes a value
+checker report --format
+checker report --format = html
+checker report --format = json
+checker report --format = pdf
+checker report --format takes a value
+checker report --help
+checker report --identity
+checker report --identity takes a value
+checker report --open
+checker report --open takes a value
+checker report --output
+checker report --output takes a value
+checker report --plain
+checker report -h
+checker report argument-1
+checker run
+checker run --all
+checker run --days
+checker run --days takes a value
+checker run --group
+checker run --group takes a value
+checker run --help
+checker run --identity
+checker run --identity takes a value
+checker run --parallel
+checker run --parallel takes a value
+checker run --unattended
+checker run -h
+checker run argument-1
+checker run argument-1 takes several
+checker schedule
+checker schedule --help
+checker schedule -h
+checker schedule install
+checker schedule install --at
+checker schedule install --at takes a value
+checker schedule install --help
+checker schedule install -h
+checker schedule remove
+checker schedule remove --help
+checker schedule remove -h
+checker schedule show
+checker schedule show --help
+checker schedule show -h
+checker store
+checker store --help
+checker store -h
+checker store move
+checker store move --help
+checker store move --to
+checker store move --to takes a value
+checker store move --yes
+checker store move -h
+checker trust
+checker trust --expect
+checker trust --expect takes a value
+checker trust --help
+checker trust --replace
+checker trust -h
+checker trust argument-1
+checker update
+checker update --check
+checker update --from
+checker update --from takes a value
+checker update --help
+checker update -h
+checker update argument-1
+checker web
+checker web --bind
+checker web --bind takes a value
+checker web --help
+checker web --public-url
+checker web --public-url takes a value
+checker web --tls-cert
+checker web --tls-cert takes a value
+checker web --tls-key
+checker web --tls-key takes a value
+checker web -h
+checker web-password
+checker web-password --help
+checker web-password -h
+checker web-password argument-1
+checker web-setup-link
+checker web-setup-link --address
+checker web-setup-link --address takes a value
+checker web-setup-link --help
+checker web-setup-link -h
+checker web-two-factor-off
+checker web-two-factor-off --help
+checker web-two-factor-off -h
+checker web-two-factor-off argument-1
+checker whitelist
+checker whitelist --help
+checker whitelist -h
+checker whitelist check
+checker whitelist check --help
+checker whitelist check -h
+checker whitelist check argument-1
+checker whitelist stale
+checker whitelist stale --days
+checker whitelist stale --days takes a value
+checker whitelist stale --help
+checker whitelist stale --identity
+checker whitelist stale --identity takes a value
+checker whitelist stale -h
+checker whitelist test
+checker whitelist test --as
+checker whitelist test --as = global
+checker whitelist test --as = group
+checker whitelist test --as = host
+checker whitelist test --as takes a value
+checker whitelist test --file
+checker whitelist test --file takes a value
+checker whitelist test --help
+checker whitelist test --identity
+checker whitelist test --identity takes a value
+checker whitelist test -h
+checker whitelist test argument-1
+required: checker baseline accept --reason
+required: checker baseline accept argument-1
+required: checker baseline show argument-1
+required: checker bundle show argument-1
+required: checker bundle verify argument-1
+required: checker changes argument-1
+required: checker config set argument-1
+required: checker config set argument-2
+required: checker events argument-1
+required: checker hosts add --address
+required: checker hosts add --user
+required: checker hosts add argument-1
+required: checker hosts packs argument-1
+required: checker hosts port-scan argument-1
+required: checker hosts remove argument-1
+required: checker mail-hash argument-1
+required: checker packs add argument-1
+required: checker packs check argument-1
+required: checker packs index argument-1
+required: checker packs keys add argument-1
+required: checker packs retire --reason
+required: checker packs retire argument-1
+required: checker packs show argument-1
+required: checker packs trust add argument-1
+required: checker packs trust add argument-2
+required: checker packs trust remove argument-1
+required: checker store move --to
+required: checker trust argument-1
+required: checker web-password argument-1
+required: checker web-two-factor-off argument-1
+required: checker whitelist test --file
+required: checker whitelist test argument-1

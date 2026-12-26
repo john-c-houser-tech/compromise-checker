@@ -703,6 +703,30 @@ def test_the_documented_fields_are_the_ones_written(home):
         assert f"`{key}`" in doc or f"`{key}[]`" in doc, key
 
 
+def test_no_field_of_the_json_report_goes_away(home):
+    """tests/promise/report.txt lists the fields people build on, by path (tests/test_promise.py
+    says what's promised). Written by hand: a field that's always there goes in when it's added."""
+    _, data = json_report(home, records_with_hostile_names())
+    paths = set()
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, below in node.items():
+                here = f"{path}.{key}" if path else key
+                paths.add(here)
+                walk(below, here)
+        for one in node if isinstance(node, list) else []:
+            walk(one, f"{path}[]")
+
+    walk(data, "")
+    kept = (Path(__file__).parent / "promise" / "report.txt").read_text("utf-8").splitlines()
+    assert not set(kept) - paths, "a field people build on has to stay until 2.0"
+    always = {
+        p for p in paths if re.fullmatch(r"\w+|hosts\[\]\.\w+|hosts\[\]\.findings\[\]\.\w+", p)
+    }
+    assert not always - set(kept), "add the new field to tests/promise/report.txt"
+
+
 def test_checks_that_did_not_run_are_said_so_nothing_reads_as_clean(home):
     _, data = json_report(home)
     host = data["hosts"][0]

@@ -19,6 +19,14 @@ Python (see below).
   done.
 - Full bar: `ruff check . && ruff format --check . && pytest -n auto`
 
+## Names that have to stay
+
+`tests/promise/` lists the commands, options, settings, whitelist and threat pack
+fields, check names and JSON report fields that people's scripts and files use.
+Don't rename or drop one, or take a line out of those lists, to make a change
+work: keep the old name working beside the new one, or ask the maintainer. A new
+name gets listed with `python tests/test_promise.py`.
+
 ## Where work goes
 
 - Branch from `dev`; open pull requests against `dev`. The maintainer alone

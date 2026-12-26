@@ -418,6 +418,20 @@ checker whitelist test --identity
 checker whitelist test --identity takes a value
 checker whitelist test -h
 checker whitelist test argument-1
+needs one of: checker analyze: --all | argument-1
+needs one of: checker collect: --all | --group | argument-1
+needs one of: checker report: --all | --open | argument-1
+needs one of: checker run: --all | --group | argument-1
+not together: checker analyze: --all | argument-1
+not together: checker collect: --all | --group
+not together: checker collect: --all | argument-1
+not together: checker collect: --group | argument-1
+not together: checker report: --all | --open
+not together: checker report: --all | argument-1
+not together: checker report: --open | argument-1
+not together: checker run: --all | --group
+not together: checker run: --all | argument-1
+not together: checker run: --group | argument-1
 required: checker baseline accept --reason
 required: checker baseline accept argument-1
 required: checker baseline show argument-1

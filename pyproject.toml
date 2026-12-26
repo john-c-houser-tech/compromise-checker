@@ -13,7 +13,7 @@ license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
-    "asyncssh>=2.24.1",
+    "asyncssh>=2.25.0",  # the first without SHA-1 login signatures (checker/transport.py)
     "Jinja2>=3.1.6",
     "pydantic>=2.14.1",
     "pyrage>=1.4.0",

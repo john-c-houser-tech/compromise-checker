@@ -5,6 +5,7 @@ part (prompting, not prompting, rejecting) so every sudo mode is exercised.
 """
 
 import asyncio
+import contextlib
 import shlex
 import threading
 import time
@@ -28,6 +29,7 @@ from checker.transport import (
     remote_command,
     trust_host_key,
 )
+from checker.web import manage
 
 
 def host(env, **overrides):
@@ -113,6 +115,49 @@ async def test_agent_keys_are_offered_and_the_agent_closed(server, monkeypatch):
     assert read_stream(data)[-1].status == "complete"
     assert session.client_key_fingerprint == server.client_key.get_fingerprint("sha256")
     assert FakeAgent.closed
+
+
+@pytest.mark.parametrize("auth", ["key", "password"])
+async def test_the_operators_own_keys_are_never_offered(tmp_path, monkeypatch, auth):
+    # A server that takes any key: the first one offered is the one it logs in with.
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    own = asyncssh.generate_private_key("ssh-ed25519")
+    own.write_private_key(home / ".ssh" / "id_ed25519")
+    monkeypatch.setenv("HOME", str(home))
+    offered = []
+
+    class TakesAnyKey(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            return True
+
+        def public_key_auth_supported(self):
+            return True
+
+        def validate_public_key(self, username, key):
+            offered.append(key.get_fingerprint("sha256"))
+            return True
+
+        def password_auth_supported(self):
+            return True
+
+        def validate_password(self, username, password):
+            return True
+
+    async with picky_server(tmp_path, server_factory=TakesAnyKey) as (h, known):
+        given = asyncssh.read_private_key(h.key_path).get_fingerprint("sha256")
+        if auth == "password":
+            h = h.model_copy(update={"auth": "password", "key_path": None})
+        with pytest.raises(TransportError) as failed:  # logged in, but it runs no commands
+            await collect(
+                h, program(), bytearray().extend, known_hosts=known, timeout=30,
+                password_provider=lambda _: PASSWORD,
+            )  # fmt: skip
+    session = failed.value.session
+    assert own.get_fingerprint("sha256") not in offered
+    assert set(offered) == ({given} if auth == "key" else set())
+    assert session.auth_method == ("publickey" if auth == "key" else "password")
+    assert session.client_key_fingerprint == (given if auth == "key" else None)
 
 
 async def test_a_silent_server_times_out_with_a_reason(server, monkeypatch):
@@ -260,6 +305,130 @@ async def test_trust_new_then_same_then_changed(server, tmp_path):
     assert changed.status == "changed"
     trust_host_key(h, changed, known)  # what --replace does
     assert known.read_text().count(f"[127.0.0.1]:{server.port}") == 1
+
+
+# --- Algorithms ---------------------------------------------------------------------
+
+
+def test_nothing_offered_uses_sha1_or_a_1024_bit_group():
+    offered = [
+        *transport.KEX_ALGS,
+        *transport.ENCRYPTION_ALGS,
+        *transport.MAC_ALGS,
+        *transport.HOST_KEY_ALGS,
+        *(alg for algs in transport._KEY_ALGS.values() for alg in algs),
+    ]
+    assert not [alg for alg in offered if "sha1" in alg or "group1-" in alg or alg == "ssh-rsa"]
+    assert not [alg for alg in offered if "cbc" in alg or "arcfour" in alg]
+
+
+@contextlib.asynccontextmanager
+async def picky_server(tmp_path, **algs):
+    """An SSH server that takes only these algorithms, and its host with its key trusted."""
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    listener = await asyncssh.listen(
+        "127.0.0.1", 0, server_host_keys=[key], gss_host=None, **algs
+    )  # fmt: skip
+    port = listener.sockets[0].getsockname()[1]
+    known = tmp_path / "known"
+    known.write_text(f"[127.0.0.1]:{port} " + key.export_public_key().decode())
+    client_key = tmp_path / "client"
+    asyncssh.generate_private_key("ssh-ed25519").write_private_key(client_key)
+    try:
+        yield (
+            Host(
+                name="picky", address="127.0.0.1", port=port, user="u", auth="key",
+                key_path=str(client_key), sudo="root",
+            ),
+            known,
+        )  # fmt: skip
+    finally:
+        listener.close()
+        await listener.wait_closed()
+
+
+@pytest.mark.parametrize(
+    "algs",
+    [
+        {},
+        {"kex_algs": ["ecdh-sha2-nistp256"], "encryption_algs": ["aes256-gcm@openssh.com"]},
+        {"kex_algs": ["diffie-hellman-group-exchange-sha256"]},
+        {"encryption_algs": ["aes128-ctr"], "mac_algs": ["hmac-sha2-256"]},
+    ],
+)
+async def test_a_stricter_server_is_still_reached(tmp_path, algs):
+    async with picky_server(tmp_path, **algs) as (h, known):
+        assert (await fetch_host_key(h, known)).status == "same"
+        # Past the key exchange: the server knows no login, so that is what fails.
+        with pytest.raises(TransportError, match="login refused for u"):
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+
+
+async def test_fetching_a_host_key_reads_no_keys_of_ours(tmp_path, monkeypatch):
+    def read(*args, **kwargs):
+        raise AssertionError("read the operator's own keys")
+
+    monkeypatch.setattr(asyncssh.connection, "load_default_keypairs", read)
+    monkeypatch.setattr(asyncssh.connection, "load_default_identities", read)
+    async with picky_server(tmp_path) as (h, known):
+        assert (await fetch_host_key(h, known)).status == "same"
+        assert await transport.same_server(h, h.address, known) == "same"
+
+
+async def test_a_server_with_only_a_sha1_key_exchange_is_refused(tmp_path):
+    async with picky_server(tmp_path, kex_algs=["diffie-hellman-group14-sha1"]) as (h, known):
+        with pytest.raises(TransportError, match="cannot fetch the host key: No matching key ex"):
+            await fetch_host_key(h, known)
+        assert await transport.same_server(h, h.address, known) == "unknown"
+        with pytest.raises(TransportError, match="cannot connect: No matching key exchange"):
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+
+
+async def test_a_server_with_only_sha1_macs_is_refused_before_it_is_trusted(tmp_path):
+    algs = {"encryption_algs": ["aes256-ctr"], "mac_algs": ["hmac-sha1"]}
+    async with picky_server(tmp_path, **algs) as (h, known):
+        with pytest.raises(TransportError, match="cannot fetch the host key: No matching MAC"):
+            await fetch_host_key(h, known)
+        assert await transport.same_server(h, h.address, known) == "unknown"
+        with pytest.raises(TransportError, match="cannot connect: No matching MAC"):
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+
+
+@pytest.mark.parametrize(("accepts", "logs_in"), [("rsa-sha2-256", True), ("ssh-rsa", False)])
+async def test_an_rsa_login_never_signs_with_sha1(tmp_path, accepts, logs_in):
+    # asyncssh's own default, from 2.25.0 (the least pyproject.toml allows).
+    rsa = asyncssh.generate_private_key("ssh-rsa")
+    rsa.write_private_key(tmp_path / "rsa")
+    allowed = asyncssh.import_authorized_keys(rsa.export_public_key().decode())
+    algs = {"signature_algs": [accepts], "authorized_client_keys": allowed}
+    async with picky_server(tmp_path, **algs) as (h, known):
+        h = h.model_copy(update={"key_path": str(tmp_path / "rsa")})
+        with pytest.raises(TransportError) as failed:
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+    assert ("login refused" not in str(failed.value)) is logs_in
+
+
+@pytest.mark.parametrize(
+    "algs",
+    [
+        {"kex_algs": ["diffie-hellman-group14-sha1"]},
+        {"encryption_algs": ["aes256-ctr"], "mac_algs": ["hmac-sha1"]},
+    ],
+)
+async def test_the_web_page_says_a_server_takes_only_older_settings(tmp_path, monkeypatch, algs):
+    monkeypatch.setenv("CHECKER_HOME", str(tmp_path / "home"))
+    async with picky_server(tmp_path, **algs) as (h, _):
+        with pytest.raises(manage.KeyUnavailable) as refused:
+            await asyncio.to_thread(manage.ask_for_key, h)
+    assert str(refused.value) == (
+        "It's an SSH server, but it only accepts older security settings that this tool doesn't"
+        " use. Update its SSH settings, then try again."
+    )
+
+
+def test_the_web_page_doesnt_call_a_tampered_key_exchange_older_settings():
+    cause = asyncssh.KeyExchangeFailed("Key exchange hash mismatch")
+    assert "didn't finish as an SSH server would" in manage._why_not(cause)
 
 
 # --- sudo -----------------------------------------------------------------------------

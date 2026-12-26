@@ -15,26 +15,23 @@ discussions shape the order.
   0.1.0) and a public summary of the read-only proof for non-technical buyers.
 - Seeded good-first issues for documentation, a new collector on a new
   distribution track, and pack ideas.
-- Replace what depends on DSA in the SSH library. `cryptography` (51.0.1 in
-  0.2.0) warns that DSA is deprecated and will be removed. The warning comes
-  from `asyncssh` loading its DSA support, and shows on commands such as
-  `schedule install`. The tool itself never uses DSA: it accepts no DSA host
-  keys and logs in with none. The plan: keep the warning out of what people
-  see, and take a `cryptography` without DSA only together with an `asyncssh`
-  release that works without it (the lock and the full test suite show
-  whether one does). DSA keys listed in a server's own key files are read as
-  text, so they're still recognised.
+- Replace what depends on DSA in the SSH library. `cryptography` warns that DSA
+  is deprecated and will be removed. `asyncssh` (2.25.0) now keeps that warning
+  out of what people see. The tool itself never uses DSA: it accepts no DSA host
+  keys and logs in with none. What's left: take a `cryptography` without DSA
+  only together with an `asyncssh` release that works without it (the lock and
+  the full test suite show whether one does). DSA keys listed in a server's own
+  key files are read as text, so they're still recognised.
 - Plan for P-256's retirement. NIST's draft transition plan (IR 8547)
   deprecates elliptic-curve and RSA public-key algorithms after 2030 and
   disallows them after 2035, in favour of post-quantum ones. In this tool
   P-256 is in SSH: a server's ECDSA host key may be P-256 (an ed25519 one is
   preferred when the server has both), and the key exchange can settle on
   `ecdh-sha2-nistp256`. The plan:
-  - Name the SSH algorithms the tool offers, instead of taking `asyncssh`'s
-    defaults: the post-quantum `mlkem768x25519-sha256` first (`asyncssh`
-    already offers it first, and OpenSSH uses it by default), then
-    `curve25519-sha256`, and none of the SHA-1 or 1024-bit ones those
-    defaults still include.
+  - Done after 0.3.10: the tool names the SSH algorithms it offers
+    (`checker/transport.py`), instead of taking `asyncssh`'s defaults. The
+    post-quantum `mlkem768x25519-sha256` comes first, then the other
+    post-quantum ones and `curve25519-sha256`, and none use SHA-1.
   - Say on a server's page when it can only use P-256 or older algorithms,
     well before they're disallowed.
   - The same dates cover Ed25519, X25519 and RSA, which the tool uses for

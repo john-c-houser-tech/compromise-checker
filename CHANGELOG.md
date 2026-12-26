@@ -9,6 +9,20 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- Security fix: a check offered a server the operator's own SSH key
+  (`~/.ssh/id_ed25519` and the like, when it had no passphrase) before the key or
+  password the server was added with. The server saw that public key, never the
+  private one. If it accepted the key, the check logged in with it and didn't
+  record which key it used. Only the server's own key or password is offered now.
+- The SSH algorithms the tool offers a server are now named, instead of the SSH
+  library's defaults: post-quantum key exchange first, then curve25519, and
+  nothing that uses SHA-1. The supported systems' own SSH settings all work with
+  it. A server set up by hand to take only SHA-1 is refused, before its key is
+  trusted: "No matching key exchange algorithm found", or the same about a MAC or
+  host key algorithm.
+
 ## 0.3.10 (2026-12-25)
 
 - Security fix: an intruder could flood a server's logs to hide what they did.

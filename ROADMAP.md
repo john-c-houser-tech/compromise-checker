@@ -38,16 +38,6 @@ discussions shape the order.
     its own signatures (releases and threat packs), the evidence key and the
     web certificate. Move each one as post-quantum versions reach the tools
     it uses for them: minisign, age and Let's Encrypt.
-- Give the account the setup commands make an innocuous name (John,
-  2026-12-20). `compromise-checker` tells anyone who lists a server's
-  accounts what the account is for, and that a break-in checker watches the
-  server. The name isn't the only sign: the sudo rule file
-  (`/etc/sudoers.d/compromise-checker`), the account's comment ("Compromise
-  Checker") and the key's comment in `authorized_keys` say it too, so change
-  them together. The new default has to be free on every supported system
-  (Arch's `scanner` group is why the name changed in 0.3.2), and servers
-  already set up keep the name they have, as the removal commands depend
-  on it.
 
 ## Medium term
 

@@ -22,6 +22,11 @@ reviewed.
   it. A server set up by hand to take only SHA-1 is refused, before its key is
   trusted: "No matching key exchange algorithm found", or the same about a MAC or
   host key algorithm.
+- The account the setup commands make on a server is called `svc-maint` instead of
+  `compromise-checker`, and its comment, sudo rule file and key comment no longer
+  name this tool, so they don't tell an intruder the server is being checked.
+  Servers already set up keep working as they are, and the commands on their pages
+  that take the account away still do.
 
 ## 0.3.10 (2026-12-25)
 

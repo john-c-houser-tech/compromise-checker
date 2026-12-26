@@ -34,7 +34,12 @@ CHOSE = "made the first setup choices"
 _PLAIN_ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 _PYTHON_NAME = re.compile(r"python3(\.[0-9]+)?")
 _PYTHON_PATH = re.compile(r"(/[A-Za-z0-9._-]+)+")
-_COMMENT = "Compromise Checker"
+# What a server's own files say about this tool: nothing that tells an intruder a break-in checker
+# watches it (John, 2026-12-20; the account's name is manage.NEW_ACCOUNT). The account's comment and
+# the key's also mark what these commands made, so they take away nothing else. The old ones are
+# 0.3.10's and earlier.
+_ACCOUNT_COMMENT, _OLD_ACCOUNT_COMMENT = "Maintenance account", "Compromise Checker"
+_KEY_COMMENT, _OLD_KEY_COMMENT = "svc-maint", "compromise-checker"
 SHORTEST_V4, SHORTEST_V6 = 16, 48  # a range wider than this hardly limits anything
 WHAT_TO_TRY = (
     (
@@ -126,7 +131,7 @@ def make_key(base: Path) -> str:
     with locked(path):
         if path.is_symlink() or path.exists():
             raise KeyExists("There's a key already, and replacing it would lock this machine out.")
-        key = asyncssh.generate_private_key("ssh-ed25519", comment="compromise-checker")
+        key = asyncssh.generate_private_key("ssh-ed25519", comment=_KEY_COMMENT)
         public = key.export_public_key("openssh").decode("ascii")
         atomic_write(path, key.export_private_key("openssh").decode("ascii"), 0o600)
         atomic_write(path.with_name(path.name + ".pub"), public, 0o644)
@@ -350,18 +355,19 @@ def _new_account(host: Host, public: str, address: str, python: str) -> tuple[st
     # each check (checker.transport.remote_command), so the rule allows Python with -c instead.
     # The password is chosen on the server and set with chpasswd, never on a command line (step
     # 3b, 2026-12-19).
-    line = f"{','.join(options)} {public} compromise-checker"
+    line = f"{','.join(options)} {public} {_KEY_COMMENT}"
     if asks:
         rule = f"{user} ALL=(root) {python} -I -B -c *"
     else:
         rule = f"{user} ALL=(root) NOPASSWD: {python} -I -B -"
-    rule_file = f"/etc/sudoers.d/compromise-checker-{user}"
+    rule_file = f"/etc/sudoers.d/{user}"
+    old_rule_file = f"/etc/sudoers.d/compromise-checker-{user}"
     needed = "visudo useradd passwd getent su ssh-keygen" + (" chpasswd" if asks else "")
     chosen = (
         f"""
 # Its password, typed here twice and never shown, before anything is made.
 {{ : < /dev/tty; }} 2> /dev/null || stop "these need a terminal to ask for a password, $nothing"
-echo "Choose a password for {user}. You'll save it in {_COMMENT} next."
+echo "Choose a password for {user}. You'll save it in Compromise Checker next."
 # Asked again while empty: the Enter that ended the paste can be waiting. Both prompts look like
 # password prompts to sudo, so a server that records what's typed under sudo but leaves out
 # passwords leaves out both.
@@ -380,7 +386,7 @@ unset again
     )
     if asks:
         made = f"""# The account, with the password just chosen: sudo asks for it.
-useradd --create-home --shell /bin/sh --comment "{_COMMENT}" {user}
+useradd --create-home --shell /bin/sh --comment "{_ACCOUNT_COMMENT}" {user}
 printf '%s:%s\\n' {user} "$pw" | chpasswd \\
   || stop "the password wasn't taken. Take this away again, then paste these with another."
 home=$(getent passwd {user} | cut -d: -f6)"""
@@ -396,7 +402,7 @@ case "$allows" in
 esac"""
     else:
         made = f"""# The account: no password, so it can only log in with the key.
-useradd --create-home --shell /bin/sh --comment "{_COMMENT}" {user}
+useradd --create-home --shell /bin/sh --comment "{_ACCOUNT_COMMENT}" {user}
 passwd -l {user} > /dev/null
 home=$(getent passwd {user} | cut -d: -f6)"""
         proof = f"""su -s /bin/sh {user} -c 'sudo -n -- {host.python} -I -B -' < /dev/null \\
@@ -413,6 +419,7 @@ home_base=$(useradd -D | sed -n 's/^HOME=//p')
 [ ! -e "$home_base/{user}" ] || stop "$home_base/{user} already exists, $nothing"
 ! getent group {user} > /dev/null \\
   || stop "a group called {user} is already here, $nothing Name the account another way."
+[ ! -e {rule_file} ] || stop "{rule_file} already exists, $nothing Name the account another way."
 # Stop if sudo would find a different Python from the one the rule names.
 found=$(command -v {host.python} || true)
 [ -n "$found" ] || stop "there's no {host.python} here, $nothing"
@@ -440,17 +447,19 @@ ssh-keygen -lf "$home/.ssh/authorized_keys" > /dev/null 2>&1 \\
 # The one thing it may run as an administrator, and proof that it can.
 install -m 440 -o root -g root "$rule" {rule_file}
 {proof}
-echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
+echo "Set up. Copy from this line to the end into the server's page in Compromise Checker:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
 END_OF_SETUP
 """
     removal = f"""sudo bash -eu <<'END_OF_REMOVAL'
 # Only the account these commands made, which they marked.
-if [ "$(getent passwd {user} | cut -d: -f5)" != "{_COMMENT}" ]; then
-  echo "STOPPED: {user} isn't an account these commands made, so nothing was changed."
-  exit 1
-fi
-rm -f {rule_file}
+case "$(getent passwd {user} | cut -d: -f5)" in
+  "{_ACCOUNT_COMMENT}") rule={rule_file} ;;
+  "{_OLD_ACCOUNT_COMMENT}") rule={old_rule_file} ;;  # made by an earlier version
+  *) echo "STOPPED: {user} isn't an account these commands made, so nothing was changed."
+     exit 1 ;;
+esac
+rm -f "$rule"
 userdel --remove {user}
 echo "Taken away."
 END_OF_REMOVAL
@@ -475,7 +484,9 @@ new=""
 kept=$(mktemp)
 kept2=$(mktemp)
 trap 'rm -f "$kept" "$kept2" "$new"' EXIT
-ours="[[:space:]]$blob[[:space:]]compromise-checker"'$'
+# Either comment these commands have marked their lines with: grep takes one pattern a line.
+ours="[[:space:]]$blob[[:space:]]NEW_COMMENT"'$'"
+[[:space:]]$blob[[:space:]]OLD_COMMENT"'$'
 mine() {
   if [ "$others" = keep ]; then  # an agent's key: only the lines these commands added
     LC_ALL=C grep -a "$1" -e "$ours" -- "$2"
@@ -528,7 +539,7 @@ if [ "$in_more" = yes ]; then
 fi
 END_OF_EDIT
 )
-"""
+""".replace("NEW_COMMENT", _KEY_COMMENT).replace("OLD_COMMENT", _OLD_KEY_COMMENT)
 
 
 def sshd_settings(user: str) -> str:
@@ -573,7 +584,7 @@ def _key_added(host: Host, kind: str, public: str, address: str) -> tuple[str, s
         options.append(f'command="sudo -n -- {host.python} -I -B -"')
     # With a sudo password, no command can be fixed: what sudo is asked carries a prompt of its
     # own for each check (checker.transport.remote_command).
-    line = f"{','.join(options)} {public} compromise-checker"
+    line = f"{','.join(options)} {public} {_KEY_COMMENT}"
     blob = public.split()[1]  # base64: nothing in it is special to grep
     # An SSH agent's key is most likely the person's own: a line for it these commands didn't add
     # stops them, and only their own lines are taken away (agent review of #456).
@@ -629,7 +640,7 @@ ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
 {_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" {others} || exit 1
 # Where SELinux is on, sshd can only read these with the right label.
 if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
-echo "Set up. Copy from this line to the end into the server's page in {_COMMENT}:"
+echo "Set up. Copy from this line to the end into the server's page in Compromise Checker:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
 END_OF_SETUP
 """

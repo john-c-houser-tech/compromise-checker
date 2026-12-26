@@ -155,9 +155,10 @@ def _used_before(base: Path, name: str) -> bool:
     return has_results(base, name) or (directory(base) / "hosts" / f"{name}.yaml").exists()
 
 
-# The name a new account gets unless someone types another (John, 2026-12-19): "scanner" is
-# already a group on Arch Linux, so useradd refuses it there.
-NEW_ACCOUNT = "compromise-checker"
+# The name a new account gets unless someone types another. A plain one, so it doesn't tell an
+# intruder that a break-in checker watches the server (John, 2026-12-20; this name, 2026-12-26).
+# Not "scanner", which is already a group on Arch Linux, so useradd refuses it there (2026-12-19).
+NEW_ACCOUNT = "svc-maint"
 
 
 def blank_form(key_path: str = "") -> dict[str, str]:

@@ -151,7 +151,11 @@ _PROCESS: dict[str, Check] = {
     "open_files": _list_of(_shaped({"fd": OPT_TEXT, "target": OPT_TEXT})),
 }
 
-_CHANGED_FILE: dict[str, Check] = {"package": OPT_TEXT, "result": TEXT}
+_CHANGED_FILE: dict[str, Check] = {
+    "package": OPT_TEXT,
+    "result": TEXT,
+    "access_list": _or_none(_flag),
+}
 
 SHAPES: dict[tuple[str, str], dict[str, Check]] = {
     ("host_facts", "clock"): {

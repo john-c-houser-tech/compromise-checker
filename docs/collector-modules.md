@@ -573,7 +573,8 @@ empty (it hides the package's file of that name). A file that couldn't be read, 
 or has a line over 512 characters, and a folder that couldn't be listed or the time limit, is sent
 as `unreadable`: the check then explains nothing from tmpfiles. At most 20,000 lines in all. Each
 mode, owner or group difference also carries the file's whole state now (`now_mode`, `uid`,
-`gid`), which a declaration must match all of.
+`gid`), which a declaration must match all of, and whether it has an access list
+(`access_list`, the presence of the `system.posix_acl_access` attribute; its entries aren't sent).
 
 **Limit: the checksums live on the same server.** rpm's database, dpkg's
 lists and pacman's are all files root can rewrite along with the program they

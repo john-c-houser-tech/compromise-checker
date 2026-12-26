@@ -84,7 +84,9 @@ from checker.snapshot import Snapshot
 # 56: Arch and Omarchy are judged by a threat pack's `arch` entries, each build by the entry
 # for its own repository
 # 57: a finding on many events cites the most serious first, and counts the ones it leaves out
-CHECKS_VERSION = 57
+# 58: a package file only the group root may now write, with only root in that group, is low
+# (Linode's Arch image; John, 2026-12-26).
+CHECKS_VERSION = 58
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

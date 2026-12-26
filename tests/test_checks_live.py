@@ -1186,7 +1186,8 @@ def test_a_file_only_the_group_root_may_now_write_is_low_while_root_is_alone_in_
     running = [proc(1, "systemd", uids=[0] * 4, gids=[0] * 4)]
     running.append(proc(2, "atd", uids=[0, 2, 2, 2], gids=[0, 2, 2, 2]))
     running.append(proc(3, "sudo", uids=[1000, 0, 0, 0], gids=[0] * 4))
-    known = {"processes": running}
+    whole = {"process_summary": {"listing_complete": True}}
+    known = {**whole, "processes": running}
 
     def rated(path="/etc", people=people, groups=groups, live=known, **changed):
         sections = {"accounts": people, "groups": groups} if people else {}
@@ -1213,8 +1214,11 @@ def test_a_file_only_the_group_root_may_now_write_is_low_while_root_is_alone_in_
     service = proc(9, "grafana", uids=[472] * 4, gids=[0] * 4)
     odd = proc(9, "grafana", uids=None, gids=None)
     for other in (service, odd):
-        assert rated(live={"processes": [*running, other]}).band == "medium"
-    assert rated(live={}).band == "medium"
+        assert rated(live={**whole, "processes": [*running, other]}).band == "medium"
+    assert rated(live=whole).band == "medium"
+    cut = {"process_summary": {"listing_complete": False}, "processes": running}
+    assert rated(live=cut).band == "medium"
+    assert rated(live={"processes": running}).band == "medium"
     # Others gained something too, if only reading.
     for path, before, after in (
         ("/root", "40750", "40775"),

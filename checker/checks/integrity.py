@@ -186,6 +186,9 @@ def _root_alone(context: Context) -> bool:
     for item in groups.values():
         if item["gid"] == 0:
             inside |= set(item.get("members") or [])
+    listed = context.snapshot.live.get("process_summary") or {}
+    if listed.get("listing_complete") is not True:
+        return False  # one left out could be in the group
     running = context.snapshot.live.get("processes") or []
     # Real, effective, saved and file-system IDs: sudo starts as someone else but acts as root,
     # and atd keeps root's group only as its real one, which gives it no access.

@@ -18,6 +18,7 @@ It's one document with every host, in lines of text, and grows with the findings
 event has to split it.
 
 `format` is 1. It goes up only when a field changes meaning or goes away; new fields can appear without it.
+From version 1.0.0, either only happens in 2.0 ([what you can count on](../README.md#what-you-can-count-on)).
 A string cut short ends in `…`, which a server can also write. Summaries and gaps stop at 4,000 characters,
 excerpts and timeline text sooner. Findings can hold more than the HTML shows: `entities` isn't in it, and
 can list up to 200 names or networks.

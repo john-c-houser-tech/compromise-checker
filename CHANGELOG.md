@@ -13,8 +13,10 @@ reviewed.
 
 - The SSH algorithms the tool offers a server are now named, instead of the SSH
   library's defaults: post-quantum key exchange first, then curve25519, and
-  nothing that uses SHA-1. Every supported system works as before. A server set
-  up to take only SHA-1 is refused: "No matching key exchange algorithm found".
+  nothing that uses SHA-1. The supported systems' own SSH settings all work with
+  it. A server set up by hand to take only SHA-1 is refused, before its key is
+  trusted: "No matching key exchange algorithm found", or the same about a MAC or
+  host key algorithm.
 
 ## 0.3.10 (2026-12-25)
 

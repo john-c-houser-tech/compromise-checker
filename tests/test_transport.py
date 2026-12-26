@@ -320,22 +320,37 @@ async def test_a_stricter_server_is_still_reached(tmp_path, algs):
             await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
 
 
-@pytest.mark.parametrize(
-    "algs", [{"kex_algs": ["diffie-hellman-group14-sha1"]}, {"kex_algs": ["rsa1024-sha1"]}]
-)
-async def test_a_server_with_only_old_key_exchanges_is_refused(tmp_path, algs):
-    async with picky_server(tmp_path, **algs) as (h, known):
+async def test_a_server_with_only_a_sha1_key_exchange_is_refused(tmp_path):
+    async with picky_server(tmp_path, kex_algs=["diffie-hellman-group14-sha1"]) as (h, known):
         with pytest.raises(TransportError, match="cannot fetch the host key: No matching key ex"):
             await fetch_host_key(h, known)
+        assert await transport.same_server(h, h.address, known) == "unknown"
         with pytest.raises(TransportError, match="cannot connect: No matching key exchange"):
             await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
 
 
-async def test_a_server_with_only_sha1_macs_is_refused(tmp_path):
+async def test_a_server_with_only_sha1_macs_is_refused_before_it_is_trusted(tmp_path):
     algs = {"encryption_algs": ["aes256-ctr"], "mac_algs": ["hmac-sha1"]}
     async with picky_server(tmp_path, **algs) as (h, known):
+        with pytest.raises(TransportError, match="cannot fetch the host key: No matching MAC"):
+            await fetch_host_key(h, known)
+        assert await transport.same_server(h, h.address, known) == "unknown"
         with pytest.raises(TransportError, match="cannot connect: No matching MAC"):
             await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+
+
+@pytest.mark.parametrize(("accepts", "logs_in"), [("rsa-sha2-256", True), ("ssh-rsa", False)])
+async def test_an_rsa_login_never_signs_with_sha1(tmp_path, accepts, logs_in):
+    # asyncssh's own default, from 2.25.0 (the least pyproject.toml allows).
+    rsa = asyncssh.generate_private_key("ssh-rsa")
+    rsa.write_private_key(tmp_path / "rsa")
+    allowed = asyncssh.import_authorized_keys(rsa.export_public_key().decode())
+    algs = {"signature_algs": [accepts], "authorized_client_keys": allowed}
+    async with picky_server(tmp_path, **algs) as (h, known):
+        h = h.model_copy(update={"key_path": str(tmp_path / "rsa")})
+        with pytest.raises(TransportError) as failed:
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+    assert ("login refused" not in str(failed.value)) is logs_in
 
 
 # --- sudo -----------------------------------------------------------------------------

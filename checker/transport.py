@@ -48,6 +48,8 @@ KEX_ALGS = _available(
         "mlkem768x25519-sha256",
         "mlkem768nistp256-sha256",
         "mlkem1024nistp384-sha384",
+        "sntrup761x25519-sha512",  # servers from before ML-KEM, where this machine has liboqs
+        "sntrup761x25519-sha512@openssh.com",
         "curve25519-sha256",
         "curve25519-sha256@libssh.org",
         "ecdh-sha2-nistp521",
@@ -71,13 +73,23 @@ ENCRYPTION_ALGS = _available(
     ),
     get_encryption_algs,
 )
-# Used with the aes-ctr ones only: the others check integrity themselves.
+# Used with the aes-ctr ones only: the others check integrity themselves. UMAC is left out: asyncssh
+# does it through the system's nettle library, and no supported system has only that.
 MAC_ALGS = (
     "hmac-sha2-256-etm@openssh.com",
     "hmac-sha2-512-etm@openssh.com",
     "hmac-sha2-256",
     "hmac-sha2-512",
 )
+
+
+def _key_only_options() -> asyncssh.SSHClientConnectionOptions:
+    """For fetching a host key: asyncssh.get_server_host_key takes no ciphers or MACs itself. The
+    same ones as the login, so that a server isn't trusted first and then refused."""
+    return asyncssh.SSHClientConnectionOptions(
+        config=None, encryption_algs=ENCRYPTION_ALGS, mac_algs=MAC_ALGS
+    )
+
 
 # Called with each piece of the collector's stdout as it arrives.
 Sink = Callable[[bytes], Awaitable[None] | None]
@@ -638,6 +650,7 @@ async def fetch_host_key(host: Host, known_hosts: Path | None = None) -> HostKey
                 config=None,
                 kex_algs=KEX_ALGS,
                 server_host_key_algs=algs,
+                options=_key_only_options(),
             ),
             timeout=15,
         )
@@ -707,6 +720,7 @@ async def same_server(
                 asyncssh.get_server_host_key(
                     address, port or host.port, sock=sock, config=None, kex_algs=KEX_ALGS,
                     server_host_key_algs=list(dict.fromkeys(known_types)),
+                    options=_key_only_options(),
                 ),
                 timeout=max(0.1, deadline - loop.time()),
             )  # fmt: skip

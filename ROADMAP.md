@@ -4,13 +4,12 @@ This is the direction, not a contract. Items marked **sponsored** have a
 named sponsor or an open offer; others are "when time allows." Issues and
 discussions shape the order.
 
-## Near term (current pre-release series)
+## Near term
 
 - Work through the open false-alarm and bug issues from real runs, and land
   the remaining application-exposure checks.
-- Stable 1.0.0: drop the pre-release designation, with release notes that
-  say what "stable" means and doesn't (no backward-compatibility guarantee on
-  report layout, for example).
+- Version 1.0.0, which starts the promises in
+  [What you can count on](README.md#what-you-can-count-on).
 - Verified, reproducible release as the default path (already in place since
   0.1.0) and a public summary of the read-only proof for non-technical buyers.
 - Seeded good-first issues for documentation, a new collector on a new

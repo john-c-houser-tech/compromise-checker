@@ -7,7 +7,8 @@ repository. Read them before making changes.
 
 An agentless, read-only compromise checker for RHEL 9+, Ubuntu 22.04+, Arch Linux and Omarchy
 servers. Answers one question: has this server been broken into? Not a
-vulnerability scanner or patching tool. AGPL-3.0, pre-release (0.x). The
+vulnerability scanner or patching tool. AGPL-3.0. What 1.0.0
+promises is in README.md, "What you can count on". The
 controller needs Python 3.12 or later; the collector runs on the server's own
 Python (see below).
 

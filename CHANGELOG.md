@@ -4,8 +4,9 @@ This file keeps the shape of the project's history. Detailed notes for each
 release live on the [GitHub releases
 page](https://github.com/john-c-houser-tech/compromise-checker/releases).
 
-The project is pre-release. Versions below 1.0.0 may change behaviour and
-output without a deprecation period, although the golden reports in
+From version 1.0.0, every 1.x version keeps the promises in
+[What you can count on](README.md#what-you-can-count-on). Versions below 1.0.0
+may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 

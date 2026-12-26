@@ -4,7 +4,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18187/badge)](https://www.bestpractices.dev/projects/18187)
 
 Checks your Linux servers for signs of a break-in, and tells you what it found
-in plain words.
+and what to do next.
 
 ![Your servers, in the order to deal with them: one plain answer at the top, then each server with what's new since the last check and its chance of a break-in](docs/screenshots/fleet.png)
 
@@ -61,7 +61,7 @@ today. [How to install it](https://nouriloop.com/work/compromise-checker/install
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/answer-dark.svg">
-  <img alt="Evidence from one check is compared with the server's baseline, the checks run and produce findings, a finding that a rule says is routine on this server goes to the report's appendix and counts for nothing, the rest are linked into chains where they tell one attack's story, scored as a chance of a break-in (Low, Elevated, High or Critical) and written up in a report in plain words with the evidence behind each finding and what the check couldn't see" src="docs/diagrams/answer-light.svg">
+  <img alt="Evidence from one check is compared with the server's baseline, the checks run and produce findings, a finding that a rule says is routine on this server goes to the report's appendix and counts for nothing, the rest are linked into chains where they tell one attack's story, scored as a chance of a break-in (Low, Elevated, High or Critical) and written up in a report with the evidence behind each finding and what the check couldn't see" src="docs/diagrams/answer-light.svg">
 </picture>
 
 | The server scores | Which means |
@@ -202,6 +202,28 @@ The main commands and their options are described in
   Linux and AlmaLinux, built from the same sources, stand in for it. Red
   Hat's own subscription and Insights services may raise findings no run has
   seen yet.
+
+## What you can count on
+
+From version 1.0.0, every 1.x version keeps these promises:
+
+- **Updates keep your setup working.** Your servers, accounts, settings,
+  whitelist rules and stored evidence carry over, with nothing to redo by
+  hand.
+- **Commands and the JSON report stay compatible.** Scripts you build on them
+  keep working. If something has to go, the changelog says so at least one
+  release ahead, and it's only removed in version 2.0.
+- **Security fixes come in the newest version.** Older versions don't get
+  their own fixes, so please keep up to date.
+
+Some things will still change:
+
+- **Findings and scores.** They change as new attacks appear, so the same
+  server can score differently after an update. The changelog says when to
+  expect that.
+- **The look and wording** of the web pages and of the HTML and PDF reports.
+- **Anything an urgent security fix requires.** If a fix has to break one of
+  these promises, the release notes say so.
 
 ## Learn more
 

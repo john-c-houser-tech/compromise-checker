@@ -15,6 +15,7 @@ def test_done_means_2_and_3_are_judged():
             "band": "Low",
             "passed": True,
             "findings_by_band": {"low": 3},
+            "official": {"unchanged": {"matched": 47}},
         },
         {
             "distro": "ubuntu24.04",
@@ -22,6 +23,10 @@ def test_done_means_2_and_3_are_judged():
             "band": "Elevated",
             "passed": True,
             "findings_by_band": {"medium": 1},
+            "official": {
+                "unchanged": {"matched": 40, "not_checked": 7},
+                "unchanged_not_checked": {"out of reach": 7},
+            },
         },
     ]
     detection = [
@@ -45,10 +50,13 @@ def test_done_means_2_and_3_are_judged():
     assert "| ubuntu24.04 | 100.0% | Critical | 1 found, 1 missed |" in text
     assert problems == [
         "ubuntu24.04 (clean) scored Elevated (14.0%)",
+        "ubuntu24.04: login files not compared with the signed packages: 7 (out of reach)",
         "ubuntu24.04: chain web-shell-used: not found",
     ]
     _, problems = calibrate.table([], [{"distro": "x", "probability": 0.3, "band": "Elevated"}])
     assert problems == ["x (compromised) scored Elevated (30.0%)"]
+    [problem] = calibrate.table([{"distro": "x", "band": "Low", "passed": True}], [])[1]
+    assert problem == "x: no login file was compared with the signed packages"
 
 
 def test_the_table_goes_between_its_markers(tmp_path, monkeypatch):

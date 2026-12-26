@@ -1,6 +1,7 @@
-"""Calibration (plan 2.10): run the read-only proof on all seven images, the
-detection proof and the deploy-day proof on Ubuntu 24.04 and Rocky 9, gather
-each run's assessment, and write the results tables into docs/scoring.md.
+"""Calibration (plan 2.10): run the read-only proof on all nine systems, the
+detection proof on Ubuntu 24.04, Rocky 9, Arch and Omarchy, and the deploy-day
+proof on Ubuntu 24.04 and Rocky 9, gather each run's assessment, and write the
+results tables into docs/scoring.md. That's 15 servers, at most nine at a time.
 
 Asserts done-means 2 and 3: every clean image scores Low (with the proof's
 whitelist and the base profile), and every detection behaviour and chain
@@ -19,6 +20,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
@@ -27,6 +29,7 @@ sys.path.insert(0, str(HERE))
 import readonly_proof as proof  # noqa: E402  (the token, as the proofs read it)
 
 SCORING = HERE.parents[1] / "docs" / "scoring.md"
+COMPROMISED = ("ubuntu24.04", "rocky9", "arch", "omarchy")  # for the detection proof
 START, END = "<!-- calibration:start -->", "<!-- calibration:end -->"
 
 
@@ -88,6 +91,19 @@ def deploy_table(deploy: list[dict], golden: bool = False) -> tuple[list[str], l
     return lines, problems
 
 
+def unchecked(official: dict) -> str:
+    """Why a clean server's score isn't what `checker analyze` would give: it also compares login
+    files with the distribution's signed packages, and what couldn't be compared counts for more."""
+    if not (official.get("unchanged") or official.get("counts")):
+        return "no login file was compared with the signed packages"
+    left = {**(official.get("not_checked") or {}), **(official.get("unchanged_not_checked") or {})}
+    if not left:
+        return ""
+    return "login files not compared with the signed packages: " + "; ".join(
+        f"{count} ({reason})" for reason, count in left.items()
+    )
+
+
 def table(
     clean: list[dict], detection: list[dict], deploy: list[dict] | None = None, golden: bool = False
 ) -> tuple[str, list[str]]:
@@ -108,6 +124,8 @@ def table(
             problems.append(f"{r['distro']} (clean) scored {r.get('band')} ({shown})")
         if not r.get("passed"):
             problems.append(f"{r['distro']}: the read-only proof failed")
+        if unread := unchecked(r.get("official") or {}):
+            problems.append(f"{r['distro']}: {unread}")
     lines += [
         "",
         "| Compromised image | Probability | Band | Behaviours and chains |",
@@ -153,16 +171,20 @@ def main() -> int:
         os.environ["LINODE_TOKEN"] = proof.linode_token()  # one 1Password prompt
     with tempfile.TemporaryDirectory(prefix="cc-calibrate-") as work:
         clean, clean_status = run("readonly_proof.py", Path(work) / "clean.json", "--distro", "all")
-        detection, detection_status = run(
-            "detection_proof.py",
-            Path(work) / "detection.json",
-            *(("--golden", args.golden) if args.golden else ()),
-        )
-        deploy, deploy_status = run(
-            "deploy_day_proof.py",
-            Path(work) / "deploy.json",
-            *(("--golden", args.golden) if args.golden else ()),
-        )
+        exported = ("--golden", args.golden) if args.golden else ()
+        with ThreadPoolExecutor(2) as pool:  # six servers together, fewer than the first proof's
+            detecting = pool.submit(
+                run,
+                "detection_proof.py",
+                Path(work) / "detection.json",
+                *("--distro", *COMPROMISED),
+                *exported,
+            )
+            deploying = pool.submit(
+                run, "deploy_day_proof.py", Path(work) / "deploy.json", *exported
+            )
+            detection, detection_status = detecting.result()
+            deploy, deploy_status = deploying.result()
     text, problems = table(clean, detection, deploy, golden=bool(args.golden))
     for name, results, status in (
         ("read-only proof", clean, clean_status),

@@ -577,6 +577,7 @@ def test_the_demos_whitelist_and_the_admins_rule_are_ones_the_checker_takes(tmp_
         )
         for placed in whitelist.load(tmp_path, "x", "").rules
     }
+    del theirs["setup-omarchy-owner"]  # the demo has no Omarchy server
     assert ours.pop("setup-root-login") == {
         **theirs.pop("setup-root-login"),
         "address": "192.0.2.1",

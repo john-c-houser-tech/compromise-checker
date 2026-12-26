@@ -86,6 +86,14 @@
     </dl>
   </section>
   {% endif %}
+  {% if older_ssh %}
+  {# Wording for John to confirm (2026-12-26). Dates: NIST IR 8547, final, October 2026. #}
+  <section class="side-card">
+    <h2>Older SSH settings</h2>
+    <p>This server's SSH only takes older ways of agreeing on encryption keys, such as P-256. They're safe to use today, but the US standards agency, NIST, plans to phase them out from 2030 and end their use after 2035. Bringing SSH on the server up to date, or going back to its default settings, usually adds newer ones. If a rule such as FIPS mode requires these, there's nothing to do yet.</p>
+    <p>This isn't a sign of a break-in and doesn't change the estimate.</p>
+  </section>
+  {% endif %}
   <section class="side-card side-note">
     {{ draw.buoy() }}
     <div>

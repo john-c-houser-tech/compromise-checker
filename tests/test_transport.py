@@ -431,6 +431,37 @@ def test_the_web_page_doesnt_call_a_tampered_key_exchange_older_settings():
     assert "didn't finish as an SSH server would" in manage._why_not(cause)
 
 
+class TakesAnyKey(asyncssh.SSHServer):
+    def begin_auth(self, username):
+        return True
+
+    def public_key_auth_supported(self):
+        return True
+
+    def validate_public_key(self, username, key):
+        return True
+
+
+@pytest.mark.parametrize(
+    ("kex", "older"),
+    [
+        (["ecdh-sha2-nistp256"], True),
+        (["diffie-hellman-group14-sha256", "ecdh-sha2-nistp384"], True),
+        (["ecdh-sha2-nistp256", "curve25519-sha256"], False),
+        (["ecdh-sha2-nistp256", "mlkem768nistp256-sha256"], False),
+    ],
+)
+async def test_a_session_says_when_a_server_takes_only_older_key_exchanges(
+    tmp_path, monkeypatch, kex, older
+):
+    # What the server takes, not what was settled on: a FIPS machine here has no curve25519.
+    monkeypatch.setattr(transport, "KEX_ALGS", ("ecdh-sha2-nistp256", "ecdh-sha2-nistp384"))
+    async with picky_server(tmp_path, server_factory=TakesAnyKey, kex_algs=kex) as (h, known):
+        with pytest.raises(TransportError) as failed:  # logged in, but it runs no commands
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+    assert failed.value.session.only_older_key_exchange is older
+
+
 # --- sudo -----------------------------------------------------------------------------
 
 

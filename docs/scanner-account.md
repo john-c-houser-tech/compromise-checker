@@ -91,8 +91,8 @@ isn't called `scanner` either: Arch already has a `scanner` group, for image sca
 then won't make one (John, 2026-12-19). Accounts made under an old name, `compromise-checker` or
 `scanner`, keep working: give the name with `--user`.
 
-Signed threat packs don't cover Arch and Omarchy yet; a report says which other checks
-couldn't be made on a server.
+Signed threat packs cover Arch and Omarchy from version 0.3.10, where a pack has their versions; a report
+says which other checks couldn't be made on a server.
 
 ## On the controller
 

@@ -27,6 +27,7 @@ reviewed.
   name this tool, so they don't tell an intruder the server is being checked.
   Servers already set up keep working as they are, and the commands on their pages
   that take the account away still do.
+- The Help page links to the full guides on GitHub.
 
 ## 0.3.10 (2026-12-25)
 

@@ -36,7 +36,7 @@ from django_otp import login as otp_login
 from markupsafe import escape
 from pydantic import ValidationError as InvalidSettings
 
-from checker import credentials, machine_status, schedule, updates
+from checker import __version__, credentials, machine_status, schedule, updates
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, load_config
 from checker.fleet import read_evidence, read_fleet, read_host, read_threats
@@ -181,21 +181,42 @@ def theme(request) -> HttpResponse:
     return response
 
 
+# The guides Help links to, each a file in docs/ (John, 2026-12-26): the ones for people who use
+# the tool, not the ones about how it's built.
+GUIDES = (
+    ("scanner-account", "Setting up a server's account", "what it can do, and how to make it."),
+    ("checks", "Checks", "what each one looks for, and how serious it is."),
+    ("scoring", "Scoring", "how the estimate is worked out."),
+    ("whitelists", "Whitelists", "hiding a finding you've looked at and explained."),
+    ("packs", "Threat packs", "how the tool learns about a new attack."),
+    ("scheduling", "Scheduled checks", "checking every day, and being told what changed."),
+    ("retention", "Retention", "how long evidence is kept, and deleting it."),
+    ("advisor", "The AI advisor", "what it does, what it's sent, and turning it on."),
+    ("install", "Installing", "what the installer does, updates, and taking it away."),
+    ("commands", "Commands", "everything the command line can do."),
+    ("security-and-privacy-policy", "Security and privacy policy", "what's collected and kept."),
+)
+_GUIDES_AT = "https://github.com/john-c-houser-tech/compromise-checker/blob/{}/docs/"
+
+
 @before_second_step
 @require_GET
 def help_page(request) -> HttpResponse:
     """Short answers on five topics (decision 7). Open before signing in and at the code step,
     since getting back in is one of them; it holds nothing about any server. The two numbers
     come from the settings for someone signed in, when they can be read: how long evidence is
-    kept is no one else's business. Otherwise the text gives the defaults."""
+    kept is no one else's business. Otherwise the text gives the defaults. The guides are this
+    version's for them too, and the newest for anyone else, who isn't told the version."""
+    guides_at = _GUIDES_AT.format("main")
     try:
         if not templating.fully_signed_in(request):
             raise PermissionError("not signed in")
+        guides_at = _GUIDES_AT.format(f"v{__version__}")
         config = load_config(home())
         days = {"retention_days": config.retention_days, "stale_days": config.stale_after_days}
     except Exception:  # noqa: BLE001 - the page reads fine without them
         days = {"retention_days": None, "stale_days": None}
-    return render(request, "help.html.j2", days)
+    return render(request, "help.html.j2", {**days, "guides": GUIDES, "guides_at": guides_at})
 
 
 @before_second_step

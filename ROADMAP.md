@@ -28,11 +28,11 @@ discussions shape the order.
   post-quantum ones. In this tool P-256 is in SSH: a server's ECDSA host key may
   be P-256 (an ed25519 one is preferred when the server has both), and the key
   exchange can settle on `ecdh-sha2-nistp256`. The plan:
-  - Done after 0.3.10: the tool names the SSH algorithms it offers
+  - Done in 0.3.11: the tool names the SSH algorithms it offers
     (`checker/transport.py`), instead of taking `asyncssh`'s defaults. The
     post-quantum `mlkem768x25519-sha256` comes first, then the other
     post-quantum ones and `curve25519-sha256`, and none use SHA-1.
-  - Done after 0.3.10: a server's page says when its SSH takes no key exchange
+  - Done in 0.3.11: a server's page says when its SSH takes no key exchange
     newer than P-256.
   - The same dates cover `curve25519-sha256`. Later, say so of a server with no
     post-quantum key exchange too, once most supported systems have one.

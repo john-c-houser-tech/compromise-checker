@@ -5,7 +5,7 @@ import math
 from datetime import UTC, datetime
 
 import pytest
-from test_pack_format import GOOD
+from test_pack_format import GOOD, arch
 from test_snapshot import add_bundle, host_records, rec
 
 from checker.packs.exposure import (
@@ -16,6 +16,7 @@ from checker.packs.exposure import (
     UNKNOWN_RELEASE,
     VULNERABLE,
     Judged,
+    Origins,
     judge,
     prior_raise,
     release_of,
@@ -505,3 +506,118 @@ def test_a_native_fix_is_dated_through_a_later_backport():
     assert (found.status, package.exact) == (FIXED, True)
     assert package.fixed_since == "2026-10-25T00:00:00+00:00"
     assert found.share == pytest.approx(0.5)
+
+
+# --- Arch and Omarchy (the Arch and Omarchy plan, decision 4) ------------------------------------
+
+ARCH = {"os": {"id": "arch", "version_id": None}}
+OMARCHY = {"os": {"id": "omarchy", "version_id": "4.6.3", "id_like": "arch"}}
+ARCH_PACK = read(arch())
+OWN = "      repository: omarchy\n"
+
+
+def pacman(version, installed=FIXED_AT, name="php-fpm x86_64"):
+    return {name: {"manager": "pacman", "version": version, "installed": installed}}
+
+
+def test_arch_and_omarchy_are_one_release_and_their_derivatives_none():
+    assert release_of(ARCH) == release_of(OMARCHY) == ("arch", "pacman")
+    assert release_of({"os": {"id": "arch"}}) == ("arch", "pacman")
+    manjaro = {"os": {"id": "manjaro", "version_id": "26.0", "id_like": "arch"}}
+    assert release_of(manjaro) == (None, None)
+    assert judge(ARCH_PACK, manjaro, pacman("8.5.1-1"), [], NOW).status == UNKNOWN_RELEASE
+    assert judge(PACK, ARCH, pacman("8.5.1-1"), [], NOW).status == NOT_COVERED
+
+
+@pytest.mark.parametrize("host", [ARCH, OMARCHY])
+def test_arch_s_own_builds_are_judged_by_pacman_s_ordering(host):
+    def status(version):
+        return judge(ARCH_PACK, host, pacman(version), [], NOW, origins=Origins()).status
+
+    assert status("8.5.12-3") == VULNERABLE
+    assert status("8.5.13-1") == status("8.5.13-1.1") == status("8.5.14-1") == FIXED
+    assert status("1:8.5.0-1") == CANT_JUDGE  # an epoch the fix doesn't write
+    assert status("8.5.14rc1-1") == FIXED
+    assert status("8.5.13rc1-1") == VULNERABLE  # alphabetic, before the release: not dpkg's order
+
+
+def test_a_build_from_elsewhere_is_never_judged_by_arch_s_fix():
+    for origins, why in (
+        (Origins(local=frozenset({"php-fpm"})), "built on the machine"),
+        (Origins(omarchy=frozenset({"php-fpm"})), "Omarchy's repository has its own build"),
+    ):
+        for version in ("8.5.1-1", "8.5.13-1", "9.0.0-1"):
+            found = judge(ARCH_PACK, OMARCHY, pacman(version), [], NOW, origins=origins)
+            assert found.status == CANT_JUDGE and found.share == 1.0
+            assert why in found.packages[0].why
+        # Another package's origin changes nothing here, nor for one the pack doesn't name.
+        assert judge(ARCH_PACK, OMARCHY, pacman("1-1", name="yay x86_64"), [], NOW,
+                     origins=origins).status == NOT_AFFECTED  # fmt: skip
+    # No fix in Arch yet says nothing about another's build either.
+    none = read(arch(fixed="null"))
+    theirs = Origins(omarchy=frozenset({"php-fpm"}))
+    assert judge(none, OMARCHY, pacman("8.5.1-1"), [], NOW, origins=theirs).status == CANT_JUDGE
+    assert judge(none, OMARCHY, pacman("8.5.1-1"), [], NOW).status == VULNERABLE
+
+
+def test_omarchy_s_builds_are_judged_by_an_entry_of_their_own():
+    pack = read(arch(fixed='"8.5.12-1.4"', extra=OWN))
+    theirs = Origins(omarchy=frozenset({"php-fpm"}))
+    assert judge(pack, OMARCHY, pacman("8.5.12-1.3"), [], NOW, origins=theirs).status == VULNERABLE
+    assert judge(pack, OMARCHY, pacman("8.5.12-1.4"), [], NOW, origins=theirs).status == FIXED
+    # An entry for Omarchy's builds alone says nothing of Arch's.
+    assert judge(pack, ARCH, pacman("8.5.1-1"), [], NOW).status == NOT_AFFECTED
+    # A build made on the machine under that name is neither's.
+    local = Origins(local=frozenset({"php-fpm"}), omarchy=frozenset({"php-fpm"}))
+    assert judge(pack, OMARCHY, pacman("8.5.12-1.4"), [], NOW, origins=local).status == CANT_JUDGE
+
+
+def test_pacman_s_log_dates_an_arch_fix():
+    fields = {"manager": "pacman", "name": "php-fpm", "version": "8.5.13-1", "previous": "8.5.12-1"}
+    at = "2026-10-22T00:00:00+00:00"
+    history = [{"time": at, "type": "package.upgrade", "fields": fields}]
+    found = judge(ARCH_PACK, ARCH, pacman("8.5.13-1"), [], NOW, history=history,
+                  history_complete=True)  # fmt: skip
+    assert found.status == FIXED and found.exposed_until == at and found.fix_time_exact
+    assert found.share == pytest.approx(0.2)
+
+
+def test_a_build_that_may_be_either_s_is_judged_as_arch_s_unless_the_pack_says_otherwise():
+    either = Origins(unknown=frozenset({"php-fpm"}), why_unknown="no network")
+
+    def status(pack, version):
+        return judge(pack, OMARCHY, pacman(version), [], NOW, origins=either)
+
+    found = status(ARCH_PACK, "8.5.12-1")
+    assert (found.status, found.untold) == (VULNERABLE, ["php-fpm"])
+    assert status(ARCH_PACK, "8.5.13-1").status == FIXED
+    # Only Omarchy's builds named: one before its fix isn't "not affected".
+    theirs = read(arch(fixed='"8.5.13-2"', extra=OWN))
+    assert status(theirs, "8.5.13-1").status == CANT_JUDGE and status(theirs, "8.5.13-1").share == 1
+    assert status(theirs, "8.5.13-2").status == FIXED
+    # Both: only what both say.
+    entry = """    - release: arch
+      binary_names: [php-fpm]
+      repository: omarchy
+      fixed: "8.5.13-2"
+      source: https://example.org/omarchy
+"""
+    both = read(arch().decode().replace("  stale_code:", entry + "  stale_code:", 1).encode())
+    for version, expected in (("8.5.12-1", VULNERABLE), ("8.5.13-1", CANT_JUDGE),
+                              ("8.5.13-2", FIXED)):  # fmt: skip
+        assert status(both, version).status == expected
+
+
+def test_pacman_s_records_change_nothing_on_another_distribution():
+    # A folder under /var/lib/pacman/local on Ubuntu, "built on the machine", named as its package.
+    names = frozenset({"php8.3-fpm"})
+    for origins in (Origins(local=names), Origins(omarchy=names), Origins(unknown=names),
+                    Origins(others=("x",)), Origins(unrecorded=names)):  # fmt: skip
+        for version in ("8.3.6-0ubuntu0.24.04.5", "8.3.6-0ubuntu0.24.04.6"):
+            plain = judge(PACK, UBUNTU, dpkg(version), [], NOW)
+            assert judge(PACK, UBUNTU, dpkg(version), [], NOW, origins=origins) == plain
+
+
+@pytest.mark.parametrize("version", ["8.5.13", "['x']", "8.5.13-", "8.5.14-1.el9", "None", "a:9-1"])
+def test_what_pacman_never_writes_is_never_fixed(version):
+    assert judge(ARCH_PACK, ARCH, pacman(version), [], NOW).status == CANT_JUDGE

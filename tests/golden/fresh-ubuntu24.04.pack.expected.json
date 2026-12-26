@@ -386,6 +386,7 @@
    "summary": "php8.3-fpm 8.3.6-0ubuntu0.24.04.14 is before the fix 8.3.6-0ubuntu0.24.04.15 (golden-test-2026-10 v1)",
    "title": "A package is vulnerable to a threat a pack describes",
    "uncertain": null,
+   "uncited": 0,
    "variant": "vulnerable"
   },
   {
@@ -409,6 +410,7 @@
    "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/8.3/fpm/php.ini pool www: on (PHP's default: set in no file)",
    "title": "A threat pack's mitigation isn't in place",
    "uncertain": null,
+   "uncited": 0,
    "variant": "mitigation_missing"
   },
   {
@@ -444,6 +446,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -479,6 +482,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -517,6 +521,7 @@
    },
    "title": "A queued at job",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -554,6 +559,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -585,6 +591,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -620,6 +627,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -655,6 +663,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -683,6 +692,7 @@
    "summary": "created: group postdrop",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -711,6 +721,7 @@
    "summary": "created: group postfix",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -739,6 +750,7 @@
    "summary": "created: group ssl-cert",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -767,6 +779,7 @@
    "summary": "created: postfix UID 110",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -796,6 +809,7 @@
    "summary": "/usr/lib/python3/dist-packages/twisted/plugins/dropin.cache (SHA-256 c22c46421f20ce55\u2026)",
    "title": "An executable no package installed (made by a package after install)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -825,6 +839,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -851,6 +866,7 @@
    "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
    "title": "A traversal attack refused",
    "uncertain": null,
+   "uncited": 0,
    "variant": "refused"
   },
   {
@@ -881,6 +897,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -911,6 +928,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -941,6 +959,7 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -971,6 +990,7 @@
    "summary": "/etc/nginx/sites-available/default (nginx-common): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1001,6 +1021,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],

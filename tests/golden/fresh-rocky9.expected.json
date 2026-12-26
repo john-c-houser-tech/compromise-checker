@@ -377,6 +377,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -412,6 +413,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -450,6 +452,7 @@
    },
    "title": "A queued at job",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -487,6 +490,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -518,6 +522,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -546,6 +551,7 @@
    "summary": "created: apache UID 48",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -574,6 +580,7 @@
    "summary": "created: group apache",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -602,6 +609,7 @@
    "summary": "created: group nginx",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -630,6 +638,7 @@
    "summary": "created: group postdrop",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -658,6 +667,7 @@
    "summary": "created: group postfix",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -686,6 +696,7 @@
    "summary": "created: nginx UID 995",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -714,6 +725,7 @@
    "summary": "created: postfix UID 89",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -743,6 +755,7 @@
    "summary": "member added: postfix group mail",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_member_added"
   },
   {
@@ -772,6 +785,7 @@
    "summary": "member added: postfix group mail",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_member_added"
   },
   {
@@ -810,6 +824,7 @@
    },
    "title": "A process has libffi code mapped from memory only",
    "uncertain": null,
+   "uncited": 0,
    "variant": "libffi"
   },
   {
@@ -839,6 +854,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -865,6 +881,7 @@
    "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
    "title": "A traversal attack refused",
    "uncertain": null,
+   "uncited": 0,
    "variant": "refused"
   },
   {
@@ -895,6 +912,7 @@
    "summary": "/etc/NetworkManager/NetworkManager.conf (NetworkManager): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -925,6 +943,7 @@
    "summary": "/etc/nsswitch.conf (glibc): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -955,6 +974,7 @@
    "summary": "/etc/pam.d/fingerprint-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -985,6 +1005,7 @@
    "summary": "/etc/pam.d/password-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1015,6 +1036,7 @@
    "summary": "/etc/pam.d/postlogin (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1045,6 +1067,7 @@
    "summary": "/etc/pam.d/smartcard-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1075,6 +1098,7 @@
    "summary": "/etc/pam.d/system-auth (pam): mode, unreadable",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1105,6 +1129,7 @@
    "summary": "/etc/shadow (setup): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1135,6 +1160,7 @@
    "summary": "/etc/ssh/sshd_config (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],

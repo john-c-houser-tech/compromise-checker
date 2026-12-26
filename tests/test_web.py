@@ -114,6 +114,12 @@ def test_program_starts_become_events():
     [event] = builder.events
     assert event.type == "process.exec" and event.source == "web_logs:audit"
     assert event.fields["argv"] == "sh -c id" and event.fields["success"] is True
+    assert "argv_cut" not in event.fields
+    cut = Record(
+        type="record", module="web_logs", name="exec_record", data={**data, "argv_cut": True}
+    )
+    builder.record(cut)
+    assert builder.events[-1].fields["argv_cut"] is True
 
 
 def test_settings_and_init_choices(checker_home, capsys):

@@ -879,6 +879,8 @@ class EventBuilder:
             if data.get(k) not in (None, "")
         }
         fields["success"] = data.get("success") == "yes"
+        if data.get("argv_cut"):  # longer than the collector keeps: its end wasn't read
+            fields["argv_cut"] = True
         self._add(
             moment,
             "web_logs:audit",

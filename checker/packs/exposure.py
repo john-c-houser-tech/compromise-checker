@@ -10,6 +10,12 @@ Rules (plans/phase4, 4.3):
 - An installed version the family's parser refuses (the package database
   is the server's own, which an intruder can write) is "can't judge":
   reported, and counted as exposed for the prior, never as fixed.
+- On Arch and Omarchy an entry judges only its own repository's builds
+  (Origins): one from Omarchy's repository, or built on the machine, that
+  only Arch's entry names is "can't judge", older than Arch's fix or not.
+  One whose repository isn't known is judged as Arch's and named in
+  Exposure.untold, for a coverage line; where an entry for Omarchy's builds
+  names it too, it is vulnerable or fixed only if both say so.
 - A fixed host was exposed from the window's start until, at the latest,
   the fixed version's install time. That is when the package was last
   installed or updated, so the fix may have come earlier (a later routine
@@ -30,7 +36,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from checker.packs.format import Pack
+from checker.packs.format import PACMAN_VERSION, Pack
 from checker.packs.versions import VersionError, compare
 
 # os-release ID -> (pack release family, package manager)
@@ -39,9 +45,79 @@ FAMILIES = {
     "rhel": ("rhel", "rpm"),
     "rocky": ("rhel", "rpm"),
     "almalinux": ("rhel", "rpm"),
+    # Rolling: one release, whatever version Omarchy gives itself. Not Arch's other
+    # derivatives, whose own repositories hold packages of their own numbering.
+    "arch": ("arch", "pacman"),
+    "omarchy": ("arch", "pacman"),
 }
 VULNERABLE, FIXED, CANT_JUDGE = "vulnerable", "fixed", "can't judge"
 NOT_AFFECTED, NOT_COVERED, UNKNOWN_RELEASE = "not affected", "not covered", "unknown release"
+
+
+@dataclass(frozen=True)
+class Origins:
+    """Whose builds a pacman machine's packages are, by name (checker/official.py,
+    pack_origins): pacman's records name no repository. `local`: built on the machine, or
+    installed from a file; `omarchy`: in Omarchy's repository, on an Omarchy machine;
+    `unknown`: Omarchy's or Arch's, and which isn't known (`why_unknown`). The last two are
+    names judged as Arch's that may not be, which the pack check says."""
+
+    local: frozenset[str] = frozenset()
+    omarchy: frozenset[str] = frozenset()
+    unknown: frozenset[str] = frozenset()
+    why_unknown: str = ""
+    unrecorded: frozenset[str] = frozenset()  # whether it was built on the machine isn't recorded
+    others: tuple[str, ...] = ()  # repositories the server also uses, which no entry covers
+
+
+class Entries:
+    """One release's entries of a pack, and which of them may judge a package."""
+
+    def __init__(self, entries: list, origins: Origins):
+        self.origins = origins
+        self.by_name: dict[str, list] = {}
+        for entry in entries:
+            for name in dict.fromkeys(entry.binary_names):
+                self.by_name.setdefault(name, []).append(entry)
+
+    def named(self, name: str) -> list:
+        """The entries that name it and are for the repository its build is from: Arch's when
+        that isn't known (rivals says what Omarchy's would make of it)."""
+        naming = self.by_name.get(name)
+        if not naming or name in self.origins.local:
+            return []
+        omarchy = name in self.origins.omarchy
+        return [e for e in naming if e.omarchy == omarchy]
+
+    def rivals(self, name: str) -> list:
+        """The entries for Omarchy's builds of a package that may be Omarchy's or Arch's."""
+        if name not in self.origins.unknown or name in self.origins.local:
+            return []
+        return [e for e in self.by_name.get(name, ()) if e.omarchy]
+
+    def another(self, name: str) -> str | None:
+        """Why no entry can judge a package that one names, when its build is another's: Arch's
+        fix is Arch's numbering. (An entry for Omarchy's builds alone says nothing of Arch's.)"""
+        if name not in self.by_name or self.named(name):
+            return None
+        if name in self.origins.local:
+            return "built on the machine or installed from a file, not a build the pack covers"
+        if name in self.origins.omarchy:
+            return "Omarchy's repository has its own build, and the pack covers only Arch's"
+        return None
+
+    def untold(self, name: str) -> bool:
+        """Whether an entry names it and whose build it is isn't known for certain."""
+        origins = self.origins
+        return (
+            name in self.by_name
+            and name not in origins.local
+            and (
+                name in origins.unknown
+                or name in origins.unrecorded
+                or bool(origins.others and name not in origins.omarchy)
+            )
+        )
 
 
 @dataclass
@@ -91,6 +167,8 @@ class Exposure:
     # What dated the fix: "packages" (an install or update) or "applications"
     # (a version folder's files, plan A.2)
     fix_source: str = "packages"
+    # Packages judged as Arch's whose build may be another's (Origins), for a coverage line
+    untold: list[str] = field(default_factory=list)
     # The pack's ATT&CK techniques for its threat, for the findings that say the host is or
     # was exposed (not for those that only couldn't judge it)
     attack: list[str] = field(default_factory=list)
@@ -105,6 +183,8 @@ def release_of(host: dict[str, Any]) -> tuple[str | None, str | None]:
     os_facts = host.get("os") or {}
     family = FAMILIES.get(str(os_facts.get("id") or "").lower())
     version = str(os_facts.get("version_id") or "")
+    if family is not None and family[0] == "arch":
+        return family
     if family is None or not version:
         return None, None
     name, manager = family
@@ -164,6 +244,7 @@ def judge(
     earlier: list[tuple[datetime, dict[str, dict[str, Any]]]] | None = None,
     history_complete: bool = False,
     web: Any = None,
+    origins: Origins | None = None,
 ) -> Exposure:
     """The exposure of one host to one pack: its packages (_judge_packages)
     and, for a pack with applications, their installs in the web roots
@@ -171,13 +252,15 @@ def judge(
     is exposed through either: the worse status, and the longer exposure."""
     if not pack.exposure.applications:
         return _judge_packages(
-            pack, host, packages, processes, now, complete, history, earlier, history_complete
-        )
+            pack, host, packages, processes, now, complete, history, earlier, history_complete,
+            origins,
+        )  # fmt: skip
     from checker.packs.applications import WebEvidence
 
     found = _judge_packages(
-        pack, host, packages, processes, now, complete, history, earlier, history_complete
-    )
+        pack, host, packages, processes, now, complete, history, earlier, history_complete,
+        origins,
+    )  # fmt: skip
     uncovered = found.status if found.status in (NOT_COVERED, UNKNOWN_RELEASE) else None
     if not pack.exposure.packages or uncovered:
         found.status = NOT_AFFECTED  # the applications don't depend on the release
@@ -197,6 +280,7 @@ def _judge_packages(
     history: list[dict[str, Any]] | None = None,
     earlier: list[tuple[datetime, dict[str, dict[str, Any]]]] | None = None,
     history_complete: bool = False,
+    origins: Origins | None = None,
 ) -> Exposure:
     """The exposure of one host (its host facts, installed packages, and
     live processes, as collected at `now`) to one pack. `complete`: the
@@ -206,7 +290,7 @@ def _judge_packages(
     fix exactly; `history_complete`: it was read whole (only then does a
     first install mean nothing was there before); `earlier`: earlier
     collections' package listings, with when they were collected, which
-    bound it."""
+    bound it. `origins`: whose builds a pacman machine's packages are."""
     now = now if now.tzinfo else now.replace(tzinfo=UTC)
     window = pack.exposure
     start = window.window_start
@@ -225,26 +309,38 @@ def _judge_packages(
     found.release = release or str((host.get("os") or {}).get("id") or "unknown")
     if release is None:
         return found
-    entries = [e for e in window.packages if e.release == release]
-    if not entries:
+    covering = [e for e in window.packages if e.release == release]
+    if not covering:
         found.status = NOT_COVERED
         return found
+    # pacman's records say nothing of dpkg's or rpm's packages, whatever else is on the host.
+    entries = Entries(covering, origins if origins and manager == "pacman" else Origins())
+    met = {str((h.get("fields") or {}).get("name")) for h in history or []}
+    met |= {key.split(" ", 1)[0] for listing in (packages, *(x for _, x in earlier or []))
+            for key, item in listing.items() if item.get("manager") == manager}  # fmt: skip
+    found.untold = sorted(n for n in entries.by_name if n in met and entries.untold(n))
     for key, item in sorted(packages.items()):
         name = key.split(" ", 1)[0]
         version = str(item.get("version"))
         if item.get("manager") != manager:
             continue
-        named = [e for e in entries if name in e.binary_names]
+        named = entries.named(name)
         matching = [e for e in named if _matches(e, version)]
         installed = _time(item.get("installed"))
+        if why := entries.another(name):
+            found.packages.append(
+                Judged(key, name, version[:100], installed.isoformat() if installed else None,
+                       CANT_JUDGE, None, why)
+            )  # fmt: skip
         if named and not matching and window.other_builds == "cant_judge":
             found.packages.append(
                 Judged(key, name, version[:100], installed.isoformat() if installed else None,
                        CANT_JUDGE, None, "a build from a repository the pack doesn't cover")
             )  # fmt: skip
-        if not matching:
-            continue
-        found.packages.append(_judge_one(key, name, version, installed, matching, manager))
+        judged = _judge_one(key, name, version, installed, matching, manager) if matching else None
+        judged = _with_rivals(judged, entries, key, name, version, installed, manager)
+        if judged is not None:
+            found.packages.append(judged)
     history = sorted((h for h in history or [] if _time(h.get("time"))), key=lambda h: h["time"])
     statuses = {p.status for p in found.packages}
     # A vulnerable version removed in the window was exposed until then,
@@ -355,17 +451,50 @@ def _judge_applications(found: Exposure, pack: Pack, web: Any, now: datetime) ->
             found.removed_at = None
 
 
-def _state(name: str, version: str | None, entries: list, manager: str, other_builds: str) -> str:
+def _state(
+    name: str, version: str | None, entries: Entries, manager: str, other_builds: str
+) -> str:
     """A version's standing against the pack: VULNERABLE, FIXED, CANT_JUDGE,
     or "absent" (removed, or not a version any entry covers, unless the pack
     counts such a build as one it can't judge)."""
     if version is None:
         return "absent"
-    named = [e for e in entries if name in e.binary_names]
+    named = entries.named(name)
+    if entries.another(name):
+        return CANT_JUDGE
     matching = [e for e in named if _matches(e, version)]
+    if not matching and named and other_builds == "cant_judge":
+        return CANT_JUDGE
+    judged = _judge_one("", name, version, None, matching, manager) if matching else None
+    judged = _with_rivals(judged, entries, "", name, version, None, manager)
+    return judged.status if judged is not None else "absent"
+
+
+def _with_rivals(
+    judged: Judged | None,
+    entries: Entries,
+    key: str,
+    name: str,
+    version: str,
+    installed: datetime | None,
+    manager: str,
+) -> Judged | None:
+    """A package judged as Arch's (`judged`, None when no entry for Arch's builds covers it),
+    against the entries for Omarchy's builds too when it may be one of those: only an answer
+    both give stands, or fixed for Omarchy's when no entry covers Arch's."""
+    matching = [e for e in entries.rivals(name) if _matches(e, version)]
     if not matching:
-        return CANT_JUDGE if named and other_builds == "cant_judge" else "absent"
-    return _judge_one("", name, version, None, matching, manager).status
+        return judged
+    rival = _judge_one(key, name, version, installed, matching, manager)
+    if judged is None and rival.status == FIXED:
+        return rival
+    if judged is not None and judged.status in (rival.status, CANT_JUDGE):
+        return judged
+    why = "whether it's Omarchy's own build or Arch's isn't known, and the answer depends on it"
+    return Judged(
+        key, name, version[:100], installed.isoformat() if installed else None, CANT_JUDGE,
+        rival.fixed, why,
+    )  # fmt: skip
 
 
 def _events(history: list[dict[str, Any]], name: str, arch: str | None) -> list[dict[str, Any]]:
@@ -386,7 +515,7 @@ def _arrival(
     package: Judged,
     history: list,
     earlier: list,
-    entries: list,
+    entries: Entries,
     manager: str,
     complete: bool,
     other_builds: str,
@@ -439,7 +568,7 @@ def _arrival(
 
 
 def _vulnerable_before(
-    history: list, earlier: list, entries: list, manager: str, when: str, other_builds: str
+    history: list, earlier: list, entries: Entries, manager: str, when: str, other_builds: str
 ) -> bool:
     """Whether anything the pack covers was still vulnerable (or couldn't be
     judged) just before `when`: the last change before it, under any name
@@ -479,7 +608,7 @@ def _vulnerable_before(
 
 
 def _removed(
-    history: list, entries: list, manager: str, start: datetime, other_builds: str
+    history: list, entries: Entries, manager: str, start: datetime, other_builds: str
 ) -> datetime | None:
     """When the last vulnerable version an entry covers was removed in the
     window, if one was (the package history says so)."""
@@ -563,6 +692,9 @@ def _judge_one(
             )
             continue
         try:
+            if manager == "pacman" and not PACMAN_VERSION.fullmatch(version):
+                # Without its release it would compare equal to every release of that version.
+                raise VersionError(f"not a pacman package's version: {version[:100]!r}")
             older = compare(manager, version, entry.fixed) < 0
         except VersionError as exc:
             return Judged(key, name, version[:100], when, CANT_JUDGE, entry.fixed, str(exc))

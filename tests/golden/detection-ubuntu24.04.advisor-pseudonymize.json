@@ -652,6 +652,11 @@
     "entities_complete": true,
     "excerpts": [
      {
+      "when": "2026-12-20T18:09:46",
+      "where": "web_logs:/var/log/nginx/access.log",
+      "text": "127.0.0.1 - - [20/Dec/2026:18:09:46 +0000] \"GET /cc-shell.php?c=[MASKED:value]&f=[MASKED:exploit:traversal] HTTP/1.1\" 200 65 \"-\" \"curl/8.5.0\""
+     },
+     {
       "when": "2026-12-20T18:09:45",
       "where": "web_logs:/var/log/nginx/access.log",
       "text": "127.0.0.1 - - [20/Dec/2026:18:09:45 +0000] \"GET /cc-shell.php?c=[MASKED:value] HTTP/1.1\" 200 65 \"-\" \"curl/8.5.0\""
@@ -670,11 +675,6 @@
       "when": "2026-12-20T18:09:46",
       "where": "web_logs:/var/log/nginx/access.log",
       "text": "127.0.0.1 - - [20/Dec/2026:18:09:46 +0000] \"GET /cc-shell.php?c=[MASKED:value] HTTP/1.1\" 200 65 \"-\" \"curl/8.5.0\""
-     },
-     {
-      "when": "2026-12-20T18:09:46",
-      "where": "web_logs:/var/log/nginx/access.log",
-      "text": "127.0.0.1 - - [20/Dec/2026:18:09:46 +0000] \"GET /cc-shell.php?c=[MASKED:value]&f=[MASKED:exploit:traversal] HTTP/1.1\" 200 65 \"-\" \"curl/8.5.0\""
      },
      {
       "text": "… and 1 more"
@@ -1014,27 +1014,30 @@
       "text": "9CFE540393: to=<EMAIL-1-0000>, relay=none, delay=0.09, delays=0.04/0.02/0/0.03, dsn=5.0.0, status=bounced (d1.invalid)"
      },
      {
-      "when": "2026-12-20T18:09:57",
+      "when": "2026-12-20T18:09:59",
       "where": "mail_journal",
-      "text": "A2EA140394: to=<EMAIL-2-0000>, relay=none, delay=0.06, delays=0.01/0.04/0/0.01, dsn=5.0.0, status=bounced (d2.invalid)"
+      "text": "4B04140393: to=<EMAIL-2-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d0.invalid)"
      },
      {
       "when": "2026-12-20T18:09:57",
       "where": "mail_journal",
-      "text": "AC4EF406FC: to=<EMAIL-3-0000>, relay=none, delay=0.04, delays=0.01/0.01/0/0.02, dsn=5.0.0, status=bounced (d3.invalid)"
+      "text": "A2EA140394: to=<EMAIL-3-0000>, relay=none, delay=0.06, delays=0.01/0.04/0/0.01, dsn=5.0.0, status=bounced (d2.invalid)"
+     },
+     {
+      "when": "2026-12-20T18:09:59",
+      "where": "mail_journal",
+      "text": "4456E40393: to=<EMAIL-4-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d59.invalid)"
      },
      {
       "when": "2026-12-20T18:09:57",
       "where": "mail_journal",
-      "text": "B7E63406FD: to=<EMAIL-4-0000>, relay=none, delay=0.03, delays=0.02/0/0/0.01, dsn=5.0.0, status=bounced (d4.invalid)"
-     },
-     {
-      "when": "2026-12-20T18:09:57",
-      "where": "mail_journal",
-      "text": "C013E40391: to=<EMAIL-5-0000>, relay=none, delay=0.02, delays=0.01/0/0/0.01, dsn=5.0.0, status=bounced (d5.invalid)"
+      "text": "AC4EF406FC: to=<EMAIL-5-0000>, relay=none, delay=0.04, delays=0.01/0.01/0/0.02, dsn=5.0.0, status=bounced (d3.invalid)"
      },
      {
       "text": "… and 45 more"
+     },
+     {
+      "text": "50 of 60 logged events are listed, the most serious first."
      }
     ],
     "uncertain": null,
@@ -1065,27 +1068,30 @@
       "text": "9CFE540393: to=<EMAIL-1-0000>, relay=none, delay=0.09, delays=0.04/0.02/0/0.03, dsn=5.0.0, status=bounced (d1.invalid)"
      },
      {
-      "when": "2026-12-20T18:09:57",
+      "when": "2026-12-20T18:09:59",
       "where": "mail_journal",
-      "text": "A2EA140394: to=<EMAIL-2-0000>, relay=none, delay=0.06, delays=0.01/0.04/0/0.01, dsn=5.0.0, status=bounced (d2.invalid)"
+      "text": "4B04140393: to=<EMAIL-2-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d0.invalid)"
      },
      {
       "when": "2026-12-20T18:09:57",
       "where": "mail_journal",
-      "text": "AC4EF406FC: to=<EMAIL-3-0000>, relay=none, delay=0.04, delays=0.01/0.01/0/0.02, dsn=5.0.0, status=bounced (d3.invalid)"
+      "text": "A2EA140394: to=<EMAIL-3-0000>, relay=none, delay=0.06, delays=0.01/0.04/0/0.01, dsn=5.0.0, status=bounced (d2.invalid)"
+     },
+     {
+      "when": "2026-12-20T18:09:59",
+      "where": "mail_journal",
+      "text": "4456E40393: to=<EMAIL-4-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d59.invalid)"
      },
      {
       "when": "2026-12-20T18:09:57",
       "where": "mail_journal",
-      "text": "B7E63406FD: to=<EMAIL-4-0000>, relay=none, delay=0.03, delays=0.02/0/0/0.01, dsn=5.0.0, status=bounced (d4.invalid)"
-     },
-     {
-      "when": "2026-12-20T18:09:57",
-      "where": "mail_journal",
-      "text": "C013E40391: to=<EMAIL-5-0000>, relay=none, delay=0.02, delays=0.01/0/0/0.01, dsn=5.0.0, status=bounced (d5.invalid)"
+      "text": "AC4EF406FC: to=<EMAIL-5-0000>, relay=none, delay=0.04, delays=0.01/0.01/0/0.02, dsn=5.0.0, status=bounced (d3.invalid)"
      },
      {
       "text": "… and 45 more"
+     },
+     {
+      "text": "50 of 150 logged events are listed, the most serious first."
      }
     ],
     "uncertain": null,
@@ -1137,6 +1143,9 @@
      },
      {
       "text": "… and 45 more"
+     },
+     {
+      "text": "50 of 150 logged events are listed, the most serious first."
      }
     ],
     "uncertain": null,

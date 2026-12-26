@@ -211,7 +211,7 @@
   },
   {
    "check": "pack.exposure",
-   "findings": 0,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -345,19 +345,74 @@
  ],
  "exposures": [
   {
-   "exposed_from": null,
+   "exposed_from": "2026-10-20T00:00:00+00:00",
    "exposed_until": null,
    "fix_time_exact": false,
    "judged": true,
    "pack": "golden-test-2026-10",
-   "share": 0.0,
-   "status": "unknown release",
+   "share": 1.0,
+   "status": "vulnerable",
    "version": 1,
    "window_end": null,
    "window_start": "2026-10-20T00:00:00+00:00"
   }
  ],
  "findings": [
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "package:php-fpm",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "packages",
+      "php-fpm x86_64"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "php-fpm 8.5.14-1 is before the fix 8.5.15-1 (golden-test-2026-10 v1)",
+   "title": "A package is vulnerable to a threat a pack describes",
+   "uncertain": null,
+   "uncited": 0,
+   "variant": "vulnerable"
+  },
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "uncited": 0,
+   "variant": "mitigation_missing"
+  },
   {
    "attack": [
     "T1136.001"
@@ -391,6 +446,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -426,6 +482,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -458,6 +515,7 @@
    "summary": "/etc (at): mode 40755 \u2192 40775",
    "title": "A package file became writable by its group or everyone",
    "uncertain": null,
+   "uncited": 0,
    "variant": "permissions"
   },
   {
@@ -490,6 +548,7 @@
    "summary": "/var/cache/pacman (pacman): mode 40755 \u2192 40775",
    "title": "A package file became writable by its group or everyone",
    "uncertain": null,
+   "uncited": 0,
    "variant": "permissions"
   },
   {
@@ -527,6 +586,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -558,6 +618,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -586,6 +647,7 @@
    "summary": "created: group compromise-checker",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -617,6 +679,7 @@
    "summary": "(sd-pam) (pid 349): /usr/lib/systemd/systemd-executor (deleted)",
    "title": "A process still running a replaced program (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -648,6 +711,7 @@
    "summary": "systemd-logind (pid 278): /usr/lib/systemd/systemd-logind (deleted)",
    "title": "A process still running a replaced program (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -679,6 +743,7 @@
    "summary": "systemd-network (pid 297): /usr/lib/systemd/systemd-networkd (deleted)",
    "title": "A process still running a replaced program (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -710,6 +775,7 @@
    "summary": "(sd-pam) (pid 349): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libgssapi_krb5.so.2.2 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -741,6 +807,7 @@
    "summary": "agetty (pid 333): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libsystemd.so.0.45.0 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -772,6 +839,7 @@
    "summary": "agetty (pid 334): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libsystemd.so.0.45.0 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -803,6 +871,7 @@
    "summary": "dbus-broker (pid 274): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libm.so.6 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -834,6 +903,7 @@
    "summary": "dbus-broker-lau (pid 270): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libexpat.so.1.13.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -865,6 +935,7 @@
    "summary": "gpg-agent (pid 422): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libgcrypt.so.20.8.9 (deleted), /usr/lib/libgpg-error.so.0.42.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -896,6 +967,7 @@
    "summary": "sshd-session (pid 341): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -927,6 +999,7 @@
    "summary": "sshd-session (pid 358): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libaudit.so.1.0.0 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libcap-ng.so.0.0.0 (deleted), /usr/lib/libcrypto.so.4 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -958,6 +1031,7 @@
    "summary": "systemd-logind (pid 278): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/systemd/libsystemd-shared-262.2-1.so (deleted), /usr/lib/systemd/systemd-logind (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -989,6 +1063,7 @@
    "summary": "systemd-network (pid 297): /usr/lib/ld-linux-x86-64.so.2 (deleted), /usr/lib/libc.so.6 (deleted), /usr/lib/libsystemd.so.0.45.0 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted), /usr/lib/systemd/libsystemd-shared-262.2-1.so (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -1018,6 +1093,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -1044,6 +1120,7 @@
    "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
    "title": "A traversal attack refused",
    "uncertain": null,
+   "uncited": 0,
    "variant": "refused"
   },
   {
@@ -1074,6 +1151,7 @@
    "summary": "/etc/default/grub (grub): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1104,6 +1182,7 @@
    "summary": "/etc/fstab (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1134,6 +1213,7 @@
    "summary": "/etc/locale.gen (glibc): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1164,6 +1244,7 @@
    "summary": "/etc/mkinitcpio.conf (mkinitcpio): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1194,6 +1275,7 @@
    "summary": "/etc/nginx/nginx.conf (nginx): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1224,6 +1306,7 @@
    "summary": "/etc/pacman.d/mirrorlist (pacman-mirrorlist): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1254,6 +1337,7 @@
    "summary": "/etc/postfix/main.cf (postfix): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1284,6 +1368,7 @@
    "summary": "/etc/resolv.conf (filesystem): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1314,6 +1399,7 @@
    "summary": "/etc/shells (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1344,6 +1430,7 @@
    "summary": "/etc/ssh/sshd_config (openssh): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1374,6 +1461,7 @@
    "summary": "/etc/subgid (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1404,6 +1492,7 @@
    "summary": "/etc/subuid (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1434,23 +1523,23 @@
    "summary": "/var/spool/atd/.SEQ (at): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
-  "pack golden-test-2026-10 v1 has no entry for this host's release (arch)",
   "login hours not judged for 1 account: fewer than 10 logins or 21 days of history"
  ],
  "score": {
-  "band": "Elevated",
+  "band": "High",
   "chains": [],
   "contributors": [
    {
     "capped": null,
     "check": "package.changed",
     "contribution": 1.3863,
-    "finding": 2,
+    "finding": 4,
     "ratio": 4.0,
     "share": 0.5579,
     "title": "A package file became writable by its group or everyone"
@@ -1459,7 +1548,7 @@
     "capped": "family",
     "check": "package.changed",
     "contribution": 0.6931,
-    "finding": 3,
+    "finding": 5,
     "ratio": 4.0,
     "share": 0.2789,
     "title": "A package file became writable by its group or everyone"
@@ -1468,16 +1557,17 @@
     "capped": null,
     "check": "account.log_changes",
     "contribution": 0.4055,
-    "finding": 6,
+    "finding": 8,
     "ratio": 1.5,
     "share": 0.1632,
     "title": "An account or group was changed (from the logs)"
    }
   ],
   "hygiene_and_exposure": {
-   "band": "medium",
+   "band": "high",
    "counts": {
     "exposure": {
+     "high": 2,
      "medium": 1
     },
     "hygiene": {
@@ -1486,10 +1576,21 @@
     }
    }
   },
-  "log_odds": -1.4069,
+  "log_odds": 0.2025,
   "prior": 0.02,
   "prior_source": "golden",
-  "probability": 0.1967,
+  "probability": 0.5505,
+  "raised_by": [
+   {
+    "log_raise": 1.6094379124341003,
+    "pack": "golden-test-2026-10",
+    "ratio": 5.0,
+    "share": 1.0,
+    "status": "vulnerable",
+    "version": 1
+   }
+  ],
+  "raised_prior": 0.0926,
   "version": 8
  },
  "whitelist": {

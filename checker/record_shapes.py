@@ -286,6 +286,7 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "exe": OPT_TEXT,
         "cwd": OPT_TEXT,
         "argv": OPT_TEXT,
+        "argv_cut": _or_none(_flag),
         "success": OPT_TEXT,
     },
     ("unusual_files", "unusual_file"): {"kind": OPT_TEXT},

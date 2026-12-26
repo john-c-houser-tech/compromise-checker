@@ -18,6 +18,7 @@ from checker.checks import (
     parse_time,
     span,
 )
+from checker.checks.citing import cite
 from checker.checks.packaged import (
     NEW_VARIANT,
     VARIANT,
@@ -28,7 +29,7 @@ from checker.checks.packaged import (
     unverified_note,
     updated,
 )
-from checker.checks.web import WEB_USERS
+from checker.checks.web import WEB_USERS, look
 from checker.events import _SOURCE_ONLY, DUPLICATE_NEAR
 
 SYSTEM_UID_MAX = 999  # service accounts: 1-999 (login.defs SYS_UID_MAX)
@@ -331,7 +332,7 @@ def _made_for_this_tool(context: Context) -> set[int]:
     if not made:
         return set()
     index, event, at = max(made, key=lambda m: m[2])
-    if not collected - SETUP_WINDOW <= at <= collected:
+    if not timedelta(0) <= collected - at <= SETUP_WINDOW:
         return set()
     if any(
         e.type in ("account.deleted", "account.renamed") and later is not None and later >= at
@@ -704,7 +705,7 @@ def guessed(context: Context) -> list[Finding]:
         if not address or moment is None:
             continue
         before = [
-            i for t, i in failures.get(address, []) if moment - GUESSING_WINDOW <= t <= moment
+            i for t, i in failures.get(address, []) if timedelta(0) <= moment - t <= GUESSING_WINDOW
         ]
         if len(before) < GUESSES_BEFORE_SUCCESS:
             continue
@@ -717,9 +718,10 @@ def guessed(context: Context) -> list[Finding]:
                 "high",
                 f"{user} from {address}: {len(before)} failures in the 24 hours before",
                 [f"account:{user}", f"address:{address}"],
-                [{"event": i} for i in before[-20:]] + [{"event": index}],
+                [{"event": i} for i in [index, *before[-20:]]],  # the login that got in first
                 context.events[before[0]].corrected,
                 event.corrected,
+                uncited=max(0, len(before) - 20),
             )
         )
     return findings
@@ -776,7 +778,7 @@ def logins(context: Context) -> list[Finding]:
                 "medium",
                 f"{address}: {len(hits)} login(s) as {', '.join(users)}",
                 [f"address:{address}"] + [f"account:{u}" for u in users],
-                [{"event": i} for i, _ in hits],
+                cite(hits, limit=None)[0],
                 first,
                 last,
                 variant="new_address",
@@ -870,7 +872,8 @@ def login_hours(context: Context) -> list[Finding]:
                 f" usually {_hour_ranges(usual) or 'no hour yet'} UTC ({count} logins over"
                 f" {days} days)",
                 [f"account:{user}"],
-                [{"event": i} for i, _ in hits[:20]],
+                # Every one: a whitelist rule about each login must see them all.
+                cite(((i, context.events[i]) for i, _ in hits), limit=None)[0],
                 hits[0][1].isoformat(),
                 hits[-1][1].isoformat(),
             )
@@ -937,7 +940,7 @@ def su_and_passwords(context: Context) -> list[Finding]:
                 band,
                 f"{who}{' → ' + target if target else ''}: {len(hits)} time(s)",
                 [f"account:{who}"] + ([f"account:{target}"] if target else []),
-                [{"event": i} for i, _ in hits],
+                cite(hits, look, limit=None)[0],
                 first,
                 last,
                 variant=variant,

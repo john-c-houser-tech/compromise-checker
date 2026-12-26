@@ -81,7 +81,10 @@ from checker.snapshot import Snapshot
 # net.config; a rotated copy holds the old log only when it's no smaller
 # 54: a web shell's command is read up to the shell's own punctuation, and after `sh -c --`
 # 55: and past what only leads up to it: a subshell, a variable set for it, `env`, `exec`
-CHECKS_VERSION = 55
+# 56: Arch and Omarchy are judged by a threat pack's `arch` entries, each build by the entry
+# for its own repository
+# 57: a finding on many events cites the most serious first, and counts the ones it leaves out
+CHECKS_VERSION = 57
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"
@@ -123,6 +126,8 @@ class Finding:
     # A threat pack's ATT&CK techniques for it (its own detection's, or its threat's for an
     # exposure), which `attack` is made from once the band is final (checker/attack.py).
     pack_attack: list[str] | None = None
+    # How many more logged events it rests on than `evidence` cites (checker/checks/citing.py).
+    uncited: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         found = asdict(self)
@@ -172,6 +177,7 @@ class Context:
     packs: list[Any] = field(default_factory=list)
     collected_at: str | None = None
     exposures: list[Any] = field(default_factory=list)
+    pack_origins: Any = None  # whose builds pacman's packages are (checker.packs.exposure.Origins)
     # PAM modules (every one since V.7) checked against the distribution's own
     # packages (checker.official): {"files": {path: result}, ...}, or None when that
     # wasn't done for this collection (turned off, or not run).

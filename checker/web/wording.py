@@ -1202,8 +1202,11 @@ def _event_refs(finding: dict) -> list[int]:
 def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type, sources) -> dict:
     """A finding's excerpts. "and N more" counts only what could really be shown, and a
     reference that leads nowhere is said, so nothing reads as more evidence than there is."""
+    from checker.report import partly_cited
+
     try:
         found = excerpts(finding, events, snapshot or snapshot_type({}, {}), baselines)
+        note = partly_cited(finding)
     except Exception:  # noqa: BLE001 - one finding's odd data loses its own excerpts only
         return {**_finding(finding), "excerpts": [], "missing": True, "cited": True}
     real = [e for e in found if e.get("where") or e.get("when")]
@@ -1221,6 +1224,8 @@ def _with_excerpts(finding, events, snapshot, baselines, excerpts, snapshot_type
     beyond = len(refs) - lost - len(real)
     if beyond > 0:
         real.append({"where": "", "when": "", "text": f"… and {beyond} more"})
+    if real and note:
+        real.append({"where": "", "when": "", "text": note})
     return {
         **_finding(finding),
         "excerpts": real,

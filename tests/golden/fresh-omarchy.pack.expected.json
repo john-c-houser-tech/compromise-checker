@@ -211,7 +211,7 @@
   },
   {
    "check": "pack.exposure",
-   "findings": 0,
+   "findings": 2,
    "status": "ran"
   },
   {
@@ -345,19 +345,74 @@
  ],
  "exposures": [
   {
-   "exposed_from": null,
+   "exposed_from": "2026-10-20T00:00:00+00:00",
    "exposed_until": null,
    "fix_time_exact": false,
    "judged": true,
    "pack": "golden-test-2026-10",
-   "share": 0.0,
-   "status": "unknown release",
+   "share": 1.0,
+   "status": "vulnerable",
    "version": 1,
    "window_end": null,
    "window_start": "2026-10-20T00:00:00+00:00"
   }
  ],
  "findings": [
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "package:php-fpm",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [
+    {
+     "item": [
+      "packages",
+      "php-fpm x86_64"
+     ]
+    }
+   ],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "php-fpm 8.5.13-1 is before the fix 8.5.15-1 (golden-test-2026-10 v1)",
+   "title": "A package is vulnerable to a threat a pack describes",
+   "uncertain": null,
+   "uncited": 0,
+   "variant": "vulnerable"
+  },
+  {
+   "attack": [],
+   "band": "high",
+   "category": "exposure",
+   "check": "pack.exposure",
+   "contribution": 0.0,
+   "entities": [
+    "setting:session.upload_progress.enabled",
+    "pack:golden-test-2026-10"
+   ],
+   "entities_complete": true,
+   "evidence": [],
+   "first_seen": null,
+   "last_seen": null,
+   "likelihood_ratio": null,
+   "new": false,
+   "raised_by_pack": null,
+   "ratio": 20.0,
+   "summary": "session.upload_progress.enabled should be off (upload-progress-off, golden-test-2026-10 v1): /etc/php/php.ini pool www: on (PHP's default: set in no file)",
+   "title": "A threat pack's mitigation isn't in place",
+   "uncertain": null,
+   "uncited": 0,
+   "variant": "mitigation_missing"
+  },
   {
    "attack": [
     "T1136.001"
@@ -384,6 +439,7 @@
    "summary": "created: owner UID 1000",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -419,6 +475,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -454,6 +511,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -486,6 +544,7 @@
    "summary": "/var/cache/pacman (pacman): mode 40755 \u2192 40775",
    "title": "A package file became writable by its group or everyone",
    "uncertain": null,
+   "uncited": 0,
    "variant": "permissions"
   },
   {
@@ -517,6 +576,7 @@
    "summary": "/etc/pam.d/greetd-greeter: session optional pam_exec.so quiet /usr/bin/rm -f /run/omarchy-splash-progress /run/omarchy-splash-scale",
    "title": "PAM runs a program (pam_exec)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -548,6 +608,7 @@
    "summary": "/etc/pam.d/omarchy-login: auth [success=ignore ignore=ignore default=1] pam_exec.so quiet quiet_log /bin/sh -c [PATH=/usr/bin; test -n \"$PAM_USER\" && home=$(getent passwd \"$PAM_USER\" | cut -d: -f6) && test -n \"$home\" && test -f \"$home/.local/share/keyrings/login.keyring\"]",
    "title": "PAM runs a program (pam_exec)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -585,6 +646,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -616,6 +678,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -644,6 +707,7 @@
    "summary": "created: group compromise-checker",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -675,6 +739,7 @@
    "summary": "dbus-broker-lau (pid 279): /usr/lib/libexpat.so.1.13.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -706,6 +771,7 @@
    "summary": "sshd-session (pid 346): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -737,6 +803,7 @@
    "summary": "sshd-session (pid 362): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -768,6 +835,7 @@
    "summary": "systemd (pid 1): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -799,6 +867,7 @@
    "summary": "systemd-journal (pid 213): /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -830,6 +899,7 @@
    "summary": "systemd-network (pid 300): /usr/lib/libzstd.so.1.5.7 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -861,6 +931,7 @@
    "summary": "systemd-udevd (pid 214): /usr/lib/libcrypto.so.4 (deleted), /usr/lib/libtss2-esys.so.0.0.1 (deleted), /usr/lib/libtss2-mu.so.0.0.1 (deleted), /usr/lib/libtss2-rc.so.0.0.0 (deleted), /usr/lib/libtss2-sys.so.1.0.1 (deleted)",
    "title": "A process still uses replaced system libraries (restart it after the update)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "replaced"
   },
   {
@@ -890,6 +961,7 @@
    "summary": "/home/owner/.config/autostart/limine-snapper-notify.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -919,6 +991,7 @@
    "summary": "/home/owner/.config/autostart/org.fcitx.Fcitx5.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -948,6 +1021,7 @@
    "summary": "/home/owner/.config/autostart/print-applet.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -977,6 +1051,7 @@
    "summary": "/home/proofuser/.config/autostart/limine-snapper-notify.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -1006,6 +1081,7 @@
    "summary": "/home/proofuser/.config/autostart/org.fcitx.Fcitx5.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -1035,6 +1111,7 @@
    "summary": "/home/proofuser/.config/autostart/print-applet.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -1064,6 +1141,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -1093,6 +1171,7 @@
    "summary": "/home/scanner/.config/autostart/limine-snapper-notify.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -1122,6 +1201,7 @@
    "summary": "/home/scanner/.config/autostart/org.fcitx.Fcitx5.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -1151,6 +1231,7 @@
    "summary": "/home/scanner/.config/autostart/print-applet.desktop",
    "title": "A user's autostart entry",
    "uncertain": null,
+   "uncited": 0,
    "variant": "autostart"
   },
   {
@@ -1177,6 +1258,7 @@
    "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
    "title": "A traversal attack refused",
    "uncertain": null,
+   "uncited": 0,
    "variant": "refused"
   },
   {
@@ -1207,6 +1289,7 @@
    "summary": "/etc/bluetooth/main.conf (bluez): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1237,6 +1320,7 @@
    "summary": "/etc/conf.d/snapper (snapper): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1267,6 +1351,7 @@
    "summary": "/etc/cups/cups-files.conf (cups): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1297,6 +1382,7 @@
    "summary": "/etc/default/grub (grub): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1327,6 +1413,7 @@
    "summary": "/etc/fstab (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1357,6 +1444,7 @@
    "summary": "/etc/greetd/config.toml (greetd): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1387,6 +1475,7 @@
    "summary": "/etc/locale.gen (glibc): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1417,6 +1506,7 @@
    "summary": "/etc/mkinitcpio.conf (mkinitcpio): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1447,6 +1537,7 @@
    "summary": "/etc/nginx/nginx.conf (nginx): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1477,6 +1568,7 @@
    "summary": "/etc/nsswitch.conf (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1507,6 +1599,7 @@
    "summary": "/etc/pacman.conf (pacman): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1537,6 +1630,7 @@
    "summary": "/etc/pacman.d/mirrorlist (pacman-mirrorlist): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1567,6 +1661,7 @@
    "summary": "/etc/pam.d/system-auth (pambase): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1597,6 +1692,7 @@
    "summary": "/etc/plymouth/plymouthd.conf (plymouth): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1627,6 +1723,7 @@
    "summary": "/etc/postfix/main.cf (postfix): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1657,6 +1754,7 @@
    "summary": "/etc/resolv.conf (filesystem): mode",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1687,6 +1785,7 @@
    "summary": "/etc/security/faillock.conf (pam): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1717,6 +1816,7 @@
    "summary": "/etc/security/pam_env.conf (pam): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1747,6 +1847,7 @@
    "summary": "/etc/shells (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1777,6 +1878,7 @@
    "summary": "/etc/skel/.bashrc (bash): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1807,6 +1909,7 @@
    "summary": "/etc/ssh/sshd_config (openssh): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1837,6 +1940,7 @@
    "summary": "/etc/subgid (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1867,6 +1971,7 @@
    "summary": "/etc/subuid (filesystem): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1897,6 +2002,7 @@
    "summary": "/etc/ufw/after.rules (ufw): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1927,6 +2033,7 @@
    "summary": "/etc/ufw/after6.rules (ufw): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1957,6 +2064,7 @@
    "summary": "/etc/ufw/ufw.conf (ufw): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -1987,6 +2095,7 @@
    "summary": "/etc/ufw/user.rules (ufw): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -2017,6 +2126,7 @@
    "summary": "/etc/ufw/user6.rules (ufw): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -2047,23 +2157,24 @@
    "summary": "/var/spool/atd/.SEQ (at): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],
  "gaps": [
   "no outside port scan with this collection (turned off for this server, or from before the scan), so listeners hidden from the server's tables weren't looked for",
-  "pack golden-test-2026-10 v1 has no entry for this host's release (omarchy)",
+  "pack golden-test-2026-10 v1: whether php-fpm came from Omarchy's own repository isn't known (this collection wasn't checked against the signed packages (verify off, or not run)); judged as Arch's",
   "login hours not judged for 1 account: fewer than 10 logins or 21 days of history"
  ],
  "score": {
-  "band": "High",
+  "band": "Critical",
   "chains": [],
   "contributors": [
    {
     "capped": null,
     "check": "account.log_changes",
     "contribution": 1.3863,
-    "finding": 0,
+    "finding": 2,
     "ratio": 4.0,
     "share": 0.2637,
     "title": "An account or group was changed (from the logs)"
@@ -2072,7 +2183,7 @@
     "capped": null,
     "check": "package.changed",
     "contribution": 1.3863,
-    "finding": 3,
+    "finding": 5,
     "ratio": 4.0,
     "share": 0.2637,
     "title": "A package file became writable by its group or everyone"
@@ -2081,7 +2192,7 @@
     "capped": null,
     "check": "pam.changes",
     "contribution": 1.3863,
-    "finding": 4,
+    "finding": 6,
     "ratio": 4.0,
     "share": 0.2637,
     "title": "PAM runs a program (pam_exec)"
@@ -2090,7 +2201,7 @@
     "capped": "family",
     "check": "pam.changes",
     "contribution": 0.6931,
-    "finding": 5,
+    "finding": 7,
     "ratio": 4.0,
     "share": 0.1318,
     "title": "PAM runs a program (pam_exec)"
@@ -2099,16 +2210,17 @@
     "capped": null,
     "check": "account.log_changes",
     "contribution": 0.4055,
-    "finding": 8,
+    "finding": 10,
     "ratio": 1.5,
     "share": 0.0771,
     "title": "An account or group was changed (from the logs)"
    }
   ],
   "hygiene_and_exposure": {
-   "band": "medium",
+   "band": "high",
    "counts": {
     "exposure": {
+     "high": 2,
      "medium": 1
     },
     "hygiene": {
@@ -2117,10 +2229,21 @@
     }
    }
   },
-  "log_odds": 1.3657,
+  "log_odds": 2.9751,
   "prior": 0.02,
   "prior_source": "golden",
-  "probability": 0.7967,
+  "probability": 0.9514,
+  "raised_by": [
+   {
+    "log_raise": 1.6094379124341003,
+    "pack": "golden-test-2026-10",
+    "ratio": 5.0,
+    "share": 1.0,
+    "status": "vulnerable",
+    "version": 1
+   }
+  ],
+  "raised_prior": 0.0926,
   "version": 8
  },
  "whitelist": {

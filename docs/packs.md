@@ -95,6 +95,35 @@ scanner's, not this tool's.
   pack: a pull there reports it as a problem every time (keeping the pack's earlier
   version, and pulling the others) until the checker is upgraded. So one goes out
   only after a checker release that reads it.
+- **Arch and Omarchy** are one release, `arch`: both are rolling, so there is no
+  version to name. An entry judges only its own repository's builds: Arch's
+  (`core`, `extra`, `multilib`), or Omarchy's with `repository: omarchy`.
+
+  ```yaml
+      - release: arch
+        binary_names: [php-fpm]
+        fixed: "8.5.12-1"            # with pacman's release, as installed
+        source: https://archive.archlinux.org/packages/p/php-fpm/
+  ```
+
+  Pacman's records don't say which repository a package came from. On an Omarchy
+  machine the checker asks Omarchy's package list whether that repository has its
+  own build of a package an entry names. If it has, or the package was built on
+  the machine or installed from a file, Arch's fix says nothing about it: it
+  reads "can't judge", older or newer. When the list can't be read, or `verify`
+  is off, the package is judged as Arch's and a coverage line says so. If the
+  pack also has an entry for Omarchy's builds of it, both are tried, and it
+  reads "can't judge" unless they agree. An entry for Omarchy's builds alone says
+  nothing of Arch's, which read "not affected": when both are affected, name both.
+  A coverage line also says when the
+  server uses other repositories (`chaotic-aur`, say), since a package may be
+  from one of those, and when a collection doesn't record whether a package was
+  built on the machine. The list is today's, so a package Omarchy has since
+  stopped building reads as Arch's.
+  Other systems based on Arch (Manjaro, EndeavourOS) aren't covered.
+  `pack_proof.py` proves entries for Arch's builds, not for Omarchy's.
+  Checker 0.3.9 and earlier refuse a pack with one, as 0.1.1 did `native`: it
+  goes out only after a checker release that reads it.
 - **Several repositories on one release** are told apart by a `versions` glob on
   the installed version. A package matching several entries is vulnerable if
   any says so.
@@ -220,7 +249,10 @@ Releases are signed by hand; no key is held by CI or any server.
    it only prints the plan; each run costs about a cent a server. Exit status 2
    means nothing failed but something needs a look (listed). It can't tell
    whether the fix version is the vendor's (step 1 does), and doesn't prove
-   RHEL module streams yet. A pack's detections need a proof of their own:
+   RHEL module streams yet, nor Omarchy's own builds. Arch's come from its package
+   archive. One for a package the server already had, a kernel, or a build pacman
+   refuses is only recorded by pacman, which is what a collection reads. A
+   pack's detections need a proof of their own:
    `tests/integration/php2shell_proof.py` is the model (it runs no exploit).
 3. Sign the pack: `minisign -S -s pack.key -m PACK.yaml -t "ID version N"`.
 4. Write the index, in a clone of the packs repository: `checker packs index .`

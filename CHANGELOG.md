@@ -9,7 +9,7 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.11 (2026-12-26)
 
 - Security fix: a check offered a server the operator's own SSH key
   (`~/.ssh/id_ed25519` and the like, when it had no passphrase) before the key or

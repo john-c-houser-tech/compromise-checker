@@ -224,7 +224,7 @@ scoring, not the parsers or the collector.
 ## Calibration
 
 The ratios are expert estimates. Plan 2.10 tunes them against fresh
-servers on all seven images (false alarms) and the detection proof's
+servers of all nine systems (false alarms) and the detection proof's
 compromised servers (detections), and records the results here.
 `tests/integration/calibrate.py` runs three proofs (on throwaway servers,
 with John's approval). It judges done-means 2 (every clean image Low, with

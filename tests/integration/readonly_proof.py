@@ -35,7 +35,7 @@ from pathlib import Path
 
 import asyncssh
 
-from checker.analysis import parse_bundle
+from checker.analysis import load_official, parse_bundle
 from checker.assess import analyze
 from checker.bundle import walk_bundle
 from checker.collect import collect_hosts
@@ -50,6 +50,8 @@ from checker.evidence import (
     open_bundle,
 )
 from checker.inventory import Host
+from checker.official import summary as official_summary
+from checker.official import verifier_for
 from checker.protocol import Limits
 from checker.transport import fetch_host_key, trust_host_key
 from checker.whitelist import load as whitelist_load
@@ -512,6 +514,8 @@ class Result:
     probability: float | None = None
     band: str | None = None
     findings_by_band: dict = field(default_factory=dict)
+    # Its login files against the distribution's signed packages, as `checker analyze` does it.
+    official: dict = field(default_factory=dict)
     # Plan 2.7b: real `sudo -ll` output read as the collector reads it (off,
     # then on once the scanner's input is logged), and sudo's log line for
     # the lookup parsed as the own-session marking expects: problems found
@@ -1255,7 +1259,11 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             for site in ("/var/www/proof/.user.ini", "/var/www/proof/.htaccess"):
                 if site not in names:
                     result.missing.append(f"{site} (source)")
-            check_parse(result, home, outcome.bundle_id, Path(config.identity_file), scanner_key)
+            # In a thread: it downloads packages, and the other servers' connections go on.
+            await asyncio.to_thread(
+                check_parse,
+                result, home, outcome.bundle_id, Path(config.identity_file), scanner_key,
+            )  # fmt: skip
             result.sudo_listing += check_directory_lookup(
                 home, third.bundle_id, Path(config.identity_file)
             )
@@ -1300,8 +1308,11 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
                 f"{distro}: --keep: leaving {label} running (id {node['id']}); delete it yourself"
             )
         else:
-            await asyncio.to_thread(api.delete, node["id"])
-            print(f"{distro}: deleted {label}")
+            try:
+                await asyncio.to_thread(api.delete, node["id"])
+                print(f"{distro}: deleted {label}")
+            except Exception as exc:  # the end-of-run sweep tries again
+                print(f"{distro}: could not delete {label}: {exc}")
     return result
 
 
@@ -1523,7 +1534,9 @@ def check_parse(result: Result, home: Path, bundle_id: str, identity_file: Path,
             load_config(home).recipients,
             bundle_id=bundle_id,
             whitelist=proof_whitelist(home, row["host"]),
+            verifier=verifier_for(load_config(home).verify, home),
         )
+        result.official = official_summary(load_official(store, row, identity))
     finally:
         store.close()
     score = assessment.get("score") or {}
@@ -1660,6 +1673,7 @@ def report(results: list[Result]) -> bool:
                 print("  firewall modules unchanged by the collection")
             if r.modules_other:
                 print(f"  other modules changed meanwhile (not the collector's): {r.modules_other}")
+            print(f"  login files against the signed packages: {r.official}")
             print(f"  findings on a fresh server (false alarms to tune): {len(r.findings)}")
             for finding in r.findings:
                 print(f"    {finding}")

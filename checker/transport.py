@@ -46,8 +46,8 @@ def _available(names: tuple[str, ...], has: Callable[[], list[bytes]]) -> tuple[
 KEX_ALGS = _available(
     (
         "mlkem768x25519-sha256",
-        "mlkem768nistp256-sha256",
         "mlkem1024nistp384-sha384",
+        "mlkem768nistp256-sha256",
         "sntrup761x25519-sha512",  # servers from before ML-KEM, where this machine has liboqs
         "sntrup761x25519-sha512@openssh.com",
         "curve25519-sha256",
@@ -85,10 +85,12 @@ MAC_ALGS = (
 
 def _key_only_options() -> asyncssh.SSHClientConnectionOptions:
     """For fetching a host key: asyncssh.get_server_host_key takes no ciphers or MACs itself. The
-    same ones as the login, so that a server isn't trusted first and then refused."""
+    same ones as the login, so that a server isn't trusted first and then refused. Nothing logs
+    in here, so no keys are read (asyncssh would read ~/.ssh's, on the event loop)."""
     return asyncssh.SSHClientConnectionOptions(
-        config=None, encryption_algs=ENCRYPTION_ALGS, mac_algs=MAC_ALGS
-    )
+        config=None, client_keys=None, agent_path=None,
+        encryption_algs=ENCRYPTION_ALGS, mac_algs=MAC_ALGS,
+    )  # fmt: skip
 
 
 # Called with each piece of the collector's stdout as it arrives.

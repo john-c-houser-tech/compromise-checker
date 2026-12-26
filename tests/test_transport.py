@@ -321,6 +321,17 @@ async def test_a_stricter_server_is_still_reached(tmp_path, algs):
             await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
 
 
+async def test_fetching_a_host_key_reads_no_keys_of_ours(tmp_path, monkeypatch):
+    def read(*args, **kwargs):
+        raise AssertionError("read the operator's own keys")
+
+    monkeypatch.setattr(asyncssh.connection, "load_default_keypairs", read)
+    monkeypatch.setattr(asyncssh.connection, "load_default_identities", read)
+    async with picky_server(tmp_path) as (h, known):
+        assert (await fetch_host_key(h, known)).status == "same"
+        assert await transport.same_server(h, h.address, known) == "same"
+
+
 async def test_a_server_with_only_a_sha1_key_exchange_is_refused(tmp_path):
     async with picky_server(tmp_path, kex_algs=["diffie-hellman-group14-sha1"]) as (h, known):
         with pytest.raises(TransportError, match="cannot fetch the host key: No matching key ex"):

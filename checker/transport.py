@@ -62,6 +62,8 @@ KEX_ALGS = _available(
     ),
     get_kex_algs,
 )
+# A server that takes none of these can only use a NIST curve such as P-256, or older.
+_NEWER_KEX = ("mlkem", "sntrup761", "curve25519", "curve448")
 ENCRYPTION_ALGS = _available(
     (
         "chacha20-poly1305@openssh.com",
@@ -138,6 +140,8 @@ class Session:
     account: str | None = None
     client_key_fingerprint: str | None = None
     server_key_fingerprint: str | None = None
+    # Whether the server's SSH takes no key exchange newer than P-256; None when not known.
+    only_older_key_exchange: bool | None = None
     local_address: str | None = None
     local_port: int | None = None
     remote_address: str | None = None
@@ -217,8 +221,26 @@ class _Client(asyncssh.SSHClient):
         self.offered: list[str] = []
         self.sockname: tuple | None = None
         self.peername: tuple | None = None
+        self.only_older_key_exchange: bool | None = None
+
+    def _note_key_exchange(self, conn):
+        """asyncssh says nothing of the key exchange a server offers, so what it chooses from is
+        noted as it chooses. A private name: if it's gone, the choice goes on and nothing is
+        known (tests/test_transport.py would say so)."""
+        choose = getattr(conn, "_choose_alg", None)
+        if choose is None:
+            return
+
+        def noted(kind, ours, theirs):
+            if kind == "key exchange":
+                names = [bytes(name).decode("ascii", "replace") for name in theirs]
+                self.only_older_key_exchange = not any(n.startswith(_NEWER_KEX) for n in names)
+            return choose(kind, ours, theirs)
+
+        conn._choose_alg = noted
 
     def connection_made(self, conn):
+        self._note_key_exchange(conn)
         # Before authentication, so even a refused login records its endpoints.
         self.sockname = conn.get_extra_info("sockname")
         self.peername = conn.get_extra_info("peername")
@@ -420,6 +442,7 @@ async def _connect_and_run(
             session.client_key_fingerprint = client.key_fingerprint
             session.offered_key_fingerprints = list(client.offered)
             session.server_key_fingerprint = conn.get_server_host_key().get_fingerprint("sha256")
+            session.only_older_key_exchange = client.only_older_key_exchange
             session.local_address, session.local_port = conn.get_extra_info("sockname")[:2]
             session.remote_address, session.remote_port = conn.get_extra_info("peername")[:2]
             await asyncio.wait_for(

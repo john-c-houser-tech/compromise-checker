@@ -28,6 +28,9 @@ reviewed.
   Servers already set up keep working as they are, and the commands on their pages
   that take the account away still do.
 - The Help page links to the full guides on GitHub.
+- A server's page says when its SSH takes only older key exchanges, such as P-256,
+  which NIST plans to retire after 2030. It's for information: not a finding, and
+  not in the estimate. It shows from the server's next check.
 
 ## 0.3.10 (2026-12-25)
 

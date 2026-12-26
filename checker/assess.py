@@ -741,6 +741,8 @@ def analyze(
         "findings": found_dicts,
         "checks": ran,
         "coverage": _coverage(row, identity, parsed, snapshot),
+        # For the server's page only: no finding, and nothing in the score (John, 2026-12-26).
+        "only_older_key_exchange": session.get("only_older_key_exchange") is True,
     }
     assessment["coverage"]["gaps"] += [
         f"threat pack not applied: {problem}" for problem in pack_problems or []

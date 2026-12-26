@@ -6384,10 +6384,15 @@ MAX_DECLARED_LINE = 512
 MAX_TMPFILES_NAMES = 1000
 
 
-def _pacman_state(info):
+def _pacman_state(info, absolute):
     """A file's whole state now, with each mode, owner or group difference: what a package's
     declaration must match all of (the controller's declared.py)."""
-    return {"now_mode": format(info.st_mode, "o"), "uid": info.st_uid, "gid": info.st_gid}
+    return {
+        "now_mode": format(info.st_mode, "o"),
+        "uid": info.st_uid,
+        "gid": info.st_gid,
+        "access_list": has_access_list(absolute),
+    }
 
 
 def _declared_read(run, absolute):
@@ -6589,7 +6594,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_mode=format(kind | (mode or 0), "o"),
                 mode=format(info.st_mode, "o"),
-                **_pacman_state(info),
+                **_pacman_state(info, absolute),
             )
             continue
         if uid is not None and info.st_uid != uid:
@@ -6603,7 +6608,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_owner=uid_names.get(uid, str(uid)),
                 owner=uid_names.get(info.st_uid),
-                **_pacman_state(info),
+                **_pacman_state(info, absolute),
             )
         if gid is not None and info.st_gid != gid:
             counts["group"] += 1
@@ -6616,7 +6621,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_group=gid_names.get(gid, str(gid)),
                 group=gid_names.get(info.st_gid),
-                **_pacman_state(info),
+                **_pacman_state(info, absolute),
             )
         if kind == stat.S_IFLNK:
             try:
@@ -6638,7 +6643,7 @@ def verify_pacman(run, module):
                 is_config,
                 expected_mode=format(kind | mode, "o"),
                 mode=format(info.st_mode, "o"),
-                **_pacman_state(info),
+                **_pacman_state(info, absolute),
             )
         if kind != stat.S_IFREG:
             continue
@@ -6842,6 +6847,17 @@ def file_capabilities(absolute):
             return {}, None  # none set, unsupported here, or the file is gone
         raise ValueError(f"capability attribute unreadable: {exc}") from exc
     return decode_capabilities(raw)
+
+
+def has_access_list(absolute):
+    """Whether a file has an access list (setfacl) naming accounts or groups of its own. With one,
+    the mode's group bits are the list's mask, so they don't say who the access is for. None when
+    that can't be read, or the file system keeps no such lists (it may keep another kind)."""
+    try:
+        os.getxattr(path(absolute), "system.posix_acl_access", follow_symlinks=False)
+    except OSError as exc:
+        return False if exc.errno == errno.ENODATA else None
+    return True
 
 
 # Where the system's programs and libraries live: an executable here that no

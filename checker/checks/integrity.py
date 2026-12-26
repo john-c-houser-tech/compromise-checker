@@ -107,7 +107,9 @@ def _mode_kind(title: str) -> str:
     return "permissions"  # its type, a sticky bit, writable or readable by others
 
 
-def _difference(path: str, item: dict) -> tuple[str, str, str, str] | None:
+def _difference(
+    path: str, item: dict, root_group: bool = False
+) -> tuple[str, str, str, str] | None:
     """(title, band, detail, variant) for how a package file differs, the worst of
     its results; None when it only couldn't be checked."""
     results = set(item.get("results") or [item.get("result")])
@@ -137,7 +139,7 @@ def _difference(path: str, item: dict) -> tuple[str, str, str, str] | None:
         else:
             consider("A package file differs from its package", "low", what, "file")
     if "mode" in results:
-        title, band, detail = _mode_change(path, item, critical)
+        title, band, detail = _mode_change(path, item, critical, root_group)
         consider(title, band, detail, _mode_kind(title))
     if "capabilities" in results:
         consider(
@@ -170,8 +172,37 @@ SECRET_FILES = re.compile(r"^/etc/(?:g?shadow-?|sudoers(?:\.d/.*)?|ssh/ssh_host_
 PRIVATE_DIRS = re.compile(r"^/(?:root|home/[^/]+|etc/ssl/private|etc/sudoers\.d|var/lib/[^/]+)$")
 
 
-def _mode_change(path: str, item: dict, critical: bool) -> tuple[str, str, str]:
-    """How a package file's mode changed, rated by what it allows now."""
+def _root_alone(context: Context) -> bool:
+    """Whether root is the only account in the group root (GID 0), of those kept on the server,
+    and nothing runs in that group as anyone else, as a service or container can be set to."""
+    for name in ("accounts", "groups"):
+        section = context.snapshot.sections.get(name)
+        if section is None or not section.complete or not section.items:
+            return False
+    accounts, groups = context.items("accounts"), context.items("groups")
+    if any(type(item.get("gid")) is not int for item in (*accounts.values(), *groups.values())):
+        return False
+    inside = {name for name, item in accounts.items() if item["gid"] == 0}
+    for item in groups.values():
+        if item["gid"] == 0:
+            inside |= set(item.get("members") or [])
+    listed = context.snapshot.live.get("process_summary") or {}
+    if listed.get("listing_complete") is not True:
+        return False  # one left out could be in the group
+    running = context.snapshot.live.get("processes") or []
+    # Real, effective, saved and file-system IDs: sudo starts as someone else but acts as root,
+    # and atd keeps root's group only as its real one, which gives it no access.
+    ids = [(p.get("uids") or [], p.get("gids") or []) for p in running]
+    if not ids or any(len(uids) != 4 or len(gids) != 4 for uids, gids in ids):
+        return False
+    return inside == {"root"} and not any(uids[1] and 0 in gids[1:] for uids, gids in ids)
+
+
+def _mode_change(
+    path: str, item: dict, critical: bool, root_group: bool = False
+) -> tuple[str, str, str]:
+    """How a package file's mode changed, rated by what it allows now. `root_group`: root is the
+    only account in its group, so a file only that group may write is still only root's."""
     now, expected = _mode(item.get("mode")), _mode(item.get("expected_mode"))
     detail = f"mode {item.get('expected_mode')} → {item.get('mode')}"
     if now is None or expected is None:
@@ -185,6 +216,15 @@ def _mode_change(path: str, item: dict, critical: bool) -> tuple[str, str, str]:
     if directory and expected & 0o1000 and not now & 0o1000:
         return "A shared directory lost its sticky bit", "high", detail
     if gained & 0o022:
+        # Nothing gained by others, reading included. And with an access list, the group's bits
+        # may be what a named account was given.
+        for_group = not gained & 0o007 and item.get("access_list") is False
+        if root_group and for_group and item.get("gid") == 0 and not critical:
+            return (
+                "A package file became writable by its group or everyone",
+                "low",
+                f"{detail}, for the group root, which lists no other account",
+            )
         return (
             "A package file became writable by its group or everyone",
             "high" if critical else "medium",
@@ -215,6 +255,7 @@ def package_changed(context: Context) -> list[Finding]:
     # What a repository's package itself declares (Arch: tmpfiles.d, Postfix's table): not a change.
     declared = declared_states.declarations(context.snapshot)
     signed = declared_states.repository_packages(context.snapshot)
+    root_group = _root_alone(context)
     for path, item in context.items("package_changes").items():
         package = item.get("package") or "?"
         results = set(item.get("results") or [item.get("result")])
@@ -235,7 +276,7 @@ def package_changed(context: Context) -> list[Finding]:
             continue
         if declared_states.explained(path, item, declared, context.snapshot, signed):
             continue
-        found = _difference(path, item)
+        found = _difference(path, item, root_group)
         if found is None:
             continue  # unreadable or refused: coverage, not a finding
         title, band, detail, variant = found

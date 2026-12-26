@@ -246,6 +246,11 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A package file only the group `root` may now write is low, in place of medium** (John,
+  2026-12-26; `CHECKS_VERSION` 58). Linode's Arch image ships `/etc` and `/var/cache/pacman`
+  so, and those two mediums made a clean Arch server Elevated (19.7%). With `root` alone in
+  that group nobody gained any access. With the low rating the same server reads 5.8%, Low.
+  What keeps the medium is in `docs/checks.md`.
 - **Weak findings together add at most log 3**
   (`plans/first-check-scoring-plan-2026-12-20.md`, John 2026-12-20; `SCORING_VERSION` 8). A
   production web server's first check, with its false alarms fixed, still read Elevated: the

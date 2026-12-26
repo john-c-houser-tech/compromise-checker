@@ -6388,6 +6388,39 @@ class PacmanVerifyTests(FixtureRoot):
             (plugin["now_mode"], plugin["uid"], plugin["gid"]), ("100666", os.getuid(), os.getgid())
         )
 
+    def test_a_pacman_mode_difference_says_whether_an_access_list_is_behind_it(self):
+        """`setfacl -m u:33:rw` shows as the group's write bit, though the group gained nothing."""
+        self.pacman_fixture()
+        plugin = Path(self.root, "usr/lib/sudo/plugin.so")
+
+        def sent():
+            records = collect(self.root, ["package_verify"])
+            [change] = [
+                r
+                for r in records_named(records, "package_file_changed")
+                if r["path"].endswith("plugin.so")
+            ]
+            return change
+
+        everyone = 0xFFFFFFFF
+        entries = [(1, 6, everyone), (2, 6, 33), (4, 4, everyone), (16, 6, everyone)]
+        entries.append((32, 4, everyone))
+        access_list = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *e) for e in entries)
+        plugin.chmod(0o644)
+        try:
+            os.setxattr(plugin, "system.posix_acl_access", access_list)
+        except OSError as exc:
+            self.skipTest(f"no access lists on this file system: {exc}")
+        self.assertEqual((sent()["now_mode"], sent()["access_list"]), ("100664", True))
+        os.removexattr(plugin, "system.posix_acl_access")
+        plugin.chmod(0o664)
+        self.assertEqual((sent()["now_mode"], sent()["access_list"]), ("100664", False))
+        unsupported = OSError(errno.ENOTSUP, "not supported")
+        from unittest import mock
+
+        with mock.patch.object(os, "getxattr", side_effect=unsupported):
+            self.assertIsNone(sent()["access_list"])  # it may keep another kind
+
     def test_a_package_with_an_epoch_is_checked(self):
         self.write("usr/bin/go", b"trojaned")
         self.package(

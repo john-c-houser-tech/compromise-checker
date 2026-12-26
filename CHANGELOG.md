@@ -10,6 +10,13 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- A fresh Arch server made from Linode's image no longer reads "Elevated" on its first check.
+  That image ships two system folders writable by the group `root`, which has no other account
+  in it, so nobody gained any access. The finding is still listed, now rated low. Where someone
+  else could write, it's rated as before.
+
 ## 0.3.11 (2026-12-26)
 
 - Security fix: a check offered a server the operator's own SSH key

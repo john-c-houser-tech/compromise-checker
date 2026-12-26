@@ -180,6 +180,7 @@ as root.
 | | other package files | low | no |
 | | edited configuration files (hygiene) | info | no |
 | | on RHEL, rpm's other differences: a set-user-ID or set-group-ID bit gained, capabilities changed, a link pointing elsewhere (high); another mode change, owner or group (high for critical programs, else medium) | | no |
+| | on Arch, a file or folder that the group `root` may now write and others gained nothing, when no other account is listed in that group, nothing runs in it as another account and the file has no access list (Linode's Arch image ships `/etc` so); never a critical program. Not seen here: accounts kept in a directory service, a password set for the group, and a process's supplementary groups | low | no |
 | | the package managers' checksum lists changed (expected after updates; a rewrite to hide a replaced file shows here too) | low | yes |
 | `files.privileged` | a set-user-ID, set-group-ID or capability file new since the baseline | high | yes |
 | | outside the system directories (or a device node there), or one no package installed with set-user-ID, set-group-ID or root-equivalent capabilities (`cap_setuid`, `cap_sys_admin`, `cap_dac_override`…) — only when package ownership was loaded completely | high | no |

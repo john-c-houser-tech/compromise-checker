@@ -494,8 +494,9 @@ async def detect(
     label = proof.run_label(distro)
     try:
         node = await proof._create_server(
-            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip()
-        )
+            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip(),
+            size=proof.SIZES.get(distro, proof.NANODE),
+        )  # fmt: skip
     except Exception as exc:
         result.error = f"could not create the server: {type(exc).__name__}: {exc}"
         return result
@@ -672,7 +673,9 @@ async def main() -> int:
         with tempfile.TemporaryDirectory(prefix="cc-detect-") as work:
             results = await asyncio.gather(
                 *(
-                    detect(api, d, args.region, args.keep, Path(work), args.golden)
+                    proof.with_a_second_try(
+                        detect, api, d, args.region, args.keep, Path(work), args.golden
+                    )
                     for d in args.distro
                 )
             )

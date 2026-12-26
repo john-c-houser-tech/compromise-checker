@@ -5,6 +5,7 @@ Records are in `ausearch --raw` form, shaped like the real runs on Ubuntu
 """
 
 import asyncio
+import dataclasses
 import importlib.util
 import os
 import signal
@@ -319,7 +320,7 @@ async def test_cancelling_during_creation_still_deletes_the_server():
     deleted = []
 
     class SlowApi:
-        def create(self, *args):
+        def create(self, *args, **more):
             time.sleep(0.3)  # the request is already on its way
             return {"id": 42, "label": "cc-test-x"}
 
@@ -811,3 +812,71 @@ def test_a_redirect_from_the_api_isnt_followed_so_the_token_goes_nowhere_else(mo
         server.shutdown()
         server.server_close()
     assert asked == ["/v4/regions", "/v4/account"]
+
+
+@dataclasses.dataclass
+class Tried:
+    error: str | None = None
+
+
+class Linodes:
+    """Its API, out of reach the first times it's asked."""
+
+    def __init__(self, unreachable=0):
+        self.unreachable, self.asked = unreachable, 0
+
+    def tagged(self):
+        self.asked += 1
+        if self.asked <= self.unreachable:
+            raise OSError("no route")
+        return []
+
+
+def second_try(tmp_path, monkeypatch, outcomes, api=None, keep=False):
+    """What came of these outcomes, one per try, and the folder each try had."""
+    folders = []
+
+    async def attempt(api, distro, region, keep, work, golden):
+        assert (distro, region, golden, work.is_dir()) == ("arch", "us-sea", "golden", True)
+        folders.append(work)
+        return Tried(outcomes[len(folders) - 1])
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    api = api or Linodes()
+    run = proof.with_a_second_try(attempt, api, "arch", "us-sea", keep, tmp_path, "golden")
+    return asyncio.run(run).error, folders
+
+
+def test_a_proof_that_broke_off_is_tried_once_more_when_linode_answers(tmp_path, monkeypatch):
+    api = Linodes(unreachable=3)
+    error, folders = second_try(tmp_path, monkeypatch, ["connection lost", None], api)
+    assert error is None and api.asked == 4
+    assert folders == [tmp_path, tmp_path / "arch-again"]
+
+
+def test_a_proof_is_not_tried_a_third_time(tmp_path, monkeypatch):
+    error, folders = second_try(tmp_path, monkeypatch, ["lost", "lost again", None])
+    assert error == "lost again" and len(folders) == 2
+
+
+def test_one_that_ran_to_its_end_or_is_kept_has_no_second_try(tmp_path, monkeypatch):
+    assert len(second_try(tmp_path, monkeypatch, [None])[1]) == 1
+    assert len(second_try(tmp_path, monkeypatch, ["lost"], keep=True)[1]) == 1
+    monkeypatch.setattr(proof, "REACH_AGAIN", -1)
+    assert second_try(tmp_path, monkeypatch, ["lost"], Linodes(unreachable=9)) == (
+        "lost",
+        [tmp_path],
+    )
+
+
+def test_omarchy_s_server_has_room_for_its_packages(monkeypatch):
+    sent = []
+    api = proof.Linode("t")
+    monkeypatch.setattr(api, "call", lambda method, path, body: sent.append(body["type"]))
+    for distro in ("arch", "omarchy"):
+        size = proof.SIZES.get(distro, proof.NANODE)
+        asyncio.run(proof._create_server(api, "label", "image", "region", "key", size=size))
+    assert sent == ["g6-nanode-1", "g6-standard-1"]

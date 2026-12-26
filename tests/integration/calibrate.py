@@ -36,6 +36,7 @@ START, END = "<!-- calibration:start -->", "<!-- calibration:end -->"
 
 
 PROVING: list[subprocess.Popen] = []  # the proofs started, for `stop`
+BROKE_OFF: list[str] = []  # said again at the end: the reason may be the tool's, not the network's
 
 
 def run(script: str, out: Path, *extra: str) -> tuple[list[dict], int]:
@@ -52,7 +53,10 @@ def run(script: str, out: Path, *extra: str) -> tuple[list[dict], int]:
     ) as proving:
         PROVING.append(proving)
         for line in proving.stdout:
-            say(f"{script.removesuffix('_proof.py')}: {line.rstrip()}")
+            line = f"{script.removesuffix('_proof.py')}: {line.rstrip()}"
+            say(line)
+            if proof.SECOND_TRY in line:
+                BROKE_OFF.append(line)
     return (json.loads(out.read_text()) if out.exists() else []), proving.returncode
 
 
@@ -240,6 +244,8 @@ def main() -> int:
         # Written either way, so a failing run is on record too; its
         # failures are listed with it.
         write_docs(text + "".join(f"\n\nFAIL: {p}" for p in problems))
+    for line in BROKE_OFF:
+        print(f"NOTE: {line}")
     for problem in problems:
         print(f"FAIL: {problem}")
     return 1 if problems else 0

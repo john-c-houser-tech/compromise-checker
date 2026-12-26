@@ -621,6 +621,8 @@ def _connect(address: str, user: str, key, known: Path):
         gss_host=None,
         config=None,
         connect_timeout=30,
+        keepalive_interval=15,  # so a connection that's gone is noticed, in two minutes
+        keepalive_count_max=8,
     )
 
 
@@ -852,7 +854,8 @@ async def main() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="cc-deploy-") as work:
             results = await asyncio.gather(
-                *(prove(api, d, args.region, args.keep, Path(work), args.golden)
+                *(proof.with_a_second_try(
+                      prove, api, d, args.region, args.keep, Path(work), args.golden)
                   for d in args.distro)
             )  # fmt: skip
     finally:

@@ -60,6 +60,9 @@ API = "https://api.linode.com/v4"
 TAG = "compromise-checker-test"
 LABEL_PREFIX = "cc-test-"
 NANODE = "g6-nanode-1"
+# Omarchy's packages at once are more than a Nanode's 1 GB holds: pacman was killed part-way
+# (2026-12-26). 2 GB, $0.018 an hour.
+SIZES = {"omarchy": "g6-standard-1"}
 IMAGES = {
     "ubuntu24.04": "linode/ubuntu24.04",
     "ubuntu22.04": "linode/ubuntu22.04",
@@ -220,12 +223,13 @@ class Linode:
         stackscript_id: int | None = None,
         stackscript_data: dict | None = None,
         tags: list[str] | None = None,
+        size: str = NANODE,
     ) -> dict:
         """`tags`: instead of the proofs' own, for servers their sweep must leave alone (the
         demo fleet's, which carry an end date of their own)."""
         body = {
             "label": label,
-            "type": NANODE,
+            "type": size,
             "region": region,
             "image": image,
             "root_pass": secrets.token_urlsafe(32),  # required; never used (key login only)
@@ -1026,11 +1030,11 @@ async def _syscall_names(conn) -> dict[tuple[str, str], str]:
     return names
 
 
-async def _create_server(api: Linode, *args) -> dict:
+async def _create_server(api: Linode, *args, size: str = NANODE) -> dict:
     """Create a server even if this run is cancelled meanwhile: the API call
     can't be stopped once sent, so wait for its answer and delete what it
     made before letting the cancellation through."""
-    creating = asyncio.ensure_future(asyncio.to_thread(api.create, *args))
+    creating = asyncio.ensure_future(asyncio.to_thread(api.create, *args, size=size))
     try:
         return await asyncio.shield(creating)
     except (TimeoutError, OSError, RuntimeError) as exc:
@@ -1078,6 +1082,35 @@ async def _kernel_modules(conn) -> set[str]:
     return set(listed.stdout.split())
 
 
+SECOND_TRY = "trying once more on a new server"
+REACH_AGAIN = 900  # seconds to wait for Linode to answer before the second try
+
+
+async def with_a_second_try(
+    attempt, api: Linode, distro: str, region: str, keep: bool, work: Path, *more
+):
+    """One system's proof, and once more on a new server if it broke off: an internet connection
+    lost for a few minutes takes every open one with it, and once cost a whole calibration. A
+    proof that ran to its end and failed isn't tried again: that's its result."""
+    result = await attempt(api, distro, region, keep, work, *more)
+    if not result.error or keep:
+        return result
+    print(f"{distro}: broke off ({result.error}); {SECOND_TRY}")
+    deadline = time.monotonic() + REACH_AGAIN
+    while True:
+        try:
+            await asyncio.to_thread(api.tagged)
+            break
+        except Exception as exc:
+            if time.monotonic() > deadline:
+                print(f"{distro}: Linode can't be reached, so no second try: {exc}")
+                return result
+            await asyncio.sleep(15)
+    again = work / f"{distro}-again"
+    again.mkdir()
+    return await attempt(api, distro, region, keep, again, *more)
+
+
 async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -> Result:
     result = Result(distro)
     root_key = asyncssh.generate_private_key("ssh-ed25519")
@@ -1087,8 +1120,9 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
     label = run_label(distro)
     try:
         node = await _create_server(
-            api, label, IMAGES[distro], region, root_key.export_public_key().decode().strip()
-        )
+            api, label, IMAGES[distro], region, root_key.export_public_key().decode().strip(),
+            size=SIZES.get(distro, NANODE),
+        )  # fmt: skip
     except Exception as exc:  # this distribution fails; the others go on
         result.error = f"could not create the server: {type(exc).__name__}: {exc}"
         return result
@@ -1114,6 +1148,8 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             agent_path=None,
             gss_host=None,
             config=None,
+            keepalive_interval=15,  # so a connection that's gone is noticed, in two minutes
+            keepalive_count_max=8,
         ) as conn:
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             controller = controller.split()[0]
@@ -1724,7 +1760,10 @@ async def main() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="cc-proof-") as work:
             results = await asyncio.gather(
-                *(prove(api, distro, args.region, args.keep, Path(work)) for distro in args.distro)
+                *(
+                    with_a_second_try(prove, api, distro, args.region, args.keep, Path(work))
+                    for distro in args.distro
+                )
             )
     finally:
         if not args.keep:

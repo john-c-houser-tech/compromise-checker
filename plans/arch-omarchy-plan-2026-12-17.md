@@ -294,7 +294,7 @@ machine is usually someone's own computer, so an install there is a different sh
   waits for the next release: 0.2.0's installer refuses Omarchy.
 - **O.2** README, install page and site; packs for Arch as threats call for them (decision 4).
   The format reads `release: arch` from the release after 0.3.9; the pack drafter proposes Arch's
-  builds from its archive (its PR #37). Still to do: Arch in `pack_proof.py`.
+  builds from its archive (its PR #37), and `pack_proof.py` proves them on an Arch server.
 
 - **/etc/skel read as a home is** (John, 2026-12-18). The Omarchy detection run showed each
   new account's copies of Omarchy's `/etc/skel` (autostart entries, Hyprland's Lua, its toggles)

@@ -36,26 +36,44 @@ from anywhere.
 
 ## On each server (as an administrator)
 
-Replace `203.0.113.10` with the controller's address and the key with the
-controller's public key.
+Paste this all at once, with the controller's address in place of `ADDRESS` and the controller's public key
+in place of `PUBLIC-KEY`: its type and the long word after it, without a name at the end. It's the same
+script as the web interface's Help page has. It stops without changing anything if an account, a group, a
+home folder or a sudo rule by this name is already there, or if the sudo rule doesn't check out.
 
 ```sh
-# 1. The account: no password, so it can only log in with the key.
-sudo useradd --create-home --shell /bin/sh --comment "Maintenance account" svc-maint
-sudo passwd -l svc-maint
+sudo bash -eu <<'END_OF_SETUP'
+stop() { echo "STOPPED: $1, so nothing was changed."; exit 1; }
+id svc-maint > /dev/null 2>&1 && stop "an account called svc-maint already exists"
+[ ! -e /home/svc-maint ] || stop "/home/svc-maint already exists"
+getent group svc-maint > /dev/null && stop "a group called svc-maint already exists"
+[ ! -e /etc/sudoers.d/svc-maint ] || stop "/etc/sudoers.d/svc-maint already exists"
+# Sudo must find the same Python the rule names.
+found=$(command -v python3 || true)
+[ -n "$found" ] || stop "there's no python3 here"
+[ "$(readlink -f "$found")" = "$(readlink -f /usr/bin/python3)" ] \
+  || stop "another Python comes before /usr/bin/python3 here"
+# The one thing it may run as an administrator, checked before anything is made.
+rule=$(mktemp)
+trap 'rm -f "$rule"' EXIT
+echo 'svc-maint ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' > "$rule"
+visudo -cf "$rule" > /dev/null || stop "the sudo rule didn't check out"
 
-# 2. Its key, locked to the controller's address and to one command.
-sudo install -d -m 700 -o svc-maint -g "$(id -gn svc-maint)" /home/svc-maint/.ssh
-echo 'restrict,from="203.0.113.10",command="sudo -n -- python3 -I -B -" ssh-ed25519 AAAA... svc-maint' \
-  | sudo tee /home/svc-maint/.ssh/authorized_keys > /dev/null
-sudo chown svc-maint: /home/svc-maint/.ssh/authorized_keys
-sudo chmod 600 /home/svc-maint/.ssh/authorized_keys
+# The account: no password, so it can only log in with the key.
+useradd --create-home --home-dir /home/svc-maint --shell /bin/sh --comment "Maintenance account 7316" svc-maint
+passwd -l svc-maint > /dev/null
 
-# 3. The sudo rule: exactly this interpreter with exactly these arguments.
-echo 'svc-maint ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' \
-  | sudo tee /etc/sudoers.d/svc-maint > /dev/null
-sudo chmod 440 /etc/sudoers.d/svc-maint
-sudo visudo -cf /etc/sudoers.d/svc-maint
+# Its key, limited to this machine's address and to one command.
+install -d -m 700 -o svc-maint -g svc-maint /home/svc-maint/.ssh
+echo 'restrict,from="ADDRESS",command="sudo -n -- python3 -I -B -" PUBLIC-KEY' \
+  > /home/svc-maint/.ssh/authorized_keys
+chown svc-maint:svc-maint /home/svc-maint/.ssh/authorized_keys
+chmod 600 /home/svc-maint/.ssh/authorized_keys
+if command -v restorecon > /dev/null; then restorecon -R /home/svc-maint/.ssh; fi
+
+install -m 440 -o root -g root "$rule" /etc/sudoers.d/svc-maint
+echo "Set up."
+END_OF_SETUP
 ```
 
 What the `authorized_keys` options do:

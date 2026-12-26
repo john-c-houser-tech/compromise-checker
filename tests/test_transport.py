@@ -117,6 +117,49 @@ async def test_agent_keys_are_offered_and_the_agent_closed(server, monkeypatch):
     assert FakeAgent.closed
 
 
+@pytest.mark.parametrize("auth", ["key", "password"])
+async def test_the_operators_own_keys_are_never_offered(tmp_path, monkeypatch, auth):
+    # A server that takes any key: the first one offered is the one it logs in with.
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    own = asyncssh.generate_private_key("ssh-ed25519")
+    own.write_private_key(home / ".ssh" / "id_ed25519")
+    monkeypatch.setenv("HOME", str(home))
+    offered = []
+
+    class TakesAnyKey(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            return True
+
+        def public_key_auth_supported(self):
+            return True
+
+        def validate_public_key(self, username, key):
+            offered.append(key.get_fingerprint("sha256"))
+            return True
+
+        def password_auth_supported(self):
+            return True
+
+        def validate_password(self, username, password):
+            return True
+
+    async with picky_server(tmp_path, server_factory=TakesAnyKey) as (h, known):
+        given = asyncssh.read_private_key(h.key_path).get_fingerprint("sha256")
+        if auth == "password":
+            h = h.model_copy(update={"auth": "password", "key_path": None})
+        with pytest.raises(TransportError) as failed:  # logged in, but it runs no commands
+            await collect(
+                h, program(), bytearray().extend, known_hosts=known, timeout=30,
+                password_provider=lambda _: PASSWORD,
+            )  # fmt: skip
+    session = failed.value.session
+    assert own.get_fingerprint("sha256") not in offered
+    assert set(offered) == ({given} if auth == "key" else set())
+    assert session.auth_method == ("publickey" if auth == "key" else "password")
+    assert session.client_key_fingerprint == (given if auth == "key" else None)
+
+
 async def test_a_silent_server_times_out_with_a_reason(server, monkeypatch):
     # Accepts the connection and never speaks: the wait runs out. With an
     # agent, its passphrase prompt gets time too, and the message says so.

@@ -11,6 +11,11 @@ reviewed.
 
 ## Unreleased
 
+- Security fix: a check offered a server the operator's own SSH key
+  (`~/.ssh/id_ed25519` and the like, when it had no passphrase) before the key or
+  password the server was added with. The server saw that public key, never the
+  private one. If it accepted the key, the check logged in with it and didn't
+  record which key it used. Only the server's own key or password is offered now.
 - The SSH algorithms the tool offers a server are now named, instead of the SSH
   library's defaults: post-quantum key exchange first, then curve25519, and
   nothing that uses SHA-1. The supported systems' own SSH settings all work with

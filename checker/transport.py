@@ -375,7 +375,9 @@ async def _connect_and_run(
                 username=host.user,
                 known_hosts=str(known),
                 client_factory=lambda: client,
-                client_keys=[],
+                # The client offers this host's key itself. None, not []: an empty list makes
+                # asyncssh load the operator's own ~/.ssh keys and offer those first.
+                client_keys=None,
                 agent_path=None,
                 kbdint_auth=False,
                 gss_host=None,  # no Kerberos logins; also avoids a slow hostname lookup

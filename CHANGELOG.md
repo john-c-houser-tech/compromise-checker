@@ -9,6 +9,30 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.11 (2026-12-26)
+
+- Security fix: a check offered a server the operator's own SSH key
+  (`~/.ssh/id_ed25519` and the like, when it had no passphrase) before the key or
+  password the server was added with. The server saw that public key, never the
+  private one. If it accepted the key, the check logged in with it and didn't
+  record which key it used. Only the server's own key or password is offered now.
+- The SSH algorithms the tool offers a server are now named, instead of the SSH
+  library's defaults: post-quantum key exchange first, then curve25519, and
+  nothing that uses SHA-1. The supported systems' own SSH settings all work with
+  it. A server set up by hand to take only SHA-1 is refused, before its key is
+  trusted: "No matching key exchange algorithm found", or the same about a MAC or
+  host key algorithm.
+- The account the setup commands make on a server is called `svc-maint` instead of
+  `compromise-checker`. Its comment, sudo rule file and key comment no longer name
+  this tool, and neither do the commands themselves or what sudo logs of a check,
+  so they don't tell an intruder the server is being checked. Servers already set
+  up keep working as they are, and the commands on their pages still take the
+  account away, now with the rule of one made by hand from an older Help page.
+- The Help page links to the full guides on GitHub.
+- A server's page says when its SSH takes only older key exchanges, such as P-256,
+  which NIST plans to retire after 2030. It's for information: not a finding, and
+  not in the estimate. It shows from the server's next check.
+
 ## 0.3.10 (2026-12-25)
 
 - Security fix: an intruder could flood a server's logs to hide what they did.

@@ -155,9 +155,10 @@ def _used_before(base: Path, name: str) -> bool:
     return has_results(base, name) or (directory(base) / "hosts" / f"{name}.yaml").exists()
 
 
-# The name a new account gets unless someone types another (John, 2026-12-19): "scanner" is
-# already a group on Arch Linux, so useradd refuses it there.
-NEW_ACCOUNT = "compromise-checker"
+# The name a new account gets unless someone types another. A plain one, so it doesn't tell an
+# intruder that a break-in checker watches the server (John, 2026-12-20; this name, 2026-12-26).
+# Not "scanner", which is already a group on Arch Linux, so useradd refuses it there (2026-12-19).
+NEW_ACCOUNT = "svc-maint"
 
 
 def blank_form(key_path: str = "") -> dict[str, str]:
@@ -438,6 +439,12 @@ def settings_in_words(host: Host) -> str:
     )
 
 
+# How asyncssh starts its message when the server takes none of the algorithms offered
+# (checker/transport.py), or only a smaller group. Its other key exchange failures, such as a hash
+# that doesn't match, can mean someone in between, so they don't get these words.
+_NOTHING_SHARED = ("No matching ", "DH group size out of requested range")
+
+
 def _why_not(cause: BaseException | None) -> str:
     """Fixed words: what a server says about itself isn't for the permanent record."""
     if isinstance(cause, TimeoutError):
@@ -446,6 +453,11 @@ def _why_not(cause: BaseException | None) -> str:
         return "That name can't be found. Check its address."
     if isinstance(cause, ConnectionRefusedError):
         return "It refused the connection. Check the port, and that SSH is running there."
+    if isinstance(cause, asyncssh.KeyExchangeFailed) and str(cause).startswith(_NOTHING_SHARED):
+        return (  # John, 2026-12-26
+            "It's an SSH server, but it only accepts older security settings that this tool"
+            " doesn't use. Update its SSH settings, then try again."
+        )
     if isinstance(cause, asyncssh.Error):
         return "Something answered, but it didn't finish as an SSH server would. Check the port."
     return "It couldn't be reached. Check its address and port, and that it's running."

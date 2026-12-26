@@ -41,7 +41,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from checker import attack
 from checker.checks import load_checks
-from checker.correlate import EVENT_TYPES, MAX_WITHIN, WRITERS, correlated, parse_duration
+from checker.correlate import (
+    EVENT_TYPES,
+    MAX_WITHIN,
+    WRITERS,
+    cites_every_event,
+    correlated,
+    parse_duration,
+)
 
 PROFILES = Path(__file__).parent / "profiles"
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,62}")
@@ -401,9 +408,6 @@ SPAN_WINDOW_LIMIT = timedelta(days=1)
 LARGE_CLOCK_OFFSET = timedelta(seconds=120)
 # Never made informational by a window over work: how its times would be moved.
 _SPAN_NEVER = frozenset({"clock.jump"})
-# A log finding citing this many events may cite only the first of more, whose times its
-# first_seen and last_seen cover unchecked (web.py, mail.py: MAX_EVIDENCE).
-_CITED_EVENTS_CAP = 50
 _ACCOUNT_UNDONE = ("deleted", "renamed")  # logged after its making: not the account made then
 
 
@@ -710,7 +714,7 @@ class Whitelist:
                     continue
                 moments += [since, collected]
             if logged:
-                if len(logged) >= _CITED_EVENTS_CAP:
+                if not cites_every_event(finding):
                     continue  # its uncited events' times can't be vouched for
                 start, end = _moment(finding.get("first_seen")), _moment(finding.get("last_seen"))
                 if start is None or end is None or events is None:

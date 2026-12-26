@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from checker.checks import COMPROMISE, EXPOSURE, Context, Finding, check, parse_time, span
+from checker.checks.citing import cite
 from checker.events import Event
 
 WEB_USERS = {"www-data", "apache", "nginx", "http", "wwwrun", "lighttpd"}
@@ -23,7 +24,6 @@ NEW_DOMAINS = 50  # recipient domains never seen before, in one day
 QUEUE_LIMIT = 500  # messages waiting, whatever the baseline
 QUEUE_FLOOR = 50  # messages waiting, at the least, to be ten times the baseline
 SHOWN = 8
-MAX_EVIDENCE = 50
 # Settings that send mail somewhere else: a change is how an intruder
 # routes a server's mail through their own relay.
 RELAY_SETTINGS = {
@@ -74,6 +74,7 @@ def web_user(context: Context) -> list[Finding]:
     for user, found in sorted(by_user.items()):
         messages = len({e.fields.get("queue_id") or i for i, e in found})
         first, last = span([e for _, e in found])
+        evidence, uncited = cite(found)
         findings.append(
             Finding(
                 "mail.web_user",
@@ -82,9 +83,10 @@ def web_user(context: Context) -> list[Finding]:
                 "medium",
                 f"{user}: {messages} message{'s' if messages != 1 else ''}",
                 [f"account:{user}"],
-                [{"event": i} for i, _ in found[:MAX_EVIDENCE]],
+                evidence,
                 first,
                 last,
+                uncited=uncited,
             )
         )
     return findings
@@ -308,9 +310,9 @@ def _days_after(
     return days
 
 
-def _indexes(context: Context, events: list[Event]) -> list[dict[str, int]]:
+def _cite(context: Context, events: list[Event]) -> tuple[list[dict[str, int]], int]:
     position = {id(e): i for i, e in enumerate(context.events)}
-    return [{"event": position[id(e)]} for e in events if id(e) in position][:MAX_EVIDENCE]
+    return cite((position[id(e)], e) for e in events if id(e) in position)
 
 
 def _queued(snapshot) -> int | None:
@@ -346,6 +348,7 @@ def volume(context: Context) -> list[Finding]:
                 continue
             events = [e for _, e in sorted(found, key=lambda f: f[0])]
             first, last = span(events)
+            evidence, uncited = _cite(context, events)
             findings.append(
                 Finding(
                     "mail.volume",
@@ -355,10 +358,11 @@ def volume(context: Context) -> list[Finding]:
                     f"{day}: {len(found)} deliveries attempted; the baseline averaged"
                     f" {average:.1f} a day",
                     [f"host:{context.host}"],
-                    _indexes(context, events),
+                    evidence,
                     first,
                     last,
                     variant="deliveries",
+                    uncited=uncited,
                 )
             )
     waiting = _queued(context.snapshot)
@@ -429,6 +433,7 @@ def domains(context: Context) -> list[Finding]:
         names = sorted(new)
         events = sorted((e for found in new.values() for e in found[:1]), key=lambda e: e.corrected)
         first, last = span(events)
+        evidence, uncited = _cite(context, events)
         findings.append(
             Finding(
                 "mail.domains",
@@ -438,10 +443,11 @@ def domains(context: Context) -> list[Finding]:
                 f"{day}: {len(names)} new domains: {', '.join(names[:SHOWN])}"
                 + (f" and {len(names) - SHOWN} more" if len(names) > SHOWN else ""),
                 [f"domain:{name}" for name in names[:200]],
-                _indexes(context, events),
+                evidence,
                 first,
                 last,
                 entities_complete=len(names) <= 200,
+                uncited=uncited,
             )
         )
     return findings

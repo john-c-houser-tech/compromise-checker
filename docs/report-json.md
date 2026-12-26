@@ -57,6 +57,7 @@ Each finding:
 | `band` | `critical`, `high`, `medium`, `low` or `info` | no |
 | `summary` | what, who, where | yes |
 | `entities`, `entities_complete` | what it's about (`account:eve`), and whether that's all of them | yes |
+| `uncited` | how many more logged events it rests on than it lists | yes |
 | `first_seen`, `last_seen` | the earliest and latest event behind it **in this collection**, from the server's logs. Null for a finding about a state, not an event | times only |
 | `new` | changed since the last collection. On a first analysis every logged finding counts, and a state finding doesn't, so don't alert on it alone | no |
 | `uncertain` | why it may be wrong | partly |

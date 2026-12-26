@@ -151,6 +151,21 @@ class Partners:
         self.found = found
 
 
+# A finding stored before findings counted what they leave out (CHECKS_VERSION 57) may have left
+# some out once it cites this many: the fewest any check then stopped at.
+_CITED_THEN = 20
+
+
+def cites_every_event(finding: dict[str, Any]) -> bool:
+    """Whether a finding cites every logged event it rests on. What is said of all its events
+    (each has a partner, each has a sure time) can't be said when it doesn't."""
+    left_out = finding.get("uncited")
+    if isinstance(left_out, int) and not isinstance(left_out, bool):
+        return left_out == 0
+    refs = finding.get("evidence") or []
+    return sum(1 for r in refs if isinstance(r, dict) and "event" in r) < _CITED_THEN
+
+
 def correlated(
     condition, finding: dict[str, Any], events: list[Event] | None, cache: dict | None = None
 ) -> bool:
@@ -158,9 +173,9 @@ def correlated(
     condition's type, not the tool's own, within its time on the side it
     says, by the same account (and from the same address, when asked),
     running a matching command when it names one, and not itself one of
-    the events the finding cites. No events, or a finding citing none: no
-    match."""
-    if not events:
+    the events the finding cites. No events, or a finding citing none, or only some of
+    those it rests on: no match."""
+    if not events or not cites_every_event(finding):
         return False
     cited_at = [
         ref["event"]

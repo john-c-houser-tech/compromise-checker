@@ -149,7 +149,9 @@ the program that writes it, running as root (a line written with `logger
 own session, within the time on the given side, by the same account (and
 from the same address, when asked), running a matching command when one
 is named. An event is never its own partner, and a finding's own events
-don't vouch for each other. A rule with a condition must name the
+don't vouch for each other. A finding that rests on more events than it
+lists (50 at most, for mail from a web account) is never hidden by such a
+rule: nobody checked the rest. A rule with a condition must name the
 `account`; a `command` must start with the program's full path.
 
 **The limit, plainly:** a condition reads what the server logged, so it

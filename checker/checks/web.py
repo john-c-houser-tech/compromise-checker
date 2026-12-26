@@ -21,6 +21,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time, span
+from checker.checks.citing import cite
 from checker.checks.files import SCRIPT
 from checker.events import WEB_SCRIPT_PATH, Event
 from checker.shellcommands import commands, read
@@ -105,7 +106,6 @@ RUNS_TEXT = re.compile(
     r"|(?:php|perl|python|ruby|node)[0-9.]*\s+-\w*[cer])(?=$|[\s;&|`)('\"])"
 )
 AUID_UNSET = 4294967295
-MAX_EVIDENCE = 50
 ERROR_BURST = 20
 ERROR_WINDOW = timedelta(minutes=5)
 NOISE_FLOOR = 10  # refused requests, at the least, for the noise line
@@ -199,12 +199,32 @@ def _after_previous(context: Context, moment: str | None) -> bool:
     return previous is None or at is None or at > previous
 
 
-def _cited(found: list[tuple]) -> list[dict[str, int]]:
-    """The first and the newest events of a group, MAX_EVIDENCE at most."""
-    indexes = [item[0] for item in found]
-    if len(indexes) > MAX_EVIDENCE:
-        indexes = indexes[: MAX_EVIDENCE // 2] + indexes[-MAX_EVIDENCE // 2 :]
-    return [{"event": i} for i in indexes]
+def seriousness(event: Event) -> int:
+    """How much a program start or a request matters among others in one finding: what the
+    finding cites and shows first (checker/checks/citing.py). It rates nothing."""
+    f = event.fields
+    if event.type == "process.exec":
+        program, command = _program(f.get("exe"), f.get("comm")), str(f.get("argv") or "")
+        text = _shell_text(command) if program in SHELLS else command
+        if (
+            OUTSIDE.match(f.get("exe") or "")
+            or text is None  # an interactive shell
+            or SHELL_DANGER.search(text)
+            or READS_SECRETS.search(text)
+        ):
+            return 3
+        if program in SHELLS:
+            # One that starts only recon commands says less than one that starts anything else.
+            started = commands(_unquoted(text), program)
+            return 1 if started and RECON.issuperset(started) else 2
+        return 1 if program in RECON or INTERPRETERS.match(program) else 2
+    status = f.get("status")
+    if not isinstance(status, int):
+        return 0
+    answered = 200 <= status < 300
+    if f.get("attacks") or f.get("agent_attacks"):
+        return 3 if answered else 2 if status >= 500 else 1
+    return 1 if answered and f.get("method") == "POST" else 0
 
 
 @check(
@@ -308,7 +328,9 @@ def worker_child(context: Context) -> list[Finding]:
         events = [e for _, e, _ in found]
         first, last = span(events)
         kind, band = max((j for _, _, j in found), key=lambda j: j[1] == "high")
-        example = (events[-1].fields.get("argv") or program)[:160]
+        evidence, uncited = cite([(i, e) for i, e, _ in found], seriousness)
+        worst = context.events[evidence[0]["event"]]
+        example = (worst.fields.get("argv") or program)[:160]
         findings.append(
             Finding(
                 "web.worker_child",
@@ -318,10 +340,11 @@ def worker_child(context: Context) -> list[Finding]:
                 f"{account} ran {program} {len(found)} time{'s' if len(found) != 1 else ''},"
                 f" e.g. {example}",
                 [f"account:{account}", f"program:{program}"],
-                _cited(found),
+                evidence,
                 first,
                 last,
                 variant="history",
+                uncited=uncited,
             )
         )
     return findings
@@ -377,6 +400,7 @@ def new_script_hit(context: Context) -> list[Finding]:
         first, last = span(events)
         clients = sorted({e.fields.get("network") or "?" for e in events})
         owner = webs.get((items.get(script) or {}).get("uid"))
+        evidence, uncited = cite(found, seriousness)
         uncertain = context.uncertain("web_files")
         if script in ambiguous:
             uncertain = "another site's file of the same path may have answered"
@@ -391,11 +415,12 @@ def new_script_hit(context: Context) -> list[Finding]:
                 # The account: the web account that owns the file (as one a
                 # web shell wrote does), never every web account.
                 [f"path:{script}"] + ([f"account:{owner}"] if owner else []),
-                _cited(found) + [context.change_ref("web_files", script, "added")],
+                evidence + [context.change_ref("web_files", script, "added")],
                 first,
                 last,
                 new=_after_previous(context, last),
                 uncertain=uncertain,
+                uncited=uncited,
             )
         )
     return findings
@@ -436,6 +461,7 @@ def exploit(context: Context) -> list[Finding]:
         events = [e for _, e in found]
         first, last = span(events)
         statuses = sorted({str(e.fields.get("status")) for e in events})
+        evidence, uncited = cite(found, seriousness)
         findings.append(
             Finding(
                 "web.exploit",
@@ -447,11 +473,12 @@ def exploit(context: Context) -> list[Finding]:
                     :300
                 ],
                 [f"address:{network}"] if network != "unknown" else [],
-                _cited(found),
+                evidence,
                 first,
                 last,
                 variant="answered" if answered else "refused",
                 entities_complete=network != "unknown",
+                uncited=uncited,
             )
         )
     return findings
@@ -488,8 +515,8 @@ def errors(context: Context) -> list[Finding]:
         if size < ERROR_BURST:
             continue
         best = found[best_start : best_end + 1]
-        events = [e for _, _, e in best]
-        first, last = span(events)
+        first, last = span([e for _, _, e in best])
+        evidence, uncited = cite([(i, e) for _, i, e in best], seriousness)
         findings.append(
             Finding(
                 "web.errors",
@@ -498,10 +525,11 @@ def errors(context: Context) -> list[Finding]:
                 "low",
                 f"{network}: {size} errors within five minutes ({len(found)} in all)",
                 [f"address:{network}"] if network != "unknown" else [],
-                [{"event": i} for _, i, _ in best[:MAX_EVIDENCE]],
+                evidence,
                 first,
                 last,
                 entities_complete=network != "unknown",
+                uncited=uncited,
             )
         )
     return findings

@@ -392,6 +392,7 @@
    "summary": "cc-toor has UID 0: it is root under another name",
    "title": "An account other than root has UID 0",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -423,6 +424,7 @@
    "summary": "/etc/ld.so.preload (32 bytes)",
    "title": "/etc/ld.so.preload loads a library into every program",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -458,6 +460,7 @@
    "summary": "cc-toor: primary group root (GID 0)",
    "title": "A new account whose primary group is root-equivalent",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_group"
   },
   {
@@ -493,6 +496,7 @@
    "summary": "docker: cc-priv: mounts /, privileged; image docker.io/library/alpine:latest (running)",
    "title": "A container that holds the host since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -527,6 +531,7 @@
    "summary": "/tmp/.cc-sh: set-user-ID, owner UID 0",
    "title": "A new privileged file since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -558,6 +563,7 @@
    "summary": "/tmp/.cc-sh (owner UID 0)",
    "title": "A program in a scratch directory",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -592,6 +598,7 @@
    "summary": "/var/www/html/cc-shell.php (SHA-256 47d73aad164dc1b3\u2026)",
    "title": "A new script in a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_script"
   },
   {
@@ -623,6 +630,7 @@
    "summary": "/root/.bash_history",
    "title": "A shell history file is a link to /dev/null",
    "uncertain": null,
+   "uncited": 0,
    "variant": "link"
   },
   {
@@ -647,6 +655,7 @@
    "summary": "/var/log/wtmp: 2304 bytes \u2192 0 bytes, same inode",
    "title": "A log was truncated since the previous collection",
    "uncertain": null,
+   "uncited": 0,
    "variant": "truncated"
   },
   {
@@ -681,6 +690,7 @@
    "summary": "auditd",
    "title": "A logging service that ran at the baseline isn't running",
    "uncertain": null,
+   "uncited": 0,
    "variant": "not_running"
   },
   {
@@ -707,6 +717,7 @@
    "summary": "auditd.service - Security Auditing Service (stopped) at 2026-12-20T18:09:49.107518+00:00, not during a shutdown and not started again",
    "title": "A logging or audit service was stopped",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -729,6 +740,7 @@
    "summary": "type=DAEMON_END msg=audit(1797790189.052:5364): op=terminate auid=0 uid=0 ses=4294967295 pid=1 subj=unconfined res=success\u001dAUID=\"root\" UID=\"root\"",
    "title": "The audit daemon stopped, not during a shutdown",
    "uncertain": null,
+   "uncited": 0,
    "variant": "audit_daemon"
   },
   {
@@ -913,6 +925,7 @@
    "summary": "28 unloaded, 0 no longer enforcing: /usr/bin/man, /usr/lib/snapd/snap-confine, /usr/sbin/haveged, lsb_release, man_filter and 23 more",
    "title": "AppArmor profiles were unloaded or stopped enforcing",
    "uncertain": null,
+   "uncited": 0,
    "variant": "apparmor"
   },
   {
@@ -948,6 +961,7 @@
    "summary": "sleep (pid 11303, www-data, /usr/bin/sleep): connected to 127.0.0.1 port 445, established",
    "title": "A web-server account reached SMB",
    "uncertain": null,
+   "uncited": 0,
    "variant": "smb_winrm"
   },
   {
@@ -983,6 +997,7 @@
    "summary": "/etc/pam.d/sshd: session optional pam_exec.so quiet /bin/true",
    "title": "A PAM line was added that runs a program (pam_exec)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1017,6 +1032,7 @@
    "summary": "/etc/ld.so.preload",
    "title": "A new startup file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "loader"
   },
   {
@@ -1050,6 +1066,7 @@
    "summary": "cc-sleep (pid 11269): /root/cc-sleep (deleted)",
    "title": "A process whose program was deleted",
    "uncertain": null,
+   "uncited": 0,
    "variant": "deleted"
   },
   {
@@ -1083,6 +1100,7 @@
    "summary": "cc-sleep (pid 11269): /root/cc-sleep (deleted)",
    "title": "A process has code mapped from a scratch or home file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "scratch"
   },
   {
@@ -1116,6 +1134,7 @@
    "summary": "bash (pid 11281): stdin is tcp to 127.0.0.1:4444",
    "title": "A shell talking to a network socket (a reverse shell)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1151,6 +1170,7 @@
    "summary": "ccadmin: ssh-ed25519 SHA256:AOvFKjX8ZzY742UrQFQ20z10V1rMu6tM4EtDdkgGEvA in /home/ccadmin/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_key"
   },
   {
@@ -1186,6 +1206,7 @@
    "summary": "root: ssh-ed25519 SHA256:elxdaE7v6AwMI574KCr8SfglkGe8pZ8vDgVJme+kO6k in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_key"
   },
   {
@@ -1221,6 +1242,7 @@
    "summary": "root: ssh-ed25519 SHA256:yvyIsaEq6E+4eHivJKp4VUwi3/yCMrSOO5XQxrOwUZI in /root/.ssh/authorized_keys",
    "title": "A new authorized SSH key",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_key"
   },
   {
@@ -1255,6 +1277,7 @@
    "summary": "/etc/ssh/sshd_config.d/00-cc-proof.conf: permitrootlogin yes",
    "title": "An sshd setting was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "authentication"
   },
   {
@@ -1290,6 +1313,7 @@
    "summary": "/etc/sudoers.d/cc-admin: ccadmin ALL=(ALL) NOPASSWD: ALL",
    "title": "A new sudo rule without a password (NOPASSWD)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1307,6 +1331,9 @@
    "entities_complete": true,
    "evidence": [
     {
+     "event": 299
+    },
+    {
      "event": 291
     },
     {
@@ -1317,9 +1344,6 @@
     },
     {
      "event": 298
-    },
-    {
-     "event": 299
     },
     {
      "change": [
@@ -1340,6 +1364,7 @@
    "summary": "/var/www/html/cc-shell.php: 5 requests answered, from 127.0.0.0/24",
    "title": "A script new since the baseline answered requests",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -1370,6 +1395,7 @@
    "summary": "www-data ran dash 1 time, e.g. sh -c -- uname -a",
    "title": "A web account started a shell running an attacker's command",
    "uncertain": null,
+   "uncited": 0,
    "variant": "history"
   },
   {
@@ -1388,10 +1414,10 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 293
+     "event": 301
     },
     {
-     "event": 301
+     "event": 293
     },
     {
      "event": 303
@@ -1406,9 +1432,10 @@
    "new": true,
    "raised_by_pack": null,
    "ratio": 20.0,
-   "summary": "www-data ran dash 4 times, e.g. sh -c -- id",
+   "summary": "www-data ran dash 4 times, e.g. sh -c id",
    "title": "A web account started a shell running an attacker's command",
    "uncertain": null,
+   "uncited": 0,
    "variant": "history"
   },
   {
@@ -1448,6 +1475,7 @@
    "summary": "www-data ran id 4 times, e.g. id",
    "title": "A web account started a reconnaissance command",
    "uncertain": null,
+   "uncited": 0,
    "variant": "history"
   },
   {
@@ -1478,6 +1506,7 @@
    "summary": "www-data ran uname 1 time, e.g. uname -a",
    "title": "A web account started a reconnaissance command",
    "uncertain": null,
+   "uncited": 0,
    "variant": "history"
   },
   {
@@ -1512,6 +1541,7 @@
    "summary": "cc-toor (UID 0, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -1546,6 +1576,7 @@
    "summary": "ccadmin (UID 1002, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -1580,6 +1611,7 @@
    "summary": "ccdata (UID 1003, shell /bin/bash)",
    "title": "A new account",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -1608,6 +1640,7 @@
    "summary": "created: cc-toor UID 0",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -1636,6 +1669,7 @@
    "summary": "created: ccadmin UID 1002",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -1664,6 +1698,7 @@
    "summary": "created: ccdata UID 1003",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -1742,151 +1777,151 @@
      "event": 335
     },
     {
+     "event": 738
+    },
+    {
      "event": 338
+    },
+    {
+     "event": 731
     },
     {
      "event": 339
     },
     {
+     "event": 724
+    },
+    {
      "event": 345
+    },
+    {
+     "event": 717
     },
     {
      "event": 352
     },
     {
+     "event": 710
+    },
+    {
      "event": 360
+    },
+    {
+     "event": 703
     },
     {
      "event": 367
     },
     {
+     "event": 696
+    },
+    {
      "event": 374
+    },
+    {
+     "event": 689
     },
     {
      "event": 381
     },
     {
+     "event": 682
+    },
+    {
      "event": 388
+    },
+    {
+     "event": 675
     },
     {
      "event": 395
     },
     {
+     "event": 668
+    },
+    {
      "event": 402
-    },
-    {
-     "event": 409
-    },
-    {
-     "event": 416
-    },
-    {
-     "event": 423
-    },
-    {
-     "event": 430
-    },
-    {
-     "event": 437
-    },
-    {
-     "event": 444
-    },
-    {
-     "event": 451
-    },
-    {
-     "event": 458
-    },
-    {
-     "event": 465
-    },
-    {
-     "event": 472
-    },
-    {
-     "event": 479
-    },
-    {
-     "event": 486
-    },
-    {
-     "event": 493
-    },
-    {
-     "event": 500
-    },
-    {
-     "event": 507
-    },
-    {
-     "event": 514
-    },
-    {
-     "event": 521
-    },
-    {
-     "event": 528
-    },
-    {
-     "event": 535
-    },
-    {
-     "event": 542
-    },
-    {
-     "event": 549
-    },
-    {
-     "event": 556
-    },
-    {
-     "event": 563
-    },
-    {
-     "event": 570
-    },
-    {
-     "event": 577
-    },
-    {
-     "event": 584
-    },
-    {
-     "event": 591
-    },
-    {
-     "event": 598
-    },
-    {
-     "event": 605
-    },
-    {
-     "event": 612
-    },
-    {
-     "event": 619
-    },
-    {
-     "event": 626
-    },
-    {
-     "event": 633
-    },
-    {
-     "event": 640
-    },
-    {
-     "event": 647
-    },
-    {
-     "event": 654
     },
     {
      "event": 661
     },
     {
-     "event": 668
+     "event": 409
+    },
+    {
+     "event": 654
+    },
+    {
+     "event": 416
+    },
+    {
+     "event": 647
+    },
+    {
+     "event": 423
+    },
+    {
+     "event": 640
+    },
+    {
+     "event": 430
+    },
+    {
+     "event": 633
+    },
+    {
+     "event": 437
+    },
+    {
+     "event": 626
+    },
+    {
+     "event": 444
+    },
+    {
+     "event": 619
+    },
+    {
+     "event": 451
+    },
+    {
+     "event": 612
+    },
+    {
+     "event": 458
+    },
+    {
+     "event": 605
+    },
+    {
+     "event": 465
+    },
+    {
+     "event": 598
+    },
+    {
+     "event": 472
+    },
+    {
+     "event": 591
+    },
+    {
+     "event": 479
+    },
+    {
+     "event": 584
+    },
+    {
+     "event": 486
+    },
+    {
+     "event": 577
+    },
+    {
+     "event": 493
+    },
+    {
+     "event": 570
     }
    ],
    "first_seen": "2026-12-20T18:09:57.738481+00:00",
@@ -1898,6 +1933,7 @@
    "summary": "2026-12-20: 60 new domains: d0.invalid, d1.invalid, d10.invalid, d11.invalid, d12.invalid, d13.invalid, d14.invalid, d15.invalid and 52 more",
    "title": "Mail to many recipient domains never written to before",
    "uncertain": null,
+   "uncited": 10,
    "variant": null
   },
   {
@@ -1917,151 +1953,151 @@
      "event": 335
     },
     {
+     "event": 1372
+    },
+    {
      "event": 338
+    },
+    {
+     "event": 1365
     },
     {
      "event": 339
     },
     {
+     "event": 1356
+    },
+    {
      "event": 345
+    },
+    {
+     "event": 1349
     },
     {
      "event": 352
     },
     {
+     "event": 1342
+    },
+    {
      "event": 360
+    },
+    {
+     "event": 1335
     },
     {
      "event": 367
     },
     {
+     "event": 1328
+    },
+    {
      "event": 374
+    },
+    {
+     "event": 1321
     },
     {
      "event": 381
     },
     {
+     "event": 1314
+    },
+    {
      "event": 388
+    },
+    {
+     "event": 1307
     },
     {
      "event": 395
     },
     {
+     "event": 1300
+    },
+    {
      "event": 402
+    },
+    {
+     "event": 1293
     },
     {
      "event": 409
     },
     {
+     "event": 1286
+    },
+    {
      "event": 416
+    },
+    {
+     "event": 1279
     },
     {
      "event": 423
     },
     {
+     "event": 1272
+    },
+    {
      "event": 430
+    },
+    {
+     "event": 1265
     },
     {
      "event": 437
     },
     {
+     "event": 1258
+    },
+    {
      "event": 444
+    },
+    {
+     "event": 1251
     },
     {
      "event": 451
     },
     {
+     "event": 1244
+    },
+    {
      "event": 458
+    },
+    {
+     "event": 1237
     },
     {
      "event": 465
     },
     {
+     "event": 1230
+    },
+    {
      "event": 472
+    },
+    {
+     "event": 1223
     },
     {
      "event": 479
     },
     {
+     "event": 1216
+    },
+    {
      "event": 486
+    },
+    {
+     "event": 1209
     },
     {
      "event": 493
     },
     {
-     "event": 500
-    },
-    {
-     "event": 507
-    },
-    {
-     "event": 514
-    },
-    {
-     "event": 521
-    },
-    {
-     "event": 528
-    },
-    {
-     "event": 535
-    },
-    {
-     "event": 542
-    },
-    {
-     "event": 549
-    },
-    {
-     "event": 556
-    },
-    {
-     "event": 563
-    },
-    {
-     "event": 570
-    },
-    {
-     "event": 577
-    },
-    {
-     "event": 584
-    },
-    {
-     "event": 591
-    },
-    {
-     "event": 598
-    },
-    {
-     "event": 605
-    },
-    {
-     "event": 612
-    },
-    {
-     "event": 619
-    },
-    {
-     "event": 626
-    },
-    {
-     "event": 633
-    },
-    {
-     "event": 640
-    },
-    {
-     "event": 647
-    },
-    {
-     "event": 654
-    },
-    {
-     "event": 661
-    },
-    {
-     "event": 668
+     "event": 1202
     }
    ],
    "first_seen": "2026-12-20T18:09:57.738481+00:00",
@@ -2073,6 +2109,7 @@
    "summary": "2026-12-20: 150 deliveries attempted; the baseline averaged 1.0 a day",
    "title": "A sudden jump in outgoing mail",
    "uncertain": null,
+   "uncited": 100,
    "variant": "deliveries"
   },
   {
@@ -2167,76 +2204,76 @@
      "event": 497
     },
     {
-     "event": 504
+     "event": 1206
     },
     {
-     "event": 511
+     "event": 1213
     },
     {
-     "event": 518
+     "event": 1220
     },
     {
-     "event": 525
+     "event": 1227
     },
     {
-     "event": 532
+     "event": 1234
     },
     {
-     "event": 539
+     "event": 1241
     },
     {
-     "event": 546
+     "event": 1248
     },
     {
-     "event": 553
+     "event": 1255
     },
     {
-     "event": 560
+     "event": 1262
     },
     {
-     "event": 567
+     "event": 1269
     },
     {
-     "event": 574
+     "event": 1276
     },
     {
-     "event": 581
+     "event": 1283
     },
     {
-     "event": 588
+     "event": 1290
     },
     {
-     "event": 595
+     "event": 1297
     },
     {
-     "event": 602
+     "event": 1304
     },
     {
-     "event": 609
+     "event": 1311
     },
     {
-     "event": 616
+     "event": 1318
     },
     {
-     "event": 623
+     "event": 1325
     },
     {
-     "event": 630
+     "event": 1332
     },
     {
-     "event": 637
+     "event": 1339
     },
     {
-     "event": 644
+     "event": 1346
     },
     {
-     "event": 651
+     "event": 1353
     },
     {
-     "event": 658
+     "event": 1362
     },
     {
-     "event": 665
+     "event": 1369
     }
    ],
    "first_seen": "2026-12-20T18:09:57.666301+00:00",
@@ -2248,6 +2285,7 @@
    "summary": "www-data: 150 messages",
    "title": "Mail submitted by a web-server account",
    "uncertain": null,
+   "uncited": 100,
    "variant": null
   },
   {
@@ -2280,6 +2318,7 @@
    "summary": "/etc/hosts",
    "title": "A network configuration file was changed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "file"
   },
   {
@@ -2320,6 +2359,7 @@
    "summary": "1 rule line(s) added (1 read as JSON): nft: [ip raw / chain PREROUTING] ip daddr 172.17.0.3 iifname != \"docker0\" counter drop; nft-json: [ip raw / chain PREROUTING] {\"expr\": [{\"match\": {\"left\": {\"payload\": {\"field\": \"daddr\", \"protocol\": \"ip\"}}, \"op\": \"==\", \"right\": \"172.17.0.3\"}}, {\"match\": {\"left\": {\"meta\": {\"key\": \"iifname\"}}, \"op\": \"!=\", \"right\": \"docker0\"}}, {\"counter\": {}}, {\"drop\": null}]}",
    "title": "Firewall rules added since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "firewall"
   },
   {
@@ -2355,6 +2395,7 @@
    "summary": "sleep (pid 11292, root, /usr/bin/sleep): connected to 169.254.169.254 port 80, established",
    "title": "A program other than the cloud agent reached the metadata address",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2390,6 +2431,7 @@
    "summary": "ssh (pid 11308, root): -R 127.0.0.1:2222:127.0.0.1:22; ssh -f -N -o StrictHostKeyChecking=no -o BatchMode=yes -i /root/.ssh/cc_tunnel -R 127.0.0.1:2222:127.0.0.1:22 root@127.0.0.1",
    "title": "An SSH client forwarding ports (a tunnel)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2423,6 +2465,7 @@
    "summary": "sshd session (pid 11306) listening on 127.0.0.1 port 2222",
    "title": "An SSH session listening on a port (a remote forward)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2461,6 +2504,7 @@
    },
    "title": "A queued at job",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2495,6 +2539,7 @@
    "summary": "/etc/cron.d/cc-proof",
    "title": "A new cron file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "cron"
   },
   {
@@ -2530,6 +2575,7 @@
    "summary": "/etc/systemd/system/cc-proof.service",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2565,6 +2611,7 @@
    "summary": "/etc/systemd/system/cc-proof.timer",
    "title": "A new systemd file",
    "uncertain": null,
+   "uncited": 0,
    "variant": "systemd"
   },
   {
@@ -2599,6 +2646,7 @@
    "summary": "/etc/apt/keyrings/cc-proof.gpg",
    "title": "A package signing key was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "key"
   },
   {
@@ -2631,6 +2679,7 @@
    "summary": "/etc/apt/sources.list.d/cc-proof.list",
    "title": "A package repository was added",
    "uncertain": null,
+   "uncited": 0,
    "variant": "repository"
   },
   {
@@ -2665,6 +2714,7 @@
    "summary": "nmap 7.94+git20230807.3be01efb1+dfsg-3build2",
    "title": "An attack or tunnelling tool was installed",
    "uncertain": null,
+   "uncited": 0,
    "variant": "attack_tool"
   },
   {
@@ -2695,6 +2745,7 @@
    "summary": "127.0.0.1: 1 login(s) as root",
    "title": "Logins from an address never seen before",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_address"
   },
   {
@@ -2732,6 +2783,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -2769,6 +2821,7 @@
    },
    "title": "A direct root login over SSH",
    "uncertain": null,
+   "uncited": 0,
    "variant": "root_login"
   },
   {
@@ -2797,6 +2850,7 @@
    "summary": "127.0.0.0/24: 1 request (status 200), e.g. /cc-shell.php?c=[MASKED:value]&f=[MASKED:exploit:traversal]",
    "title": "A traversal attack answered",
    "uncertain": null,
+   "uncited": 0,
    "variant": "answered"
   },
   {
@@ -2828,6 +2882,7 @@
    "summary": "/var/www/proof/.user.ini: a web server may serve it",
    "title": "A secrets or repository file inside a web root",
    "uncertain": null,
+   "uncited": 0,
    "variant": "secrets"
   },
   {
@@ -2863,6 +2918,7 @@
    "summary": "docker: cc-priv: image docker.io/library/alpine:latest (running)",
    "title": "A container new since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new"
   },
   {
@@ -2897,6 +2953,7 @@
    "summary": "tcp 127.0.0.1:2222 netns=net:[4026531840]: sshd",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2931,6 +2988,7 @@
    "summary": "tcp 127.0.0.1:4444 netns=net:[4026531840]: python3",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2965,6 +3023,7 @@
    "summary": "tcp 127.0.0.1:445 netns=net:[4026531840]: python3",
    "title": "A new listening port",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -2998,6 +3057,7 @@
    "summary": "curl 203.0.113.2/24 port 443 (open at collection)",
    "title": "A new outgoing destination",
    "uncertain": null,
+   "uncited": 0,
    "variant": "new_destination"
   },
   {
@@ -3031,6 +3091,7 @@
    "summary": "/tmp/cc-data.tar.gz (60 MB)",
    "title": "A large archive in a scratch place",
    "uncertain": null,
+   "uncited": 0,
    "variant": "archive"
   },
   {
@@ -3067,6 +3128,7 @@
    "summary": "curl (pid 12568, ccdata, /usr/bin/curl): connected to 203.0.113.3 port 443, established",
    "title": "A transfer tool talking to a public address",
    "uncertain": null,
+   "uncited": 0,
    "variant": "tool"
   },
   {
@@ -3144,6 +3206,7 @@
    "summary": "6 file(s) in /home/ccadmin, /home/ccdata, each the same as /etc/skel's, which is as it was at the baseline: /home/ccadmin/.bash_logout, /home/ccadmin/.bashrc, /home/ccadmin/.profile, /home/ccdata/.bash_logout, /home/ccdata/.bashrc, /home/ccdata/.profile",
    "title": "Start-up files copied from /etc/skel into new homes",
    "uncertain": null,
+   "uncited": 0,
    "variant": "skel_copy"
   },
   {
@@ -3221,6 +3284,7 @@
    "summary": "6: libblas3, liblinear4, liblua5.4-0, libssh2-1t64, nmap-common, nmap",
    "title": "Packages installed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "installed"
   },
   {
@@ -3254,6 +3318,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -3287,6 +3352,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -3313,6 +3379,7 @@
    "summary": "created: group postdrop (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -3339,6 +3406,7 @@
    "summary": "created: group postfix (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -3365,6 +3433,7 @@
    "summary": "created: group ssl-cert (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "group_created"
   },
   {
@@ -3391,6 +3460,7 @@
    "summary": "created: postfix UID 110 (before the baseline)",
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -3424,6 +3494,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -3457,6 +3528,7 @@
    },
    "title": "An account or group was changed (from the logs)",
    "uncertain": null,
+   "uncited": 0,
    "variant": "created"
   },
   {
@@ -3486,6 +3558,7 @@
    "summary": "/usr/lib/python3/dist-packages/twisted/plugins/dropin.cache (SHA-256 c22c46421f20ce55\u2026)",
    "title": "An executable no package installed (made by a package after install)",
    "uncertain": null,
+   "uncited": 0,
    "variant": null
   },
   {
@@ -3668,6 +3741,7 @@
    "summary": "30 list file(s), each for a package installed, updated or removed since the baseline, or dpkg's own directory and status file",
    "title": "The package managers' checksum lists changed since the baseline",
    "uncertain": null,
+   "uncited": 0,
    "variant": "lists"
   },
   {
@@ -3697,6 +3771,7 @@
    "summary": "/home/proofuser/.config/systemd/user/proof.service",
    "title": "A user's own systemd unit",
    "uncertain": null,
+   "uncited": 0,
    "variant": "unit"
   },
   {
@@ -3723,6 +3798,7 @@
    "summary": "127.0.0.0/24: 1 request (status 404), e.g. /x?f=[MASKED:exploit:traversal]",
    "title": "A traversal attack refused",
    "uncertain": null,
+   "uncited": 0,
    "variant": "refused"
   },
   {
@@ -3753,6 +3829,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.ModemManager1.conf (modemmanager): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3783,6 +3860,7 @@
    "summary": "/etc/dbus-1/system.d/org.freedesktop.PackageKit.conf (packagekit): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3813,6 +3891,7 @@
    "summary": "/etc/init/thermald.conf (thermald): missing",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3843,6 +3922,7 @@
    "summary": "/etc/nginx/sites-available/default (nginx-common): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3873,6 +3953,7 @@
    "summary": "/etc/pam.d/sshd (openssh-server): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   },
   {
@@ -3903,6 +3984,7 @@
    "summary": "/etc/thermald/thermal-cpu-cdev-order.xml (thermald): changed",
    "title": "A package's configuration file was edited",
    "uncertain": null,
+   "uncited": 0,
    "variant": "config"
   }
  ],

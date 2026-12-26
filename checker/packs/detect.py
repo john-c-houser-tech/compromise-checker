@@ -31,13 +31,15 @@ from datetime import datetime
 from typing import Any
 
 from checker.checks import COMPROMISE, Context, Finding, parse_time, span
+from checker.checks.citing import cite
+from checker.checks.web import seriousness
 from checker.packs.format import Detection, EventRule, Match, Pack, SnapshotRule, span_seconds
 
 MAX_TEXT = 65536  # a value longer than this is matched on its start only
 MAX_LIST = 100  # of a list value's elements, the first this many are matched
 MAX_FINDINGS = 20  # per detection; more groups are a coverage gap
 MAX_GROUP = 200  # characters of a by-field's value named in a finding's entities
-MAX_EVIDENCE = 50
+MAX_EVIDENCE = 50  # items cited by one snapshot finding
 MAX_KEYS = 10  # items named in one snapshot finding
 # Matching work for one analysis, in characters looked at (str.find's
 # counted at a sixteenth: it runs in C).
@@ -345,8 +347,8 @@ def _events(context: Context, pack: Pack, detection: Detection, rule: EventRule,
             _gap(context, f"{_named(pack, detection)}: more than {MAX_FINDINGS} groups fired;"
                           " the rest aren't listed")  # fmt: skip
             break
-        events = [e for _, _, e in best]
-        first, last = span(events)
+        first, last = span([e for _, _, e in best])
+        evidence, uncited = cite([(i, e) for _, i, e in best], seriousness)
         where = f" from {group}" if rule.by is not None else ""
         how = f" within {rule.count.within}" if rule.count.within else ""
         address = rule.by in ("network", "client", "address") and group != "unknown"
@@ -363,7 +365,8 @@ def _events(context: Context, pack: Pack, detection: Detection, rule: EventRule,
                 detection,
                 f"{len(best)} matching events{how}{where} ({len(found)} in all)",
                 entities=[f"pack:{pack.id}", *named],
-                evidence=[{"event": i} for _, i, _ in best[:MAX_EVIDENCE]],
+                evidence=evidence,
+                uncited=uncited,
                 first_seen=first,
                 last_seen=last,
                 entities_complete=rule.by is None or whole,

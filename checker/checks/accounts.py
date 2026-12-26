@@ -717,9 +717,10 @@ def guessed(context: Context) -> list[Finding]:
                 "high",
                 f"{user} from {address}: {len(before)} failures in the 24 hours before",
                 [f"account:{user}", f"address:{address}"],
-                [{"event": i} for i in before[-20:]] + [{"event": index}],
+                [{"event": i} for i in [index, *before[-20:]]],  # the login that got in first
                 context.events[before[0]].corrected,
                 event.corrected,
+                uncited=max(0, len(before) - 20),
             )
         )
     return findings
@@ -870,7 +871,8 @@ def login_hours(context: Context) -> list[Finding]:
                 f" usually {_hour_ranges(usual) or 'no hour yet'} UTC ({count} logins over"
                 f" {days} days)",
                 [f"account:{user}"],
-                [{"event": i} for i, _ in hits[:20]],
+                # Every one: a whitelist rule about each login must see them all.
+                [{"event": i} for i, _ in hits],
                 hits[0][1].isoformat(),
                 hits[-1][1].isoformat(),
             )

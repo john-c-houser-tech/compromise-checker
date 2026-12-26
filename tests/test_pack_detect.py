@@ -153,7 +153,8 @@ def test_a_burst_fires_once_with_its_events():
     assert finding.check == "pack.detection" and finding.variant == "example-2026-10/fpm-crash"
     assert finding.likelihood_ratio == 8 and finding.band == "medium"
     assert finding.summary.startswith("4 matching events within 10m (5 in all)")
-    assert [e["event"] for e in finding.evidence] == [0, 1, 4, 2]  # in time order
+    # The other program's crash first, as the one of its kind, then the rest in time order.
+    assert [e["event"] for e in finding.evidence] == [4, 0, 1, 2] and finding.uncited == 0
     assert finding.first_seen.startswith("2026-10-22T10:00")
 
 

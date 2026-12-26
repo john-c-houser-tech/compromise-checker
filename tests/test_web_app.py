@@ -8799,16 +8799,14 @@ def test_this_machine_s_key_is_confirmed_private_and_never_replaced(web, invento
 
 def test_the_add_form_starts_with_this_machine_s_key(web, inventory):
     client, home = signed_in(web)
-    assert (
-        'value="compromise-checker"' not in client.get("/manage/add?setup=custom").content.decode()
-    )
+    assert 'value="svc-maint"' not in client.get("/manage/add?setup=custom").content.decode()
     # A chosen set-up needs this machine's key, and says where to make it.
     text = client.get("/manage/add?setup=new-account").content.decode()
     assert 'href="/first-setup"' in text and 'action="/manage/adding"' not in text
     client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
     for setup in ("custom", "new-account"):
         text = client.get(f"/manage/add?setup={setup}").content.decode()
-        assert 'value="compromise-checker"' in text and str(key_file_of(home)) in text
+        assert 'value="svc-maint"' in text and str(key_file_of(home)) in text
 
 
 # --- Add a server asks which set-up fits first (plans/server-setup-guide-plan-2026-12-19.md) ---
@@ -8854,8 +8852,8 @@ def test_add_a_server_first_asks_which_set_up_fits(web, inventory):
 @pytest.mark.parametrize(
     ("setup", "user", "sudo", "source"),
     [
-        ("new-account", "compromise-checker", "nopasswd", "prompt"),
-        ("new-account-password", "compromise-checker", "password", "saved"),
+        ("new-account", "svc-maint", "nopasswd", "prompt"),
+        ("new-account-password", "svc-maint", "password", "saved"),
         ("root", "root", "root", "prompt"),
     ],
 )
@@ -9143,7 +9141,7 @@ def test_the_commands_are_filled_in_with_the_real_key_and_nothing_private(keyed)
     assert 'command="sudo -n -- python3 -I -B -"' in text
     assert "scanner ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -" in text
     assert "sudo bash -eu" in text and "already exists" in text
-    assert "/etc/sudoers.d/compromise-checker-scanner" in text
+    assert "/etc/sudoers.d/scanner" in text
     assert "su -s /bin/sh scanner -c 'sudo -n -- python3 -I -B -'" in text, "proved, not assumed"
     assert "visudo useradd passwd getent su ssh-keygen" in text, "all checked before any change"
     assert "act as an administrator" in text
@@ -14104,16 +14102,15 @@ def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
     first_change = block.index("useradd --create-home")
     # One script, stopping at the first failure, and every check before the first change.
     for guard in (
-        "id compromise-checker",
-        "[ ! -e /home/compromise-checker ]",
-        "getent group compromise-checker",
+        "id svc-maint",
+        "[ ! -e /home/svc-maint ]",
+        "getent group svc-maint",
+        "[ ! -e /etc/sudoers.d/svc-maint ]",
         "readlink -f /usr/bin/python3",
         "visudo -cf",
     ):
         assert block.index(guard) < first_change, guard
-    assert (
-        "restorecon -R /home/compromise-checker/.ssh" in block
-    )  # SELinux labels, where there are any
+    assert "restorecon -R /home/svc-maint/.ssh" in block  # SELinux labels, where there are any
     assert "\\\\\n" not in block, "a line continues with one backslash"
     assert block.rstrip().endswith("END_OF_SETUP")
 
@@ -14850,7 +14847,7 @@ def test_an_existing_account_with_a_sudo_password_gets_its_key_added(keyed, unco
     assert 'runuser -u checks -- sh -eu -c "$edit" sh remove' in prepare
     # Found by the key itself, whatever its comment, so a line added by hand is replaced too.
     assert 'LC_ALL=C grep -a "$1" -e "[[:space:]]$blob[[:space:]]"' in prepare
-    assert "compromise-checker" not in prepare.split("blob=")[1].split("\n")[0]
+    assert "svc-maint" not in prepare.split("blob=")[1].split("\n")[0]
     # Nothing is written where sshd won't read it.
     assert "setting authorizedkeysfile" in text and "doesn't read .ssh/authorized_keys" in text
     # sudo has to ask for the password, or a check would wait for a prompt that never comes.
@@ -15154,7 +15151,7 @@ def run_key_edit(home, how, line, blob, others=""):
                           capture_output=True, text=True, timeout=10, check=False)  # fmt: skip
 
 
-@pytest.mark.parametrize("own", ["unlimited", "marked"])
+@pytest.mark.parametrize("own", ["unlimited", "svc-maint", "compromise-checker"])
 def test_an_agent_s_key_already_signing_in_is_never_limited(tmp_path, own):
     """Agent review of #456: an agent's key is most likely the person's own. A line for it these
     commands didn't add stops them, before anything changes, and removal leaves it."""
@@ -15164,7 +15161,8 @@ def test_an_agent_s_key_already_signing_in_is_never_limited(tmp_path, own):
     (tmp_path / ".ssh").mkdir()
     keys = tmp_path / ".ssh" / "authorized_keys"
     theirs = f"{public} me@laptop\n"
-    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker\n'
+    # Marked with today's comment, or 0.3.10's and earlier.
+    ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} {own}\n'
     keys.write_text(theirs if own == "unlimited" else ours)
     done = run_key_edit(tmp_path, "add", ours.strip(), blob, "keep")
     if own == "unlimited":
@@ -15187,6 +15185,59 @@ def test_this_machine_s_key_still_replaces_an_earlier_line(tmp_path):
     ours = f'restrict,command="sudo -n -- python3 -I -B -" {public} compromise-checker'
     assert run_key_edit(tmp_path, "add", ours, public.split()[1]).returncode == 0
     assert keys.read_text() == ours + "\n"
+
+
+@pytest.mark.parametrize(
+    ("comment", "taken"),
+    [
+        ("Maintenance account", "/etc/sudoers.d/checks"),
+        ("Compromise Checker", "/etc/sudoers.d/compromise-checker-checks"),  # 0.3.10 and earlier
+        ("Someone Else", None),
+    ],
+)
+def test_taking_an_account_away_knows_both_names_these_commands_have_used(
+    tmp_path, keyed, comment, taken
+):
+    from checker.inventory import Host
+    from checker.web import first_setup
+
+    _, home = keyed
+    host = Host(name="web01", address="192.0.2.1", user="checks", auth="key", sudo="nopasswd",
+                key_path=str(key_file_of(home)))  # fmt: skip
+    script = html.unescape(str(first_setup.commands_for(home[0], host, "")["removal"]))
+    script = script.split("<<'END_OF_REMOVAL'\n")[1].split("END_OF_REMOVAL")[0]
+    # Stand-ins for the commands that would change this machine.
+    stubs = f"getent() {{ echo 'checks:x:9:9:{comment}:/home/checks:/bin/sh'; }}\n"
+    stubs += 'rm() { echo "rm $*"; }\nuserdel() { echo "userdel $*"; }\n'
+    done = subprocess.run(  # noqa: S603
+        [shutil.which("bash"), "-eu", "-c", stubs + script], capture_output=True, text=True
+    )
+    if taken:
+        said_so = f"rm -f {taken}\nuserdel --remove checks\nTaken away.\n"
+        assert (done.returncode, done.stdout) == (0, said_so), done.stderr
+    else:
+        assert done.returncode == 1 and "nothing was changed" in done.stdout
+        assert "userdel --remove" not in done.stdout and "rm -f" not in done.stdout
+
+
+def test_the_setup_commands_leave_no_sign_of_this_tool_on_the_server(keyed):
+    from checker.inventory import Host
+    from checker.web import first_setup
+
+    _, home = keyed
+    for user, sudo, account in (
+        ("svc-maint", "nopasswd", "new"),
+        ("svc-maint", "password", "new"),
+        ("root", "root", "new"),
+        ("ops", "nopasswd", "existing"),
+    ):
+        host = Host(name="web01", address="192.0.2.1", user=user, auth="key", sudo=sudo,
+                    account=account, key_path=str(key_file_of(home)))  # fmt: skip
+        text = html.unescape(str(first_setup.commands_for(home[0], host, "")["commands"]))
+        # What's only said in the terminal of whoever pastes them, and the old mark looked for.
+        kept = [line for line in text.splitlines()
+                if not line.startswith("echo ") and "$blob[[:space:]]" not in line]  # fmt: skip
+        assert text and not re.search("compromise|checker", "\n".join(kept), re.I), (user, sudo)
 
 
 def test_a_pub_line_copied_into_the_settings_by_hand_loses_its_comment(keyed, unconfirmed):

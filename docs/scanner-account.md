@@ -41,21 +41,21 @@ controller's public key.
 
 ```sh
 # 1. The account: no password, so it can only log in with the key.
-sudo useradd --create-home --shell /bin/sh --comment "Compromise Checker" compromise-checker
-sudo passwd -l compromise-checker
+sudo useradd --create-home --shell /bin/sh --comment "Maintenance account" svc-maint
+sudo passwd -l svc-maint
 
 # 2. Its key, locked to the controller's address and to one command.
-sudo install -d -m 700 -o compromise-checker -g "$(id -gn compromise-checker)" /home/compromise-checker/.ssh
-echo 'restrict,from="203.0.113.10",command="sudo -n -- python3 -I -B -" ssh-ed25519 AAAA... checker@controller' \
-  | sudo tee /home/compromise-checker/.ssh/authorized_keys > /dev/null
-sudo chown compromise-checker: /home/compromise-checker/.ssh/authorized_keys
-sudo chmod 600 /home/compromise-checker/.ssh/authorized_keys
+sudo install -d -m 700 -o svc-maint -g "$(id -gn svc-maint)" /home/svc-maint/.ssh
+echo 'restrict,from="203.0.113.10",command="sudo -n -- python3 -I -B -" ssh-ed25519 AAAA... svc-maint' \
+  | sudo tee /home/svc-maint/.ssh/authorized_keys > /dev/null
+sudo chown svc-maint: /home/svc-maint/.ssh/authorized_keys
+sudo chmod 600 /home/svc-maint/.ssh/authorized_keys
 
 # 3. The sudo rule: exactly this interpreter with exactly these arguments.
-echo 'compromise-checker ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' \
-  | sudo tee /etc/sudoers.d/compromise-checker > /dev/null
-sudo chmod 440 /etc/sudoers.d/compromise-checker
-sudo visudo -cf /etc/sudoers.d/compromise-checker
+echo 'svc-maint ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' \
+  | sudo tee /etc/sudoers.d/svc-maint > /dev/null
+sudo chmod 440 /etc/sudoers.d/svc-maint
+sudo visudo -cf /etc/sudoers.d/svc-maint
 ```
 
 What the `authorized_keys` options do:
@@ -84,10 +84,12 @@ sudo pacman -Syu --needed python openssh
 sudo systemctl enable --now sshd
 ```
 
-The account is called `compromise-checker`, not `scanner`: Arch already has a
-`scanner` group, for image scanners, and `useradd` then won't make one (John,
-2026-12-19). An account made under the old name elsewhere keeps working; give its
-name with `--user`.
+The account is called `svc-maint` so that its name, its comment, its sudo rule's file and its key's comment
+don't tell someone who gets into the server that a break-in checker watches it. That isn't a secret
+from anyone who looks closely: the server's own logs show a program run as root at each check. It
+isn't called `scanner` either: Arch already has a `scanner` group, for image scanners, and `useradd`
+then won't make one (John, 2026-12-19). Accounts made under an old name, `compromise-checker` or
+`scanner`, keep working: give the name with `--user`.
 
 Signed threat packs don't cover Arch and Omarchy yet; a report says which other checks
 couldn't be made on a server.
@@ -95,7 +97,7 @@ couldn't be made on a server.
 ## On the controller
 
 ```sh
-checker hosts add web01 --address web01.example.org --user compromise-checker --auth agent --sudo nopasswd
+checker hosts add web01 --address web01.example.org --user svc-maint --auth agent --sudo nopasswd
 checker trust web01          # compare the fingerprint with the server's own:
                              #   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
@@ -123,6 +125,10 @@ answer at all then takes that much longer to give up on.
 ## Removing access
 
 ```sh
-sudo rm /etc/sudoers.d/compromise-checker
-sudo userdel --remove compromise-checker
+sudo rm /etc/sudoers.d/svc-maint
+sudo userdel --remove svc-maint
 ```
+
+An account set up under the old name has `compromise-checker` in place of `svc-maint` in both commands. If the
+web page made it, the file is `/etc/sudoers.d/compromise-checker-` and the account's name, and the server's page
+under Manage has the right commands.

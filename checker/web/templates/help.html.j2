@@ -24,7 +24,7 @@
 
 <section class="help-topic" id="scanner-account" aria-labelledby="scanner-account-title">
   <h2 id="scanner-account-title">Setting up a server for checks</h2>
-  <p>This tool logs in to each server over SSH with an account made just for it, usually called compromise-checker. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
+  <p>This tool logs in to each server over SSH with an account made just for it, usually called svc-maint, a plain name that doesn't tell an intruder the server is being checked. Accounts made by earlier versions are called compromise-checker, and keep working. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
   <p class="warning">That account can act as an administrator. Whoever has this machine's key can run anything as an administrator on every server set up this way, so keep this machine and its key as safe as an administrator's password. If someone looks after security at your organization, they should know about the account and agree.</p>
   <p>What limits it: the account has no password, so it can only log in with this machine's key. The key can run only the one command, and only from this machine's address if you give one. The server's own logs record every use, and the tool never removes those records.</p>
   <h3>Which set-up to choose</h3>
@@ -55,12 +55,13 @@
   </ul>
   <details>
     <summary>Making the account by hand</summary>
-    <p>An administrator on the server pastes this there, all at once, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>. It stops without changing anything if an account called compromise-checker, or a home folder for one, already exists, or if the sudo rule doesn't check out.</p>
+    <p>An administrator on the server pastes this there, all at once, with this machine's address and the public half of its key, or of the key in your SSH agent, in place of the capitals. To let the key work from any address, leave out <code>from="ADDRESS",</code>. It stops without changing anything if an account called svc-maint, or a home folder or sudo rule for one, already exists, or if the sudo rule doesn't check out.</p>
     <pre class="command">sudo bash -eu &lt;&lt;'END_OF_SETUP'
 stop() { echo "STOPPED: $1, so nothing was changed."; exit 1; }
-id compromise-checker &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called compromise-checker already exists"
-[ ! -e /home/compromise-checker ] || stop "/home/compromise-checker already exists"
-getent group compromise-checker &gt; /dev/null &amp;&amp; stop "a group called compromise-checker already exists"
+id svc-maint &gt; /dev/null 2&gt;&amp;1 &amp;&amp; stop "an account called svc-maint already exists"
+[ ! -e /home/svc-maint ] || stop "/home/svc-maint already exists"
+getent group svc-maint &gt; /dev/null &amp;&amp; stop "a group called svc-maint already exists"
+[ ! -e /etc/sudoers.d/svc-maint ] || stop "/etc/sudoers.d/svc-maint already exists"
 # Sudo must find the same Python the rule names.
 found=$(command -v python3 || true)
 [ -n "$found" ] || stop "there's no python3 here"
@@ -69,26 +70,26 @@ found=$(command -v python3 || true)
 # The one thing it may run as an administrator, checked before anything is made.
 rule=$(mktemp)
 trap 'rm -f "$rule"' EXIT
-echo 'compromise-checker ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' &gt; "$rule"
+echo 'svc-maint ALL=(root) NOPASSWD: /usr/bin/python3 -I -B -' &gt; "$rule"
 visudo -cf "$rule" &gt; /dev/null || stop "the sudo rule didn't check out"
 
 # The account: no password, so it can only log in with the key.
-useradd --create-home --home-dir /home/compromise-checker --shell /bin/sh --comment "Compromise Checker" compromise-checker
-passwd -l compromise-checker &gt; /dev/null
+useradd --create-home --home-dir /home/svc-maint --shell /bin/sh --comment "Maintenance account" svc-maint
+passwd -l svc-maint &gt; /dev/null
 
 # Its key, limited to this machine's address and to one command.
-install -d -m 700 -o compromise-checker -g compromise-checker /home/compromise-checker/.ssh
+install -d -m 700 -o svc-maint -g svc-maint /home/svc-maint/.ssh
 echo 'restrict,from="ADDRESS",command="sudo -n -- python3 -I -B -" PUBLIC-KEY' \
-  &gt; /home/compromise-checker/.ssh/authorized_keys
-chown compromise-checker:compromise-checker /home/compromise-checker/.ssh/authorized_keys
-chmod 600 /home/compromise-checker/.ssh/authorized_keys
-if command -v restorecon &gt; /dev/null; then restorecon -R /home/compromise-checker/.ssh; fi
+  &gt; /home/svc-maint/.ssh/authorized_keys
+chown svc-maint:svc-maint /home/svc-maint/.ssh/authorized_keys
+chmod 600 /home/svc-maint/.ssh/authorized_keys
+if command -v restorecon &gt; /dev/null; then restorecon -R /home/svc-maint/.ssh; fi
 
-install -m 440 -o root -g root "$rule" /etc/sudoers.d/compromise-checker
+install -m 440 -o root -g root "$rule" /etc/sudoers.d/svc-maint
 echo "Set up."
 END_OF_SETUP</pre>
     <p>It should end by saying "Set up". Then add the server under Manage with that account, set to log in with your key and use sudo with no password, and confirm it's really your server, below.</p>
-    <p>To take it away again: <code>sudo rm /etc/sudoers.d/compromise-checker</code>, then <code>sudo userdel --remove compromise-checker</code>.</p>
+    <p>To take it away again: <code>sudo rm /etc/sudoers.d/svc-maint</code>, then <code>sudo userdel --remove svc-maint</code>. An account made from an earlier version of this page is called compromise-checker: put that name in both.</p>
   </details>
 </section>
 

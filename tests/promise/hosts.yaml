@@ -1,0 +1,28 @@
+# Stands for a hosts.yaml someone has (tests/test_promise.py). Only add to it.
+hosts:
+  - name: web-1
+    address: web-1.example.org
+    port: 2222
+    user: compromise-checker
+    auth: key
+    key_path: /home/someone/.ssh/scanner
+    sudo: nopasswd
+    group: web
+    python: /usr/bin/python3.12
+    web_roots: [/srv/www]
+    prior: 0.05
+    port_scan: false
+    packs: "only: php2shell"
+  - name: db-1
+    address: 192.0.2.10
+    user: root
+    auth: password
+    password_source: prompt
+    sudo: root
+  - name: mail-1
+    address: 2001:db8::25
+    user: ops
+    auth: agent
+    sudo: password
+    password_source: keyring
+    account: existing

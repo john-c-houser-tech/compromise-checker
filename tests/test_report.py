@@ -703,6 +703,57 @@ def test_the_documented_fields_are_the_ones_written(home):
         assert f"`{key}`" in doc or f"`{key}[]`" in doc, key
 
 
+def report_paths(data) -> set[str]:
+    paths = set()
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for key, below in node.items():
+                here = f"{path}.{key}" if path else key
+                paths.add(here)
+                walk(below, here)
+        for one in node if isinstance(node, list) else []:
+            walk(one, f"{path}[]")
+
+    walk(data, "")
+    return paths
+
+
+def test_no_field_of_the_json_report_goes_away(home):
+    """tests/promise/report.txt lists the fields people build on, by path (tests/test_promise.py
+    says what's promised). It's written by hand: a new field goes in when it's added."""
+    from types import SimpleNamespace
+
+    from checker.report import HostReport, report_json
+
+    _, data = json_report(home, records_with_hostile_names())
+    # And one with what that server has none of: a hidden finding, chains, a threat pack's
+    # exposure, a timeline, and an AI model's answers.
+    golden = Path(__file__).parent / "golden" / "detection-ubuntu24.04.pack.expected.json"
+    assessment = json.loads(golden.read_text("utf-8"))
+    findings = [{**f, "excerpts": [{}]} for f in assessment["findings"]]
+    judged = {"accepted": True, "suggestion": {}}
+    said = {"answered": {"answer": {"judged": [judged]}}, "later": {"note": "n"}}
+    full = HostReport(
+        host="web01",
+        row=dict.fromkeys(data["hosts"][0]["bundle"], ""),
+        assessment=assessment,
+        manifest={},
+        custody=[],
+        findings={"all": [f for f in findings if not f.get("suppressed_by")]},
+        suppressed=[f for f in findings if f.get("suppressed_by")],
+        timeline=[{}],
+        advice={"whitelist": said, "coverage": said},
+    )
+    more = json.loads(report_json([SimpleNamespace(**vars(full))], ("someone", "here")))
+    paths = report_paths(data) | report_paths(more)
+    # Which checks ran in which version, and the counts by band, are data more than fields.
+    paths = {p for p in paths if not re.search(r"hygiene_and_exposure\.counts\.", p)}
+    kept = set((Path(__file__).parent / "promise" / "report.txt").read_text("utf-8").splitlines())
+    assert not kept - paths, "a field people build on has to stay until 2.0"
+    assert not paths - kept, "add the new field to tests/promise/report.txt"
+
+
 def test_checks_that_did_not_run_are_said_so_nothing_reads_as_clean(home):
     _, data = json_report(home)
     host = data["hosts"][0]

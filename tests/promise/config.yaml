@@ -1,0 +1,41 @@
+# Stands for a config.yaml someone has (tests/test_promise.py). Only add to it.
+recipients: [age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kudsn6xzqyzsmae]
+identity_file: /home/someone/keys/evidence-identity.txt
+retention_days: 45
+stale_after_days: 5
+prior: 0.03
+base_profile: false
+group_priors: {web: 0.04}
+home_text: privileged
+web_access_logs: true
+exec_records: all
+web_users: [webapp]
+advisor:
+  enabled: true
+  model: claude-opus-5-5
+  triage_model: claude-haiku-5-5
+  effort: medium
+  redaction: strict
+  api: anthropic
+  api_key_source: keyring
+  inference_geo: us
+  max_cost_per_run: 2.5
+  fallback: model
+  fallback_model:
+    api: openai
+    base_url: http://127.0.0.1:11434/v1
+    model: qwen3
+    api_key_source: none
+notify_command: "/usr/bin/mail -s 'Server check' someone@example.org"
+packs:
+  apply: "except: php2shell"
+  group_apply: {web: all, mail: none}
+  source: https://packs.example.org/main/
+updates: {check: false}
+verify:
+  enabled: true
+  seconds_per_server: 120
+  seconds_per_run: 900
+  older_versions: false
+  ubuntu_archive: https://mirror.example.org/ubuntu
+analysis: {minutes_per_host: 30}

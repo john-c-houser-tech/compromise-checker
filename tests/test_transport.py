@@ -5,6 +5,7 @@ part (prompting, not prompting, rejecting) so every sudo mode is exercised.
 """
 
 import asyncio
+import contextlib
 import shlex
 import threading
 import time
@@ -260,6 +261,81 @@ async def test_trust_new_then_same_then_changed(server, tmp_path):
     assert changed.status == "changed"
     trust_host_key(h, changed, known)  # what --replace does
     assert known.read_text().count(f"[127.0.0.1]:{server.port}") == 1
+
+
+# --- Algorithms ---------------------------------------------------------------------
+
+
+def test_nothing_offered_uses_sha1_or_a_1024_bit_group():
+    offered = [
+        *transport.KEX_ALGS,
+        *transport.ENCRYPTION_ALGS,
+        *transport.MAC_ALGS,
+        *transport.HOST_KEY_ALGS,
+        *(alg for algs in transport._KEY_ALGS.values() for alg in algs),
+    ]
+    assert not [alg for alg in offered if "sha1" in alg or "group1-" in alg or alg == "ssh-rsa"]
+    assert not [alg for alg in offered if "cbc" in alg or "arcfour" in alg]
+
+
+@contextlib.asynccontextmanager
+async def picky_server(tmp_path, **algs):
+    """An SSH server that takes only these algorithms, and its host with its key trusted."""
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    listener = await asyncssh.listen(
+        "127.0.0.1", 0, server_host_keys=[key], gss_host=None, **algs
+    )  # fmt: skip
+    port = listener.sockets[0].getsockname()[1]
+    known = tmp_path / "known"
+    known.write_text(f"[127.0.0.1]:{port} " + key.export_public_key().decode())
+    client_key = tmp_path / "client"
+    asyncssh.generate_private_key("ssh-ed25519").write_private_key(client_key)
+    try:
+        yield (
+            Host(
+                name="picky", address="127.0.0.1", port=port, user="u", auth="key",
+                key_path=str(client_key), sudo="root",
+            ),
+            known,
+        )  # fmt: skip
+    finally:
+        listener.close()
+        await listener.wait_closed()
+
+
+@pytest.mark.parametrize(
+    "algs",
+    [
+        {},
+        {"kex_algs": ["ecdh-sha2-nistp256"], "encryption_algs": ["aes256-gcm@openssh.com"]},
+        {"kex_algs": ["diffie-hellman-group-exchange-sha256"]},
+        {"encryption_algs": ["aes128-ctr"], "mac_algs": ["hmac-sha2-256"]},
+    ],
+)
+async def test_a_stricter_server_is_still_reached(tmp_path, algs):
+    async with picky_server(tmp_path, **algs) as (h, known):
+        assert (await fetch_host_key(h, known)).status == "same"
+        # Past the key exchange: the server knows no login, so that is what fails.
+        with pytest.raises(TransportError, match="login refused for u"):
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+
+
+@pytest.mark.parametrize(
+    "algs", [{"kex_algs": ["diffie-hellman-group14-sha1"]}, {"kex_algs": ["rsa1024-sha1"]}]
+)
+async def test_a_server_with_only_old_key_exchanges_is_refused(tmp_path, algs):
+    async with picky_server(tmp_path, **algs) as (h, known):
+        with pytest.raises(TransportError, match="cannot fetch the host key: No matching key ex"):
+            await fetch_host_key(h, known)
+        with pytest.raises(TransportError, match="cannot connect: No matching key exchange"):
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
+
+
+async def test_a_server_with_only_sha1_macs_is_refused(tmp_path):
+    algs = {"encryption_algs": ["aes256-ctr"], "mac_algs": ["hmac-sha1"]}
+    async with picky_server(tmp_path, **algs) as (h, known):
+        with pytest.raises(TransportError, match="cannot connect: No matching MAC"):
+            await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
 
 
 # --- sudo -----------------------------------------------------------------------------

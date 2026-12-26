@@ -9,6 +9,13 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- The SSH algorithms the tool offers a server are now named, instead of the SSH
+  library's defaults: post-quantum key exchange first, then curve25519, and
+  nothing that uses SHA-1. Every supported system works as before. A server set
+  up to take only SHA-1 is refused: "No matching key exchange algorithm found".
+
 ## 0.3.10 (2026-12-25)
 
 - Security fix: an intruder could flood a server's logs to hide what they did.

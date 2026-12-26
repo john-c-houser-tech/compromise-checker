@@ -21,6 +21,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import asyncssh
+from asyncssh.encryption import get_encryption_algs
+from asyncssh.kex import get_kex_algs
 from asyncssh.public_key import decode_ssh_public_key
 
 from checker.files import atomic_write, locked
@@ -28,6 +30,54 @@ from checker.inventory import UNSAFE_IN_ADDRESS, Host, known_hosts_file
 
 STDERR_LIMIT = 64 * 1024
 READ_SIZE = 64 * 1024
+
+
+def _available(names: tuple[str, ...], has: Callable[[], list[bytes]]) -> tuple[str, ...]:
+    """Those this machine's cryptography library can do: asyncssh refuses the name of any other
+    (ML-KEM needs a recent OpenSSL)."""
+    known = {alg.decode("ascii") for alg in has()}
+    return tuple(name for name in names if name in known)
+
+
+# What the tool offers a server, named here because asyncssh's defaults still include SHA-1
+# (ROADMAP.md, "Plan for P-256's retirement"). The first one the server has too is used.
+# Post-quantum first, then curve25519; the NIST curves and the groups of 2048 bits or more are for
+# servers held to a stricter policy (FIPS mode has no curve25519).
+KEX_ALGS = _available(
+    (
+        "mlkem768x25519-sha256",
+        "mlkem768nistp256-sha256",
+        "mlkem1024nistp384-sha384",
+        "curve25519-sha256",
+        "curve25519-sha256@libssh.org",
+        "ecdh-sha2-nistp521",
+        "ecdh-sha2-nistp384",
+        "ecdh-sha2-nistp256",
+        "diffie-hellman-group16-sha512",
+        "diffie-hellman-group18-sha512",
+        "diffie-hellman-group-exchange-sha256",
+        "diffie-hellman-group14-sha256",
+    ),
+    get_kex_algs,
+)
+ENCRYPTION_ALGS = _available(
+    (
+        "chacha20-poly1305@openssh.com",
+        "aes256-gcm@openssh.com",
+        "aes128-gcm@openssh.com",
+        "aes256-ctr",
+        "aes192-ctr",
+        "aes128-ctr",
+    ),
+    get_encryption_algs,
+)
+# Used with the aes-ctr ones only: the others check integrity themselves.
+MAC_ALGS = (
+    "hmac-sha2-256-etm@openssh.com",
+    "hmac-sha2-512-etm@openssh.com",
+    "hmac-sha2-256",
+    "hmac-sha2-512",
+)
 
 # Called with each piece of the collector's stdout as it arrives.
 Sink = Callable[[bytes], Awaitable[None] | None]
@@ -316,6 +366,9 @@ async def _connect_and_run(
                 kbdint_auth=False,
                 gss_host=None,  # no Kerberos logins; also avoids a slow hostname lookup
                 config=None,  # the operator's ~/.ssh/config must not change behaviour
+                kex_algs=KEX_ALGS,
+                encryption_algs=ENCRYPTION_ALGS,
+                mac_algs=MAC_ALGS,
             ),
             wait,
         )
@@ -532,6 +585,7 @@ AGENT_PROMPT_SECONDS = 120
 # The host key to trust when a server has several: the strongest first.
 # asyncssh's own order puts RSA first, so a server with an ED25519 key too
 # was trusted by its RSA one. Later connections use the trusted key's kind.
+# No plain ssh-rsa: it signs with SHA-1. An RSA key signs with SHA-2 (OpenSSH 7.2 and later).
 HOST_KEY_ALGS = (
     "ssh-ed25519",
     "ecdsa-sha2-nistp521",
@@ -539,10 +593,9 @@ HOST_KEY_ALGS = (
     "ecdsa-sha2-nistp256",
     "rsa-sha2-512",
     "rsa-sha2-256",
-    "ssh-rsa",
 )
 # A known key's type and the algorithms that fetch it.
-_KEY_ALGS = {"ssh-rsa": ("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa")}
+_KEY_ALGS = {"ssh-rsa": ("rsa-sha2-512", "rsa-sha2-256")}
 
 
 def _known_hosts_name(host: Host) -> str:
@@ -580,7 +633,11 @@ async def fetch_host_key(host: Host, known_hosts: Path | None = None) -> HostKey
             # Same connection behaviour as collect(): the operator's
             # ~/.ssh/config must not redirect us to a different endpoint.
             asyncssh.get_server_host_key(
-                host.address, host.port, config=None, server_host_key_algs=algs
+                host.address,
+                host.port,
+                config=None,
+                kex_algs=KEX_ALGS,
+                server_host_key_algs=algs,
             ),
             timeout=15,
         )
@@ -648,7 +705,7 @@ async def same_server(
         try:
             key = await asyncio.wait_for(
                 asyncssh.get_server_host_key(
-                    address, port or host.port, sock=sock, config=None,
+                    address, port or host.port, sock=sock, config=None, kex_algs=KEX_ALGS,
                     server_host_key_algs=list(dict.fromkeys(known_types)),
                 ),
                 timeout=max(0.1, deadline - loop.time()),

@@ -187,12 +187,16 @@ gains the probability and band.
 ## Golden reports
 
 `tests/golden/` holds real analyses from throwaway servers: for each of
-Ubuntu 24.04 and Rocky Linux 9, a fresh server (`fresh-*`, its own
-baseline) and the same server after the detection proof's ten behaviours
-(`detection-*`). Each case is what `analyze` reads for one bundle (its
+Ubuntu 24.04, Rocky Linux 9, Arch and Omarchy, a fresh server (`fresh-*`,
+its own baseline) and the same server after the detection proof's scripted
+compromises (`detection-*`), and for Ubuntu 24.04 and Rocky Linux 9 a server
+after a deploy (`deploy-*`). Each case is what `analyze` reads for one bundle (its
 events and snapshot, the previous bundle's and the baseline's snapshots,
 earlier bundles' events), gzipped JSON, beside its expected assessment
-(`*.expected.json`: findings, which checks ran, the score).
+(`*.expected.json`: findings, which checks ran, the score). Each is also
+analysed with a made-up threat pack, `test-pack.yaml`
+(`*.pack.expected.json`), and the case the AI advisor would be sent is kept
+too (`*.advisor-*.json`).
 
 CI analyses every case through the same `evaluate` that `analyze` uses and
 fails on any difference. After a deliberate change to the checks, the

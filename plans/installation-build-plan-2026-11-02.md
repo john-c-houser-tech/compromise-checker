@@ -1,6 +1,7 @@
 # Installation build plan — 2026-11-02
 
-> **Status: DRAFT 1, 2026-11-02.** All decisions (I1 to I11) settled. Nothing is built yet.
+> **Status: DRAFT 1, 2026-11-02.** All decisions (I1 to I11) settled.
+> **BUILT**, from 0.1.0 (2026-11-05) on.
 
 **Goal:** someone at a small organization who doesn't use a command line can get Compromise Checker
 running on a machine of their own and reach its first-setup page in a browser.

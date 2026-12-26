@@ -150,7 +150,7 @@ own session, within the time on the given side, by the same account (and
 from the same address, when asked), running a matching command when one
 is named. An event is never its own partner, and a finding's own events
 don't vouch for each other. A finding that rests on more events than it
-lists (50 at most, for mail from a web account) is never hidden by such a
+lists (most list 50 at most, and say how many there were) is never hidden by such a
 rule: nobody checked the rest. A rule with a condition must name the
 `account`; a `command` must start with the program's full path.
 
@@ -170,8 +170,8 @@ informational, and an *unclean* one (no shutdown recorded: a crash, a
 power loss, a forced reset) drops one band, from medium to low, but stays
 a finding. The tool knows when an unclean reboot came back, not when the
 host went down, and a forced reset timed for the patch night must stay
-visible. Each is marked with the window and the band it would have had
-(package changes join with plan 2.6):
+visible. A finding that software was installed becomes informational too,
+when every install it names was inside the window. Each is marked with the window and the band it would have had:
 
 ```yaml
 maintenance:

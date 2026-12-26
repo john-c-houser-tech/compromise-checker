@@ -480,7 +480,7 @@ async def _run(conn, host, program, sink, session, password, prompt_timeout) -> 
     prompt = ready = None
     if host.sudo == "password":
         token = secrets.token_hex(8)
-        prompt, ready = f"[checker-sudo-{token}]", f"[checker-ready-{token}]"
+        prompt, ready = f"[sudo-{token}]", f"[ready-{token}]"
     session.command = remote_command(host, prompt, ready)
     process = await conn.create_process(session.command, encoding=None)
     stderr = bytearray()

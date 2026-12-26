@@ -36,10 +36,13 @@ _PYTHON_NAME = re.compile(r"python3(\.[0-9]+)?")
 _PYTHON_PATH = re.compile(r"(/[A-Za-z0-9._-]+)+")
 # What a server's own files say about this tool: nothing that tells an intruder a break-in checker
 # watches it (John, 2026-12-20; the account's name is manage.NEW_ACCOUNT). The account's comment and
-# the key's also mark what these commands made, so they take away nothing else. The old ones are
-# 0.3.10's and earlier.
-_ACCOUNT_COMMENT, _OLD_ACCOUNT_COMMENT = "Maintenance account", "Compromise Checker"
-_KEY_COMMENT, _OLD_KEY_COMMENT = "svc-maint", "compromise-checker"
+# the key's also mark what these commands made, so they take away nothing else: the number is there
+# so that no one else's account has the same comment by chance (agent review of #529). The old ones
+# are 0.3.10's and earlier. These commands stay in the shell history of whoever pastes them, so
+# setting an account up doesn't name the tool in any of them; taking one away has to.
+_ACCOUNT_COMMENT, _OLD_ACCOUNT_COMMENT = "Maintenance account 7316", "Compromise Checker"
+_KEY_COMMENT = "svc-maint"
+_OLD_KEY_COMMENT = r"c[a-z]\{8\}e-c[a-z]\{5\}r"  # compromise-checker, for grep, not spelled out
 SHORTEST_V4, SHORTEST_V6 = 16, 48  # a range wider than this hardly limits anything
 WHAT_TO_TRY = (
     (
@@ -367,7 +370,7 @@ def _new_account(host: Host, public: str, address: str, python: str) -> tuple[st
         f"""
 # Its password, typed here twice and never shown, before anything is made.
 {{ : < /dev/tty; }} 2> /dev/null || stop "these need a terminal to ask for a password, $nothing"
-echo "Choose a password for {user}. You'll save it in Compromise Checker next."
+echo "Choose a password for {user}. You'll save it on the server's page next."
 # Asked again while empty: the Enter that ended the paste can be waiting. Both prompts look like
 # password prompts to sudo, so a server that records what's typed under sudo but leaves out
 # passwords leaves out both.
@@ -447,7 +450,7 @@ ssh-keygen -lf "$home/.ssh/authorized_keys" > /dev/null 2>&1 \\
 # The one thing it may run as an administrator, and proof that it can.
 install -m 440 -o root -g root "$rule" {rule_file}
 {proof}
-echo "Set up. Copy from this line to the end into the server's page in Compromise Checker:"
+echo "Set up. Copy from this line to the end into the server's page:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
 END_OF_SETUP
 """
@@ -460,6 +463,9 @@ case "$(getent passwd {user} | cut -d: -f5)" in
      exit 1 ;;
 esac
 rm -f "$rule"
+# One made by hand from an earlier version's Help: its rule and nothing else is in this file.
+byhand=/etc/sudoers.d/compromise-checker
+if [ -f "$byhand" ] && [ "$(cut -d ' ' -f1 "$byhand")" = {user} ]; then rm -f "$byhand"; fi
 userdel --remove {user}
 echo "Taken away."
 END_OF_REMOVAL
@@ -640,7 +646,7 @@ ssh-keygen -lf "$checked" > /dev/null 2>&1 && [ "$(wc -l < "$checked")" = 1 ] \\
 {_EDIT_KEYS}runuser -u {user} -- sh -eu -c "$edit" sh add "$home" "$line" "$blob" {others} || exit 1
 # Where SELinux is on, sshd can only read these with the right label.
 if command -v restorecon > /dev/null; then restorecon -R "$home/.ssh"; fi
-echo "Set up. Copy from this line to the end into the server's page in Compromise Checker:"
+echo "Set up. Copy from this line to the end into the server's page:"
 for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$key" 2> /dev/null || true; done
 END_OF_SETUP
 """

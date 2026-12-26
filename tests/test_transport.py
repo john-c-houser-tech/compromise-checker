@@ -470,11 +470,11 @@ async def test_sudo_password_is_sent_only_after_the_prompt(server):
     session, data = await run(server, h, password_provider=lambda _: PASSWORD)
     assert read_stream(data)[-1].status == "complete"
     command = server.target.commands[0]
-    assert command.startswith("sudo -k -S -p '[checker-sudo-")
+    assert command.startswith("sudo -k -S -p '[sudo-")
     assert PASSWORD not in command
     assert server.target.stdin_seen.startswith(PASSWORD.encode() + b"\n")
-    assert "[checker-sudo-" not in session.stderr
-    assert "[checker-ready-" not in session.stderr
+    assert "[sudo-" not in session.stderr
+    assert "[ready-" not in session.stderr
     assert " -c " in command  # the bootstrap that signals readiness
 
 
@@ -624,11 +624,12 @@ async def test_password_prompts_run_off_the_loop_one_at_a_time():
 
 def test_remote_command_for_sudo_password_mode():
     h = Host(name="h", address="a", user="u", sudo="password")
-    command = remote_command(h, "[checker-sudo-ab12]", "[checker-ready-ab12]")
+    command = remote_command(h, "[sudo-ab12]", "[ready-ab12]")
     argv = shlex.split(command)
-    assert argv[:6] == ["sudo", "-k", "-S", "-p", "[checker-sudo-ab12]", "--"]
+    assert argv[:6] == ["sudo", "-k", "-S", "-p", "[sudo-ab12]", "--"]
     assert argv[6:10] == ["python3", "-I", "-B", "-c"]
-    assert '"[checker-ready-ab12]"' in argv[10]
+    assert '"[ready-ab12]"' in argv[10]
+    assert "checker" not in command, "sudo logs it on the server"
     assert remote_command(Host(name="h", address="a", user="u", sudo="root")) == ("python3 -I -B -")
 
 

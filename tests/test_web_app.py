@@ -9333,7 +9333,7 @@ def test_pasting_back_what_the_commands_printed_connects_it(keyed, offered):
     key = offered["key"]
     other = asyncssh.generate_private_key("ecdsa-sha2-nistp256")
     pasted = (
-        "Set up. Copy from this line to the end into the server's page in Compromise Checker:\n"
+        "Set up. Copy from this line to the end into the server's page:\n"
         f"256 {other.get_fingerprint('sha256')} root@web01 (ECDSA)\n{printed(key)}\n"
     )
     response = client.post("/manage/server/trust-key", trust_form(pasted, **{"from": ""}))
@@ -15219,8 +15219,9 @@ def test_this_machine_s_key_still_replaces_an_earlier_line(tmp_path):
 @pytest.mark.parametrize(
     ("comment", "taken"),
     [
-        ("Maintenance account", "/etc/sudoers.d/checks"),
+        ("Maintenance account 7316", "/etc/sudoers.d/checks"),
         ("Compromise Checker", "/etc/sudoers.d/compromise-checker-checks"),  # 0.3.10 and earlier
+        ("Maintenance account", None),  # someone's own, that happens to be called this
         ("Someone Else", None),
     ],
 )
@@ -15263,10 +15264,15 @@ def test_the_setup_commands_leave_no_sign_of_this_tool_on_the_server(keyed):
         host = Host(name="web01", address="192.0.2.1", user=user, auth="key", sudo=sudo,
                     account=account, key_path=str(key_file_of(home)))  # fmt: skip
         text = html.unescape(str(first_setup.commands_for(home[0], host, "")["commands"]))
-        # What's only said in the terminal of whoever pastes them, and the old mark looked for.
-        kept = [line for line in text.splitlines()
-                if not line.startswith("echo ") and "$blob[[:space:]]" not in line]  # fmt: skip
-        assert text and not re.search("compromise|checker", "\n".join(kept), re.I), (user, sudo)
+        # All of it: these stay in the shell history of whoever pastes them, too.
+        assert text and not re.search("compromise|checker", text, re.I), (user, sudo)
+
+
+def test_the_guide_has_the_same_hand_setup_as_help(web):
+    client, _ = web
+    shown = said(client.get("/help")).split('<pre class="command">sudo bash -eu')[1]
+    guide = (Path(__file__).parent.parent / "docs" / "scanner-account.md").read_text()
+    assert f"sudo bash -eu{html.unescape(shown.split('</pre>')[0])}\n```" in guide
 
 
 def test_a_pub_line_copied_into_the_settings_by_hand_loses_its_comment(keyed, unconfirmed):

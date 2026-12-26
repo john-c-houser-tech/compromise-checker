@@ -9,13 +9,8 @@ output without a deprecation period, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.10 (2026-12-25)
 
-- A threat pack can cover Arch and Omarchy (`release: arch`), with versions
-  compared as pacman compares them. Omarchy's own builds, and packages built on
-  the machine, aren't judged by Arch's fix; where the two can't be told apart, a
-  coverage line says so. No pack has an Arch entry yet: 0.3.9 and earlier refuse
-  a pack that does.
 - Security fix: an intruder could flood a server's logs to hide what they did.
   - A finding about web requests, mail, a web account's commands or a threat
     pack's events lists at most 50, and used to pick the first and newest, or
@@ -31,6 +26,11 @@ reviewed.
   - A web shell's command padded past the 4,096 characters the collector keeps
     showed nothing. It's now a medium finding, "A web account ran a command too
     long to read in full", unless what was kept is already a finding.
+- A threat pack can cover Arch and Omarchy (`release: arch`), with versions
+  compared as pacman compares them. Omarchy's own builds, and packages built on
+  the machine, aren't judged by Arch's fix; where the two can't be told apart, a
+  coverage line says so. No pack has an Arch entry yet: 0.3.9 and earlier refuse
+  a pack that does.
 
 ## 0.3.9 (2026-12-25)
 

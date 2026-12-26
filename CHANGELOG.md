@@ -28,6 +28,9 @@ reviewed.
     listed, so logins or mail past that number were hidden without a check. Such
     a rule no longer hides a finding that leaves events out, and logins at
     unusual hours are all listed.
+  - A web shell's command padded past the 4,096 characters the collector keeps
+    showed nothing. It's now a medium finding, "A web account ran a command too
+    long to read in full", unless what was kept is already a finding.
 
 ## 0.3.9 (2026-12-25)
 

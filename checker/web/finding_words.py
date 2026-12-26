@@ -523,6 +523,10 @@ BY_VARIANT = {
         "A setting that reduces the risk from a known threat isn't in place.",
         "Have someone make the setting named here.",
     ),
+    ("web.worker_child", "too_long"): (
+        "The program serving your website ran a command so long that only its start could be read. Some sites do this for work such as converting images, but padding a command is also a way to hide what it does.",
+        "Find out which site ran it and read the whole command on the server. If nobody can explain it, treat it as a break-in.",
+    ),
     ("web.exploit", "answered"): (
         "Your site answered a web request containing a known attack pattern, so the attack may have reached it.",
         "Check that the site's software is up to date, and look at what the request did.",

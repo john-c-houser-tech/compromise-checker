@@ -184,6 +184,20 @@ def judge(program: str, command: str, exe: str | None = None) -> tuple[str, str]
     return None
 
 
+TOO_LONG = "too_long"  # the variant of a finding for a command only read in part
+
+
+def _judged(program: str, command: str, exe: str | None, cut: bool) -> tuple[str, str, str] | None:
+    """(what it did, band, variant or "") for judge(), and for a shell's command that was cut
+    before its end: what came after may be what matters, and padding costs nothing (John,
+    2026-12-25). A site's own very long commands are cut too, so it isn't rated higher."""
+    if judged := judge(program, command, exe):
+        return f"started {judged[0]}", judged[1], ""
+    if cut and program in SHELLS:
+        return "ran a command too long to read in full", "medium", TOO_LONG
+    return None
+
+
 def web_uids(context: Context) -> dict[int, str]:
     """The web server's accounts on this host, by UID: the usual names and
     any the organization named at setup (`web_users`, which the collector
@@ -256,7 +270,8 @@ def look(event: Event) -> Look:
     if event.type == "process.exec":
         exe, program = f.get("exe") or "", _program(f.get("exe"), f.get("comm"))
         weight, sort = _command_look(program, str(f.get("argv") or program), program in SHELLS)
-        return Look(3 if OUTSIDE.match(exe) else weight, sort_of(event, exe, sort))
+        cut = bool(f.get("argv_cut"))  # what it ends in wasn't read
+        return Look(3 if cut or OUTSIDE.match(exe) else weight, sort_of(event, exe, sort, cut))
     if f.get("command"):
         weight, sort = _command_look("", str(f["command"]), False)
         return Look(weight, sort_of(event, sort))
@@ -279,7 +294,7 @@ def look(event: Event) -> Look:
 @check(
     "web.worker_child",
     "A web worker started a shell, interpreter, download tool or recon command",
-    variants=("live", "history"),
+    variants=("live", "history", TOO_LONG),
 )
 def worker_child(context: Context) -> list[Finding]:
     """★ Live from the process list (its parent a web worker, or run by a
@@ -306,7 +321,8 @@ def worker_child(context: Context) -> list[Finding]:
         if process.get("kernel_thread"):
             continue
         program = _program(process.get("exe"), process.get("comm"))
-        judged = judge(program, process.get("cmdline") or "", process.get("exe"))
+        cut = bool(process.get("cmdline_truncated"))
+        judged = _judged(program, process.get("cmdline") or "", process.get("exe"), cut)
         if judged is None:
             continue
         chain = ancestors(process)
@@ -322,12 +338,12 @@ def worker_child(context: Context) -> list[Finding]:
         )
         if not (by_worker or as_web):
             continue
-        kind, band = judged
+        did, band, variant = judged
         account = names.get(uid, str(uid))
         findings.append(
             Finding(
                 "web.worker_child",
-                f"A web worker started {kind}",
+                f"A web {'account' if variant else 'worker'} {did}",
                 COMPROMISE,
                 band,
                 f"{program} (pid {pid}, {account}), parent {parent_name or '?'}:"
@@ -338,7 +354,7 @@ def worker_child(context: Context) -> list[Finding]:
                 process.get("start_time"),
                 process.get("start_time"),
                 new=_after_previous(context, process.get("start_time")),
-                variant="live",
+                variant=variant or "live",
             )
         )
 
@@ -350,7 +366,7 @@ def worker_child(context: Context) -> list[Finding]:
         if WEB_WORKERS.match(_program(p.get("exe"), p.get("comm")))
         and p.get("loginuid") not in (None, AUID_UNSET)
     }
-    groups: dict[tuple[str, str, str], list[tuple[int, Event, tuple[str, str]]]] = {}
+    groups: dict[tuple[str, str, str, str], list[tuple[int, Event, tuple]]] = {}
     looks: dict[int, Look] = {}
     for index, event in context.of("process.exec"):
         f = event.fields
@@ -363,22 +379,24 @@ def worker_child(context: Context) -> list[Finding]:
             continue  # an administrator's or a cron job's session, not the site's
         program = _program(f.get("exe"), f.get("comm"))
         command = f.get("argv") or ""
-        judged = judge(program, command, f.get("exe"))
+        judged = _judged(program, command, f.get("exe"), bool(f.get("argv_cut")))
         if judged is None:
             continue
         # One finding per kind of command: an attacker's among a site's own
         # jobs stays apart.
         text = _shell_text(command) if program in SHELLS else None
-        if text:
+        if judged[2]:
+            head = ""
+        elif text:
             head = next(iter(commands(_unquoted(text), program)), program)
         else:
             head = _program(next(iter(command.split()), "")) or program
         looks[index] = look(event)  # now, while its command is read
-        groups.setdefault((webs[uid], program, head), []).append((index, event, judged))
-    for (account, program, _), found in sorted(groups.items()):
+        groups.setdefault((webs[uid], program, head, judged[2]), []).append((index, event, judged))
+    for (account, program, _, variant), found in sorted(groups.items()):
         events = [e for _, e, _ in found]
         first, last = span(events)
-        kind, band = max((j for _, _, j in found), key=lambda j: j[1] == "high")
+        did, band, _ = max((j for _, _, j in found), key=lambda j: j[1] == "high")
         ranked = {id(e): looks[i] for i, e, _ in found}
         evidence, uncited = cite([(i, e) for i, e, _ in found], lambda e, r=ranked: r[id(e)])
         worst = context.events[evidence[0]["event"]]
@@ -386,7 +404,7 @@ def worker_child(context: Context) -> list[Finding]:
         findings.append(
             Finding(
                 "web.worker_child",
-                f"A web account started {kind}",
+                f"A web account {did}",
                 COMPROMISE,
                 band,
                 f"{account} ran {program} {len(found)} time{'s' if len(found) != 1 else ''},"
@@ -395,7 +413,7 @@ def worker_child(context: Context) -> list[Finding]:
                 evidence,
                 first,
                 last,
-                variant="history",
+                variant=variant or "history",
                 uncited=uncited,
             )
         )

@@ -15,8 +15,10 @@ Costs Linode time: run only with John's approval.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -33,13 +35,45 @@ COMPROMISED = ("ubuntu24.04", "rocky9", "arch", "omarchy")  # for the detection 
 START, END = "<!-- calibration:start -->", "<!-- calibration:end -->"
 
 
+PROVING: list[subprocess.Popen] = []  # the proofs started, for `stop`
+
+
 def run(script: str, out: Path, *extra: str) -> tuple[list[dict], int]:
     """One proof, its results as JSON (it prints its own report too), and
-    its exit status. The token is read once, by the caller, and passed on."""
-    done = subprocess.run(
-        [sys.executable, str(HERE / script), "--json", str(out), *extra], cwd=HERE, check=False
-    )
-    return (json.loads(out.read_text()) if out.exists() else []), done.returncode
+    its exit status. The token is read once, by the caller, and passed on.
+    Its lines start with its name, since two run at once."""
+    with subprocess.Popen(  # noqa: S603
+        [sys.executable, "-u", str(HERE / script), "--json", str(out), *extra],
+        cwd=HERE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    ) as proving:
+        PROVING.append(proving)
+        for line in proving.stdout:
+            say(f"{script.removesuffix('_proof.py')}: {line.rstrip()}")
+    return (json.loads(out.read_text()) if out.exists() else []), proving.returncode
+
+
+def say(line: str) -> None:
+    """A closed terminal mustn't stop the reading: a proof that can't print can't clean up."""
+    with contextlib.suppress(OSError):
+        print(line, flush=True)
+
+
+def stop(number: int, _frame: object) -> None:
+    """Killed, or its terminal closed: have the proofs delete their servers, and wait for them."""
+    for proving in PROVING:
+        proving.terminate()  # does nothing to one that's done
+    raise SystemExit(128 + number)
+
+
+def proved(*proofs: tuple) -> list[tuple[list[dict], int]]:
+    """These proofs side by side. In threads, so that Ctrl-C, which reaches the proofs too, waits
+    here while they delete their servers: `subprocess` kills a child it was waiting for itself."""
+    with ThreadPoolExecutor(len(proofs)) as pool:
+        return [done.result() for done in [pool.submit(run, *proof) for proof in proofs]]
 
 
 def _score(outcome: dict | None) -> str:
@@ -97,6 +131,14 @@ def unchecked(official: dict) -> str:
     if not (official.get("unchanged") or official.get("counts")):
         return "no login file was compared with the signed packages"
     left = {**(official.get("not_checked") or {}), **(official.get("unchanged_not_checked") or {})}
+    # These also cover the PAM folder's own files, whose reasons aren't counted by themselves.
+    for why, words in (
+        ("offline", "servers out of reach"),
+        ("starved", "no time left"),
+        ("transient", "failed, may work again"),
+    ):
+        if official.get(why):
+            left[words] = official[why]
     if not left:
         return ""
     return "login files not compared with the signed packages: " + "; ".join(
@@ -167,24 +209,24 @@ def main() -> int:
     args = parser.parse_args()
     if args.golden:
         args.golden = str(Path(args.golden).resolve())  # the proofs run in tests/integration
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
     if not os.environ.get("LINODE_TOKEN"):
         os.environ["LINODE_TOKEN"] = proof.linode_token()  # one 1Password prompt
     with tempfile.TemporaryDirectory(prefix="cc-calibrate-") as work:
-        clean, clean_status = run("readonly_proof.py", Path(work) / "clean.json", "--distro", "all")
+        work = Path(work)
         exported = ("--golden", args.golden) if args.golden else ()
-        with ThreadPoolExecutor(2) as pool:  # six servers together, fewer than the first proof's
-            detecting = pool.submit(
-                run,
-                "detection_proof.py",
-                Path(work) / "detection.json",
-                *("--distro", *COMPROMISED),
-                *exported,
-            )
-            deploying = pool.submit(
-                run, "deploy_day_proof.py", Path(work) / "deploy.json", *exported
-            )
-            detection, detection_status = detecting.result()
-            deploy, deploy_status = deploying.result()
+        [(clean, clean_status)] = proved(
+            ("readonly_proof.py", work / "clean.json", "--distro", "all")
+        )
+        # Six servers together, fewer than the first proof's.
+        (detection, detection_status), (deploy, deploy_status) = proved(
+            (
+                *("detection_proof.py", work / "detection.json"),
+                *("--distro", *COMPROMISED, *exported),
+            ),
+            ("deploy_day_proof.py", work / "deploy.json", *exported),
+        )
     text, problems = table(clean, detection, deploy, golden=bool(args.golden))
     for name, results, status in (
         ("read-only proof", clean, clean_status),

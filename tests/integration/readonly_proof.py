@@ -1308,8 +1308,11 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
                 f"{distro}: --keep: leaving {label} running (id {node['id']}); delete it yourself"
             )
         else:
-            await asyncio.to_thread(api.delete, node["id"])
-            print(f"{distro}: deleted {label}")
+            try:
+                await asyncio.to_thread(api.delete, node["id"])
+                print(f"{distro}: deleted {label}")
+            except Exception as exc:  # the end-of-run sweep tries again
+                print(f"{distro}: could not delete {label}: {exc}")
     return result
 
 

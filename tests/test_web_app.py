@@ -14093,6 +14093,23 @@ def test_help_opens_signed_out_and_holds_the_five_topics(web):
     assert '<footer class="foot">' in login and 'href="/help#recovering-access"' in login
 
 
+def test_help_links_to_guides_that_exist_and_tells_a_stranger_no_version(web):
+    from checker import __version__
+    from checker.web.views import GUIDES
+
+    client, _ = web
+    at = "https://github.com/john-c-houser-tech/compromise-checker/blob/"
+    docs = Path(__file__).parent.parent / "docs"
+    stranger = said(client.get("/help"))
+    signed_in(web)
+    member = said(client.get("/help"))
+    for text, version in ((stranger, "main"), (member, f"v{__version__}")):
+        linked = re.findall(rf'<a href="{at}([^"]+)" rel="external noreferrer">', text)
+        assert linked == [f"{version}/docs/{name}.md" for name, _, _ in GUIDES]
+    assert __version__ not in stranger
+    assert all((docs / f"{name}.md").is_file() for name, _, _ in GUIDES)
+
+
 def test_help_s_hand_setup_stops_before_changing_an_existing_account(web):
     import html
 

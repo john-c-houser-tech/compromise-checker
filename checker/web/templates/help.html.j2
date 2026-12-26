@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block title %}Help: {{ product_name() }}{% endblock %}
 {# Short answers on five topics (decision 7, John, 2026-12-12), each linked from the page where it
-   comes up. Open before signing in, since getting back in is one of them: nothing here is about
+   comes up, then the guides (John, 2026-12-26). Open before signing in, since getting back in is one of them: nothing here is about
    any server. #}
 {% block band %}
 <section class="band" aria-labelledby="page-title">
@@ -19,6 +19,7 @@
     <li><a href="#estimate">What the estimate means</a></li>
     <li><a href="#evidence-kept">How long evidence is kept</a></li>
     <li><a href="#recovering-access">Getting back in</a></li>
+    <li><a href="#guides">The full guides</a></li>
   </ul>
 </nav>
 
@@ -134,5 +135,14 @@ END_OF_SETUP</pre>
   <p class="note">These are for a machine the installer set up. Where the tool was installed another way, run <code>checker web-password USERNAME</code> and <code>checker web-two-factor-off USERNAME</code> as the account that runs it.</p>
   <h3>Someone may have your password</h3>
   <p>That's likely if a sign-in asks for a code when you never set one up, if it tells you to wait after wrong codes you didn't type, or if the Activity page shows them. Set a new password as above, which also ends every session of that account. If you still can't get past the code, because they set it up with their own phone, turn two-factor sign-in off as above too.</p>
+</section>
+
+<section class="help-topic" id="guides" aria-labelledby="guides-title">
+  <h2 id="guides-title">The full guides</h2>
+  <p>These say more than this page does. They open on GitHub, where this tool's code is, so this machine doesn't need them but your browser needs the internet.</p>
+  <ul>
+    {% for name, title, about in guides %}<li><a href="{{ guides_at }}{{ name }}.md" rel="external noreferrer">{{ title }}</a>: {{ about }}</li>
+    {% endfor %}
+  </ul>
 </section>
 {% endblock %}

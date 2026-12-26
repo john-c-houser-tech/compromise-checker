@@ -28,6 +28,7 @@ reviewed.
   so they don't tell an intruder the server is being checked. Servers already set
   up keep working as they are, and the commands on their pages still take the
   account away, now with the rule of one made by hand from an older Help page.
+- The Help page links to the full guides on GitHub.
 
 ## 0.3.10 (2026-12-25)
 

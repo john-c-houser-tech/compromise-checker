@@ -1,8 +1,7 @@
 # Phase 3 build plan — 2026-10-29
 
 > **Status: DRAFT 1, 2026-10-29** — shape agreed by John; every
-> decision settled. 3.0–3.7b built and merged; 3.8 (policy, docs) in
-> review.
+> decision settled. **BUILT** (October 2026); see the "As built" notes.
 
 **Goal (DESIGN.md §18, Phase 3):** an operator who turns the advisor on
 gets a plain-language reading of an assessment, whitelist proposals they can

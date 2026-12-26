@@ -3,7 +3,8 @@
 > **Status: DRAFT 2, 2026-10-30** — every decision settled (D1–D7).
 > Restructured the same day (John): pack drafting moved out of the tool
 > into a separate pack application in its own repository, with its own
-> plan after Phase 4 (see "After Phase 4"). Nothing built yet.
+> plan after Phase 4 (see "After Phase 4"). **BUILT**
+> (2026-10-30); see the "As built" notes.
 
 **Goal (DESIGN.md §18, Phase 4):** when a new threat is published, an
 organization can check its whole fleet against it within a day, from the

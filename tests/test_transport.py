@@ -29,6 +29,7 @@ from checker.transport import (
     remote_command,
     trust_host_key,
 )
+from checker.web import manage
 
 
 def host(env, **overrides):
@@ -351,6 +352,29 @@ async def test_an_rsa_login_never_signs_with_sha1(tmp_path, accepts, logs_in):
         with pytest.raises(TransportError) as failed:
             await collect(h, program(), bytearray().extend, known_hosts=known, timeout=30)
     assert ("login refused" not in str(failed.value)) is logs_in
+
+
+@pytest.mark.parametrize(
+    "algs",
+    [
+        {"kex_algs": ["diffie-hellman-group14-sha1"]},
+        {"encryption_algs": ["aes256-ctr"], "mac_algs": ["hmac-sha1"]},
+    ],
+)
+async def test_the_web_page_says_a_server_takes_only_older_settings(tmp_path, monkeypatch, algs):
+    monkeypatch.setenv("CHECKER_HOME", str(tmp_path / "home"))
+    async with picky_server(tmp_path, **algs) as (h, _):
+        with pytest.raises(manage.KeyUnavailable) as refused:
+            await asyncio.to_thread(manage.ask_for_key, h)
+    assert str(refused.value) == (
+        "It's an SSH server, but it only accepts older security settings that this tool doesn't"
+        " use. Update its SSH settings, then try again."
+    )
+
+
+def test_the_web_page_doesnt_call_a_tampered_key_exchange_older_settings():
+    cause = asyncssh.KeyExchangeFailed("Key exchange hash mismatch")
+    assert "didn't finish as an SSH server would" in manage._why_not(cause)
 
 
 # --- sudo -----------------------------------------------------------------------------

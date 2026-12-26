@@ -34,6 +34,8 @@ discussions shape the order.
     post-quantum ones and `curve25519-sha256`, and none use SHA-1.
   - Done after 0.3.10: a server's page says when its SSH takes no key exchange
     newer than P-256.
+  - The same dates cover `curve25519-sha256`. Later, say so of a server with no
+    post-quantum key exchange too, once most supported systems have one.
   - The same dates cover Ed25519, X25519 and RSA, which the tool uses for
     its own signatures (releases and threat packs), the evidence key and the
     web certificate. Move each one as post-quantum versions reach the tools

@@ -225,17 +225,21 @@ class _Client(asyncssh.SSHClient):
 
     def _note_key_exchange(self, conn):
         """asyncssh says nothing of the key exchange a server offers, so what it chooses from is
-        noted as it chooses. A private name: if it's gone, the choice goes on and nothing is
-        known (tests/test_transport.py would say so)."""
+        noted as it chooses. A private name: if it's gone or changed, the choice goes on and nothing
+        is known (tests/test_transport.py would say so)."""
         choose = getattr(conn, "_choose_alg", None)
         if choose is None:
             return
 
-        def noted(kind, ours, theirs):
-            if kind == "key exchange":
-                names = [bytes(name).decode("ascii", "replace") for name in theirs]
-                self.only_older_key_exchange = not any(n.startswith(_NEWER_KEX) for n in names)
-            return choose(kind, ours, theirs)
+        def noted(*args, **kwargs):
+            try:
+                kind, _, theirs = args
+                if kind == "key exchange":
+                    names = [bytes(name).decode("ascii", "replace") for name in theirs]
+                    self.only_older_key_exchange = not any(n.startswith(_NEWER_KEX) for n in names)
+            except (TypeError, ValueError):
+                self.only_older_key_exchange = None
+            return choose(*args, **kwargs)
 
         conn._choose_alg = noted
 

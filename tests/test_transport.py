@@ -462,6 +462,19 @@ async def test_a_session_says_when_a_server_takes_only_older_key_exchanges(
     assert failed.value.session.only_older_key_exchange is older
 
 
+def test_noting_the_key_exchange_never_stops_a_connection():
+    # asyncssh could rename the method it's noted through, or change what it takes.
+    class Changed:
+        def _choose_alg(self, *, everything):
+            return everything
+
+    client, conn = transport._Client([], None), Changed()
+    client._note_key_exchange(conn)
+    assert conn._choose_alg(everything="as before") == "as before"
+    client._note_key_exchange(object())
+    assert client.only_older_key_exchange is None
+
+
 # --- sudo -----------------------------------------------------------------------------
 
 

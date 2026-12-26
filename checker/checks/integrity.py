@@ -173,7 +173,8 @@ PRIVATE_DIRS = re.compile(r"^/(?:root|home/[^/]+|etc/ssl/private|etc/sudoers\.d|
 
 
 def _root_alone(context: Context) -> bool:
-    """Whether root is the only account in the group root (GID 0), of those kept on the server."""
+    """Whether root is the only account in the group root (GID 0), of those kept on the server,
+    and nothing runs in that group as anyone else, as a service or container can be set to."""
     for name in ("accounts", "groups"):
         section = context.snapshot.sections.get(name)
         if section is None or not section.complete or not section.items:
@@ -185,7 +186,13 @@ def _root_alone(context: Context) -> bool:
     for item in groups.values():
         if item["gid"] == 0:
             inside |= set(item.get("members") or [])
-    return inside == {"root"}
+    running = context.snapshot.live.get("processes") or []
+    # Real, effective, saved and file-system IDs: sudo starts as someone else but acts as root,
+    # and atd keeps root's group only as its real one, which gives it no access.
+    ids = [(p.get("uids") or [], p.get("gids") or []) for p in running]
+    if not ids or any(len(uids) != 4 or len(gids) != 4 for uids, gids in ids):
+        return False
+    return inside == {"root"} and not any(uids[1] and 0 in gids[1:] for uids, gids in ids)
 
 
 def _mode_change(
@@ -206,13 +213,14 @@ def _mode_change(
     if directory and expected & 0o1000 and not now & 0o1000:
         return "A shared directory lost its sticky bit", "high", detail
     if gained & 0o022:
-        # With an access list, the group's bits may be what a named account was given.
-        for_group = not gained & 0o002 and item.get("access_list") is False
+        # Nothing gained by others, reading included. And with an access list, the group's bits
+        # may be what a named account was given.
+        for_group = not gained & 0o007 and item.get("access_list") is False
         if root_group and for_group and item.get("gid") == 0 and not critical:
             return (
                 "A package file became writable by its group or everyone",
                 "low",
-                f"{detail}, for the group root, which has no other account in it",
+                f"{detail}, for the group root, which lists no other account",
             )
         return (
             "A package file became writable by its group or everyone",

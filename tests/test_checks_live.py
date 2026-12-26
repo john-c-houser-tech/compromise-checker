@@ -1182,19 +1182,25 @@ def test_a_file_only_the_group_root_may_now_write_is_low_while_root_is_alone_in_
     people = {"root": root, "http": http}
     groups = {"root": {"gid": 0, "members": ["root"]}, "http": {"gid": 33, "members": []}}
 
-    def rated(path="/etc", people=people, groups=groups, **changed):
+    # As on a real Arch server: atd's real group is root's, and sudo acts as root.
+    running = [proc(1, "systemd", uids=[0] * 4, gids=[0] * 4)]
+    running.append(proc(2, "atd", uids=[0, 2, 2, 2], gids=[0, 2, 2, 2]))
+    running.append(proc(3, "sudo", uids=[1000, 0, 0, 0], gids=[0] * 4))
+    known = {"processes": running}
+
+    def rated(path="/etc", people=people, groups=groups, live=known, **changed):
         sections = {"accounts": people, "groups": groups} if people else {}
         sections["package_changes"] = {path: {**etc, **changed}}
-        [finding] = of(run([], snap(**sections)), "package.changed")
+        [finding] = of(run([], snap(live, **sections)), "package.changed")
         return finding
 
-    assert rated().band == "low" and "no other account in it" in rated().summary
+    assert rated().band == "low" and "lists no other account" in rated().summary
     assert rated(groups={**groups, "root": {"gid": 0, "members": []}}).band == "low"
     # An access list, or not known: a named account may be the one that can write.
     assert rated(access_list=True).band == "medium"
     assert rated(access_list=None).band == "medium"
     before = {k: v for k, v in etc.items() if k != "access_list"}  # an older collector
-    old = snap(accounts=people, groups=groups, package_changes={"/etc": before})
+    old = snap(known, accounts=people, groups=groups, package_changes={"/etc": before})
     assert of(run([], old), "package.changed")[0].band == "medium"
     # Someone else in the group: listed, by their own group, or under a second name for it.
     assert rated(groups={**groups, "root": {"gid": 0, "members": ["eve"]}}).band == "medium"
@@ -1203,6 +1209,19 @@ def test_a_file_only_the_group_root_may_now_write_is_low_while_root_is_alone_in_
     # Not known who is in it.
     assert rated(people=None).band == "medium"
     assert rated(people={**people, "odd": {"uid": 5, "gid": None}}).band == "medium"
+    # Something running in the group as someone else, or not known.
+    service = proc(9, "grafana", uids=[472] * 4, gids=[0] * 4)
+    odd = proc(9, "grafana", uids=None, gids=None)
+    for other in (service, odd):
+        assert rated(live={"processes": [*running, other]}).band == "medium"
+    assert rated(live={}).band == "medium"
+    # Others gained something too, if only reading.
+    for path, before, after in (
+        ("/root", "40750", "40775"),
+        ("/etc/sudoers.d/x", "100440", "100464"),
+        ("/usr/share/x/key", "100600", "100664"),
+    ):
+        assert rated(path, expected_mode=before, mode=after, now_mode=after).band == "medium"
     # Everyone may write, another group, another owner too, or a critical program.
     assert rated(mode="40777", now_mode="40777").band == "medium"
     assert rated(gid=33).band == "medium"

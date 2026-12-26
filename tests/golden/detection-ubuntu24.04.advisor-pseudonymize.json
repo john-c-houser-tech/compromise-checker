@@ -798,7 +798,7 @@
    "suppressed_by": null,
    "title": "A web account started a shell running an attacker's command",
    "from_host": {
-    "summary": "www-data ran dash 4 times, e.g. sh -c id",
+    "summary": "www-data ran dash 4 times, e.g. sh -c -- id",
     "entities": [
      "account:www-data",
      "program:dash"
@@ -806,14 +806,14 @@
     "entities_complete": true,
     "excerpts": [
      {
-      "when": "2026-12-20T18:09:46",
-      "where": "web_logs:audit",
-      "text": "sh -c id"
-     },
-     {
       "when": "2026-12-20T18:09:45",
       "where": "web_logs:audit",
       "text": "sh -c -- id"
+     },
+     {
+      "when": "2026-12-20T18:09:46",
+      "where": "web_logs:audit",
+      "text": "sh -c id"
      },
      {
       "when": "2026-12-20T18:09:46",
@@ -1068,9 +1068,9 @@
       "text": "9CFE540393: to=<EMAIL-1-0000>, relay=none, delay=0.09, delays=0.04/0.02/0/0.03, dsn=5.0.0, status=bounced (d1.invalid)"
      },
      {
-      "when": "2026-12-20T18:10:01",
+      "when": "2026-12-20T18:09:59",
       "where": "mail_journal",
-      "text": "BB8F340393: to=<EMAIL-6-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d30.invalid)"
+      "text": "4B04140393: to=<EMAIL-2-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d0.invalid)"
      },
      {
       "when": "2026-12-20T18:09:57",
@@ -1078,9 +1078,9 @@
       "text": "A2EA140394: to=<EMAIL-3-0000>, relay=none, delay=0.06, delays=0.01/0.04/0/0.01, dsn=5.0.0, status=bounced (d2.invalid)"
      },
      {
-      "when": "2026-12-20T18:10:01",
+      "when": "2026-12-20T18:09:59",
       "where": "mail_journal",
-      "text": "B5D4F40393: to=<EMAIL-7-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d29.invalid)"
+      "text": "4456E40393: to=<EMAIL-4-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d59.invalid)"
      },
      {
       "when": "2026-12-20T18:09:57",

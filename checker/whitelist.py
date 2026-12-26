@@ -721,7 +721,9 @@ class Whitelist:
                     continue
                 if not _times_vouched({"evidence": logged}, events, corrected=True):
                     continue
+                # Each cited event's too: some are outside the stretch a burst is dated by.
                 moments += [start, end]
+                moments += [_event_time(events[e["event"]], "corrected") for e in logged]
             window = next((p for p in once if all(p.rule.covers(m) for m in moments)), None)
             if window is None:
                 continue

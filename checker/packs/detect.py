@@ -32,7 +32,7 @@ from typing import Any
 
 from checker.checks import COMPROMISE, Context, Finding, parse_time, span
 from checker.checks.citing import cite
-from checker.checks.web import seriousness
+from checker.checks.web import look
 from checker.packs.format import Detection, EventRule, Match, Pack, SnapshotRule, span_seconds
 
 MAX_TEXT = 65536  # a value longer than this is matched on its start only
@@ -348,7 +348,8 @@ def _events(context: Context, pack: Pack, detection: Detection, rule: EventRule,
                           " the rest aren't listed")  # fmt: skip
             break
         first, last = span([e for _, _, e in best])
-        evidence, uncited = cite([(i, e) for _, i, e in best], seriousness)
+        # Of all that matched, not only the densest stretch: that can be made elsewhere.
+        evidence, uncited = cite([(i, e) for _, i, e in found], look)
         where = f" from {group}" if rule.by is not None else ""
         how = f" within {rule.count.within}" if rule.count.within else ""
         address = rule.by in ("network", "client", "address") and group != "unknown"

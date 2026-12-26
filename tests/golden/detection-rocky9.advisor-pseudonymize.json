@@ -1079,9 +1079,9 @@
       "text": "51F9720FA5: to=<EMAIL-1-0000>, relay=none, delay=0.11, delays=0.01/0.07/0.03/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=d2.invalid type=AAAA: Host not found)"
      },
      {
-      "when": "2026-12-20T18:28:55",
+      "when": "2026-12-20T18:28:52",
       "where": "mail_journal",
-      "text": "E828420FB2: to=<EMAIL-6-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=d30.invalid type=AAAA: Host not found)"
+      "text": "A610920FB3: to=<EMAIL-2-0000>, relay=none, delay=0.1, delays=0/0/0.1/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=d59.invalid type=AAAA: Host not found)"
      },
      {
       "when": "2026-12-20T18:28:50",
@@ -1089,9 +1089,9 @@
       "text": "4A6B920FA6: to=<EMAIL-3-0000>, relay=none, delay=0.24, delays=0.07/0.15/0.03/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=d1.invalid type=AAAA: Host not found)"
      },
      {
-      "when": "2026-12-20T18:28:55",
+      "when": "2026-12-20T18:28:52",
       "where": "mail_journal",
-      "text": "E0E6D20FB2: to=<EMAIL-7-0000>, relay=none, delay=0, delays=0/0/0/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=d29.invalid type=AAAA: Host not found)"
+      "text": "ACC2220FB2: to=<EMAIL-4-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=d0.invalid type=AAAA: Host not found)"
      },
      {
       "when": "2026-12-20T18:28:50",

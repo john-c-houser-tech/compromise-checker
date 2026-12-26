@@ -1428,10 +1428,10 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 301
+     "event": 293
     },
     {
-     "event": 293
+     "event": 301
     },
     {
      "event": 303
@@ -1446,7 +1446,7 @@
    "new": true,
    "raised_by_pack": "golden-test-2026-10 v1 (worker-child)",
    "ratio": 100.0,
-   "summary": "www-data ran dash 4 times, e.g. sh -c id",
+   "summary": "www-data ran dash 4 times, e.g. sh -c -- id",
    "title": "A web account started a shell running an attacker's command",
    "uncertain": null,
    "uncited": 0,
@@ -2022,151 +2022,151 @@
      "event": 335
     },
     {
-     "event": 1372
+     "event": 738
     },
     {
      "event": 338
     },
     {
-     "event": 1365
+     "event": 731
     },
     {
      "event": 339
     },
     {
-     "event": 1356
+     "event": 724
     },
     {
      "event": 345
     },
     {
-     "event": 1349
+     "event": 717
     },
     {
      "event": 352
     },
     {
-     "event": 1342
+     "event": 710
     },
     {
      "event": 360
     },
     {
-     "event": 1335
+     "event": 703
     },
     {
      "event": 367
     },
     {
-     "event": 1328
+     "event": 696
     },
     {
      "event": 374
     },
     {
-     "event": 1321
+     "event": 689
     },
     {
      "event": 381
     },
     {
-     "event": 1314
+     "event": 682
     },
     {
      "event": 388
     },
     {
-     "event": 1307
+     "event": 675
     },
     {
      "event": 395
     },
     {
-     "event": 1300
+     "event": 668
     },
     {
      "event": 402
     },
     {
-     "event": 1293
+     "event": 661
     },
     {
      "event": 409
     },
     {
-     "event": 1286
+     "event": 654
     },
     {
      "event": 416
     },
     {
-     "event": 1279
+     "event": 647
     },
     {
      "event": 423
     },
     {
-     "event": 1272
+     "event": 640
     },
     {
      "event": 430
     },
     {
-     "event": 1265
+     "event": 633
     },
     {
      "event": 437
     },
     {
-     "event": 1258
+     "event": 626
     },
     {
      "event": 444
     },
     {
-     "event": 1251
+     "event": 619
     },
     {
      "event": 451
     },
     {
-     "event": 1244
+     "event": 612
     },
     {
      "event": 458
     },
     {
-     "event": 1237
+     "event": 605
     },
     {
      "event": 465
     },
     {
-     "event": 1230
+     "event": 598
     },
     {
      "event": 472
     },
     {
-     "event": 1223
+     "event": 591
     },
     {
      "event": 479
     },
     {
-     "event": 1216
+     "event": 1342
     },
     {
-     "event": 486
+     "event": 1349
     },
     {
-     "event": 1209
+     "event": 1356
     },
     {
-     "event": 493
+     "event": 1365
     },
     {
-     "event": 1202
+     "event": 1372
     }
    ],
    "first_seen": "2026-12-20T18:09:57.738481+00:00",
@@ -2550,10 +2550,10 @@
    "entities_complete": true,
    "evidence": [
     {
-     "event": 296
+     "event": 294
     },
     {
-     "event": 294
+     "event": 296
     },
     {
      "event": 302

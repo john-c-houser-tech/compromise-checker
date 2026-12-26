@@ -785,7 +785,7 @@
    "suppressed_by": null,
    "title": "A web account started a shell running an attacker's command",
    "from_host": {
-    "summary": "http ran bash 4 times, e.g. sh -c id",
+    "summary": "http ran bash 4 times, e.g. sh -c -- id",
     "entities": [
      "account:http",
      "program:bash"
@@ -795,12 +795,12 @@
      {
       "when": "2026-12-20T17:11:56",
       "where": "web_logs:audit",
-      "text": "sh -c id"
+      "text": "sh -c -- id"
      },
      {
       "when": "2026-12-20T17:11:56",
       "where": "web_logs:audit",
-      "text": "sh -c -- id"
+      "text": "sh -c id"
      },
      {
       "when": "2026-12-20T17:11:56",
@@ -1055,9 +1055,9 @@
       "text": "D26EA21801: to=<EMAIL-1-0000>, relay=none, delay=0.2, delays=0.07/0.04/0/0.08, dsn=5.0.0, status=bounced (d1.invalid)"
      },
      {
-      "when": "2026-12-20T17:12:09",
+      "when": "2026-12-20T17:12:05",
       "where": "mail_journal",
-      "text": "9680F21801: to=<EMAIL-6-0000>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=5.0.0, status=bounced (d30.invalid)"
+      "text": "0989D21801: to=<EMAIL-2-0000>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=5.0.0, status=bounced (d0.invalid)"
      },
      {
       "when": "2026-12-20T17:12:02",
@@ -1065,9 +1065,9 @@
       "text": "E341E21802: to=<EMAIL-3-0000>, relay=none, delay=0.11, delays=0.01/0.09/0/0.01, dsn=5.0.0, status=bounced (d2.invalid)"
      },
      {
-      "when": "2026-12-20T17:12:09",
+      "when": "2026-12-20T17:12:05",
       "where": "mail_journal",
-      "text": "8BFBC21801: to=<EMAIL-7-0000>, relay=none, delay=0.01, delays=0/0/0/0, dsn=5.0.0, status=bounced (d29.invalid)"
+      "text": "EEEEF21801: to=<EMAIL-4-0000>, relay=none, delay=0.01, delays=0.01/0/0/0, dsn=5.0.0, status=bounced (d59.invalid)"
      },
      {
       "when": "2026-12-20T17:12:02",

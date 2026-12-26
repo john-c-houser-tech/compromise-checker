@@ -18,6 +18,7 @@ from checker.checks import (
     parse_time,
     span,
 )
+from checker.checks.citing import cite
 from checker.checks.packaged import (
     NEW_VARIANT,
     VARIANT,
@@ -28,7 +29,7 @@ from checker.checks.packaged import (
     unverified_note,
     updated,
 )
-from checker.checks.web import WEB_USERS
+from checker.checks.web import WEB_USERS, look
 from checker.events import _SOURCE_ONLY, DUPLICATE_NEAR
 
 SYSTEM_UID_MAX = 999  # service accounts: 1-999 (login.defs SYS_UID_MAX)
@@ -777,7 +778,7 @@ def logins(context: Context) -> list[Finding]:
                 "medium",
                 f"{address}: {len(hits)} login(s) as {', '.join(users)}",
                 [f"address:{address}"] + [f"account:{u}" for u in users],
-                [{"event": i} for i, _ in hits],
+                cite(hits, limit=None)[0],
                 first,
                 last,
                 variant="new_address",
@@ -872,7 +873,7 @@ def login_hours(context: Context) -> list[Finding]:
                 f" {days} days)",
                 [f"account:{user}"],
                 # Every one: a whitelist rule about each login must see them all.
-                [{"event": i} for i, _ in hits],
+                cite(((i, context.events[i]) for i, _ in hits), limit=None)[0],
                 hits[0][1].isoformat(),
                 hits[-1][1].isoformat(),
             )
@@ -939,7 +940,7 @@ def su_and_passwords(context: Context) -> list[Finding]:
                 band,
                 f"{who}{' → ' + target if target else ''}: {len(hits)} time(s)",
                 [f"account:{who}"] + ([f"account:{target}"] if target else []),
-                [{"event": i} for i, _ in hits],
+                cite(hits, look, limit=None)[0],
                 first,
                 last,
                 variant=variant,

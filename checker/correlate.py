@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_left
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -149,6 +151,25 @@ class Partners:
                 if command_matches(condition.command, str(e.fields.get("command") or ""))
             ]
         self.found = found
+        self._alike: dict[tuple, list[tuple[datetime, int]]] = {}
+        for i, e, when in found:
+            self._alike.setdefault(self._same(e), []).append((when, i))
+        for times in self._alike.values():
+            times.sort()
+
+    def _same(self, event: Event) -> tuple:
+        return tuple(event.fields.get(SAME_FIELD[name]) for name in self.condition.same)
+
+    def near(self, event: Event, at: datetime) -> Iterator[int]:
+        """Those with the same account (and address, when asked), within the time on its side."""
+        side = self.condition.direction
+        start = at if side == "after" else at - self.within
+        end = at if side == "before" else at + self.within
+        times = self._alike.get(self._same(event), [])
+        for when, index in times[bisect_left(times, (start, -1)) :]:
+            if when > end:
+                return
+            yield index
 
 
 # A finding stored before findings counted what they leave out (CHECKS_VERSION 57) may have left
@@ -195,30 +216,11 @@ def correlated(
 
 
 def _partnered(partners: Partners, event: Event, cited: set[int]) -> bool:
-    condition = partners.condition
     at = time_of(event.corrected)
-    if at is None:
-        return False
-    wanted = {}
-    for name in condition.same:
-        value = event.fields.get(SAME_FIELD[name])
-        if not value:
-            return False  # nothing to be the same as
-        wanted[SAME_FIELD[name]] = value
-    for index, other, when in partners.found:
-        if index in cited:
-            continue  # a finding's own events don't vouch for each other
-        gap = when - at
-        if condition.direction == "after" and not timedelta(0) <= gap <= partners.within:
-            continue
-        if condition.direction == "before" and not -partners.within <= gap <= timedelta(0):
-            continue
-        if condition.direction == "either" and abs(gap) > partners.within:
-            continue
-        if any(other.fields.get(f) != v for f, v in wanted.items()):
-            continue
-        return True
-    return False
+    if at is None or not all(event.fields.get(SAME_FIELD[n]) for n in partners.condition.same):
+        return False  # no time, or nothing to be the same as
+    # A finding's own events don't vouch for each other.
+    return any(index not in cited for index in partners.near(event, at))
 
 
 # --- Chains ------------------------------------------------------------------------------

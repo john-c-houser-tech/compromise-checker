@@ -287,24 +287,28 @@ def _deliveries(events: Iterable[Event]) -> dict[tuple, tuple[datetime, Event]]:
     return first
 
 
-def _history(context: Context) -> tuple[dict[tuple, tuple[datetime, Event]], set[tuple]]:
-    """Every delivery known, from earlier bundles and this one, and which
-    of them this bundle holds."""
+def _history(
+    context: Context,
+) -> tuple[dict[tuple, tuple[datetime, Event]], dict[tuple, tuple[datetime, Event]]]:
+    """Every delivery known, from earlier bundles and this one, and this
+    bundle's own (its events are the ones a finding can cite)."""
     current = _deliveries(context.events)
     earlier = _deliveries(e for events in context.earlier_events() for e in events)
     for key, found in current.items():
         if key not in earlier or found[0] < earlier[key][0]:
             earlier[key] = found
-    return earlier, set(current)
+    return earlier, current
 
 
 def _days_after(
-    deliveries: dict[tuple, tuple[datetime, Event]], current: set[tuple], since: datetime
+    deliveries: dict[tuple, tuple[datetime, Event]],
+    current: dict[tuple, tuple[datetime, Event]],
+    since: datetime,
 ) -> dict[str, list[tuple[datetime, Event]]]:
     """This bundle's deliveries after `since`, by day (UTC)."""
     days: dict[str, list[tuple[datetime, Event]]] = {}
-    for key in current:
-        moment, event = deliveries[key]
+    for key, (_, event) in current.items():
+        moment = deliveries[key][0]
         if moment >= since:
             days.setdefault(moment.date().isoformat(), []).append((moment, event))
     return days
@@ -425,7 +429,7 @@ def domains(context: Context) -> list[Finding]:
     for domain, (moment, key) in first_seen.items():
         if key in current and moment >= since:
             day = moment.date().isoformat()
-            by_day.setdefault(day, {})[domain] = [deliveries[key][1]]
+            by_day.setdefault(day, {})[domain] = [current[key][1]]
     findings = []
     for day, new in sorted(by_day.items()):
         if len(new) <= NEW_DOMAINS:

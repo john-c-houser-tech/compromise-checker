@@ -3198,3 +3198,90 @@ def test_a_package_removed_from_omarchy_is_judged_by_whose_it_was():
     assert status(archs).status == "not affected"
     assert status(archs, previous_snapshot=had).removed_at  # built on the machine, it said then
     assert status(None).untold == ["php-fpm"]
+
+
+# --- Repository files (John, 2026-12-26) --------------------------------------------------
+
+REPO = "/etc/yum.repos.d/rocky.repo"
+EXTRAS = "/etc/yum.repos.d/rocky-extras.repo"
+OLD_REPOS, NEW_REPOS = "9.9-1.0.el9", "9.9-1.1.el9"
+
+
+def repo_snap(files, version=OLD_REPOS, listed=True, keys=None):
+    taken = config_snap({}, {})
+    taken.sections["packages"] = Section(
+        {"rocky-repos noarch": {"version": version, "manager": "rpm"}}
+    )
+    signing = {k: dict(item(v), record="signing_key") for k, v in (keys or {}).items()}
+    taken.sections["software_files"] = Section({**files, **signing})
+    if listed:  # a collector from before these owners were sent has no such list
+        owners = {f: owner("rocky-repos", "noarch") for f in (REPO, EXTRAS, *(keys or {}))}
+        taken.live["repository_owners"] = {"complete": True, "owners": owners}
+    return taken
+
+
+def shipped(by_path):
+    return {path: {"sha256": digest, "mode": "0644"} for path, digest in by_path.items()}
+
+
+def repository_findings(before, after, old, new):
+    both = VersionsVerifier({OLD_REPOS: shipped(old), NEW_REPOS: shipped(new)})
+    found = config_findings(before, after, both)
+    return [
+        (f.band, f.variant, sorted(f.entities)) for f in found if f.check == "software.repository"
+    ]
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_repository_files_their_distribution_updated_are_one_low_finding(listed):
+    """Rocky's own update of rocky-repos read as a medium for each file (2026-12-26). Also with
+    a baseline from before the collector sent these files' owners."""
+    before = repo_snap({REPO: item(GOOD), EXTRAS: item(GOOD)}, listed=listed)
+    after = repo_snap({REPO: item(BAD), EXTRAS: item(BAD)}, NEW_REPOS)
+    old, new = {REPO: GOOD, EXTRAS: GOOD}, {REPO: BAD, EXTRAS: BAD}
+    assert repository_findings(before, after, old, new) == [
+        ("low", "package_update", [f"path:{EXTRAS}", f"path:{REPO}"])
+    ]
+
+
+def test_a_repository_file_the_update_added_is_part_of_it():
+    before, after = repo_snap({REPO: item(GOOD)}), repo_snap(
+        {REPO: item(GOOD), EXTRAS: item(BAD)}, NEW_REPOS
+    )  # fmt: skip
+    new = {REPO: GOOD, EXTRAS: BAD}
+    added = ("low", "package_update", [f"path:{EXTRAS}"])
+    assert repository_findings(before, after, {REPO: GOOD}, new) == [added]
+    # The old package had it too: someone had deleted it, and it's back.
+    assert repository_findings(before, after, {REPO: GOOD, EXTRAS: GOOD}, new) == [
+        ("medium", "repository", [f"path:{EXTRAS}"])
+    ]
+
+
+@pytest.mark.parametrize(
+    "now, version, old, new",
+    [
+        (item(BAD), NEW_REPOS, GOOD, GOOD),  # not what the signed package holds
+        (item(BAD), NEW_REPOS, BAD, BAD),  # an operator's edit undone
+        (dict(item(BAD), mode="0666"), NEW_REPOS, GOOD, BAD),
+        (dict(item(BAD), uid=1000), NEW_REPOS, GOOD, BAD),
+        (dict(item(BAD), content_masked=1), NEW_REPOS, GOOD, BAD),  # a password in it
+        (item(BAD), "9.9-0.9.el9", GOOD, BAD),  # moved back to an older version
+        (item(BAD), "9.9-1.2.el9", GOOD, BAD),  # a version the distribution doesn't have
+    ],
+)
+def test_any_other_change_of_a_repository_file_stays_medium(now, version, old, new):
+    before, after = repo_snap({REPO: item(GOOD)}), repo_snap({REPO: now}, version)
+    assert repository_findings(before, after, {REPO: old}, {REPO: new}) == [
+        ("medium", "repository", [f"path:{REPO}"])
+    ]
+
+
+def test_a_repository_file_no_package_owns_and_a_signing_key_stay_medium():
+    mine, key = "/etc/yum.repos.d/mine.repo", "/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9"
+    before = repo_snap({mine: item(GOOD)}, keys={key: GOOD})
+    after = repo_snap({mine: item(BAD)}, NEW_REPOS, keys={key: BAD})
+    found = repository_findings(before, after, {mine: GOOD, key: GOOD}, {mine: BAD, key: BAD})
+    assert sorted(found) == [
+        ("medium", "key", [f"path:{key}"]),
+        ("medium", "repository", [f"path:{mine}"]),
+    ]

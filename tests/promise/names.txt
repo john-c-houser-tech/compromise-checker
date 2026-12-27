@@ -199,6 +199,7 @@ check software.repository
 check software.repository above
 check software.repository key
 check software.repository order
+check software.repository package_update
 check software.repository repository
 check software.repository signatures
 check software.tools

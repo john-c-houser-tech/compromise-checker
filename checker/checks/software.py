@@ -12,6 +12,7 @@ from typing import Any
 
 from checker import family
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
+from checker.checks.packaged import VARIANT, config_result, explains, mode_put_back, updated
 
 ATTACK_TOOLS = {
     "nmap",
@@ -479,18 +480,21 @@ def _keyring_update(
     "software.repository",
     "New or changed package repositories and signing keys",
     needs_baseline=True,
-    variants=("repository", "key", "order", "signatures", "above"),
+    variants=("repository", "key", "order", "signatures", "above", VARIANT),
 )
 def repositories(context: Context) -> list[Finding]:
     """Repository and key files added, or changed in content or ownership
     (an upgrade rewriting a file unchanged is no change); keys rpm imported
     into its own database (gpg-pubkey packages). Files apt and dnf don't
     read (`.rpmnew`, `.save`, `.dpkg-dist`…) are low. A keyring update's own changes are
-    information (_keyring_update). pacman's repositories: one added above others, a change in
-    their order, package signatures no longer required (_pacman_sources)."""
+    information (_keyring_update). A repository file its distribution's own signed package
+    explains as an update counts into one low finding (checker.checks.packaged; John,
+    2026-12-26); a signing key never does. pacman's repositories: one added above others, a
+    change in their order, package signatures no longer required (_pacman_sources)."""
     diff = context.changes("software_files")
     findings = _pacman_sources(context)
     keyrings = _keyring_updates(context)
+    explained: list[tuple[str, str, str, str, dict]] = []
     for how in ("added", "changed"):
         for path, item in diff[how].items():
             current = context.items("software_files").get(path, item)
@@ -515,6 +519,10 @@ def repositories(context: Context) -> list[Finding]:
                         variant="key",
                     )
                 )
+                continue
+            result = None if key else config_result(context, "software_files", path)
+            if explains(result, how) or (how == "changed" and mode_put_back(result, item)):
+                explained.append(("software_files", path, how, path, result))
                 continue
             read = (
                 key
@@ -541,6 +549,10 @@ def repositories(context: Context) -> list[Finding]:
                     variant="key" if key else "repository",
                 )
             )
+    if explained:
+        findings.append(
+            updated(context, "software.repository", "Package repository files", explained)
+        )
     for package, item in context.changes("packages")["added"].items():
         if _name(package) != "gpg-pubkey":
             continue

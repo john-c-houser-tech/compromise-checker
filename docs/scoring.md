@@ -246,6 +246,12 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **Repository files their distribution's own update changed are one low finding, in place of a
+  medium for each** (John, 2026-12-26; `CHECKS_VERSION` 59). Rocky's `rocky-repos` 9.9-1.1
+  changed five `.repo` files, and the calibration's deploy day showed five mediums, though each
+  file was exactly the signed package's. They're now held to the signed package as config files
+  are (#250), before the update and after it. Any file that doesn't match keeps its medium, and
+  so does every signing key.
 - **A package file only the group `root` may now write is low, in place of medium** (John,
   2026-12-26; `CHECKS_VERSION` 58). Linode's Arch image ships `/etc` and `/var/cache/pacman`
   so, and those two mediums made a clean Arch server Elevated (19.7%). With `root` alone in

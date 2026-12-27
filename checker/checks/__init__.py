@@ -86,7 +86,9 @@ from checker.snapshot import Snapshot
 # 57: a finding on many events cites the most serious first, and counts the ones it leaves out
 # 58: a package file only the group root may now write, with only root in that group, is low
 # (Linode's Arch image; John, 2026-12-26).
-CHECKS_VERSION = 58
+# 59: repository files the distribution's own signed package explains as an update are one low
+# finding (John, 2026-12-26), and a network file's link made again to the same place is no change
+CHECKS_VERSION = 59
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

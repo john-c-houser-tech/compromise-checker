@@ -16,6 +16,12 @@ reviewed.
   That image ships two system folders writable by the group `root`, which has no other account
   in it, so nobody gained any access. The finding is still listed, now rated low. Where someone
   else could write, it's rated as before.
+- A distribution's own update of its repository files (Rocky's `.repo` files, say) is one low
+  finding, in place of a medium one for each file, when every file matches the distribution's
+  signed package before and after the update. A file that doesn't match, or can't be checked,
+  is rated as before.
+- `/etc/nsswitch.conf` made again by an update as the same link, with only its dates changed, is
+  no longer reported as a changed network file.
 
 ## 0.3.11 (2026-12-26)
 

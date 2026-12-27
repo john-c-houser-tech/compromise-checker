@@ -661,6 +661,10 @@ name no file can have). A
 `config_owners_summary` always follows. They serve the same purpose for changed
 config files (#250).
 
+A `repository_file_owner` record does the same for each repository file a package
+installed among those the software module reads (at most 500), and a
+`repository_owners_summary` always follows.
+
 ## `unusual_files`
 
 **Why:** files in the places intruders use: tools dropped in scratch

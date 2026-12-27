@@ -558,6 +558,19 @@ def tunnels(context: Context) -> list[Finding]:
 _REWRITTEN = {"content_sha256", "sha256", "size", "content_bytes", "inode", "mtime", "ctime"}
 
 
+def _link_remade(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
+    """A link made again to the same place, its owner as before: only its times and inode
+    differ (Rocky's updates have authselect make /etc/nsswitch.conf again). What it leads to
+    is compared as a file of its own."""
+    item = context.items("network_files").get(path) or {}
+    return (
+        item.get("type") == "l"
+        and isinstance(item.get("link_target"), str)
+        and bool(fields)
+        and set(fields) <= {"ctime", "mtime", "atime", "inode"}
+    )
+
+
 def _same_resolver(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
     """A resolver file rewritten with the same settings, in the same order, read whole at the
     baseline and now (NetworkManager rewrites /etc/resolv.conf at a boot): no change of where
@@ -930,6 +943,8 @@ def config(context: Context) -> list[Finding]:
                 continue
             if how == "added" and from_new_package(result):
                 newly.append(("network_files", path, how, path, result))
+                continue
+            if how == "changed" and _link_remade(context, path, files[how][path]):
                 continue
             findings.append(
                 Finding(

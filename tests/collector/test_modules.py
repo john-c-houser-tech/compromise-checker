@@ -4220,6 +4220,24 @@ class SystemFilesTests(FixtureRoot):
             records_named(records, "pam_owners_summary"), [{"complete": True, "count": 0}]
         )
 
+    def test_repository_file_owners_in_records_of_their_own(self):
+        self.fixture()
+        mine = ["/etc/yum.repos.d/rocky.repo", "/etc/dnf/dnf.conf", "/etc/yum/vars/infra"]
+        self.write(
+            "var/lib/dpkg/info/repos.list",
+            ("\n".join([*mine, "/etc/yum.repos.d", "/etc/yum.repos.d/gone.repo", "/etc/dnf/x"]))
+            .encode() + b"\n",
+        )  # fmt: skip
+        self.present(*mine, "/etc/dnf/x", "/etc/yum.repos.d/by-hand.repo")
+        records = self.run_with(caps={})
+        owners = {r["path"]: r["package"] for r in records_named(records, "repository_file_owner")}
+        self.assertEqual(owners, dict.fromkeys(mine, "repos"))
+        [summary] = records_named(records, "repository_owners_summary")
+        self.assertEqual(summary, {"complete": True, "count": 3})
+        # dnf.conf is among the package managers' hook files too (HOOK_FILES).
+        both = [r["path"] for r in records_named(records, "config_file_owner")]
+        self.assertEqual(both, ["/etc/dnf/dnf.conf"])
+
     def test_skel_copies_dont_crowd_out_the_systems_config_owners(self):
         # Omarchy's package puts many start-up files in /etc/skel: the limit cuts those.
         self.fixture()

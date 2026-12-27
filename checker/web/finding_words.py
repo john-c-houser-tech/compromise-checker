@@ -387,6 +387,10 @@ BY_VARIANT = {
         "Files in the network configuration changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
+    ("software.repository", "package_update"): (
+        "Files that say where this server gets its software changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
     ("net.config", "package_new"): (
         "New files in the network configuration are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
         "Check that someone you know installed those packages.",

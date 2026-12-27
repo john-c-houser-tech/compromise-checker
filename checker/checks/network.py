@@ -558,19 +558,22 @@ def tunnels(context: Context) -> list[Finding]:
 _REWRITTEN = {"content_sha256", "sha256", "size", "content_bytes", "inode", "mtime", "ctime"}
 
 
-def _link_remade(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
-    """A link made again to the same place, its owner as before: only its times and inode
-    differ (Rocky's updates have authselect make /etc/nsswitch.conf again). Only where the
-    file it leads to is collected, and so compared, too: of a link in a firewall folder to a
-    file elsewhere, its own dates are all there is to see."""
+def _only_dates(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
+    """A file or link whose dates or inode alone differ, as an update leaves it: Rocky's rpm
+    sets /etc/nsswitch.conf's owner and mode again, and authselect makes the link of that name
+    again. A file only when it was read whole with nothing masked, so its hash says it's the
+    same; a link only where the file it leads to is collected, and so compared, too: of a link
+    in a firewall folder to a file elsewhere, its own dates are all there is to see."""
+    from checker.official import raw_hash
+
+    if not fields or set(fields) - {"ctime", "mtime", "atime", "inode"}:
+        return False
     item = context.items("network_files").get(path) or {}
-    return (
-        item.get("type") == "l"
-        and isinstance(item.get("link_target"), str)
-        and item.get("resolved") in context.items("network_files")
-        and bool(fields)
-        and set(fields) <= {"ctime", "mtime", "atime", "inode"}
-    )
+    if item.get("type") == "l":
+        there = item.get("resolved") in context.items("network_files")
+        return there and isinstance(item.get("link_target"), str)
+    digest, doubtful = raw_hash(item)
+    return digest is not None and not doubtful
 
 
 def _same_resolver(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
@@ -946,7 +949,7 @@ def config(context: Context) -> list[Finding]:
             if how == "added" and from_new_package(result):
                 newly.append(("network_files", path, how, path, result))
                 continue
-            if how == "changed" and _link_remade(context, path, files[how][path]):
+            if how == "changed" and _only_dates(context, path, files[how][path]):
                 continue
             findings.append(
                 Finding(

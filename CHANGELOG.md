@@ -21,8 +21,8 @@ reviewed.
   signed package before and after the update. A file that doesn't match, or can't be checked,
   is rated as before. A whitelist rule you have for such a file covers the new finding only if
   it names `package_update`.
-- `/etc/nsswitch.conf` made again by an update as the same link, with only its dates changed, is
-  no longer reported as a changed network file.
+- A network configuration file whose dates alone changed, as an update leaves
+  `/etc/nsswitch.conf`, is no longer reported as changed.
 
 ## 0.3.11 (2026-12-26)
 

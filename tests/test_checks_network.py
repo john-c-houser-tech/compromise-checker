@@ -250,12 +250,13 @@ def test_resolver_and_firewall_changes_both_directions():
     ]
 
 
-def test_a_link_made_again_to_the_same_place_is_no_change():
+def test_a_network_file_whose_dates_alone_changed_is_no_change():
     """Rocky's updates have authselect make /etc/nsswitch.conf again (2026-12-26)."""
     link = {"type": "l", "link_target": "/etc/authselect/nsswitch.conf", "uid": 0, "gid": 0,
             "mode": "0777", "inode": 5, "mtime": "a", "ctime": "a",
             "resolved": "/etc/authselect/nsswitch.conf"}  # fmt: skip
-    plain = {"type": "-", "content_sha256": "a", "mtime": "a"}
+    plain = {"content_sha256": "a" * 64, "size": 9, "content_bytes": 9, "mode": "0644",
+             "uid": 0, "gid": 0, "inode": 5, "mtime": "a", "ctime": "a"}  # fmt: skip
 
     def changed(before, collected=True, **now):
         path = "/etc/nsswitch.conf"
@@ -273,9 +274,13 @@ def test_a_link_made_again_to_the_same_place_is_no_change():
     assert changed(link, mtime="b", resolved="/opt/nsswitch.conf") == ["medium"]
     assert changed(link, mtime="b", resolved="/etc/hosts") == ["medium"]
     assert changed(link, collected=False, mtime="b") == ["medium"]
-    assert changed(plain, mtime="b") == ["medium"]  # a file, not a link: as before
     assert changed(link, type="-", mtime="b", link_target=None) == ["medium"]
-    assert changed(plain, content_sha256="b") == ["medium"]
+    assert changed(plain, ctime="b") == changed(plain, ctime="b", inode=9) == []
+    for other in ({"content_sha256": "b" * 64}, {"mode": "0666"}, {"uid": 1000}):
+        assert changed(plain, ctime="b", **other) == ["medium"], other
+    # Cut short, or with something masked: the same hash doesn't say it's the same file.
+    assert changed({**plain, "size": 99}, ctime="b") == ["medium"]
+    assert changed({**plain, "content_masked": 1}, ctime="b") == ["medium"]
 
 
 # --- interfaces and transfer ---------------------------------------------------------------------

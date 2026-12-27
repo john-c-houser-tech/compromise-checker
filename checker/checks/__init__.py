@@ -87,7 +87,7 @@ from checker.snapshot import Snapshot
 # 58: a package file only the group root may now write, with only root in that group, is low
 # (Linode's Arch image; John, 2026-12-26).
 # 59: repository files the distribution's own signed package explains as an update are one low
-# finding (John, 2026-12-26), and a network file's link made again to the same place is no change
+# finding (John, 2026-12-26), and a network file whose dates alone changed is no change
 CHECKS_VERSION = 59
 
 COMPROMISE = "compromise indicator"

@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -74,8 +75,8 @@ def event(comm, exe, syscall, *paths, cwd=None):
 MEMORY, DISK = "00:2a", "fd:01"  # tmpfs (/run/user/…), and a disk
 
 
-def judge(text, memory=frozenset({MEMORY})):
-    return proof.classify(proof.parse_audit(text, SYSCALLS), set(memory))
+def judge(text, memory=frozenset({MEMORY}), cgroups=frozenset()):
+    return proof.classify(proof.parse_audit(text, SYSCALLS), set(memory), set(cgroups))
 
 
 SUDO, SSHD, SYSTEMD = "/usr/bin/sudo", "/usr/sbin/sshd", "/usr/lib/systemd/systemd"
@@ -429,6 +430,174 @@ def test_placeholder_names_are_accepted_from_the_session_manager_only():
     assert judge(collector).collector == ["python3 (/usr/bin/python3) mknodat /chr"]
 
 
+def test_systemd_opening_its_control_group_s_files_again_is_known_by_their_device():
+    """systemd 263 opens its pressure files again with an empty name (Arch, 2026-12-26)."""
+    cgroup = "00:1e"
+
+    def opened(*paths, comm="(systemd)", exe=SYSTEMD, call="openat", mode="0100644"):
+        text = event(comm, exe, call, *paths, cwd="/")
+        text = text.replace(" nametype=", f" mode={mode} nametype=")
+        return judge(text, {MEMORY, cgroup}, {cgroup})
+
+    again = opened(("", "NORMAL", cgroup))
+    assert again.unexpected == [] and proof.REOPENED in again.disclosed[0]
+    for other in (
+        opened(("", "NORMAL", DISK)),
+        opened(("", "NORMAL", MEMORY)),  # in memory, but not a control group's
+        opened(("", "NORMAL")),  # no device told
+        opened(("x", "NORMAL", cgroup)),
+        opened(("", "CREATE", cgroup)),
+        opened(("", "NORMAL", cgroup), mode="060660"),  # a disk's own device node
+        opened(("", "NORMAL", cgroup), call="unlinkat"),
+        opened(("", "NORMAL", cgroup), exe=SSHD),
+        # Beside another record: one of them is on the disk.
+        opened(("", "NORMAL", DISK), ("", "NORMAL", cgroup)),
+        opened(("", "NORMAL", DISK), ("", "PARENT", cgroup)),
+        opened(("/", "NORMAL", DISK), ("", "NORMAL", cgroup)),
+    ):
+        assert other.unexpected, other
+    nowhere = judge(event("(systemd)", SYSTEMD, "openat", ("", "NORMAL", cgroup), cwd="/"))
+    assert nowhere.unexpected  # no mount table: no control groups known
+    mounts = "30 1 0:30 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n25 1 0:42 / /run rw - tmpfs tmpfs"
+    assert proof.devices_of(mounts) == {MEMORY, cgroup}
+    assert proof.devices_of(mounts, proof.CONTROL_GROUPS) == {cgroup}
+
+
+def test_an_unknown_write_says_what_tells_a_file_in_memory_from_one_on_disk():
+    line = event("x", "/usr/bin/x", "openat", ("", "NORMAL", DISK), cwd="/").replace(
+        " auid=1000", " a0=9 a1=7f a2=4080902 a3=0 pid=7 ppid=1 auid=1000"
+    )
+    [said] = judge(line).unexpected
+    assert "names: '' NORMAL on fd:01" in said and "arguments 9 7f 4080902 0" in said
+
+
+def test_what_a_failed_command_said_is_printed_and_kept_out_of_the_result(capsys):
+    """The result's error reaches docs/scoring.md, which is public."""
+    exc = proof.asyncssh.ProcessError(
+        env=None, command="set -eu\nfalse", subsystem=None, exit_status=1, exit_signal=None,
+        returncode=1, stdout="", stderr="no\nroom",
+    )  # fmt: skip
+    for said, shown in (
+        ("no\nroom", "no room"),
+        (b"no\xff room", "no\ufffd room"),
+        ("", "nothing"),
+    ):
+        exc.stderr = said
+        assert proof.broke("arch", exc) == f"ProcessError: {exc}" and "room" not in str(exc)
+        assert capsys.readouterr().out == f"arch: broke off: 'set -eu false' said: {shown}\n"
+    assert proof.broke("arch", ValueError("x")) == "ValueError: x"
+    assert capsys.readouterr().out == ""
+
+
+class Server:
+    """What `asyncssh.connect` gives, answering the last state's script with `answer`."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def run(self, command, **kwargs):
+        assert kwargs["errors"] == "replace" and kwargs["timeout"] <= 60
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def told(monkeypatch, tmp_path, capsys, answer, node=None):
+    monkeypatch.setattr(proof.asyncssh, "connect", lambda *_a, **_k: Server(answer))
+    node = {"ipv4": ["192.0.2.1"]} if node is None else node
+    asyncio.run(proof.last_state("arch", node, tmp_path / "known", None))
+    return capsys.readouterr().out.splitlines()
+
+
+def test_a_server_too_slow_to_finish_still_says_what_it_had(tmp_path, monkeypatch, capsys):
+    done = {"env": None, "command": "sh", "subsystem": None, "exit_signal": None,
+            "returncode": None, "stderr": ""}  # fmt: skip
+    whole = proof.asyncssh.SSHCompletedProcess(**done, exit_status=0, stdout="== uptime\n up")
+    said = ["arch: last state: == uptime", "arch: last state:  up"]
+    assert told(monkeypatch, tmp_path, capsys, whole) == said
+    slow = proof.asyncssh.TimeoutError(**done, exit_status=None, stdout="== uptime\n up")
+    [*lines, cut] = told(monkeypatch, tmp_path, capsys, slow)
+    assert lines == said and "cut short, no more came in 60 seconds" in cut
+    lost = proof.asyncssh.SSHCompletedProcess(**done, exit_status=None, stdout="== uptime\n up")
+    [*lines, cut] = told(monkeypatch, tmp_path, capsys, lost)
+    assert lines == said and "the connection was lost" in cut
+    for answer, node in ((OSError("no route"), None), (whole, {})):  # {}: no address yet
+        [cut] = told(monkeypatch, tmp_path, capsys, answer, node)
+        assert "it couldn't be read" in cut
+
+
+class Hangs:
+    async def __aenter__(self):
+        await asyncio.Event().wait()
+
+    async def __aexit__(self, *_exc):
+        return False
+
+
+@pytest.mark.parametrize("name", ["readonly_proof", "detection_proof", "deploy_day_proof"])
+@pytest.mark.parametrize("ends", ["at its limit", "cancelled"])
+def test_a_proof_that_breaks_off_asks_its_server_and_deletes_it(
+    name, ends, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "integration"))
+    module = importlib.import_module(name)
+    used = module if name == "readonly_proof" else module.proof
+    run = getattr(module, "detect" if name == "detection_proof" else "prove")
+
+    class Api(Linodes):
+        def create(self, label, *_args, **_kwargs):
+            return {"id": label, "status": "running", "ipv4": ["192.0.2.1"]}
+
+    async def never_up(*_args, **_kwargs):
+        raise OSError("never came up")
+
+    asked = []
+
+    def connect(address, **_kwargs):
+        asked.append(address)
+        return Hangs()
+
+    monkeypatch.setattr(used, "wait_for_ssh", never_up)
+    monkeypatch.setattr(used.asyncssh, "connect", connect)
+    if ends == "at its limit":
+        monkeypatch.setattr(used, "LAST_STATE_CONNECT", 0.05)
+        monkeypatch.setattr(used, "LAST_STATE_WAIT", 0.05)
+    api = Api()
+
+    async def going():
+        task = asyncio.ensure_future(run(api, "rocky9", "us-sea", False, tmp_path))
+        while not asked and not task.done():
+            await asyncio.sleep(0.01)
+        if ends == "cancelled":
+            task.cancel()
+        [result] = await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5)
+        return result
+
+    result = asyncio.run(going())
+    assert asked == ["192.0.2.1"] and len(api.deleted) == 1
+    if ends == "at its limit":
+        assert result.error == "OSError: never came up"
+        assert "last state: cut short, it couldn't be read: TimeoutError" in capsys.readouterr().out
+    else:
+        assert isinstance(result, asyncio.CancelledError)
+
+
+def test_the_last_state_script_runs_to_its_end():
+    said = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-s"], input=proof.LAST_STATE + "say echo from 192.0.2.7 port 9\n",
+        capture_output=True, text=True, timeout=60,
+        env={**os.environ, "SSH_CLIENT": "192.0.2.7 9 22"},
+    )  # fmt: skip
+    assert said.returncode == 0 and said.stdout.endswith("from (this side) port 9\n")
+    assert "== uptime" in said.stdout and "== journalctl -b --no-pager -q -u sshd" in said.stdout
+
+
 def test_in_memory_comes_from_the_mount_table_not_the_device_number():
     mountinfo = "\n".join(
         [
@@ -438,7 +607,7 @@ def test_in_memory_comes_from_the_mount_table_not_the_device_number():
             "28 1 253:1 / /boot rw - xfs /dev/vda1 rw",
         ]
     )
-    memory = proof.memory_devices(mountinfo)
+    memory = proof.devices_of(mountinfo)
     assert memory == {"00:16", "00:2a"}
     btrfs = event("systemd", SYSTEMD, "mknodat", ("chr", "CREATE", "00:1f"), cwd="/")
     assert judge(btrfs, memory).unexpected == ["systemd (/usr/lib/systemd/systemd) mknodat /chr"]

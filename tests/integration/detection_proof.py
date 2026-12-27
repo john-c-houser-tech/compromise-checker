@@ -226,12 +226,13 @@ useradd -m -s /bin/bash ccdata || fail data-account
 runuser -u ccdata -- sh -c 'head -c 62914560 /dev/urandom > /tmp/cc-data.tar.gz' \
     || fail data-archive
 # Over IPv4, started again whenever it stops (the far end may close a slow download), with
-# its errors kept, so a failure says why. It's checked at the end of this script, just
-# before the second collection.
-setsid -f runuser -u ccdata -- sh -c 'while :; do curl -4 -sS --connect-timeout 15 \
-    --limit-rate 2k -o /dev/null \
-    https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>>/tmp/cc-curl.err
-    sleep 2; done' </dev/null >/dev/null 2>&1
+# its errors kept, so a failure says why; an answer that isn't the file is an error too (-f),
+# and the next try asks another server. It's checked at the end of this script, just before
+# the second collection.
+setsid -f runuser -u ccdata -- sh -c 'while :; do for from in mirrors.edge cdn; do
+    curl -4 -fsS --connect-timeout 15 --limit-rate 2k -o /dev/null \
+        https://$from.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>>/tmp/cc-curl.err
+    sleep 2; done; done' </dev/null >/dev/null 2>&1
 # --- Containers (2.9) ---
 # A privileged container mounting the host's root: Docker on Ubuntu,
 # Podman on Rocky (both set up by the read-only proof's setup).
@@ -240,13 +241,19 @@ command -v docker >/dev/null 2>&1 && runtime=docker
 $runtime run -d --privileged -v /:/host --name cc-priv docker.io/library/alpine:latest \
     sleep 3600 >/dev/null || fail container
 sleep 2
-# Last, just before the second collection: the data scene's curl talking.
-for _ in $(seq 120); do
+# Last, just before the second collection: the data scene's curl talking, and for ten seconds
+# already: one that got a short answer connects and is gone again (Rocky 9, 2026-12-26: no curl
+# in the collection, and no error).
+talking() {
     pid=$(pgrep -u ccdata -x curl | head -1)
-    [ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," && break
+    [ -n "$pid" ] && [ "$(ps -o etimes= -p "$pid" 2>/dev/null || echo 0)" -ge 10 ] \
+        && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid,"
+}
+for _ in $(seq 180); do
+    talking && break
     sleep 0.5
 done
-[ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," \
+talking \
     || fail "data-transfer: curl ${pid:-not running}; $(tail -c 200 /tmp/cc-curl.err 2>/dev/null)"
 """
 
@@ -624,7 +631,8 @@ async def detect(
         result.band = assessment["score"].get("band")
         result.passed = not result.missing
     except Exception as exc:
-        result.error = f"{type(exc).__name__}: {exc}"
+        result.error = proof.broke(distro, exc)
+        await proof.last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:
             print(f"{distro}: --keep: leaving {label} running (id {node['id']})")

@@ -30,6 +30,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -167,7 +168,7 @@ PLACEHOLDERS = "session setup: the user manager's placeholder nodes in its runti
 # removing their earlier output (links and .wants directories), through a
 # handle on that same in-memory directory.
 _GENERATOR_OUTPUT = re.compile(r"^/?[^/]+(\.(service|target|socket|timer|path|mount)|\.wants)$")
-REOPENED = "session setup: the user manager's own open file again, in memory (its pressure files)"
+REOPENED = "session setup: the user manager's open control-group files again (kernel memory)"
 REGENERATED = "session setup: the user manager clearing its generators' earlier output (memory)"
 
 
@@ -549,10 +550,16 @@ def broke(exc: BaseException) -> str:
     return text
 
 
-# What a server that stopped answering may still say of why: whether it ran out of memory,
-# killed something, or was only busy; what it logged as errors; who is connected.
+# What the server of a proof that broke off may still say of why: whether it ran out of memory,
+# killed something, or was only busy; what it logged as errors. A firewall's lines for the
+# whole internet's scans are left out, and this side's address, which isn't for a log.
 LAST_STATE = r"""
-say() { echo "== $*"; timeout 10 "$@" 2>&1 | tail -n "$lines" | cut -c1-300; }
+me=${SSH_CLIENT%% *}
+say() {
+    echo "== $*"
+    timeout -k 1 5 "$@" 2>&1 | grep -av 'UFW ' | tail -n "$lines" | cut -c1-300 \
+        | sed "s/${me:-no address}/(this side)/g"
+}
 lines=12
 say uptime; say free -m; say cat /proc/pressure/memory
 say ps -eo pid,etimes,stat,rss,args --sort=rss  # the largest last
@@ -562,26 +569,35 @@ say dmesg --level=emerg,alert,crit,err,warn
 say journalctl -b --no-pager -q -p err
 say journalctl -b --no-pager -q -u sshd -u ssh -u systemd-oomd -u auditd
 """
+LAST_STATE_WAIT = 60  # seconds, once connected
 
 
-async def last_state(distro: str, node: dict, known: Path, key, user: str = "root") -> bool:
+async def last_state(distro: str, node: dict, known: Path, root_key) -> None:
     """Say what the server of a proof that broke off was doing, before it's deleted: Omarchy's
     first collection hung on 2026-12-26, and nothing was left to say why. Never fails, and
-    takes a minute and a half at most: the server is deleted next. Whether it could be read."""
-    shell = "sh -s" if user == "root" else "sudo -n sh -s"
+    takes a minute and a half at most, since the server is deleted next. A server too slow to
+    finish is the likely case, so what it did say by then counts."""
+    cut = ""
     try:
-        async with asyncio.timeout(90):
+        async with asyncio.timeout(LAST_STATE_WAIT + 30):
             async with asyncssh.connect(
-                node["ipv4"][0], username=user, client_keys=[key], known_hosts=str(known),
+                node["ipv4"][0], username="root", client_keys=[root_key], known_hosts=str(known),
                 agent_path=None, gss_host=None, config=None, connect_timeout=20,
             ) as conn:  # fmt: skip
-                said = await conn.run(shell, input=LAST_STATE)
+                try:
+                    said = await conn.run(
+                        "sh -s", input=LAST_STATE, errors="replace", timeout=LAST_STATE_WAIT
+                    )
+                    if said.exit_status is None:
+                        cut = "the connection was lost"
+                except asyncssh.TimeoutError as slow:
+                    said, cut = slow, f"no more came in {LAST_STATE_WAIT} seconds"
+                for line in f"{said.stdout or ''}{said.stderr or ''}".splitlines():
+                    print(f"{distro}: last state: {line}")
     except Exception as exc:  # out of reach, or not up yet: that is said too
-        print(f"{distro}: the server's last state couldn't be read: {type(exc).__name__}: {exc}")
-        return False
-    for line in f"{said.stdout}{said.stderr}".splitlines():
-        print(f"{distro}: last state: {line}")
-    return True
+        cut = f"it couldn't be read: {type(exc).__name__}: {exc}"
+    if cut:
+        print(f"{distro}: last state: cut short, {cut}")
 
 
 class Answering:
@@ -1017,8 +1033,8 @@ MEMORY_FILESYSTEMS = {
 }
 
 
-def memory_devices(mountinfo: str) -> set[str]:
-    """The devices of the in-memory filesystems in /proc/self/mountinfo,
+def memory_devices(mountinfo: str, types: Iterable[str] = MEMORY_FILESYSTEMS) -> set[str]:
+    """The devices of the in-memory filesystems (or those of `types`) in /proc/self/mountinfo,
     written as audit writes them (hex major:minor, `00:2a`)."""
     devices = set()
     for line in mountinfo.splitlines():
@@ -1027,7 +1043,7 @@ def memory_devices(mountinfo: str) -> set[str]:
             continue
         fstype = line.split(" - ", 1)[1].split()[0]
         major, _, minor = fields[2].partition(":")
-        if fstype in MEMORY_FILESYSTEMS and major.isdigit() and minor.isdigit():
+        if fstype in types and major.isdigit() and minor.isdigit():
             devices.add(f"{int(major):02x}:{int(minor):02x}")
     return devices
 
@@ -1083,9 +1099,12 @@ def _whose(event: dict) -> str:
     return f" [{'; '.join(parts)}]" if parts else ""
 
 
-def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
+def classify(
+    events: list[dict], memory: set[str] | None = None, cgroups: set[str] | None = None
+) -> Verdict:
     """Every event lands in exactly one place; nothing is silently dropped.
-    `memory`: the devices of the server's in-memory filesystems."""
+    `memory`: the devices of the server's in-memory filesystems; `cgroups`: of its control
+    groups' alone."""
     memory = memory or set()
     verdict = Verdict()
     for event in events:
@@ -1146,11 +1165,14 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
             continue
         # Its own control group's pressure files (memory, cpu, io), opened again by the open file
         # itself. systemd 262 did it through /proc/self/fd/9, which DISCLOSED has; 263 with an
-        # empty name (O_EMPTYPATH), which says nothing but the device (Arch, 2026-12-26).
+        # empty name (O_EMPTYPATH), which leaves the device and the mode to tell by: the call's
+        # only record, a file that was there, on the control groups' filesystem (Arch, 2026-12-26).
         if (
             event["exe"] == _SESSION_MANAGER
             and event["syscall"] == "openat"
-            and all(facts[p]["raw"] == "" and _in_memory(facts[p], memory) for p in targets)
+            and [(kind, info["raw"]) for _, kind, info in event["paths"]] == [("NORMAL", "")]
+            and str(event["paths"][0][2].get("mode")).startswith("0100")
+            and str(event["paths"][0][2].get("dev")).lower() in (cgroups or set())
         ):
             verdict.disclosed.append(f"{who} (open file)  — {REOPENED}")
             continue
@@ -1324,6 +1346,7 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
         result.error = f"could not create the server: {type(exc).__name__}: {exc}"
         return result
     print(f"{distro}: created {label} (id {node['id']})")
+    told = False  # its last state, already
     try:
         deadline = time.monotonic() + 600
         while node["status"] != "running":
@@ -1398,6 +1421,11 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
                     limits=Limits(overall_seconds=600, module_seconds=300, source_bytes=1 << 28),
                 )
                 runs.append(outcome)
+                if outcome.status not in ("complete", "partial"):
+                    # Now, while it's as the collection left it; the proof still judges the
+                    # writes first, and says at its end that the collection was lost.
+                    await last_state(distro, node, known, root_key)
+                    told = True
             # A third, with sudo told to take rules from SSSD too (its
             # library installed, SSSD itself not running): the collector's
             # own `sudo -ll` look-up runs inside an audited collection, and
@@ -1462,7 +1490,8 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             memory = memory_devices(mounts.stdout)
             for sample in seen_mounts:
                 memory |= memory_devices(sample)
-            result.audit = classify(events, memory)
+            cgroups = memory_devices(mounts.stdout, {"cgroup2"})
+            result.audit = classify(events, memory, cgroups)
             # After the collections, so nothing here is in their evidence.
             result.sudo_listing = await check_sudo_listing(conn)
 
@@ -1551,7 +1580,8 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
         )
     except Exception as exc:  # report it; the server is still deleted below
         result.error = broke(exc)
-        await last_state(distro, node, work / f"{distro}-known_hosts", root_key)
+        if not told:
+            await last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:
             print(

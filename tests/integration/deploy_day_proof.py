@@ -798,10 +798,7 @@ async def prove(
             store.close()
     except Exception as exc:
         result.error = proof.broke(exc)
-        # As ops, since the deploy closes root's login; as root before ops is there.
-        known = work / f"{distro}-known_hosts"
-        if not await proof.last_state(distro, node, known, ops_key, "ops"):
-            await proof.last_state(distro, node, known, root_key)
+        await proof.last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:
             print(f"{distro}: --keep: leaving {label} running (id {node['id']})")

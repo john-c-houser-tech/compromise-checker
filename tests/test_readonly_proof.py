@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -427,6 +428,57 @@ def test_placeholder_names_are_accepted_from_the_session_manager_only():
     ]
     collector = event("python3", "/usr/bin/python3", "mknodat", ("chr", "CREATE"), cwd="/")
     assert judge(collector).collector == ["python3 (/usr/bin/python3) mknodat /chr"]
+
+
+def test_systemd_opening_its_own_file_again_is_known_by_the_device_it_is_on():
+    """systemd 263 opens its pressure files again with an empty name (Arch, 2026-12-26)."""
+    again = event("(systemd)", SYSTEMD, "openat", ("", "NORMAL", MEMORY), cwd="/")
+    verdict = judge(again)
+    assert verdict.unexpected == [] and proof.REOPENED in verdict.disclosed[0]
+    for other in (
+        event("(systemd)", SYSTEMD, "openat", ("", "NORMAL", DISK), cwd="/"),
+        event("(systemd)", SYSTEMD, "openat", ("", "NORMAL"), cwd="/"),  # no device told
+        event("(systemd)", SYSTEMD, "openat", ("x", "NORMAL", MEMORY), cwd="/"),
+        event("(systemd)", SYSTEMD, "unlinkat", ("", "NORMAL", MEMORY), cwd="/"),
+        event("sshd", SSHD, "openat", ("", "NORMAL", MEMORY), cwd="/"),
+    ):
+        assert len(judge(other).unexpected) == 1, other
+    assert len(judge(again, set()).unexpected) == 1  # no mount table: nothing is in memory
+
+
+def test_an_unknown_write_says_what_tells_a_file_in_memory_from_one_on_disk():
+    line = event("x", "/usr/bin/x", "openat", ("", "NORMAL", DISK), cwd="/").replace(
+        " auid=1000", " a0=9 a1=7f a2=4080902 a3=0 pid=7 ppid=1 auid=1000"
+    )
+    [said] = judge(line).unexpected
+    assert "names: '' NORMAL on fd:01" in said and "arguments 9 7f 4080902 0" in said
+
+
+def test_what_broke_a_proof_off_names_the_command_and_what_it_said():
+    exc = proof.asyncssh.ProcessError(
+        env=None, command="set -eu\nfalse", subsystem=None, exit_status=1, exit_signal=None,
+        returncode=1, stdout="", stderr="no\nroom",
+    )  # fmt: skip
+    assert proof.broke(exc).endswith("('set -eu false' said: no room)")
+    assert proof.broke(ValueError("x")) == "ValueError: x"
+
+
+def test_a_server_s_last_state_never_stops_its_deletion(tmp_path, monkeypatch, capsys):
+    def nobody(*_args, **_kwargs):
+        raise OSError("no route")
+
+    monkeypatch.setattr(proof.asyncssh, "connect", nobody)
+    for node in ({"ipv4": ["192.0.2.1"]}, {}):  # {}: it has no address yet
+        assert asyncio.run(proof.last_state("arch", node, tmp_path / "known", None)) is False
+        assert "last state couldn't be read" in capsys.readouterr().out
+
+
+def test_the_last_state_script_runs_to_its_end():
+    said = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-s"], input=proof.LAST_STATE, capture_output=True, text=True, timeout=60
+    )
+    assert said.returncode == 0
+    assert "== uptime" in said.stdout and "== journalctl -b --no-pager -q -u sshd" in said.stdout
 
 
 def test_in_memory_comes_from_the_mount_table_not_the_device_number():

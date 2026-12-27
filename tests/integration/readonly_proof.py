@@ -167,6 +167,7 @@ PLACEHOLDERS = "session setup: the user manager's placeholder nodes in its runti
 # removing their earlier output (links and .wants directories), through a
 # handle on that same in-memory directory.
 _GENERATOR_OUTPUT = re.compile(r"^/?[^/]+(\.(service|target|socket|timer|path|mount)|\.wants)$")
+REOPENED = "session setup: the user manager's own open file again, in memory (its pressure files)"
 REGENERATED = "session setup: the user manager clearing its generators' earlier output (memory)"
 
 
@@ -537,6 +538,52 @@ def one_line(text: object) -> str:
     return " ".join(str(text).split())
 
 
+def broke(exc: BaseException) -> str:
+    """What broke a proof off, in words; of a command on the server, which one, and what it
+    said last: "exit status 1" alone names neither."""
+    text = f"{type(exc).__name__}: {exc}"
+    if isinstance(exc, asyncssh.ProcessError):
+        said = exc.stderr or exc.stdout or ""
+        said = said.decode(errors="replace") if isinstance(said, bytes) else said
+        text += f" ({one_line(exc.command)[:80]!r} said: {one_line(said)[-300:] or 'nothing'})"
+    return text
+
+
+# What a server that stopped answering may still say of why: whether it ran out of memory,
+# killed something, or was only busy; what it logged as errors; who is connected.
+LAST_STATE = r"""
+say() { echo "== $*"; timeout 10 "$@" 2>&1 | tail -n "$lines" | cut -c1-300; }
+lines=12
+say uptime; say free -m; say cat /proc/pressure/memory
+say ps -eo pid,etimes,stat,rss,args --sort=rss  # the largest last
+say loginctl list-sessions --no-legend
+lines=30
+say dmesg --level=emerg,alert,crit,err,warn
+say journalctl -b --no-pager -q -p err
+say journalctl -b --no-pager -q -u sshd -u ssh -u systemd-oomd -u auditd
+"""
+
+
+async def last_state(distro: str, node: dict, known: Path, key, user: str = "root") -> bool:
+    """Say what the server of a proof that broke off was doing, before it's deleted: Omarchy's
+    first collection hung on 2026-12-26, and nothing was left to say why. Never fails, and
+    takes a minute and a half at most: the server is deleted next. Whether it could be read."""
+    shell = "sh -s" if user == "root" else "sudo -n sh -s"
+    try:
+        async with asyncio.timeout(90):
+            async with asyncssh.connect(
+                node["ipv4"][0], username=user, client_keys=[key], known_hosts=str(known),
+                agent_path=None, gss_host=None, config=None, connect_timeout=20,
+            ) as conn:  # fmt: skip
+                said = await conn.run(shell, input=LAST_STATE)
+    except Exception as exc:  # out of reach, or not up yet: that is said too
+        print(f"{distro}: the server's last state couldn't be read: {type(exc).__name__}: {exc}")
+        return False
+    for line in f"{said.stdout}{said.stderr}".splitlines():
+        print(f"{distro}: last state: {line}")
+    return True
+
+
 class Answering:
     """A connection whose `run` raises when the connection was lost before the command ended.
     asyncssh returns what had arrived by then, with no exit status, even for `check=True`: that
@@ -895,6 +942,7 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
             event["comm"] = fields.get("comm") or "?"
             event["exe"] = fields.get("exe") or "?"
             event["pid"], event["ppid"] = fields.get("pid"), fields.get("ppid")
+            event["args"] = [fields.get(a) for a in ("a0", "a1", "a2", "a3")]
         elif kind == "CWD":
             event["cwd"] = fields.get("cwd")
         elif kind == "PROCTITLE":
@@ -919,7 +967,7 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
             name = raw
             if not raw.startswith("/") and kind != "UNKNOWN" and event["cwd"]:
                 name = event["cwd"].rstrip("/") + "/" + raw
-            paths.append((name, kind, {"raw": raw, "dev": dev}))
+            paths.append((name, kind, {"raw": raw, "dev": dev, "mode": mode}))
         events.append(
             {
                 "syscall": event["syscall"],
@@ -929,6 +977,7 @@ def parse_audit(text: str, syscalls: dict[tuple[str, str], str] | None = None) -
                 "proctitle": event["proctitle"],
                 "pid": event.get("pid"),
                 "ppid": event.get("ppid"),
+                "args": event.get("args"),
                 "fd_modes": fd_modes,
                 "paths": paths,
             }
@@ -1020,6 +1069,17 @@ def _whose(event: dict) -> str:
         parts.append(f"pid {event['pid']}, parent {event.get('ppid') or '?'}")
     if event.get("fd_modes"):
         parts.append(f"open file's mode {', '.join(event['fd_modes'])}")
+    # What tells a file on disk from one in memory, and a new file from an opened one: the names
+    # as audit has them (a relative one is through a directory handle), and the call's arguments
+    # (Arch's systemd opening "/", 2026-12-26, couldn't be judged without them).
+    if event.get("pid") and event.get("paths"):
+        named = (
+            f"{info['raw']!r} {kind} on {info.get('dev')} mode {info.get('mode')}"
+            for _, kind, info in event["paths"]
+        )
+        parts.append(f"cwd {event.get('cwd')}; names: {', '.join(named)}")
+    if any(event.get("args") or []):
+        parts.append(f"arguments {' '.join(a or '?' for a in event['args'])}")
     return f" [{'; '.join(parts)}]" if parts else ""
 
 
@@ -1083,6 +1143,16 @@ def classify(events: list[dict], memory: set[str] | None = None) -> Verdict:
             )
         ):
             verdict.disclosed.extend(f"{who} {path}  — {REGENERATED}" for path in targets)
+            continue
+        # Its own control group's pressure files (memory, cpu, io), opened again by the open file
+        # itself. systemd 262 did it through /proc/self/fd/9, which DISCLOSED has; 263 with an
+        # empty name (O_EMPTYPATH), which says nothing but the device (Arch, 2026-12-26).
+        if (
+            event["exe"] == _SESSION_MANAGER
+            and event["syscall"] == "openat"
+            and all(facts[p]["raw"] == "" and _in_memory(facts[p], memory) for p in targets)
+        ):
+            verdict.disclosed.append(f"{who} (open file)  — {REOPENED}")
             continue
         placeholder = event["exe"] == _SESSION_MANAGER and event["syscall"] in _PLACEHOLDER_CALLS
         for path in targets:
@@ -1480,7 +1550,8 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             )
         )
     except Exception as exc:  # report it; the server is still deleted below
-        result.error = f"{type(exc).__name__}: {exc}"
+        result.error = broke(exc)
+        await last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:
             print(

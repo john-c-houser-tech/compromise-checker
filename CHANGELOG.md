@@ -23,6 +23,8 @@ reviewed.
   it names `package_update`.
 - A network configuration file whose dates alone changed, as an update leaves
   `/etc/nsswitch.conf`, is no longer reported as changed.
+- On the RHEL family, a package's folder is no longer reported as opened to others when the
+  package's own unmodified service gives it exactly that mode (AlmaLinux 10's `fwupd`).
 
 ## 0.3.11 (2026-12-26)
 

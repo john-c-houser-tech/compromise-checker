@@ -3831,6 +3831,52 @@ class RpmVerifyTests(FixtureRoot):
         self.assertEqual(sources(records), {})
         self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
 
+    def test_a_changed_folder_s_package_sends_what_its_services_say_of_their_folders(self):
+        import sqlite3
+
+        units = {
+            "fwupd": b"[Unit]\nStateDirectory=no\n[Service]\n# StateDirectory=x\n"
+            b"ExecStart=/x --key=1\n"
+            b"StateDirectory = fwupd\nStateDirectoryMode=0755\n[Install]\nCacheDirectory=no\n",
+            "edited": b"[Service]\nStateDirectory=fwupd\n",
+            "continued": b"[Service]\nStateDirectory=a \\\n b\n",
+            "silent": b"[Service]\nExecStart=/x\n",
+        }
+        files = [("/var/lib/fwupd", None, 0o040700, 0, "")]
+        for name, text in units.items():
+            where = f"/usr/lib/systemd/system/{name}.service"
+            self.write(where[1:], text + (b"#\n" if name == "edited" else b""))
+            Path(self.root, where[1:]).chmod(0o644)
+            files.append((where, text, 0o100644, 0, ""))
+        Path(self.root, "var/lib/fwupd").mkdir(parents=True)
+        Path(self.root, "var/lib/fwupd").chmod(0o755)
+        self.write("usr/lib/systemd/system/quiet.service", units["fwupd"])
+        Path(self.root, "usr/lib/systemd/system/quiet.service").chmod(0o644)
+        quiet = [("/usr/lib/systemd/system/quiet.service", units["fwupd"], 0o100644, 0, "")]
+        Path(self.root, "var/lib/rpm").mkdir(parents=True)
+        connection = sqlite3.connect(Path(self.root, "var/lib/rpm/rpmdb.sqlite"))
+        connection.execute("CREATE TABLE Packages (hnum INTEGER PRIMARY KEY, blob BLOB)")
+        for package, listed in (("fwupd", files), ("quiet", quiet)):
+            connection.execute(
+                "INSERT INTO Packages (blob) VALUES (?)", (rpm_package(package, listed),)
+            )
+        connection.commit()
+        connection.close()
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(
+            [
+                {k: r[k] for k in ("path", "package", "lines")}
+                for r in records_named(records, "package_service")
+            ],
+            [
+                {
+                    "path": "/usr/lib/systemd/system/fwupd.service",
+                    "package": "fwupd",
+                    "lines": ["StateDirectory=fwupd", "StateDirectoryMode=0755"],
+                }
+            ],
+        )
+
     def test_entry_cap_is_reported(self):
         self.rpm_fixture()
         collector = load_collector(self.root)

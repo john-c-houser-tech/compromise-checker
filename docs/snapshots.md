@@ -78,7 +78,8 @@ one built on the machine), which pick out the installed build for the check agai
 Omarchy's signed packages, and what pacman packages declare about their files' modes and owners
 (`declared_states`: each systemd-tmpfiles file under `/usr/lib/tmpfiles.d` and Postfix's
 `/etc/postfix/postfix-files`, sent only when its SHA-256 is the one pacman's database on the
-server lists for it, with its package and its lines). The
+server lists for it, with its package and its lines), and what the services of an rpm package with
+a changed folder say of their folders (`package_services`, the same way). The
 checks read it (DESIGN.md §8.5, §8.7); it is never compared. Logins are
 events.
 

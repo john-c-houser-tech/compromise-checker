@@ -276,6 +276,8 @@ def package_changed(context: Context) -> list[Finding]:
             continue
         if declared_states.explained(path, item, declared, context.snapshot, signed):
             continue
+        if declared_states.opened_by_its_service(path, item, context.snapshot):
+            continue
         found = _difference(path, item, root_group)
         if found is None:
             continue  # unreadable or refused: coverage, not a finding

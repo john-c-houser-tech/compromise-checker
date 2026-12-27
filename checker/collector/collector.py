@@ -5621,6 +5621,64 @@ def _rpm_entries(run, rows):
     return entries, packages, malformed, truncated
 
 
+SERVICE_DIR = "/usr/lib/systemd/system/"
+# What a unit says of the folders systemd makes and opens for its service.
+SERVICE_FOLDER_KEYS = tuple(
+    f"{kind}Directory{what}" for kind in ("State", "Cache", "Logs") for what in ("", "Mode")
+) + ("DynamicUser",)
+MAX_SERVICES = 200
+
+
+def service_folder_lines(data):
+    """The `Key=value` lines of a unit's [Service] section that set its folders, in order; None
+    when a line is continued on the next or over the limit: what it sets isn't known then."""
+    lines, section = [], None
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if line.startswith(("#", ";")):
+            continue
+        if line.startswith("["):
+            section = line
+            continue
+        key, found, value = line.partition("=")
+        if section != "[Service]" or not found or key.strip() not in SERVICE_FOLDER_KEYS:
+            continue
+        if line.endswith("\\") or len(line) > MAX_DECLARED_LINE:
+            return None
+        lines.append(f"{key.strip()}={value.strip()}")
+    return lines
+
+
+def record_package_services(run, module, entries, packages):
+    """`package_service` records, {path, package, lines}: what the services of the packages with
+    a folder whose mode changed say of their own folders, each only when its unit is exactly its
+    package's, by the digest in rpm's database. systemd sets a service's state, cache and log
+    folders to the mode its unit asks for (0755 unless it says) at each start: Alma 10's fwupd
+    ships /var/lib/fwupd closed, and its service opens it."""
+    sent = 0
+    for package, absolute, expected, algorithm, mode, flags, *_ in entries:
+        if package not in packages or not absolute.startswith(SERVICE_DIR):
+            continue
+        name = absolute[len(SERVICE_DIR) :]
+        if "/" in name or not name.endswith(".service") or not stat.S_ISREG(mode):
+            continue
+        if flags & (RPMFILE_GHOST | RPMFILE_CONFIG) or not expected:
+            continue
+        if algorithm not in ("sha256", "sha384", "sha512"):  # md5 and sha1 can be matched
+            continue
+        if sent >= MAX_SERVICES or run.out_of_time():
+            return  # the folders left over keep their finding
+        data, _ = _declared_read(run, absolute)
+        if data is None or hashlib.new(algorithm, data).hexdigest() != expected:
+            continue
+        lines = service_folder_lines(data)
+        if lines:
+            sent += 1
+            run.stream.record(
+                module, "package_service", {"path": absolute, "package": package, "lines": lines}
+            )
+
+
 def verify_rpm(run, module, database):
     """rpm -V's checks, done here from rpm's own database: digest, symlink
     target, mode, owner and group of every installed file (owners compared
@@ -5651,6 +5709,7 @@ def verify_rpm(run, module, database):
     config = {"checked": 0, "changed": 0, "missing": 0}
     critical_total = sum(1 for e in entries if _package_order(e) == 0 and not e[5] & RPMFILE_GHOST)
     critical_checked, cut = 0, None
+    folders_changed = set()  # the packages with a folder whose mode isn't theirs
     uid_names, gid_names = local_id_names()
     for (
         package,
@@ -5716,6 +5775,8 @@ def verify_rpm(run, module, database):
             )
         if verify & RPMVERIFY_MODE and info.st_mode != mode:
             counts["mode"] += 1
+            if stat.S_ISDIR(mode):
+                folders_changed.add(package)
             report_package_change(
                 run,
                 module,
@@ -5776,6 +5837,8 @@ def verify_rpm(run, module, database):
             else:
                 tally["changed"] += 1
                 report_package_change(run, module, package, absolute, "changed", is_config)
+    if cut is None and folders_changed:
+        record_package_services(run, module, entries, folders_changed)
     run.stream.record(
         module,
         "package_verify_summary",

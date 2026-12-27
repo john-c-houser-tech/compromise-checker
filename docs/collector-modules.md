@@ -577,6 +577,13 @@ mode, owner or group difference also carries the file's whole state now (`now_mo
 (`access_list`, the presence of the `system.posix_acl_access` attribute; its entries aren't
 sent; `null` when that can't be read, or the file system keeps no such lists).
 
+On the RHEL family, when a package's folder has another mode than the package's, the collector
+sends what that package's own services say of their folders (`package_service`): each unit in
+`/usr/lib/systemd/system` that is exactly its package's, by its SHA-256 (or longer) digest in rpm's
+database, with its package and the lines of its `[Service]` section that set `StateDirectory`,
+`CacheDirectory`, `LogsDirectory`, their modes and `DynamicUser`. At most 200 units. systemd gives
+those folders the mode the unit asks for at each start, whatever the package ships.
+
 **Limit: the checksums live on the same server.** rpm's database, dpkg's
 lists and pacman's are all files root can rewrite along with the program they
 describe, so a clean result means "unchanged, or changed and covered up",

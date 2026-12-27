@@ -252,6 +252,10 @@ Each change, with the reason the results gave for it:
   file was exactly the signed package's. They're now held to the signed package as config files
   are (#250), before the update and after it. Any file that doesn't match keeps its medium, and
   so does every signing key.
+- **A package's folder with the mode its own service gives it is no longer a finding** (John,
+  2026-12-26; `CHECKS_VERSION` 60). A clean AlmaLinux 10 server read 7.5%, against 2.0% for the
+  other RHEL images, from one medium: `fwupd`'s package ships `/var/lib/fwupd` closed, and its
+  own service opens it for reading at each start. `docs/checks.md` says what keeps the medium.
 - **A network configuration file whose dates alone changed is no longer a finding** (2026-12-26;
   `CHECKS_VERSION` 59). The same deploy day showed a medium for `/etc/nsswitch.conf`, which the
   update had left with the same content, owner and mode. The repository and start-up checks

@@ -16,7 +16,10 @@ from a repository, never one built on the machine (family.local_build). One decl
 match the file's whole state now: its mode, and its owner and group by number, through the
 snapshot's accounts (a name given twice explains nothing). It never explains a regular file
 gaining set-user-ID, or set-group-ID unless Postfix's own table declares it with the group.
-systemd-tmpfiles uses the first line for a path, so only that one counts."""
+systemd-tmpfiles uses the first line for a path, so only that one counts.
+
+On the RHEL family, a package's own service can set the mode of its folders too: see
+opened_by_its_service."""
 
 from __future__ import annotations
 
@@ -327,3 +330,131 @@ _NGINX = {"nginx", "nginx-mainline"}
 
 def _web_ids(snapshot: Any, section: str) -> set[int]:
     return {i for n in _WEB_ACCOUNTS if (i := _id(snapshot, section, n)) is not None} | {0}
+
+
+# --- rpm packages: a service's own folders ---------------------------------------------------
+
+_SERVICE_UNIT = re.compile(r"/usr/lib/systemd/system/([A-Za-z0-9_.@:-]+\.service)")
+# Where systemd reads the system's units (not a user's): the folder, then what is in it.
+_SYSTEM_UNITS = re.compile(
+    r"(/(?:etc|run|usr/local/lib|usr/lib|lib)/systemd/"
+    r"(?:system|system\.control|transient|generator(?:\.early|\.late)?))(?:/([^/]+)(/.+)?)?"
+)
+_PACKAGED_UNITS = ("/usr/lib/systemd/system", "/lib/systemd/system")
+_SERVICE_FOLDERS = {"State": "/var/lib/", "Cache": "/var/cache/", "Logs": "/var/log/"}
+_FOLDER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.+-]*)*")
+
+
+def _service_folders(lines: list[str]) -> dict[str, int]:
+    """The folders a unit's lines give its service, and their mode. As systemd reads them: names
+    add up over lines, an empty value clears them, and the last mode counts, 0755 unless set.
+    None at all when something in them isn't read here (a quoted name, a specifier)."""
+    names: dict[str, list[str]] = {kind: [] for kind in _SERVICE_FOLDERS}
+    modes = dict.fromkeys(_SERVICE_FOLDERS, 0o755)
+    for line in lines:
+        key, _, value = line.partition("=")
+        kind, _, what = key.partition("Directory")
+        if key == "DynamicUser":
+            if value.lower() not in ("no", "false", "off", "0", "n", "f"):
+                return {}  # its folders are elsewhere, behind links
+        elif kind in names and what == "Mode":
+            mode = _octal(value)
+            if mode is None:
+                return {}
+            modes[kind] = mode
+        elif kind in names and not what:
+            if not value:
+                names[kind] = []
+            for word in value.split():
+                name = word.partition(":")[0]  # "name:link": the folder, then a link to it
+                if not _FOLDER.fullmatch(name):
+                    return {}
+                names[kind].append(name)
+    return {
+        _SERVICE_FOLDERS[kind] + name: modes[kind]
+        for kind, found in names.items()
+        for name in found
+    }
+
+
+def _overridden(unit: str, snapshot: Any) -> bool:
+    """Whether anything outside its package may set the unit differently: a unit of its name in
+    another folder, or a drop-in for it, for another name of it or for every service. Unknown
+    counts as yes. A unit masked (linked to /dev/null) isn't started, so it sets nothing."""
+    section = snapshot.sections.get("systemd")
+    if section is None or not section.complete:
+        return True
+    found = [
+        (match[1], match[2], match[3], item)
+        for where, item in section.items.items()
+        if (match := _SYSTEM_UNITS.fullmatch(where)) and isinstance(item, dict)
+    ]
+    for folder, name, _, item in found:
+        # A unit folder reached through a link: what is in it is listed under where that leads,
+        # so it isn't found here. /lib is a link to /usr/lib on the RHEL family.
+        leads = item.get("resolved") or folder
+        merged = (folder, leads) == ("/lib/systemd/system", "/usr/lib/systemd/system")
+        if name is None and (item.get("type") == "l" or leads != folder) and not merged:
+            return True
+    found = [entry for entry in found if entry[1] is not None]
+    names = {unit}
+    for _, name, below, item in found:  # links to it: "dbus-org.freedesktop.fwupd.service"
+        if below is None and str(item.get("link_target") or "").rpartition("/")[2] == unit:
+            names.add(name)
+    prefixes = set()
+    for name in names:
+        parts = name.removesuffix(".service").split("-")
+        prefixes |= {"-".join(parts[:n]) + "-.service.d" for n in range(1, len(parts))}
+    template = unit.partition("@")[0] + "@" if "@" in unit else None  # its instances too
+    for folder, name, below, item in found:
+        if name.endswith(".d"):
+            if below is None and item.get("type") == "d":
+                continue  # the folder itself: what is in it counts; a link to one isn't followed
+            if (
+                name.removesuffix(".d") in names
+                or name in prefixes
+                or (template and name.startswith(template))
+                or (name == "service.d" and folder not in _PACKAGED_UNITS)
+            ):
+                return True
+        elif below is None and folder not in _PACKAGED_UNITS:
+            if name == unit or (template and name.startswith(template)):
+                own = {f"{packaged}/{unit}" for packaged in _PACKAGED_UNITS}
+                if item.get("link_target") not in {"/dev/null", *own}:
+                    return True
+    return False
+
+
+def opened_by_its_service(path: str, item: dict[str, Any], snapshot: Any) -> bool:
+    """Whether a package's folder has the mode its own package's service gives it (John,
+    2026-12-26): systemd sets a service's state, cache and log folders at each start, whatever
+    the package ships (Alma 10's fwupd: /var/lib/fwupd is 0700 in the package, 0755 once its
+    service has run). The unit is exactly its package's, by the digest in rpm's database, and
+    nothing on the server overrides it. Only the mode differs, neither its group nor others may
+    write there, and a group gains only what everyone does: the group's bits alone may be what an
+    access list gives a named account."""
+    if set(item.get("results") or [item.get("result")]) != {"mode"}:
+        return False
+    services = (snapshot.live or {}).get("package_services")
+    if not isinstance(services, dict):
+        return False
+    try:
+        now = int(str(item.get("mode")), 8)
+        expected = int(str(item.get("expected_mode")), 8)
+    except ValueError:
+        return False
+    if not (stat.S_ISDIR(now) and stat.S_ISDIR(expected)) or now & 0o7022:
+        return False
+    if (now & ~expected & 0o070) >> 3 & ~now:
+        return False
+    for where, service in services.items():
+        unit = _SERVICE_UNIT.fullmatch(where)
+        if (
+            unit is not None
+            and isinstance(service, dict)
+            and service.get("package") == item.get("package")
+            and _service_folders(service.get("lines") or []).get(path) == stat.S_IMODE(now)
+            and not _overridden(unit[1], snapshot)
+        ):
+            return True
+    return False

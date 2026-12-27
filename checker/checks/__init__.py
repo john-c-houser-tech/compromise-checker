@@ -88,7 +88,9 @@ from checker.snapshot import Snapshot
 # (Linode's Arch image; John, 2026-12-26).
 # 59: repository files the distribution's own signed package explains as an update are one low
 # finding (John, 2026-12-26), and a network file whose dates alone changed is no change
-CHECKS_VERSION = 59
+# 60: a package's folder with the mode its own service gives it is no change (Alma 10's fwupd;
+# John, 2026-12-26)
+CHECKS_VERSION = 60
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

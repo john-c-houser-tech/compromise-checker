@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 37
+SNAPSHOT_VERSION = 38
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -49,11 +49,13 @@ SNAPSHOT_VERSION = 37
 # in the scope record (home_startup_scope's "system", A.5c); 35: pacman packages' own
 # declarations of their files' modes and owners (live "declared_states": tmpfiles.d, Postfix's
 # postfix-files, each exactly its package's, A.6); 36: whether there is a login database that isn't
-# read (live "login_database_unread"); 37: repository files' owners (live "repository_owners")
+# read (live "login_database_unread"); 37: repository files' owners (live "repository_owners");
+# 38: what rpm packages' own services say of their folders (live "package_services")
 
 WTMPDB = "/var/lib/wtmpdb/wtmp.db"  # where newer systems keep logins and boots, in SQLite
 MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
 MAX_DECLARED_LINES = 20000
+MAX_PACKAGE_SERVICES = 200  # the units of rpm packages with a folder whose mode changed
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
 MAX_REPOSITORY_OWNERS = 500  # and for the package managers' repository files
@@ -2282,6 +2284,19 @@ class SnapshotBuilder:
             self.section("host").items["module_policy"] = dict(data)
 
     def _on_package_verify(self, name: str, data: dict[str, Any]) -> None:
+        if name == "package_service":
+            where, lines, package = data.get("path"), data.get("lines"), data.get("package")
+            services = self.live.setdefault("package_services", {})
+            if (
+                isinstance(where, str)
+                and isinstance(package, str)
+                and isinstance(lines, list)
+                and all(isinstance(line, str) and len(line) <= 512 for line in lines[:100])
+                and len(services) < MAX_PACKAGE_SERVICES
+            ):
+                if len(lines) <= 100:  # a line left out could change what the others say
+                    services[where] = {"package": package, "lines": lines}
+            return
         if name == "declared_state_file":
             where, lines, package = data.get("path"), data.get("lines"), data.get("package")
             states = self.live.setdefault("declared_states", {})

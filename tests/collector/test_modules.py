@@ -3831,6 +3831,119 @@ class RpmVerifyTests(FixtureRoot):
         self.assertEqual(sources(records), {})
         self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
 
+    def test_a_changed_folder_s_package_sends_what_its_services_say_of_their_folders(self):
+        import sqlite3
+
+        units = {
+            "fwupd": b"[Unit]\nStateDirectory=no\n[Service]\n# StateDirectory=x\n"
+            b"ExecStart=/x --key=1\n"
+            b"StateDirectory = fwupd\nStateDirectoryMode=0755\n[Install]\nCacheDirectory=no\n",
+            "edited": b"[Service]\nStateDirectory=fwupd\n",
+            "continued": b"[Service]\nStateDirectory=a \\\n b\n",
+            "silent": b"[Service]\nExecStart=/x\n",
+        }
+        files = [("/var/lib/fwupd", None, 0o040700, 0, "")]
+        for name, text in units.items():
+            where = f"/usr/lib/systemd/system/{name}.service"
+            self.write(where[1:], text + (b"#\n" if name == "edited" else b""))
+            Path(self.root, where[1:]).chmod(0o644)
+            files.append((where, text, 0o100644, 0, ""))
+        Path(self.root, "var/lib/fwupd").mkdir(parents=True)
+        Path(self.root, "var/lib/fwupd").chmod(0o755)
+        self.write("usr/lib/systemd/system/quiet.service", units["fwupd"])
+        Path(self.root, "usr/lib/systemd/system/quiet.service").chmod(0o644)
+        quiet = [("/usr/lib/systemd/system/quiet.service", units["fwupd"], 0o100644, 0, "")]
+        Path(self.root, "var/lib/rpm").mkdir(parents=True)
+        connection = sqlite3.connect(Path(self.root, "var/lib/rpm/rpmdb.sqlite"))
+        connection.execute("CREATE TABLE Packages (hnum INTEGER PRIMARY KEY, blob BLOB)")
+        for package, listed in (("fwupd", files), ("quiet", quiet)):
+            connection.execute(
+                "INSERT INTO Packages (blob) VALUES (?)", (rpm_package(package, listed),)
+            )
+        connection.commit()
+        connection.close()
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(
+            [
+                {k: r[k] for k in ("path", "package", "lines")}
+                for r in records_named(records, "package_service")
+            ],
+            [
+                {
+                    "path": "/usr/lib/systemd/system/fwupd.service",
+                    "package": "fwupd",
+                    "lines": ["StateDirectory=fwupd", "StateDirectoryMode=0755"],
+                }
+            ],
+        )
+
+    def test_what_a_unit_says_of_its_folders(self):
+        lines = load_collector(self.root).service_folder_lines
+        folder = b"StateDirectory=x"
+        self.assertEqual(
+            lines(b"[Service]\r\nDynamicUser=yes\r\n" + folder + b"\r\nLogsDirectoryMode=0700\n"),
+            ["DynamicUser=yes", "StateDirectory=x", "LogsDirectoryMode=0700"],
+        )
+        self.assertEqual(lines(b"[Service]\nExecStart=/x \\\n  -y\n\n" + folder), [folder.decode()])
+        for unclear in (
+            b"[Service]\nEnvironment=A \\\n" + folder,  # part of Environment=
+            b"[Service]\nEnvironment=A \\\n# a comment inside\n" + folder,
+            b"[Service]\n" + folder + b" \\\n y",
+            b"[Service]\nEnvironment=A \\\n[Install]\n" + folder,
+            b"[Service]\n" + folder + b"x" * 600,
+        ):
+            self.assertIsNone(lines(unclear), unclear)
+        # Only a newline ends a line for systemd.
+        self.assertEqual(lines(b"[Service]\nExecStart=/x\x0c" + folder), [])
+        self.assertEqual(lines("[Service]\nExecStart=/x\u2028".encode() + folder), [])
+
+    def test_only_a_unit_that_is_surely_its_package_s_is_sent(self):
+        collector = load_collector(self.root)
+        text = b"[Service]\nStateDirectory=x\n"
+
+        def sent(
+            name="a.service", algorithm="sha256", flags=0, mode=0o100644, limit=200, late=False
+        ):
+            where = "/usr/lib/systemd/system/" + name
+            self.write(where[1:], text)
+            digest = hashlib.new(algorithm, text).hexdigest()
+            entry = ("p", where, digest, algorithm, mode, flags, 0, "", "root", "root", "")
+            records = []
+            run = types.SimpleNamespace(
+                out_of_time=lambda: late,
+                refusal=lambda *_a, **_k: None,
+                stream=types.SimpleNamespace(record=lambda *r: records.append(r)),
+            )
+            collector.MAX_SERVICES = limit
+            collector.record_package_services(run, "package_verify", [entry, entry], {"p"})
+            return len(records)
+
+        self.assertEqual(sent(), 2)
+        self.assertEqual(sent(algorithm="sha512"), 2)
+        for other in (
+            {"algorithm": "md5"}, {"algorithm": "sha1"}, {"name": "sub/a.service"},
+            {"name": "a.socket"}, {"flags": collector.RPMFILE_GHOST},
+            {"flags": collector.RPMFILE_CONFIG}, {"mode": 0o120777}, {"late": True}, {"limit": 0},
+        ):  # fmt: skip
+            self.assertEqual(sent(**other), 0, other)
+        self.assertEqual(sent(limit=1), 1)
+
+    def test_a_header_with_values_of_another_type_is_one_malformed_header(self):
+        """A package name that is a list, or flags that are text, ended the whole module."""
+        from unittest import mock
+
+        collector = load_collector(self.root)
+        folder = [("/var/lib/x", None, 0o040700, 0, "")]
+        real = collector.RpmHeader.get
+        run = types.SimpleNamespace(check_time=lambda: None)
+        rows = [(rpm_package("p", folder),)]
+        self.assertEqual(collector._rpm_entries(run, rows)[1:3], (1, 0))
+        for tag, value in ((collector.RPMTAG_NAME, ["p"]), (collector.RPMTAG_FILEFLAGS, ["1"])):
+            wrong = lambda self, t, tag=tag, value=value: value if t == tag else real(self, t)  # noqa: E731
+            with mock.patch.object(collector.RpmHeader, "get", wrong):
+                entries, _, malformed, _ = collector._rpm_entries(run, rows)
+            self.assertEqual((entries, malformed), ([], 1))
+
     def test_entry_cap_is_reported(self):
         self.rpm_fixture()
         collector = load_collector(self.root)

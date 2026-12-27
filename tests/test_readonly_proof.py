@@ -925,6 +925,11 @@ def test_what_each_proof_had_found_wrong_before_it_broke_off():
         "left the server unmasked: m",
         "c",
     ]
+    scored = [proof.Result("arch", band=band, missing=["m"]) for band in ("Low", "High")]
+    assert [r.failures() for r in scored] == [
+        ["not collected: m"],
+        ["scored High", "not collected: m"],
+    ]
 
 
 def run_all(tmp_path, monkeypatch, api):
@@ -984,6 +989,37 @@ def test_servers_that_could_not_be_deleted_are_named_loudly(tmp_path, monkeypatc
     run_all(tmp_path, monkeypatch, Flaky(None))  # the results are there all the same
     last = capsys.readouterr().out.splitlines()[-1]
     assert last.startswith(proof.LEFT_RUNNING) and f"{proof.LABEL_PREFIX}{proof.RUN}-" in last
+
+
+def test_stopping_the_last_sweep_while_it_waits_names_the_servers_too(monkeypatch, capsys):
+    async def job():
+        sweeping = asyncio.ensure_future(proof.sweep_up(Flaky(range(1, 99))))
+        await asyncio.sleep(0.1)
+        sweeping.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await sweeping
+
+    asyncio.run(job())
+    waiting, last = capsys.readouterr().out.splitlines()
+    assert waiting.startswith("waiting up to 15 minutes") and last.startswith(proof.LEFT_RUNNING)
+
+
+def test_a_delete_refused_for_now_is_tried_again(monkeypatch):
+    class Busy(Flaky):
+        def delete(self, linode_id):
+            self.calls += 1
+            if self.calls < 4:
+                raise RuntimeError("Linode API DELETE /linode/instances/1: 429 too many")
+            self.nodes = []
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    api = Busy(())
+    api.nodes = [{"id": 1, "label": proof.run_label("arch")}]
+    asyncio.run(proof.sweep_up(api))
+    assert api.nodes == []
 
 
 def test_a_server_made_without_an_answer_is_looked_for_until_linode_answers(monkeypatch):

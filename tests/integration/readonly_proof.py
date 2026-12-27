@@ -458,7 +458,7 @@ def sweep_run(api: Linode) -> list[str]:
     """At the end of a run, delete any of its servers still there (one
     whose creation answer was lost, a run cut short), and any StackScript
     it made. One failed delete doesn't stop the others. Returns the servers
-    it couldn't delete because Linode didn't answer."""
+    it couldn't delete, those already gone left out."""
     left = []
     for node in api.tagged():
         if node["label"].startswith(f"{LABEL_PREFIX}{RUN}-"):
@@ -467,7 +467,7 @@ def sweep_run(api: Linode) -> list[str]:
                 api.delete(node["id"])
             except Exception as exc:  # already gone, or the API is down: say so
                 print(f"sweep: could not delete {node['label']}: {exc}")
-                if out_of_reach(exc):
+                if not re.search(r"(^|: )404\b", str(exc)):
                     left.append(node["label"])
     try:
         scripts = api.stackscripts()
@@ -495,18 +495,21 @@ def out_of_reach(exc: BaseException) -> bool:
 
 async def when_reached(call, *args):
     """What this call to Linode returns, waiting up to REACH_AGAIN for it to answer."""
-    deadline = time.monotonic() + REACH_AGAIN
+    deadline, said = time.monotonic() + REACH_AGAIN, False
     while True:
         try:
             return await asyncio.to_thread(call, *args)
         except (OSError, RuntimeError) as exc:
             if not out_of_reach(exc) or time.monotonic() > deadline:
                 raise
+            if not said:
+                print(f"waiting up to {REACH_AGAIN // 60} minutes for Linode: {one_line(exc)}")
+            said = True
         await asyncio.sleep(15)
 
 
 async def sweep_up(api: Linode) -> None:
-    """`sweep_run`, waiting for Linode to answer. Never raises: the results are worth more."""
+    """`sweep_run`, waiting for Linode to answer. A failure is only said: the results matter more."""
 
     def swept() -> None:
         if left := sweep_run(api):
@@ -514,11 +517,13 @@ async def sweep_up(api: Linode) -> None:
 
     try:
         await when_reached(swept)
-    except Exception as exc:
+    except (Exception, asyncio.CancelledError) as exc:
         print(
             f"{LEFT_RUNNING}: delete those labelled {LABEL_PREFIX}{RUN}- on Linode's site"
-            f" ({one_line(exc)})"
+            f" ({one_line(exc) or 'stopped while waiting'})"
         )
+        if isinstance(exc, asyncio.CancelledError):
+            raise
 
 
 # Said again at the end by calibrate.py, so each is on one line.
@@ -620,6 +625,8 @@ class Result:
             *(f"unexpected write: {w}" for w in audit.unexpected),
             *(f"firewall module changed: {m}" for m in self.modules_changed),
             *(f"left the server unmasked: {leak}" for leak in self.mail_leaks),
+            *([f"scored {self.band}"] if self.band not in (None, "Low") else []),
+            *(f"not collected: {m}" for m in self.missing),
             *self.checks_failed, *self.snapshot, *self.sudo_listing,
         ]  # fmt: skip
 
@@ -1353,9 +1360,6 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             result.status = outcome.status
             if outcome.error:
                 result.error = outcome.error
-            for which, one in (("first", runs[0]), ("third", third)):
-                if one.status not in ("complete", "partial"):
-                    result.error = f"the {which} collection was {one.status}: {one.error}"
             if runs[0].status != "complete":  # fails the proof: status must be "complete"
                 result.status = f"first {runs[0].status}, second {outcome.status}"
             loaded_after = await _kernel_modules(conn)
@@ -1391,6 +1395,12 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             result.audit = classify(events, memory)
             # After the collections, so nothing here is in their evidence.
             result.sudo_listing = await check_sudo_listing(conn)
+
+        # Now, with the writes judged: reading on would find a lost collection's gaps, and they'd
+        # pass for the collector's failures.
+        for which, one in zip(("first", "second", "third"), (*runs, third), strict=True):
+            if one.status not in ("complete", "partial"):
+                raise RuntimeError(f"the {which} collection was {one.status}: {one.error}")
 
         bundle = home / "evidence" / distro / f"{outcome.bundle_id}.age"
         if bundle.exists():

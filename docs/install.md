@@ -176,7 +176,8 @@ The notice goes within the hour.
 The firewall limits only what comes in. Going out, the tool itself reaches:
 
 - your servers, over SSH, to check them;
-- the distributions' own package servers, for the PAM modules on your servers, to check them against the
+- the distributions' own package servers, for the PAM modules on your servers, and for configuration,
+  start-up and repository files that were added or changed, to check them against the
   signed packages (once per package version, the first time any server has it; a package the distribution
   doesn't have is asked about by name at most once a day) (Ubuntu's archive and its dated copies, Launchpad, Rocky Linux's and
   AlmaLinux's repositories and vaults, Arch's mirror and archive, and Omarchy's repository). `verify.enabled` turns this off, and `verify.older_versions` keeps

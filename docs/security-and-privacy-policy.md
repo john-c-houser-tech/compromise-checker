@@ -1,7 +1,7 @@
 # Security and Privacy Policy
 
 **Compromise Checker**, published by NouriLoop LLC.
-Last updated 2026-12-25.
+Last updated 2026-12-26.
 
 ---
 
@@ -32,7 +32,8 @@ collects.**
   tool's index on a database server outside it (section 10).
 - By default the tool's machine downloads public files: the list of this
   tool's releases, and the distribution's own packages for the PAM modules on
-  your servers, to check them. Those requests name a public file and its
+  your servers, and for configuration, start-up and repository files that were
+  added or changed, to check them. Those requests name a public file and its
   version, and carry no server's name, finding or evidence; each can be turned
   off (section 10).
 - No telemetry. The tool never contacts NouriLoop LLC.
@@ -469,9 +470,11 @@ version, are on until you turn them off):
   type `auto` as the web address in Linode's form, the name is made at sslip.io, a public service that turns
   an address into a name, so the machine's address appears in public certificate logs and the name depends on
   that service.
-- requests for the distribution's own packages, for the PAM modules on your servers (on by default;
-  `verify.enabled` turns it off). For each module, the tool's machine downloads the package the server says
-  owns it, for the version the server says is installed, checks its signature with keys built into the tool,
+- requests for the distribution's own packages for the PAM modules on your servers, and for configuration,
+  start-up and repository files that were added or changed, to check them (on by default;
+  `verify.enabled` turns it off). For each of these files, the tool's machine downloads the package the server
+  says owns it, for the version the server says is installed (and, for a file that was added or changed, the
+  version it had at the baseline), checks its signature with keys built into the tool,
   and compares the file: so that a routine update isn't reported as a break-in, and so that a module swapped
   before the first check shows. A package version is downloaded once, the first time any server has it, so
   after the first check of a fleet a request goes out only for a version not seen before. A package the

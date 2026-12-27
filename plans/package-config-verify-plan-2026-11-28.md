@@ -451,6 +451,13 @@ the golden cases if the snapshot version moved.
 - **Ubuntu 24.04.** Unchanged.
 - **Golden cases** regenerated from this run, collected by the P.5b collector (masking 8).
 
+**Repository files, as built (2026-12-26, #542).** The calibration's Rocky 9 deploy day read a
+routine update of `rocky-repos` as five medium findings. `software.repository` now uses the same
+check: files that match the signed package count into one low finding (John, 2026-12-26).
+Signing keys stay medium. The same run reported `/etc/nsswitch.conf`, whose dates alone had
+changed. `net.config` now passes over a file whose hash shows it is the same, and a link that
+leads to a file that is collected.
+
 #250's plan is done. Left outside it: reboot churn (DD.4), and vendor keys (decision 2,
 later).
 

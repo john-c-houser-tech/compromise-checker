@@ -21,6 +21,7 @@ from typing import Any
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
 from checker.checks.log_files import holds
 from checker.checks.packaged import (
+    DATES,
     NEW_VARIANT,
     VARIANT,
     config_result,
@@ -566,7 +567,7 @@ def _only_dates(context: Context, path: str, fields: dict[str, Any] | None) -> b
     in a firewall folder to a file elsewhere, its own dates are all there is to see."""
     from checker.official import raw_hash
 
-    if not fields or set(fields) - {"ctime", "mtime", "atime", "inode"}:
+    if not fields or set(fields) - DATES:
         return False
     item = context.items("network_files").get(path) or {}
     if item.get("type") == "l":

@@ -153,6 +153,7 @@ CONFIG_SECTIONS = {
     ),
     "software_files": "repository_owners",
 }
+OWNER_LISTS = frozenset(CONFIG_SECTIONS.values())
 GENERATED = ("/etc/authselect/",)  # made from a profile: no package ships them as written
 
 
@@ -1034,7 +1035,7 @@ def _against(
                     "differently (masked, or changed while it was read)")  # fmt: skip
     if (
         outcome == "matched"
-        and target.owners in CONFIG_SECTIONS.values()
+        and target.owners in OWNER_LISTS
         and target.how
         in (
             "changed",
@@ -1361,7 +1362,8 @@ def stored_is_current(
     about every package a pack names now (`named`: a pack can be newer)."""
     version = stored.get("version") if isinstance(stored, dict) else None
     # A report rebuilt without a verifier keeps the results of an earlier
-    # version (they judged the changed modules the same way); with one, only
+    # version: they judged what they hold the same way, and a file they don't
+    # hold yet (repository files, before 15) keeps its finding. With one, only
     # the current version stands.
     usable = version == OFFICIAL_VERSION or (
         not retrying and isinstance(version, int) and 2 <= version < OFFICIAL_VERSION

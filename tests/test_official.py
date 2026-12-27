@@ -3300,7 +3300,14 @@ def test_a_repository_file_s_mode_its_update_put_back_is_part_of_it():
     ]
 
 
-@pytest.mark.parametrize("now, band", [({}, "low"), ({"uid": 1000, "mode": "0666"}, "medium")])
+@pytest.mark.parametrize(
+    "now, band",
+    [
+        ({}, "low"),
+        ({"uid": 1000, "mode": "0666"}, "medium"),
+        ({"sha256": BAD, "content_sha256": "c" * 64}, "medium"),  # its text isn't the file hashed
+    ],
+)
 def test_a_file_two_modules_read_counts_as_an_update_only_if_both_saw_it_alike(now, band):
     """dnf.conf is a hook file too, and its result comes from that section's copy."""
     conf = "/etc/dnf/dnf.conf"

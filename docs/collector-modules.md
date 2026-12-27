@@ -662,8 +662,8 @@ name no file can have). A
 config files (#250).
 
 A `repository_file_owner` record does the same for each repository file a package
-installed among those the software module reads (at most 500), and a
-`repository_owners_summary` always follows.
+installed in the places the software module reads (at most 500; not a file elsewhere that
+only an `Include` in `pacman.conf` names), and a `repository_owners_summary` always follows.
 
 ## `unusual_files`
 

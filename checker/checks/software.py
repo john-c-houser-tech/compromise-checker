@@ -12,7 +12,14 @@ from typing import Any
 
 from checker import family
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
-from checker.checks.packaged import VARIANT, config_result, explains, mode_put_back, updated
+from checker.checks.packaged import (
+    VARIANT,
+    config_result,
+    explains,
+    mode_put_back,
+    seen_alike,
+    updated,
+)
 
 ATTACK_TOOLS = {
     "nmap",
@@ -520,7 +527,11 @@ def repositories(context: Context) -> list[Finding]:
                     )
                 )
                 continue
-            result = None if key else config_result(context, "software_files", path)
+            result = (
+                config_result(context, "software_files", path)
+                if not key and seen_alike(context, path)
+                else None
+            )
             if explains(result, how) or (how == "changed" and mode_put_back(result, item)):
                 explained.append(("software_files", path, how, path, result))
                 continue

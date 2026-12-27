@@ -19,7 +19,8 @@ reviewed.
 - A distribution's own update of its repository files (Rocky's `.repo` files, say) is one low
   finding, in place of a medium one for each file, when every file matches the distribution's
   signed package before and after the update. A file that doesn't match, or can't be checked,
-  is rated as before.
+  is rated as before. A whitelist rule you have for such a file covers the new finding only if
+  it names `package_update`.
 - `/etc/nsswitch.conf` made again by an update as the same link, with only its dates changed, is
   no longer reported as a changed network file.
 

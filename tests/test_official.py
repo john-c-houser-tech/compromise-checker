@@ -3285,3 +3285,34 @@ def test_a_repository_file_no_package_owns_and_a_signing_key_stay_medium():
         ("medium", "key", [f"path:{key}"]),
         ("medium", "repository", [f"path:{mine}"]),
     ]
+
+
+def test_a_repository_file_s_mode_its_update_put_back_is_part_of_it():
+    before = repo_snap({REPO: dict(item(GOOD), mode="0755")})
+    after = repo_snap({REPO: item(GOOD)}, NEW_REPOS)
+    assert repository_findings(before, after, {REPO: GOOD}, {REPO: GOOD}) == [
+        ("low", "package_update", [f"path:{REPO}"])
+    ]
+    # With no update of the package, nobody's update did it.
+    same = repo_snap({REPO: item(GOOD)})
+    assert repository_findings(before, same, {REPO: GOOD}, {REPO: GOOD}) == [
+        ("medium", "repository", [f"path:{REPO}"])
+    ]
+
+
+@pytest.mark.parametrize("now, band", [({}, "low"), ({"uid": 1000, "mode": "0666"}, "medium")])
+def test_a_file_two_modules_read_counts_as_an_update_only_if_both_saw_it_alike(now, band):
+    """dnf.conf is a hook file too, and its result comes from that section's copy."""
+    conf = "/etc/dnf/dnf.conf"
+    before, after = repo_snap({conf: item(GOOD)}), repo_snap(
+        {conf: dict(item(BAD), **now)}, NEW_REPOS
+    )  # fmt: skip
+    for taken, digest in ((before, GOOD), (after, BAD)):
+        taken.sections["hooks"] = Section({conf: item(digest)})
+        for owners in ("config_owners", "repository_owners"):
+            taken.live[owners] = {
+                "complete": True,
+                "owners": {conf: owner("rocky-repos", "noarch")},
+            }
+    found = repository_findings(before, after, {conf: GOOD}, {conf: BAD})
+    assert [b for b, _, _ in found] == [band]

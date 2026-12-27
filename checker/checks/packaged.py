@@ -34,6 +34,16 @@ def config_result(context: Context, section: str, path: str) -> dict[str, Any] |
     return result if link and result.get("link_target") == link else None
 
 
+def seen_alike(context: Context, path: str) -> bool:
+    """A file in more than one section (dnf.conf is a hook file and a repository file) has the
+    same mode and owner in each. Its result comes from one of them, and config_result compares
+    only the content: an owner or mode changed between the two reads isn't what was checked."""
+    from checker.official import CONFIG_SECTIONS
+
+    read = [context.items(s)[path] for s in CONFIG_SECTIONS if path in context.items(s)]
+    return all(r.get(f) == read[0].get(f) for r in read for f in ("mode", "uid", "gid"))
+
+
 def _genuine(result: dict[str, Any] | None) -> bool:
     """The distribution's own file now, at a version neither older than the baseline's nor
     than one seen since (both compared, as for PAM modules), its mode the package's."""

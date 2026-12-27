@@ -7430,8 +7430,9 @@ MAX_REPOSITORY_OWNERS = 500  # owner records for repository files (a system has 
 
 
 def record_repository_owners(run, module, owners, complete, facts, links):
-    """The package that owns each repository file the software module reads (Rocky's own .repo
-    files are rocky-repos'), as record_config_owners does. In records of their own: a list of
+    """The package that owns each file in REPOSITORY_FILES and REPOSITORY_DIRS (Rocky's own
+    .repo files are rocky-repos'), as record_config_owners does; not one that only a pacman.conf
+    Include names, which keeps its finding as before. In records of their own: a list of
     config owners from before these were sent says it is complete, and has none of them."""
     files = {canonical_path(f, links) for f in REPOSITORY_FILES}
     dirs = tuple(canonical_path(d, links).rstrip("/") + "/" for d in REPOSITORY_DIRS)

@@ -560,12 +560,14 @@ _REWRITTEN = {"content_sha256", "sha256", "size", "content_bytes", "inode", "mti
 
 def _link_remade(context: Context, path: str, fields: dict[str, Any] | None) -> bool:
     """A link made again to the same place, its owner as before: only its times and inode
-    differ (Rocky's updates have authselect make /etc/nsswitch.conf again). What it leads to
-    is compared as a file of its own."""
+    differ (Rocky's updates have authselect make /etc/nsswitch.conf again). Only where the
+    file it leads to is collected, and so compared, too: of a link in a firewall folder to a
+    file elsewhere, its own dates are all there is to see."""
     item = context.items("network_files").get(path) or {}
     return (
         item.get("type") == "l"
         and isinstance(item.get("link_target"), str)
+        and item.get("resolved") in context.items("network_files")
         and bool(fields)
         and set(fields) <= {"ctime", "mtime", "atime", "inode"}
     )

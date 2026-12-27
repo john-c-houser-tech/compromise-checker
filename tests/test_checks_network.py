@@ -253,18 +253,27 @@ def test_resolver_and_firewall_changes_both_directions():
 def test_a_link_made_again_to_the_same_place_is_no_change():
     """Rocky's updates have authselect make /etc/nsswitch.conf again (2026-12-26)."""
     link = {"type": "l", "link_target": "/etc/authselect/nsswitch.conf", "uid": 0, "gid": 0,
-            "mode": "0777", "inode": 5, "mtime": "a", "ctime": "a"}  # fmt: skip
+            "mode": "0777", "inode": 5, "mtime": "a", "ctime": "a",
+            "resolved": "/etc/authselect/nsswitch.conf"}  # fmt: skip
     plain = {"type": "-", "content_sha256": "a", "mtime": "a"}
 
-    def changed(before, **now):
+    def changed(before, collected=True, **now):
         path = "/etc/nsswitch.conf"
-        after = snap(network_files={path: {**before, **now}})
-        found = run([], after, baseline=snap(network_files={path: before}))
+        places = ("/etc/authselect/nsswitch.conf", "/etc/hosts") if collected else ()
+        there = {place: {"content_sha256": "c"} for place in places}
+        after = snap(network_files={**there, path: {**before, **now}})
+        found = run([], after, baseline=snap(network_files={**there, path: before}))
         return [f.band for f in of(found, "net.config")]
 
     assert changed(link, mtime="b", ctime="b", inode=9) == []
     assert changed(link, mtime="b", link_target="/tmp/nsswitch.conf") == ["medium"]
     assert changed(link, mtime="b", uid=1000) == ["medium"]
+    assert changed(link, mtime="b", mode="0755") == ["medium"]
+    # The same words, leading elsewhere now: a folder on the way became a link.
+    assert changed(link, mtime="b", resolved="/opt/nsswitch.conf") == ["medium"]
+    assert changed(link, mtime="b", resolved="/etc/hosts") == ["medium"]
+    assert changed(link, collected=False, mtime="b") == ["medium"]
+    assert changed(plain, mtime="b") == ["medium"]  # a file, not a link: as before
     assert changed(link, type="-", mtime="b", link_target=None) == ["medium"]
     assert changed(plain, content_sha256="b") == ["medium"]
 

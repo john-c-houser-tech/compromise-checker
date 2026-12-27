@@ -264,6 +264,9 @@ def test_more_strangers_than_documentation_addresses_can_be_scrubbed():
     nets = [ipaddress.ip_network(f"{n}.0/24") for n in ("203.0.113", "198.51.100", "192.0.2")]
     assert all(any(ipaddress.ip_address(f) in net for net in nets) for f in fakes)
     assert len(set(fakes[:750])) == 750
+    # The controller's, last in order, is nobody else's.
+    fakes = golden.scrub(text + " 95.1.2.3", ["95.1.2.3"]).split(" ")
+    assert fakes.count(fakes[-1]) == 1
 
 
 def test_hex_forms_of_a_found_address_are_scrubbed_too():

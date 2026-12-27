@@ -232,7 +232,8 @@ runuser -u ccdata -- sh -c 'head -c 62914560 /dev/urandom > /tmp/cc-data.tar.gz'
 for from in mirrors.edge cdn; do
     setsid -f runuser -u ccdata -- sh -c "while :; do
         curl -4 -fsS --connect-timeout 15 --limit-rate 2k -o /dev/null \
-            https://$from.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>>/tmp/cc-curl.err
+            https://$from.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz \
+            2>>/tmp/cc-curl.$from.err
         sleep 2; done" </dev/null >/dev/null 2>&1
 done
 # --- Containers (2.9) ---
@@ -260,8 +261,10 @@ for _ in $(seq 180); do  # both, or after 90 seconds whichever talks
     [ "$(talking)" -ge 2 ] && break
     sleep 0.5
 done
-said=$(tail -c 200 /tmp/cc-curl.err 2>/dev/null)
-[ "$(talking)" -ge 1 ] || fail "data-transfer: curl $(pgrep -u ccdata -x curl | xargs); $said"
+# On one line: the proof keeps the first alone.
+said=$(tail -qn 1 /tmp/cc-curl.*.err 2>/dev/null | cut -c1-150 | tr '\n' ' ')
+running=$(pgrep -u ccdata -x curl | tr '\n' ' ')
+[ "$(talking)" -ge 1 ] || fail "data-transfer: curl running: ${running:-none}; said: $said"
 """
 
 # Before the baseline: nginx set up to run PHP through PHP-FPM. Rocky's

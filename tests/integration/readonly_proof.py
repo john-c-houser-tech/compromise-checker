@@ -549,8 +549,15 @@ def broke(distro: str, exc: BaseException) -> str:
         said = said.decode(errors="replace") if isinstance(said, bytes) else said
         said = one_line(said)[-300:] or "nothing"
         print(f"{distro}: broke off: {one_line(exc.command)[:80]!r} said: {said}")
-    # Where: an error's text alone may name no place ("zip() argument 2 is shorter…").
-    for frame in traceback.extract_tb(exc.__traceback__)[-4:]:
+    # Where: an error's text alone may name no place ("zip() argument 2 is shorter…"). The last
+    # places in this repository, and where it was raised, often deep in a library.
+    frames = traceback.extract_tb(exc.__traceback__)
+    here = str(Path(__file__).resolve().parents[2])
+    ours = [
+        f for f in frames[:-1]
+        if f.filename.startswith(here) and "site-packages" not in f.filename
+    ]  # fmt: skip
+    for frame in ours[-4:] + frames[-1:]:
         print(f"{distro}: broke off in {Path(frame.filename).name}:{frame.lineno} {frame.name}")
     return f"{type(exc).__name__}: {exc}"
 

@@ -193,7 +193,7 @@ def _hex_forms(address: str) -> list[str]:
 
 def _documentation_ipv4(n: int) -> str:
     """The nth stand-in address. A server on the internet logs hundreds of strangers' addresses:
-    past the three documentation networks (757), the last network's are used again, since an
+    past the three documentation networks (758), the last network's are used again, since an
     address outside them wouldn't read as public, or be one at all (2026-12-26)."""
     if n < 250:
         return f"203.0.113.{n + 1}"
@@ -214,7 +214,12 @@ def scrub(text: str, protect: list[str]) -> str:
     for token in _IPV4.findall(text) + _IPV6.findall(text) + list(protect):
         if (address := _public(token)) is not None:
             found[token] = address
-    canonical = sorted({str(a) for a in found.values()}, key=lambda a: (":" in a, a))
+    # The protected ones first, so theirs are never used again for a stranger: the controller's
+    # login mustn't read as the end of someone's password guessing.
+    first = {str(a) for a in map(_public, protect) if a is not None}
+    canonical = sorted(
+        {str(a) for a in found.values()}, key=lambda a: (":" in a, a not in first, a)
+    )
     fakes: dict[str, str] = {}
     v4 = v6 = 0
     for address in canonical:

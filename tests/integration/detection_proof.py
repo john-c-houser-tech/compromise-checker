@@ -14,11 +14,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import sys
-import tempfile
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import asyncssh
@@ -433,6 +431,10 @@ class Result:
     other: list[str] = field(default_factory=list)  # findings no behaviour explains
     error: str | None = None
 
+    def failures(self) -> list[str]:
+        """What it had already found wrong, whatever broke it off afterwards."""
+        return self.missing
+
 
 def judge(findings: list[dict], expected: list[Expected]) -> tuple[list, list, list]:
     # A suppressed finding doesn't count: the proof's whitelist covers its
@@ -494,8 +496,9 @@ async def detect(
     label = proof.run_label(distro)
     try:
         node = await proof._create_server(
-            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip()
-        )
+            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip(),
+            size=proof.SIZES.get(distro, proof.NANODE),
+        )  # fmt: skip
     except Exception as exc:
         result.error = f"could not create the server: {type(exc).__name__}: {exc}"
         return result
@@ -527,6 +530,7 @@ async def detect(
             keepalive_interval=15,
             keepalive_count_max=8,
         ) as conn:
+            conn = proof.Answering(conn)
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             setup = proof.setup_script(
                 distro,
@@ -568,9 +572,11 @@ async def detect(
                     agent_path=None,
                     gss_host=None,
                     config=None,
+                    keepalive_interval=15,
+                    keepalive_count_max=8,
                 ) as admin_conn:
-                    await admin_conn.run("true", timeout=60)
-            except Exception as exc:
+                    await proof.Answering(admin_conn).run("true", timeout=60)
+            except asyncssh.PermissionDenied as exc:  # any other error breaks the proof off
                 result.missing.append(f"ATTACK FAILED: chain-login: {exc}")
         await collect(home, config, scanner, known)
         store = Store(database_file(home))
@@ -666,22 +672,7 @@ async def main() -> int:
     if "all" in args.distro:
         args.distro = list(proof.IMAGES)
     proof._cancel_on_sigterm()
-    api = proof.Linode(proof.linode_token())
-    await asyncio.to_thread(proof.sweep, api)
-    try:
-        with tempfile.TemporaryDirectory(prefix="cc-detect-") as work:
-            results = await asyncio.gather(
-                *(
-                    detect(api, d, args.region, args.keep, Path(work), args.golden)
-                    for d in args.distro
-                )
-            )
-    finally:
-        if not args.keep:
-            await asyncio.to_thread(proof.sweep_run, api)
-    if args.json:
-        args.json.write_text(json.dumps([asdict(r) for r in results], default=str, indent=1))
-    return 0 if report(list(results)) else 1
+    return 0 if report(await proof.prove_all(detect, args, "cc-detect-", args.golden)) else 1
 
 
 if __name__ == "__main__":

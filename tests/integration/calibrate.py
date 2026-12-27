@@ -1,7 +1,8 @@
 """Calibration (plan 2.10): run the read-only proof on all nine systems, the
 detection proof on Ubuntu 24.04, Rocky 9, Arch and Omarchy, and the deploy-day
 proof on Ubuntu 24.04 and Rocky 9, gather each run's assessment, and write the
-results tables into docs/scoring.md. That's 15 servers, at most nine at a time.
+results tables into docs/scoring.md. That's 15 servers, at most nine at a time,
+and another for each proof that broke off and was tried again.
 
 Asserts done-means 2 and 3: every clean image scores Low (with the proof's
 whitelist and the base profile), and every detection behaviour and chain
@@ -36,6 +37,7 @@ START, END = "<!-- calibration:start -->", "<!-- calibration:end -->"
 
 
 PROVING: list[subprocess.Popen] = []  # the proofs started, for `stop`
+BROKE_OFF: list[str] = []  # said again at the end: the reason may be the tool's, not the network's
 
 
 def run(script: str, out: Path, *extra: str) -> tuple[list[dict], int]:
@@ -52,7 +54,10 @@ def run(script: str, out: Path, *extra: str) -> tuple[list[dict], int]:
     ) as proving:
         PROVING.append(proving)
         for line in proving.stdout:
-            say(f"{script.removesuffix('_proof.py')}: {line.rstrip()}")
+            line = f"{script.removesuffix('_proof.py')}: {line.rstrip()}"
+            say(line)
+            if any(said in line for said in proof.SAY_AGAIN):
+                BROKE_OFF.append(line)
     return (json.loads(out.read_text()) if out.exists() else []), proving.returncode
 
 
@@ -238,8 +243,11 @@ def main() -> int:
     print("\n" + text)
     if args.write_docs:
         # Written either way, so a failing run is on record too; its
-        # failures are listed with it.
-        write_docs(text + "".join(f"\n\nFAIL: {p}" for p in problems))
+        # failures and second tries are listed with it.
+        notes = [f"NOTE: {line}" for line in BROKE_OFF] + [f"FAIL: {p}" for p in problems]
+        write_docs(text + "".join(f"\n\n{note}" for note in notes))
+    for line in BROKE_OFF:
+        print(f"NOTE: {line}")
     for problem in problems:
         print(f"FAIL: {problem}")
     return 1 if problems else 0

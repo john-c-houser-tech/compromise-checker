@@ -1644,11 +1644,12 @@ def prove(
     )
     label = proof.run_label(distro)
     public = key.with_suffix(".pub").read_text().strip()
+    size = proof.SIZES.get(distro, proof.NANODE)
     try:
-        made = api.create(label, proof.IMAGES[distro], region, public)
+        made = api.create(label, proof.IMAGES[distro], region, public, size=size)
     except Exception:  # an answer lost on the way may still have made it: look before trying again
         time.sleep(15)
-        made = api.find(label) or api.create(label, proof.IMAGES[distro], region, public)
+        made = api.find(label) or api.create(label, proof.IMAGES[distro], region, public, size=size)
     try:
         node = Node(made["ipv4"][0], key, place / "known")
         node.wait()

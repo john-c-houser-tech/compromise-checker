@@ -16,6 +16,7 @@ needs a Linode API token with Linodes: Read/Write only, from $LINODE_TOKEN or
 
 import argparse
 import asyncio
+import contextlib
 import importlib.util
 import json
 import os
@@ -60,6 +61,9 @@ API = "https://api.linode.com/v4"
 TAG = "compromise-checker-test"
 LABEL_PREFIX = "cc-test-"
 NANODE = "g6-nanode-1"
+# Omarchy's packages at once are more than a Nanode's 1 GB holds: pacman was killed part-way
+# (2026-12-26). 2 GB, $0.018 an hour.
+SIZES = {"omarchy": "g6-standard-1"}
 IMAGES = {
     "ubuntu24.04": "linode/ubuntu24.04",
     "ubuntu22.04": "linode/ubuntu22.04",
@@ -220,12 +224,13 @@ class Linode:
         stackscript_id: int | None = None,
         stackscript_data: dict | None = None,
         tags: list[str] | None = None,
+        size: str = NANODE,
     ) -> dict:
         """`tags`: instead of the proofs' own, for servers their sweep must leave alone (the
         demo fleet's, which carry an end date of their own)."""
         body = {
             "label": label,
-            "type": NANODE,
+            "type": size,
             "region": region,
             "image": image,
             "root_pass": secrets.token_urlsafe(32),  # required; never used (key login only)
@@ -449,10 +454,12 @@ def run_label(distro: str) -> str:
     return f"{LABEL_PREFIX}{RUN}-{distro.replace('.', '')}-{secrets.token_hex(2)}"
 
 
-def sweep_run(api: Linode) -> None:
+def sweep_run(api: Linode) -> list[str]:
     """At the end of a run, delete any of its servers still there (one
     whose creation answer was lost, a run cut short), and any StackScript
-    it made. One failed delete doesn't stop the others."""
+    it made. One failed delete doesn't stop the others. Returns the servers
+    it couldn't delete, those already gone left out."""
+    left = []
     for node in api.tagged():
         if node["label"].startswith(f"{LABEL_PREFIX}{RUN}-"):
             print(f"sweep: deleting {node['label']}, left by this run")
@@ -460,10 +467,12 @@ def sweep_run(api: Linode) -> None:
                 api.delete(node["id"])
             except Exception as exc:  # already gone, or the API is down: say so
                 print(f"sweep: could not delete {node['label']}: {exc}")
+                if not re.search(r"(^|: )404\b", str(exc)):
+                    left.append(node["label"])
     try:
         scripts = api.stackscripts()
     except Exception:  # noqa: BLE001 - a token without that scope: nothing of ours is there
-        return
+        return left
     for script in scripts:
         if script.get("mine") and str(script.get("label", "")).startswith(f"{LABEL_PREFIX}{RUN}-"):
             print(f"sweep: deleting StackScript {script['label']}, left by this run")
@@ -471,6 +480,88 @@ def sweep_run(api: Linode) -> None:
                 api.delete_stackscript(script["id"])
             except Exception as exc:  # noqa: BLE001
                 print(f"sweep: could not delete StackScript {script['label']}: {exc}")
+    return left
+
+
+REACH_AGAIN = 900  # seconds to wait for a server on the internet to answer again
+
+
+def out_of_reach(exc: BaseException) -> bool:
+    """Linode didn't answer, or not as it should (a 5xx), rather than refusing."""
+    return isinstance(exc, OSError) or (
+        isinstance(exc, RuntimeError) and bool(re.search(r": 5\d\d ", str(exc)))
+    )
+
+
+async def when_reached(call, *args):
+    """What this call to Linode returns, waiting up to REACH_AGAIN for it to answer."""
+    deadline, said = time.monotonic() + REACH_AGAIN, False
+    while True:
+        try:
+            return await asyncio.to_thread(call, *args)
+        except (OSError, RuntimeError) as exc:
+            if not out_of_reach(exc) or time.monotonic() > deadline:
+                raise
+            if not said:
+                print(f"waiting up to {REACH_AGAIN // 60} minutes for Linode: {one_line(exc)}")
+            said = True
+        await asyncio.sleep(15)
+
+
+async def sweep_up(api: Linode) -> None:
+    """`sweep_run`, waiting for Linode to answer. Failing is only said: the results matter more."""
+
+    def swept() -> None:
+        if left := sweep_run(api):
+            raise ConnectionError(f"not deleted: {', '.join(left)}")
+
+    try:
+        await when_reached(swept)
+    except (Exception, asyncio.CancelledError) as exc:
+        print(
+            f"{LEFT_RUNNING}: delete those labelled {LABEL_PREFIX}{RUN}- on Linode's site"
+            f" ({one_line(exc) or 'stopped while waiting'})"
+        )
+        if isinstance(exc, asyncio.CancelledError):
+            raise
+
+
+# Said again at the end by calibrate.py, so each is on one line.
+SECOND_TRY = "trying once more on a new server"
+NO_SECOND_TRY = "not trying again"
+LEFT_RUNNING = "SERVERS MAY STILL BE RUNNING"
+SAY_AGAIN = (SECOND_TRY, NO_SECOND_TRY, LEFT_RUNNING)
+
+
+def one_line(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+class Answering:
+    """A connection whose `run` raises when the connection was lost before the command ended.
+    asyncssh returns what had arrived by then, with no exit status, even for `check=True`: that
+    reads as a command that said nothing."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    async def run(self, *args, **kwargs):
+        done = await self._conn.run(*args, **kwargs)
+        if done.exit_status is None:
+            raise ConnectionError("the connection was lost before the command ended")
+        return done
+
+
+async def with_packages_reached(distro: str, analyse, offline):
+    """An analysis, done again while the servers it downloads packages from can't be reached (up
+    to REACH_AGAIN): what couldn't be compared counts for more. `offline()` says whether."""
+    deadline = time.monotonic() + REACH_AGAIN
+    while True:
+        analysed = await analyse()
+        if not offline() or time.monotonic() > deadline:
+            return analysed
+        print(f"{distro}: package servers can't be reached; analysing again in 30 seconds")
+        await asyncio.sleep(30)
 
 
 # --- One distribution -------------------------------------------------------------------
@@ -525,6 +616,19 @@ class Result:
     sudo_mail: str = ""  # sudo's security mail to root, if any
     mail_leaks: list[str] = field(default_factory=list)
     error: str | None = None
+
+    def failures(self) -> list[str]:
+        """What the proof had already found wrong, whatever broke it off afterwards."""
+        audit = self.audit or Verdict()
+        return [
+            *(f"the collector wrote: {w}" for w in audit.collector),
+            *(f"unexpected write: {w}" for w in audit.unexpected),
+            *(f"firewall module changed: {m}" for m in self.modules_changed),
+            *(f"left the server unmasked: {leak}" for leak in self.mail_leaks),
+            *([f"scored {self.band}"] if self.band not in (None, "Low") else []),
+            *(f"not collected: {m}" for m in self.missing),
+            *self.checks_failed, *self.snapshot, *self.sudo_listing,
+        ]  # fmt: skip
 
 
 HOME_PATHS = ("/home/", "/root/")
@@ -1026,24 +1130,26 @@ async def _syscall_names(conn) -> dict[tuple[str, str], str]:
     return names
 
 
-async def _create_server(api: Linode, *args) -> dict:
+async def _create_server(api: Linode, *args, size: str = NANODE) -> dict:
     """Create a server even if this run is cancelled meanwhile: the API call
     can't be stopped once sent, so wait for its answer and delete what it
     made before letting the cancellation through."""
-    creating = asyncio.ensure_future(asyncio.to_thread(api.create, *args))
+    creating = asyncio.ensure_future(asyncio.to_thread(api.create, *args, size=size))
     try:
         return await asyncio.shield(creating)
     except (TimeoutError, OSError, RuntimeError) as exc:
         # The answer was lost (a timeout, a 5xx), not necessarily the
         # request: if the server was made, it has this run's unique label.
         # A 4xx means it was refused: nothing was made.
-        if isinstance(exc, RuntimeError) and not re.search(r": 5\d\d ", str(exc)):
+        if not out_of_reach(exc):
             raise
         label = args[0]
         try:
             for _ in range(12):
                 await asyncio.sleep(5)
-                node = await asyncio.to_thread(api.find, label)
+                node = None
+                with contextlib.suppress(OSError, RuntimeError):  # still out of reach: look again
+                    node = await asyncio.to_thread(api.find, label)
                 if node is not None:
                     print(f"create failed to answer, but {label} exists (id {node['id']})")
                     return node
@@ -1078,6 +1184,60 @@ async def _kernel_modules(conn) -> set[str]:
     return set(listed.stdout.split())
 
 
+async def with_a_second_try(
+    attempt, api: Linode, distro: str, region: str, keep: bool, work: Path, *more
+):
+    """One system's proof, and once more on a new server if an error broke it off: an internet
+    connection lost for a few minutes takes every open one with it, and once cost a whole
+    calibration. Any error counts, the tool's own too, so the reason is always said again at the
+    end. Not tried again: a proof that ended without an error, whatever its result, and one that
+    had already found something wrong, which a second try mustn't replace."""
+    result = await attempt(api, distro, region, keep, work, *more)
+    if not result.error or keep:
+        return result
+    print(f"{distro}: broke off: {one_line(result.error)}")
+    if found := result.failures():
+        print(f"{distro}: {NO_SECOND_TRY}, since it had already failed: {one_line(found[0])}")
+        return result
+    try:
+        left = await when_reached(api.tagged)
+    except Exception as exc:
+        print(f"{distro}: {NO_SECOND_TRY}, since Linode can't be reached: {one_line(exc)}")
+        return result
+    print(f"{distro}: {SECOND_TRY}, since the first broke off: {one_line(result.error)}")
+    for node in left:  # the first try's, when it couldn't be deleted either; else the last sweep
+        if node["label"].startswith(run_label(distro)[:-4]):
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(api.delete, node["id"])
+                print(f"{distro}: deleted {node['label']}, left by the first try")
+    again = work / f"{distro}-again"
+    again.mkdir()
+    return await attempt(api, distro, region, keep, again, *more)
+
+
+async def prove_all(attempt, args: argparse.Namespace, prefix: str, *more) -> list:
+    """Each of these systems' proof, side by side. The results are written before the last sweep:
+    an outage then mustn't lose them."""
+    api = Linode(linode_token())
+    await when_reached(sweep, api)
+    try:
+        with tempfile.TemporaryDirectory(prefix=prefix) as work:
+            results = await asyncio.gather(
+                *(
+                    with_a_second_try(
+                        attempt, api, distro, args.region, args.keep, Path(work), *more
+                    )
+                    for distro in args.distro
+                )
+            )
+        if args.json:
+            args.json.write_text(json.dumps([asdict(r) for r in results], default=str, indent=1))
+    finally:
+        if not args.keep:
+            await sweep_up(api)
+    return list(results)
+
+
 async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -> Result:
     result = Result(distro)
     root_key = asyncssh.generate_private_key("ssh-ed25519")
@@ -1087,8 +1247,9 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
     label = run_label(distro)
     try:
         node = await _create_server(
-            api, label, IMAGES[distro], region, root_key.export_public_key().decode().strip()
-        )
+            api, label, IMAGES[distro], region, root_key.export_public_key().decode().strip(),
+            size=SIZES.get(distro, NANODE),
+        )  # fmt: skip
     except Exception as exc:  # this distribution fails; the others go on
         result.error = f"could not create the server: {type(exc).__name__}: {exc}"
         return result
@@ -1114,7 +1275,10 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             agent_path=None,
             gss_host=None,
             config=None,
+            keepalive_interval=15,  # so a connection that's gone is noticed, in two minutes
+            keepalive_count_max=8,
         ) as conn:
+            conn = Answering(conn)
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             controller = controller.split()[0]
             scanner_public = scanner_key.export_public_key().decode().strip()
@@ -1141,8 +1305,13 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
 
             async def sample_mounts() -> None:
                 while True:
-                    sampled = await conn.run("cat /proc/self/mountinfo", timeout=60)
-                    seen_mounts.append(sampled.stdout or "")
+                    try:
+                        sampled = await conn.run("cat /proc/self/mountinfo", timeout=60)
+                        seen_mounts.append(sampled.stdout or "")
+                    except TimeoutError:
+                        pass  # slow: the next one may not be
+                    except (OSError, asyncssh.Error):
+                        return  # the connection is gone, and the proof's next command says so
                     await asyncio.sleep(1)
 
             sampler = asyncio.create_task(sample_mounts())
@@ -1227,6 +1396,12 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             # After the collections, so nothing here is in their evidence.
             result.sudo_listing = await check_sudo_listing(conn)
 
+        # Now, with the writes judged: reading on would find a lost collection's gaps, and they'd
+        # pass for the collector's failures.
+        for which, one in zip(("first", "second", "third"), (*runs, third), strict=True):
+            if one.status not in ("complete", "partial"):
+                raise RuntimeError(f"the {which} collection was {one.status}: {one.error}")
+
         bundle = home / "evidence" / distro / f"{outcome.bundle_id}.age"
         if bundle.exists():
             opened = open_bundle(bundle, load_identity(Path(config.identity_file)))
@@ -1260,9 +1435,13 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
                 if site not in names:
                     result.missing.append(f"{site} (source)")
             # In a thread: it downloads packages, and the other servers' connections go on.
-            await asyncio.to_thread(
-                check_parse,
-                result, home, outcome.bundle_id, Path(config.identity_file), scanner_key,
+            await with_packages_reached(
+                distro,
+                lambda: asyncio.to_thread(
+                    check_parse,
+                    result, home, outcome.bundle_id, Path(config.identity_file), scanner_key,
+                ),
+                lambda: (result.official or {}).get("offline"),
             )  # fmt: skip
             result.sudo_listing += check_directory_lookup(
                 home, third.bundle_id, Path(config.identity_file)
@@ -1569,7 +1748,7 @@ def check_parse(result: Result, home: Path, bundle_id: str, identity_file: Path,
     result.snapshot_incomplete = [
         f"{name}: {'; '.join(s.gaps[:2])}" for name, s in sections.items() if not s.complete
     ]
-    problems = result.snapshot
+    problems = result.snapshot = []  # it may be parsed twice (`with_packages_reached`)
     # nftables read both ways, each key form present whenever the other is.
     live = parsed.snapshot.live
     if live.get("nft_json_unread"):
@@ -1719,19 +1898,7 @@ async def main() -> int:
         args.distro = list(IMAGES)  # the whole matrix Linode offers (no RHEL there)
     _cancel_on_sigterm()
 
-    api = Linode(linode_token())
-    await asyncio.to_thread(sweep, api)
-    try:
-        with tempfile.TemporaryDirectory(prefix="cc-proof-") as work:
-            results = await asyncio.gather(
-                *(prove(api, distro, args.region, args.keep, Path(work)) for distro in args.distro)
-            )
-    finally:
-        if not args.keep:
-            await asyncio.to_thread(sweep_run, api)
-    if args.json:
-        args.json.write_text(json.dumps([asdict(r) for r in results], default=str, indent=1))
-    return 0 if report(list(results)) else 1
+    return 0 if report(await prove_all(prove, args, "cc-proof-")) else 1
 
 
 if __name__ == "__main__":

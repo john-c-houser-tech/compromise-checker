@@ -1,5 +1,7 @@
 """The deploy-day proof's judging and its notice file (the servers are only in the real run)."""
 
+import asyncio
+import contextlib
 import importlib.util
 import re
 import sys
@@ -390,3 +392,60 @@ def test_the_resolvers_rewritten_at_the_reboot_are_the_reboot_s_step():
     assert deploy.step_of(dict(finding, title="A network configuration file was added")) is None
     lookalike = dict(finding, summary="/etc/resolv.conf.x", entities=["path:/etc/resolv.conf.x"])
     assert deploy.step_of(lookalike) is None
+
+
+def test_the_proof_runs_to_its_end_and_analyses_again_while_offline(tmp_path, monkeypatch, capsys):
+    """The proof's own steps in order, over a server that isn't there: what it says, collects and
+    scores is made up here, so only the way from one step to the next is tested."""
+    proof, analyses, waits = deploy.proof, [], []
+    offline = iter([1, 1])  # the first two times it's asked, then never again
+
+    class Conn:
+        async def run(self, *args, **kwargs):
+            return type("Done", (), {"exit_status": 0, "stdout": "192.0.2.1 1 22", "stderr": ""})
+
+    @contextlib.asynccontextmanager
+    async def connect(*args):
+        yield Conn()
+
+    class Api:
+        deleted = []
+
+        def create(self, label, *args, **more):
+            return {"id": 5, "label": label, "status": "running", "ipv4": ["192.0.2.9"]}
+
+        def delete(self, linode_id):
+            self.deleted.append(linode_id)
+
+    async def nothing(*args, **kwargs):
+        return "said"
+
+    def analyze(*args, **kwargs):
+        analyses.append(1)
+        return assessment([], band="Low")
+
+    async def no_wait(seconds):
+        waits.append(seconds)
+
+    for name, stand_in in (
+        ("_connect", connect), ("_run", nothing), ("_boot_id", nothing), ("_reboot", nothing),
+        ("patch_count", lambda said: 40), ("analyze", analyze),
+        ("accept", lambda *args: None), ("usable_bundles", lambda *args: [{"id": "b"}]),
+        ("load_official", lambda *args: {}),
+        ("official_summary", lambda stored: {"offline": next(offline, 0)}),
+    ):  # fmt: skip
+        monkeypatch.setattr(deploy, name, stand_in)
+    monkeypatch.setattr(deploy.Store, "bundle", lambda self, bundle_id: {"id": bundle_id})
+    monkeypatch.setattr(deploy.detection, "collect", nothing)
+    monkeypatch.setattr(proof, "wait_for_ssh", nothing)
+    monkeypatch.setattr(proof, "set_up", nothing)
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+
+    result = asyncio.run(deploy.prove(Api(), "rocky9", "us-sea", False, tmp_path))
+    assert result.error is None and result.patched == 40
+    judged = (result.without_notice, result.with_notice, result.after_baseline)
+    assert [outcome.band for outcome in judged] == ["Low"] * 3
+    # The baseline three times, the deploy without and with the notice, the new baseline.
+    assert len(analyses) == 6 and waits == [30, 30]
+    assert capsys.readouterr().out.count("rocky9: package servers can't be reached") == 2
+    assert Api.deleted == [5]

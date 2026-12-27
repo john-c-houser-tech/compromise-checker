@@ -317,8 +317,10 @@ STEPS = (
     _step("patch", {"pam.changes"}, variants={"official_update"}),
     # Config and start-up files the distribution's own packages explain (#250).
     _step(
-        "patch", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_update"}
-    ),  # fmt: skip
+        "patch",
+        {"pam.changes", "persistence.changes", "net.config", "software.repository"},
+        variants={"package_update"},
+    ),
     _step(
         "packages", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_new"}
     ),  # fmt: skip

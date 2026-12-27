@@ -213,6 +213,7 @@ def test_a_whitelist_rule_for_pacman_conf_doesnt_hide_a_repository_put_first():
 
     assert ("software.repository", "above") in NAMED_ONLY
     assert ("software.repository", "signatures") in NAMED_ONLY
+    assert ("software.repository", "package_update") in NAMED_ONLY
 
 
 def test_pacman_repositories_and_keyring_updates():

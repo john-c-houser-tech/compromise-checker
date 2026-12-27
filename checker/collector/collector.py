@@ -7291,6 +7291,7 @@ def module_system_files(run):
         ]  # fmt: skip
     record_pam_owners(run, module, owners, owners_complete, facts, links)
     record_config_owners(run, module, owners, owners_complete, facts, links)
+    record_repository_owners(run, module, owners, owners_complete, facts, links)
     run.check_time()
 
 
@@ -7418,8 +7419,33 @@ def record_config_owners(run, module, owners, complete, facts, links):
     """The package that owns each config and start-up file the PAM, persistence and network
     modules read (#250), as record_pam_owners does for PAM modules: the server's claims,
     used only to find the package (_config_owner_places says which)."""
-    facts = facts or {}
-    files, dirs = _config_owner_places(links)
+    present = _owned_files_there(run, owners, *_config_owner_places(links))
+    send_owners(
+        run, module, owners, complete, facts or {}, present,
+        ("config_file_owner", "config_owners_summary", MAX_CONFIG_OWNERS, "a config file path"),
+    )  # fmt: skip
+
+
+MAX_REPOSITORY_OWNERS = 500  # owner records for repository files (a system has a few)
+
+
+def record_repository_owners(run, module, owners, complete, facts, links):
+    """The package that owns each file in REPOSITORY_FILES and REPOSITORY_DIRS (Rocky's own
+    .repo files are rocky-repos'), as record_config_owners does; not one that only a pacman.conf
+    Include names, which keeps its finding as before. In records of their own: a list of
+    config owners from before these were sent says it is complete, and has none of them."""
+    files = {canonical_path(f, links) for f in REPOSITORY_FILES}
+    dirs = tuple(canonical_path(d, links).rstrip("/") + "/" for d in REPOSITORY_DIRS)
+    present = _owned_files_there(run, owners, files, dirs)
+    send_owners(
+        run, module, owners, complete, facts or {}, present,
+        ("repository_file_owner", "repository_owners_summary", MAX_REPOSITORY_OWNERS,
+         "a repository file path"),
+    )  # fmt: skip
+
+
+def _owned_files_there(run, owners, files, dirs):
+    """The files a package owns that are there, among `files` and below `dirs`."""
     present = []
     looked = 0
     for i, file in enumerate(owners or ()):
@@ -7440,10 +7466,7 @@ def record_config_owners(run, module, owners, complete, facts, links):
                 continue
             if not stat.S_ISDIR(info.st_mode):  # a package's directory isn't a file to check
                 present.append(file)
-    send_owners(
-        run, module, owners, complete, facts, present,
-        ("config_file_owner", "config_owners_summary", MAX_CONFIG_OWNERS, "a config file path"),
-    )  # fmt: skip
+    return present
 
 
 # A package or architecture name as dpkg and rpm make them.

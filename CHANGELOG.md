@@ -16,6 +16,13 @@ reviewed.
   That image ships two system folders writable by the group `root`, which has no other account
   in it, so nobody gained any access. The finding is still listed, now rated low. Where someone
   else could write, it's rated as before.
+- A distribution's own update of its repository files (Rocky's `.repo` files, say) is one low
+  finding, in place of a medium one for each file, when every file matches the distribution's
+  signed package before and after the update. A file that doesn't match, or can't be checked,
+  is rated as before. A whitelist rule you have for such a file covers the new finding only if
+  it names `package_update`.
+- A network configuration file whose dates alone changed, as an update leaves
+  `/etc/nsswitch.conf`, is no longer reported as changed.
 
 ## 0.3.11 (2026-12-26)
 

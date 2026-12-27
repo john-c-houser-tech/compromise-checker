@@ -57,6 +57,8 @@ def test_each_deploy_step_explains_its_findings():
         finding("persistence.changes", "medium", "/etc/systemd/system/app.service")
     )
     assert deploy.step_of(finding("software.repository", "medium", "/etc/yum.repos.d/pgdg.repo"))
+    updated = finding("software.repository", "low", "5 file(s)", "package_update")
+    assert deploy.step_of(updated) == "patch"
     assert deploy.step_of(finding("net.config", "medium", "tcp dport 443 accept", "firewall"))
     assert deploy.step_of(finding("software.packages", "low", "41 installed")) == "packages"
 

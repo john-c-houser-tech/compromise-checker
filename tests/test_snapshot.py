@@ -1734,6 +1734,33 @@ def test_config_owners_are_kept_like_pam_owners(tmp_path):
     )
 
 
+def test_repository_owners_are_kept_like_config_owners(tmp_path):
+    """Owners of the repository files, kept apart from the config files' and believed
+    complete only when the count adds up."""
+    conf = "/etc/yum.repos.d/rocky.repo"
+    told = [
+        rec(
+            "system_files", "repository_file_owner", path=conf, package="rocky-repos", arch="noarch"
+        ),
+        rec("system_files", "repository_owners_summary", complete=True, count=1),
+        rec("system_files", "config_owners_summary", complete=True, count=0),
+    ]
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert snap.live["repository_owners"] == {
+        "complete": True,
+        "owners": {conf: {"package": "rocky-repos", "arch": "noarch", "several": False}},
+    }
+    assert snap.live["config_owners"] == {"complete": True, "owners": {}}
+    (tmp_path / "short").mkdir()
+    short = [told[0], rec("system_files", "repository_owners_summary", complete=True, count=2)]
+    assert (
+        snapshot_of_records(host_records(extra=short), tmp_path / "short").live[
+            "repository_owners"
+        ]["complete"]
+        is False
+    )
+
+
 def test_authselect_s_settings_and_generated_files(tmp_path):
     """#250: authselect.conf is its profile and features (a section, compared), not PAM lines;
     the files authselect generated are kept in order (live), nsswitch.conf too, which the

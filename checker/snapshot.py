@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 36
+SNAPSHOT_VERSION = 37
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -49,13 +49,14 @@ SNAPSHOT_VERSION = 36
 # in the scope record (home_startup_scope's "system", A.5c); 35: pacman packages' own
 # declarations of their files' modes and owners (live "declared_states": tmpfiles.d, Postfix's
 # postfix-files, each exactly its package's, A.6); 36: whether there is a login database that isn't
-# read (live "login_database_unread")
+# read (live "login_database_unread"); 37: repository files' owners (live "repository_owners")
 
 WTMPDB = "/var/lib/wtmpdb/wtmp.db"  # where newer systems keep logins and boots, in SQLite
 MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
 MAX_DECLARED_LINES = 20000
 MAX_PAM_OWNERS = 2000  # the collector sends at most this many (#189)
 MAX_CONFIG_OWNERS = 4000  # and at most this many for config and start-up files (#250)
+MAX_REPOSITORY_OWNERS = 500  # and for the package managers' repository files
 # authselect (#250): its settings, and the directory of the files it generates from them.
 AUTHSELECT_CONF = "/etc/authselect/authselect.conf"
 AUTHSELECT_DIR = "/etc/authselect/"
@@ -65,8 +66,13 @@ MAX_AUTHSELECT_LINES = 2000  # lines kept of one generated file (a few dozen, re
 _OWNER_RECORDS = {
     "pam_module_owner": ("pam_owners", MAX_PAM_OWNERS),
     "config_file_owner": ("config_owners", MAX_CONFIG_OWNERS),
+    "repository_file_owner": ("repository_owners", MAX_REPOSITORY_OWNERS),
 }
-_OWNER_SUMMARIES = {"pam_owners_summary": "pam_owners", "config_owners_summary": "config_owners"}
+_OWNER_SUMMARIES = {
+    "pam_owners_summary": "pam_owners",
+    "config_owners_summary": "config_owners",
+    "repository_owners_summary": "repository_owners",
+}
 MAX_CLAIMS = 8  # packages listing one PAM module path, when several do
 
 # Section: (what it holds, the collector modules it comes from).

@@ -35,13 +35,14 @@ from checker.verify.words import show
 # 2: links checked by their target; 3: every module, not only changed; 4: an unchanged
 # module whose owner changed is held to the baseline's owner (#217); 5: a module several
 # packages list is checked against each of them; 6: why a lookup found nothing (#224)
-OFFICIAL_VERSION = 14  # 7: config and start-up files, under config_files (#250);
+OFFICIAL_VERSION = 15  # 7: config and start-up files, under config_files (#250);
 # 8: and what the package for the baseline's version said of them; 9: authselect's PAM files
 # rebuilt from the signed templates (#250's P.5); 10: nsswitch.conf too (P.5b); 11: Arch's and
 # Omarchy's packages (the Arch and Omarchy plan, A.4b); 12: an Arch or Omarchy package that
 # doesn't check out at the source is a version_unverified finding, not only a note (#421); 13: the
 # packages built on an Omarchy machine under a name Omarchy's repository has (A.5b); 14: a PAM
-# file with a pam_exec line, checked whether it changed or not (Omarchy's login files)
+# file with a pam_exec line, checked whether it changed or not (Omarchy's login files); 15: the
+# package managers' repository files
 CHANGED_FIELDS = {"sha256", "content_sha256", "size", "inode", "link_target"}
 # A package name, version or architecture as dpkg, rpm and pacman make them.
 LOOKUP_FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}")
@@ -145,7 +146,14 @@ def targets(
 # The sections the checks #250 covers compare, for config and start-up files: PAM's own
 # configuration (its module files aside; authselect's generated files are part 2), the
 # persistence check's, and the network check's.
-CONFIG_SECTIONS = ("pam", "cron", "systemd", "startup", "hooks", "network_files")
+# Each section, and the list its files' owners are in.
+CONFIG_SECTIONS = {
+    **dict.fromkeys(
+        ("pam", "cron", "systemd", "startup", "hooks", "network_files"), "config_owners"
+    ),
+    "software_files": "repository_owners",
+}
+OWNER_LISTS = frozenset(CONFIG_SECTIONS.values())
 GENERATED = ("/etc/authselect/",)  # made from a profile: no package ships them as written
 
 
@@ -156,18 +164,19 @@ def config_targets(
     since the baseline, in CONFIG_SECTIONS, that a package is recorded as owning now. Regular
     files by the hash of what was collected (the text's, when no other was sent: the raw
     file's when nothing in it was masked), links by their target."""
-    owned = (snapshot.live.get("config_owners") or {}).get("owners") or {}
+    owned = _owned_paths(snapshot, "config_owners")
     found = {}
     if since_baseline is None:
         found = _pam_exec_targets(snapshot, owned, found)
         return [found[p] for p in sorted(found)]
-    for section in CONFIG_SECTIONS:
+    for section, owners in CONFIG_SECTIONS.items():
+        listed = _owned_paths(snapshot, owners)
         items = _items(snapshot, section)
         diff = since_baseline.get(section) or {}
         for how, entries in (("added", diff.get("added") or {}),
                              ("changed", diff.get("changed") or {})):  # fmt: skip
             for path, fields in entries.items():
-                if path in found or path not in owned or path.startswith(GENERATED):
+                if path in found or path not in listed or path.startswith(GENERATED):
                     continue
                 if section == "pam" and MODULE_PATH.fullmatch(path):
                     continue  # a PAM module: targets() has it
@@ -189,15 +198,19 @@ def config_targets(
                 owner_changed = bool({"uid", "gid"} & changed) or not_root
                 if digest is not None:
                     found[path] = Target(
-                        path, how, digest, None, "config_owners", mode, "mode" in changed,
+                        path, how, digest, None, owners, mode, "mode" in changed,
                         owner_changed, doubtful, None if before_doubt else before_digest,
                         before_mode,
                     )  # fmt: skip
                 elif item.get("type") == "l" and isinstance(link, str) and link:
-                    found[path] = Target(path, how, None, link, "config_owners",
+                    found[path] = Target(path, how, None, link, owners,
                                          owner_changed=owner_changed)  # fmt: skip
     _pam_exec_targets(snapshot, owned, found)
     return [found[p] for p in sorted(found)]
+
+
+def _owned_paths(snapshot: Snapshot, owners: str) -> dict[str, Any]:
+    return (snapshot.live.get(owners) or {}).get("owners") or {}
 
 
 def _pam_exec_targets(
@@ -1022,7 +1035,7 @@ def _against(
                     "differently (masked, or changed while it was read)")  # fmt: skip
     if (
         outcome == "matched"
-        and target.owners == "config_owners"
+        and target.owners in OWNER_LISTS
         and target.how
         in (
             "changed",
@@ -1349,7 +1362,8 @@ def stored_is_current(
     about every package a pack names now (`named`: a pack can be newer)."""
     version = stored.get("version") if isinstance(stored, dict) else None
     # A report rebuilt without a verifier keeps the results of an earlier
-    # version (they judged the changed modules the same way); with one, only
+    # version: they judged what they hold the same way, and a file they don't
+    # hold yet (repository files, before 15) keeps its finding. With one, only
     # the current version stands.
     usable = version == OFFICIAL_VERSION or (
         not retrying and isinstance(version, int) and 2 <= version < OFFICIAL_VERSION

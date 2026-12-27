@@ -36,12 +36,16 @@ def config_result(context: Context, section: str, path: str) -> dict[str, Any] |
 
 def seen_alike(context: Context, path: str) -> bool:
     """A file in more than one section (dnf.conf is a hook file and a repository file) has the
-    same mode and owner in each. Its result comes from one of them, and config_result compares
-    only the content: an owner or mode changed between the two reads isn't what was checked."""
-    from checker.official import CONFIG_SECTIONS
+    same mode and owner in each, and no copy's text and hash differ. Its result comes from one
+    of them, and config_result compares only the hash: an owner or mode changed between the two
+    reads, or a text that isn't the file hashed, isn't what was checked."""
+    from checker.official import CONFIG_SECTIONS, raw_hash
 
     read = [context.items(s)[path] for s in CONFIG_SECTIONS if path in context.items(s)]
-    return all(r.get(f) == read[0].get(f) for r in read for f in ("mode", "uid", "gid"))
+    return all(
+        not raw_hash(r)[1] and all(r.get(f) == read[0].get(f) for f in ("mode", "uid", "gid"))
+        for r in read
+    )
 
 
 def _genuine(result: dict[str, Any] | None) -> bool:
@@ -71,8 +75,9 @@ def explains(result: dict[str, Any] | None, how: str) -> bool:
     return result.get("baseline_was_package") is True
 
 
-# What a change may touch besides the mode and still be "only its mode": its times, its inode.
-_MODE_ONLY = frozenset({"mode", "ctime", "mtime", "atime", "inode"})
+DATES = frozenset({"ctime", "mtime", "atime", "inode"})  # what rewriting a file alone changes
+# What a change may touch besides the mode and still be "only its mode".
+_MODE_ONLY = DATES | {"mode"}
 
 
 def mode_put_back(result: dict[str, Any] | None, fields: dict[str, Any] | None) -> bool:

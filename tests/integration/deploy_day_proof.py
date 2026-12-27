@@ -797,7 +797,7 @@ async def prove(
         finally:
             store.close()
     except Exception as exc:
-        result.error = proof.broke(exc)
+        result.error = proof.broke(distro, exc)
         await proof.last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:

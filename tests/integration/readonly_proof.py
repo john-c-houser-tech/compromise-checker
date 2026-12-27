@@ -539,15 +539,16 @@ def one_line(text: object) -> str:
     return " ".join(str(text).split())
 
 
-def broke(exc: BaseException) -> str:
-    """What broke a proof off, in words; of a command on the server, which one, and what it
-    said last: "exit status 1" alone names neither."""
-    text = f"{type(exc).__name__}: {exc}"
+def broke(distro: str, exc: BaseException) -> str:
+    """What broke a proof off, for its result. Of a command on the server, which one and what it
+    said last are printed ("exit status 1" alone names neither) and kept out of the result:
+    calibrate.py writes that into docs/scoring.md, which is public."""
     if isinstance(exc, asyncssh.ProcessError):
         said = exc.stderr or exc.stdout or ""
         said = said.decode(errors="replace") if isinstance(said, bytes) else said
-        text += f" ({one_line(exc.command)[:80]!r} said: {one_line(said)[-300:] or 'nothing'})"
-    return text
+        said = one_line(said)[-300:] or "nothing"
+        print(f"{distro}: broke off: {one_line(exc.command)[:80]!r} said: {said}")
+    return f"{type(exc).__name__}: {exc}"
 
 
 # What the server of a proof that broke off may still say of why: whether it ran out of memory,
@@ -570,16 +571,18 @@ say journalctl -b --no-pager -q -p err
 say journalctl -b --no-pager -q -u sshd -u ssh -u systemd-oomd -u auditd
 """
 LAST_STATE_WAIT = 60  # seconds, once connected
+LAST_STATE_CONNECT = 30  # and to connect
 
 
 async def last_state(distro: str, node: dict, known: Path, root_key) -> None:
     """Say what the server of a proof that broke off was doing, before it's deleted: Omarchy's
     first collection hung on 2026-12-26, and nothing was left to say why. Never fails, and
     takes a minute and a half at most, since the server is deleted next. A server too slow to
-    finish is the likely case, so what it did say by then counts."""
+    finish is the likely case, so what it did say by then counts. Not asked of a proof that was
+    stopped (Ctrl-C): its server is deleted at once."""
     cut = ""
     try:
-        async with asyncio.timeout(LAST_STATE_WAIT + 30):
+        async with asyncio.timeout(LAST_STATE_CONNECT + LAST_STATE_WAIT):
             async with asyncssh.connect(
                 node["ipv4"][0], username="root", client_keys=[root_key], known_hosts=str(known),
                 agent_path=None, gss_host=None, config=None, connect_timeout=20,
@@ -1033,7 +1036,10 @@ MEMORY_FILESYSTEMS = {
 }
 
 
-def memory_devices(mountinfo: str, types: Iterable[str] = MEMORY_FILESYSTEMS) -> set[str]:
+CONTROL_GROUPS = {"cgroup2"}
+
+
+def devices_of(mountinfo: str, types: Iterable[str] = MEMORY_FILESYSTEMS) -> set[str]:
     """The devices of the in-memory filesystems (or those of `types`) in /proc/self/mountinfo,
     written as audit writes them (hex major:minor, `00:2a`)."""
     devices = set()
@@ -1105,7 +1111,7 @@ def classify(
     """Every event lands in exactly one place; nothing is silently dropped.
     `memory`: the devices of the server's in-memory filesystems; `cgroups`: of its control
     groups' alone."""
-    memory = memory or set()
+    memory, cgroups = memory or set(), cgroups or set()
     verdict = Verdict()
     for event in events:
         who = f"{event['comm']} ({event['exe']}) {event['syscall']}"
@@ -1167,12 +1173,13 @@ def classify(
         # itself. systemd 262 did it through /proc/self/fd/9, which DISCLOSED has; 263 with an
         # empty name (O_EMPTYPATH), which leaves the device and the mode to tell by: the call's
         # only record, a file that was there, on the control groups' filesystem (Arch, 2026-12-26).
+        # It may be opened for writing: DISCLOSED has any write under /sys/fs/cgroup already.
         if (
             event["exe"] == _SESSION_MANAGER
             and event["syscall"] == "openat"
             and [(kind, info["raw"]) for _, kind, info in event["paths"]] == [("NORMAL", "")]
             and str(event["paths"][0][2].get("mode")).startswith("0100")
-            and str(event["paths"][0][2].get("dev")).lower() in (cgroups or set())
+            and str(event["paths"][0][2].get("dev")).lower() in cgroups
         ):
             verdict.disclosed.append(f"{who} (open file)  — {REOPENED}")
             continue
@@ -1487,10 +1494,10 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
                 raise RuntimeError("the audit log holds no events for the scanner's session")
             sampler.cancel()
             mounts = await conn.run("cat /proc/self/mountinfo", check=True, timeout=60)
-            memory = memory_devices(mounts.stdout)
+            memory = devices_of(mounts.stdout)
             for sample in seen_mounts:
-                memory |= memory_devices(sample)
-            cgroups = memory_devices(mounts.stdout, {"cgroup2"})
+                memory |= devices_of(sample)
+            cgroups = devices_of(mounts.stdout, CONTROL_GROUPS)
             result.audit = classify(events, memory, cgroups)
             # After the collections, so nothing here is in their evidence.
             result.sudo_listing = await check_sudo_listing(conn)
@@ -1579,7 +1586,7 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
             )
         )
     except Exception as exc:  # report it; the server is still deleted below
-        result.error = broke(exc)
+        result.error = broke(distro, exc)
         if not told:
             await last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:

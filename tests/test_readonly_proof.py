@@ -459,8 +459,8 @@ def test_systemd_opening_its_control_group_s_files_again_is_known_by_their_devic
     nowhere = judge(event("(systemd)", SYSTEMD, "openat", ("", "NORMAL", cgroup), cwd="/"))
     assert nowhere.unexpected  # no mount table: no control groups known
     mounts = "30 1 0:30 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n25 1 0:42 / /run rw - tmpfs tmpfs"
-    assert proof.memory_devices(mounts) == {MEMORY, cgroup}
-    assert proof.memory_devices(mounts, {"cgroup2"}) == {cgroup}
+    assert proof.devices_of(mounts) == {MEMORY, cgroup}
+    assert proof.devices_of(mounts, proof.CONTROL_GROUPS) == {cgroup}
 
 
 def test_an_unknown_write_says_what_tells_a_file_in_memory_from_one_on_disk():
@@ -471,15 +471,22 @@ def test_an_unknown_write_says_what_tells_a_file_in_memory_from_one_on_disk():
     assert "names: '' NORMAL on fd:01" in said and "arguments 9 7f 4080902 0" in said
 
 
-def test_what_broke_a_proof_off_names_the_command_and_what_it_said():
+def test_what_a_failed_command_said_is_printed_and_kept_out_of_the_result(capsys):
+    """The result's error reaches docs/scoring.md, which is public."""
     exc = proof.asyncssh.ProcessError(
         env=None, command="set -eu\nfalse", subsystem=None, exit_status=1, exit_signal=None,
         returncode=1, stdout="", stderr="no\nroom",
     )  # fmt: skip
-    assert proof.broke(exc).endswith("('set -eu false' said: no room)")
-    exc.stderr = b"no\xff room"
-    assert "no\ufffd room" in proof.broke(exc)
-    assert proof.broke(ValueError("x")) == "ValueError: x"
+    for said, shown in (
+        ("no\nroom", "no room"),
+        (b"no\xff room", "no\ufffd room"),
+        ("", "nothing"),
+    ):
+        exc.stderr = said
+        assert proof.broke("arch", exc) == f"ProcessError: {exc}" and "room" not in str(exc)
+        assert capsys.readouterr().out == f"arch: broke off: 'set -eu false' said: {shown}\n"
+    assert proof.broke("arch", ValueError("x")) == "ValueError: x"
+    assert capsys.readouterr().out == ""
 
 
 class Server:
@@ -559,7 +566,8 @@ def test_a_proof_that_breaks_off_asks_its_server_and_deletes_it(
     monkeypatch.setattr(used, "wait_for_ssh", never_up)
     monkeypatch.setattr(used.asyncssh, "connect", connect)
     if ends == "at its limit":
-        monkeypatch.setattr(used, "LAST_STATE_WAIT", -29.9)  # its 90 seconds are now 0.1
+        monkeypatch.setattr(used, "LAST_STATE_CONNECT", 0.05)
+        monkeypatch.setattr(used, "LAST_STATE_WAIT", 0.05)
     api = Api()
 
     async def going():
@@ -599,7 +607,7 @@ def test_in_memory_comes_from_the_mount_table_not_the_device_number():
             "28 1 253:1 / /boot rw - xfs /dev/vda1 rw",
         ]
     )
-    memory = proof.memory_devices(mountinfo)
+    memory = proof.devices_of(mountinfo)
     assert memory == {"00:16", "00:2a"}
     btrfs = event("systemd", SYSTEMD, "mknodat", ("chr", "CREATE", "00:1f"), cwd="/")
     assert judge(btrfs, memory).unexpected == ["systemd (/usr/lib/systemd/systemd) mknodat /chr"]

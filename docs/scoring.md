@@ -252,6 +252,10 @@ Each change, with the reason the results gave for it:
   file was exactly the signed package's. They're now held to the signed package as config files
   are (#250), before the update and after it. Any file that doesn't match keeps its medium, and
   so does every signing key.
+- **A network configuration file whose dates alone changed is no longer a finding** (2026-12-26;
+  `CHECKS_VERSION` 59). The same deploy day showed a medium for `/etc/nsswitch.conf`, which the
+  update had left with the same content, owner and mode. The repository and start-up checks
+  already pass over such a file. Only a file read whole with nothing masked counts as the same.
 - **A package file only the group `root` may now write is low, in place of medium** (John,
   2026-12-26; `CHECKS_VERSION` 58). Linode's Arch image ships `/etc` and `/var/cache/pacman`
   so, and those two mediums made a clean Arch server Elevated (19.7%). With `root` alone in

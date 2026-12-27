@@ -4656,12 +4656,16 @@ def test_the_end_of_a_check_is_shown_even_if_it_cant_be_written(
     client, _ = signed_in(web)
     inventory(key_host())
 
-    def broken(*args, **kwargs):
-        raise OSError("disk full")
-
     real = runs.ActionRecord.objects.create
-    location = client.post("/checks/start", {"host": "web01"})["Location"]
+
+    def broken(*args, **kwargs):
+        if kwargs["action"] == "finished a check":
+            raise OSError("disk full")
+        return real(*args, **kwargs)
+
+    # Broken before the start: the check can be over before the start is recorded.
     monkeypatch.setattr(runs.ActionRecord.objects, "create", broken)
+    location = client.post("/checks/start", {"host": "web01"})["Location"]
     deadline = time.monotonic() + 20
     while runs._running and time.monotonic() < deadline:
         time.sleep(0.02)

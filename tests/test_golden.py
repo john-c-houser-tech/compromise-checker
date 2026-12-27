@@ -257,6 +257,18 @@ def test_a_surviving_public_address_is_counted_not_shown():
     assert "8.8.8.8" not in str(caught.value)
 
 
+def test_more_strangers_than_documentation_addresses_can_be_scrubbed():
+    """A server on the internet logs hundreds: past 504 the stand-ins weren't addresses at all."""
+    text = " ".join(f"8.8.{n // 250}.{n % 250}" for n in range(1200))
+    fakes = golden.scrub(text, []).split(" ")
+    nets = [ipaddress.ip_network(f"{n}.0/24") for n in ("203.0.113", "198.51.100", "192.0.2")]
+    assert all(any(ipaddress.ip_address(f) in net for net in nets) for f in fakes)
+    assert len(set(fakes[:750])) == 750
+    # The controller's, last in order, is nobody else's.
+    fakes = golden.scrub(text + " 95.1.2.3", ["95.1.2.3"]).split(" ")
+    assert fakes.count(fakes[-1]) == 1
+
+
 def test_hex_forms_of_a_found_address_are_scrubbed_too():
     v6 = "2600:3c0a::f03c:95ff:fe12:3456"  # a public address, as Linode's are
     packed = golden._hex_forms(v6)[0]

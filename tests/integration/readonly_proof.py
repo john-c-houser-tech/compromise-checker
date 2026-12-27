@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.error
 import urllib.request
 from collections.abc import Iterable
@@ -548,6 +549,9 @@ def broke(distro: str, exc: BaseException) -> str:
         said = said.decode(errors="replace") if isinstance(said, bytes) else said
         said = one_line(said)[-300:] or "nothing"
         print(f"{distro}: broke off: {one_line(exc.command)[:80]!r} said: {said}")
+    # Where: an error's text alone may name no place ("zip() argument 2 is shorter…").
+    for frame in traceback.extract_tb(exc.__traceback__)[-4:]:
+        print(f"{distro}: broke off in {Path(frame.filename).name}:{frame.lineno} {frame.name}")
     return f"{type(exc).__name__}: {exc}"
 
 

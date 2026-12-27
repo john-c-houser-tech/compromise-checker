@@ -487,6 +487,11 @@ def test_what_a_failed_command_said_is_printed_and_kept_out_of_the_result(capsys
         assert capsys.readouterr().out == f"arch: broke off: 'set -eu false' said: {shown}\n"
     assert proof.broke("arch", ValueError("x")) == "ValueError: x"
     assert capsys.readouterr().out == ""
+    try:
+        list(zip([1], [], strict=True))
+    except ValueError as exc:  # its text names no place: where it was raised is printed
+        assert proof.broke("arch", exc).startswith("ValueError: zip()")
+    assert "arch: broke off in test_readonly_proof.py:" in capsys.readouterr().out
 
 
 class Server:

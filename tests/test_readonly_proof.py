@@ -1054,9 +1054,9 @@ def test_an_analysis_is_done_again_while_the_package_servers_are_out_of_reach(mo
 
     monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
     again = proof.with_packages_reached
-    assert asyncio.run(again(analyse, lambda: len(done) < 3)) == 3
+    assert asyncio.run(again("arch", analyse, lambda: len(done) < 3)) == 3
     monkeypatch.setattr(proof, "REACH_AGAIN", -1)
-    assert asyncio.run(again(analyse, lambda: True)) == 4  # not for ever
+    assert asyncio.run(again("arch", analyse, lambda: True)) == 4  # not for ever
 
 
 def test_a_connection_lost_during_a_command_is_an_error(tmp_path):

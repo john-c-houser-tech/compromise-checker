@@ -735,7 +735,7 @@ async def prove(
                 return (official_summary(load_official(store, row, identity)) or {}).get("offline")
 
             async def analysed() -> dict[str, Any]:
-                return await proof.with_packages_reached(once, offline)
+                return await proof.with_packages_reached(distro, once, offline)
 
             await detection.collect(home, config, scanner, known)
             await analysed()  # the baseline, every PAM module checked against its package

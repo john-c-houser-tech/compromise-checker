@@ -552,7 +552,7 @@ class Answering:
         return done
 
 
-async def with_packages_reached(analyse, offline):
+async def with_packages_reached(distro: str, analyse, offline):
     """An analysis, done again while the servers it downloads packages from can't be reached (up
     to REACH_AGAIN): what couldn't be compared counts for more. `offline()` says whether."""
     deadline = time.monotonic() + REACH_AGAIN
@@ -560,7 +560,7 @@ async def with_packages_reached(analyse, offline):
         analysed = await analyse()
         if not offline() or time.monotonic() > deadline:
             return analysed
-        print("the package servers can't be reached: analysing again in 30 seconds")
+        print(f"{distro}: package servers can't be reached; analysing again in 30 seconds")
         await asyncio.sleep(30)
 
 
@@ -1436,6 +1436,7 @@ async def prove(api: Linode, distro: str, region: str, keep: bool, work: Path) -
                     result.missing.append(f"{site} (source)")
             # In a thread: it downloads packages, and the other servers' connections go on.
             await with_packages_reached(
+                distro,
                 lambda: asyncio.to_thread(
                     check_parse,
                     result, home, outcome.bundle_id, Path(config.identity_file), scanner_key,

@@ -306,6 +306,37 @@ def machine_status(node: "Node") -> dict:
         return {}
 
 
+UPDATES_WENT_WELL = "inactive success 0"
+
+
+def run_updates(node, patience: float = 1500, pause: float = 5) -> str:
+    """How the update service ended: its state, result and exit status. Asked for rather than
+    waited for with `systemctl start`: an update of D-Bus or systemd cuts that wait off, though
+    the updates go on (2026-12-27, Rocky 9 and 10)."""
+    unit = "dnf-automatic-install.service"
+    before = node.out(f"systemctl show -P InvocationID {unit}")
+    started = node.run(f"systemctl start --no-block {unit}")
+    if started.returncode:
+        return f"didn't start: {started.stderr.strip()}"
+    deadline = time.monotonic() + patience
+    ended = "no answer"
+    while time.monotonic() < deadline:
+        shown = node.run(
+            f"systemctl show -p InvocationID -p ActiveState -p Result -p ExecMainStatus {unit}"
+        ).stdout
+        now = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+        if now.get("InvocationID") not in (
+            None,
+            "",
+            before,
+        ):  # this run, not an earlier one's result
+            ended = " ".join(now.get(p, "?") for p in ("ActiveState", "Result", "ExecMainStatus"))
+            if now.get("ActiveState") in ("inactive", "failed"):
+                return ended
+        time.sleep(pause)
+    return f"still going after {patience:.0f} seconds: {ended}"
+
+
 def prove_lockdown(node: "Node", checks, distro: str, said: str) -> None:
     """Right after an install asked for all three SSH changes, from a root key login only."""
     ubuntu = distro.startswith("ubuntu")
@@ -354,15 +385,13 @@ def prove_lockdown(node: "Node", checks, distro: str, said: str) -> None:
             "security updates install by themselves",
             node.out("systemctl is-enabled dnf-automatic-install.timer") == "enabled",
         )
-        ran = node.run("systemctl start dnf-automatic-install.service", timeout=1500)
+        ended = run_updates(node)
         checks(
             "and the update service runs, from its own settings",
-            ran.returncode == 0
+            ended == UPDATES_WENT_WELL
             and "automatic-compromise-checker.conf"
             in node.out("systemctl cat dnf-automatic-install.service"),
-            ran.stdout
-            + ran.stderr
-            + node.out("journalctl -u dnf-automatic-install -n 20 --no-pager"),
+            f"{ended}\n" + node.out("journalctl -u dnf-automatic-install -n 20 --no-pager"),
         )
     # The three changes: root's key login allows passwords off, and nothing allows root off.
     shown = node.out(

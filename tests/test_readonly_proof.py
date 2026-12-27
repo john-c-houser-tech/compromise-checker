@@ -4,9 +4,11 @@ Records are in `ausearch --raw` form, shaped like the real runs on Ubuntu
 24.04 and Rocky 9 (2026-10-26).
 """
 
+import argparse
 import asyncio
 import dataclasses
 import importlib.util
+import json
 import os
 import signal
 import sys
@@ -817,19 +819,27 @@ def test_a_redirect_from_the_api_isnt_followed_so_the_token_goes_nowhere_else(mo
 @dataclasses.dataclass
 class Tried:
     error: str | None = None
+    found: tuple = ()
+
+    def failures(self):
+        return self.found
 
 
 class Linodes:
     """Its API, out of reach the first times it's asked."""
 
-    def __init__(self, unreachable=0):
-        self.unreachable, self.asked = unreachable, 0
+    def __init__(self, unreachable=0, left=()):
+        self.unreachable, self.asked, self.deleted = unreachable, 0, []
+        self.left = [{"id": label, "label": label} for label in left]
 
     def tagged(self):
         self.asked += 1
         if self.asked <= self.unreachable:
             raise OSError("no route")
-        return []
+        return self.left
+
+    def delete(self, linode_id):
+        self.deleted.append(linode_id)
 
 
 def second_try(tmp_path, monkeypatch, outcomes, api=None, keep=False):
@@ -839,7 +849,8 @@ def second_try(tmp_path, monkeypatch, outcomes, api=None, keep=False):
     async def attempt(api, distro, region, keep, work, golden):
         assert (distro, region, golden, work.is_dir()) == ("arch", "us-sea", "golden", True)
         folders.append(work)
-        return Tried(outcomes[len(folders) - 1])
+        outcome = outcomes[len(folders) - 1]
+        return outcome if isinstance(outcome, Tried) else Tried(outcome)
 
     async def no_wait(seconds):
         pass
@@ -855,6 +866,22 @@ def test_a_proof_that_broke_off_is_tried_once_more_when_linode_answers(tmp_path,
     error, folders = second_try(tmp_path, monkeypatch, ["connection lost", None], api)
     assert error is None and api.asked == 4
     assert folders == [tmp_path, tmp_path / "arch-again"]
+
+
+def test_the_first_try_s_server_goes_before_the_second_and_no_other(tmp_path, monkeypatch):
+    mine = proof.run_label("arch")
+    others = [proof.run_label("omarchy"), f"{proof.LABEL_PREFIX}abcdef-arch-1234"]
+    api = Linodes(left=[mine, *others])
+    second_try(tmp_path, monkeypatch, ["lost", None], api)
+    assert api.deleted == [mine]
+
+
+def test_why_the_first_try_broke_off_is_said_on_one_line(tmp_path, monkeypatch, capsys):
+    second_try(tmp_path, monkeypatch, ["it said:\n  no\n  more", None])
+    [_, line] = capsys.readouterr().out.splitlines()
+    assert (
+        line.startswith("arch: ") and proof.SECOND_TRY in line and line.endswith("it said: no more")
+    )
 
 
 def test_a_proof_is_not_tried_a_third_time(tmp_path, monkeypatch):
@@ -880,3 +907,150 @@ def test_omarchy_s_server_has_room_for_its_packages(monkeypatch):
         size = proof.SIZES.get(distro, proof.NANODE)
         asyncio.run(proof._create_server(api, "label", "image", "region", "key", size=size))
     assert sent == ["g6-nanode-1", "g6-standard-1"]
+
+
+def test_a_second_try_never_replaces_a_failure_already_found(tmp_path, monkeypatch, capsys):
+    first = Tried("lost", ("the collector wrote: x openat /etc/x",))
+    error, folders = second_try(tmp_path, monkeypatch, [first, None])
+    assert error == "lost" and len(folders) == 1
+    said = capsys.readouterr().out.splitlines()[-1]
+    assert proof.NO_SECOND_TRY in said and "the collector wrote: x openat /etc/x" in said
+
+
+def test_what_each_proof_had_found_wrong_before_it_broke_off():
+    assert proof.Result("arch").failures() == []
+    wrote = proof.Result("arch", audit=proof.Verdict(collector=["x"], unexpected=["y"]))
+    assert wrote.failures() == ["the collector wrote: x", "unexpected write: y"]
+    assert proof.Result("arch", checks_failed=["c"], mail_leaks=["m"]).failures() == [
+        "left the server unmasked: m",
+        "c",
+    ]
+
+
+def run_all(tmp_path, monkeypatch, api):
+    """`prove_all` over two systems whose servers can't be deleted by the proof itself."""
+
+    async def attempt(api, distro, region, keep, work):
+        api.nodes.append({"id": distro, "label": proof.run_label(distro)})
+        return proof.Result(distro, passed=True)
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(proof, "linode_token", lambda: "t")
+    monkeypatch.setattr(proof, "Linode", lambda token: api)
+    monkeypatch.setattr(proof, "sweep", lambda api: api.tagged())
+    out = tmp_path / "out.json"
+    args = argparse.Namespace(distro=["arch", "rocky9"], region="r", keep=False, json=out)
+    results = asyncio.run(proof.prove_all(attempt, args, "cc-test-"))
+    assert [r.distro for r in results] == ["arch", "rocky9"]
+    assert [r["passed"] for r in json.loads(out.read_text())] == [True, True]
+
+
+class Flaky:
+    """Linode, out of reach for the calls numbered in `down` (all from the first, for None)."""
+
+    def __init__(self, down):
+        self.down, self.calls, self.nodes = down, 0, []
+
+    def answer(self):
+        self.calls += 1
+        if (self.down is None and self.nodes) or self.calls in (self.down or ()):
+            raise OSError("no route")
+
+    def tagged(self):
+        self.answer()
+        return list(self.nodes)
+
+    def delete(self, linode_id):
+        self.answer()
+        self.nodes = [n for n in self.nodes if n["id"] != linode_id]
+
+    def stackscripts(self):
+        return []
+
+
+# Each call of a run without an outage: the first sweep, the last one's list, its two deletes.
+@pytest.mark.parametrize("down", [(), (1, 2), (2, 3), (3,), (4,), (3, 4, 5)])
+def test_an_outage_at_either_end_loses_no_result_and_no_server(tmp_path, monkeypatch, down):
+    api = Flaky(down)
+    run_all(tmp_path, monkeypatch, api)
+    assert api.nodes == []
+
+
+def test_servers_that_could_not_be_deleted_are_named_loudly(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(proof, "REACH_AGAIN", 0.05)
+    run_all(tmp_path, monkeypatch, Flaky(None))  # the results are there all the same
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith(proof.LEFT_RUNNING) and f"{proof.LABEL_PREFIX}{proof.RUN}-" in last
+
+
+def test_a_server_made_without_an_answer_is_looked_for_until_linode_answers(monkeypatch):
+    class Api:
+        looked = 0
+
+        def create(self, *args, size):
+            raise TimeoutError("no answer")
+
+        def find(self, label):
+            self.looked += 1
+            if self.looked < 4:
+                raise OSError("no route")
+            return {"id": 7, "label": label}
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    assert asyncio.run(proof._create_server(Api(), "mine"))["id"] == 7
+
+
+def test_an_analysis_is_done_again_while_the_package_servers_are_out_of_reach(monkeypatch):
+    done = []
+
+    async def analyse():
+        done.append(1)
+        return len(done)
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    again = proof.with_packages_reached
+    assert asyncio.run(again(analyse, lambda: len(done) < 3)) == 3
+    monkeypatch.setattr(proof, "REACH_AGAIN", -1)
+    assert asyncio.run(again(analyse, lambda: True)) == 4  # not for ever
+
+
+def test_a_connection_lost_during_a_command_is_an_error(tmp_path):
+    """Against a real one: asyncssh by itself returns what had arrived, even for check=True."""
+    import asyncssh
+
+    async def serve(process):
+        process.stdout.write("half of i")
+        await process.stdout.drain()
+        if process.command == "whole":
+            process.exit(0)
+        else:
+            process.get_extra_info("connection").abort()
+
+    class Open(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            return False
+
+    async def job():
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        async with asyncssh.listen(
+            "127.0.0.1", 0, server_host_keys=[key], server_factory=Open, process_factory=serve
+        ) as server:
+            async with asyncssh.connect(
+                "127.0.0.1", server.get_port(), known_hosts=None, config=None, agent_path=None,
+                client_keys=None, username="x",
+            ) as conn:  # fmt: skip
+                conn = proof.Answering(conn)
+                assert (await conn.run("whole", check=True, timeout=10)).stdout == "half of i"
+                with pytest.raises((OSError, asyncssh.Error)):
+                    await conn.run("cut", check=True, timeout=10)
+
+    asyncio.run(job())

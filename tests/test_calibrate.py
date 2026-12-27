@@ -177,3 +177,12 @@ def test_a_stopped_run_waits_for_every_proof_to_delete_its_servers(tmp_path, how
     assert running.returncode != 0
     assert said.count("deleted") == 2
     assert (tmp_path / "a.deleted").exists() and (tmp_path / "b.deleted").exists()
+
+
+def test_a_second_try_is_kept_to_be_said_again(tmp_path, monkeypatch, capsys):
+    said = f"arch: {calibrate.proof.SECOND_TRY}, since the first broke off: lost"
+    (tmp_path / "one_proof.py").write_text(f"print({said!r}); print('arch: deleted x')")
+    monkeypatch.setattr(calibrate, "HERE", tmp_path)
+    monkeypatch.setattr(calibrate, "BROKE_OFF", [])
+    calibrate.run("one_proof.py", tmp_path / "out.json")
+    assert calibrate.BROKE_OFF == [f"one: {said}"]

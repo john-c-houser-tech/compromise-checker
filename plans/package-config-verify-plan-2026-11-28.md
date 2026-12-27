@@ -458,6 +458,12 @@ Signing keys stay medium. The same run reported `/etc/nsswitch.conf`, whose date
 changed. `net.config` now passes over a file whose hash shows it is the same, and a link that
 leads to a file that is collected.
 
+**A service's own folders, as built (2026-12-26, #544).** AlmaLinux 10's `fwupd` ships
+`/var/lib/fwupd` as 0700 and its service opens it to 0755 at each start, a medium finding on a
+clean server. `package.changed` no longer reports a folder whose mode is exactly what the
+package's own unmodified service sets (John, 2026-12-26). Anything that may override the service
+leaves the finding.
+
 #250's plan is done. Left outside it: reboot churn (DD.4), and vendor keys (decision 2,
 later).
 

@@ -338,7 +338,7 @@ _SERVICE_UNIT = re.compile(r"/usr/lib/systemd/system/([A-Za-z0-9_.@:-]+\.service
 # Where systemd reads the system's units (not a user's): the folder, then what is in it.
 _SYSTEM_UNITS = re.compile(
     r"(/(?:etc|run|usr/local/lib|usr/lib|lib)/systemd/"
-    r"(?:system|system\.control|transient|generator(?:\.early|\.late)?))/([^/]+)(/.+)?"
+    r"(?:system|system\.control|transient|generator(?:\.early|\.late)?))(?:/([^/]+)(/.+)?)?"
 )
 _PACKAGED_UNITS = ("/usr/lib/systemd/system", "/lib/systemd/system")
 _SERVICE_FOLDERS = {"State": "/var/lib/", "Cache": "/var/cache/", "Logs": "/var/log/"}
@@ -389,6 +389,14 @@ def _overridden(unit: str, snapshot: Any) -> bool:
         for where, item in section.items.items()
         if (match := _SYSTEM_UNITS.fullmatch(where)) and isinstance(item, dict)
     ]
+    for folder, name, _, item in found:
+        # A unit folder reached through a link: what is in it is listed under where that leads,
+        # so it isn't found here. /lib is a link to /usr/lib on the RHEL family.
+        leads = item.get("resolved") or folder
+        merged = (folder, leads) == ("/lib/systemd/system", "/usr/lib/systemd/system")
+        if name is None and (item.get("type") == "l" or leads != folder) and not merged:
+            return True
+    found = [entry for entry in found if entry[1] is not None]
     names = {unit}
     for _, name, below, item in found:  # links to it: "dbus-org.freedesktop.fwupd.service"
         if below is None and str(item.get("link_target") or "").rpartition("/")[2] == unit:

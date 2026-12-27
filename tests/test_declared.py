@@ -397,6 +397,13 @@ def test_a_service_something_else_may_set_differently_explains_nothing():
     for unit in ("/etc/systemd/system/fwupd.service.d", "/etc/systemd/system/service.d"):
         assert opened(units={unit: link}), unit  # a link to a folder, which isn't followed
         assert not opened(units={unit: {"type": "d"}}), unit  # an empty one
+    # A unit folder reached through a link: what is in it is listed under where it leads.
+    etc, lib = "/etc/systemd/system", "/lib/systemd/system"
+    assert not opened(units={etc: {"type": "d"}})
+    assert opened(units={etc: {"type": "l", "link_target": "/opt/units"}})
+    assert opened(units={etc: {"type": "d", "resolved": "/opt/systemd/system"}})
+    assert not opened(units={lib: {"type": "d", "resolved": "/usr/lib/systemd/system"}})
+    assert opened(units={lib: {"type": "d", "resolved": "/opt/systemd/system"}})
     alias = "/etc/systemd/system/dbus-org.freedesktop.fwupd.service"
     named = {alias: {"type": "l", "link_target": FWUPD}}
     assert not opened(units=named)

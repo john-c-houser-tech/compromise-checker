@@ -509,7 +509,7 @@ async def when_reached(call, *args):
 
 
 async def sweep_up(api: Linode) -> None:
-    """`sweep_run`, waiting for Linode to answer. A failure is only said: the results matter more."""
+    """`sweep_run`, waiting for Linode to answer. Failing is only said: the results matter more."""
 
     def swept() -> None:
         if left := sweep_run(api):

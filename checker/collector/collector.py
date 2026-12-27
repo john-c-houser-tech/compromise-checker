@@ -5597,6 +5597,9 @@ def _rpm_entries(run, rows):
             users = header.get(RPMTAG_FILEUSERNAME) or [None] * len(names)
             groups = header.get(RPMTAG_FILEGROUPNAME) or [None] * len(names)
             capabilities = header.get(RPMTAG_FILECAPS) or [""] * len(names)
+            numbers = (*modes, *states, *flags, *verify)
+            if not isinstance(package, str) or not all(isinstance(n, int) for n in numbers):
+                raise ValueError("a name or flags of another type")
             algorithm = RPM_DIGESTS.get((header.get(RPMTAG_FILEDIGESTALGO) or [1])[0])
             for i, name in enumerate(names):
                 if states[i] != 0:  # not installed (excluded docs, other arch)
@@ -5631,21 +5634,25 @@ MAX_SERVICES = 200
 
 def service_folder_lines(data):
     """The `Key=value` lines of a unit's [Service] section that set its folders, in order; None
-    when a line is continued on the next or over the limit: what it sets isn't known then."""
-    lines, section = [], None
-    for line in data.decode("utf-8", errors="replace").splitlines():
+    when one is continued on the next line, is over the limit, or stands where an earlier line
+    (or a section's name) continues: what the unit sets isn't known then."""
+    lines, section, continued = [], None, False
+    for line in data.decode("utf-8", errors="replace").split("\n"):  # as systemd splits them
         line = line.strip()
         if line.startswith(("#", ";")):
-            continue
-        if line.startswith("["):
-            section = line
-            continue
+            continue  # inside a continued line too
+        inside, continued = continued, line.endswith("\\")
         key, found, value = line.partition("=")
-        if section != "[Service]" or not found or key.strip() not in SERVICE_FOLDER_KEYS:
-            continue
-        if line.endswith("\\") or len(line) > MAX_DECLARED_LINE:
+        key = key.strip()
+        folders = bool(found) and key in SERVICE_FOLDER_KEYS
+        if line.startswith("["):
+            if inside or continued:
+                return None
+            section = line
+        elif folders and (inside or continued or len(line) > MAX_DECLARED_LINE):
             return None
-        lines.append(f"{key.strip()}={value.strip()}")
+        elif folders and section == "[Service]":
+            lines.append(f"{key}={value.strip()}")
     return lines
 
 

@@ -335,6 +335,11 @@ def _web_ids(snapshot: Any, section: str) -> set[int]:
 # --- rpm packages: a service's own folders ---------------------------------------------------
 
 _SERVICE_UNIT = re.compile(r"/usr/lib/systemd/system/([A-Za-z0-9_.@:-]+\.service)")
+# Where systemd reads the system's units (not a user's): the folder, then what is in it.
+_SYSTEM_UNITS = re.compile(
+    r"(/(?:etc|run|usr/local/lib|usr/lib|lib)/systemd/"
+    r"(?:system|system\.control|transient|generator(?:\.early|\.late)?))/([^/]+)(/.+)?"
+)
 _PACKAGED_UNITS = ("/usr/lib/systemd/system", "/lib/systemd/system")
 _SERVICE_FOLDERS = {"State": "/var/lib/", "Cache": "/var/cache/", "Logs": "/var/log/"}
 _FOLDER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.+-]*)*")
@@ -374,22 +379,41 @@ def _service_folders(lines: list[str]) -> dict[str, int]:
 
 def _overridden(unit: str, snapshot: Any) -> bool:
     """Whether anything outside its package may set the unit differently: a unit of its name in
-    another folder, or a drop-in for it or for every service. Unknown counts as yes."""
+    another folder, or a drop-in for it, for another name of it or for every service. Unknown
+    counts as yes. A unit masked (linked to /dev/null) isn't started, so it sets nothing."""
     section = snapshot.sections.get("systemd")
     if section is None or not section.complete:
         return True
-    dropins = {f"{unit}.d"}
-    stem = unit.removesuffix(".service")
-    parts = stem.split("-")
-    dropins |= {"-".join(parts[:n]) + "-.service.d" for n in range(1, len(parts))}
-    for where in section.items:
-        folder, _, name = where.rpartition("/")
-        above, _, inside = folder.rpartition("/")
-        if name == unit and folder not in _PACKAGED_UNITS:
-            if not folder.endswith((".wants", ".requires", ".upholds")):
+    found = [
+        (match[1], match[2], match[3], item)
+        for where, item in section.items.items()
+        if (match := _SYSTEM_UNITS.fullmatch(where)) and isinstance(item, dict)
+    ]
+    names = {unit}
+    for _, name, below, item in found:  # links to it: "dbus-org.freedesktop.fwupd.service"
+        if below is None and str(item.get("link_target") or "").rpartition("/")[2] == unit:
+            names.add(name)
+    prefixes = set()
+    for name in names:
+        parts = name.removesuffix(".service").split("-")
+        prefixes |= {"-".join(parts[:n]) + "-.service.d" for n in range(1, len(parts))}
+    template = unit.partition("@")[0] + "@" if "@" in unit else None  # its instances too
+    for folder, name, below, item in found:
+        if name.endswith(".d"):
+            if below is None and item.get("type") == "d":
+                continue  # the folder itself: what is in it counts; a link to one isn't followed
+            if (
+                name.removesuffix(".d") in names
+                or name in prefixes
+                or (template and name.startswith(template))
+                or (name == "service.d" and folder not in _PACKAGED_UNITS)
+            ):
                 return True
-        if inside in dropins or (inside == "service.d" and above not in _PACKAGED_UNITS):
-            return True
+        elif below is None and folder not in _PACKAGED_UNITS:
+            if name == unit or (template and name.startswith(template)):
+                own = {f"{packaged}/{unit}" for packaged in _PACKAGED_UNITS}
+                if item.get("link_target") not in {"/dev/null", *own}:
+                    return True
     return False
 
 
@@ -398,7 +422,9 @@ def opened_by_its_service(path: str, item: dict[str, Any], snapshot: Any) -> boo
     2026-12-26): systemd sets a service's state, cache and log folders at each start, whatever
     the package ships (Alma 10's fwupd: /var/lib/fwupd is 0700 in the package, 0755 once its
     service has run). The unit is exactly its package's, by the digest in rpm's database, and
-    nothing on the server overrides it. Only the mode differs, and nobody but root gains writing."""
+    nothing on the server overrides it. Only the mode differs, neither its group nor others may
+    write there, and a group gains only what everyone does: the group's bits alone may be what an
+    access list gives a named account."""
     if set(item.get("results") or [item.get("result")]) != {"mode"}:
         return False
     services = (snapshot.live or {}).get("package_services")
@@ -410,6 +436,8 @@ def opened_by_its_service(path: str, item: dict[str, Any], snapshot: Any) -> boo
     except ValueError:
         return False
     if not (stat.S_ISDIR(now) and stat.S_ISDIR(expected)) or now & 0o7022:
+        return False
+    if (now & ~expected & 0o070) >> 3 & ~now:
         return False
     for where, service in services.items():
         unit = _SERVICE_UNIT.fullmatch(where)

@@ -114,11 +114,12 @@ def _near(moment, times, window=NEAR_SHUTDOWN) -> bool:
 def _before_first_start(context: Context, records) -> Callable[[datetime], bool]:
     """Tells whether an audit daemon's end is from before this server's first start: its
     maker's image ran for a while when it was made, and its audit log came along (AlmaLinux's
-    cloud images). Everything has to agree, so that a stop on a server in use never passes for
-    one: the login records hold a shutdown at that moment, nothing in the logs is much older,
-    no start is known from before it, nothing at all is logged between it and the first start,
-    the audit log begins again after that, and the baseline and the previous check are later.
-    Times are the server's own, sorted once: the log can hold many such ends."""
+    cloud images). Such an end is low (John, 2026-12-27), and everything has to agree, so that
+    a stop on a server in use never passes for one: the login records hold a shutdown at that
+    moment, nothing in the logs is much older, no start is known from before it, nothing at
+    all is logged between it and the first start, the audit log begins again after that, and
+    the baseline and the previous check are later. Times are the server's own, sorted once:
+    the log can hold many such ends."""
     boots, shutdowns, logged = [], [], [t for t, _ in records if t]
     for event in context.events:
         at = parse_time(event.time) or parse_time(event.corrected)
@@ -132,10 +133,15 @@ def _before_first_start(context: Context, records) -> Callable[[datetime], bool]
     logged.sort()
     shutdowns.sort()
     first = min(boots, default=None)
-    seen = [t for t in map(parse_time, (context.baseline_time, context.previous_time)) if t]
-    if first is None or not any(
-        t and t >= first - SAME_SHUTDOWN and line.startswith("type=DAEMON_START")
-        for t, line in records
+    checks = [t for t in (context.baseline_time, context.previous_time) if t]
+    seen = [parse_time(t) for t in checks]
+    if (
+        first is None
+        or None in seen
+        or not any(
+            t and t >= first - SAME_SHUTDOWN and line.startswith("type=DAEMON_START")
+            for t, line in records
+        )
     ):
         return lambda when: False
 

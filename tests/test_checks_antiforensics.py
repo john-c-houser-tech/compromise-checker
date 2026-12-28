@@ -557,6 +557,13 @@ def test_the_images_stop_is_told_from_a_later_one():
     ]
 
 
+def test_a_check_time_that_cant_be_read_never_makes_it_low():
+    for field in ("baseline_time", "previous_time"):
+        context = Context("host1", "b1", IMAGE_EVENTS, image_log(), **{field: "no time"})
+        [found] = [f for f in run_checks(context)[0] if f.check == "logs.stopped"]
+        assert found.band == "high", field
+
+
 def test_the_servers_own_clock_decides():
     """`corrected` moves every event by the clock's offset; the audit log's times don't."""
     late = [replace(e, corrected=(T0 + timedelta(days=99)).isoformat()) for e in IMAGE_EVENTS]

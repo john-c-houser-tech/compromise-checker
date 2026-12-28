@@ -29,7 +29,8 @@ reviewed.
 - A new server made from AlmaLinux's cloud image no longer reads "Elevated" on its first check.
   The image comes with an old audit log that ends with a stop, from when AlmaLinux made it. The
   finding is still listed, now rated low, when the login records and the other logs agree that it
-  was before the server's first start. A stop at any other time is rated as before.
+  was before the server's first start. A stop at any other time is rated as before. A whitelist
+  rule you have for that finding covers the low one only if it names `audit_image`, or no variant.
 - A damaged entry in rpm's database can no longer stop the check of the other packages' files.
 
 ## 0.3.11 (2026-12-26)

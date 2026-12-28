@@ -1,12 +1,13 @@
 """Anti-forensics checks (PR 2.5, DESIGN.md §8.10)."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 from test_checks import T0, ev, of
 from test_checks_live import proc, snap
 
-from checker.checks import Context, run_checks
+from checker.checks import Context, antiforensics, run_checks
 from checker.snapshot import compare
 
 PREVIOUS = (T0 - timedelta(days=1)).isoformat()
@@ -502,11 +503,15 @@ def test_an_audit_log_from_the_making_of_the_image_is_low():
     [
         [e for e in IMAGE_EVENTS if e.type != "system.shutdown_record"],
         [e for e in IMAGE_EVENTS if not e.type.startswith("system.boot")],
-        # The shutdown was another one.
-        [*IMAGE_EVENTS[2:], ev("system.shutdown_record", 5, source=WTMP)],
+        # The shutdown was another one, or another event.
+        [*IMAGE_EVENTS[2:], ev("system.shutdown_record", 2, source=WTMP)],
+        [*IMAGE_EVENTS[2:], ev("system.shutdown_record", -2, source=WTMP)],
+        [*IMAGE_EVENTS[2:], ev("login.ended", 0, source=WTMP)],
+        # In use long before it, its own start older than the logs reach.
+        [*IMAGE_EVENTS, ev("login.accepted", -1500)],
         # Started before it, or in use between it and the start.
-        [*IMAGE_EVENTS, ev("system.boot", -3000, source=WTMP)],
-        [*IMAGE_EVENTS, ev("system.boot_journal", -3000, source="boots")],
+        [*IMAGE_EVENTS, ev("system.boot", -300, source=WTMP)],
+        [*IMAGE_EVENTS, ev("system.boot_journal", -300, source="boots")],
         [*IMAGE_EVENTS, ev("login.accepted", 700)],
         [*IMAGE_EVENTS, ev("login.accepted", 700, own=True)],
     ],
@@ -520,9 +525,58 @@ def test_the_audit_log_itself_must_agree():
     at = int((T0 + timedelta(minutes=700)).timestamp())
     between = f"type=MAC_STATUS msg=audit({at}.1:5): enforcing=1 old_enforcing=1"
     never_again = snap({"audit_records": image_log().live["audit_records"][:1], "processes": []})
-    for log in (image_log(0, 40000, between), never_again):
+    only_before = image_log(0, -300)
+    long_before = f"type=DAEMON_START msg=audit({at - 700 * 60 - 172800}.1:5): op=start"
+    other = snap(
+        {
+            "audit_records": [
+                line.replace("DAEMON_START", "MAC_STATUS")
+                for line in image_log().live["audit_records"]
+            ],
+            "processes": [],
+        }
+    )
+    for log in (
+        image_log(0, 40000, between),
+        image_log(0, 40000, long_before),
+        never_again,
+        only_before,
+        other,
+    ):
         [found] = of(run(IMAGE_EVENTS, log), "logs.stopped")
         assert (found.variant, found.band) == ("audit_daemon", "high")
+
+
+def test_the_images_stop_is_told_from_a_later_one():
+    later = int((T0 + timedelta(minutes=50000)).timestamp())
+    log = image_log(0, 40000, f"type=DAEMON_END msg=audit({later}.1:9): op=terminate auid=0")
+    found = of(run(IMAGE_EVENTS, log), "logs.stopped")
+    assert sorted((f.variant, f.band) for f in found) == [
+        ("audit_daemon", "high"),
+        ("audit_image", "low"),
+    ]
+
+
+def test_the_servers_own_clock_decides():
+    """`corrected` moves every event by the clock's offset; the audit log's times don't."""
+    late = [replace(e, corrected=(T0 + timedelta(days=99)).isoformat()) for e in IMAGE_EVENTS]
+    [found] = of(run(late, image_log()), "logs.stopped")
+    assert found.variant == "audit_image"
+
+
+def test_many_stops_in_a_long_log_take_no_longer(monkeypatch):
+    reads = []
+    real = antiforensics.parse_time
+    monkeypatch.setattr(antiforensics, "parse_time", lambda t: reads.append(t) or real(t))
+    ends = [
+        f"type=DAEMON_END msg=audit({int(T0.timestamp()) + 60 * n}.1:{n}): op=terminate"
+        for n in range(50000, 50400)
+    ]
+    run(
+        [*IMAGE_EVENTS, *(ev("login.accepted", 40001) for _ in range(500))],
+        image_log(0, 40000, *ends),
+    )
+    assert len(reads) < 5000
 
 
 def test_a_server_checked_before_the_stop_was_in_use():

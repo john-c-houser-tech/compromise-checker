@@ -686,6 +686,15 @@ directories, web shells, back-dated files, names chosen to pass for system
 ones, and set-user-ID or capability files outside the system directories
 (DESIGN.md §8.6).
 
+**A start-up image being built:** a kernel update, and the first boot of a
+RHEL-family server, build one with `dracut`, `mkinitramfs` or `mkinitcpio`,
+which unpacks a small system in `/tmp` or `/var/tmp` (programs, `init`, device
+nodes) and removes it at the end. While root runs one of them, the walks wait
+for it, up to a minute and at most a quarter of the collection's remaining
+time; an `image_build` record says how long, and whether it finished. Whatever
+is there afterwards is sent as ever, so nothing is hidden by such a name. A
+build that takes longer, or starts during the walk, is still listed.
+
 **Walks** (see "Directory walks") — the scratch places and `/dev` within a
 quarter of the module's remaining time, then the web roots within half of
 what is left, then the privileged search with the rest, so no search can

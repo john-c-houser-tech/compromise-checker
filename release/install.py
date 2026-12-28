@@ -463,15 +463,19 @@ class Sign(NamedTuple):
 
 
 def _listeners(ss_output: str) -> list:
-    """(address, port, program) for each listening TCP socket in `ss -Hltnp`."""
+    """(address, port, program) for each listening TCP socket in `ss -Hltnp`. A name that starts
+    with "(" is systemd about to start a program, a login prompt say, which can wait some seconds
+    after a boot: until then it has systemd's own sockets open, so it's passed over when anything
+    else has them."""
     found = []
     for line in ss_output.splitlines():
         parts = line.split()
         if len(parts) < 4:
             continue
         address, _, port = parts[3].rpartition(":")
-        program = re.search(r'users:\(\("([^"]+)"', line)
-        found.append((address.strip("[]"), port, program.group(1) if program else "unknown"))
+        programs = re.findall(r'\("([^"]+)",pid=', line)
+        program = next((p for p in programs if not p.startswith("(")), (programs or ["unknown"])[0])
+        found.append((address.strip("[]"), port, program))
     return found
 
 

@@ -7981,7 +7981,9 @@ def building_image(unreadable):
         for line in (read_small(f"/proc/{name}/status") or "").splitlines():
             key, _, value = line.partition(":")
             facts[key] = value.split()
-        if facts.get("Uid", [])[1:2] != ["0"] or facts.get("State", [])[:1] == ["Z"]:
+        # Real and effective: `su` run by a user through a link named dracut is root's only by
+        # the second, and would hold up every check from its password prompt.
+        if facts.get("Uid", [])[:2] != ["0", "0"] or facts.get("State", [])[:1] == ["Z"]:
             continue
         program = " ".join(facts.get("Name", []))
         if program in SCRIPT_SHELLS and name not in unreadable:

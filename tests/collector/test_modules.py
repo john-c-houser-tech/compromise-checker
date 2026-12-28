@@ -4862,8 +4862,8 @@ class UnusualFilesTests(FixtureRoot):
         collector.main(unusual_settings(None), out=out)
         return [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
 
-    def building(self, name="dracut", uid=0, state="S (sleeping)", words=()):
-        status = f"Name:\t{name}\nState:\t{state}\nUid:\t1000\t{uid}\t{uid}\t{uid}\n"
+    def building(self, name="dracut", uid=0, real=0, state="S (sleeping)", words=()):
+        status = f"Name:\t{name}\nState:\t{state}\nUid:\t{real}\t{uid}\t{uid}\t{uid}\n"
         self.write("proc/7/status", status.encode())
         self.write("proc/7/cmdline", b"".join(word + b"\0" for word in words))
 
@@ -4874,7 +4874,8 @@ class UnusualFilesTests(FixtureRoot):
             ({"name": "mkinitcpio"}, True),
             ({"name": "dracut-install"}, False),
             ({"name": "x dracut"}, False),
-            ({"uid": 1000}, False),
+            ({"uid": 1000, "real": 1000}, False),
+            ({"real": 1000}, False),  # su, through a link of a user's named dracut
             ({"state": "Z (zombie)"}, False),
             # As on Arch, whose script starts with "#!/usr/bin/env bash".
             ({"name": "bash", "words": (b"bash", b"/usr/bin/mkinitcpio", b"-P")}, True),
@@ -4931,6 +4932,7 @@ class UnusualFilesTests(FixtureRoot):
         records = self.run_shares(IMAGE_BUILD_WAIT=0.2, IMAGE_BUILD_POLL=0.05)
         [wait] = records_named(records, "image_build")
         self.assertFalse(wait["finished"])
+        self.assertLess(wait["waited_seconds"], 10)  # and not the share of the whole time
         files = {r["path"] for r in records_named(records, "unusual_file")}
         self.assertIn("/var/tmp/dracut.x/init", files)
 
@@ -4945,6 +4947,18 @@ class UnusualFilesTests(FixtureRoot):
         self.assertLess(wait["waited_seconds"], 1)  # a quarter of a second, and one look more
         self.assertAlmostEqual(run.deadline - before, wait["waited_seconds"], delta=0.1)
         self.assertLessEqual(run.deadline, run.overall)
+
+    def test_a_module_knows_when_the_whole_collection_ends(self):
+        collector = load_collector(self.root)
+        seen = []
+        collector.wait_for_image_build = lambda run, module: seen.append(run)
+        collector.main(unusual_settings(None), out=io.BytesIO())
+        limits = json.loads(unusual_settings(None))["limits"]
+        self.assertAlmostEqual(
+            seen[0].overall - seen[0].deadline,
+            limits["overall_seconds"] - limits["module_seconds"],
+            delta=2,
+        )
 
     def test_nothing_is_waited_for_without_a_build(self):
         self.write("tmp/a", b"x")

@@ -491,10 +491,17 @@ set-user-ID bit shows), the owner and group (by name, as rpm does, through
 `/etc/passwd` and `/etc/group`) and a symbolic link's target, honouring
 each file's verify flags: `%ghost` files are skipped, a missing `%missingok` file is
 fine, files not installed (excluded documentation, another architecture)
-are left out. Critical paths go first, as for dpkg. Changes still in
-SQLite's write-ahead log aren't seen by an immutable read, so the summary
-says when that log is not empty (`wal_pending`): recently changed packages
-may then look changed. The database directory is listed first
+are left out. Critical paths go first, as for dpkg. rpm can leave its newest
+installs in SQLite's write-ahead log (`rpmdb.sqlite-wal`), which an immutable
+read doesn't see: AlmaLinux 10's cloud image comes that way. So where that log
+isn't empty it's read too, as `software` reads dnf's (below): applied in
+memory, checked by SQLite's own checksums, with nothing written. It's left out
+when it can't be read whole (over 128 MB with the database, damaged, or
+changing meanwhile), and where SQLite would take it otherwise than this
+reader does: another page size, an index (`-shm`) that counts other
+transactions or says the database already has pages it doesn't, a table that
+isn't rpm's own. The summary says so
+(`wal_pending`): recently changed packages may then look changed. The database directory is listed first
 (`checksum_store`: names, sizes, times; the database is large and changes
 on every install, so it isn't hashed). File capabilities (rpm -V's `P`)
 are compared too: the file's `security.capability` attribute, decoded (see
@@ -969,9 +976,9 @@ packages installed system-wide by hand.
 
 **Reads:**
 - the installed packages (at most 20,000): from rpm's SQLite database,
-  opened immutable as `package_verify` opens it (no locks, no `-shm` or
-  `-wal` file; changes still only in its write-ahead log aren't seen, and
-  `packages_pending` says so), name, version-release (with its epoch),
+  read with its write-ahead log as `package_verify` reads it (no locks, no
+  `-shm` or `-wal` file made; `packages_pending` says when the log couldn't
+  be read, so its changes aren't seen), name, version-release (with its epoch),
   architecture and install time; and from dpkg's status file, where there
   is one too, name, version and architecture, with the modification time
   of the package's file list in `/var/lib/dpkg/info` as its install time;

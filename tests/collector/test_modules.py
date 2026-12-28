@@ -3928,6 +3928,214 @@ class RpmVerifyTests(FixtureRoot):
             self.assertEqual(sent(**other), 0, other)
         self.assertEqual(sent(limit=1), 1)
 
+    def rpm_in_the_log(self):
+        """rpm's database as AlmaLinux 10's cloud image has it: `base` in the file, and in the
+        write-ahead log only, `late` installed and `base` updated so it has /usr/sbin/new too.
+        The writer stays open: closing it would move the log into the file."""
+        import sqlite3
+
+        def package(name, *paths):
+            files = [(p, b"\x7fELF" + p.encode(), 0o100755, 0, "") for p in paths]
+            for p, content, _, _, _ in files:
+                self.write(p[1:], content)
+                Path(self.root, p[1:]).chmod(0o755)
+            return rpm_package(name, files)
+
+        self.write("etc/passwd", f"root:x:{os.getuid()}:{os.getgid()}::/root:/bin/bash\n".encode())
+        self.write("etc/group", f"root:x:{os.getgid()}:\n".encode())
+        database = Path(self.root, "usr/lib/sysimage/rpm/rpmdb.sqlite")
+        database.parent.mkdir(parents=True)
+        writer = sqlite3.connect(database)
+        self.addCleanup(writer.close)
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute(
+            "CREATE TABLE IF NOT EXISTS 'Packages'"
+            " (hnum INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL)"
+        )
+        insert = "INSERT INTO Packages (blob) VALUES (?)"
+        writer.execute(insert, (package("base", "/usr/bin/old"),))
+        writer.commit()
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        many = [f"/usr/bin/late{i}" for i in range(200)]  # a header over several pages
+        writer.execute(insert, (package("late", *many),))
+        writer.commit()
+        writer.execute("DELETE FROM Packages WHERE hnum = 1")
+        writer.execute(insert, (package("base", "/usr/bin/old", "/usr/sbin/new"),))
+        writer.commit()
+        return database
+
+    def seen_of_rpm(self, database):
+        """(packages listed, programs that belong to none, files of the packages verified,
+        whether the software and package_verify modules say the log wasn't read)."""
+        before = {p.name: p.stat().st_mtime_ns for p in database.parent.iterdir()}
+        records = collect(self.root, ["software", "system_files", "package_verify"])
+        after = {p.name: p.stat().st_mtime_ns for p in database.parent.iterdir()}
+        self.assertEqual(after, before)  # nothing written
+        [summary] = records_named(records, "package_verify_summary")
+        return (
+            sorted(r["name"] for r in records_named(records, "package")),
+            sorted(r["path"] for r in records_named(records, "unowned_executable")),
+            summary["files"],
+            (bool(records_named(records, "packages_pending")), summary["wal_pending"]),
+        )
+
+    def test_packages_still_in_rpms_write_ahead_log_are_read(self):
+        """AlmaLinux 10's cloud image has its last installs only there: 33 of its own programs
+        looked as if they belonged to no package."""
+        database = self.rpm_in_the_log()
+        self.write("usr/bin/planted", b"\x7fELF planted")
+        Path(self.root, "usr/bin/planted").chmod(0o755)
+        self.assertEqual(
+            self.seen_of_rpm(database),
+            (["base", "late"], ["/usr/bin/planted"], 202, (False, False)),
+        )
+
+    def test_a_write_ahead_log_that_cant_be_read_leaves_the_file_and_says_so(self):
+        database = self.rpm_in_the_log()
+        log = Path(str(database) + "-wal")
+        whole = log.read_bytes()
+        damaged = bytearray(whole)
+        damaged[40] ^= 1  # the first frame's checksum no longer holds, and commits follow
+        other = Path(self.root, "other")
+        other.write_bytes(whole)
+        for case in ("no log at all", "damaged", "link"):
+            log.unlink()
+            if case == "link":
+                log.symlink_to(other)
+            else:
+                log.write_bytes(damaged if case == "damaged" else b"x" * 100)
+            with self.subTest(case):
+                packages, unowned, files, said = self.seen_of_rpm(database)
+                self.assertEqual((packages, files, said), (["base"], 1, (True, True)))
+                self.assertEqual(len(unowned), 201)
+
+    def rpm_seen_both_ways(self, database):
+        """What rpm_headers gives (headers, pending), and what SQLite itself reads from a copy
+        (it tidies the log away when done), or None if it refuses."""
+        code = (
+            "import sqlite3,sys,hashlib\nc=sqlite3.connect(sys.argv[1])\n"
+            "for (b,) in c.execute('SELECT blob FROM Packages'):\n"
+            "    print(hashlib.sha256(b).hexdigest())"
+        )
+        collector = load_collector(self.root)
+        run, _ = direct_run(collector)
+        where = "/" + str(database.relative_to(self.root))
+        try:
+            with collector.rpm_headers(run, where) as (headers, pending):
+                ours = [hashlib.sha256(h).hexdigest() for h in headers]
+        except Exception as exc:  # noqa: BLE001 - as SQLite's own refusal of the file
+            ours, pending = type(exc).__name__, True
+        copy = Path(tempfile.mkdtemp(dir=self.root), "copy")
+        for end in ("", "-wal"):
+            shutil.copy(str(database) + end, str(copy) + end)
+        found = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", code, str(copy)], capture_output=True, text=True, timeout=20
+        )
+        return ours, bool(pending), found.stdout.split() if not found.returncode else None
+
+    def test_a_log_sqlite_reads_otherwise_is_never_believed(self):
+        """An intruder's log must not show this check packages that rpm doesn't see."""
+        import sqlite3
+
+        def frames(page_size, salts, running, pages, collector):
+            out = b""
+            for number, commit, page in pages:
+                head = struct.pack(">2I", number, commit)
+                running = collector._wal_sum(
+                    page, False, *collector._wal_sum(head, False, *running)
+                )
+                out += head + salts + struct.pack(">2I", *running) + page
+            return out
+
+        collector = load_collector(self.root)
+        cases = {}
+        # The database is open in another program, whose index doesn't count the last frame.
+        database = self.rpm_in_the_log()
+        log = Path(str(database) + "-wal")
+        whole = log.read_bytes()
+        ours, pending, theirs = self.rpm_seen_both_ways(database)
+        self.assertEqual((ours, pending), (theirs, False))  # as it is
+        size = struct.unpack(">I", whole[8:12])[0]
+        last = whole[-(24 + size) :]
+        planted = bytearray(last[24:])
+        cases["a frame the index doesn't count"] = whole + frames(
+            size,
+            whole[16:24],
+            struct.unpack(">2I", last[16:24]),
+            [(struct.unpack(">I", last[:4])[0], struct.unpack(">I", last[4:8])[0], bytes(planted))],
+            collector,
+        )
+        head = struct.pack(">6I", 0x377F0682, 3007000, 1024, 0, 1, 2)
+        running = collector._wal_sum(head, False, 0, 0)
+        cases["another page size"] = (
+            head
+            + struct.pack(">2I", *running)
+            + frames(1024, head[16:24], running, [(1, 40, bytes(1024))], collector)
+        )
+        for case, content in cases.items():
+            with self.subTest(case):
+                log.write_bytes(content)
+                _, pending, _ = self.rpm_seen_both_ways(database)
+                self.assertTrue(pending)
+        # Another table than rpm's: names in it could be told apart otherwise than by SQLite.
+        for number, columns in enumerate(
+            ("x BLOB DEFAULT 'a, blob q', blob BLOB, y BLOB", "hnum INTEGER PRIMARY KEY, y, blob")
+        ):
+            other = Path(self.root, f"other{number}.sqlite")
+            writer = sqlite3.connect(other)
+            self.addCleanup(writer.close)
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.execute(f"CREATE TABLE Packages ({columns})")
+            writer.execute("INSERT INTO Packages (blob, y) VALUES (x'01', x'02')")
+            writer.commit()
+            with self.subTest(columns):
+                self.assertTrue(self.rpm_seen_both_ways(other)[1])
+
+    def test_a_database_whose_pages_lead_round_costs_little(self):
+        """Each page of a tree can name thousands of others: refused once there are more than
+        the database has."""
+        collector = load_collector(self.root)
+        run = types.SimpleNamespace(check_time=lambda: None)
+        size, count = 4096, 50
+        page = bytearray(size)
+        page[0] = 5
+        page[3:5] = struct.pack(">H", 2000)
+        page[8:12] = struct.pack(">I", 3)
+        data = bytearray(bytes(page) * count)
+        data[:100] = bytes(100)
+        data[:16] = b"SQLite format 3\0"
+        data[16:24] = bytes([16, 0, 2, 2, 0, 64, 32, 32])
+        data[44:48] = data[56:60] = struct.pack(">I", 1)
+        data[47] = 4
+        with self.assertRaisesRegex(ValueError, "more pages"):
+            list(collector._SqliteImage(run, data).rows(2))
+        for at, value in ((18, 3), (21, 65), (47, 9)):  # what SQLite refuses to open
+            odd = bytearray(data)
+            odd[at] = value
+            with self.assertRaises(ValueError):
+                collector._SqliteImage(run, odd)
+
+    def test_rpms_write_ahead_log_cant_use_up_the_modules_time(self):
+        from unittest import mock
+
+        database = self.rpm_in_the_log()
+        collector = load_collector(self.root)
+        run, _ = direct_run(collector)
+        deadline = run.deadline
+
+        def endless(run, *_):
+            self.assertLess(run.deadline, deadline)
+            raise collector.ModuleTimeout
+
+        where = "/" + str(database.relative_to(self.root))
+        with (
+            mock.patch.object(collector, "apply_wal", endless),
+            collector.rpm_headers(run, where) as (headers, pending),
+        ):
+            self.assertEqual((len(list(headers)), pending > 0), (1, True))
+        self.assertEqual(run.deadline, deadline)
+
     def test_a_header_with_values_of_another_type_is_one_malformed_header(self):
         """A package name that is a list, or flags that are text, ended the whole module."""
         from unittest import mock
@@ -3936,7 +4144,7 @@ class RpmVerifyTests(FixtureRoot):
         folder = [("/var/lib/x", None, 0o040700, 0, "")]
         real = collector.RpmHeader.get
         run = types.SimpleNamespace(check_time=lambda: None)
-        rows = [(rpm_package("p", folder),)]
+        rows = [rpm_package("p", folder)]
         self.assertEqual(collector._rpm_entries(run, rows)[1:3], (1, 0))
         for tag, value in ((collector.RPMTAG_NAME, ["p"]), (collector.RPMTAG_FILEFLAGS, ["1"])):
             wrong = lambda self, t, tag=tag, value=value: value if t == tag else real(self, t)  # noqa: E731
@@ -9071,8 +9279,27 @@ class PackageHistoryReviewTests(FixtureRoot):
         index[16:20] = struct.pack("=I", 999)
         index[32:40] = data[16:24]
         self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
-        index[32:40] = b"otherlog"  # an index left from another log says nothing
-        self.assertIsNotNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
+        index[16:20] = struct.pack("=I", 0)  # fewer: SQLite, going by it, sees less
+        self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
+        index[32:40] = b"otherlog"  # another log's index, but this one has something new
+        self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
+        applied = collector.apply_wal(run, db.read_bytes(), data, bytes(48))  # no index yet
+        self.assertIsNotNone(applied)
+        # The index says the first frames are in the database already: SQLite looks there.
+        frame = 24 + struct.unpack(">I", data[8:12])[0]
+        live = bytearray(100)
+        live[16:20] = struct.pack("=I", (len(data) - 32) // frame)
+        live[32:40] = data[16:24]
+        self.assertIsNotNone(collector.apply_wal(run, db.read_bytes(), data, bytes(live)))
+        live[96:100] = struct.pack("=I", (len(data) - 32) // frame)
+        self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(live)))
+        self.assertEqual(collector.apply_wal(run, applied, data, bytes(live)), applied)
+        # As much in the database as in the log, but the index stops at an earlier transaction.
+        live[16:20] = struct.pack("=I", 1)
+        self.assertIsNone(collector.apply_wal(run, bytes(applied), data, bytes(live)))
+        # A log started over, all of it in the database already: nothing is missed.
+        again = collector.apply_wal(run, bytes(applied), data, bytes(index))
+        self.assertEqual(again, applied)
 
     def test_a_log_claiming_a_huge_database_is_refused_without_allocating_it(self):
         collector = load_collector(self.root)
@@ -9086,7 +9313,8 @@ class PackageHistoryReviewTests(FixtureRoot):
         first, second = collector._wal_sum(page, False, first, second)
         wal = header + frame + struct.pack(">4I", 1, 2, first, second) + page
         with self.assertRaises(ValueError):
-            collector.apply_wal(run, b"", wal)
+            collector.apply_wal(run, bytes(16) + b"\x02\x00" + bytes(494), wal)
+        self.assertIsNone(collector.apply_wal(run, b"", wal))  # SQLite: an empty database
 
     def test_odd_bytes_are_refused_before_they_cost_anything(self):
         collector = load_collector(self.root)
@@ -9094,6 +9322,11 @@ class PackageHistoryReviewTests(FixtureRoot):
             collector._columns("CREATE TABLE t (" + "/*" * 40000)
         with self.assertRaises(ValueError):
             collector._columns("CREATE TABLE t (id INTEGER, PRIMARY KEY(id))")
+        with self.assertRaises(ValueError):  # a comma in the text: columns told wrongly
+            collector._columns("CREATE TABLE t (a TEXT DEFAULT 'x, b y', b TEXT)")
+        self.assertEqual(
+            collector._columns("CREATE TABLE t (a TEXT DEFAULT '', b TEXT)"), (["a", "b"], None)
+        )
         with self.assertRaises(ValueError):
             collector._record(b"\x83\xff\x7f" + bytes(10))
 

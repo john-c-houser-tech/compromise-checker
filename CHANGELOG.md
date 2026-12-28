@@ -31,7 +31,14 @@ reviewed.
   finding is still listed, now rated low, when the login records and the other logs agree that it
   was before the server's first start. A stop at any other time is rated as before. A whitelist
   rule you have for that finding covers the low one only if it names `audit_image`, or no variant.
+- A check made while a server builds its start-up image, as a kernel update or Rocky's first boot
+  does, no longer takes the build's temporary files for an intruder's, which could read
+  "Critical". The check waits up to a minute for the build to end, then looks. Whatever is still
+  there is reported as before.
 - A damaged entry in rpm's database can no longer stop the check of the other packages' files.
+- The installer no longer takes a login prompt that is still starting for another service using the
+  machine. On Rocky Linux, an install in the first seconds after start-up could stop, or ask,
+  because of it.
 
 ## 0.3.11 (2026-12-26)
 

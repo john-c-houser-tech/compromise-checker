@@ -195,7 +195,10 @@ The main commands and their options are described in
 - **Arch and Omarchy.** The same proofs ran on servers made Arch and Omarchy.
   The collector wrote nothing, every planted compromise produced its
   finding, with all three attack chains recognised, and their fresh servers
-  score Low.
+  score Low. For Omarchy that takes an internet connection where the tool runs:
+  two of Omarchy's login settings files run commands, and the tool checks that
+  both match the signed packages. When it can't, a fresh Omarchy server reads
+  Elevated (about 27%).
 - **One gap.** Red Hat Enterprise Linux itself hasn't been tested. Rocky
   Linux and AlmaLinux, built from the same sources, stand in for it. Red
   Hat's own subscription and Insights services may raise findings no run has

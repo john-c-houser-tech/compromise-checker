@@ -10148,6 +10148,10 @@ class _SqliteImage:
             raise ValueError("file format")
         if struct.unpack(">I", data[44:48])[0] not in (1, 2, 3, 4):
             raise ValueError("schema format")
+        # Its own page count, where that was written with the last change (SQLite's own test).
+        counted = struct.unpack(">I", data[28:32])[0]
+        if data[24:28] == data[92:96] and counted > len(data) // self.page_size:
+            raise ValueError("fewer pages than it says it has")
         self.usable = self.page_size - data[20]
         if self.usable < 480:
             raise ValueError("usable size")
@@ -10402,7 +10406,8 @@ def _rpm_headers_with_log(run, database):
 def rpm_headers(run, database):
     """(every package's header, bytes of a write-ahead log that couldn't be read or 0) from
     rpm's database. rpm can leave its newest installs in the log only, as AlmaLinux 10's cloud
-    image has them, so the log is applied in memory, checked by SQLite's own checksums.
+    image has them, so the log is applied in memory, checked by SQLite's own checksums (John,
+    2026-12-27).
     Without one, or where it can't be read, SQLite reads the file, opened immutable: no locks,
     and no -shm or -wal file made (running rpm itself as root does both)."""
     pending = _log_bytes(database)

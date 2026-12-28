@@ -4110,7 +4110,7 @@ class RpmVerifyTests(FixtureRoot):
         data[47] = 4
         with self.assertRaisesRegex(ValueError, "more pages"):
             list(collector._SqliteImage(run, data).rows(2))
-        for at, value in ((18, 3), (21, 65), (47, 9)):  # what SQLite refuses to open
+        for at, value in ((18, 3), (21, 65), (31, 51), (47, 9)):  # what SQLite refuses to open
             odd = bytearray(data)
             odd[at] = value
             with self.assertRaises(ValueError):

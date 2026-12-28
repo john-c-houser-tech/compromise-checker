@@ -6,7 +6,9 @@ Intruders cover their tracks; covering them leaves tracks of its own."""
 
 from __future__ import annotations
 
+import bisect
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -93,6 +95,8 @@ WHOLESALE_PROFILES = 10
 # AppArmor profiles that come and go with VMs, containers and snaps.
 TRANSIENT_PROFILES = re.compile(r"^(?:libvirt-|lxd-|docker-|snap\.|snap-update-ns\.|snap-|cri-)")
 BOOT_SETTLING = timedelta(minutes=10)
+SAME_SHUTDOWN = timedelta(minutes=1)  # the audit daemon's end and the shutdown it belongs to
+IMAGE_MAKING = timedelta(days=1)  # at most, from an image's first log line to its last
 
 
 def _shutdowns(context: Context) -> list:
@@ -105,6 +109,54 @@ def _shutdowns(context: Context) -> list:
 
 def _near(moment, times, window=NEAR_SHUTDOWN) -> bool:
     return any(abs(moment - t) <= window for t in times)
+
+
+def _before_first_start(context: Context, records) -> Callable[[datetime], bool]:
+    """Tells whether an audit daemon's end is from before this server's first start: its
+    maker's image ran for a while when it was made, and its audit log came along (AlmaLinux's
+    cloud images). Such an end is low (John, 2026-12-27), and everything has to agree, so that
+    a stop on a server in use never passes for one: the login records hold a shutdown at that
+    moment, nothing in the logs is much older, no start is known from before it, nothing at
+    all is logged between it and the first start, the audit log begins again after that, and
+    the baseline and the previous check are later. Times are the server's own, sorted once:
+    the log can hold many such ends."""
+    boots, shutdowns, logged = [], [], [t for t, _ in records if t]
+    for event in context.events:
+        at = parse_time(event.time) or parse_time(event.corrected)
+        if at is None:
+            continue
+        logged.append(at)
+        if event.type in ("system.boot", "system.boot_journal"):
+            boots.append(at)
+        elif event.type == "system.shutdown_record":
+            shutdowns.append(at)
+    logged.sort()
+    shutdowns.sort()
+    first = min(boots, default=None)
+    checks = [t for t in (context.baseline_time, context.previous_time) if t]
+    seen = [parse_time(t) for t in checks]
+    if (
+        first is None
+        or None in seen
+        or not any(
+            t and t >= first - SAME_SHUTDOWN and line.startswith("type=DAEMON_START")
+            for t, line in records
+        )
+    ):
+        return lambda when: False
+
+    def before(when: datetime) -> bool:
+        if first <= when or any(t <= when for t in seen):
+            return False
+        if logged[0] < when - IMAGE_MAKING:
+            return False
+        near = bisect.bisect_left(shutdowns, when - SAME_SHUTDOWN)
+        if near == len(shutdowns) or shutdowns[near] > when + SAME_SHUTDOWN:
+            return False
+        after = bisect.bisect_right(logged, when + SAME_SHUTDOWN)
+        return logged[after] >= first - SAME_SHUTDOWN if after < len(logged) else False
+
+    return before
 
 
 def _files(snapshot) -> dict[str, dict[str, Any]]:
@@ -247,7 +299,7 @@ def _cleared(path, how, old, current, band) -> Finding:
 @check(
     "logs.stopped",
     "Logging or audit stopped, audit rules removed, audit switched off",
-    variants=("unit", "audit_daemon", "audit_rules", "not_running", "moved"),
+    variants=("unit", "audit_daemon", "audit_image", "audit_rules", "not_running", "moved"),
 )
 def stopped(context: Context) -> list[Finding]:
     shutdowns = _shutdowns(context)
@@ -285,12 +337,24 @@ def stopped(context: Context) -> list[Finding]:
     daemon_starts = [t for t, line in records if t and line.startswith("type=DAEMON_START")]
     rule_adds = [t for t, line in records if t and ADD_RULE.search(line)]
     removals = []
+    before_first_start = _before_first_start(context, records)
     for when, line in records:
         if AUDIT_DAEMON_END.search(line):
             if when is None or _near(when, shutdowns):
                 continue
             if any(timedelta(0) <= t - when <= RESTART for t in daemon_starts):
                 continue  # restarted (an update's condrestart)
+            if before_first_start(when):
+                findings.append(
+                    _audit(
+                        "The audit log ends once before this server's first start",
+                        line,
+                        when,
+                        "audit_image",
+                        band="low",
+                    )
+                )
+                continue
             findings.append(
                 _audit(
                     "The audit daemon stopped, not during a shutdown", line, when, "audit_daemon"
@@ -362,13 +426,13 @@ def _moved(kind: str, changes, context: Context) -> list[Finding]:
     return found
 
 
-def _audit(title, line, when, variant) -> Finding:
+def _audit(title, line, when, variant, band="high") -> Finding:
     at = when.isoformat() if when else None
     return Finding(
         "logs.stopped",
         title,
         COMPROMISE,
-        "high",
+        band,
         line[:300],
         [],
         [],

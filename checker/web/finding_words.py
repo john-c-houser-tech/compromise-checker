@@ -455,6 +455,10 @@ BY_VARIANT = {
         "The core of the system shows a module was loaded, but none is listed. A module may be hiding itself, which is one of the most serious kinds of attack.",
         "Treat this as urgent, and have someone investigate before restarting: a restart loses the evidence.",
     ),
+    ("logs.stopped", "audit_image"): (
+        "The system's audit log stopped once before this server was first started. The image it was made from came with an old log, as AlmaLinux's cloud images do.",
+        "Nothing to do if this server was made from a ready-made image.",
+    ),
     ("logs.stopped", "moved"): (
         "This logging program is now running from a different file than before. It may be an impostor.",
         "Treat this as serious, and have someone check that file before changing anything.",

@@ -252,6 +252,10 @@ Each change, with the reason the results gave for it:
   file was exactly the signed package's. They're now held to the signed package as config files
   are (#250), before the update and after it. Any file that doesn't match keeps its medium, and
   so does every signing key.
+- **An audit log that ended before the server's first start is low, in place of high** (John,
+  2026-12-27; `CHECKS_VERSION` 61). A new AlmaLinux 9 server made from AlmaLinux's own cloud
+  image read 38%: the image comes with the audit log of its making, which ends with a stop. It
+  reads 4.4% now. `docs/checks.md` says what has to agree; any other stop stays high.
 - **A package's folder with the mode its own service gives it is no longer a finding** (John,
   2026-12-26; `CHECKS_VERSION` 60). A clean AlmaLinux 10 server read 7.5%, against 2.0% for the
   other RHEL images, from one medium: `fwupd`'s package ships `/var/lib/fwupd` closed, and its

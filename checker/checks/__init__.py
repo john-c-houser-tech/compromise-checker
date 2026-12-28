@@ -90,7 +90,9 @@ from checker.snapshot import Snapshot
 # finding (John, 2026-12-26), and a network file whose dates alone changed is no change
 # 60: a package's folder with the mode its own service gives it is no change (Alma 10's fwupd;
 # John, 2026-12-26)
-CHECKS_VERSION = 60
+# 61: an audit log that ends before the server's first start, as AlmaLinux's cloud images
+# have, is low (John, 2026-12-27)
+CHECKS_VERSION = 61
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

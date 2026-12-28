@@ -317,8 +317,8 @@ def run_updates(node, patience: float = 1500, pause: float = 5) -> str:
     names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus")
 
     def ask() -> dict[str, str]:
-        """Empty for a lost answer."""
-        command = f"systemctl show {' '.join(f'-p {name}' for name in names)} {unit}"
+        """Empty for a lost answer. `Job`: a start still waiting its turn, none if left out."""
+        command = f"systemctl show {' '.join(f'-p {name}' for name in (*names, 'Job'))} {unit}"
         try:
             shown = node.run(command, timeout=60)
         except subprocess.TimeoutExpired:
@@ -331,7 +331,10 @@ def run_updates(node, patience: float = 1500, pause: float = 5) -> str:
         return "its state before the start couldn't be read"
     # The timer's own run, already going: the start joins it, and it's the one to follow.
     joined = before["ActiveState"] in ("activating", "active")
-    started = node.run(f"systemctl start --no-block {unit}")
+    try:
+        started = node.run(f"systemctl start --no-block {unit}", timeout=60)
+    except subprocess.TimeoutExpired:
+        return "didn't start: no answer in time"
     if started.returncode:
         return f"didn't start: {started.stderr.strip()}"
     deadline = time.monotonic() + patience
@@ -345,7 +348,8 @@ def run_updates(node, patience: float = 1500, pause: float = 5) -> str:
             and (joined or now["InvocationID"] != before["InvocationID"])
         ):
             ended = " ".join(now[name] for name in names[1:])
-            if now["ActiveState"] in ("inactive", "failed"):
+            waiting = now.get("Job", "") not in ("", "0")  # the timer's run ended before ours began
+            if now["ActiveState"] in ("inactive", "failed") and not waiting:
                 return ended
         time.sleep(pause)
     return f"still going after {patience:.0f} seconds: {ended}"

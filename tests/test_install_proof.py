@@ -58,17 +58,19 @@ class Updating:
     """A server whose update service answers `systemctl show` with these, one after another, the
     first before the start; None: no answer in time."""
 
-    def __init__(self, *answers: tuple[str, ...] | None, start: int = 0):
+    def __init__(self, *answers: tuple[str, ...] | None, start: int | None = 0):
         self.answers, self.start, self.asked = list(answers), start, []
 
     def run(self, command: str, **_: object) -> subprocess.CompletedProcess:
         self.asked.append(command)
         if " start " in command:
+            if self.start is None:
+                raise subprocess.TimeoutExpired(command, 60)
             return subprocess.CompletedProcess(command, self.start, "", "no such unit")
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if answer is None:
             raise subprocess.TimeoutExpired(command, 60)
-        names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus")
+        names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus", "Job")
         text = "".join(f"{n}={v}\n" for n, v in zip(names, answer, strict=False))
         return subprocess.CompletedProcess(command, 0 if answer else 1, text, "")
 
@@ -92,16 +94,26 @@ def test_a_run_the_timer_already_started_is_followed():
     assert install_proof.run_updates(node, 60, 0) == install_proof.UPDATES_WENT_WELL
 
 
+def test_a_start_still_waiting_its_turn_is_waited_for():
+    # The timer's run ended before systemd took the start: "b" is over, "c" is ours.
+    node = Updating(GOING, (*DONE, "8905"), ("c", *GOING[1:], "8905"), ("c", *DONE[1:], ""))
+    assert install_proof.run_updates(node, 60, 0) == install_proof.UPDATES_WENT_WELL
+    assert len(node.answers) == 1
+
+
 def test_updates_that_fail_never_start_or_never_end_are_told():
     failed = Updating(NEVER, ("b", "failed", "exit-code", "1"))
     assert install_proof.run_updates(failed, 60, 0) == "failed exit-code 1"
     assert "no such unit" in install_proof.run_updates(Updating(NEVER, start=5), 60, 0)
+    assert "no answer" in install_proof.run_updates(Updating(NEVER, start=None), 60, 0)
     stuck = install_proof.run_updates(Updating(NEVER, GOING), 0.5, 0.01)
     assert stuck.startswith("still going") and "activating" in stuck
 
 
-@pytest.mark.parametrize("before", [(), None])
-def test_an_earlier_run_never_passes_for_this_one(before):
+def test_an_earlier_run_never_passes_for_this_one():
     assert install_proof.run_updates(Updating(EARLIER), 0.5, 0.01).startswith("still going")
-    # With no answer before the start, nothing tells the two apart.
+
+
+@pytest.mark.parametrize("before", [(), None])
+def test_with_no_answer_before_the_start_it_is_not_guessed(before):
     assert "couldn't be read" in install_proof.run_updates(Updating(before, EARLIER), 60, 0)

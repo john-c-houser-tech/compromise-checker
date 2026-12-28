@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+import pytest
 from test_checks import T0, ev, of
 from test_checks_live import proc, snap
 
@@ -464,6 +465,76 @@ def test_journald_precedence_follows_systemd():
         ("/run/systemd/journald.conf.d/notes.txt", ["Storage=bogus"]),
     ]
     assert journald_storage(settings) == "none"
+
+
+def image_log(end=0, start=40000, *more):
+    """An audit log from the making of an image (minutes from T0), and the server's own after."""
+    at = [int((T0 + timedelta(minutes=m)).timestamp()) for m in (end, start)]
+    return snap(
+        {
+            "audit_records": [
+                f"type=DAEMON_END msg=audit({at[0]}.268:9649): op=terminate auid=0 pid=1",
+                f"type=DAEMON_START msg=audit({at[1]}.275:6190): op=start ver=3.1.5",
+                *more,
+            ],
+            "processes": [],
+        }
+    )
+
+
+WTMP = "login_records:/var/log/wtmp"
+IMAGE_EVENTS = [
+    ev("package.install", -5, source="software:dnf"),
+    ev("system.shutdown_record", 0, source=WTMP),
+    ev("system.boot_journal", 40000, source="boots"),
+    ev("system.boot", 40000, source=WTMP),
+    ev("login.accepted", 40001),
+]
+
+
+def test_an_audit_log_from_the_making_of_the_image_is_low():
+    [found] = of(run(IMAGE_EVENTS, image_log()), "logs.stopped")
+    assert (found.variant, found.band) == ("audit_image", "low")
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [e for e in IMAGE_EVENTS if e.type != "system.shutdown_record"],
+        [e for e in IMAGE_EVENTS if not e.type.startswith("system.boot")],
+        # The shutdown was another one.
+        [*IMAGE_EVENTS[2:], ev("system.shutdown_record", 5, source=WTMP)],
+        # Started before it, or in use between it and the start.
+        [*IMAGE_EVENTS, ev("system.boot", -3000, source=WTMP)],
+        [*IMAGE_EVENTS, ev("system.boot_journal", -3000, source="boots")],
+        [*IMAGE_EVENTS, ev("login.accepted", 700)],
+        [*IMAGE_EVENTS, ev("login.accepted", 700, own=True)],
+    ],
+)
+def test_an_audit_daemon_stopped_on_a_server_in_use_stays_high(events):
+    [found] = of(run(events, image_log()), "logs.stopped")
+    assert (found.variant, found.band) == ("audit_daemon", "high")
+
+
+def test_the_audit_log_itself_must_agree():
+    at = int((T0 + timedelta(minutes=700)).timestamp())
+    between = f"type=MAC_STATUS msg=audit({at}.1:5): enforcing=1 old_enforcing=1"
+    never_again = snap({"audit_records": image_log().live["audit_records"][:1], "processes": []})
+    for log in (image_log(0, 40000, between), never_again):
+        [found] = of(run(IMAGE_EVENTS, log), "logs.stopped")
+        assert (found.variant, found.band) == ("audit_daemon", "high")
+
+
+def test_a_server_checked_before_the_stop_was_in_use():
+    def bands(**times):
+        context = Context("web01", "b2", IMAGE_EVENTS, image_log(), **times)
+        return [f.band for f in run_checks(context)[0] if f.check == "logs.stopped"]
+
+    before = (T0 - timedelta(days=1)).isoformat()
+    after = (T0 + timedelta(days=30)).isoformat()
+    assert bands(baseline_time=after, previous_time=after) == ["low"]
+    assert bands(baseline_time=before, previous_time=after) == ["high"]
+    assert bands(previous_time=before) == ["high"]
 
 
 def test_the_audit_daemon_ending_during_a_shutdown_is_routine():

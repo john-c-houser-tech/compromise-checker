@@ -69,6 +69,7 @@ check logs.cleared truncated
 check logs.journald_config
 check logs.stopped
 check logs.stopped audit_daemon
+check logs.stopped audit_image
 check logs.stopped audit_rules
 check logs.stopped moved
 check logs.stopped not_running

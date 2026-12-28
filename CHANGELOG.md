@@ -26,6 +26,10 @@ reviewed.
 - On the RHEL family, a package's folder is no longer reported for its mode when the package's
   own unmodified service gives it exactly that mode (AlmaLinux 10's `fwupd` opens its folder,
   Rocky 9's `bluez` closes its own further).
+- A new server made from AlmaLinux's cloud image no longer reads "Elevated" on its first check.
+  The image comes with an old audit log that ends with a stop, from when AlmaLinux made it. The
+  finding is still listed, now rated low, when the login records and the other logs agree that it
+  was before the server's first start. A stop at any other time is rated as before.
 - A damaged entry in rpm's database can no longer stop the check of the other packages' files.
 
 ## 0.3.11 (2026-12-26)

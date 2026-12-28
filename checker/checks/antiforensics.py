@@ -93,6 +93,7 @@ WHOLESALE_PROFILES = 10
 # AppArmor profiles that come and go with VMs, containers and snaps.
 TRANSIENT_PROFILES = re.compile(r"^(?:libvirt-|lxd-|docker-|snap\.|snap-update-ns\.|snap-|cri-)")
 BOOT_SETTLING = timedelta(minutes=10)
+SAME_SHUTDOWN = timedelta(minutes=1)  # the audit daemon's end and the shutdown it belongs to
 
 
 def _shutdowns(context: Context) -> list:
@@ -105,6 +106,39 @@ def _shutdowns(context: Context) -> list:
 
 def _near(moment, times, window=NEAR_SHUTDOWN) -> bool:
     return any(abs(moment - t) <= window for t in times)
+
+
+def _before_first_start(context: Context, when, records) -> bool:
+    """Whether the audit daemon's end at `when` is from before this server's first start: its
+    maker's image ran once while it was built, and its audit log came along (AlmaLinux's cloud
+    images). Everything has to agree, so that a stop on a server in use never passes for one:
+    the login records hold a shutdown at that moment, no start is known from before it, nothing
+    at all is logged between it and the first start, the audit log begins again after that, and
+    no earlier check saw this server before it. Times are the server's own."""
+
+    def at(event):
+        return parse_time(event.time) or parse_time(event.corrected)
+
+    seen = [parse_time(t) for t in (context.baseline_time, context.previous_time)]
+    if any(t and t <= when for t in seen):
+        return False
+    boots = [at(e) for e in context.events if e.type in ("system.boot", "system.boot_journal")]
+    first = min((t for t in boots if t), default=None)
+    if first is None or first <= when:
+        return False
+    if not any(
+        e.type == "system.shutdown_record" and _near(at(e), [when], SAME_SHUTDOWN)
+        for e in context.events
+        if at(e)
+    ):
+        return False
+    logged = [at(e) for e in context.events] + [t for t, _ in records]
+    if any(t and when + SAME_SHUTDOWN < t < first - SAME_SHUTDOWN for t in logged):
+        return False
+    return any(
+        t and t >= first - SAME_SHUTDOWN and line.startswith("type=DAEMON_START")
+        for t, line in records
+    )
 
 
 def _files(snapshot) -> dict[str, dict[str, Any]]:
@@ -247,7 +281,7 @@ def _cleared(path, how, old, current, band) -> Finding:
 @check(
     "logs.stopped",
     "Logging or audit stopped, audit rules removed, audit switched off",
-    variants=("unit", "audit_daemon", "audit_rules", "not_running", "moved"),
+    variants=("unit", "audit_daemon", "audit_image", "audit_rules", "not_running", "moved"),
 )
 def stopped(context: Context) -> list[Finding]:
     shutdowns = _shutdowns(context)
@@ -291,6 +325,17 @@ def stopped(context: Context) -> list[Finding]:
                 continue
             if any(timedelta(0) <= t - when <= RESTART for t in daemon_starts):
                 continue  # restarted (an update's condrestart)
+            if _before_first_start(context, when, records):
+                findings.append(
+                    _audit(
+                        "The audit log ends once before this server's first start",
+                        line,
+                        when,
+                        "audit_image",
+                        band="low",
+                    )
+                )
+                continue
             findings.append(
                 _audit(
                     "The audit daemon stopped, not during a shutdown", line, when, "audit_daemon"
@@ -362,13 +407,13 @@ def _moved(kind: str, changes, context: Context) -> list[Finding]:
     return found
 
 
-def _audit(title, line, when, variant) -> Finding:
+def _audit(title, line, when, variant, band="high") -> Finding:
     at = when.isoformat() if when else None
     return Finding(
         "logs.stopped",
         title,
         COMPROMISE,
-        "high",
+        band,
         line[:300],
         [],
         [],

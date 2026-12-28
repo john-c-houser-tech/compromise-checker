@@ -140,6 +140,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     # Covering tracks
     "logs.cleared": ("T1685.006",),  # Clear Linux or Mac System Logs
     "logs.stopped": {
+        "audit_image": ("T1685.004",),
         "audit_daemon": ("T1685.004",),  # Disable or Modify Linux Audit System Log
         "audit_rules": ("T1685.004",),
         # A fake with its name running from elsewhere: Match Legitimate Resource Name.

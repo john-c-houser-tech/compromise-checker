@@ -26,6 +26,10 @@ reviewed.
 - On the RHEL family, a package's folder is no longer reported for its mode when the package's
   own unmodified service gives it exactly that mode (AlmaLinux 10's `fwupd` opens its folder,
   Rocky 9's `bluez` closes its own further).
+- A check made while a server builds its start-up image, as a kernel update or Rocky's first boot
+  does, no longer takes the build's temporary files for an intruder's, which could read
+  "Critical". The check waits up to a minute for the build to end, then looks. Whatever is still
+  there is reported as before.
 - A damaged entry in rpm's database can no longer stop the check of the other packages' files.
 - The installer no longer takes a login prompt that is still starting for another service using the
   machine. On Rocky Linux, an install in the first seconds after start-up could stop, or ask,

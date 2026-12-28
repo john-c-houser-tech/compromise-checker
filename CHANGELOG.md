@@ -39,6 +39,10 @@ reviewed.
 - The installer no longer takes a login prompt that is still starting for another service using the
   machine. On Rocky Linux, an install in the first seconds after start-up could stop, or ask,
   because of it.
+- A new AlmaLinux 10 server made from the cloud image no longer reads "Elevated" on its first
+  check for its own programs. The image's last package installs are still in a side file of rpm's
+  database, which wasn't read, so those programs seemed to belong to no package. The check now
+  reads that file too, in memory, and writes nothing.
 
 ## 0.3.11 (2026-12-26)
 

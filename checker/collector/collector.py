@@ -5556,26 +5556,22 @@ class RpmHeader:
 
 
 def rpm_entries(run, module, database):
-    """Every packaged file's record from rpm's SQLite database, opened
-    immutable: SQLite then takes no locks and creates no -shm or -wal file
-    (running rpm itself as root does both). Returns (entries, packages,
-    malformed headers, truncated); each entry is (package, path, expected
+    """Every packaged file's record from rpm's database (rpm_headers).
+    Returns (entries, packages, malformed headers, truncated, pending
+    bytes); each entry is (package, path, expected
     digest, algorithm, mode, file flags, verify flags, link target, owner,
     group, capabilities as cap_to_text writes them). Reading stops at
     MAX_PACKAGE_FILES entries (truncated is then True) and at the module's
     deadline (ModuleTimeout)."""
 
-    connection = sqlite_readonly(run, database)
-    try:
-        return _rpm_entries(run, connection.execute("SELECT blob FROM Packages"))
-    finally:
-        connection.close()
+    with rpm_headers(run, database) as (headers, pending):
+        return (*_rpm_entries(run, headers), pending)
 
 
-def _rpm_entries(run, rows):
+def _rpm_entries(run, headers):
     # Headers one at a time, so only the file entries are held in memory.
     entries, packages, malformed, truncated = [], 0, 0, False
-    for (blob,) in rows:
+    for blob in headers:
         if len(entries) >= MAX_PACKAGE_FILES:
             truncated = True
             break
@@ -5695,12 +5691,11 @@ def verify_rpm(run, module, database):
     files are skipped, a missing %missingok file is fine, and each file's
     verify flags are honoured. Sends only the differences and a summary."""
     try:
-        entries, packages, malformed, listing_cut = rpm_entries(run, module, database)
+        entries, packages, malformed, listing_cut, pending = rpm_entries(run, module, database)
     except ImportError:
         run.stream.record(module, "package_verify_unsupported", {"reason": "no sqlite3 module"})
         return
     entries.sort(key=_package_order)
-    wal = path_facts(database + "-wal")
     counts = {
         "checked": 0,
         "changed": 0,
@@ -5860,9 +5855,9 @@ def verify_rpm(run, module, database):
             "critical_checked": critical_checked,
             "files_result": counts,
             "conffiles": config,
-            # Changes still in SQLite's write-ahead log aren't seen by an
-            # immutable read: recently changed packages may look stale.
-            "wal_pending": bool(wal and wal.get("size")),
+            # The write-ahead log couldn't be read: recently changed
+            # packages may look stale.
+            "wal_pending": bool(pending),
             "listing_truncated": listing_cut,
             # False when some installed file went unchecked for any reason.
             "complete": cut is None and not (listing_cut or malformed),
@@ -6989,9 +6984,8 @@ def rpm_owners(run, database, links):
 
     owners, complete, arches, contested, claims, problems = {}, True, {}, set(), {}, []
     facts = {"arches": arches, "contested": contested, "claims": claims, "problems": problems}
-    connection = sqlite_readonly(run, database)
-    try:
-        for (blob,) in connection.execute("SELECT blob FROM Packages"):
+    with rpm_headers(run, database) as (headers, _pending):
+        for blob in headers:
             run.check_time()
             if len(owners) >= MAX_PACKAGE_FILES:
                 problems.append("more package files than the limit")
@@ -7022,8 +7016,6 @@ def rpm_owners(run, database, links):
                 complete = False
                 if len(problems) < 5:
                     problems.append("a package header couldn't be read")
-    finally:
-        connection.close()
     return owners, complete, facts
 
 
@@ -9745,23 +9737,16 @@ def _first(value):
 
 
 def rpm_packages(run, module, database):
-    """Installed packages from rpm's SQLite database, opened immutable (no
-    locks, no -shm or -wal file): name, version, architecture, install
-    time."""
-
-    wal = path(database) + "-wal"
-    try:
-        pending = os.lstat(wal).st_size
-    except OSError:
-        pending = 0
-    if pending:
-        # Opened immutable, the database is read without its write-ahead
-        # log: changes still only there (a very recent install) aren't seen.
-        run.stream.record(module, "packages_pending", {"path": database + "-wal", "bytes": pending})
-    connection = sqlite_readonly(run, database)
+    """Installed packages from rpm's database (rpm_headers): name, version,
+    architecture, install time. `packages_pending` says that its write-ahead
+    log couldn't be read, so a very recent install may be missing."""
     count = 0
-    try:
-        for (blob,) in connection.execute("SELECT blob FROM Packages"):
+    with rpm_headers(run, database) as (headers, pending):
+        if pending:
+            run.stream.record(
+                module, "packages_pending", {"path": database + "-wal", "bytes": pending}
+            )
+        for blob in headers:
             run.check_time()
             if count >= MAX_PACKAGES:
                 run.stream.record(module, "listing_truncated", {"path": database})
@@ -9784,8 +9769,6 @@ def rpm_packages(run, module, database):
                 count += 1
             except (ValueError, struct.error):
                 run.stream.record(module, "malformed_header", {"path": database})
-    finally:
-        connection.close()
 
 
 # Package history (DESIGN.md §5.5): what was installed, upgraded or removed,
@@ -10083,10 +10066,12 @@ def _wal_sum(data, big_endian, first, second):
 
 def apply_wal(run, main, wal, index=b""):
     """The database as its write-ahead log says it now is: every committed transaction applied,
-    in memory, stopping at the first frame whose salt or checksum is wrong, as SQLite itself
-    does. None if the log's header isn't sound, or if there are signs of committed transactions
-    past where reading stopped: a later commit frame, or SQLite's shared-memory index (`index`)
-    counting more frames than were found. Then the log can't be said to have been read."""
+    in memory (in `main` itself, if it's a bytearray), stopping at the first frame whose salt
+    or checksum is wrong, as SQLite itself does. None wherever SQLite could see something else:
+    a log's header that isn't sound or whose page size isn't the database's, a database SQLite
+    takes for empty, a commit frame past where reading stopped, or SQLite's shared-memory index
+    (`index`) counting other frames than were found. Then the log can't be said to have been
+    read."""
     if len(wal) < 32:
         return None
     magic, version, page_size, _, salt1, salt2, sum1, sum2 = struct.unpack(">8I", wal[:32])
@@ -10094,11 +10079,13 @@ def apply_wal(run, main, wal, index=b""):
         return None
     if page_size < 512 or page_size > 65536 or page_size & (page_size - 1):
         return None
+    if len(main) < page_size or _page_size(main) != page_size:
+        return None
     big_endian = bool(magic & 1)
     running = _wal_sum(wal[:24], big_endian, 0, 0)
     if running != (sum1, sum2):
         return None
-    pages, pending, size = {}, {}, None
+    pages, pending, size, committed = {}, {}, None, 0  # pages: where in the log each one is
     offset, frame_size = 32, 24 + page_size
     while offset + frame_size <= len(wal):
         run.check_time()
@@ -10107,36 +10094,58 @@ def apply_wal(run, main, wal, index=b""):
         )
         if (frame_salt1, frame_salt2) != (salt1, salt2) or not number:
             break
-        page = wal[offset + 24 : offset + frame_size]
         checked = _wal_sum(wal[offset : offset + 8], big_endian, *running)
-        checked = _wal_sum(page, big_endian, *checked)
+        checked = _wal_sum(wal[offset + 24 : offset + frame_size], big_endian, *checked)
         if checked != (frame_sum1, frame_sum2):
             break
         running = checked
-        pending[number] = page
+        pending[number] = offset + 24
+        offset += frame_size
         if commit:  # a transaction's last frame: only now does it count
             pages.update(pending)
-            pending, size = {}, commit
-        offset += frame_size
+            pending, size, committed = {}, commit, (offset - 32) // frame_size
     # Frames still to come with this log's salts, one of them a commit: something was missed.
     for later in range(offset, len(wal) - frame_size + 1, frame_size):
         run.check_time()
         commit, frame_salt1, frame_salt2 = struct.unpack(">3I", wal[later + 4 : later + 16])
         if commit and (frame_salt1, frame_salt2) == (salt1, salt2):
             return None
-    if len(index) >= 48 and index[32:40] == wal[16:24]:
+    image = main if isinstance(main, bytearray) else bytearray(main)
+    changed, missing = False, []  # missing: frames whose page the database itself hasn't got
+    if size is not None:
+        if size * page_size > WAL_MAX_BYTES:
+            raise ValueError("database size")
+        changed = len(image) != size * page_size
+        del image[size * page_size :]
+        image.extend(bytes(size * page_size - len(image)))
+        for number, at in pages.items():
+            if number <= size:
+                place = slice((number - 1) * page_size, number * page_size)
+                page = wal[at : at + page_size]
+                if image[place] != page:
+                    changed = True
+                    missing.append((at - 32) // frame_size + 1)
+                image[place] = page
+    if len(index) >= 48 and any(index[:48]):
+        # While a program has the database open, SQLite goes by this and not by the log.
         counted = struct.unpack("=I", index[16:20])[0]
-        if counted > (offset - 32) // frame_size:
+        if index[32:40] != wal[16:24]:
+            # A log started over: everything in it is in the database already.
+            if counted or changed:
+                return None
+        elif counted != committed:
             return None
-    if size is None:
-        return main  # nothing committed in the log
-    if size * page_size > WAL_MAX_BYTES:
-        raise ValueError("database size")
-    image = bytearray(main[: size * page_size].ljust(size * page_size, b"\0"))
-    for number, page in pages.items():
-        if number <= size:
-            image[(number - 1) * page_size : number * page_size] = page
-    return bytes(image)
+        elif len(index) >= 100:
+            # Frames up to this one SQLite takes from the database: it must have them.
+            moved = struct.unpack("=I", index[96:100])[0]
+            if any(frame <= moved for frame in missing):
+                return None
+    return image if _page_size(image) == page_size else None
+
+
+def _page_size(data):
+    size = struct.unpack(">H", data[16:18])[0]
+    return 65536 if size == 1 else size
 
 
 def _file_state(absolute):
@@ -10151,6 +10160,23 @@ def _read_limited(absolute, limit, whole=True):
     with raw:
         data = raw.read(limit + 1 if whole else limit)
     return None if whole and len(data) > limit else data
+
+
+def _read_in_place(absolute, limit):
+    """A whole file as a bytearray, never held twice; None when it's over `limit`."""
+    raw, info = open_regular_file(absolute)
+    size = info.st_size
+    with raw:
+        if size > limit:
+            return None
+        data, filled = bytearray(size), 0
+        with memoryview(data) as view:
+            while filled < size:
+                got = raw.readinto(view[filled : filled + 1024 * 1024])
+                if not got:
+                    raise ValueError("the file became shorter")
+                filled += got
+    return data
 
 
 def _varint(data, at):
@@ -10172,15 +10198,24 @@ class _SqliteImage:
     number and length is checked, and anything odd raises ValueError or IndexError: the caller
     then says the log wasn't read."""
 
-    def __init__(self, run, data):
+    def __init__(self, run, data, largest=PAYLOAD_MAX_BYTES):
+        self.largest = largest  # the longest row it reads
         if len(data) < 100 or data[:16] != b"SQLite format 3\0":
             raise ValueError("not a database")
-        size = struct.unpack(">H", data[16:18])[0]
-        self.page_size = 65536 if size == 1 else size
+        self.page_size = _page_size(data)
         if self.page_size < 512 or self.page_size & (self.page_size - 1):
             raise ValueError("page size")
         if struct.unpack(">I", data[56:60])[0] != 1:
             raise ValueError("not UTF-8")
+        # What SQLite itself refuses to open: a format or payload fractions it doesn't know.
+        if max(data[18:20]) > 2 or data[21:24] != b"\x40\x20\x20":
+            raise ValueError("file format")
+        if struct.unpack(">I", data[44:48])[0] not in (1, 2, 3, 4):
+            raise ValueError("schema format")
+        # Its own page count, where that was written with the last change (SQLite's own test).
+        counted = struct.unpack(">I", data[28:32])[0]
+        if data[24:28] == data[92:96] and counted > len(data) // self.page_size:
+            raise ValueError("fewer pages than it says it has")
         self.usable = self.page_size - data[20]
         if self.usable < 480:
             raise ValueError("usable size")
@@ -10191,13 +10226,13 @@ class _SqliteImage:
         start = (number - 1) * self.page_size
         if number < 1 or start + self.page_size > len(self.data):
             raise ValueError("page number")
-        return self.data[start : start + self.page_size]
+        return bytes(self.data[start : start + self.page_size])
 
     def _payload(self, page, at, size):
         """A cell's record, following its overflow pages if it has them."""
-        # Rows here are short. Many cells can share one chain, so the total is bounded too.
+        # Many cells can share one chain, so the total is bounded as well as each.
         self.budget -= size
-        if size > PAYLOAD_MAX_BYTES or self.budget < 0:
+        if size > self.largest or self.budget < 0:
             raise ValueError("payload too large")
         usable = self.usable
         limit = usable - 35
@@ -10241,6 +10276,9 @@ class _SqliteImage:
             if kind == 5:
                 rightmost = struct.unpack(">I", page[head + 8 : head + 12])[0]
                 children = [struct.unpack(">I", page[p : p + 4])[0] for p in pointers]
+                # Each page is in one place only, so there can't be more to visit than pages.
+                if (len(seen) + len(stack) + len(children)) * self.page_size > len(self.data):
+                    raise ValueError("more pages than the database has")
                 stack.extend(reversed([*children, rightmost]))
             elif kind == 13:
                 for pointer in pointers:
@@ -10253,17 +10291,18 @@ class _SqliteImage:
             else:
                 raise ValueError("not a table page")
 
-    def table(self, name):
-        """A table's rows as dicts by column name, the integer primary key filled in."""
+    def table(self, name, columns_of=None):
+        """A table's rows as dicts by column name, the integer primary key filled in.
+        `columns_of` reads its columns from its CREATE TABLE (_columns, unless given)."""
         self.budget = TABLE_MAX_BYTES
         found = [
             values
             for _, values in self.rows(1)
-            if len(values) >= 5 and values[0] == "table" and values[1] == name
+            if len(values) >= 5 and values[0] == "table" and str(values[1]).lower() == name.lower()
         ]
-        if len(found) != 1:
+        if len(found) != 1 or found[0][1] != name:
             raise ValueError("no such table")
-        columns, key = _columns(found[0][4])
+        columns, key = (columns_of or _columns)(found[0][4])
         self.budget = TABLE_MAX_BYTES
         for count, (rowid, values) in enumerate(self.rows(found[0][3])):
             if count >= TABLE_MAX_ROWS:
@@ -10308,7 +10347,9 @@ def _columns(sql):
     if not isinstance(sql, str) or "(" not in sql or len(sql) > SCHEMA_MAX_CHARS:
         raise ValueError("no schema")
     # dnf's own schema has comments between its columns.
-    sql = re.sub(r"/\*.*?\*/|--[^\n]*", " ", sql, flags=re.DOTALL)
+    sql = re.sub(r"/\*.*?(?:\*/|\Z)|--[^\n]*", " ", sql, flags=re.DOTALL)
+    if "'" in sql.replace("''", ""):  # dnf's has only empty ones: a comma in one would mislead
+        raise ValueError("text in the schema")
     body = sql[sql.index("(") + 1 : sql.rindex(")")]
     parts, depth, current = [], 0, ""
     for char in body:
@@ -10333,25 +10374,124 @@ def _columns(sql):
     return columns, key
 
 
+def _with_log(run, absolute):
+    """A database's bytes with its write-ahead log applied, in memory. None if that can't be
+    had whole and unchanging; OSError or ValueError where a file can't be read."""
+    log = absolute + "-wal"
+    before = (_file_state(absolute), _file_state(log))
+    wal = _read_limited(log, WAL_MAX_BYTES)
+    main = _read_in_place(absolute, WAL_MAX_BYTES)
+    if wal is None or main is None or len(wal) + len(main) > WAL_MAX_BYTES:
+        return None
+    if (_file_state(absolute), _file_state(log)) != before:
+        return None  # written to as we read: the two may not belong together
+    try:
+        index = _read_limited(absolute + "-shm", 4096, whole=False)
+    except FileNotFoundError:
+        index = b""  # no program has the database open
+    return apply_wal(run, main, wal, index or b"")
+
+
+def _log_bytes(absolute):
+    """The size of a database's write-ahead log, 0 if there's none. Anything there that isn't
+    a plain file can't be read, whatever size it claims: then 1."""
+    try:
+        found = os.lstat(path(absolute + "-wal"))
+    except OSError:
+        return 0
+    return found.st_size if stat.S_ISREG(found.st_mode) else 1
+
+
+@contextlib.contextmanager
+def log_time(run):
+    """At most LOG_TIME_SHARE of the module's remaining time: a log's bytes are the server's,
+    and running out of time on them mustn't cost the other checks."""
+    deadline, now = run.deadline, time.monotonic()
+    run.deadline = min(deadline, now + LOG_TIME_SHARE * max(0.0, deadline - now))
+    try:
+        yield
+    finally:
+        run.deadline = deadline
+
+
+_LOG_PROBLEMS = (
+    OSError,
+    ValueError,
+    IndexError,
+    KeyError,
+    TypeError,
+    struct.error,
+    RecursionError,
+    MemoryError,
+)
+RPM_HEADER_MAX_BYTES = 32 * 1024 * 1024  # a kernel's modules package has about 3 MB
+
+
+_RPM_SCHEMA = re.compile(
+    r"CREATE TABLE ['\"]?Packages['\"]? ?\( ?hnum INTEGER PRIMARY KEY(?: AUTOINCREMENT)?"
+    r" ?, ?blob BLOB(?: NOT NULL)? ?\)",
+    re.IGNORECASE,
+)
+
+
+def _rpm_columns(sql):
+    """The columns of rpm's own Packages table, and no other's: this reader's idea of a
+    schema mustn't differ from SQLite's."""
+    if not isinstance(sql, str) or not _RPM_SCHEMA.fullmatch(sql):
+        raise ValueError("not rpm's table")
+    return ["hnum", "blob"], "hnum"
+
+
+def _rpm_headers_with_log(run, database):
+    """Every package's header from rpm's database with its write-ahead log applied, or None
+    if the log can't be read: then the file alone is, as if it weren't there. All of it is
+    read once before any is given out, so what's given can't stop halfway."""
+
+    def headers():
+        for row in tables.table("Packages", _rpm_columns):
+            if not isinstance(row.get("blob"), bytes):
+                raise ValueError("a header")
+            yield row["blob"]
+
+    try:
+        with log_time(run):
+            image = _with_log(run, database)
+            if image is None:
+                return None
+            tables = _SqliteImage(run, image, largest=RPM_HEADER_MAX_BYTES)
+            for _ in headers():
+                pass
+    except (*_LOG_PROBLEMS, ModuleTimeout):
+        return None
+    return headers()
+
+
+@contextlib.contextmanager
+def rpm_headers(run, database):
+    """(every package's header, bytes of a write-ahead log that couldn't be read or 0) from
+    rpm's database. rpm can leave its newest installs in the log only, as AlmaLinux 10's cloud
+    image has them, so the log is applied in memory, checked by SQLite's own checksums (John,
+    2026-12-27).
+    Without one, or where it can't be read, SQLite reads the file, opened immutable: no locks,
+    and no -shm or -wal file made (running rpm itself as root does both)."""
+    pending = _log_bytes(database)
+    headers = _rpm_headers_with_log(run, database) if pending else None
+    if headers is not None:
+        yield headers, 0
+        return
+    connection = sqlite_readonly(run, database)
+    try:
+        yield (row[0] for row in connection.execute("SELECT blob FROM Packages")), pending
+    finally:
+        connection.close()
+
+
 def _history_from_log(run, since):
     """Each completed change in dnf's database with its write-ahead log applied, as the query
     below finds them, oldest first. None if it can't be had whole and unchanging, and then
     what's recorded says the latest transactions may be missing."""
-    log = DNF_HISTORY + "-wal"
     try:
-        before = (_file_state(DNF_HISTORY), _file_state(log))
-        wal = _read_limited(log, WAL_MAX_BYTES)
-        main = _read_limited(DNF_HISTORY, WAL_MAX_BYTES)
-        if wal is None or main is None or len(wal) + len(main) > WAL_MAX_BYTES:
-            return None
-        if (_file_state(DNF_HISTORY), _file_state(log)) != before:
-            return None  # written to as we read: the two may not belong together
-        try:
-            index = _read_limited(DNF_HISTORY + "-shm", 4096, whole=False)
-        except (OSError, ValueError):
-            index = b""  # it's optional: only a further check
-        image = apply_wal(run, main, wal, index or b"")
-        del main, wal
+        image = _with_log(run, DNF_HISTORY)
         if image is None:
             return None
         database = _SqliteImage(run, image)
@@ -10381,16 +10521,7 @@ def _history_from_log(run, since):
                         package.get("arch"),
                     )
                 )
-    except (
-        OSError,
-        ValueError,
-        IndexError,
-        KeyError,
-        TypeError,
-        struct.error,
-        RecursionError,
-        MemoryError,
-    ):
+    except _LOG_PROBLEMS:
         return None
     changes.sort(key=lambda c: (c[0], c[1] if isinstance(c[1], int) else 0))
     return [(c[0], *c[2:]) for c in changes]
@@ -10461,28 +10592,16 @@ def _dnf_history(run, module, since, change):
     """dnf's history database: each completed package change since `since`. Transactions may
     still be only in its write-ahead log. Those are read too, and what that finds must include
     everything SQLite finds in the file: otherwise it's said that the newest may be missing."""
-    wal = path(DNF_HISTORY) + "-wal"
-    try:
-        found = os.lstat(wal)
-        # Anything there that isn't a plain file can't be read, whatever size it claims.
-        pending = found.st_size if stat.S_ISREG(found.st_mode) else 1
-    except OSError:
-        pending = 0
+    pending = _log_bytes(DNF_HISTORY)
     on_disk = _dnf_rows_on_disk(run, module, since)
     if on_disk is None:
         return
     if pending:
-        # Its bytes are the server's: running out of time here mustn't cost the other checks.
-        deadline = run.deadline
-        run.deadline = min(
-            deadline, time.monotonic() + LOG_TIME_SHARE * max(0.0, deadline - time.monotonic())
-        )
         try:
-            with_log = _history_from_log(run, int(since))
+            with log_time(run):
+                with_log = _history_from_log(run, int(since))
         except ModuleTimeout:
             with_log = None
-        finally:
-            run.deadline = deadline
         if with_log is not None and set(on_disk) <= set(with_log):
             on_disk = with_log
         else:

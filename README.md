@@ -66,7 +66,7 @@ today. [How to install it](https://nouriloop.com/work/compromise-checker/install
 
 | The server scores | Which means |
 | --- | --- |
-| **Low** | No strong signs of a break-in. A fresh server scores 5.8%. |
+| **Low** | No strong signs of a break-in. A fresh server scores 2.0% to 4.4%. |
 | **Elevated** | Some warning signs. Something needs an explanation. |
 | **High** | Signs of a break-in. Look into this today. |
 | **Critical** | Strong signs of a break-in. Act on this now. |
@@ -161,9 +161,9 @@ The main commands and their options are described in
 
 ## How we know it works
 
-- **It writes nothing.** On throwaway servers running seven Linux images
-  (Ubuntu 22.04, 24.04 and 26.04; Rocky Linux 9 and 10; AlmaLinux 9 and 10),
-  the audit system recorded every write made during the tool's session. The
+- **It writes nothing.** On throwaway servers running nine Linux systems
+  (Ubuntu 22.04, 24.04 and 26.04; Rocky Linux 9 and 10; AlmaLinux 9 and 10;
+  Arch and Omarchy), the audit system recorded every write made during the tool's session. The
   collector made none. Every other write came from the system's own login
   machinery and matched the traces the
   [policy](docs/security-and-privacy-policy.md) discloses
@@ -178,8 +178,8 @@ The main commands and their options are described in
   answering, then starting a shell; and a large archive made, then a transfer
   to a public address by the same account
   ([proof](tests/integration/detection_proof.py)).
-- **It stays calm on clean servers.** Fresh servers on all seven images score
-  Low (5.8%), with the proof's own setup whitelisted and the `base` profile;
+- **It stays calm on clean servers.** Fresh servers on all nine systems score
+  Low (2.0% to 4.4%), with the proof's own setup whitelisted and the `base` profile;
   the compromised ones score Critical
   ([calibration](docs/scoring.md#calibration)).
 - **It installs.** The published 0.3.8 was installed from its real download on
@@ -193,11 +193,12 @@ The main commands and their options are described in
   restart, and rebuilt itself when Python was installed again
   ([proof](tests/integration/install_proof.py)).
 - **Arch and Omarchy.** The same proofs ran on servers made Arch and Omarchy.
-  The collector wrote nothing, and every planted compromise produced its
-  finding, with all three attack chains recognised. Their fresh servers don't read
-  Low yet: Elevated on Arch and High on Omarchy, mostly from Linode's Arch
-  image and the proofs' own setup, which the calibration hasn't covered for
-  them yet.
+  The collector wrote nothing, every planted compromise produced its
+  finding, with all three attack chains recognised, and their fresh servers
+  score Low. For Omarchy that takes an internet connection where the tool runs:
+  two of Omarchy's login settings files run commands, and the tool checks that
+  both match the signed packages. When it can't, a fresh Omarchy server reads
+  Elevated (about 27%).
 - **One gap.** Red Hat Enterprise Linux itself hasn't been tested. Rocky
   Linux and AlmaLinux, built from the same sources, stand in for it. Red
   Hat's own subscription and Insights services may raise findings no run has

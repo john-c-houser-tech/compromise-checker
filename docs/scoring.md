@@ -359,20 +359,34 @@ Each change, with the reason the results gave for it:
   a look; the fixes above stop clean servers producing them.
 
 <!-- calibration:start -->
-Calibration run of 2026-10-29 (tests/integration/calibrate.py).
+Calibration of 2026-12-27. The compromised servers, the deploy day and the clean Arch server ran
+on Linode (tests/integration/calibrate.py), before that day's last fixes for clean servers. The
+other clean servers ran the same proof (tests/integration/readonly_proof.py) on our own virtual
+machines, with the code prepared for 0.3.12: the internet connection failed during their run on
+Linode. Those machines came from each distribution's cloud image, with the firewall and audit
+packages Linode's images have; Omarchy's was set up on Arch's image.
 
 | Clean image | Probability | Band | Compromise findings by band |
 |---|---|---|---|
-| alma10 | 5.8% | Low | 2 info, 9 low |
-| alma9 | 5.8% | Low | 2 info, 9 low |
-| rocky10 | 5.8% | Low | 2 info, 9 low |
-| rocky9 | 5.8% | Low | 2 info, 9 low |
-| ubuntu22.04 | 5.8% | Low | 3 info, 6 low |
-| ubuntu24.04 | 5.8% | Low | 3 info, 4 low |
-| ubuntu26.04 | 5.8% | Low | 3 info, 4 low |
+| alma10 | 4.4% | Low | 11 info, 2 low |
+| alma9 | 4.4% | Low | 11 info, 2 low |
+| arch | 4.4% | Low | 3 info, 2 low |
+| omarchy | 2.0% | Low | 14 info |
+| rocky10 | 4.4% | Low | 11 info, 2 low |
+| rocky9 | 4.4% | Low | 11 info, 2 low |
+| ubuntu22.04 | 2.0% | Low | 10 info |
+| ubuntu24.04 | 2.0% | Low | 7 info |
+| ubuntu26.04 | 2.0% | Low | 7 info |
 
 | Compromised image | Probability | Band | Behaviours and chains |
 |---|---|---|---|
-| rocky9 | 100.0% | Critical | 32 found, 0 missed |
-| ubuntu24.04 | 100.0% | Critical | 32 found, 0 missed |
+| arch | 100.0% | Critical | 34 found, 0 missed |
+| omarchy | 100.0% | Critical | 34 found, 0 missed |
+| rocky9 | 100.0% | Critical | 35 found, 0 missed |
+| ubuntu24.04 | 100.0% | Critical | 35 found, 0 missed |
+
+| Deploy image | Without notice | With notice | After a new baseline | Rules used |
+|---|---|---|---|---|
+| rocky9 | Critical (100.0%); left: 2 high, 23 medium, 28 low, 12 info | Low (5.8%); left: 3 low, 53 info | Low (2.0%); left: 16 info | 2 |
+| ubuntu24.04 | Critical (100.0%); left: 2 high, 21 medium, 20 low, 10 info | Low (7.5%); left: 1 medium, 43 info | Low (2.0%); left: 15 info | 2 |
 <!-- calibration:end -->

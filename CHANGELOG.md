@@ -27,6 +27,9 @@ reviewed.
   own unmodified service gives it exactly that mode (AlmaLinux 10's `fwupd` opens its folder,
   Rocky 9's `bluez` closes its own further).
 - A damaged entry in rpm's database can no longer stop the check of the other packages' files.
+- The installer no longer takes a login prompt that is still starting for another service using the
+  machine. On Rocky Linux, an install in the first seconds after start-up could stop, or ask,
+  because of it.
 
 ## 0.3.11 (2026-12-26)
 

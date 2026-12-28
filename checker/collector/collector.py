@@ -7960,13 +7960,16 @@ def time_share(run, module, phase, share):
 # update, and for RHEL's crash kernel at the first boot. Each unpacks a small system in /tmp or
 # /var/tmp, programs, `init` and device nodes included, and removes it at the end.
 IMAGE_BUILDERS = frozenset(("dracut", "mkinitramfs", "mkinitcpio"))
+# Arch's starts through /usr/bin/env, so it runs under its shell's name.
+SCRIPT_SHELLS = frozenset(("bash", "sh", "dash"))
 IMAGE_BUILD_WAIT = 60.0
 IMAGE_BUILD_SHARE = 0.25  # of the collection's remaining time, at most
 IMAGE_BUILD_POLL = 0.5
 
 
-def building_image():
-    """Whether root runs one of IMAGE_BUILDERS now."""
+def building_image(unreadable):
+    """Whether root runs one of IMAGE_BUILDERS now. `unreadable`: the processes whose command
+    line couldn't be read, which are left alone from then on (see read_proc_bounded)."""
     try:
         names = os.listdir(path("/proc"))
     except OSError:
@@ -7978,11 +7981,17 @@ def building_image():
         for line in (read_small(f"/proc/{name}/status") or "").splitlines():
             key, _, value = line.partition(":")
             facts[key] = value.split()
-        if (
-            IMAGE_BUILDERS.intersection(facts.get("Name", [])[:1])
-            and facts.get("Uid", [])[1:2] == ["0"]
-            and facts.get("State", [])[:1] != ["Z"]
-        ):
+        if facts.get("Uid", [])[1:2] != ["0"] or facts.get("State", [])[:1] == ["Z"]:
+            continue
+        program = " ".join(facts.get("Name", []))
+        if program in SCRIPT_SHELLS and name not in unreadable:
+            cmdline, blocked = read_proc_bounded(f"/proc/{name}/cmdline", PROC_READ_BYTES)
+            if blocked:
+                unreadable.add(name)
+            words = (cmdline or b"").decode("utf-8", "replace").split("\0")[1:]
+            script = next((word for word in words if not word.startswith("-")), "")
+            program = script.rsplit("/", 1)[-1]
+        if program in IMAGE_BUILDERS:
             return True
     return False
 
@@ -7991,14 +8000,15 @@ def wait_for_image_build(run, module):
     """Let a build that is running end, up to a minute, so that its files aren't taken for an
     intruder's. Nothing is left out by it: whatever is there afterwards is listed as ever, so a
     program that only carries such a name hides nothing."""
-    if not building_image():
+    unreadable = set()
+    if not building_image(unreadable):
         return
     started = time.monotonic()
     until = started + min(IMAGE_BUILD_WAIT, IMAGE_BUILD_SHARE * max(0.0, run.overall - started))
     building = True
     while building and time.monotonic() < until:
         time.sleep(IMAGE_BUILD_POLL)
-        building = building_image()
+        building = building_image(unreadable)
     waited = time.monotonic() - started
     run.deadline = min(run.overall, run.deadline + waited)  # the searches keep their time
     run.stream.record(

@@ -4862,9 +4862,10 @@ class UnusualFilesTests(FixtureRoot):
         collector.main(unusual_settings(None), out=out)
         return [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
 
-    def building(self, name="dracut", uid=0, state="S (sleeping)"):
+    def building(self, name="dracut", uid=0, state="S (sleeping)", words=()):
         status = f"Name:\t{name}\nState:\t{state}\nUid:\t1000\t{uid}\t{uid}\t{uid}\n"
         self.write("proc/7/status", status.encode())
+        self.write("proc/7/cmdline", b"".join(word + b"\0" for word in words))
 
     def test_only_a_running_build_of_roots_is_waited_for(self):
         for facts, wanted in (
@@ -4875,11 +4876,29 @@ class UnusualFilesTests(FixtureRoot):
             ({"name": "x dracut"}, False),
             ({"uid": 1000}, False),
             ({"state": "Z (zombie)"}, False),
+            # As on Arch, whose script starts with "#!/usr/bin/env bash".
+            ({"name": "bash", "words": (b"bash", b"/usr/bin/mkinitcpio", b"-P")}, True),
+            ({"name": "bash", "words": (b"bash", b"-e", b"/usr/bin/mkinitcpio")}, True),
+            ({"name": "bash", "words": (b"bash", b"/root/x", b"mkinitcpio")}, False),
+            ({"name": "bash", "words": (b"-bash",)}, False),
+            ({"name": "bash"}, False),
         ):
             self.building(**facts)
-            self.assertEqual(load_collector(self.root).building_image(), wanted, facts)
+            self.assertEqual(load_collector(self.root).building_image(set()), wanted, facts)
         self.write("proc/7/status", b"")
-        self.assertFalse(load_collector(self.root).building_image())
+        self.assertFalse(load_collector(self.root).building_image(set()))
+
+    def test_a_command_line_that_blocks_is_read_once_in_the_whole_wait(self):
+        self.building(name="bash", words=(b"bash", b"/usr/bin/mkinitcpio"))
+        self.write("proc/8/status", b"Name:\tdracut\nState:\tS\nUid:\t0\t0\t0\t0\n")
+        collector = load_collector(self.root)
+        asked = []
+        collector.read_proc_bounded = lambda name, limit: (asked.append(name), (None, True))[1]
+        collector.IMAGE_BUILD_WAIT, collector.IMAGE_BUILD_POLL = 0.2, 0.02
+        run, read = direct_run(collector)
+        with unittest.mock.patch.object(collector.os, "listdir", lambda folder: ["7", "8"]):
+            collector.wait_for_image_build(run, "unusual_files")
+        self.assertEqual(asked, ["/proc/7/cmdline"])
 
     def test_a_start_up_image_being_built_is_waited_for(self):
         self.building()

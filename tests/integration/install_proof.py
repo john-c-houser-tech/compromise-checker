@@ -314,24 +314,38 @@ def run_updates(node, patience: float = 1500, pause: float = 5) -> str:
     waited for with `systemctl start`: an update of D-Bus or systemd cuts that wait off, though
     the updates go on (2026-12-27, Rocky 9 and 10)."""
     unit = "dnf-automatic-install.service"
-    before = node.out(f"systemctl show -P InvocationID {unit}")
+    names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus")
+
+    def ask() -> dict[str, str]:
+        """Empty for a lost answer."""
+        command = f"systemctl show {' '.join(f'-p {name}' for name in names)} {unit}"
+        try:
+            shown = node.run(command, timeout=60)
+        except subprocess.TimeoutExpired:
+            return {}
+        found = dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
+        return found if shown.returncode == 0 and set(names) <= set(found) else {}
+
+    before = ask()
+    if not before:
+        return "its state before the start couldn't be read"
+    # The timer's own run, already going: the start joins it, and it's the one to follow.
+    joined = before["ActiveState"] in ("activating", "active")
     started = node.run(f"systemctl start --no-block {unit}")
     if started.returncode:
         return f"didn't start: {started.stderr.strip()}"
     deadline = time.monotonic() + patience
     ended = "no answer"
     while time.monotonic() < deadline:
-        shown = node.run(
-            f"systemctl show -p InvocationID -p ActiveState -p Result -p ExecMainStatus {unit}"
-        ).stdout
-        now = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
-        if now.get("InvocationID") not in (
-            None,
-            "",
-            before,
-        ):  # this run, not an earlier one's result
-            ended = " ".join(now.get(p, "?") for p in ("ActiveState", "Result", "ExecMainStatus"))
-            if now.get("ActiveState") in ("inactive", "failed"):
+        now = ask()
+        # This run, not an earlier one's result.
+        if (
+            now
+            and now["InvocationID"]
+            and (joined or now["InvocationID"] != before["InvocationID"])
+        ):
+            ended = " ".join(now[name] for name in names[1:])
+            if now["ActiveState"] in ("inactive", "failed"):
                 return ended
         time.sleep(pause)
     return f"still going after {patience:.0f} seconds: {ended}"

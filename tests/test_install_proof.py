@@ -55,43 +55,53 @@ def test_the_omarchy_computer_is_omarchy_s_setup_and_nothing_else():
 
 
 class Updating:
-    """A server whose update service answers `systemctl show` with these, one after another."""
+    """A server whose update service answers `systemctl show` with these, one after another, the
+    first before the start; None: no answer in time."""
 
-    def __init__(self, *answers: tuple[str, str, str, str], before: str = "", start: int = 0):
-        self.answers, self.before, self.start = list(answers), before, start
-        self.asked = []
-
-    def out(self, command: str) -> str:
-        return self.run(command).stdout.strip()
+    def __init__(self, *answers: tuple[str, ...] | None, start: int = 0):
+        self.answers, self.start, self.asked = list(answers), start, []
 
     def run(self, command: str, **_: object) -> subprocess.CompletedProcess:
         self.asked.append(command)
-        code, text = 0, ""
-        if "-P InvocationID" in command:
-            text = self.before
-        elif " start " in command:
-            code = self.start
-        else:
-            answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-            if answer:
-                names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus")
-                text = "".join(f"{n}={v}\n" for n, v in zip(names, answer, strict=True))
-        return subprocess.CompletedProcess(command, code, text, "no such unit" if code else "")
+        if " start " in command:
+            return subprocess.CompletedProcess(command, self.start, "", "no such unit")
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if answer is None:
+            raise subprocess.TimeoutExpired(command, 60)
+        names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus")
+        text = "".join(f"{n}={v}\n" for n, v in zip(names, answer, strict=False))
+        return subprocess.CompletedProcess(command, 0 if answer else 1, text, "")
+
+
+NEVER = ("", "inactive", "success", "0")
+EARLIER = ("a", "inactive", "success", "0")
+GOING = ("b", "activating", "success", "0")
+DONE = ("b", "inactive", "success", "0")
 
 
 def test_the_updates_are_asked_about_until_they_end():
-    going, done = ("b", "activating", "success", "0"), ("b", "inactive", "success", "0")
-    # The answer lost midway is D-Bus being replaced; "a" is an earlier run, which ended well.
-    node = Updating(("a", "inactive", "success", "0"), going, (), going, done, before="a")
+    # The answers lost midway are D-Bus being replaced.
+    node = Updating(EARLIER, EARLIER, GOING, (), None, GOING, DONE)
     assert install_proof.run_updates(node, 60, 0) == install_proof.UPDATES_WENT_WELL
     assert "--no-block" in node.asked[1]  # nothing for the update to cut off
+    assert len(node.answers) == 1
+
+
+def test_a_run_the_timer_already_started_is_followed():
+    node = Updating(GOING, GOING, DONE)
+    assert install_proof.run_updates(node, 60, 0) == install_proof.UPDATES_WENT_WELL
 
 
 def test_updates_that_fail_never_start_or_never_end_are_told():
-    failed = Updating(("b", "failed", "exit-code", "1"))
+    failed = Updating(NEVER, ("b", "failed", "exit-code", "1"))
     assert install_proof.run_updates(failed, 60, 0) == "failed exit-code 1"
-    assert "no such unit" in install_proof.run_updates(Updating((), start=5), 60, 0)
-    stuck = install_proof.run_updates(Updating(("b", "activating", "success", "0")), 0.05, 0)
+    assert "no such unit" in install_proof.run_updates(Updating(NEVER, start=5), 60, 0)
+    stuck = install_proof.run_updates(Updating(NEVER, GOING), 0.5, 0.01)
     assert stuck.startswith("still going") and "activating" in stuck
-    earlier = Updating(("a", "inactive", "success", "0"), before="a")
-    assert install_proof.run_updates(earlier, 0.05, 0).startswith("still going")
+
+
+@pytest.mark.parametrize("before", [(), None])
+def test_an_earlier_run_never_passes_for_this_one(before):
+    assert install_proof.run_updates(Updating(EARLIER), 0.5, 0.01).startswith("still going")
+    # With no answer before the start, nothing tells the two apart.
+    assert "couldn't be read" in install_proof.run_updates(Updating(before, EARLIER), 60, 0)

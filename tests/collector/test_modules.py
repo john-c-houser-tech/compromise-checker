@@ -25,6 +25,7 @@ import tempfile
 import time
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from checker.record_shapes import misshapen, misshapen_meta
@@ -4860,6 +4861,75 @@ class UnusualFilesTests(FixtureRoot):
         out = io.BytesIO()
         collector.main(unusual_settings(None), out=out)
         return [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+
+    def building(self, name="dracut", uid=0, state="S (sleeping)"):
+        status = f"Name:\t{name}\nState:\t{state}\nUid:\t1000\t{uid}\t{uid}\t{uid}\n"
+        self.write("proc/7/status", status.encode())
+
+    def test_only_a_running_build_of_roots_is_waited_for(self):
+        for facts, wanted in (
+            ({}, True),
+            ({"name": "mkinitramfs"}, True),
+            ({"name": "mkinitcpio"}, True),
+            ({"name": "dracut-install"}, False),
+            ({"name": "x dracut"}, False),
+            ({"uid": 1000}, False),
+            ({"state": "Z (zombie)"}, False),
+        ):
+            self.building(**facts)
+            self.assertEqual(load_collector(self.root).building_image(), wanted, facts)
+        self.write("proc/7/status", b"")
+        self.assertFalse(load_collector(self.root).building_image())
+
+    def test_a_start_up_image_being_built_is_waited_for(self):
+        self.building()
+        built = self.write("var/tmp/dracut.x/init", b"#!/bin/sh")
+        self.write("var/tmp/tool", b"\x7fELF")
+        collector = load_collector(self.root)
+        collector.file_capabilities = lambda absolute: ({}, None)
+        slept = []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            if len(slept) == 3:
+                shutil.rmtree(built.parent)
+                shutil.rmtree(Path(self.root, "proc/7"))
+
+        out = io.BytesIO()
+        with unittest.mock.patch.object(collector.time, "sleep", sleep):
+            collector.main(unusual_settings(None), out=out)
+        records = [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+        self.assertEqual(len(slept), 3)
+        [wait] = records_named(records, "image_build")
+        self.assertTrue(wait["finished"])
+        files = {r["path"] for r in records_named(records, "unusual_file")}
+        self.assertIn("/var/tmp/tool", files)
+        self.assertNotIn("/var/tmp/dracut.x/init", files)
+
+    def test_a_build_that_never_ends_hides_nothing(self):
+        self.building()
+        self.write("var/tmp/dracut.x/init", b"#!/bin/sh")
+        records = self.run_shares(IMAGE_BUILD_WAIT=0.2, IMAGE_BUILD_POLL=0.05)
+        [wait] = records_named(records, "image_build")
+        self.assertFalse(wait["finished"])
+        files = {r["path"] for r in records_named(records, "unusual_file")}
+        self.assertIn("/var/tmp/dracut.x/init", files)
+
+    def test_the_wait_keeps_to_the_collections_time(self):
+        self.building()
+        collector = load_collector(self.root)
+        run, read = direct_run(collector, seconds=1)
+        run.deadline -= 0.5
+        before = run.deadline
+        collector.wait_for_image_build(run, "unusual_files")
+        [wait] = records_named(read(), "image_build")
+        self.assertLess(wait["waited_seconds"], 1)  # a quarter of a second, and one look more
+        self.assertAlmostEqual(run.deadline - before, wait["waited_seconds"], delta=0.1)
+        self.assertLessEqual(run.deadline, run.overall)
+
+    def test_nothing_is_waited_for_without_a_build(self):
+        self.write("tmp/a", b"x")
+        self.assertEqual(records_named(self.run_unusual(web_roots=[]), "image_build"), [])
 
     def test_a_search_out_of_its_time_share_never_stops_the_next(self):
         self.write("tmp/a", b"x")

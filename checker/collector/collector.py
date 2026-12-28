@@ -830,7 +830,7 @@ class ModuleTimeout(Exception):
 class Run:
     """What a module needs: the stream, the settings, and its time budget."""
 
-    def __init__(self, stream, settings, deadline):
+    def __init__(self, stream, settings, deadline, overall=None):
         self.stream = stream
         self.settings = settings
         self.since = parse_time(settings["since"])
@@ -839,6 +839,7 @@ class Run:
         self.home_text = settings.get("home_text") or "off"
         self.environment_targets = set()  # see homes_for
         self.deadline = deadline
+        self.overall = deadline if overall is None else overall  # the whole collection's end
         self._protected = None
 
     def refusal(
@@ -7955,6 +7956,56 @@ def time_share(run, module, phase, share):
         run.deadline = deadline
 
 
+# Programs that build a start-up image (RHEL and new Ubuntu, older Ubuntu, Arch): on a kernel
+# update, and for RHEL's crash kernel at the first boot. Each unpacks a small system in /tmp or
+# /var/tmp, programs, `init` and device nodes included, and removes it at the end.
+IMAGE_BUILDERS = frozenset(("dracut", "mkinitramfs", "mkinitcpio"))
+IMAGE_BUILD_WAIT = 60.0
+IMAGE_BUILD_SHARE = 0.25  # of the collection's remaining time, at most
+IMAGE_BUILD_POLL = 0.5
+
+
+def building_image():
+    """Whether root runs one of IMAGE_BUILDERS now."""
+    try:
+        names = os.listdir(path("/proc"))
+    except OSError:
+        return False
+    for name in names:
+        if not name.isdigit():
+            continue
+        facts = {}
+        for line in (read_small(f"/proc/{name}/status") or "").splitlines():
+            key, _, value = line.partition(":")
+            facts[key] = value.split()
+        if (
+            IMAGE_BUILDERS.intersection(facts.get("Name", [])[:1])
+            and facts.get("Uid", [])[1:2] == ["0"]
+            and facts.get("State", [])[:1] != ["Z"]
+        ):
+            return True
+    return False
+
+
+def wait_for_image_build(run, module):
+    """Let a build that is running end, up to a minute, so that its files aren't taken for an
+    intruder's. Nothing is left out by it: whatever is there afterwards is listed as ever, so a
+    program that only carries such a name hides nothing."""
+    if not building_image():
+        return
+    started = time.monotonic()
+    until = started + min(IMAGE_BUILD_WAIT, IMAGE_BUILD_SHARE * max(0.0, run.overall - started))
+    building = True
+    while building and time.monotonic() < until:
+        time.sleep(IMAGE_BUILD_POLL)
+        building = building_image()
+    waited = time.monotonic() - started
+    run.deadline = min(run.overall, run.deadline + waited)  # the searches keep their time
+    run.stream.record(
+        module, "image_build", {"waited_seconds": round(waited, 1), "finished": not building}
+    )
+
+
 def module_unusual_files(run):
     """Files in places intruders use (DESIGN.md §8.6): every entry of /tmp,
     /var/tmp and /dev/shm; what doesn't belong in /dev; scripts,
@@ -7970,6 +8021,7 @@ def module_unusual_files(run):
         if summary and summary["whole"]:
             listed.append(summary["resolved"])
 
+    wait_for_image_build(run, module)
     with time_share(run, module, "scratch", SCRATCH_TIME_SHARE):
         for top in SCRATCH_DIRS:
             run.check_time()
@@ -12130,7 +12182,7 @@ def main(settings_json, out=None):
                 continue
             deadline = min(overall_deadline, module_started + limits["module_seconds"])
             try:
-                MODULES[name](Run(stream, settings, deadline))
+                MODULES[name](Run(stream, settings, deadline, overall_deadline))
                 outcome = "ok"
             except ModuleTimeout:
                 stream.error(name, "time limit reached; module stopped early")

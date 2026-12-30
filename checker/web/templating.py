@@ -36,12 +36,12 @@ def breakable(value) -> Markup:
 
 
 def wrapping(url: str, wrap: bool) -> str:
-    """A link on a server's page that keeps its "Wrap long lines" choice (U.6): `wrap=1`
-    joined to the address's own query, before any fragment."""
-    if not wrap:
+    """A link on a server's page that keeps its choice about long lines (U.6): `wrap=0`
+    joined to the address's own query, before any fragment, once someone has chosen one line."""
+    if wrap:
         return url
     base, hashed, fragment = url.partition("#")
-    return f"{base}{'&' if '?' in base else '?'}wrap=1{hashed}{fragment}"
+    return f"{base}{'&' if '?' in base else '?'}wrap=0{hashed}{fragment}"
 
 
 def fully_signed_in(request) -> bool:

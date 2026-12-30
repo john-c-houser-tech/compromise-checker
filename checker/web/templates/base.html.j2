@@ -77,7 +77,10 @@
   {% endif %}
 </aside>
 {% endif %}
-<main id="main" tabindex="-1">
+{# No tabindex: Safari gives the focus of a press on a link to the nearest thing that can take it,
+   VoiceOver went there, and a slow press never reached the link (John, 2026-12-30). The skip link
+   works without: the next Tab goes on from here. #}
+<main id="main">
 {% block band %}{% endblock %}
 <div class="main-in">
 {% block nudge %}{% set nudge = two_factor_nudge(request) if request is defined else none %}{% if nudge == "off" %}

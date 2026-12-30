@@ -22,7 +22,7 @@
 <section class="connect" aria-labelledby="connect-title">
 {% if connect.step == 1 %}
 <p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
-<h2 id="connect-title" aria-describedby="connect-step">Where may it sign in from?</h2>
+<h2 id="connect-title" tabindex="-1" aria-describedby="connect-step">Where may it sign in from?</h2>
 <p>Limit this machine's key to the address it connects from. Then a copy of the key can't sign in from anywhere outside the addresses you choose.</p>
 {{ parts.problem_list(key_problems, level=3, name="key-problems") }}
 {% if connect.behind_router %}
@@ -73,7 +73,7 @@
 </section>
 {% else %}
 <p class="step-of" id="connect-step">Connect this server · step 2 of 2</p>
-<h2 id="connect-title" aria-describedby="connect-step">Set up the server</h2>
+<h2 id="connect-title" tabindex="-1" aria-describedby="connect-step">Set up the server</h2>
 {% if host.auth == "agent" %}<p class="where-chosen">Made for the key you pasted from your SSH agent, <code>{{ connect.fingerprint }}</code>.</p>
 <details class="agent-key"{% if agent_key_errors %} open{% endif %}><summary>Paste a different key</summary>{{ agent_key_form(host, agent_key_errors, connect) }}</details>{% endif %}
 <p class="where-chosen">{% if connect.address %}The key works only from {{ connect.address }}.{% else %}The key works from any address.{% endif %} <a href="{{ url('manage_server') }}?{{ {"host": host.name, "where": connect.where, "from": connect.typed_from if connect.address else ""} | urlencode }}&amp;step=1#connect-title">Change<span class="visually-hidden"> where it may sign in from</span></a></p>
@@ -140,7 +140,7 @@
 {% else %}
 {% if connect %}
 <section class="connect" aria-labelledby="connect-title">
-<h2 id="connect-title">Connect this server</h2>
+<h2 id="connect-title" tabindex="-1">Connect this server</h2>
 {{ parts.why_no_commands(host, connect.kind, connect.plain_account, connect.usable_python, connect.public, connect.locked, here=True) }}
 {% if host.auth == "agent" and not connect.public %}{{ agent_key_form(host, agent_key_errors) }}{% endif %}
 {% if connect.plain_account and connect.usable_python and host.auth == "password" %}<p>Once the account is set up on the server some other way, confirm its key below.</p>{% endif %}
@@ -208,7 +208,7 @@
 <ul>{% for stop in stops %}<li>{{ stop }}</li>{% endfor %}</ul>
 {% endif %}
 
-<h2 id="settings">Settings</h2>
+<h2 id="settings" tabindex="-1">Settings</h2>
 {{ parts.problem_list(problems, level=3) }}
 <p class="note">A new address or port is checked against the keys confirmed for that address, and new results are still compared with this server's old baseline. A group brings in that group's rules, and a lower starting estimate makes the same findings look less worrying: both can hide what matters.</p>
 <form method="post" action="{{ url('server_change') }}">

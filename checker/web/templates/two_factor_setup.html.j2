@@ -9,11 +9,12 @@
 <h1>Turn on two-factor sign-in</h1>
 {{ parts.done(done_notice(request)) }}
 {% if required %}<p>This server can be reached from other machines, so each account has to use two-factor sign-in before it can see anything.</p>{% endif %}
-{{ parts.problem_list(problems) }}
+{% set alone = retry and parts.only_about(problems, "code") %}
+{% if not alone %}{{ parts.problem_list(problems) }}{% endif %}
 {% if retry %}
 <form method="post" action="{{ url('two_factor_turn_on') }}">
   {{ csrf_input }}
-  <div class="field"><label for="f-code">Code from the app</label>{{ parts.said(errors, "code") }} <input id="f-code" name="code" inputmode="numeric" autocomplete="one-time-code" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "code") }}></div>
+  <div class="field"><label for="f-code">Code from the app</label>{{ parts.said(errors, "code") }} <input id="f-code" name="code" inputmode="numeric" autocomplete="one-time-code" required{% if alone or not problems %} autofocus{% endif %}{{ parts.about(errors, "code") }}></div>
   <button>Turn on two-factor sign-in</button>
 </form>
 <p><a href="{{ url('two_factor_setup') }}">Start again with a new code to scan</a></p>

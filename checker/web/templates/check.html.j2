@@ -1,9 +1,9 @@
 {% extends "base.html.j2" %}
 {% from "parts.html.j2" import update_every_form with context %}
-{# Its own title in tabs and the history, said at each reload: what it checked, short past three
+{# Its own title in tabs and the history, said at each reload: its state first, what it checked, short past three
    servers, and when it started to the second, since the same servers are checked again and
    again, an analysis or advice can start the same minute as a check (U.10-2). #}
-{% block title %}{% set names = run.hosts.split(", ") %}{{ run.kind }} of {{ run.hosts if names | length <= 3 else (names | length) ~ " servers" }}, {{ run.started.strftime("%-d %b %Y, %H:%M:%S UTC") }}: {{ product_name() }}{% endblock %}
+{% block title %}{% set names = run.hosts.split(", ") %}{{ "Running" if run.running else "Finished" if run.state.startswith("finished") else "Stopped" if run.state == "stopped" else "Didn't finish" }}: {{ run.kind }} of {{ run.hosts if names | length <= 3 else (names | length) ~ " servers" }}, {{ run.started.strftime("%-d %b %Y, %H:%M:%S UTC") }}: {{ product_name() }}{% endblock %}
 {# Each update is a new address (`at`), so it reloads the page and lands at the newest output,
    where the same address with only its #latest would just scroll (U.7). #}
 {% block head %}{% if run.running and update_every %}<meta http-equiv="refresh" content="{{ update_every }}; url={{ request.path }}?at={{ stamp }}{{ keep }}#latest">{% endif %}{% endblock %}
@@ -11,7 +11,7 @@
 <p class="back"><a href="{{ url('checks') }}">All checks</a></p>
 <h1 class="page-title">{{ run.kind }} of {{ run.hosts }}</h1>
 {% if busy and full_access(request) %}<p class="error" role="alert">Another check was already running, so yours didn't start. This is that one: when it's done, <a href="{{ url('check_new') }}">start yours again</a>.</p>{% endif %}
-<section class="run-summary" aria-labelledby="so-far-name"{% if not lines %} id="latest"{% endif %}>
+<section class="run-summary" aria-labelledby="so-far-name"{% if not lines %} id="latest" tabindex="-1"{% endif %}>
   <h2 id="so-far-name" class="visually-hidden">This check so far</h2>
   <dl>
     <div><dt>State</dt><dd id="run-state">{{ run.state[:1] | upper }}{{ run.state[1:] }}</dd></div>
@@ -44,8 +44,9 @@
 {% endif %}
 {% if lines %}
 <h2>What it reported</h2>
+{# The newest takes focus at each update, so a screen reader starts there, with the state. #}
 <div class="from-server">
-{% for line in lines %}<p{% if loop.last %} id="latest"{% endif %}>{{ line }}</p>{% endfor %}
+{% for line in lines %}<p{% if loop.last %} id="latest" tabindex="-1"{% endif %}>{% if loop.last %}<span class="visually-hidden said-only">{{ run.state[:1] | upper }}{{ run.state[1:] }}. The newest line: </span>{% endif %}{{ line }}</p>{% endfor %}
 </div>
 {% endif %}
 {% endblock %}

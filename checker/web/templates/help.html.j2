@@ -23,8 +23,8 @@
   </ul>
 </nav>
 
-<section class="help-topic" id="scanner-account" aria-labelledby="scanner-account-title">
-  <h2 id="scanner-account-title">Setting up a server for checks</h2>
+<section class="help-topic" aria-labelledby="scanner-account">
+  <h2 id="scanner-account" tabindex="-1">Setting up a server for checks</h2>
   <p>This tool logs in to each server over SSH with an account made just for it, usually called svc-maint, a plain name that doesn't tell an intruder the server is being checked. Accounts made by earlier versions are called compromise-checker or scanner, and keep working. A check runs one program there as an administrator, because some of what it reads, such as the login records, only an administrator can read. It installs nothing on the server, and what it runs writes nothing there. The server records the login as it records any other.</p>
   <p class="warning">That account can act as an administrator. Whoever has this machine's key can run anything as an administrator on every server set up this way, so keep this machine and its key as safe as an administrator's password. If someone looks after security at your organization, they should know about the account and agree.</p>
   <p>What limits it: the account has no password, so it can only log in with this machine's key. The key can run only the one command, and only from this machine's address if you give one. The server's own logs record every use, and the tool never removes those records.</p>
@@ -94,32 +94,32 @@ END_OF_SETUP</pre>
   </details>
 </section>
 
-<section class="help-topic" id="host-key" aria-labelledby="host-key-title">
-  <h2 id="host-key-title">Confirming it's really your server</h2>
+<section class="help-topic" aria-labelledby="host-key">
+  <h2 id="host-key" tabindex="-1">Confirming it's really your server</h2>
   <p>Every server has a key of its own that proves which machine it is. Before the first check, you confirm that key, so a check never sends anything to a machine pretending to be your server.</p>
   <p>For a new server, the setup commands on its page print the server's fingerprints at the end: paste them back there. For a server set up another way, or one whose key changed, ask the server for its key on its page, run the command shown on the server, and paste what it prints. Either way, the tool asks the server for its key itself and compares: if it's among what you pasted, the key is confirmed and checks can start.</p>
   <p>Get what you paste from the server's provider's console, or over SSH from a machine that already knows the server's own key. Not over a connection that has to trust whatever answers: something in between could answer for the server both times.</p>
   <p>If a server later offers a different key, its checks stop. It may have been rebuilt, or something between here and the server may be pretending to be it. Find out which before you replace the key, for example by asking whoever rebuilt it, then confirm the new key the same way.</p>
 </section>
 
-<section class="help-topic" id="estimate" aria-labelledby="estimate-title">
-  <h2 id="estimate-title">What the estimate means</h2>
+<section class="help-topic" aria-labelledby="estimate">
+  <h2 id="estimate" tabindex="-1">What the estimate means</h2>
   <p>Each server's page leads with words that say how things look and what to do. Beside them is a model's estimate, as a percentage, of how likely it is that the server was broken into, from what its logs and settings showed at its last check.</p>
   <p>It's an estimate, so it can be wrong either way. A low number doesn't promise a clean server: a careful intruder can leave little behind, and a check sees only what's on the server when it runs. A high number is a reason to look closely and get advice before changing anything.</p>
   <p>The estimate is flagged when its check is more than {% if stale_days %}{{ stale_days }} day{{ "" if stale_days == 1 else "s" }}{% else %}a few days{% endif %} old, or when the check could see only part of the server. Check the server again before relying on it.</p>
   <p>Known threats is a separate question: whether a server runs software that known attacks can use.</p>
 </section>
 
-<section class="help-topic" id="evidence-kept" aria-labelledby="evidence-kept-title">
-  <h2 id="evidence-kept-title">How long evidence is kept</h2>
+<section class="help-topic" aria-labelledby="evidence-kept">
+  <h2 id="evidence-kept" tabindex="-1">How long evidence is kept</h2>
   <p>What each check collects is stored on this machine, encrypted, for {% if retention_days %}{{ retention_days }} day{{ "" if retention_days == 1 else "s" }}{% else %}90 days unless Settings says otherwise{% endif %}. After that, the next check deletes it for every server still on your list, whether that's the daily check or one started from a page, and so does Delete stored evidence under Manage. A removed server's evidence stays until it's deleted from there.</p>
   <p>Each server's baseline, the check later ones are compared with, is kept past that until a newer one is accepted, while the server is on your list. Deleting a check's evidence deletes the reports made from it too.</p>
   <p class="warning">If you think a server was broken into, keep its evidence until you've had advice: raise the number of days in Settings and stop the daily check before it runs out, since every check deletes what's past it.</p>
   <p>The evidence can only be read with its key. Back the key up from Manage, then Evidence key: if it's lost, all the evidence is lost with it.</p>
 </section>
 
-<section class="help-topic" id="recovering-access" aria-labelledby="recovering-access-title">
-  <h2 id="recovering-access-title">Getting back in</h2>
+<section class="help-topic" aria-labelledby="recovering-access">
+  <h2 id="recovering-access" tabindex="-1">Getting back in</h2>
   <h3>Lost your phone</h3>
   <p>Sign in with one of your recovery codes where the code from your app would go. Each works once, and it takes one to sign in and another to change anything, unless it's your last. Then, under Sign-in security, turn two-factor sign-in off and set it up again on your new phone, which gives you new recovery codes.</p>
   <h3>Forgot your password, or lost your phone and your codes</h3>
@@ -137,8 +137,8 @@ END_OF_SETUP</pre>
   <p>That's likely if a sign-in asks for a code when you never set one up, if it tells you to wait after wrong codes you didn't type, or if the Activity page shows them. Set a new password as above, which also ends every session of that account. If you still can't get past the code, because they set it up with their own phone, turn two-factor sign-in off as above too.</p>
 </section>
 
-<section class="help-topic" id="guides" aria-labelledby="guides-title">
-  <h2 id="guides-title">The full guides</h2>
+<section class="help-topic" aria-labelledby="guides">
+  <h2 id="guides" tabindex="-1">The full guides</h2>
   <p>These say more than this page does. They open on GitHub, where this tool's code is, so this machine doesn't need them but your browser needs the internet.</p>
   <ul>
     {% for name, title, about in guides %}<li><a href="{{ guides_at }}{{ name }}.md" rel="external noreferrer">{{ title }}</a>: {{ about }}</li>

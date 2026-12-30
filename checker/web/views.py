@@ -432,10 +432,8 @@ def two_factor_page(request) -> HttpResponse:
             )
         record_if_possible(request, "wrong code at sign-in", outcome="refused")
         error = (
-            "That code didn't work. A code works only once, so wait for the next. If you never set"
-            " this up or the code won't work, someone may have your password: ask someone with full"
-            " access for a new link, or on the server run checker web-password and then"
-            " checker web-two-factor-off."
+            # Short: read out in full each time. The page and Help say the rest (John, 2026-12-30).
+            "That code didn't work. Wait for the next one and try again."
         )
     return render(
         request,
@@ -753,12 +751,12 @@ def host_findings(request, name: str) -> HttpResponse:
 def _wrap_choice(request) -> dict:
     """Whether long evidence lines wrap (U.6), from the address, and the switch's own link,
     with the page's other choices kept. The page's other links keep it (`wrapping`)."""
-    wrap = request.GET.get("wrap") == "1"
+    wrap = request.GET.get("wrap") != "0"
     query = request.GET.copy()
     if wrap:
-        query.pop("wrap", None)
+        query["wrap"] = "0"
     else:
-        query["wrap"] = "1"
+        query.pop("wrap", None)
     encoded = query.urlencode()
     return {
         "wrap": wrap,

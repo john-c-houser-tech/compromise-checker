@@ -34,7 +34,7 @@ from checker.web import app as web_app  # noqa: E402
 PASSWORD = "correct horse battery 9"  # noqa: S105 - a test's
 BIDI = chr(0x202E)
 HOSTILE = "<script>alert(1)</script>\"'><img src=x onerror=alert(2)>evil" + BIDI
-MAIN = '<main id="main" tabindex="-1">'  # where every page's own content starts
+MAIN = '<main id="main">'  # where every page's own content starts
 
 
 def browser(**kwargs):
@@ -2521,7 +2521,7 @@ def test_a_wrong_password_asks_again_with_the_form_still_carried(web, unconfirme
     client, _ = signed_in(web)
     form = server_form(same_server="on", name="new01")
     page = confirm_page(client.post("/manage/adding", {**form, "confirm_password": "wrong"}))
-    assert '<a href="#f-confirm_password">That password didn' in problems_listed(page)
+    assert page.count("That password didn't work") == 1 and "<ul id=" not in page, "said once"
     assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in page
     assert ("same_server", "on") in carried(page) and "new01" not in hosts_now()
     assert all(key != "confirm_password" for key, _ in carried(page))
@@ -4300,7 +4300,10 @@ def test_a_running_check_sums_up_how_far_it_has_got(web, inventory, child, agent
     assert '<option value="30" selected>Every 30 seconds</option>' in text
     assert '<button class="danger">Stop this check</button>' in text
     assert "Stopping keeps what it has collected so far." in text
-    assert '<p id="latest">Done with web01 (1 of 2).</p>' in text, "the newest output"
+    assert (
+        '<p id="latest" tabindex="-1"><span class="visually-hidden said-only">Running. The newest'
+        " line: </span>Done with web01 (1 of 2).</p>" in text
+    ), "the newest output, with the state for a screen reader, which starts there"
     assert client.post("/checks/updates", {"every": "0", "back": location})["Location"] == location
     text = client.get(location).content.decode()
     assert 'http-equiv="refresh"' not in text, "only when Refresh is pressed"
@@ -4334,9 +4337,10 @@ def test_a_finished_check_and_an_analysis_say_only_what_fits(web, inventory, chi
     location = client.post("/checks/analyze", {"host": "web01"})["Location"]
     text = client.get(location).content.decode()
     summary = text.split('<section class="run-summary"')[1].split("</section>")[0]
-    assert '<section class="run-summary" aria-labelledby="so-far-name" id="latest">' in text, (
-        "no output yet: an update lands at the summary"
-    )
+    assert (
+        '<section class="run-summary" aria-labelledby="so-far-name" id="latest" tabindex="-1">'
+        in text
+    ), "no output yet: an update lands at the summary"
     assert '<dd id="run-state">Running</dd>' in summary and "Last step" not in summary
     assert "Stop this check" in text and "keeps what it has collected" not in text, (
         "collects nothing"
@@ -8992,7 +8996,7 @@ def test_an_existing_account_needs_its_password_unless_it_s_asked_each_time(web,
     client, home = signed_in(web)
     client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
     page = said(client.post("/manage/adding", existing_account(client)))
-    assert '<a href="#f-server_password">' in page and "new01" not in hosts_now()
+    assert '<a href="#error-server_password">' in page and "new01" not in hosts_now()
     assert 'name="setup" value="existing-account"' in page
     asked = existing_account(client, password_source="prompt", server_password="ignored")
     assert client.post("/manage/adding", asked).status_code == 302
@@ -9023,7 +9027,7 @@ def test_a_short_form_s_problem_brings_it_back_unless_the_box_is_one_it_hasn_t_g
     form = short_form(client, "new-account-password", name="new01", address="192.0.2.50")
     page = said(client.post("/manage/adding", {**form, "port": "x"}))
     assert 'name="setup" value="new-account-password"' in page and 'id="f-sudo"' not in page
-    assert '<a href="#f-port">' in page and 'value="192.0.2.50"' in page
+    assert '<a href="#error-port">' in page and 'value="192.0.2.50"' in page
     assert "new01" not in hosts_now()
 
 
@@ -9049,7 +9053,7 @@ def test_a_typed_server_password_isn_t_on_the_page_that_says_what_else_is_wrong(
             "/manage/adding", existing_account(client, server_password="s3cret pw", port="x")
         )
     )
-    assert '<a href="#f-port">' in page and "s3cret" not in page
+    assert '<a href="#error-port">' in page and "s3cret" not in page
     assert 'name="setup" value="existing-account"' in page
 
 
@@ -11199,10 +11203,10 @@ def test_each_finding_heading_names_its_severity(web):
     client, home = signed_in(web)
     analysed(home, "b1", 10, ROOTED)
     page = _host_page(client)
-    assert '<h3><span class="visually-hidden">Very serious' in page
+    assert re.search(r'<h3 id="F-1" tabindex="-1"><span class="visually-hidden">Very serious', page)
     assert '<p class="severity" aria-hidden="true">' in page
     # The F- number is hidden with the strip, so the heading says it: the advisor uses it.
-    assert re.search(r'<h3><span class="visually-hidden">[^<]*, F-1: </span>', page)
+    assert re.search(r'<h3[^>]*><span class="visually-hidden">[^<]*, F-1: </span>', page)
 
 
 def test_at_a_glance_counts_the_cards_and_what_is_only_for_information(web, monkeypatch):
@@ -12132,10 +12136,11 @@ def test_a_server_forms_problems_are_listed_and_said_beside_each_field(web, unco
     listed = page.split('<div class="problems" role="group" tabindex="-1" autofocus')[1].split(
         "</div>"
     )[0]
-    assert '<a href="#f-port">SSH port: type a number, usually 22.</a>' in listed
+    assert '<a href="#error-port">SSH port: type a number, usually 22.</a>' in listed
     assert page.index('<div class="problems"') < page.index('action="/manage/adding"')
     assert (
-        '<p class="field-error" id="error-port"><span class="visually-hidden">Error: </span>'
+        '<p class="field-error" id="error-port" tabindex="-1">'
+        '<span class="visually-hidden">Error: </span>'
         "Type a number, usually 22.</p>" in page
     )
     assert '<input id="f-port" aria-describedby="error-port" aria-invalid="true"' in page
@@ -12143,23 +12148,23 @@ def test_a_server_forms_problems_are_listed_and_said_beside_each_field(web, unco
     assert 'name="port" value="twenty"' in page and 'value="192.0.2.50"' in page
     assert '<input id="f-address" aria-describedby="hint-address" name="address"' in page
     # Every problem at once, not one at a time.
-    assert '<a href="#f-key_path">' in listed
+    assert '<a href="#error-key_path">' in listed
     assert 'aria-describedby="hint-key_path error-key_path" aria-invalid="true"' in page
     page = said(client.post("/manage/adding", server_form(port="x", address="", prior="lots")))
     listed = page.split('<div class="problems"')[1].split("</div>")[0]
     for field in ("port", "address", "prior"):
-        assert listed.count(f'<a href="#f-{field}">') == 1, field
+        assert listed.count(f'<a href="#error-{field}">') == 1, field
     # Even when the port can't be a port at all, the rest are still checked.
     page = said(client.post("/manage/adding", server_form(port="0", address="")))
     listed = page.split('<div class="problems"')[1].split("</div>")[0]
     for field in ("port", "address"):
-        assert listed.count(f'<a href="#f-{field}">') == 1, field
+        assert listed.count(f'<a href="#error-{field}">') == 1, field
 
 
 def test_a_problem_in_the_rarely_needed_settings_opens_them(web, unconfirmed):
     client, _ = signed_in(web)
     page = said(client.post("/manage/adding", server_form(prior="lots")))
-    assert "<details open>" in page and '<a href="#f-prior">' in page
+    assert "<details open>" in page and '<a href="#error-prior">' in page
     page = said(client.get("/manage/add?setup=custom"))
     assert "<details>" in page and "<details open>" not in page
 
@@ -12171,11 +12176,9 @@ def test_a_wrong_password_brings_back_the_server_form_with_what_was_typed(web, u
     assert refused.status_code == 403 and "new01" not in hosts_now()
     page = said(refused)
     assert 'value="192.0.2.77"' in page and 'value="web-servers"' in page
-    assert (
-        '<a href="#f-confirm_password">That password didn\'t work, so nothing was changed.</a>'
-        in page
-    )
-    assert '<p class="field-error" id="error-confirm_password">' in page
+    said_once = "That password didn't work, so nothing was changed."
+    assert page.count(said_once) == 1 and '<div class="problems"' not in page
+    assert '<p class="field-error" id="error-confirm_password" tabindex="-1">' in page
     box = page.split('<input id="f-confirm_password"')[1].split(">")[0]
     assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in box
     assert "value=" not in box  # a password is never sent back
@@ -12201,7 +12204,7 @@ def test_a_server_forms_problems_are_listed_in_the_pages_order_all_at_once(web, 
     form = server_form(port="x", address="-bad", prior="200", python="bash", user="")
     page = said(client.post("/manage/adding", form))
     listed = page.split('<ul id="problems-list">')[1].split("</ul>")[0]
-    links = re.findall(r'<a href="#f-([a-z_]+)">', listed)
+    links = re.findall(r'<a href="#error-([a-z_]+)">', listed)
     assert set(links) >= {"address", "port", "python", "prior"}
     assert links == sorted(links, key=SERVER_FORM.index)
     # Beside its field the words start with a capital, so they don't start with Python's name.
@@ -12234,7 +12237,7 @@ def test_signed_out_by_wrong_passwords_the_server_form_isnt_shown_again(web, unc
 
 def links_resolve(page):
     """Every link in a problem list has a box on the page to go to."""
-    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+    for target in re.findall(r'<a href="#(error-[^"]+)">', page):
         assert f'id="{target}"' in page, target
 
 
@@ -12272,7 +12275,7 @@ def test_every_settings_problem_is_listed_and_said_beside_its_field(web, invento
     response = client.post("/manage/settings/save", form)
     assert response.status_code == 400 and config_now().retention_days != "lots"
     page = said(response)
-    links = re.findall(r'<a href="#f-([a-z_.]+)">', problems_listed(page))
+    links = re.findall(r'<a href="#error-([a-z_.]+)">', problems_listed(page))
     assert set(links) == {"retention_days", "prior"}
     assert links == sorted(links, key=lambda field: page.index(f'id="f-{field}"'))
     assert marked(page, "retention_days") and marked(page, "prior")
@@ -12286,7 +12289,7 @@ def test_a_wrong_password_brings_back_the_settings_and_they_can_be_saved_from_th
     refused = client.post("/manage/settings/save", form)
     assert refused.status_code == 403 and config_now().retention_days != 30
     page = said(refused)
-    assert '<a href="#f-confirm_password">' in problems_listed(page)
+    assert '<div class="problems"' not in page, "its only box says it"
     assert marked(page, "confirm_password") and 'value="30"' in page
     reader = _FormReader("/manage/settings/save")
     reader.feed(refused.content.decode())
@@ -12299,7 +12302,7 @@ def test_the_daily_checks_problems_are_beside_the_time_or_the_form_that_stops_it
 ):
     client, _ = signed_in(web)
     page = said(client.post("/manage/schedule/save", {"at": "12:99", "confirm_password": PASSWORD}))
-    assert '<a href="#f-at">' in problems_listed(page) and marked(page, "at")
+    assert '<a href="#error-at">' in problems_listed(page) and marked(page, "at")
     ids_are_unique(page)
 
 
@@ -12308,12 +12311,12 @@ def test_deleting_evidence_says_whats_wrong_beside_the_word_and_the_choice(web, 
     stored(home, "b1", 30)
     form = purge_form(client, **ONE_SERVER)
     page = said(client.post("/manage/delete/confirm", {**form, "word": "yes"}))
-    assert '<a href="#f-word">' in problems_listed(page) and marked(page, "word")
+    assert '<a href="#error-word">' in problems_listed(page) and marked(page, "word")
     assert bundles_of(home) == ["b1"]
     ids_are_unique(page)
     # The choice of what to show has its own list, beside its own form.
     page = said(client.get("/manage/delete", {"what": "before"}))
-    assert '<a href="#f-before">' in problems_listed(page, "cant-problems")
+    assert '<a href="#error-before">' in problems_listed(page, "cant-problems")
     assert marked(page, "before")
 
 
@@ -12321,7 +12324,7 @@ def test_a_refused_invitation_comes_back_with_what_was_typed(web):
     client, _ = signed_in(web)
     account_named("sam", full=False)
     page = said(invite(client, name="sam", access="full"))
-    assert '<a href="#f-name">' in problems_listed(page) and marked(page, "name")
+    assert '<a href="#error-name">' in problems_listed(page) and marked(page, "name")
     assert 'value="sam"' in page
     # Another action's problem doesn't fill in the form for inviting someone.
     gone = client.post("/manage/people/remove", {"name": "nobody", "confirm_password": PASSWORD})
@@ -12347,19 +12350,19 @@ def test_a_servers_key_and_remove_forms_say_whats_wrong_beside_their_own_boxes(
 ):
     client, _ = signed_in(web)
     page = said(client.post("/manage/server/trust-key", trust_form("yes, trust it")))
-    assert '<a href="#f-key_pasted">' in problems_listed(page, "key-problems")
+    assert '<a href="#error-key_pasted">' in problems_listed(page, "key-problems")
     assert marked(page, "key_pasted") and 'value="yes, trust it"' in page
     assert client.post("/manage/server/trust-key", trust_form(printed(offered["key"])))
     offered["key"] = asyncssh.generate_private_key("ssh-ed25519")
     page = said(client.post("/manage/server/trust-key", trust_form(printed(offered["key"]))))
-    assert '<a href="#f-key_replace">' in problems_listed(page, "key-problems")
+    assert '<a href="#error-key_replace">' in problems_listed(page, "key-problems")
     assert marked(page, "key_replace")
     ids_are_unique(page)
 
 
 def test_an_address_the_commands_cant_use_is_said_beside_it(keyed):
     page = prepared(keyed[0], **{"from": "not an address"})
-    assert '<a href="#f-from">' in problems_listed(page) and marked(page, "from")
+    assert '<a href="#error-from">' in problems_listed(page) and marked(page, "from")
 
 
 def test_a_wrong_password_on_a_key_lists_it_above_asking_again_and_contacts_nothing(
@@ -12368,7 +12371,7 @@ def test_a_wrong_password_on_a_key_lists_it_above_asking_again_and_contacts_noth
     client, _ = signed_in(web)
     form = trust_form(printed(offered["key"]), confirm_password="no")
     page = confirm_page(client.post("/manage/server/trust-key", form))
-    assert offered["asked"] == 0 and "That password didn" in problems_listed(page)
+    assert offered["asked"] == 0 and page.count("That password didn") == 1
 
 
 # What the reviews of U.2b-2 found: a form brought back must never undo someone else's change.
@@ -12428,7 +12431,7 @@ def test_the_same_rule_proposed_twice_has_two_forms_with_their_own_boxes(two_che
         client.post("/decide/approve", {**form, "sight": first.sight, "confirm_password": "no"})
     )
     ids_are_unique(page)
-    assert page.count('<div class="problems"') == 1
+    assert page.count('id="error-confirm_password"') == 1
 
 
 def test_a_retiring_reason_comes_back_exactly_and_its_problem_beside_it(team_pack):
@@ -12445,7 +12448,7 @@ def test_a_retiring_reason_comes_back_exactly_and_its_problem_beside_it(team_pac
     page = said(blank)
     assert blank.status_code == 400 and "<details open>" in page
     assert marked(page, f"retire_{PACK}_reason")
-    assert f'<a href="#f-retire_{PACK}_reason">' in problems_listed(page)
+    assert f'<a href="#error-retire_{PACK}_reason">' in problems_listed(page)
 
 
 def test_a_purge_whose_choice_went_away_says_why_and_links_nothing_missing(web, inventory):
@@ -12456,7 +12459,7 @@ def test_a_purge_whose_choice_went_away_says_why_and_links_nothing_missing(web, 
     page = said(client.post("/manage/delete/confirm", {**form, "confirm_password": PASSWORD}))
     assert "There's no stored evidence for that server" in page
     assert page.count(" autofocus") == 1, "one list takes focus"
-    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+    for target in re.findall(r'<a href="#(error-[^"]+)">', page):
         assert f'id="{target}"' in page, target
 
 
@@ -12512,7 +12515,7 @@ def test_choices_already_made_leave_no_link_to_a_missing_box(web, inventory):
     )
     page = said(client.post("/first-setup/choices", {**reader.fields, "confirm_password": "no"}))
     assert "That password didn" in page
-    for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+    for target in re.findall(r'<a href="#(error-[^"]+)">', page):
         assert f'id="{target}"' in page, target
 
 
@@ -12538,7 +12541,9 @@ def test_a_blank_baseline_reason_is_said_beside_it_before_the_password_is_asked(
     form = {"host": "web01", "bundle": "b2", "sight": sight, "reason": "   "}
     page = said(client.post("/decide/baseline", {**form, "confirm_password": "no"}))
     assert marked(page, "accept_reason")
-    assert '<a href="#f-accept_reason">Say why these changes are expected' in problems_listed(page)
+    assert '<a href="#error-accept_reason">Say why these changes are expected' in problems_listed(
+        page
+    )
 
 
 def test_a_threat_rules_own_problem_keeps_what_was_chosen(team_pack):
@@ -12557,7 +12562,7 @@ def test_the_settings_as_a_whole_are_checked_with_every_field_at_once(web, inven
     form = {**settings_form(client), "retention_days": "0", "prior": "x"}
     page = said(client.post("/manage/settings/save", form))
     listed = problems_listed(page)
-    assert '<a href="#f-retention_days">' in listed and '<a href="#f-prior">' in listed
+    assert '<a href="#error-retention_days">' in listed and '<a href="#error-prior">' in listed
     assert marked(page, "retention_days") and marked(page, "prior")
 
 
@@ -12588,7 +12593,7 @@ def test_a_rules_own_problem_links_to_its_controls(team_pack):
     form = {**rule_form_of(client, "all"), "rule_kind": "only"}
     form.pop("ids", None)
     page = said(client.post("/manage/threats/rule/save", form))
-    assert '<a href="#f-ids">' in problems_listed(page)
+    assert '<a href="#error-ids">' in problems_listed(page)
     # A group's words describe its fieldset, and each of its boxes is marked.
     assert '<fieldset aria-describedby="error-ids">' in page and 'id="error-ids"' in page
     assert 'aria-invalid="true"' in page.split('id="f-ids"')[1].split(">")[0]
@@ -12609,7 +12614,7 @@ def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypa
     pages.append(said(show_key(client, "no")))
     for page in pages:
         assert "That password didn" in page
-        for target in re.findall(r'<a href="#(f-[^"]+)">', page):
+        for target in re.findall(r'<a href="#(error-[^"]+)">', page):
             assert f'id="{target}"' in page, target
 
 
@@ -12644,7 +12649,10 @@ def test_settings_that_cant_be_read_and_the_whole_are_reported_together(web, inv
     client, _ = signed_in(web)
     form = {**settings_form(client), "retention_days": "36501", "stale_after_days": "0"}
     listed = problems_listed(said(client.post("/manage/settings/save", form)))
-    assert '<a href="#f-retention_days">' in listed and '<a href="#f-stale_after_days">' in listed
+    assert (
+        '<a href="#error-retention_days">' in listed
+        and '<a href="#error-stale_after_days">' in listed
+    )
 
 
 # U.2b-3, the sign-in forms (plans/ui-polish-plan-2026-12-12.md, John, 2026-12-12).
@@ -12671,8 +12679,31 @@ def test_a_wrong_code_at_sign_in_is_said_beside_the_code(web):
     two_factor.new_recovery_codes(user)
     past_the_password(client)
     page = said(client.post("/two-factor", {"code": "000000"}))
-    assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
-    assert page.count(" autofocus") == 1 and 'tabindex="-1" autofocus' in page
+    # The page's only box: it takes focus itself, and what's wrong is said once (John, 2026-12-30).
+    assert '<div class="problems"' not in page and marked(page, "code")
+    assert page.count("That code didn't work.") == 1
+    assert page.count(" autofocus") == 1 and " autofocus" in page.split('<input id="f-code"')[1]
+
+
+def test_what_a_link_or_an_update_lands_on_takes_focus_and_holds_no_link():
+    """A screen reader starts where focus is, not at a fragment (VoiceOver, John, 2026-12-30). But a
+    press on a link inside something that takes focus was lost there, so only text does."""
+    templates = Path(__file__).parent.parent / "checker/web/templates"
+    text = "".join(path.read_text() for path in sorted(templates.glob("*.j2")))
+    text = re.sub(r"\{#.*?#\}", "", text, flags=re.S)
+    landings = re.findall(r'<(\w+)[^>]*tabindex="-1"[^>]*>(.*?)</\1>', text, flags=re.S)
+    assert len(landings) > 12
+    for tag, inside in landings:
+        if "There's a problem" in inside:  # focused as its page opens, so a press moves nothing
+            continue
+        assert tag != "main" and "<a " not in inside and "<button" not in inside, inside[:80]
+
+
+def test_no_words_are_shown_in_capitals_by_the_style():
+    """VoiceOver spells short ones out: "A, C, T on this now" (John, 2026-12-30)."""
+    css = (Path(__file__).parent.parent / "checker/web/static/style.css").read_text()
+    shouting = [line for line in css.splitlines() if "text-transform: uppercase" in line]
+    assert len(shouting) == 1 and shouting[0].startswith(".brand-words span"), "only NouriLoop"
 
 
 def test_the_first_account_says_every_problem_beside_its_box_and_sends_no_password_back(web):
@@ -12683,7 +12714,7 @@ def test_the_first_account_says_every_problem_beside_its_box_and_sends_no_passwo
     page = said(
         setup_post(client, token, username="a b", password="pwtyped1", password2="pwother9")
     )
-    links = re.findall(r'<a href="#f-([a-z0-9]+)">', problems_listed(page))
+    links = re.findall(r'<a href="#error-([a-z0-9]+)">', problems_listed(page))
     assert set(links) == {"username", "password", "password2"}
     assert links == sorted(links, key=["username", "password", "password2"].index)
     for field in ("username", "password", "password2"):
@@ -12697,7 +12728,7 @@ def test_an_invitation_says_which_password_box_is_wrong(web):
     _, token = link_in(invite(client))
     new = browser()
     page = said(new.post(f"/join/{token}", {"password": PASSWORD, "password2": PASSWORD + "x"}))
-    assert '<a href="#f-password2">' in problems_listed(page)
+    assert '<a href="#error-password2">' in problems_listed(page)
     assert marked(page, "password2") and not marked(page, "password")
 
 
@@ -12709,7 +12740,8 @@ def test_setting_up_two_factor_comes_back_with_the_problem_beside_its_box(web):
     assert "Can't scan it" not in page and 'class="qr"' not in page, "no secret without it"
     start_two_factor(client)
     page = said(client.post("/two-factor/turn-on", {"code": "000000"}))
-    assert '<a href="#f-code">' in problems_listed(page) and marked(page, "code")
+    assert '<div class="problems"' not in page and marked(page, "code"), "its only box"
+    assert page.count("That code didn't work.") == 1 and page.count(" autofocus") == 1
 
 
 def test_sign_in_security_marks_only_the_form_that_was_sent(web):
@@ -13466,9 +13498,9 @@ def test_a_card_holds_a_row_per_finding_with_anchors_links_and_evidence(web, mon
         '<details class="finding-row" open>' in page
         and page.count('<details class="finding-row"') == 2
     )
-    assert '<div class="finding-row-body" id="F-1">' in page, "the anchor opens a closed row"
+    assert '<p class="from-server" id="F-1" tabindex="-1">' in page, "the anchor opens a closed row"
     assert page.count("<strong>What to do:</strong>") == 2, "the advice once per card"
-    assert '<article class="finding band-high" id="F-3">' in page
+    assert '<h3 id="F-3" tabindex="-1">' in page
     assert 'Linked with <a href="#F-3">F-3</a>:</strong> a shell after recon.' in page
     assert 'Linked with <a href="#F-2">F-2</a>:</strong> a shell after recon.' in page
     for target in re.findall(r'<a href="#(F-[^"]+)">', page):
@@ -13522,9 +13554,11 @@ def _evidence_page(monkeypatch, client, stored_assessment, events, path="/hosts/
 def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     client, _ = signed_in(web)
     events = [log_event(line="wget x"), log_event(line="sh -c id")]
-    page = _evidence_page(monkeypatch, client, lambda same: same, events)
-    first = page.split('id="F-1">')[1].split("</details>")[0]
-    row = page.split('id="F-2">')[1].split("</details>")[0]
+    page = _evidence_page(
+        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings?wrap=0"
+    )
+    first = page.split('id="F-1" tabindex="-1">')[1].split("</details>")[0]
+    row = page.split('id="F-2" tabindex="-1">')[1].split("</details>")[0]
     assert "wget x" in first and "sh -c id" not in first, "each row has its own excerpts"
     assert '<ul class="excerpts" role="list" aria-label="What F-2 is based on">' in row
     assert (
@@ -13539,7 +13573,7 @@ def test_each_row_shows_the_excerpts_it_rests_on(web, monkeypatch):
     assert "2027" in head and '<span class="where">F-2</span>' in head, "its time and number"
     assert "For an investigator" in page and "Reload the page" not in page
     assert "What happened, in order</h2>" not in page, "the steps are the other view"
-    assert '<a href="/hosts/x#E-1">See F-2 in order</a>' in row, "to its first step"
+    assert '<a href="/hosts/x?wrap=0#E-1">See F-2 in order</a>' in row, "to its first step"
 
 
 def test_a_long_order_of_events_is_in_pages(web, monkeypatch):
@@ -13555,11 +13589,11 @@ def test_a_long_order_of_events_is_in_pages(web, monkeypatch):
     def page(path):
         return _evidence_page(monkeypatch, client, lambda same: same, events, path=path)
 
-    first = page("/hosts/x?wrap=1")
+    first = page("/hosts/x?wrap=0")
     assert "line 0" in first and "line 1" not in first
     assert "Steps 1 to 1 of 2, page 1 of 2" in first
     assert "in order (page 1 of 2)" in first.split("</title>")[0], "tabs and history tell"
-    assert '<a href="/hosts/x?page=2&wrap=1">Later</a>' in first and ">Earlier<" not in first
+    assert '<a href="/hosts/x?page=2&wrap=0">Later</a>' in first and ">Earlier<" not in first
     second = page("/hosts/x?page=2")
     assert "line 1" in second and "line 0" not in second
     assert '<a href="/hosts/x">Earlier</a>' in second and ">Later<" not in second
@@ -13571,48 +13605,47 @@ def test_a_long_order_of_events_is_in_pages(web, monkeypatch):
     assert "step-pages" not in page("/hosts/x"), "one page needs no links"
 
 
-def test_long_evidence_lines_scroll_or_wrap_as_the_address_says(web, monkeypatch):
+def test_long_evidence_lines_wrap_or_scroll_as_the_address_says(web, monkeypatch):
+    """Wrapped unless asked otherwise: cut off with no scroll bar, a long line looked lost (John,
+    2026-12-30)."""
     client, _ = signed_in(web)
     events = [log_event(line="GET /a/b/c?</pre><script>x</script>"), log_event(line="sh -c id")]
-    page = _evidence_page(monkeypatch, client, lambda same: same, events)
-    assert 'class="from-server line"' in page and "wrapped" not in page, "scrolls by default"
+
+    def page(path):
+        return _evidence_page(monkeypatch, client, lambda same: same, events, path=path)
+
+    wrapped = page("/hosts/x/findings")
+    assert '<pre class="from-server line wrapped">' in wrapped, "nothing to scroll: no stop"
+    assert 'tabindex="0"' not in wrapped.split('<ul class="excerpts"')[1]
     raw = client.get("/hosts/x/findings").content.decode()  # as sent, before any unescaping
-    assert "GET /a/b/c?&lt;/pre&gt;&lt;script&gt;x" in raw and "<wbr>" not in raw, "no breaks"
-    assert "<script>x" not in raw
-    raw = client.get("/hosts/x/findings?wrap=1").content.decode()
     assert "GET /<wbr>a/<wbr>b/<wbr>c?&lt;/<wbr>pre&gt;&lt;script&gt;x" in raw, "breaks, escaped"
     assert "<script>x" not in raw
     assert (
-        '<p class="wrap-switch">A long line of evidence scrolls sideways.'
-        ' <a href="/hosts/x/findings?wrap=1">Wrap long lines</a></p>' in page
+        '<p class="wrap-switch">Long lines of evidence are wrapped.'
+        ' <a href="/hosts/x/findings?wrap=0">Show each on one line</a></p>' in wrapped
     )
-    odd = _evidence_page(
-        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings?wrap=0"
-    )
-    assert "wrapped" not in odd and 'href="/hosts/x/findings?wrap=1">Wrap' in odd, "only 1 wraps"
-    wrapped = _evidence_page(
-        monkeypatch, client, lambda same: same, events, path="/hosts/x/findings?wrap=1"
-    )
-    assert '<pre class="from-server line wrapped">' in wrapped, "nothing to scroll: no stop"
-    assert 'tabindex="0"' not in wrapped.split('<ul class="excerpts"')[1]
+    assert "line wrapped" in page("/hosts/x/findings?wrap=1"), "an address kept from before"
+    line = page("/hosts/x/findings?wrap=0")
+    assert 'class="from-server line"' in line and "line wrapped" not in line
+    raw = client.get("/hosts/x/findings?wrap=0").content.decode()
+    assert "GET /a/b/c?&lt;/pre&gt;&lt;script&gt;x" in raw and "<wbr>" not in raw, "no breaks"
+    assert "<script>x" not in raw
     assert (
-        'Long lines of evidence are wrapped. <a href="/hosts/x/findings">Show each on one line</a>'
-        in wrapped
+        'A long line of evidence scrolls sideways. <a href="/hosts/x/findings">Wrap long lines</a>'
+        in line
     )
-    assert '<a href="/hosts/x?wrap=1">What happened, in order' in wrapped, "remembered across"
-    assert '<a href="/hosts/x?wrap=1#E-1">See F-2 in order</a>' in wrapped, "and to its step"
-    steps = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x?wrap=1")
-    sequence = steps.split('<section class="sequence"')[1].split("</section>")[0]
-    assert '<pre class="from-server line wrapped">' in sequence
-    assert '<a href="/hosts/x">Show each on one line</a>' in sequence
-    assert 'href="/hosts/x/findings?wrap=1#F-2"' in sequence, "the steps' findings keep it"
-    assert sequence.index('class="wrap-switch"') < sequence.index("<ol"), "just above the list"
-    unwrapped = _evidence_page(monkeypatch, client, lambda same: same, events, path="/hosts/x")
-    sequence = unwrapped.split('<section class="sequence"')[1].split("</section>")[0]
+    assert '<a href="/hosts/x?wrap=0">What happened, in order' in line, "remembered across"
+    assert '<a href="/hosts/x?wrap=0#E-1">See F-2 in order</a>' in line, "and to its step"
+    sequence = page("/hosts/x?wrap=0").split('<section class="sequence"')[1].split("</section>")[0]
     assert (
         '<pre class="from-server line" tabindex="0" role="group"'
         ' aria-label="The line logged at 12:00:00">' in sequence
     )
+    assert '<a href="/hosts/x">Wrap long lines</a>' in sequence
+    assert 'href="/hosts/x/findings?wrap=0#F-2"' in sequence, "the steps' findings keep it"
+    assert sequence.index('class="wrap-switch"') < sequence.index("<ol"), "just above the list"
+    sequence = page("/hosts/x").split('<section class="sequence"')[1].split("</section>")[0]
+    assert '<pre class="from-server line wrapped">' in sequence
     assert 'href="/hosts/x/findings#F-2"' in sequence
 
 
@@ -13639,7 +13672,7 @@ def test_the_server_page_leads_with_what_happened_in_order(web, monkeypatch):
     assert steps.index("sh -c id") < steps.index("wget x"), "in order of time"
     assert "<h3>2 Jan 2027, UTC</h3>" in steps
     assert (
-        '<li class="step" id="E-1">' in steps
+        '<p class="step-time" id="E-1" tabindex="-1">' in steps
         and '<time datetime="2027-01-02T12:00:00+00:00">12:00:00</time>' in steps
     )
     assert "Times are in UTC" in steps
@@ -13746,12 +13779,14 @@ def test_the_steps_view_shows_patterns_and_state_findings_between_checks(web, mo
         "Some time between the last check, on 2 Jan 2027, 09:00 UTC, and this one, on"
         " 2 Jan 2027, 13:00 UTC:" in steps
     )
-    assert '<li class="step between" id="since-previous">' in steps
+    assert '<p id="since-previous" tabindex="-1">Some time between' in steps
     assert "<strong>Part of a pattern:</strong> a web shell at work.</span>" in steps
     assert steps.index('id="since-previous"') < steps.index("sh -c id"), "at the earlier check"
     findings = said(client.get("/hosts/x/findings"))
     assert '<a href="/hosts/x#since-previous-F-3">See F-3 in order</a>' in findings
-    assert '<p class="led-to" id="since-previous-F-3">' in steps and "<details>" not in steps
+    assert (
+        '<p class="led-to"><a id="since-previous-F-3" href=' in steps and "<details>" not in steps
+    )
 
 
 def test_a_long_list_between_two_checks_is_folded(web, monkeypatch):
@@ -13780,22 +13815,26 @@ def test_a_long_list_between_two_checks_is_folded(web, monkeypatch):
     page = _evidence_page(monkeypatch, client, stated, events, path="/hosts/x")
     steps = page.split('<section class="sequence"')[1].split("</section>")[0]
     assert (
-        "<details><summary>Some time between the baseline check, on 1 Jan 2027, 00:00 UTC, and"
-        " this one, on 2 Jan 2027, 13:00 UTC: 6 findings</summary>" in steps
+        '<details><summary id="since-baseline">Some time between the baseline check, on 1 Jan 2027,'
+        " 00:00 UTC, and this one, on 2 Jan 2027, 13:00 UTC: 6 findings</summary>" in steps
     )
     folded = steps.split("<details>")[1].split("</details>")[0]
-    assert '<p class="led-to" id="since-baseline-F-3">' in folded, "a line to land on, inside"
+    assert '<p class="led-to"><a id="since-baseline-F-3" href=' in folded, (
+        "a line to land on, inside"
+    )
     assert "A change found by comparing with an earlier check has no logged time" in steps
     findings = said(client.get("/hosts/x/findings"))
     link = '<a href="/hosts/x?open=since-baseline#since-baseline-F-3">See F-3 in order</a>'
     assert link in findings, "a link into the fold asks for it open"
-    wrapped = said(client.get("/hosts/x/findings?wrap=1"))
-    link = '<a href="/hosts/x?open=since-baseline&wrap=1#since-baseline-F-3">See F-3 in order</a>'
+    wrapped = said(client.get("/hosts/x/findings?wrap=0"))
+    link = '<a href="/hosts/x?open=since-baseline&wrap=0#since-baseline-F-3">See F-3 in order</a>'
     assert link in wrapped, "and keeps the wrap choice, in the query"
     opened = _evidence_page(
         monkeypatch, client, stated, events, path="/hosts/x?open=since-baseline"
     )
-    assert "<details open><summary>Some time between the baseline check" in opened
+    assert (
+        '<details open><summary id="since-baseline">Some time between the baseline check' in opened
+    )
 
 
 def test_a_server_with_only_changes_between_checks_leads_with_its_findings(web, monkeypatch):
@@ -13819,7 +13858,7 @@ def test_a_server_with_only_changes_between_checks_leads_with_its_findings(web, 
     assert '<a href="/hosts/x/in-order">What happened, in order</a>' in page
     assert '<a href="/hosts/x/in-order#since-previous-F-1">See F-1 in order</a>' in page
     in_order = _evidence_page(monkeypatch, client, changed, events, path="/hosts/x/in-order")
-    item = in_order.split('id="since-previous">')[1].split("</li>")[0]
+    item = in_order.split('id="since-previous" tabindex="-1">')[1].split("</li>")[0]
     first, second = item.split('id="since-previous-F-2"')
     assert "Part of a pattern:</strong> a web shell at work." in first, "under its own finding"
     assert "Part of a pattern" not in second
@@ -13862,8 +13901,8 @@ def test_one_findings_odd_evidence_loses_only_its_own_excerpts(web, monkeypatch)
     client, _ = signed_in(web)
     events = [log_event(line="wget x"), log_event(line="sh -c id")]
     page = _evidence_page(monkeypatch, client, lambda same: same, events)
-    first = page.split('id="F-1">')[1].split("</details>")[0]
-    second = page.split('id="F-2">')[1].split("</details>")[0]
+    first = page.split('id="F-1" tabindex="-1">')[1].split("</details>")[0]
+    second = page.split('id="F-2" tabindex="-1">')[1].split("</details>")[0]
     assert "couldn't be shown" in first and "wget x" not in first
     assert "sh -c id" in second and "For an investigator" in page
     assert "evidence can't be shown" not in page
@@ -13949,9 +13988,9 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
             False,
         ),
     )
-    wrapped = said(client.get("/hosts/x/findings?severity=critical&wrap=1"))
-    assert '<input type="hidden" name="wrap" value="1">' in wrapped, "the filters keep it"
-    assert '<a href="/hosts/x/findings?wrap=1">Show all 16</a>' in wrapped
+    wrapped = said(client.get("/hosts/x/findings?severity=critical&wrap=0"))
+    assert '<input type="hidden" name="wrap" value="0">' in wrapped, "the filters keep it"
+    assert '<a href="/hosts/x/findings?wrap=0">Show all 16</a>' in wrapped
     assert "wrap-switch" not in wrapped, "no evidence lines here: no switch"
     page = said(client.get("/hosts/x"))
     assert '<form class="finding-filter" method="get" action="/hosts/x">' in page
@@ -13997,28 +14036,28 @@ def test_the_wrap_switch_keeps_the_pages_other_choices():
 
     from checker.web.views import _wrap_choice
 
-    request = RequestFactory().get("/hosts/x/findings", {"severity": "critical", "wrap": "1"})
+    request = RequestFactory().get("/hosts/x/findings", {"severity": "critical", "wrap": "0"})
     assert _wrap_choice(request) == {
-        "wrap": True,
+        "wrap": False,
         "wrap_url": "/hosts/x/findings?severity=critical",
     }
     request = RequestFactory().get("/hosts/x/findings", {"severity": "critical"})
-    assert _wrap_choice(request)["wrap_url"] == "/hosts/x/findings?severity=critical&wrap=1"
-    assert _wrap_choice(RequestFactory().get("/hosts/x", {"wrap": "1"}))["wrap_url"] == "/hosts/x"
+    assert _wrap_choice(request)["wrap_url"] == "/hosts/x/findings?severity=critical&wrap=0"
+    assert _wrap_choice(RequestFactory().get("/hosts/x", {"wrap": "0"}))["wrap_url"] == "/hosts/x"
 
 
 @pytest.mark.parametrize(
     ("url", "wrap", "kept"),
     [
-        ("/hosts/x", True, "/hosts/x?wrap=1"),
-        ("/hosts/x#E-3", True, "/hosts/x?wrap=1#E-3"),
+        ("/hosts/x", False, "/hosts/x?wrap=0"),
+        ("/hosts/x#E-3", False, "/hosts/x?wrap=0#E-3"),
         (
             "?open=since-baseline#since-baseline-F-2",
-            True,
-            "?open=since-baseline&wrap=1#since-baseline-F-2",
+            False,
+            "?open=since-baseline&wrap=0#since-baseline-F-2",
         ),
-        ("/hosts/x/findings#F-2", True, "/hosts/x/findings?wrap=1#F-2"),
-        ("/hosts/x#E-3", False, "/hosts/x#E-3"),
+        ("/hosts/x/findings#F-2", False, "/hosts/x/findings?wrap=0#F-2"),
+        ("/hosts/x#E-3", True, "/hosts/x#E-3"),
     ],
 )
 def test_links_on_a_servers_page_keep_the_wrap_choice(url, wrap, kept):
@@ -14299,10 +14338,10 @@ def test_a_way_of_signing_in_s_field_opens_when_it_s_chosen(
 def test_a_field_with_something_to_fix_is_never_folded_away(web, unconfirmed):
     client, _ = signed_in(web)
     page = said(client.post("/manage/adding", server_form(auth="agent", key_path="relative")))
-    assert 'href="#f-key_path"' in page and _opened(page)["key_path"]
+    assert 'href="#error-key_path"' in page and _opened(page)["key_path"]
     # Neither chosen nor used, it opens for its problem alone.
     page = said(client.post("/manage/adding", server_form(password_source="bogus")))
-    assert 'href="#f-password_source"' in page and _opened(page)["password_source"]
+    assert 'href="#error-password_source"' in page and _opened(page)["password_source"]
     # Closed or open, every field is still sent: nothing depends on a script.
     assert "<script" not in page
 
@@ -14569,7 +14608,7 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
     def title(of):
         return said(client.get(f"/checks/{of.id}")).split("<title>")[1].split("</title>")[0]
 
-    assert title(run).startswith("Check of web01, ") and " UTC: " in title(run)
+    assert title(run).startswith("Didn't finish: Check of web01, ") and " UTC: " in title(run)
     assert title(run) != title(again), "the same server checked again is another page"
     soon = CheckRun.objects.create(
         kind="analysis",
@@ -14580,7 +14619,9 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
     )
     assert title(soon).split(", ", 1)[1] != title(run).split(", ", 1)[1], "to the second"
     # Said at each reload of a running check: twenty names would be read out every time.
-    assert title(many).startswith("Check of 20 servers, ") and "web03" not in title(many)
+    assert title(many).startswith("Didn't finish: Check of 20 servers, ") and "web03" not in title(
+        many
+    )
 
 
 def test_removing_a_server_takes_the_password_of_the_entry_it_removed(web, inventory, monkeypatch):

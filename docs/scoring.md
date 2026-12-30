@@ -252,6 +252,13 @@ Each change, with the reason the results gave for it:
   file was exactly the signed package's. They're now held to the signed package as config files
   are (#250), before the update and after it. Any file that doesn't match keeps its medium, and
   so does every signing key.
+- **A fix keeps its date through an Ubuntu release upgrade** (John, 2026-12-29;
+  `CHECKS_VERSION` 62; `plans/release-upgrade-exposure-plan-2026-12-29.md`). A server moved from
+  24.04 to 26.04 read 37%: three threats fixed within days in October counted as open for 43 to
+  71 days, which took the prior from 2.4% to 16.9%. Its earlier packages were judged by 26.04's
+  entries, and PHP, taken off for the upgrade and put back, was dated to the day it came back.
+  With both put right it should read about 7%, worked out from the formula. An exposure can come out longer too: a
+  vulnerable package the upgrade took away, which the new release's entries don't name, now counts.
 - **An audit log that ended before the server's first start is low, in place of high** (John,
   2026-12-27; `CHECKS_VERSION` 61). A new AlmaLinux 9 server made from AlmaLinux's own cloud
   image read 38%: the image comes with the audit log of its making, which ends with a stop. It

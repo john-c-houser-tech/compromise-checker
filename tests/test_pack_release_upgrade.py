@@ -423,6 +423,18 @@ def test_a_log_that_starts_with_the_servers_making():
         event("remove", None, AFTER, V5),
     ]
     assert judged(PHP83, "php8.5-fpm", None, history).exposed_until == AFTER
+    del history[1]  # its own install isn't in the log
+    assert judged(PHP83, "php8.5-fpm", None, history).exposed_until == AFTER
+
+
+def test_an_old_releases_build_installed_after_the_upgrade_cant_be_judged():
+    old, new = "1.1.0-2ubuntu0.2", "1.2.0-3ubuntu0.1"
+    history = [
+        base_files(on(21)),
+        event("downgrade", old, on(25), new, name="libbrotli1"),
+        event("upgrade", new, on(29), old, name="libbrotli1"),
+    ]
+    assert judged(BROTLI, "libbrotli1", new, history).exposed_until == on(29)
 
 
 def test_a_change_of_release_dpkg_had_to_try_twice():
@@ -445,9 +457,14 @@ def test_purging_the_settings_left_behind_isnt_a_removal():
     assert judged(read(GOOD.encode()), "php8.3-fpm", None, again, NOBLE).exposed_until == on(25)
     straight = [again[0], again[2], event("purge", None, on(25), V5)]
     assert judged(read(GOOD.encode()), "php8.3-fpm", None, straight, NOBLE).exposed_until == on(25)
-    # A purge with no removal before it takes the package away.
-    alone = [event("purge", None, on(25), V5)]
-    assert judged(read(GOOD.encode()), "php8.3-fpm", None, alone, NOBLE).exposed_until == on(25)
+    # A purge with no removal before it: gone before the history starts, whenever that was.
+    for start, share in ((1, 0.0), (22, 0.2)):
+        alone = [event("install", "1", on(start), name="zz"), event("purge", None, on(25), V5)]
+        found = judged(read(GOOD.encode()), "php8.3-fpm", None, alone, NOBLE)
+        assert found.share == pytest.approx(share) and not found.removed_at
+    # With part of the history missing, by then.
+    found = judged(read(GOOD.encode()), "php8.3-fpm", None, alone, NOBLE, whole=False)
+    assert found.exposed_until == on(25) and not found.fix_time_exact
 
 
 def test_a_name_the_old_releases_entries_dont_have_is_judged_as_the_release_now():
@@ -683,3 +700,82 @@ def test_another_architecture_fixed_before_the_history_and_taken_away():
              event("upgrade", NEW, AFTER, FIX, name=FPM)]  # fmt: skip
     partial = judge(PHP, RESOLUTE, installed(FPM, NEW), [], NOW, True, first, [], False)
     assert partial.exposed_until == on(27)
+
+
+def test_a_vulnerable_package_gone_before_the_history_starts():
+    """Only the settings it left tell of it: the next install names its version."""
+    history = [
+        event("upgrade", "1", on(22), "0", name="zz"),
+        event("install", V6, on(23), V5),
+        event("remove", None, on(24), V6),
+    ]
+    for host, more in ((NOBLE, []), (RESOLUTE, [base_files()])):
+        found = judged(PHP83, "php8.3-fpm", None, [*history, *more], host)
+        assert found.exposed_until == on(22) and not found.fix_time_exact
+
+
+def test_already_fixed_when_the_history_starts_and_put_back_is_dated_to_its_start():
+    history = [
+        event("upgrade", "1", on(21), "0", name="zz"),
+        event("upgrade", V7, on(26), V6),
+        event("remove", None, on(27), V7),
+        event("purge", None, on(27), V7),
+        event("install", V7, on(28)),
+    ]
+    good = read(GOOD.encode())
+    found = judged(good, "php8.3-fpm", V7, history, NOBLE)
+    assert found.exposed_until == on(21) and not found.fix_time_exact
+    longer = [event("upgrade", "1", on(1), "0", name="zz"), *history]
+    assert judged(good, "php8.3-fpm", V7, longer, NOBLE).share == 0.0
+    assert judged(good, "php8.3-fpm", V7, history, NOBLE, whole=False).exposed_until == on(28)
+    # Never removed, it is dated to its first change, as before.
+    assert judged(good, "php8.3-fpm", V7, history[:2], NOBLE).exposed_until == on(26)
+
+
+@pytest.mark.parametrize(
+    ("old_fix", "new_fix", "update"),
+    [
+        (None, "1.4-2ubuntu1", "1.4-2ubuntu1.1"),
+        ("1.2-1ubuntu1.1", "1:1.4-2ubuntu1", "1:1.4-2ubuntu1.1"),
+    ],
+)
+def test_what_the_upgrade_installed_is_judged_by_the_new_releases_entries(old_fix, new_fix, update):
+    """The old release's entry covers any version, and has no fix, or one of another epoch."""
+    old = entry("ubuntu:24.04", "libfoo1", old_fix or "null")
+    if old_fix is None:
+        old = old.replace('fixed: "null"', "fixed: null")
+    history = [
+        base_files(on(22)),
+        event("upgrade", new_fix, on(22, 1), "1.2-1ubuntu1", name="libfoo1"),
+        event("upgrade", update, on(29), new_fix, name="libfoo1"),
+    ]
+    two = pack(old, entry("ubuntu:26.04", "libfoo1", new_fix))
+    assert judged(two, "libfoo1", update, history).exposed_until == on(22, 1)
+
+
+def test_a_package_that_changes_from_all_to_one_architecture_is_one_package():
+    came = event("install", V5, on(1), name=MOD)
+    came["fields"]["arch"] = "all"
+    history = [came, event("upgrade", V6, on(21), V5, name=MOD), event("install", V6, on(28))]
+    assert judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE).exposed_until == on(21)
+    # And the other way: one for all of them takes the place of each.
+    history = [event("install", V5, on(1), name=MOD), event("upgrade", V6, on(21), V5, name=MOD),
+               event("install", V6, on(28))]  # fmt: skip
+    history[1]["fields"]["arch"] = "all"
+    assert judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE).exposed_until == on(21)
+
+
+def test_one_still_installed_that_the_new_releases_entries_dont_name_isnt_gone():
+    history = [base_files(on(21)), event("upgrade", V7, on(28), V6)]
+    found = judged(PHP83, "php8.3-fpm", V7, history, whole=False)
+    assert found.status == "not affected" and found.share == 0.0
+
+
+def test_the_report_says_the_history_starts_too_late_to_tell():
+    from checker.checks.packs import _was_exposed
+
+    gone = [base_files(on(22)), event("remove", None, on(27), V6)]
+    found = judged(PHP83, "php8.5-fpm", None, gone)
+    said = _was_exposed(found, "x", "pack:x", "2026-10-30T00:00:00+00:00").summary
+    assert "until it was fixed or removed, by 2026-10-22T00:00 at the latest" in said
+    assert "last install" not in said

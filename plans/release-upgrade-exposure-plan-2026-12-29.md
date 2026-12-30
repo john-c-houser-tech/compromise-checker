@@ -147,7 +147,7 @@ server. It should read about 7%, with PHP's exposure ending in October. If it do
   release's entries don't name (24.04's `php8.3-fpm`, where 26.04 has `php8.5-fpm`), wasn't counted
   at all. It now counts as exposed until it was removed. So "it hasn't been seen to hide anything",
   above, was wrong.
-- **A log made to be slow to read** is limited: past 10 changes of release, or 20 returns of removed
+- **A log made to be slow to read** is limited: past 9 changes of release, or 20 returns of removed
   packages in all, the cautious answer is given.
 
 What the first review found, all fixed with tests:
@@ -166,7 +166,7 @@ What the second review found (it looked only for exposures that come out too sho
 
 - **A package fixed late in the window, then removed by the upgrade, counted as no exposure.** Only the
   removal of a vulnerable version was counted. Before this change such a removal was counted by
-  accident. Now a package that isn't installed counts until it was fixed or removed, on every system.
+  accident. Now a package that isn't installed counts until it was fixed or removed, by dpkg's and pacman's logs.
   If it was fixed before the log says anything of it, on an upgraded server, it counts until the log
   starts, said as "at the latest".
 - Another package that was vulnerable, fixed and removed while the first was away was missed.
@@ -175,11 +175,27 @@ What the second review found (it looked only for exposures that come out too sho
 - A 26.04 build installed more than a day before the upgrade was judged by 24.04's entries alone. Now a
   version that names another release is judged by that one too.
 
+What the third review found, reading the rework, fixed with tests:
+
+- A vulnerable package removed before the log starts, inside the window, was missed where the log still
+  named its version. It counts until the log starts, "at the latest".
+- A package already fixed when the log starts, then removed and installed again, was dated to an
+  ordinary update. It is now dated to the log's start, "at the latest".
+- Purging the settings of a package that was long gone counted as removing it that day. dpkg always
+  logs the removal of an installed package, so a purge with none before it takes only settings.
+- A version installed after the change of release was held to the old release's entries where those
+  cover every version. Now the new release's decide, if they cover it.
+- A package that went from "all" to one architecture left its old version behind in the check.
+- The report gave the log's start as the package's last install or update.
+
 A random check followed: histories made up at random, against a separate simulation of the truth. In
 over a million with the whole history, none came out shorter than the truth.
 
 Not fixed here: a vulnerable package of the old release that is still installed, and that the new
-release's entries don't name, reads as not affected. That was so before this change.
+release's entries don't name, reads as not affected. dnf's history doesn't name the version before an
+update, so on the RHEL family a package fixed and later removed isn't counted. A package that was
+fixed when the log starts, and never removed, is dated to its first logged update, which is later than
+the truth. All three were so before this change.
 
 Known, and as before: when the release can't be told, a vulnerable package that only the old release's
 entries name, and that the upgrade took away, isn't counted. And a package removed while vulnerable

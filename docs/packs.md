@@ -70,8 +70,9 @@ coverage gap in that host's analysis.
   judged by the release the host has now. A package removed
   while it was fixed, and put back fixed, keeps the date of its fix, unless
   part of the history is missing, or something else the pack covers was there
-  vulnerable when it came back. A package that isn't installed any more counts
-  until it was fixed or removed.
+  vulnerable when it came back. By dpkg's and pacman's logs, a package that
+  isn't installed any more counts until it was fixed or removed; dnf's history
+  tells only of removals.
 - **Mitigations.** A setting not in place is a finding. Being in place is a
   coverage note, because what an application changes as it runs isn't seen.
 - **Detections.** See below. Findings a whitelist suppresses stay suppressed.

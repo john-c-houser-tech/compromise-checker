@@ -384,7 +384,8 @@ def test_an_uncovered_build_removed_in_the_window_was_exposed_until_then():
 def test_an_uncovered_build_earlier_means_a_fixed_install_isnt_fresh():
     listing = {"php-fpm x86_64": {"manager": "rpm", "version": COVERED, "installed": FIXED_AT}}
     earlier = [(datetime(2026, 10, 22, tzinfo=UTC),
-                {"php-fpm x86_64": {"manager": "rpm", "version": UNCOVERED}})]  # fmt: skip
+                {"php-fpm x86_64": {"manager": "rpm", "version": UNCOVERED}},
+                "rhel:9")]  # fmt: skip
     installed = {"time": "2026-10-25T00:00:00+00:00", "type": "package.install",
                  "fields": {"name": "php-fpm", "version": COVERED, "previous": None}}  # fmt: skip
     found = judge(STRICT, ROCKY, listing, [], NOW, True, [installed], earlier, True)

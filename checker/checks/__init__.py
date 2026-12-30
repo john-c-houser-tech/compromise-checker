@@ -92,7 +92,9 @@ from checker.snapshot import Snapshot
 # John, 2026-12-26)
 # 61: an audit log that ends before the server's first start, as AlmaLinux's cloud images
 # have, is low (John, 2026-12-27)
-CHECKS_VERSION = 61
+# 62: after an Ubuntu release upgrade, a pack judges each earlier version by the release it was
+# installed on, and a fixed package removed and put back keeps its fix's date (John, 2026-12-29)
+CHECKS_VERSION = 62
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

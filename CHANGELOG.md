@@ -43,6 +43,11 @@ reviewed.
   check for its own programs. The image's last package installs are still in a side file of rpm's
   database, which wasn't read, so those programs seemed to belong to no package. The check now
   reads that file too, in memory, and writes nothing.
+- After an Ubuntu release upgrade, such as 24.04 to 26.04, a server no longer reads as exposed to
+  a threat until the day of the upgrade when the fix came long before. That raised the estimate,
+  to "Elevated" on a clean server. The same goes for a fixed package that was removed and
+  installed again. A vulnerable package that the upgrade itself removed, which could go unsaid,
+  now counts as exposed until then.
 
 ## 0.3.11 (2026-12-26)
 

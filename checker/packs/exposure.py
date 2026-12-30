@@ -23,6 +23,13 @@ Rules (plans/phase4, 4.3):
   is what is known, and the exposure, and the prior's raise, are upper
   limits, said as such. The version before isn't in the evidence either,
   so it is taken to have been vulnerable.
+- On Ubuntu, a version from the package history is judged by the entries for
+  the release the server had when that version was installed (Lists): a fixed
+  24.04 build means nothing to 26.04's entries. When that can't be told, it
+  is judged by the entries for the release now, which can only make the
+  exposure longer. The version installed now always is.
+- A fixed package that was removed and is installed again, fixed, was fixed
+  all along: not being there exposed nothing.
 - A process whose name matches the pack's stale-code patterns and that
   started before the fix was installed still runs the old code.
 """
@@ -32,8 +39,9 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from checker.packs.format import PACMAN_VERSION, Pack
@@ -178,6 +186,135 @@ class Exposure:
         return self.share * math.log(self.likelihood_ratio)
 
 
+# base-files holds an Ubuntu release's name, so its versions in the package history say when the
+# server moved from one release to another. The version each release came out with, and its
+# updates' (.N), from Launchpad on 2026-12-29: the first number alone doesn't tell them apart
+# (24.10 had 13.3ubuntu6). The releases packs have entries for; any other is unknown.
+_BASE_FILES = {"12ubuntu4": "ubuntu:22.04", "13ubuntu10": "ubuntu:24.04",
+               "14ubuntu6": "ubuntu:26.04", "14.2ubuntu2": "ubuntu:26.10"}  # fmt: skip
+# A release upgrade replaces packages shortly before and after base-files.
+_UPGRADE_DAY = timedelta(days=1)
+# More than this isn't how a server is run, and a log made to be slow to read isn't worth reading:
+# past them, the answer is the cautious one.
+_MOST_RELEASES, _MOST_RETURNS = 10, 20
+
+
+def _base_files_release(version: Any) -> str | None:
+    found = re.fullmatch(r"([0-9.]{1,10}ubuntu[0-9]{1,4})(?:\.[0-9]{1,4})?", str(version))
+    return _BASE_FILES.get(found.group(1)) if found else None
+
+
+def _releases(
+    history: list[dict[str, Any]], current: str
+) -> list[tuple[datetime | None, str | None]]:
+    """The Ubuntu releases the server has had, each with when it began (None: before the
+    history), oldest first, from base-files' changes (`history` in order of time). A release
+    that isn't known is None. Empty when there was no change of release, or the changes don't
+    follow on from each other to the release it has now: some are missing, or untrue."""
+    periods: list[tuple[datetime | None, str | None]] = []
+    last: Any = None
+    for event in history:
+        fields = event.get("fields") or {}
+        if fields.get("name") != "base-files":
+            continue
+        before, after = fields.get("previous"), fields.get("version")
+        if after is None or (periods and before != last):
+            return []
+        if not periods:
+            periods.append((None, _base_files_release(before)))
+        release = _base_files_release(after)
+        if release is None or release != periods[-1][1]:
+            periods.append((_time(event.get("time")), release))
+        last = after
+    if not 2 <= len(periods) <= _MOST_RELEASES or periods[-1][1] != current:
+        return []
+    return periods
+
+
+class Lists:
+    """A pack's entries for the release a server has now, and for those it had before, to judge
+    each version in its history by the release it was installed on. Without a known change of
+    release (always, but on Ubuntu) there is only the one list."""
+
+    def __init__(
+        self,
+        now: Entries,
+        manager: str,
+        other_builds: str,
+        history: list[dict[str, Any]] | None = None,
+        by_release: dict[str, Entries] | None = None,
+        current: str = "",
+    ):
+        self.now, self.manager, self.other_builds = now, manager, other_builds
+        self.by_release = by_release or {}
+        self.periods = _releases(history or [], current) if self.by_release else []
+        # When each version of a package came, oldest first; no architecture
+        # when the log names none, or it is for all of them.
+        self.arrivals: dict[tuple[str, str, str | None], list[datetime]] = {}
+        for event in history or [] if self.periods else ():
+            fields = event.get("fields") or {}
+            when = _time(event.get("time"))
+            if when is not None and fields.get("version"):
+                arch = None if fields.get("arch") == "all" else fields.get("arch")
+                key = str(fields.get("name")), str(fields["version"]), arch
+                self.arrivals.setdefault(key, []).append(when)
+
+    def installed(self, name: str, version: str | None) -> str:
+        """The standing of the version installed now."""
+        return _state(name, version, self.now, self.manager, self.other_builds)
+
+    def on(self, release: str | None, name: str, version: str | None) -> str:
+        """A version's standing on a release: by its entries if they name the package, else by
+        those for the release now, whose answer for another release's build is the cautious one."""
+        own = self.by_release.get(release or "")
+        entries = own if own is not None and own.named(name) else self.now
+        return _state(name, version, entries, self.manager, self.other_builds)
+
+    def then(self, name: str, arch: str | None, version: str | None, seen: datetime | None) -> str:
+        """The standing of a version that was installed at `seen`, by the release the server had
+        when it was installed. Around a change of release, or when the version's own install
+        isn't in the history, by every release it can have been: one whose entries don't cover
+        the version has no say, and the worst answer of the others stands."""
+        if version is None or not self.periods:
+            return self.installed(name, version)
+        came = self._came(name, arch, version, seen)
+        first = came - _UPGRADE_DAY if came is not None else None
+        last = came or seen
+        last = last + _UPGRADE_DAY if last is not None else None
+        possible: list[str | None] = []
+        for index, (began, release) in enumerate(self.periods):
+            ended = self.periods[index + 1][0] if index + 1 < len(self.periods) else None
+            if last is not None and began is not None and began > last:
+                continue
+            if first is not None and ended is not None and ended < first:
+                continue
+            possible.append(release)
+        if None in possible or not possible:
+            return self.installed(name, version)
+        covering = [r for r in possible if self._covers(r, name, version)]
+        states = {self.on(r, name, version) for r in covering or possible}
+        for state in (VULNERABLE, CANT_JUDGE, FIXED):
+            if state in states:
+                return state
+        return "absent"
+
+    def _covers(self, release: str | None, name: str, version: str) -> bool:
+        own = self.by_release.get(release or "")
+        return own is not None and any(_matches(e, version) for e in own.named(name))
+
+    def _came(
+        self, name: str, arch: str | None, version: str, seen: datetime | None
+    ) -> datetime | None:
+        """When a version that was there at `seen` was installed, if the history says."""
+        found = []
+        for own in {None, None if arch == "all" else arch}:
+            times = self.arrivals.get((name, version, own), [])
+            index = bisect_right(times, seen) if seen is not None else len(times)
+            if index:
+                found.append(times[index - 1])
+        return max(found, default=None)
+
+
 def release_of(host: dict[str, Any]) -> tuple[str | None, str | None]:
     """(pack release, package manager) from the snapshot's host facts."""
     os_facts = host.get("os") or {}
@@ -241,7 +378,7 @@ def judge(
     now: datetime,
     complete: bool = True,
     history: list[dict[str, Any]] | None = None,
-    earlier: list[tuple[datetime, dict[str, dict[str, Any]]]] | None = None,
+    earlier: list[tuple[datetime, dict[str, dict[str, Any]], str | None]] | None = None,
     history_complete: bool = False,
     web: Any = None,
     origins: Origins | None = None,
@@ -278,7 +415,7 @@ def _judge_packages(
     now: datetime,
     complete: bool = True,
     history: list[dict[str, Any]] | None = None,
-    earlier: list[tuple[datetime, dict[str, dict[str, Any]]]] | None = None,
+    earlier: list[tuple[datetime, dict[str, dict[str, Any]], str | None]] | None = None,
     history_complete: bool = False,
     origins: Origins | None = None,
 ) -> Exposure:
@@ -289,8 +426,9 @@ def _judge_packages(
     holds ({"time", "type": "package.<action>", "fields"}), which date a
     fix exactly; `history_complete`: it was read whole (only then does a
     first install mean nothing was there before); `earlier`: earlier
-    collections' package listings, with when they were collected, which
-    bound it. `origins`: whose builds a pacman machine's packages are."""
+    collections' package listings, with when they were collected and the
+    release the server had then (release_of), which bound it. `origins`: whose
+    builds a pacman machine's packages are."""
     now = now if now.tzinfo else now.replace(tzinfo=UTC)
     window = pack.exposure
     start = window.window_start
@@ -316,7 +454,7 @@ def _judge_packages(
     # pacman's records say nothing of dpkg's or rpm's packages, whatever else is on the host.
     entries = Entries(covering, origins if origins and manager == "pacman" else Origins())
     met = {str((h.get("fields") or {}).get("name")) for h in history or []}
-    met |= {key.split(" ", 1)[0] for listing in (packages, *(x for _, x in earlier or []))
+    met |= {key.split(" ", 1)[0] for listing in (packages, *(x for _, x, _ in earlier or []))
             for key, item in listing.items() if item.get("manager") == manager}  # fmt: skip
     found.untold = sorted(n for n in entries.by_name if n in met and entries.untold(n))
     for key, item in sorted(packages.items()):
@@ -342,11 +480,20 @@ def _judge_packages(
         if judged is not None:
             found.packages.append(judged)
     history = sorted((h for h in history or [] if _time(h.get("time"))), key=lambda h: h["time"])
+    other_builds = window.other_builds
+    # Ubuntu alone for now (John, 2026-12-29): how an upgrade from RHEL 9 to 10 shows in dnf's
+    # history hasn't been seen.
+    by_release: dict[str, list] = {}
+    for entry in window.packages if release.startswith("ubuntu:") else ():
+        by_release.setdefault(entry.release, []).append(entry)
+    lists = Lists(
+        entries, manager, other_builds, history,
+        {r: Entries(e, Origins()) for r, e in by_release.items()}, release,
+    )  # fmt: skip
     statuses = {p.status for p in found.packages}
     # A vulnerable version removed in the window was exposed until then,
     # whatever is installed now.
-    other_builds = window.other_builds
-    removed = _removed(history, entries, manager, start, other_builds)
+    removed = _removed(history, lists, start)
     if not statuses and complete:
         if removed is not None:
             # Not installed now, but a vulnerable version was until then.
@@ -369,7 +516,7 @@ def _judge_packages(
         return found
     fixed = [p for p in found.packages if p.status == FIXED]
     for package in fixed:
-        _arrival(package, history, earlier or [], entries, manager, history_complete, other_builds)
+        _arrival(package, history, earlier or [], lists, history_complete)
     # Every fixed package's time is needed: one unknown is a fix at an
     # unknown time. A package first installed already fixed, with nothing
     # vulnerable before it, extends no exposure.
@@ -515,15 +662,15 @@ def _arrival(
     package: Judged,
     history: list,
     earlier: list,
-    entries: Entries,
-    manager: str,
+    lists: Lists,
     complete: bool,
-    other_builds: str,
 ) -> None:
     """When a fixed package's fix arrived. The package history dates it
     exactly: the change into a fixed version after which it stayed fixed
     (a change whose `previous` was still vulnerable starts it again: a
-    retried upgrade). Exact only if the last change found is to the version
+    retried upgrade). Removing it while fixed doesn't start it again, unless
+    something the pack covers was there vulnerable, under any name, when it
+    came back. Exact only if the last change found is to the version
     installed now (else changes are missing) and its time is certain. A
     first install of a fixed version extends no exposure only if the
     history is whole and shows nothing vulnerable before it, under any
@@ -531,16 +678,32 @@ def _arrival(
     can have been, earlier if an earlier collection had this very version."""
     parts = package.key.split(" ")
     arch = parts[1] if len(parts) > 1 else None
-    since = None
+    since, left, returns = None, None, 0
     events = _events(history, package.name, arch)
     for event in events:
         fields = event.get("fields") or {}
-        now = _state(package.name, fields.get("version"), entries, manager, other_builds)
-        before = _state(package.name, fields.get("previous"), entries, manager, other_builds)
-        if now != FIXED:
-            since = None
-        elif since is None or before in (VULNERABLE, CANT_JUDGE):
-            since = event
+        version, when = fields.get("version"), _time(event.get("time"))
+        # The version installed now is judged as it was above, whenever it came.
+        now = (
+            lists.installed(package.name, version)
+            if version == package.version
+            else lists.then(package.name, arch, version, when)
+        )
+        before = lists.then(package.name, arch, fields.get("previous"), when)
+        if version is None and before == FIXED:
+            left = left or when
+        elif now != FIXED:
+            since, left = None, None
+        else:
+            returns += left is not None
+            if (
+                since is None
+                or before in (VULNERABLE, CANT_JUDGE)
+                or returns > _MOST_RETURNS
+                or (left and _vulnerable_meanwhile(history, earlier, lists, left, event["time"]))
+            ):
+                since = event
+            left = None
     if since is not None and (events[-1].get("fields") or {}).get("version") == package.version:
         package.fixed_since = since["time"]
         package.exact = not _uncertain(since)
@@ -548,28 +711,29 @@ def _arrival(
             complete
             and since.get("type") == "package.install"
             and not (since.get("fields") or {}).get("previous")
-            and not _vulnerable_before(
-                history, earlier, entries, manager, since["time"], other_builds
-            )
+            and not _vulnerable_before(history, earlier, lists, since["time"])
         )
         return
     latest = _time(package.installed)
-    for collected, listing in earlier:
+    for collected, listing, _ in earlier:
         before = (listing.get(package.key) or {}).get("version")
         # Only this very version: one changed since could have been
         # downgraded and fixed again in between.
-        if (
-            before == package.version
-            and _state(package.name, before, entries, manager, other_builds) == FIXED
-        ):
+        if before == package.version and lists.installed(package.name, before) == FIXED:
             if latest is None or collected < latest:
                 latest = collected
     package.fixed_since = latest.isoformat() if latest else None
 
 
-def _vulnerable_before(
-    history: list, earlier: list, entries: Entries, manager: str, when: str, other_builds: str
+def _vulnerable_meanwhile(
+    history: list, earlier: list, lists: Lists, left: datetime, back: str
 ) -> bool:
+    """Whether anything the pack covers was there vulnerable when a removed package came back,
+    by the history or a collection made while it was away."""
+    return _vulnerable_before(history, [e for e in earlier if e[0] >= left], lists, back)
+
+
+def _vulnerable_before(history: list, earlier: list, lists: Lists, when: str) -> bool:
     """Whether anything the pack covers was still vulnerable (or couldn't be
     judged) just before `when`: the last change before it, under any name
     (dnf's obsoletes replace one name with another), left such a version
@@ -578,7 +742,7 @@ def _vulnerable_before(
     moment = _time(when)
     if moment is None:
         return True
-    last: dict[str, str | None] = {}
+    last: dict[str, tuple[Any, str | None, datetime]] = {}
     removed_at: dict[str, datetime] = {}
     for event in history:
         at = _time(event.get("time"))
@@ -586,30 +750,25 @@ def _vulnerable_before(
             continue
         fields = event.get("fields") or {}
         name = str(fields.get("name"))
-        last[name] = fields.get("version")
+        last[name] = fields.get("version"), fields.get("arch"), at
         if fields.get("version") is None:
             removed_at[name] = at
-    for name, version in last.items():
-        if version and _state(name, str(version), entries, manager, other_builds) in (
-            VULNERABLE,
-            CANT_JUDGE,
-        ):
+    for name, (version, arch, at) in last.items():
+        if version and lists.then(name, arch, str(version), at) in (VULNERABLE, CANT_JUDGE):
             return True
-    for collected, listing in earlier:
+    for collected, listing, release in earlier:
         if collected >= moment:
             continue
         for key, item in listing.items():
             name = key.split(" ", 1)[0]
-            state = _state(name, str(item.get("version")), entries, manager, other_builds)
+            state = lists.on(release, name, str(item.get("version")))
             gone = removed_at.get(name)
             if state in (VULNERABLE, CANT_JUDGE) and not (gone and gone > collected):
                 return True
     return False
 
 
-def _removed(
-    history: list, entries: Entries, manager: str, start: datetime, other_builds: str
-) -> datetime | None:
+def _removed(history: list, lists: Lists, start: datetime) -> datetime | None:
     """When the last vulnerable version an entry covers was removed in the
     window, if one was (the package history says so)."""
     removed = None
@@ -621,11 +780,11 @@ def _removed(
         ):
             continue
         name, before = fields.get("name"), fields.get("previous")
-        if before and _state(str(name), str(before), entries, manager, other_builds) in (
+        when = _time(event.get("time"))
+        if before and lists.then(str(name), fields.get("arch"), str(before), when) in (
             VULNERABLE,
             CANT_JUDGE,
         ):
-            when = _time(event.get("time"))
             if when is not None and when > start and (removed is None or when > removed):
                 removed = when
     return removed

@@ -61,7 +61,13 @@ coverage gap in that host's analysis.
 - **Exposure's end.** The fix's time comes from the package history when it can
   be read; otherwise the last install time is the latest it can have been, and
   the report says "at the latest". A service still running code from before
-  the fix keeps the host counted as exposed.
+  the fix keeps the host counted as exposed. After an Ubuntu release upgrade,
+  each earlier version is judged by the entries for the release it was
+  installed on, which `base-files`' changes in the package history tell. When
+  they can't, it is judged by the release the host has now, which can only
+  make the exposure longer; what's installed now always is. A package removed
+  while it was fixed, and put back fixed, keeps the date of its fix, unless
+  something else the pack covers was there vulnerable when it came back.
 - **Mitigations.** A setting not in place is a finding. Being in place is a
   coverage note, because what an application changes as it runs isn't seen.
 - **Detections.** See below. Findings a whitelist suppresses stay suppressed.

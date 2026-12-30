@@ -66,7 +66,8 @@ only other findings are the usual low ones. The real check read 37%.
 - **Earlier collections** (the previous check and the baseline) are judged by the release each one
   recorded for itself. `assess.py` passes that along with their packages.
 - **If the release can't be told** (no `base-files` change in the history, a number the table doesn't
-  have, a history cut short), everything is judged as today, so the exposure can only come out too long.
+  have, a history cut short), everything is judged as today. (The draft said the exposure could then
+  only come out too long. That isn't so: see As built.)
 
 This applies in all four places that judge an old version: `_arrival` (two), `_vulnerable_before` and
 `_removed`.
@@ -96,8 +97,8 @@ In `tests/test_pack_exposure.py`, each failing on today's code unless marked:
 2. PHP removed before the upgrade and installed again after it.
 3. A fixed package removed and installed again with no release upgrade.
 4. Never fixed on 24.04, fixed only by the upgrade: dated to the upgrade (passes today, must stay).
-5. Vulnerable, removed, then installed again fixed: exposed until the removal, or until the second
-   install when part of the history is missing (must stay).
+5. Vulnerable, removed and purged, then installed again fixed: exposed until the removal, or until
+   the second install when part of the history is missing or it wasn't purged (must stay).
 6. Fixed, removed, then a vulnerable version installed: still exposed (must stay).
 7. A downgrade to a vulnerable version before the upgrade: the date starts again (must stay).
 8. Versions installed on the day of the upgrade, before and after `base-files`, including a pack whose
@@ -146,8 +147,43 @@ server. It should read about 7%, with PHP's exposure ending in October. If it do
   release's entries don't name (24.04's `php8.3-fpm`, where 26.04 has `php8.5-fpm`), wasn't counted
   at all. It now counts as exposed until it was removed. So "it hasn't been seen to hide anything",
   above, was wrong.
-- **A log made to be slow to read** doesn't slow the analysis: past 10 changes of release, or 20
-  returns of one package, the cautious answer is given.
+- **A log made to be slow to read** is limited: past 10 changes of release, or 20 returns of removed
+  packages in all, the cautious answer is given.
+
+What the first review found, all fixed with tests:
+
+- A log line dated at the end of what a date can hold (year 9999) stopped the whole analysis.
+- A log that starts with the server's making has `base-files` installed with nothing before it. That
+  counted as an unknown release, so packages from the server's image were still dated wrongly.
+- dpkg writes a line twice when it's stopped and tries again. That made the changes of release look
+  as if one was missing.
+- The limit on returns was for each package, so many made-up architectures got round it.
+- Purging the settings a removed package left behind counted as removing it that day. That was so
+  before, but judging old versions rightly would have brought it to upgraded servers.
+- Eight parts of the change could be broken with no test failing. Now each has a test that fails.
+
+What the second review found (it looked only for exposures that come out too short), fixed with tests:
+
+- **A package fixed late in the window, then removed by the upgrade, counted as no exposure.** Only the
+  removal of a vulnerable version was counted. Before this change such a removal was counted by
+  accident. Now a package that isn't installed counts until it was fixed or removed, on every system.
+  If it was fixed before the log says anything of it, on an upgraded server, it counts until the log
+  starts, said as "at the latest".
+- Another package that was vulnerable, fixed and removed while the first was away was missed.
+- One architecture's removal hid another's vulnerable package.
+- A removal kept the fix's date even when part of the history couldn't be read. Now it doesn't.
+- A 26.04 build installed more than a day before the upgrade was judged by 24.04's entries alone. Now a
+  version that names another release is judged by that one too.
+
+A random check followed: histories made up at random, against a separate simulation of the truth. In
+over a million with the whole history, none came out shorter than the truth.
+
+Not fixed here: a vulnerable package of the old release that is still installed, and that the new
+release's entries don't name, reads as not affected. That was so before this change.
+
+Known, and as before: when the release can't be told, a vulnerable package that only the old release's
+entries name, and that the upgrade took away, isn't counted. And a package removed while vulnerable
+without being purged, then installed again fixed, counts as exposed until the second install.
 
 ## Decisions (John, 2026-12-29)
 

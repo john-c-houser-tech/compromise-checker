@@ -511,7 +511,7 @@ def exposure_records(exposures: list[Any]) -> list[dict[str, Any]]:
     from checker.packs.exposure import CANT_JUDGE, VULNERABLE
 
     def judged(e) -> bool:
-        if e.status != CANT_JUDGE or e.removed_at:
+        if e.status != CANT_JUDGE or e.removed_at or (e.fixed_at and not e.packages):
             return True
         # An install that can't be judged only because its web root's walk was
         # cut short is a gap, as a package listing collected in part is.

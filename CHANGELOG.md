@@ -47,7 +47,9 @@ reviewed.
   a threat until the day of the upgrade when the fix came long before. That raised the estimate,
   to "Elevated" on a clean server. The same goes for a fixed package that was removed and
   installed again. A vulnerable package that the upgrade itself removed, which could go unsaid,
-  now counts as exposed until then.
+  now counts as exposed until then, when the server's package log shows the upgrade. On any
+  server, a package that was fixed and later removed now counts as exposed until its fix. Purging a
+  removed package's leftover settings no longer counts as the day it was removed.
 
 ## 0.3.11 (2026-12-26)
 

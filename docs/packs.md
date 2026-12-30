@@ -64,10 +64,14 @@ coverage gap in that host's analysis.
   the fix keeps the host counted as exposed. After an Ubuntu release upgrade,
   each earlier version is judged by the entries for the release it was
   installed on, which `base-files`' changes in the package history tell. When
-  they can't, it is judged by the release the host has now, which can only
-  make the exposure longer; what's installed now always is. A package removed
+  they can't, it is judged by the release the host has now: a build of the
+  old release then counts as one that can't be judged, and a package only the
+  old release's entries name isn't counted. What's installed now is always
+  judged by the release the host has now. A package removed
   while it was fixed, and put back fixed, keeps the date of its fix, unless
-  something else the pack covers was there vulnerable when it came back.
+  part of the history is missing, or something else the pack covers was there
+  vulnerable when it came back. A package that isn't installed any more counts
+  until it was fixed or removed.
 - **Mitigations.** A setting not in place is a finding. Being in place is a
   coverage note, because what an application changes as it runs isn't seen.
 - **Detections.** See below. Findings a whitelist suppresses stay suppressed.

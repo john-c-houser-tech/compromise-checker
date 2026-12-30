@@ -228,7 +228,7 @@ def _exposed(context: Context) -> list[tuple[Pack, Any, datetime]]:
             exposure.status == CANT_JUDGE
             and not exposure.packages
             and not exposure.applications
-            and not exposure.removed_at
+            and not exposure.fixed_at
         ):
             continue
         found.append((pack, exposure, start))

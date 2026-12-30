@@ -197,12 +197,11 @@ def test_a_vulnerable_package_the_upgrade_took_away_was_exposed_until_then():
 CUT = [
     ("no change of base-files", []),
     ("an unknown release", [base_files(before="13.3ubuntu6")]),
-    ("another change is missing", [base_files(on(1), "12ubuntu4", "12ubuntu4.7"), base_files()]),
     ("not the release it has now", [base_files(), base_files(AFTER, "14ubuntu6.3", "14.2ubuntu2")]),
     ("too many to be true", [
-        base_files(f"2026-10-02T{n:02}:00:00+00:00", *pair)
-        for n in range(20)
-        for pair in [("13ubuntu10", "14ubuntu6") if n % 2 else ("14ubuntu6", "13ubuntu10")]
+        base_files(f"2026-10-23T{n:02}:00:00+00:00", *pair)
+        for n in range(21)
+        for pair in [("14ubuntu6", "13ubuntu10") if n % 2 else ("13ubuntu10", "14ubuntu6")]
     ]),
 ]  # fmt: skip
 
@@ -211,13 +210,63 @@ CUT = [
 def test_when_the_release_cant_be_told_it_is_judged_as_the_release_now(changes):
     history = sorted(
         [
-            event("upgrade", LAST, on(22), OLD, name=FPM),
+            event("upgrade", LAST, on(21), OLD, name=FPM),
             *changes,
             event("upgrade", NEW, on(29), LAST, name=FPM),
         ],
         key=lambda h: h["time"],
     )
     assert judged(PHP, FPM, NEW, history).exposed_until == on(29)
+
+
+def certs(**fixes):
+    """ca-certificates, its entries covering any version, with each release's fix (r2404=...)."""
+    return pack(
+        *(
+            entry(f"ubuntu:{r[1:3]}.{r[3:]}", "ca-certificates", f, "*", native=True)
+            for r, f in fixes.items()
+        )
+    )
+
+
+def test_a_missing_change_of_release_isnt_guessed_at():
+    """22.04, then 24.04 with no line for it, then 26.04: a 24.04 build isn't 22.04's."""
+    name = "ca-certificates"
+    three = certs(r2204="20260801", r2404="20260820", r2604="20260825")
+    history = [
+        base_files(on(1), "12ubuntu4", "12ubuntu4.7"),
+        event("upgrade", "20260810", on(21), "20260701", name=name),
+        base_files(before="13ubuntu10"),
+        event("upgrade", "20260825", AFTER, "20260810", name=name),
+    ]
+    assert judged(three, name, "20260825", history).exposed_until == AFTER
+
+
+def test_a_version_that_may_be_an_unknown_releases_is_judged_as_the_release_now():
+    """Around the change to 24.10, which no pack covers."""
+    name, between, new = "ca-certificates", "20260816ubuntu0.24.04.9", "20260816ubuntu0.26.04.1"
+    history = [
+        event("upgrade", between, on(21), "20260601~24.04.1", name=name),
+        base_files(on(21, 1), "13ubuntu10.5", "13.3ubuntu6"),
+        base_files(on(25), "13.3ubuntu6", "14ubuntu6"),
+        event("upgrade", new, on(27), between, name=name),
+    ]
+    assert judged(CERTS, name, new, history).exposed_until == on(27)
+
+
+def test_the_old_releases_entries_have_no_say_in_what_is_the_new_releases():
+    """24.04's fix sorts above 26.04's here: neither a later install nor the version there now
+    is held to it."""
+    name, first, new = "ca-certificates", "20260816ubuntu0.26.04.1", "20260816ubuntu0.26.04.2"
+    higher = certs(r2404="20260901ubuntu0.24.04.1", r2604=first)
+    history = [
+        base_files(on(21)),
+        event("upgrade", first, on(23), "20260601~24.04.1", name=name),
+        event("upgrade", new, on(27), first, name=name),
+    ]
+    assert judged(higher, name, new, history).exposed_until == on(23)
+    there = [event("upgrade", new, on(22), "20260601~24.04.1", name=name), base_files()]
+    assert judged(higher, name, new, there).exposed_until == on(22)
 
 
 def test_an_earlier_collection_is_judged_by_the_release_it_was_made_on():
@@ -271,12 +320,16 @@ def test_removed_while_fixed_and_put_back_fixed(previous):
 
 
 def test_removed_while_vulnerable_and_put_back_fixed():
-    history = [event("remove", None, on(24), V5), event("install", V6, on(27))]
+    history = [event("remove", None, on(24), V5), event("purge", None, on(24), V5),
+               event("install", V6, on(27))]  # fmt: skip
     good = read(GOOD.encode())
     assert judged(good, "php8.3-fpm", V6, history, NOBLE).exposed_until == on(24)
     # With part of the history missing, something vulnerable may have been there in between.
     partial = judged(good, "php8.3-fpm", V6, history, NOBLE, whole=False)
     assert partial.exposed_until == on(27)
+    # Not purged: dpkg names the version removed when it comes back, and it's taken as there.
+    kept = [event("remove", None, on(24), V5), event("install", V6, on(27), V5)]
+    assert judged(good, "php8.3-fpm", V6, kept, NOBLE).exposed_until == on(27)
 
 
 def test_put_back_vulnerable_starts_it_again():
@@ -298,10 +351,12 @@ def test_another_vulnerable_package_while_it_was_away_starts_it_again():
         event("remove", None, on(22), V6),
         event("install", V5, on(23), name=other),
         event("install", V6, on(27)),
-        event("upgrade", V6, on(27, 1), V5, name=other),
     ]
     found = judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE)
     assert found.exposed_until == on(27)
+    history.append(event("upgrade", V6, on(27, 1), V5, name=other))
+    found = judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE)
+    assert found.exposed_until == on(27, 1)
 
 
 def test_a_collection_while_it_was_away_that_listed_a_vulnerable_one_starts_it_again():
@@ -328,3 +383,303 @@ def test_a_log_made_to_be_slow_isnt():
     started = time.monotonic()
     found = judged(PHP, FPM, NEW, history)
     assert found.status == FIXED and time.monotonic() - started < 5
+
+
+# --- What the reviews found ----------------------------------------------------------------------
+
+PHP83 = pack(
+    entry("ubuntu:24.04", "php8.3-fpm", V6, "8.3.6-0*"),
+    entry("ubuntu:26.04", "php8.5-fpm", "8.5.4-0ubuntu1.5", "8.5.4-0*"),
+)
+
+
+@pytest.mark.parametrize("odd", ["9999-12-31T12:00:00+00:00", "0001-01-01T00:00:00+00:00"])
+@pytest.mark.parametrize("name", ["zz", FPM])
+def test_a_date_at_the_end_of_time_doesnt_stop_the_analysis(odd, name):
+    history = [
+        event("upgrade", FIX, on(22), OLD, name=FPM),
+        base_files(),
+        event("upgrade", NEW, AFTER, FIX, name=FPM),
+        event("install", FIX, odd, name=name),
+        event("remove", None, odd, FIX, name=name),
+    ]
+    judged(PHP, FPM, NEW, history)
+
+
+def test_a_log_that_starts_with_the_servers_making():
+    """An image's log starts with base-files' own install: there was no release before it."""
+    made = event("install", "13ubuntu10", on(21), name="base-files")
+    history = [
+        made,
+        event("install", FIX, on(21, 1), name=FPM),
+        base_files(before="13ubuntu10"),
+        event("upgrade", NEW, AFTER, FIX, name=FPM),
+    ]
+    assert judged(PHP, FPM, NEW, history).share == 0.0
+    history = [
+        made,
+        event("install", V5, on(21, 1)),
+        base_files(before="13ubuntu10"),
+        event("remove", None, AFTER, V5),
+    ]
+    assert judged(PHP83, "php8.5-fpm", None, history).exposed_until == AFTER
+
+
+def test_a_change_of_release_dpkg_had_to_try_twice():
+    history = [
+        event("upgrade", FIX, on(22), OLD, name=FPM),
+        base_files(),
+        base_files("2026-10-28T12:05:00+00:00"),
+        event("upgrade", NEW, AFTER, FIX, name=FPM),
+    ]
+    assert judged(PHP, FPM, NEW, history).exposed_until == on(22)
+
+
+def test_purging_the_settings_left_behind_isnt_a_removal():
+    long_gone = [event("remove", None, "2026-10-01T00:00:00+00:00", V5), base_files(on(22))]
+    purged = [*long_gone, event("purge", None, on(29), V5)]
+    assert judged(PHP83, "php8.5-fpm", None, purged).share == 0.0
+    # Installed again in between, it was there until the second removal.
+    again = [*long_gone, event("install", V5, on(23), V5), event("remove", None, on(25), V5),
+             event("purge", None, on(29), V5)]  # fmt: skip
+    assert judged(read(GOOD.encode()), "php8.3-fpm", None, again, NOBLE).exposed_until == on(25)
+    straight = [again[0], again[2], event("purge", None, on(25), V5)]
+    assert judged(read(GOOD.encode()), "php8.3-fpm", None, straight, NOBLE).exposed_until == on(25)
+    # A purge with no removal before it takes the package away.
+    alone = [event("purge", None, on(25), V5)]
+    assert judged(read(GOOD.encode()), "php8.3-fpm", None, alone, NOBLE).exposed_until == on(25)
+
+
+def test_a_name_the_old_releases_entries_dont_have_is_judged_as_the_release_now():
+    only_now = pack(
+        entry("ubuntu:24.04", "php8.3-fpm", V6, "8.3.6-0*"),
+        entry("ubuntu:26.04", FPM, "8.4.27-1", "*+*26.04*"),
+    )
+    history = [
+        event("upgrade", FIX, on(22), OLD, name=FPM),
+        base_files(),
+        event("upgrade", NEW, AFTER, FIX, name=FPM),
+    ]
+    assert judged(only_now, FPM, NEW, history).exposed_until == AFTER
+    # Taken away: a build it can't judge was there until then.
+    gone = [event("install", LAST, on(1), name=FPM), event("remove", None, on(25), LAST, name=FPM),
+            base_files()]  # fmt: skip
+    assert judged(only_now, FPM, None, gone).exposed_until == on(25)
+
+
+def test_a_version_no_release_covers_isnt_taken_as_fixed():
+    history = [
+        event("upgrade", "8.4.99-custom", on(22), OLD, name=FPM),
+        base_files(),
+        event("upgrade", NEW, AFTER, "8.4.99-custom", name=FPM),
+    ]
+    assert judged(PHP, FPM, NEW, history).exposed_until == AFTER
+    gone = [event("install", "8.4.99-custom", on(1), name=FPM),
+            event("remove", None, on(25), "8.4.99-custom", name=FPM), base_files()]  # fmt: skip
+    assert judged(PHP, FPM, None, gone).exposed_until == on(25)
+
+
+def test_a_version_whose_install_isnt_known_is_judged_by_every_release_it_can_have_been():
+    name, there = "ca-certificates", "20260816ubuntu0.24.04.9"  # vulnerable by 26.04's entry
+    new = "20261130ubuntu0.26.04.1"
+    history = [base_files(on(23)), event("upgrade", new, on(27), there, name=name)]
+    assert judged(CERTS, name, new, history).exposed_until == on(27)
+    known = [event("upgrade", there, on(21), "20260601~24.04.1", name=name), *history]
+    assert judged(CERTS, name, new, known).exposed_until == on(21)
+
+
+def test_each_architecture_has_its_own_installs():
+    """The same build came for i386 on 26.04, which says nothing of when amd64's did."""
+    name, both, new = "ca-certificates", "20260816ubuntu0.24.04.9", "20261130ubuntu0.26.04.1"
+    other = event("install", both, on(25), name=name)
+    other["fields"]["arch"] = "i386"
+    history = [
+        event("upgrade", both, on(21), "20260601~24.04.1", name=name),
+        base_files(on(23)),
+        other,
+        event("upgrade", new, on(27), both, name=name),
+    ]
+    assert judged(CERTS, name, new, history).exposed_until == on(21)
+
+
+def test_a_first_install_after_a_vulnerable_one_of_the_old_release_isnt_fresh():
+    """24.04's php8.3-fpm was there, vulnerable, when 26.04's php8.5-fpm came."""
+    history = [
+        event("install", V5, on(1)),
+        base_files(),
+        event("install", "8.5.4-0ubuntu1.5", BEFORE, name="php8.5-fpm"),
+        event("remove", None, AFTER, V5),
+    ]
+    history.sort(key=lambda h: h["time"])
+    found = judged(PHP83, "php8.5-fpm", "8.5.4-0ubuntu1.5", history)
+    assert not found.packages[0].fresh and found.exposed_until == AFTER
+
+
+def test_the_limit_on_returns_is_for_all_the_packages_together():
+    history = [event("upgrade", FIX, on(21), OLD, name=FPM)]
+    for n in range(5000):
+        when = f"2026-10-22T{n // 3600:02}:{n // 60 % 60:02}:{n % 60:02}+00:00"
+        history += [event("remove", None, when, FIX, name=FPM),
+                    event("install", FIX, when, name=FPM)]  # fmt: skip
+    for one in history:
+        del one["fields"]["arch"]  # as an old log's lines: they count for every architecture
+    history += [base_files(), event("upgrade", NEW, AFTER, FIX, name=FPM)]
+    del history[-1]["fields"]["arch"]
+    listing = {f"{FPM} a{n}": installed(FPM, NEW)[f"{FPM} amd64"] for n in range(30)}
+    started = time.monotonic()
+    found = judge(PHP, RESOLUTE, listing, [], NOW, True, history, [], True)
+    assert found.status == FIXED and time.monotonic() - started < 10
+
+
+def test_an_analysis_takes_an_earlier_collections_release():
+    """Through assess: the baseline was made on 24.04, with the fixed build, and says so."""
+    from checker.assess import _exposures
+    from checker.checks import Context
+    from checker.events import Event
+    from checker.snapshot import Section, Snapshot
+
+    def snapshot(host, version):
+        return Snapshot(
+            {}, {"host": Section(dict(host)), "packages": Section(installed(FPM, version)),
+             "package_history": Section({})}
+        )  # fmt: skip
+
+    history = [base_files(), event("install", NEW, AFTER, name=FPM)]
+    events = [Event(h["time"], None, "software:/var/log/dpkg.log", h["type"], h["fields"])
+              for h in history]  # fmt: skip
+    for version, share in ((LAST, 0.0), (OLD, 0.85)):
+        context = Context(
+            host="h", bundle_id="b", events=events, snapshot=snapshot(RESOLUTE, NEW), packs=[PHP],
+            collected_at="2026-10-30T00:00:00+00:00", baseline_time=on(21),
+            baseline_snapshot=snapshot(NOBLE, version),
+        )  # fmt: skip
+        _exposures(context)
+        assert context.exposures[0].share == pytest.approx(share, abs=0.01)
+
+
+MOD = "libapache2-mod-php8.3"
+
+
+def test_fixed_and_then_taken_away_by_the_upgrade_was_exposed_until_the_fix():
+    """The review's worst: the fixed build's removal said nothing, so the exposure before its fix
+    was lost."""
+    history = [
+        event("upgrade", V6, on(27), V5),
+        base_files(),
+        event("remove", None, AFTER, V6),
+        event("install", "8.5.4-0ubuntu1.5", AFTER, name="php8.5-fpm"),
+    ]
+    for now in ("8.5.4-0ubuntu1.5", None):  # with 26.04's in its place, and with nothing
+        found = judged(PHP83, "php8.5-fpm", now, history)
+        assert found.status == FIXED and found.exposed_until == on(27)
+        assert found.fix_time_exact and found.removed_at is None and found.fixed_at == on(27)
+
+
+def test_fixed_before_the_history_and_taken_away_was_exposed_until_it_starts_at_the_latest():
+    gone = [base_files(on(22)), event("remove", None, on(27), V6)]
+    found = judged(PHP83, "php8.5-fpm", None, gone)
+    assert found.exposed_until == on(22) and not found.fix_time_exact and not found.removed_at
+    # Part of the history is missing: its first change is what's known.
+    assert judged(PHP83, "php8.5-fpm", None, gone, whole=False).exposed_until == on(27)
+    # A history from before the window says it was fixed all through it.
+    longer = [event("install", "1", on(1), name="zz"), *gone]
+    assert judged(PHP83, "php8.5-fpm", None, longer).share == 0.0
+    # Only its settings were left: when it went isn't known, and nothing says it was vulnerable.
+    left = [base_files(on(22)), event("purge", None, on(27), V6)]
+    assert judged(PHP83, "php8.5-fpm", None, left).share == 0.0
+
+
+def test_another_package_fixed_and_removed_while_the_first_was_away():
+    history = [
+        event("upgrade", V6, on(21), V5),
+        event("remove", None, on(22), V6),
+        event("upgrade", V6, on(25), V5, name=MOD),
+        event("remove", None, on(26), V6, name=MOD),
+        event("install", V7, on(27), V6),
+    ]
+    assert judged(read(GOOD.encode()), "php8.3-fpm", V7, history, NOBLE).exposed_until == on(25)
+
+
+def test_each_architecture_is_a_package_of_its_own():
+    """i386's removal, and its fix, say nothing of amd64's."""
+
+    def i386(*args, **kwargs):
+        made = event(*args, **kwargs)
+        made["fields"]["arch"] = "i386"
+        return made
+
+    good = read(GOOD.encode())
+    fixed_later = [event("upgrade", V6, on(21), V5), i386("upgrade", V6, on(25), V5),
+                   i386("remove", None, on(26), V6)]  # fmt: skip
+    assert judged(good, "php8.3-fpm", V6, fixed_later, NOBLE).exposed_until == on(25)
+    # mod-php amd64 is there, vulnerable, when fpm first comes; i386's is gone.
+    first = [event("install", V5, on(1), name=MOD), i386("install", V5, on(1), name=MOD),
+             i386("remove", None, on(21), V5, name=MOD), event("install", V6, on(27))]  # fmt: skip
+    assert not judged(good, "php8.3-fpm", V6, first, NOBLE).packages[0].fresh
+
+
+def test_a_removal_keeps_the_date_only_with_the_whole_history():
+    history = [
+        event("upgrade", V6, on(21), V5),
+        event("remove", None, on(22), V6),
+        event("install", V7, on(28), V6),
+    ]
+    good = read(GOOD.encode())
+    assert judged(good, "php8.3-fpm", V7, history, NOBLE).exposed_until == on(21)
+    assert judged(good, "php8.3-fpm", V7, history, NOBLE, whole=False).exposed_until == on(28)
+    # Another package an earlier collection had, vulnerable, and that nothing says was changed.
+    listed = [(datetime(2026, 10, 21, 12, tzinfo=UTC), installed(MOD, V5), "ubuntu:24.04")]
+    assert judged(good, "php8.3-fpm", V7, history, NOBLE, listed).exposed_until == on(28)
+    changed = [*history[:2], event("upgrade", V6, on(23), V5, name=MOD), history[2]]
+    assert judged(good, "php8.3-fpm", V7, changed, NOBLE, listed).exposed_until == on(23)
+
+
+def test_a_new_releases_build_from_long_before_the_upgrade():
+    """24.04's entry covers any version, and 26.04's builds sort above its fix."""
+    name, early, new = "ca-certificates", "20260816ubuntu0.26.04.0", "20260816ubuntu0.26.04.1"
+    history = [
+        event("upgrade", early, on(22), "20260816ubuntu0.24.04.1", name=name),
+        base_files(on(27)),
+        event("upgrade", new, on(29), early, name=name),
+    ]
+    assert judged(CERTS, name, new, history).exposed_until == on(29)
+
+
+def test_a_host_whose_listing_is_partial_had_what_its_history_says_was_fixed():
+    from checker.assess import exposure_records
+
+    history = [event("upgrade", V6, on(25), V5), event("remove", None, on(26), V6)]
+    found = judge(read(GOOD.encode()), NOBLE, {}, [], NOW, False, history, [], True)
+    assert found.status == CANT_JUDGE and exposure_records([found])[0]["judged"]
+
+
+def test_the_settings_an_install_finds_arent_a_package_that_was_there():
+    history = [
+        event("remove", None, on(1), V5),
+        event("install", V6, on(23), V5),
+        event("remove", None, on(24), V6),
+    ]
+    assert judged(read(GOOD.encode()), "php8.3-fpm", None, history, NOBLE).share == 0.0
+
+
+def test_a_fix_is_dated_exactly_only_by_a_whole_history():
+    history = [event("upgrade", V6, on(23), V5), event("remove", None, on(24), V6)]
+    good = read(GOOD.encode())
+    for whole in (True, False):
+        found = judged(good, "php8.3-fpm", None, history, NOBLE, whole=whole)
+        assert found.exposed_until == on(23) and found.fix_time_exact is whole
+
+
+def test_another_architecture_fixed_before_the_history_and_taken_away():
+    """amd64's is installed, and was fixed first; when i386's was isn't known."""
+    other = event("remove", None, on(27), FIX, name=FPM)
+    other["fields"]["arch"] = "i386"
+    history = [event("upgrade", FIX, on(21), OLD, name=FPM), other, base_files(),
+               event("upgrade", NEW, AFTER, FIX, name=FPM)]  # fmt: skip
+    assert judged(PHP, FPM, NEW, history).exposed_until == on(21)
+    found = judge(PHP, RESOLUTE, installed(FPM, NEW), [], NOW, True, history[1:], [], False)
+    assert found.exposed_until == AFTER
+    first = [event("upgrade", FIX, on(21), OLD, name=FPM), other, base_files(),
+             event("upgrade", NEW, AFTER, FIX, name=FPM)]  # fmt: skip
+    partial = judge(PHP, RESOLUTE, installed(FPM, NEW), [], NOW, True, first, [], False)
+    assert partial.exposed_until == on(27)

@@ -181,6 +181,11 @@ What the third review found, reading the rework, fixed with tests:
   named its version. It counts until the log starts, "at the latest".
 - A package already fixed when the log starts, then removed and installed again, was dated to an
   ordinary update. It is now dated to the log's start, "at the latest".
+  The same goes for one whose first line in the log is its removal (the fourth review, by another
+  company's model, found that shape).
+- A log that starts with the server's making (its first lines install `base-passwd` and `base-files`)
+  has nothing before it to be exposed, so what the server's image already had fixed, or had removed,
+  counts for nothing (the fourth review).
 - Purging the settings of a package that was long gone counted as removing it that day. dpkg always
   logs the removal of an installed package, so a purge with none before it takes only settings.
 - A version installed after the change of release was held to the old release's entries where those

@@ -248,6 +248,19 @@ def _releases(
     return periods
 
 
+def _from_the_making(history: list[dict[str, Any]]) -> bool:
+    """Whether the history starts with the making of the server (or its image): base-files comes
+    for the first time, after nothing but first installs (base-passwd's, in Ubuntu's images).
+    Nothing was on this server before that."""
+    for event in history:
+        fields = event.get("fields") or {}
+        if event.get("type") != "package.install" or fields.get("previous"):
+            return False
+        if fields.get("name") == "base-files":
+            return True
+    return False
+
+
 class Lists:
     """A pack's entries for the release a server has now, and for those it had before, to judge
     each version in its history by the release it was installed on. Without a known change of
@@ -738,6 +751,8 @@ def _arrival(
             already = before == FIXED
         if version is None and before == FIXED:
             left = left or when
+            if event is events[0] and event.get("type") == "package.remove":
+                since = event  # it was fixed already: kept if it comes back, on the same terms
         elif now != FIXED:
             since, left = None, None
         else:
@@ -759,6 +774,7 @@ def _arrival(
             # Fixed already at the first change the history (a whole one, or coming back would have
             # started it again) has of it, so before the history.
             package.fixed_since, package.exact, package.early = history[0]["time"], False, True
+            package.fresh = _from_the_making(history)
             return
         package.fresh = (
             complete
@@ -840,12 +856,14 @@ def _ended(
     again; an install names the version whose settings it finds. When that is the first the
     history says of a package, and the version was vulnerable, it was gone at the latest when the
     history starts, or, if part of that is missing, by then. So it is, after a release upgrade,
-    with one that isn't installed now and was already fixed at its first change."""
+    with one that isn't installed now and was already fixed at its first change. Neither counts
+    when the history starts with the server's making: it was never on this server before."""
     ends: list[Ended] = []
     gone: set[tuple[Any, Any]] = set()
     met: set[tuple[Any, Any]] = set()
     here = {tuple((key.split(" ") + [""])[:2]) for key in installed}
     names = {name for name, _ in here}
+    made = complete and _from_the_making(history)
     for event in history:
         fields = event.get("fields") or {}
         name, arch, before = str(fields.get("name")), fields.get("arch"), fields.get("previous")
@@ -863,14 +881,20 @@ def _ended(
         by = (_time(history[0].get("time")) if complete else None) or when
         there = lists.then(name, arch, str(before), when)
         if kind == "package.install" or (kind == "package.purge" and (away or first)):
-            if first and there in (VULNERABLE, CANT_JUDGE):
+            if first and not made and there in (VULNERABLE, CANT_JUDGE):
                 ends.append(Ended(by, exact=False, removed=False, early=True))
         elif there in (VULNERABLE, CANT_JUDGE):
             # Fixed, or changed for another vulnerable one, whose end is a later change.
             removed = fields.get("version") is None
             exact = removed or (complete and not _uncertain(event))
             ends.append(Ended(when, exact, removed))
-        elif there == FIXED and first and lists.periods and not _is_here(name, arch, here, names):
+        elif (
+            there == FIXED
+            and first
+            and lists.periods
+            and not made
+            and not _is_here(name, arch, here, names)
+        ):
             ends.append(Ended(by, exact=False, removed=False, early=True))
     return max((e for e in ends if e.when > start), key=lambda e: e.when, default=None)
 

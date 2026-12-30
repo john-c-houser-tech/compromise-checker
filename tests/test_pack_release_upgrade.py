@@ -9,7 +9,14 @@ import pytest
 from test_pack_format import GOOD
 from test_pack_mitigation import V5, V6, V7, event
 
-from checker.packs.exposure import CANT_JUDGE, FIXED, VULNERABLE, _base_files_release, judge
+from checker.packs.exposure import (
+    CANT_JUDGE,
+    FIXED,
+    VULNERABLE,
+    _base_files_release,
+    _from_the_making,
+    judge,
+)
 from checker.packs.format import read
 
 NOBLE = {"os": {"id": "ubuntu", "version_id": "24.04"}}
@@ -728,6 +735,11 @@ def test_already_fixed_when_the_history_starts_and_put_back_is_dated_to_its_star
     longer = [event("upgrade", "1", on(1), "0", name="zz"), *history]
     assert judged(good, "php8.3-fpm", V7, longer, NOBLE).share == 0.0
     assert judged(good, "php8.3-fpm", V7, history, NOBLE, whole=False).exposed_until == on(28)
+    # The same when its removal is the first the history says of it.
+    removal = [history[0], event("remove", None, on(26), V7), history[-1]]
+    found = judged(good, "php8.3-fpm", V7, removal, NOBLE)
+    assert found.exposed_until == on(21) and not found.fix_time_exact
+    assert judged(good, "php8.3-fpm", V7, removal, NOBLE, whole=False).exposed_until == on(28)
     # Never removed, it is dated to its first change, as before.
     assert judged(good, "php8.3-fpm", V7, history[:2], NOBLE).exposed_until == on(26)
 
@@ -753,15 +765,16 @@ def test_what_the_upgrade_installed_is_judged_by_the_new_releases_entries(old_fi
     assert judged(two, "libfoo1", update, history).exposed_until == on(22, 1)
 
 
-def test_a_package_that_changes_from_all_to_one_architecture_is_one_package():
+@pytest.mark.parametrize("every", ["all", "noarch"])
+def test_a_package_that_changes_from_all_to_one_architecture_is_one_package(every):
     came = event("install", V5, on(1), name=MOD)
-    came["fields"]["arch"] = "all"
+    came["fields"]["arch"] = every
     history = [came, event("upgrade", V6, on(21), V5, name=MOD), event("install", V6, on(28))]
     assert judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE).exposed_until == on(21)
     # And the other way: one for all of them takes the place of each.
     history = [event("install", V5, on(1), name=MOD), event("upgrade", V6, on(21), V5, name=MOD),
                event("install", V6, on(28))]  # fmt: skip
-    history[1]["fields"]["arch"] = "all"
+    history[1]["fields"]["arch"] = every
     assert judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE).exposed_until == on(21)
 
 
@@ -779,3 +792,70 @@ def test_the_report_says_the_history_starts_too_late_to_tell():
     said = _was_exposed(found, "x", "pack:x", "2026-10-30T00:00:00+00:00").summary
     assert "until it was fixed or removed, by 2026-10-22T00:00 at the latest" in said
     assert "last install" not in said
+
+
+@pytest.mark.parametrize("arch", [None, "all", "noarch"])
+def test_a_change_logged_for_every_architecture_is_of_the_one_an_earlier_collection_listed(arch):
+    changed = event("upgrade", V6, on(22), V5, name=MOD)
+    del changed["fields"]["arch"]
+    if arch:
+        changed["fields"]["arch"] = arch
+    history = [
+        event("upgrade", V6, on(21), V5),
+        changed,
+        event("remove", None, on(23), V6),
+        event("install", V6, on(28)),
+    ]
+    listed = [(datetime(2026, 10, 21, 12, tzinfo=UTC), installed(MOD, V5), "ubuntu:24.04")]
+    found = judged(read(GOOD.encode()), "php8.3-fpm", V6, history, NOBLE, listed)
+    assert found.exposed_until == on(22)
+
+
+def test_what_a_servers_image_had_fixed_exposed_nothing():
+    """The log starts as Ubuntu's images' do, inside the window: no server was there before."""
+    made = [event("install", "3.6.3build1", on(21), name="base-passwd"),
+            event("install", "13ubuntu10", on(21), name="base-files")]  # fmt: skip
+    moved = base_files(before="13ubuntu10")
+    good = read(GOOD.encode())
+    gone = [*made, moved, event("remove", None, AFTER, V6)]
+    assert judged(PHP83, "php8.5-fpm", None, gone).share == 0.0
+    back = [*made, event("upgrade", V7, on(26), V6), event("remove", None, on(27), V7),
+            event("install", V7, on(28))]  # fmt: skip
+    assert judged(good, "php8.3-fpm", V7, back, NOBLE).share == 0.0
+    settings = [*made, event("purge", None, on(25), V5)]
+    assert judged(good, "php8.3-fpm", None, settings, NOBLE).share == 0.0
+    # A vulnerable one in the image counts, and so does anything when lines are missing, or when
+    # the log only begins somewhere before base-files.
+    bad = [*made, event("remove", None, on(25), V5)]
+    assert judged(good, "php8.3-fpm", None, bad, NOBLE).exposed_until == on(25)
+    assert judged(PHP83, "php8.5-fpm", None, gone, whole=False).exposed_until == AFTER
+    later = [event("upgrade", "1", on(21), "0", name="zz"), *gone]
+    assert judged(PHP83, "php8.5-fpm", None, later).exposed_until == on(21)
+
+
+def test_the_history_dates_it_only_when_the_latest_fix_is_from_before_it():
+    """One was fixed before the log starts and put back, the other fixed later, by the log."""
+    history = [
+        event("upgrade", "1", on(21), "0", name="zz"),
+        event("upgrade", V6, on(24), V5, name=MOD),
+        event("remove", None, on(26), V6),
+        event("install", V6, on(28)),
+    ]
+    both = {**installed("php8.3-fpm", V6), **installed(MOD, V6)}
+    found = judge(read(GOOD.encode()), NOBLE, both, [], NOW, True, history, [], True)
+    assert found.exposed_until == on(24) and found.fix_source == "packages"
+
+
+@pytest.mark.parametrize(
+    ("first", "made"),
+    [
+        (event("install", "3.6.3build1", on(21), name="base-passwd"), True),
+        (event("install", "2", on(21), "1", name="zz"), False),  # it found an older one's settings
+        (event("upgrade", "2", on(21), name="zz"), False),  # with no version before, as dnf's are
+        (event("remove", None, on(21), "1", name="zz"), False),
+    ],
+)
+def test_a_history_that_starts_with_the_servers_making(first, made):
+    base = event("install", "13ubuntu10", on(21), name="base-files")
+    assert _from_the_making([first, base]) is made
+    assert not _from_the_making([first]) and not _from_the_making([])

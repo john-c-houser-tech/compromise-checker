@@ -3,8 +3,10 @@ proofs that cost nothing. It needs Docker, /dev/kvm and the internet.
 
 QEMU runs inside a container, so nothing is installed here and removing the container removes the
 machine. Each image is fetched once, checked against the maker's own list of hashes, and kept in
-~/.cache/compromise-checker-vms: delete one there to have a newer one fetched. `docker ps --filter
-label=compromise-checker-vm` finds a machine a killed run left behind."""
+~/.cache/compromise-checker-vms: delete one there to have a newer one fetched. The Docker image QEMU
+is in (1.2 GB) and an empty Docker network stay for the next run too, both named
+compromise-checker-vm. `docker ps -a --filter label=compromise-checker-vm` finds a machine that a
+killed run left behind."""
 
 from __future__ import annotations
 
@@ -12,6 +14,8 @@ import hashlib
 import os
 import re
 import subprocess
+import threading
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -75,6 +79,9 @@ exec qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "$MEM" -display none -mo
     -serial stdio -drive file=disk.qcow2,if=virtio -drive file=seed.iso,if=virtio,format=raw \
     -nic user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:22-:22
 """
+
+
+_stopping = threading.Event()
 
 
 def docker(*words: str, text: str = "") -> str:
@@ -175,7 +182,15 @@ class Machine:
 
     def last_words(self) -> str:
         """The end of what it wrote on its console."""
-        return docker("logs", "--tail", "15", self.label)
+        done = subprocess.run(  # noqa: S603
+            ["docker", "logs", "--tail", "15", self.label],  # noqa: S607
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,  # QEMU's own complaints
+            text=True,
+            errors="replace",
+            timeout=60,
+        )
+        return done.stdout.strip()
 
     def remove(self) -> None:
         docker("rm", "-f", self.label)
@@ -183,14 +198,16 @@ class Machine:
 
 def start(distro: str, label: str, key: str) -> Machine:
     """A new server, still starting, that lets root in with this public key."""
-    boot = ["rm -rf /var/lib/pacman/sync"]  # of the image's day: a package named there may be gone
+    # At the first start only: again at the next, dnf could bring newer packages in mid-proof.
+    once = ["rm -rf /var/lib/pacman/sync"]  # of the image's day: a package named there may be gone
     if packages := MORE.get(distro):
-        boot += [f"dnf -y -q install {packages}", "systemctl enable --now firewalld auditd"]
+        once += [f"dnf -y -q install {packages}", "systemctl enable --now firewalld auditd"]
     if distro == "alma10":
-        boot += ["systemctl start fwupd"]
+        once += ["systemctl start fwupd"]
     user_data = (
         "#cloud-config\ndisable_root: false\nssh_pwauth: false\nusers:\n  - name: root\n"
-        f"    ssh_authorized_keys: ['{key}']\nbootcmd:\n" + "".join(f"  - {b}\n" for b in boot)
+        f"    ssh_authorized_keys: ['{key}']\nbootcmd:\n"
+        + "".join(f"  - cloud-init-per once proof-{n} {c}\n" for n, c in enumerate(once))
     )
     settings = {
         "DNS": _name_server(),
@@ -198,20 +215,30 @@ def start(distro: str, label: str, key: str) -> Machine:
         "USER_DATA": user_data,
         "META_DATA": f"instance-id: {label}\nlocal-hostname: proof\n",
     }
-    docker(
-        *("run", "-d", "--name", label, "--label", f"{NAME}={os.getpid()}", "--network", NAME),
-        *("--device", "/dev/kvm", "-v", f"{image(distro)}:/image.qcow2:ro"),
-        *(word for name, value in settings.items() for word in ("-e", f"{name}={value}")),
-        *(NAME, "bash", "-c", START),
-    )
-    address = docker(
-        "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", label
-    )
-    return Machine(label, address)
+    machine = Machine(label, "")
+    if _stopping.is_set():
+        raise RuntimeError("stopped")
+    try:
+        docker(
+            *("run", "-d", "--name", label, "--label", f"{NAME}={os.getpid()}", "--network", NAME),
+            *("--device", "/dev/kvm", "-v", f"{image(distro)}:/image.qcow2:ro"),
+            *(word for name, value in settings.items() for word in ("-e", f"{name}={value}")),
+            *(NAME, "bash", "-c", START),
+        )
+        machine.address = docker(
+            "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", label
+        )
+    except Exception:
+        machine.remove()  # Docker can fail after making the container
+        raise
+    return machine
 
 
 def remove_started() -> None:
-    """Every server this process started that's still there."""
-    left = docker("ps", "-aq", "--filter", f"label={NAME}={os.getpid()}").split()
-    if left:
-        docker("rm", "-f", *left)
+    """Every server this process started that's still there, and no new one from now on."""
+    _stopping.set()
+    for wait in (0, 3):  # one could be on its way
+        time.sleep(wait)
+        left = docker("ps", "-aq", "--filter", f"label={NAME}={os.getpid()}").split()
+        if left:
+            docker("rm", "-f", *left)

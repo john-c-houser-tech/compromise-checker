@@ -8,28 +8,93 @@ import local_vm  # noqa: E402
 import old_baseline_proof as proof  # noqa: E402
 
 
-def _finding(title="A new file", band="medium", entities=(), check="persistence.files"):
-    return {"check": check, "title": title, "band": band, "entities": list(entities)}
+def _finding(title="A new file", band="medium", entities=(), check="persistence.files", **more):
+    return {
+        "check": check,
+        "variant": None,
+        "title": title,
+        "band": band,
+        "ratio": {"low": 1.5, "medium": 4.0, "high": 20.0}[band],
+        "entities": list(entities),
+        "entities_complete": True,
+        "summary": "",
+        **more,
+    }
 
 
-def test_only_what_the_older_release_did_not_say_fails():
+def test_a_finding_the_older_release_lacks_or_gives_less_weight_is_new():
     old = [_finding(entities=["path:/etc/a", "pid:10"]), _finding("A reboot", "low", ["boot:1"])]
     same = [_finding(entities=["pid:99", "path:/etc/a"]), _finding("A reboot", "low", ["boot:2"])]
-    assert proof.only_new(same, old) == []
-    assert proof.only_new([], old) == [], "saying less isn't what this proof is about"
+    assert proof.unmatched(same, old) == []
     for more in (
         _finding("An sshd setting was added", entities=["path:/run/tmpfiles.d/static-nodes.conf"]),
         _finding(entities=["path:/etc/b"]),
         _finding(band="high", entities=["path:/etc/a"]),
+        _finding(ratio=8.0, entities=["path:/etc/a"]),
         _finding(check="sshd.config", entities=["path:/etc/a"]),
+        _finding(variant="other", entities=["path:/etc/a"]),
     ):
-        assert proof.only_new([*same, more], old) == [more]
-    assert proof.only_new([_finding(band="low", entities=["path:/etc/a"])], old) == []
+        assert proof.unmatched([same[1], more], old) == [more]
+    assert proof.unmatched([_finding(band="low", entities=["path:/etc/a"])], old) == []
 
 
-def test_the_fleet_page_s_words_are_the_ones_looked_for():
-    source = (proof.ROOT / "checker" / "fleet.py").read_text()
-    assert f'f"{proof.LESS}: ' in source
+def test_findings_of_the_same_thing_are_counted():
+    one = _finding("A hidden process", entities=["pid:1"])
+    two = _finding("A hidden process", entities=["pid:2"])
+    assert len(proof.unmatched([one, two], [two])) == 1
+    assert len(proof.unmatched([one, two, one], [two])) == 2
+    # Each is matched with one of its weight, whatever their order.
+    high = _finding("A hidden process", "high", ["pid:3"])
+    assert proof.unmatched([one, high], [high, two]) == []
+    assert proof.unmatched([one, high], [two, one]) == [high]
+    # A group listed in part says how many in its summary.
+    some = _finding(entities_complete=False, summary="25 files")
+    more = _finding(entities_complete=False, summary="500 files")
+    assert proof.unmatched([more], [some]) == [more]
+
+
+def _report(**changes):
+    return {
+        "findings": [_finding()],
+        "score": {"band": "Low", "probability": 0.07, "log_odds": -2.6, "chains": []},
+        "checks_not_run": [],
+        "bundle": {"status": "complete"},
+        "baseline_id": "one",
+        **changes,
+    }
+
+
+def test_what_an_update_would_tell_of_an_unchanged_server():
+    fleet = "vm  Low 7.0%  collected 2026-12-31\n  can't be relied on: no system journal events\n"
+    assert proof.told(_report(), _report(), fleet, fleet) == []
+    elevated = {"band": "Elevated", "probability": 0.37, "log_odds": -0.5}
+    elevated["chains"] = [{"title": "a, then b", "findings": [1]}]
+    for changes, said in (
+        ({"findings": [_finding(), _finding("Another")]}, "Another"),
+        ({"checks_not_run": ["sshd.config"]}, "didn't run"),
+        ({"bundle": {"status": "partial"}}, "partial"),
+        ({"baseline_id": None}, "baseline"),
+        ({"baseline_id": "two"}, "baseline"),
+    ):
+        (line,) = proof.told(_report(**changes), _report(), fleet, fleet)
+        assert said in line
+    lines = proof.told(_report(score=elevated), _report(), fleet, fleet)
+    assert ["estimate" in lines[0], "chain" in lines[1], "fleet page" in lines[2]] == [True] * 3
+    # The label goes by the band, so it isn't what's new; another doubt is.
+    serious = fleet.replace("can't be relied on", "may have changed since")
+    assert proof.told(_report(), _report(), serious, fleet) == []
+    less = fleet + "  can't be relied on: it can see less than before: 8 files\n"
+    (line,) = proof.told(_report(), _report(), less, fleet)
+    assert "less than before" in line
+    (line,) = proof.told(_report(), _report(), "", fleet)
+    assert "doesn't show the result" in line
+
+
+def test_the_fleet_page_s_doubts_start_as_looked_for():
+    source = (proof.ROOT / "checker" / "cli.py").read_text()
+    assert 'print(f"  {label}: {doubt}")' in source
+    for start in proof.DOUBTS:
+        assert f'"{start.removesuffix(": ")}"' in source
 
 
 def test_an_image_s_hash_is_read_from_each_maker_s_list():

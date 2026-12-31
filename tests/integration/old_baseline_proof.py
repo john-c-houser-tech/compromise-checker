@@ -7,8 +7,12 @@ new SSH settings, and a server that read 7% read 37% after the update (2026-12-3
 For each system it starts a server of that kind on this computer (local_vm.py) and sets it up as
 readonly_proof.py does. Each older release, as published, checks it and accepts a baseline. Then
 the server restarts, the older release checks it again, and so does this checkout, with the same
-stored files. Any finding that only this checkout reports, or reports in a higher band, fails. So
-does a fleet page saying it can see less than before.
+stored files. It fails if this checkout
+- reports a finding the older release doesn't, or gives one more weight or a higher band,
+- comes to a higher estimate or finds a chain of events the older release doesn't,
+- has a doubt on the fleet page that the older release hasn't, or
+- couldn't run a check, finish the collection or use the older release's baseline.
+What this checkout no longer reports is listed, and doesn't fail: read that too.
 
 A release can mean to report more, a new check say. The proof can't tell, so it lists what's new
 and still fails: read each one, and go on only if an update should tell people that.
@@ -23,6 +27,7 @@ nothing. A system takes 4 to 14 minutes, and as many run at once as there's memo
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -42,27 +47,74 @@ from install_proof import Node  # noqa: E402
 from readonly_proof import run_label, setup_notes, setup_script, setup_timeout  # noqa: E402
 from update_proof import LATEST, fetched, installed  # noqa: E402
 
+from checker.checks import BANDS  # noqa: E402  (the most serious first)
+
 FIRST = "0.3.0"  # its baselines are read by every later release, and the newest one's
-BANDS = ("info", "low", "medium", "high", "critical")
-LESS = "it can see less than before"
+DOUBTS = ("may have changed since: ", "can't be relied on: ")  # as `checker fleet` starts one
 # These differ between two checks of one server, whatever checks it.
 PASSING = ("pid:", "boot:")
 
 
 def about(finding: dict) -> tuple:
-    """What a finding is of, without what differs from one check to the next."""
+    """What a finding is of, without what differs from one check to the next. For a group listed
+    only in part, its summary too, which says how many there are."""
     entities = sorted(e for e in finding["entities"] if not e.startswith(PASSING))
-    return finding["check"], finding["title"], tuple(entities)
+    more = "" if finding["entities_complete"] else finding["summary"]
+    return finding["check"], finding["variant"], finding["title"], tuple(entities), more
 
 
-def only_new(new: list[dict], old: list[dict]) -> list[dict]:
-    """The findings an update would bring: ones the older release doesn't report, or reports in a
-    lower band."""
-    before: dict[tuple, int] = {}
-    for finding in old:
-        what = about(finding)
-        before[what] = max(before.get(what, -1), BANDS.index(finding["band"]))
-    return [f for f in new if BANDS.index(f["band"]) > before.get(about(f), -1)]
+def weight(finding: dict) -> tuple[int, float]:
+    return -BANDS.index(finding["band"]), finding["ratio"] or 0.0
+
+
+def unmatched(these: list[dict], those: list[dict]) -> list[dict]:
+    """The findings of `these` that `those` has no finding for, each used once, of the same thing
+    and at least its weight."""
+    left: dict[tuple, list[tuple]] = {}
+    for finding in those:
+        left.setdefault(about(finding), []).append(weight(finding))
+    out = []
+    for finding in sorted(these, key=weight, reverse=True):
+        mine = weight(finding)
+        heavier = [
+            w for w in left.get(about(finding), []) if w[0] >= mine[0] and w[1] >= mine[1] * 0.999
+        ]
+        if heavier:
+            left[about(finding)].remove(min(heavier))
+        else:
+            out.append(finding)
+    return out
+
+
+def doubts(fleet: str) -> list[str]:
+    """The fleet page's doubts of the one server on it, without their start, which goes by the
+    band."""
+    lines = [line.strip() for line in fleet.splitlines()]
+    return [line.removeprefix(d) for line in lines for d in DOUBTS if line.startswith(d)]
+
+
+def told(new: dict, old: dict, new_fleet: str, old_fleet: str) -> list[str]:
+    """What an update would tell someone of a server that hasn't changed: `new` is this checkout's
+    report, `old` the older release's, both against the same baseline."""
+    out = [
+        f"{f['band']}, {f['check']}: {f['title']}: {f['summary'][:200]}"
+        for f in unmatched(new["findings"], old["findings"])
+    ]
+    before, after = old["score"], new["score"]
+    if after["log_odds"] > before["log_odds"] + 0.01:
+        out.append(f"the estimate: {before['probability']:.1%} to {after['probability']:.1%}")
+    chains = {c["title"] for c in before["chains"]}  # each at most once
+    out += [f"a chain: {c['title']}" for c in after["chains"] if c["title"] not in chains]
+    out += [f"a check that didn't run: {c}" for c in new["checks_not_run"]]
+    if new["bundle"]["status"] != "complete":
+        out.append(f"its collection was {new['bundle']['status']}")
+    if not new["baseline_id"] or new["baseline_id"] != old["baseline_id"]:
+        out.append(f"not the same baseline: {old['baseline_id']}, {new['baseline_id']}")
+    known = doubts(old_fleet)
+    out += [f"on the fleet page: {d}" for d in doubts(new_fleet) if d not in known]
+    if f"vm  {after['band']}" not in new_fleet:
+        out.append(f"the fleet page doesn't show the result: {new_fleet[:300]!r}")
+    return out
 
 
 class Checker:
@@ -80,7 +132,7 @@ class Checker:
             self.env["PYTHONPATH"] = str(ROOT)
         self.folder = folder
 
-    def __call__(self, *words: object, okay: bool = True) -> str:
+    def __call__(self, *words: object) -> str:
         done = subprocess.run(  # noqa: S603
             [*self.command, *map(str, words)],
             env=self.env,
@@ -89,7 +141,7 @@ class Checker:
             stdin=subprocess.DEVNULL,
             timeout=900,
         )
-        if okay and done.returncode:
+        if done.returncode:
             raise RuntimeError(f"checker {words[0]}: {(done.stdout + done.stderr)[-1500:]}")
         return done.stdout
 
@@ -156,31 +208,34 @@ def prove(distro: str, programs: dict[str, Path], controller: str, work: Path) -
                 break
         else:
             raise RuntimeError("it didn't restart")
+        # Whatever starts late has started: only the check that comes second would see it.
+        node.run("timeout 180 systemctl is-system-running --wait", timeout=240)
         for version, checker in old.items():
             shutil.copytree(work / version, work / f"{version}-updated", symlinks=True)
             before = checker.check()
             updated = Checker(work / f"{version}-updated", None)
             after = updated.check()
-            more = only_new(after["findings"], before["findings"])
-            fleet = [x.strip() for x in updated("fleet", okay=False).splitlines() if LESS in x]
-            good = good and not more and not fleet
+            new = told(after, before, updated("fleet"), checker("fleet"))
+            good = good and not new
             say(
                 f"with {version}'s baseline: {score(before)} by {version},"
-                f" {score(after)} by this code: {'FAILED' if more or fleet else 'the same'}"
+                f" {score(after)} by this code: {'FAILED' if new else 'nothing new'}"
             )
-            for f in more:
-                say(f"  NEW {f['band']}, {f['check']}: {f['title']}: {f['summary'][:200]}")
-            for line in fleet:
-                say(f"  FLEET PAGE {line}")
+            for line in new:
+                say(f"  NEW {line}")
+            for f in unmatched(before["findings"], after["findings"]):
+                say(f"  gone, or weighs less: {f['band']}, {f['check']}: {f['title']}")
         node.close()
     except Exception:  # noqa: BLE001 - one system's trouble mustn't hide another's
         good = False
         say(f"FAILED, it stopped:\n{traceback.format_exc()[-1800:]}")
         if machine:
-            say(f"its console: {machine.last_words()}")
+            with contextlib.suppress(Exception):
+                say(f"its console: {machine.last_words()}")
     finally:
         if machine:
-            machine.remove()
+            with contextlib.suppress(Exception):  # main removes whatever is left
+                machine.remove()
     return good
 
 
@@ -193,7 +248,8 @@ def main() -> int:
     systems = list(dict.fromkeys(asked.systems)) or list(local_vm.IMAGES)
     if unknown := set(systems) - set(local_vm.IMAGES):
         parser.error(f"no such system: {', '.join(sorted(unknown))}")
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so the servers are taken down
+    for stop in (signal.SIGTERM, signal.SIGHUP):  # stopped, or its terminal closed
+        signal.signal(stop, lambda *_: sys.exit(1))
     versions = asked.versions or [
         FIRST,
         json.loads(fetched(LATEST))["tag_name"].removeprefix("v"),
@@ -221,6 +277,7 @@ def main() -> int:
             local_vm.remove_started()
             shutil.rmtree(work, ignore_errors=True)
             os._exit(1)
+        local_vm.remove_started()
     for system, fine in zip(systems, good, strict=True):
         print(f"{system}: {'passed' if fine else 'FAILED'}")
     return 0 if all(good) else 1

@@ -78,7 +78,7 @@ From the newest commit on `main`, after the change that sets the version has bee
 
        python tests/integration/old_baseline_proof.py
 
-   It fails on anything new. If the release means to report more, read each finding it lists, and go on only
+   It fails on anything new, and lists what's no longer reported. If the release means to report more, read each finding it lists, and go on only
    if people should be told that after an update.
 
 2. Tag the commit, and don't push the tag yet: `git switch main && git pull --ff-only && git tag vVERSION`.

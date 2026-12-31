@@ -360,8 +360,9 @@ class Lists:
         the entries for the release now say nothing of: a package an upgrade left behind. By the
         release the version names, or the history; when neither says which release it is of, any
         earlier one the server can have had. One that came with the release now, or since, wasn't
-        left. One that only can't be judged isn't enough: that is what a build of the release now
-        can look like to an earlier one's entries."""
+        left; one from shortly before base-files' change can be either, and isn't cleared. One that
+        only can't be judged isn't enough: that is what a build of the release now can look like to
+        an earlier one's entries."""
         had = {release for _, release in self.periods}
         older = [
             r

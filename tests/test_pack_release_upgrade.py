@@ -991,12 +991,30 @@ def test_the_newest_earlier_release_is_the_one_named():
     assert "left from Ubuntu 24.04" in judged(both, "tool", "1.9-1", []).packages[0].why
 
 
-@pytest.mark.parametrize("whole", [True, False])
 @pytest.mark.parametrize("more", [[], [base_files(before="13ubuntu10.4")]], ids=["none", "a gap"])
-def test_a_history_from_the_making_with_the_upgrade_missing_doesnt_clear_it(more, whole):
+def test_a_history_from_the_making_with_the_upgrade_missing_doesnt_clear_it(more):
     """It says the server was made with 24.04, and this one has 26.04."""
     history = [event("install", "13ubuntu10", on(1), name="base-files"), *more]
-    assert judged(MOVED, LEFT, LEFT_OLD, history, whole=whole).status == CANT_JUDGE
+    assert judged(MOVED, LEFT, LEFT_OLD, history).status == CANT_JUDGE
+
+
+def test_a_release_whose_entry_doesnt_cover_the_version_has_no_say():
+    """22.04's entry is for one other version, so naming 22.04 doesn't clear what 24.04's calls
+    vulnerable."""
+    narrow = pack(
+        entry("ubuntu:22.04", "tool", "1.0-1ubuntu0.22.04.9", "1.0-1ubuntu0.22.04.5"),
+        entry("ubuntu:24.04", "tool", "2.0-1ubuntu0.1"),
+        entry("ubuntu:26.04", "other", "1-1"),
+    )
+    found = judged(narrow, "tool", "1.0-1ubuntu0.22.04.3", [base_files()])
+    assert found.status == CANT_JUDGE and "left from Ubuntu 24.04" in found.packages[0].why
+
+
+def test_one_updated_shortly_before_the_upgrade_can_be_one_left_behind():
+    """An update of the old release's just before moving to the new one, or a package of the new
+    one's put on before base-files: the history can't tell, so it isn't cleared."""
+    update = event("upgrade", "1.9-1", BEFORE, "1.8-1", name="tool")
+    assert judged(TOOL, "tool", "1.9-1", [update, base_files()]).status == CANT_JUDGE
 
 
 @pytest.mark.parametrize("seen", [[base_files(on(21))], []], ids=["upgrade seen", "not seen"])

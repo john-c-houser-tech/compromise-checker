@@ -10,6 +10,13 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- After an Ubuntu release upgrade, a vulnerable package left from the old release no longer reads as
+  "not affected" when a threat pack names it only for that release. The check now says that it can't
+  judge the package, why, and counts the server as exposed. Removing the package settles it, if
+  nothing needs it.
+
 ## 0.3.13 (2026-12-31)
 
 - 0.3.12 took the lines of `/run/tmpfiles.d/static-nodes.conf` and `kmod.conf`, which list the

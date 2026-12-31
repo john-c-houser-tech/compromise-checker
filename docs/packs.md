@@ -142,6 +142,11 @@ scanner's, not this tool's.
   `other_builds: cant_judge`: use that for a threat in every build of a package,
   so a build from an unlisted repository isn't called safe. Without it, check
   real version strings from each repository, not just the ones you expect.
+- **A package an Ubuntu release upgrade left behind** can't be judged, when the
+  entries for the release now say nothing of it and an earlier release's call it
+  vulnerable. So give an entry with `fixed: null` a `versions` glob that only that
+  release's builds match. Without one, and with the package named for one release
+  only, a newer release's own build can look left behind.
 - **`stale_code`** names programs that must be restarted after a fix. A program
   with a version in its name (`php-fpm8.3`) isn't judged by a package naming
   another version.

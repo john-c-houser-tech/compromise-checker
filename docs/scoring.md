@@ -246,6 +246,10 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A vulnerable package an Ubuntu release upgrade left behind counts as exposed** (John, 2026-12-30;
+  `CHECKS_VERSION` 65; issue #554). On 26.04, a `php8.3-fpm` still there from 24.04 read as not
+  affected when a pack named it for 24.04 only, though nothing fixes it any more. It now can't be
+  judged, which counts as exposed, until it is removed.
 - **A process with something mounted over its folder in `/proc` is critical** (John, 2026-12-30;
   `CHECKS_VERSION` 64), as other hidden processes are. It takes root, attackers are known to do
   it, and no ordinary software is known to.

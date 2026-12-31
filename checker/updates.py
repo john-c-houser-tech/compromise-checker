@@ -234,24 +234,28 @@ def check(base: Path, fetch: Fetch = fetch, program: Path | None = None) -> dict
     with _working(base):
         running = installed(program)
         found: dict[str, Any] = {"checked": _now(), "installed": running["version"]}
+        seen = _fix_seen(base, running["version"])
         try:
-            found["newest"] = newest(running, fetch, fix_seen=_fix_seen(base, running["version"]))
+            found["newest"] = newest(running, fetch, fix_seen=seen)
         except (PullError, releases.ReleaseError, UpdateError) as exc:
             found["newest"] = None
             found["problem"] = _plain(str(exc))
+        if seen is None and found["newest"] and found["newest"]["security_fix"]:
+            seen = found["newest"]["version"]
+        if seen is not None:
+            found["fix"] = {"installed": running["version"], "version": seen}
         _write(updates_folder(base) / CHECKED, found)
     return found
 
 
 def _fix_seen(base: Path, running: str) -> str | None:
-    """The version the last check called a security fix for this same running version: a download
-    that fails today mustn't take the warning away."""
-    last = _read(updates_folder(base) / CHECKED)
-    found = last.get("newest")
-    if last.get("installed") != running or not isinstance(found, dict):
+    """The version a check called a security fix for this same running version. It's kept through
+    checks that fail, so that a download that fails today can't take the warning away."""
+    fix = _read(updates_folder(base) / CHECKED).get("fix")
+    if not isinstance(fix, dict) or fix.get("installed") != running:
         return None
-    version = found.get("version")
-    return version if found.get("security_fix") is True and _is_version(version) else None
+    version = fix.get("version")
+    return version if _is_version(version) else None
 
 
 def _is_version(text: Any) -> bool:
@@ -325,14 +329,10 @@ def check_in_background(base: Path) -> bool:
                 file=sys.stderr,
             )
             with contextlib.suppress(Exception):  # written down, so the next page doesn't retry
-                _write(
-                    updates_folder(base) / CHECKED,
-                    {
-                        "checked": _now(),
-                        "newest": None,
-                        "problem": "something went wrong in the tool",
-                    },
-                )
+                path = updates_folder(base) / CHECKED
+                kept = {k: v for k, v in _read(path).items() if k == "fix"}
+                problem = "something went wrong in the tool"
+                _write(path, {"checked": _now(), "newest": None, "problem": problem, **kept})
         finally:
             _lock.release()
 

@@ -134,9 +134,10 @@ trust only the signed `release.json` published with each. `--security-fix` is wh
 `--prerelease` keeps a release from machines on a final version.
 
 A machine that skipped a security fix keeps its loud notice when ordinary releases follow, as long as the fix
-is among the 30 newest releases, which is what GitHub's list gives, or a check saw it earlier. Version 0.3.13
-and earlier read the mark of the newest release only, so for those machines, give a release that comes soon
-after a security fix `--security-fix` as well.
+is among the 30 newest releases, which is what GitHub's list gives, or a check saw it earlier. Versions 0.3.13
+and earlier read the mark of the newest release only, so for machines still on one of those, any ordinary
+release after a security fix takes the loud notice away. While many are, give such a release `--security-fix`
+as well.
 
 ## Making the key
 

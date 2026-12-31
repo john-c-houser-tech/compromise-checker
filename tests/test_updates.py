@@ -304,13 +304,24 @@ def test_a_download_that_fails_doesn_t_quieten_the_notice(base, tmp_path, truste
     assert marked(failing(served, "/v0.4.0/"))
     # Nor does the fix's own, once a check has seen it.
     assert marked(failing(served, "/v0.3.0/"))
+    # Nor a day when nothing could be had, and then one when the fix's own files can't.
+    assert updates.check(base, failing(served, ""), program)["newest"] is None
+    assert updates.notice(base, program) is None
+    assert marked(failing(served, "/v0.3.0/"))
+    # Nor does a newer release still, with the fix gone from the list.
+    newer = {**served, **published(tmp_path, "0.6.0")}
+    newer[REPO_LIST] = listing(("v0.6.0", False, False), ("v0.5.0", False, False))
+    updates.check(base, fetcher(newer), program)
+    found = updates.notice(base, program)
+    assert (found["version"], found["security_fix"]) == ("0.6.0", True)
     # Seen for another running version, it says nothing of this one.
     (program / "current").unlink()
     installed_at(program, "0.4.0")
     assert not marked(fetcher(served))
     # A file that says something odd is no record.
-    for odd in ({"version": "x", "security_fix": True}, {"security_fix": True}, "0.5.0"):
-        text = json.dumps({"installed": "0.4.0", "newest": odd})
+    here = {"installed": "0.4.0"}
+    for odd in ({**here, "version": "x"}, {**here, "version": 5}, here, {"version": "0.5.0"}, "x"):
+        text = json.dumps({**here, "newest": None, "fix": odd})
         (base / "updates" / "check.json").write_text(text)
         assert not marked(fetcher(served))
 
@@ -355,6 +366,22 @@ def test_a_background_check_runs_once_at_a_time(base, tmp_path, trusted, monkeyp
             break
         threading.Event().wait(0.02)
     assert seen == [base]
+
+
+def test_a_check_that_breaks_keeps_the_fix_it_knew_of(base, monkeypatch):
+    path = updates.updates_folder(base) / updates.CHECKED
+    fix = {"installed": "0.1.0", "version": "0.3.0"}
+    updates._write(path, {"newest": None, "fix": fix})
+
+    def broken(home):
+        raise RuntimeError
+
+    monkeypatch.setattr(updates, "check", broken)
+    assert updates.check_in_background(base)
+    assert updates._lock.acquire(timeout=5)
+    updates._lock.release()
+    found = updates._read(path)
+    assert found["fix"] == fix and "went wrong" in found["problem"]
 
 
 def no_pip(command, **kwargs):

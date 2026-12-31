@@ -100,6 +100,7 @@ PACMAN_LOCAL_RING = frozenset(
 )
 KEYRING_MINUTES = 15  # the local ring's change, after the keyring package's install
 MAX_ENTITIES = 200
+UNSEEN_SHOWN = 40
 
 
 def _name(key: str) -> str:
@@ -187,13 +188,14 @@ def _clusters(items: list[tuple[str, datetime | None]]) -> list[list[tuple[str, 
 
 
 def _grouped(
-    check_id, title, band, variant, names, refs, times, context, keys=(), labels=None, new=None
-):
+    check_id, title, band, variant, names, refs, times, context, keys=(), labels=None, new=None,
+    most=SHOWN,
+):  # fmt: skip
     """`names` are the entities (package:NAME, as a whitelist rule names them); `labels`, if
     given, how the summary shows each (with its version, say)."""
     labels = labels or names
-    shown = ", ".join(labels[:SHOWN]) + (
-        f" and {len(labels) - SHOWN} more" if len(labels) > SHOWN else ""
+    shown = ", ".join(labels[:most]) + (
+        f" and {len(labels) - most} more" if len(labels) > most else ""
     )
     first = min(times).isoformat() if times else None
     last = max(times).isoformat() if times else None
@@ -345,6 +347,7 @@ def packages(context: Context) -> list[Finding]:
                 [t for k in keys if (t := _time(listed[k].get("installed")))],
                 context,
                 keys,
+                most=UNSEEN_SHOWN,  # they're there to be looked through
             )
         )
     installed = [(k, _time(i.get("installed"))) for k, i in listed.items() if k not in unseen]

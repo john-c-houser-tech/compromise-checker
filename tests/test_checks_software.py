@@ -460,6 +460,10 @@ def test_a_package_a_check_since_would_have_shown_is_new_whatever_its_date_says(
 
     seen = snap(packages=packages(bash=rpm, openssl=image))
     assert variants(seen) == {"unseen": "1: openssl", "installed": "1: backdoor"}
+    many = {f"image{n:02}": image for n in range(20)}
+    now = snap(packages=packages(bash=rpm, **many))
+    assert all(name in variants(None)["unseen"] for name in many)
+    now = snap(packages=packages(bash=rpm, openssl=image, backdoor=image))
     # A check that couldn't read the log either says nothing of it.
     assert variants(before) == {"unseen": "2: backdoor, openssl"}
 

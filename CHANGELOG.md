@@ -10,8 +10,11 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.12 (2026-12-31)
 
+- Security fix: the SSH library is updated to asyncssh 2.26.0. With older versions, a server made to
+  attack the checker could hold up a check, and those of your other servers with it, by sending a
+  flood of very small packets (asyncssh's advisories GHSA-q6mf-qv34-2qvr and GHSA-gr49-wq59-mq5v).
 - A fresh Arch server made from Linode's image no longer reads "Elevated" on its first check.
   That image ships two system folders writable by the group `root`, which has no other account
   in it, so nobody gained any access. The finding is still listed, now rated low. Where someone

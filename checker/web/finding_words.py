@@ -296,7 +296,7 @@ WORDS = {
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
     ("software.packages", "unseen"): (
-        "The server's own records say these packages were installed before the baseline. The version of the checker that made the baseline couldn't read rpm's newest changes, so they aren't in it, and they don't count as new.",
+        "The server's own records say these packages were installed before the baseline. The version of the checker that made the baseline couldn't read rpm's newest changes, so the checker can't confirm that.",
         "Look through them, and accept a new baseline if they belong here.",
     ),
     ("software.packages", "omarchy_name"): (

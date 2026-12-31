@@ -20,7 +20,8 @@ reviewed.
   one. Before, an ordinary release soon after a security fix took that warning away.
 - On a server made from AlmaLinux 10's cloud image, with a baseline from before 0.3.12, 20 of the
   image's own packages could be reported as installed since the baseline. Older versions couldn't
-  see them. They're now listed in one informational finding, which doesn't raise the estimate.
+  see them. The report now says that the baseline couldn't show them. They count as before, until
+  you accept a new baseline.
 
 ## 0.3.13 (2026-12-31)
 

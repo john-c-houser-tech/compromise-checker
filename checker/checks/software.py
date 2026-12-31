@@ -117,11 +117,12 @@ def _time(value) -> datetime | None:
 
 
 def _unseen(context: Context, added: dict[str, dict]) -> set[str]:
-    """The added packages that only look new because the baseline's collector couldn't read rpm's
-    log: before 0.3.12 none did, and AlmaLinux 10's cloud image has its last installs only there.
-    Their install time is the server's word, which root can set. So one that a complete check
-    since didn't have is new whatever it says, and attack tools, compilers and signing keys are
-    reported as before."""
+    """The added packages that rpm's own record dates before a baseline whose collector couldn't
+    read rpm's log: before 0.3.12 none did, and AlmaLinux 10's cloud image has its last installs
+    only there. That date is the server's word, which root can set, so it changes only what is
+    said of them: they keep the band of any package installed since (John, 2026-12-31). One that
+    the check just before this one read the whole list without is said to be installed since, and
+    so are attack tools and compilers."""
     then = context.baseline_snapshot
     section = then.sections.get("packages") if then is not None else None
     if section is None or not any(g.startswith("packages_pending") for g in section.gaps):
@@ -340,7 +341,7 @@ def packages(context: Context) -> list[Finding]:
             _grouped(
                 "software.packages",
                 "Packages the baseline couldn't show",
-                "info",
+                "low",
                 "unseen",
                 [_name(k) for k in keys],
                 [context.change_ref("packages", k, "added") for k in keys],

@@ -398,7 +398,7 @@ def _unread_log(at, gaps=("packages_pending: /usr/lib/sysimage/rpm/rpmdb.sqlite-
     return Snapshot(meta, {"packages": section})
 
 
-def test_packages_an_older_collector_couldnt_see_arent_new():
+def test_packages_an_older_collector_couldnt_see_are_said_apart():
     """AlmaLinux 10's cloud image: its last packages are only in rpm's log (2026-12-31)."""
     rpm = {"manager": "rpm"}
     before = _unread_log(T0, bash=rpm)
@@ -422,7 +422,9 @@ def test_packages_an_older_collector_couldnt_see_arent_new():
     assert unseen == "2: checkpolicy, openssl"
     assert "later" in new and "openssl" not in new and "checkpolicy" not in new
     [listed] = [f for f in findings if f.variant == "unseen"]
-    assert listed.band == "info"
+    # Only what is said of them differs: they weigh what any other installed package does.
+    [other] = [f for f in findings if f.variant == "installed" and "later" in f.summary]
+    assert listed.band == other.band == "low" and listed.uncertain and other.uncertain
     assert listed.entities == ["package:checkpolicy", "package:openssl"]
     # Root can set an install time: what matters more is said whatever rpm's record says.
     assert [f.variant for f in of(findings, "software.repository")] == ["key"]
@@ -460,11 +462,12 @@ def test_a_package_a_check_since_would_have_shown_is_new_whatever_its_date_says(
 
     seen = snap(packages=packages(bash=rpm, openssl=image))
     assert variants(seen) == {"unseen": "1: openssl", "installed": "1: backdoor"}
-    many = {f"image{n:02}": image for n in range(20)}
+    many = {f"image{n:02}": image for n in range(45)}
     now = snap(packages=packages(bash=rpm, **many))
-    assert all(name in variants(None)["unseen"] for name in many)
+    said = variants(None)["unseen"]
+    assert "image39" in said and "image40" not in said and said.endswith(" and 5 more")
     now = snap(packages=packages(bash=rpm, openssl=image, backdoor=image))
-    # A check that couldn't read the log either says nothing of it.
+    # A check that couldn't read the log either can't tell them apart.
     assert variants(before) == {"unseen": "2: backdoor, openssl"}
 
 

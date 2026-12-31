@@ -140,6 +140,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     # Covering tracks
     "logs.cleared": ("T1685.006",),  # Clear Linux or Mac System Logs
     "logs.stopped": {
+        "audit_image": ("T1685.004",),
         "audit_daemon": ("T1685.004",),  # Disable or Modify Linux Audit System Log
         "audit_rules": ("T1685.004",),
         # A fake with its name running from elsewhere: Match Legitimate Resource Name.
@@ -173,7 +174,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "mail.volume": ("T1496.002",),
     "mail.domains": ("T1496.002",),
     # Processes
-    "process.hidden": ("T1014",),  # Rootkit
+    "process.hidden": {"covered": ("T1564.013",), "*": ("T1014",)},  # Bind Mounts; Rootkit
     "process.executable": {
         "memory": ("T1620",),  # Reflective Code Loading
         "scratch": ("T1105",),  # Ingress Tool Transfer

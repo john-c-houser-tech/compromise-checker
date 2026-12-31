@@ -191,6 +191,17 @@ def _hex_forms(address: str) -> list[str]:
     return [packed.hex(), "".join(w[::-1].hex() for w in words)]
 
 
+def _documentation_ipv4(n: int) -> str:
+    """The nth stand-in address. A server on the internet logs hundreds of strangers' addresses:
+    past the three documentation networks (758), the last network's are used again, since an
+    address outside them wouldn't read as public, or be one at all (2026-12-26)."""
+    if n < 250:
+        return f"203.0.113.{n + 1}"
+    if n < 504:
+        return f"198.51.100.{n - 249}"
+    return f"192.0.2.{(n - 504) % 254 + 1}"
+
+
 def scrub(text: str, protect: list[str]) -> str:
     """Every public IPv4 and IPv6 address anywhere in the text (values, log
     lines, settings, address:port), and the protected ones, replaced by a
@@ -203,7 +214,12 @@ def scrub(text: str, protect: list[str]) -> str:
     for token in _IPV4.findall(text) + _IPV6.findall(text) + list(protect):
         if (address := _public(token)) is not None:
             found[token] = address
-    canonical = sorted({str(a) for a in found.values()}, key=lambda a: (":" in a, a))
+    # The protected ones first, so theirs are never used again for a stranger: the controller's
+    # login mustn't read as the end of someone's password guessing.
+    first = {str(a) for a in map(_public, protect) if a is not None}
+    canonical = sorted(
+        {str(a) for a in found.values()}, key=lambda a: (":" in a, a not in first, a)
+    )
     fakes: dict[str, str] = {}
     v4 = v6 = 0
     for address in canonical:
@@ -211,7 +227,7 @@ def scrub(text: str, protect: list[str]) -> str:
             v6 += 1
             fakes[address] = f"2001:db8::{v6:x}"
         else:
-            fakes[address] = f"203.0.113.{v4 + 1}" if v4 < 250 else f"198.51.100.{v4 - 249}"
+            fakes[address] = _documentation_ipv4(v4)
             v4 += 1
     for token in sorted(found, key=len, reverse=True):
         fake = fakes[str(found[token])]

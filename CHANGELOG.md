@@ -4,10 +4,88 @@ This file keeps the shape of the project's history. Detailed notes for each
 release live on the [GitHub releases
 page](https://github.com/john-c-houser-tech/compromise-checker/releases).
 
-The project is pre-release. Versions below 1.0.0 may change behaviour and
-output without a deprecation period, although the golden reports in
+From version 1.0.0, every 1.x version keeps the promises in
+[What you can count on](README.md#what-you-can-count-on). Versions below 1.0.0
+may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
+
+## 0.3.12 (2026-12-31)
+
+- Security fix: the checker didn't read every place systemd loads services and settings from.
+  Someone who already had root could keep a service there, or a program that runs at each
+  start, without its file being reported. Those folders are read now, and so are `tmpfiles.d`,
+  `modules-load.d`, `modprobe.d` and `binfmt.d`, whose lines can write files, load modules or
+  run commands at each start. Where a service, or one of the system's start-up, cron or
+  package-hook files, is a link to a file elsewhere, a change of that file is
+  reported too. So is a change of one that isn't read, as it has a second name (a hard link)
+  or is very large. Files that were there
+  before the baseline aren't reported as new: the report names those that aren't the same as
+  in their signed packages, to look through before you accept a new baseline. Those an update
+  has rewritten since count into its one low finding.
+- Security fix: a running program could be hidden from the check by a mount over its folder in
+  `/proc`, which takes root. The check then took it for one that had just ended, or showed
+  another program's details in its place. It is reported now, as critical, like other hidden
+  programs.
+- Security fix: on a server with its start-up files on a disk of their own (`/boot/efi`), as the
+  Ubuntu, Rocky and AlmaLinux cloud images have, a new file with administrator powers in the
+  system's folders or a home counted for half of what it should. It counts in full now, also
+  against a baseline from an older version, and `/boot/efi` is searched for such files too.
+  A folder that couldn't be searched, a network mount say, is now a gap in the report.
+- Security fix: the SSH library is updated to asyncssh 2.26.0. With older versions, a server made to
+  attack the checker could hold up a check, and those of your other servers with it, by sending a
+  flood of very small packets (asyncssh's advisories GHSA-q6mf-qv34-2qvr and GHSA-gr49-wq59-mq5v).
+- A fresh Arch server made from Linode's image no longer reads "Elevated" on its first check.
+  That image ships two system folders writable by the group `root`, which has no other account
+  in it, so nobody gained any access. The finding is still listed, now rated low. Where someone
+  else could write, it's rated as before.
+- A distribution's own update of its repository files (Rocky's `.repo` files, say) is one low
+  finding, in place of a medium one for each file, when every file matches the distribution's
+  signed package before and after the update. A file that doesn't match, or can't be checked,
+  is rated as before. A whitelist rule you have for such a file covers the new finding only if
+  it names `package_update`.
+- A network configuration file whose dates alone changed, as an update leaves
+  `/etc/nsswitch.conf`, is no longer reported as changed.
+- On the RHEL family, a package's folder is no longer reported for its mode when the package's
+  own unmodified service gives it exactly that mode (AlmaLinux 10's `fwupd` opens its folder,
+  Rocky 9's `bluez` closes its own further).
+- A new server made from AlmaLinux's cloud image no longer reads "Elevated" on its first check.
+  The image comes with an old audit log that ends with a stop, from when AlmaLinux made it. The
+  finding is still listed, now rated low, when the login records and the other logs agree that it
+  was before the server's first start. A stop at any other time is rated as before. A whitelist
+  rule you have for that finding covers the low one only if it names `audit_image`, or no variant.
+- A check made while a server builds its start-up image, as a kernel update or Rocky's first boot
+  does, no longer takes the build's temporary files for an intruder's, which could read
+  "Critical". The check waits up to a minute for the build to end, then looks. Whatever is still
+  there is reported as before.
+- A damaged entry in rpm's database can no longer stop the check of the other packages' files.
+- The installer no longer takes a login prompt that is still starting for another service using the
+  machine. On Rocky Linux, an install in the first seconds after start-up could stop, or ask,
+  because of it.
+- A new AlmaLinux 10 server made from the cloud image no longer reads "Elevated" on its first
+  check for its own programs. The image's last package installs are still in a side file of rpm's
+  database, which wasn't read, so those programs seemed to belong to no package. The check now
+  reads that file too, in memory, and writes nothing.
+- After an Ubuntu release upgrade, such as 24.04 to 26.04, a server no longer reads as exposed to
+  a threat until the day of the upgrade when the fix came long before. That raised the estimate,
+  to "Elevated" on a clean server. The same goes for a fixed package that was removed and
+  installed again. A vulnerable package that the upgrade itself removed, which could go unsaid,
+  now counts as exposed until then, when the server's package log shows the upgrade. Where
+  dpkg's or pacman's log shows it, a package that was fixed and later removed now counts as exposed
+  until its fix. Purging a
+  removed package's leftover settings no longer counts as the day it was removed.
+- The web pages work better with a screen reader, after a run through them with VoiceOver on a Mac:
+  - A mistake in a form can be put right from the list of problems in Safari. The link went to the
+    box, but nothing typed went in. It now goes to the message beside the box, and the next Tab is
+    in the box.
+  - A link to a place in a page, such as "See F-1 in order", starts the reading there and not at the
+    top, and so does each update of a running check.
+  - Labels and table headings aren't in capitals any more: "ACT ON THIS NOW" was spelled out.
+  - A page with one box, such as the sign-in code's, says what's wrong once, in fewer words.
+- Long lines of evidence wrap, where they scrolled sideways with nothing to show it. "Show each on
+  one line" brings that back.
+- The Servers page says that the most urgent come first, each step of adding a server has its own
+  title, and a form's messages say what to type.
 
 ## 0.3.11 (2026-12-26)
 

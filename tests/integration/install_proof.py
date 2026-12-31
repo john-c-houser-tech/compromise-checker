@@ -306,6 +306,55 @@ def machine_status(node: "Node") -> dict:
         return {}
 
 
+UPDATES_WENT_WELL = "inactive success 0"
+
+
+def run_updates(node, patience: float = 1500, pause: float = 5) -> str:
+    """How the update service ended: its state, result and exit status. Asked for rather than
+    waited for with `systemctl start`: an update of D-Bus or systemd cuts that wait off, though
+    the updates go on (2026-12-27, Rocky 9 and 10)."""
+    unit = "dnf-automatic-install.service"
+    names = ("InvocationID", "ActiveState", "Result", "ExecMainStatus")
+
+    def ask() -> dict[str, str]:
+        """Empty for a lost answer. `Job`: a start still waiting its turn, none if left out."""
+        command = f"systemctl show {' '.join(f'-p {name}' for name in (*names, 'Job'))} {unit}"
+        try:
+            shown = node.run(command, timeout=60)
+        except subprocess.TimeoutExpired:
+            return {}
+        found = dict(line.split("=", 1) for line in shown.stdout.splitlines() if "=" in line)
+        return found if shown.returncode == 0 and set(names) <= set(found) else {}
+
+    before = ask()
+    if not before:
+        return "its state before the start couldn't be read"
+    # The timer's own run, already going: the start joins it, and it's the one to follow.
+    joined = before["ActiveState"] in ("activating", "active")
+    try:
+        started = node.run(f"systemctl start --no-block {unit}", timeout=60)
+    except subprocess.TimeoutExpired:
+        return "didn't start: no answer in time"
+    if started.returncode:
+        return f"didn't start: {started.stderr.strip()}"
+    deadline = time.monotonic() + patience
+    ended = "no answer"
+    while time.monotonic() < deadline:
+        now = ask()
+        # This run, not an earlier one's result.
+        if (
+            now
+            and now["InvocationID"]
+            and (joined or now["InvocationID"] != before["InvocationID"])
+        ):
+            ended = " ".join(now[name] for name in names[1:])
+            waiting = now.get("Job", "") not in ("", "0")  # the timer's run ended before ours began
+            if now["ActiveState"] in ("inactive", "failed") and not waiting:
+                return ended
+        time.sleep(pause)
+    return f"still going after {patience:.0f} seconds: {ended}"
+
+
 def prove_lockdown(node: "Node", checks, distro: str, said: str) -> None:
     """Right after an install asked for all three SSH changes, from a root key login only."""
     ubuntu = distro.startswith("ubuntu")
@@ -354,15 +403,13 @@ def prove_lockdown(node: "Node", checks, distro: str, said: str) -> None:
             "security updates install by themselves",
             node.out("systemctl is-enabled dnf-automatic-install.timer") == "enabled",
         )
-        ran = node.run("systemctl start dnf-automatic-install.service", timeout=1500)
+        ended = run_updates(node)
         checks(
             "and the update service runs, from its own settings",
-            ran.returncode == 0
+            ended == UPDATES_WENT_WELL
             and "automatic-compromise-checker.conf"
             in node.out("systemctl cat dnf-automatic-install.service"),
-            ran.stdout
-            + ran.stderr
-            + node.out("journalctl -u dnf-automatic-install -n 20 --no-pager"),
+            f"{ended}\n" + node.out("journalctl -u dnf-automatic-install -n 20 --no-pager"),
         )
     # The three changes: root's key login allows passwords off, and nothing allows root off.
     shown = node.out(
@@ -1644,11 +1691,12 @@ def prove(
     )
     label = proof.run_label(distro)
     public = key.with_suffix(".pub").read_text().strip()
+    size = proof.SIZES.get(distro, proof.NANODE)
     try:
-        made = api.create(label, proof.IMAGES[distro], region, public)
+        made = api.create(label, proof.IMAGES[distro], region, public, size=size)
     except Exception:  # an answer lost on the way may still have made it: look before trying again
         time.sleep(15)
-        made = api.find(label) or api.create(label, proof.IMAGES[distro], region, public)
+        made = api.find(label) or api.create(label, proof.IMAGES[distro], region, public, size=size)
     try:
         node = Node(made["ipv4"][0], key, place / "known")
         node.wait()

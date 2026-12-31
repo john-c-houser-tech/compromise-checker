@@ -77,6 +77,11 @@ def _kind_of(code: str):
     return TOTPDevice if code.isdigit() and len(code) == 6 else StaticDevice
 
 
+def from_the_app(code: str) -> bool:
+    """Whether what was typed looks like a code from the app, not a recovery code."""
+    return _kind_of(_clean(code)) is TOTPDevice
+
+
 def minutes_to_wait(user, code: str) -> int:
     """How long until this kind of code can be tried, in whole minutes; 0 if it can be now. A right
     code during the wait isn't a wrong one, so nothing should count it as one."""

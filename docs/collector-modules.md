@@ -310,13 +310,25 @@ link to it still gets its own `config_link` (with `already_walked`, and the
 home and accounts for a home's directory), so one user's unit directory
 linked to another's still shows. Likewise every link to a single file
 already sent (`/etc/profile` → `/etc/rc.d/rc.local`) gets a `config_link`
-marked `already_sent`. All text is
+marked `already_sent`. A link in one of the system's cron, start-up or hook
+folders says where it leads in the end (`resolved`), and, for a file outside
+the folders the module reads, that file's hash and change time (`target_sha256`,
+`target_ctime`), never its text. A pacman hook behind a link in a system
+location is sent as text too. A single file that isn't sent, as it is a link
+to a place not read or has a second name, gets a `file` record as a folder's
+file does: its owner, size, dates and hash, or the reason it wasn't hashed.
+So does a pacman hook. Where one of these folders is a link, the files read
+there get one each, with `reached_from`, and no text: `conf.d`, `functions` and
+`completions` in `/etc/fish` (`*.fish`); `/etc/lightdm/lightdm.conf.d`
+(`*.conf`); dnf's `pre-transaction-actions.d` and `post-transaction-actions.d`
+in `/etc/dnf/plugins` (`*.action`); `/etc/dnf/libdnf5-plugins/actions.d`
+(`*.actions`); and each `NAME.d` of Omarchy's hooks in a home. All text is
 masked, and the protection rules below decide what may be read at all.
 
 | Module | Sends as text | Walked without text |
 |---|---|---|
 | `cron` | `/etc/crontab`, `/etc/anacrontab`, `cron.allow`/`deny`, `at.allow`/`deny`; `/etc/cron.d` and `/etc/cron.{hourly,daily,weekly,monthly,yearly}`; every user's crontab (`/var/spool/cron/<user>` on RHEL, `/var/spool/cron/crontabs/<user>` on Ubuntu); queued `at` jobs (`/var/spool/at`, `/var/spool/cron/atjobs`), without their environment (below) | Running `at` jobs' output (`/var/spool/at/spool`, `/var/spool/cron/atspool`): anything a job printed |
-| `systemd` | `/etc/systemd/system.conf`, `user.conf` and their `.d` directories; system and user unit directories in `/etc`, `/run` (including `transient` and the generators' output) and `/usr/local/lib`, `/usr/lib`, `/lib`; the `system.control` drop-in directories in `/etc` and `/run`; generator directories in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib`, `/lib` (scripts as text, programs by hash) | `/var/lib/systemd/linger` (users whose own units start at boot); `~/.config/systemd/user`, `~/.config/systemd/user.control` and `~/.local/share/systemd/user` in every home |
+| `systemd` | `system.conf`, `user.conf` and their `.d` directories, in `/etc/systemd` and its `/run`, `/usr/local/lib` and `/usr/lib` counterparts; system and user unit directories in `/etc`, `/run` (including `transient` and the generators' output) and `/usr/local/lib`, `/usr/lib`, `/lib`; user unit directories in `/etc/xdg`, `/usr/local/share` and `/usr/share`; the `system.control` and `system.attached` directories in `/etc` and `/run`; generator and environment generator directories in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib`, and `/lib`'s generators; what runs at a shutdown or around sleep (`/usr/lib/systemd/system-shutdown`, `system-sleep`); `environment.d`, `tmpfiles.d`, `modules-load.d`, `modprobe.d` and `binfmt.d` in `/etc`, `/run`, `/usr/local/lib` and `/usr/lib` (scripts as text, programs by hash); for each link, where it leads in the end (`resolved`), and, out of all these, the hash and change time of the file there, or the drop-ins or units in the folder it leads to, by hash, as for a file inside them that is deeper than the walks go (`reached_from`; at most 50 folders and 500 files for the system, and for each home); which places these are (`systemd_scope`) | `/var/lib/systemd/linger` (users whose own units start at boot); `~/.config/systemd/user`, `~/.config/systemd/user.attached`, `~/.config/systemd/user.control` and `~/.local/share/systemd/user` in every home |
 | `startup` | `rc.local`, `/etc/init.d`, `/etc/rc.d`; `/etc/environment`, `/etc/security/pam_env.conf`; the system shell start-up files (`/etc/profile`, `profile.d`, `bashrc`/`bash.bashrc`, zsh, fish, csh); `/etc/skel` read as a home is, for the same start-up files and folders at the same depths (what `useradd -m` copies into a new home; Omarchy's thousands of other files there are left out, so the walk is whole); `/etc/update-motd.d`; `/etc/xdg/autostart`; `/etc/ld.so.preload`, `/etc/ld.so.conf` and `ld.so.conf.d`; a desktop's sessions and display managers' settings (`/usr/share/wayland-sessions`, `/usr/share/xsessions`, `/etc/greetd`, `/etc/sddm.conf` and `sddm.conf.d`, `/etc/lightdm`, gdm's `custom.conf`) | `.config/fish/conf.d`, `.config/autostart` and `.bashrc.d` in every home, and a desktop's start-up places: Hyprland's configuration (`.config/hypr`) and where Omarchy's Lua also loads modules (`.local/state/hypr`, `.local/state/default`, `.config/default`, `.local/state/omarchy/toggles/hypr`, `.local/state/omarchy/workspace-layouts`, the theme's `hyprland.lua`), Omarchy's hooks (`.config/omarchy/hooks`), the session's environment (`.config/environment.d`, `.config/uwsm`, systemd's `user.conf` and `user.conf.d`) and the user's own sessions (`.local/share/wayland-sessions`, `.local/share/xsessions`) — in these folders a link's target is hashed too, under the same checks as a named file's (`resolved`, `target_sha256`), and each entry says which folder it was found under (`startup_dir`), wherever a link to the folder leads; `bin` and `.local/bin` in every home (not a home of `/`, nor one leading into the system's command folders), each file listed as a `home_startup_file` with `home_bin`, hashed, never read; a `system_commands` record of the names in `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`, `/usr/local/sbin` and `/snap/bin` (and whether they were all read); plus a `home_startup_scope` record of what a home is looked at for, and of the system's start-up files and folders read (`system`), so a file in a place an older collector didn't read isn't judged new; plus a `home_startup_file` record with the SHA-256 of each of `.profile`, `.bash_profile`, `.bash_login`, `.bashrc`, `.bash_logout`, zsh's, csh's and fish's start-up files, `.pam_environment`, `.xprofile`, `.xsession`, `.ssh/rc`, `.ssh/environment` and `.bash_aliases` (which Debian's and Ubuntu's `.bashrc` reads) — for one that is a link, the SHA-256 of the file it leads to (`resolved`, `target_sha256`), under the same checks |
 | `hooks` | `/etc/apt/apt.conf` and `apt.conf.d` (`DPkg::Pre-Invoke` and the like); `/etc/dpkg/dpkg.cfg` and `dpkg.cfg.d`; `/etc/dnf/dnf.conf`, `/etc/yum.conf`, `/etc/dnf/plugins` (including `post-transaction-actions.d`), `/etc/yum/pluginconf.d`, libdnf5's plugin directories, and the Python dnf plugins; `/etc/pacman.conf` and pacman's hooks: the `*.hook` files directly in `/etc/pacman.d/hooks`, `/usr/share/libalpm/hooks` and every `HookDir` pacman.conf or a file it includes names (each path on the line, as pacman splits it; absolute, without `..`; a folder outside the system locations is listed and hashed, its text not sent); udev rules in `/etc`, `/run`, `/usr/local/lib`, `/usr/lib` and `/lib` | — |
 
@@ -491,10 +503,17 @@ set-user-ID bit shows), the owner and group (by name, as rpm does, through
 `/etc/passwd` and `/etc/group`) and a symbolic link's target, honouring
 each file's verify flags: `%ghost` files are skipped, a missing `%missingok` file is
 fine, files not installed (excluded documentation, another architecture)
-are left out. Critical paths go first, as for dpkg. Changes still in
-SQLite's write-ahead log aren't seen by an immutable read, so the summary
-says when that log is not empty (`wal_pending`): recently changed packages
-may then look changed. The database directory is listed first
+are left out. Critical paths go first, as for dpkg. rpm can leave its newest
+installs in SQLite's write-ahead log (`rpmdb.sqlite-wal`), which an immutable
+read doesn't see: AlmaLinux 10's cloud image comes that way. So where that log
+isn't empty it's read too, as `software` reads dnf's (below): applied in
+memory, checked by SQLite's own checksums, with nothing written. It's left out
+when it can't be read whole (over 128 MB with the database, damaged, or
+changing meanwhile), and where SQLite would take it otherwise than this
+reader does: another page size, an index (`-shm`) that counts other
+transactions or says the database already has pages it doesn't, a table that
+isn't rpm's own. The summary says so
+(`wal_pending`): recently changed packages may then look changed. The database directory is listed first
 (`checksum_store`: names, sizes, times; the database is large and changes
 on every install, so it isn't hashed). File capabilities (rpm -V's `P`)
 are compared too: the file's `security.capability` attribute, decoded (see
@@ -573,7 +592,16 @@ empty (it hides the package's file of that name). A file that couldn't be read, 
 or has a line over 512 characters, and a folder that couldn't be listed or the time limit, is sent
 as `unreadable`: the check then explains nothing from tmpfiles. At most 20,000 lines in all. Each
 mode, owner or group difference also carries the file's whole state now (`now_mode`, `uid`,
-`gid`), which a declaration must match all of.
+`gid`), which a declaration must match all of, and whether it has an access list
+(`access_list`, the presence of the `system.posix_acl_access` attribute; its entries aren't
+sent; `null` when that can't be read, or the file system keeps no such lists).
+
+On the RHEL family, when a package's folder has another mode than the package's, the collector
+sends what that package's own services say of their folders (`package_service`): each unit in
+`/usr/lib/systemd/system` that is exactly its package's, by its SHA-256 (or longer) digest in rpm's
+database, with its package and the lines of its `[Service]` section that set `StateDirectory`,
+`CacheDirectory`, `LogsDirectory`, their modes and `DynamicUser`. At most 200 units. systemd gives
+those folders the mode the unit asks for at each start, whatever the package ships.
 
 **Limit: the checksums live on the same server.** rpm's database, dpkg's
 lists and pacman's are all files root can rewrite along with the program they
@@ -594,8 +622,13 @@ installed (DESIGN.md §8.5).
 links into one already walked (merged `/usr`) isn't walked again. Only these
 system directories: set-user-ID files elsewhere (`/var/tmp`, `/dev/shm`,
 homes, `/srv`) are the "files in unusual places" module's (Phase 1 plan,
-1.5). For every regular
-file it reads the `security.capability` extended attribute (kernel
+1.5). The one mount it goes into is `/boot/efi`, where many servers have the
+firmware's start-up disk, and only when it's a local disk's file system (FAT,
+exFAT, ext, XFS, Btrfs); the summary says whether it did (`entered`). Any
+other mount, on it or inside it, is left out and counted as anywhere. Files under
+`/boot` that no package installed aren't reported. The start-up files a
+package installed there are compared with that package by `package_verify`. For every
+regular file it reads the `security.capability` extended attribute (kernel
 metadata, read with `getxattr`; no `getcap` is run) and decodes it —
 revisions 1 to 3, with a revision-3 attribute's user-namespace root id —
 into `cap_to_text`'s form, e.g. `cap_net_admin,cap_net_raw=ep`. Which
@@ -653,11 +686,25 @@ In the same way, a `config_file_owner` record names the owner of each config and
 start-up file a package installed in the places the PAM, persistence and network
 modules read under `/etc`: `/etc/pam.conf`, the cron, start-up, package-manager
 hook and network files they name, and anything below `/etc/pam.d`,
-`/etc/systemd`, `/etc/udev`, `/etc/security`, and their cron, start-up, hook and
-firewall directories, and PAM's vendor folders `/usr/lib/pam.d` and `/usr/etc/pam.d` (at most 4,000; directories themselves aren't sent, nor a
+`/etc/systemd`, `/etc/xdg/systemd`, `/etc/environment.d`, `/etc/tmpfiles.d`,
+`/etc/modules-load.d`, `/etc/modprobe.d`, `/etc/binfmt.d`, `/etc/udev`, `/etc/security`, and
+their cron, start-up, hook and firewall directories, PAM's vendor folders `/usr/lib/pam.d` and
+`/usr/etc/pam.d`, and the vendor places of systemd's read since 0.3.12, except its units in
+`/usr/lib` (at most 4,000; directories themselves aren't sent, nor a
 name no file can have). A
 `config_owners_summary` always follows. They serve the same purpose for changed
 config files (#250).
+
+An `unowned_boot_files` record names the files in `/usr/lib`'s `tmpfiles.d`,
+`modules-load.d`, `modprobe.d` and `binfmt.d` that no package owns, or whose package has no
+checksum for them in dpkg's or pacman's lists (at most 200), and says whether that list is
+complete. The files in `/usr` that links in the system's unit, cron, start-up
+and hook folders lead to are looked up the same way: `linked` names those with such an owner, and `linked_unowned` those without (at most
+200 each). What a home's link leads to isn't looked up.
+
+A `repository_file_owner` record does the same for each repository file a package
+installed in the places the software module reads (at most 500; not a file elsewhere that
+only an `Include` in `pacman.conf` names), and a `repository_owners_summary` always follows.
 
 ## `unusual_files`
 
@@ -665,6 +712,15 @@ config files (#250).
 directories, web shells, back-dated files, names chosen to pass for system
 ones, and set-user-ID or capability files outside the system directories
 (DESIGN.md §8.6).
+
+**A start-up image being built:** a kernel update, and the first boot of a
+RHEL-family server, build one with `dracut`, `mkinitramfs` or `mkinitcpio`,
+which unpacks a small system in `/tmp` or `/var/tmp` (programs, `init`, device
+nodes) and removes it at the end. While root runs one of them, the walks wait
+for it, up to a minute and at most a quarter of the collection's remaining
+time; an `image_build` record says how long, and whether it finished. Whatever
+is there afterwards is sent as ever, so nothing is hidden by such a name. A
+build that takes longer, or starts during the walk, is still listed.
 
 **Walks** (see "Directory walks") — the scratch places and `/dev` within a
 quarter of the module's remaining time, then the web roots within half of
@@ -752,9 +808,9 @@ deleted or memory-only files, injected libraries, unexpected listeners,
 packet sniffers and connections, and processes hidden by a user-space
 rootkit (DESIGN.md §8.7).
 
-**Reads** `/proc` (kernel memory; nothing on disk), in three parts, each
-with its own share of the module's time — the listing at most 40%, the
-hidden-process probe at most half of what is left, the sockets the rest —
+**Reads** `/proc` (kernel memory; nothing on disk), in four parts, each
+with its own share of the module's time — the table of mounts at most 10%,
+the listing at most 40% of what is left, the hidden-process probe at most half of what is left, the sockets the rest —
 and writes a `process_summary` however far it got. It **sends**:
 - a `process` record for each process: PID, parent, state, real, effective,
   saved and filesystem user and group IDs, the login UID it descends from
@@ -794,6 +850,9 @@ and writes a `process_summary` however far it got. It **sends**:
   `sockets_truncated` in the summary says if one was cut;
 - a `process_summary`: whether the listing finished, counts (processes,
   processes gone mid-run, threads, sockets), the network namespaces seen,
+  processes with a mount over their folder (`covered`), whether the table of
+  mounts was read whole and each of those processes sent
+  (`mounts_complete`; if not, the report says so),
   the kernel's own count of tasks (from `/proc/loadavg`) to set against the
   threads found — meaningful on a host, not inside a container, where
   `/proc/loadavg` still counts the whole host's tasks — and the
@@ -812,9 +871,24 @@ and started before the first listing — so a short-lived process started
 meanwhile is never one. `ps` itself is not run: it isn't on the command
 allow-list, and it would be fooled the same way.
 
+**Processes hidden by a mount.** Someone with root can mount an empty folder,
+or another process's, over `/proc/<pid>`. The process is still listed, but
+`ps`, and the collector, then read what lies on top. The kernel's table of
+mounts shows it, so the collector reads that table (`/proc/<pid>/mountinfo`,
+by its own PID, as the link `/proc/self` can be mounted over)
+first, to its end, in at most a tenth of the module's time, and looks for
+mounts on or in a process's folder. Such a process's record has `covered`:
+where the mount is, what is mounted there (its folder and file system type,
+masked like log text) and how many there are. Only its PID is sent with
+that, and nothing in its folder is read, even when only one file there is
+covered: it would be what someone chose to show, and a pipe mounted there
+could hold up the rest. So a socket such a process holds is listed without
+it. What lies under the mount isn't looked at, as that would take a change to
+the server's mounts.
+
 **Limit: kernel rootkits.** A rootkit loaded into the kernel can hide a
 process from the direct lookup too, so "no hidden processes found" means
-none hidden from `/proc`'s listing, not proof that nothing is hidden. Such a
+none hidden from `/proc`'s listing or by a mount, not proof that nothing is hidden. Such a
 rootkit's traces, where it leaves any, are in `kernel_modules` (the
 kernel's taint flags, unsigned or out-of-tree modules) and
 `system_journal` (module loads).
@@ -956,9 +1030,9 @@ packages installed system-wide by hand.
 
 **Reads:**
 - the installed packages (at most 20,000): from rpm's SQLite database,
-  opened immutable as `package_verify` opens it (no locks, no `-shm` or
-  `-wal` file; changes still only in its write-ahead log aren't seen, and
-  `packages_pending` says so), name, version-release (with its epoch),
+  read with its write-ahead log as `package_verify` reads it (no locks, no
+  `-shm` or `-wal` file made; `packages_pending` says when the log couldn't
+  be read, so its changes aren't seen), name, version-release (with its epoch),
   architecture and install time; and from dpkg's status file, where there
   is one too, name, version and architecture, with the modification time
   of the package's file list in `/var/lib/dpkg/info` as its install time;
@@ -1296,7 +1370,7 @@ the automounter connects the first time anything looks inside them. That
 would be a change to the server, and a lookup on a slow or unreachable file
 server can block in the kernel, past any time limit. So before looking
 inside any path — a home, a configuration link's target, a key file — the
-collector checks the mount table (`/proc/self/mountinfo`, kernel memory).
+collector checks the mount table (its own `/proc/<pid>/mountinfo`, kernel memory).
 Anything under an `autofs` mount point (except listing an indirect map's
 directory itself, which mounts nothing; a direct map's mount point is never
 touched, since any access mounts it) or on a network file system (NFS, CIFS/SMB,
@@ -1363,7 +1437,8 @@ seconds.
 Modules that list directories (from Phase 1's accounts, persistence and
 file-system modules on) share one bounded walk. It never follows a symbolic
 link (it records the link's target instead), never descends into another
-file system, and opens directories without updating their access times.
+file system (but for `/boot/efi`, see `system_files`), and opens directories
+without updating their access times.
 Each directory it opens must still be the one it listed (same device and
 inode); one replaced meanwhile — say a parent swapped for a link — is
 recorded as replaced, not followed. A top path that is itself a link is

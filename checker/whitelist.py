@@ -913,6 +913,7 @@ NAMED_ONLY = {
         for check in ("pam.changes", "persistence.changes", "net.config")
         for variant in ("package_update", "package_new")
     ),
+    ("software.repository", "package_update"),
 }
 
 

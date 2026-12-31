@@ -301,3 +301,146 @@ def test_a_table_line_without_a_group_never_gives_set_group_id():
     }
     root_group = change("postfix", ["mode"], "102755", 0, 0, "100755")
     assert judged({"/usr/bin/postdrop": root_group}, no_group, postfix="pgp")
+
+
+# --- A service's own folders, on the RHEL family (John, 2026-12-26) --------------------------
+
+FWUPD = "/usr/lib/systemd/system/fwupd.service"
+STATE = "/var/lib/fwupd"
+
+
+def opened(lines=("StateDirectory=fwupd",), where=FWUPD, units=(), complete=True, services=True,
+           path=STATE, **item):  # fmt: skip
+    """Whether Alma 10's folder is still reported: 0700 in fwupd's package, 0755 on the server."""
+    changed = {"package": "fwupd", "results": ["mode"], "expected_mode": "40700",
+               "mode": "40755"} | item  # fmt: skip
+    live = {"package_services": {where: {"package": "fwupd", "lines": list(lines)}}}
+    snapshot = snap(
+        live if services else {},
+        package_changes={path: changed},
+        systemd={FWUPD: {"type": "-"}}
+        | (units if isinstance(units, dict) else {unit: {"type": "-"} for unit in units}),
+    )
+    if complete is None:
+        del snapshot.sections["systemd"]
+    else:
+        snapshot.sections["systemd"].complete = complete
+    return bool(of(run([], snapshot), "package.changed"))
+
+
+def test_a_folder_its_package_s_own_service_opens_is_no_change():
+    assert not opened()
+    assert opened(services=False)  # a collector from before, or the unit isn't the package's
+    assert opened(["CacheDirectory=fwupd"])  # another folder
+    assert opened(["StateDirectory=other"])
+    assert not opened(["StateDirectory=other fwupd:link", "CacheDirectory=x"])
+    assert opened(["StateDirectory=fwupd/below"])  # only the folder itself
+    assert not opened(["CacheDirectory=fwupd"], path="/var/cache/fwupd")
+    assert not opened(["LogsDirectory=a/fwupd"], path="/var/log/a/fwupd")
+
+
+def test_the_folder_s_mode_must_be_the_one_the_service_gives():
+    assert opened(["StateDirectory=fwupd", "StateDirectoryMode=0700"])
+    assert opened(["StateDirectory=fwupd", "StateDirectoryMode=0750"])
+    # The group alone gained: it may be what an access list gives a named account.
+    assert opened(["StateDirectory=fwupd", "StateDirectoryMode=0750"], mode="40750")
+    # Closed further than the package has it, as Rocky 9's bluez does.
+    closed = ["StateDirectory=fwupd", "StateDirectoryMode=0700"]
+    assert not opened(closed, mode="40700", expected_mode="40755")
+    assert not opened(["StateDirectory=fwupd", "CacheDirectoryMode=0700"])
+    assert opened(["StateDirectory=fwupd", "StateDirectoryMode=0700", "StateDirectoryMode=0755"],
+                  mode="40700", expected_mode="40755")  # fmt: skip
+    # Writing, or a set-ID bit, is never explained, whatever the service says.
+    for mode in ("0777", "0775", "2755", "1755"):
+        lines = ["StateDirectory=fwupd", f"StateDirectoryMode={mode}"]
+        assert opened(lines, mode=f"4{mode}"), mode
+
+
+def test_a_service_s_lines_that_aren_t_understood_explain_nothing():
+    for lines in (
+        ["StateDirectory=fwupd", "StateDirectory="],  # cleared
+        ["StateDirectory=fwupd", 'CacheDirectory="a b"'],
+        ["StateDirectory=fwupd %n"],
+        ["StateDirectory=../lib/fwupd"],
+        ["StateDirectory=fwupd", "StateDirectoryMode=u+x"],
+        ["StateDirectory=fwupd", "DynamicUser=yes"],
+        ["StateDirectory=fwupd", "DynamicUser=1"],
+        ["StateDirectory=fwupd", "DynamicUser=what"],
+    ):
+        assert opened(lines), lines
+    assert not opened(["StateDirectory=x", "StateDirectory=", "StateDirectory=fwupd"])
+    for no in ("no", "false", "0", "Off"):
+        assert not opened(["StateDirectory=fwupd", f"DynamicUser={no}"]), no
+
+
+def test_only_the_package_s_own_folder_and_only_its_mode():
+    assert opened(package="other")
+    assert opened(results=["mode", "owner"])
+    assert opened(mode="100755", expected_mode="100700")  # a file
+    assert opened(expected_mode="100700")  # a file that is a folder now
+    assert opened(where="/etc/systemd/system/fwupd.service")
+    assert opened(where="/usr/lib/systemd/system/sub/fwupd.service")
+
+
+def test_a_service_something_else_may_set_differently_explains_nothing():
+    for unit in (
+        "/etc/systemd/system/fwupd.service",
+        "/run/systemd/system/fwupd.service",
+        "/etc/systemd/system/fwupd.service.d/x.conf",
+        "/usr/lib/systemd/system/fwupd.service.d/x.conf",
+        "/etc/systemd/system/service.d/x.conf",
+    ):
+        assert opened(units=[unit]), unit
+    assert opened(complete=False)
+    assert opened(complete=None)
+    link = {"type": "l", "link_target": "/opt/over.d"}
+    for unit in ("/etc/systemd/system/fwupd.service.d", "/etc/systemd/system/service.d"):
+        assert opened(units={unit: link}), unit  # a link to a folder, which isn't followed
+        assert not opened(units={unit: {"type": "d"}}), unit  # an empty one
+    # A unit folder reached through a link: what is in it is listed under where it leads.
+    etc, lib = "/etc/systemd/system", "/lib/systemd/system"
+    assert not opened(units={etc: {"type": "d"}})
+    assert opened(units={etc: {"type": "l", "link_target": "/opt/units"}})
+    assert opened(units={etc: {"type": "d", "resolved": "/opt/systemd/system"}})
+    assert not opened(units={lib: {"type": "d", "resolved": "/usr/lib/systemd/system"}})
+    assert opened(units={lib: {"type": "d", "resolved": "/opt/systemd/system"}})
+    for unit in ("fwupd.service", "fwupd.service.d/x.conf", "service.d/x.conf"):
+        for folder in ("/etc/systemd/system.attached", "/run/systemd/system.attached"):
+            assert opened(units=[f"{folder}/{unit}"]), (folder, unit)
+    alias = "/etc/systemd/system/dbus-org.freedesktop.fwupd.service"
+    named = {alias: {"type": "l", "link_target": FWUPD}}
+    assert not opened(units=named)
+    assert opened(units={**named, f"{alias}.d/x.conf": {"type": "-"}})
+    masked = {"/etc/systemd/system/fwupd.service": {"type": "l", "link_target": "/dev/null"}}
+    assert not opened(units=masked)
+    elsewhere = {"type": "l", "link_target": "/opt/fwupd.service"}
+    assert opened(units={"/etc/systemd/system/fwupd.service": elsewhere})
+    template = "/usr/lib/systemd/system/f@.service"
+    assert not opened(where=template)
+    for unit in ("f@1.service.d/x.conf", "f@.service.d/x.conf", "f@1.service"):
+        assert opened(where=template, units=[f"/etc/systemd/system/{unit}"]), unit
+    assert not opened(units=[
+        "/home/ann/.config/systemd/user/fwupd.service",  # an account's own, another manager's
+        "/usr/lib/systemd/user/fwupd.service",
+        "/etc/systemd/system/multi-user.target.wants/fwupd.service",
+        "/usr/lib/systemd/system/service.d/10-timeout-abort.conf",  # Alma 10's own
+        "/lib/systemd/system/fwupd.service",
+        "/etc/systemd/system/other.service.d/x.conf",
+    ])  # fmt: skip
+    dashed = "/usr/lib/systemd/system/fw-up-d.service"
+    assert not opened(where=dashed)
+    for prefix in ("fw-", "fw-up-"):
+        assert opened(where=dashed, units=[f"/etc/systemd/system/{prefix}.service.d/x.conf"])
+
+
+def test_the_snapshot_keeps_what_a_package_s_services_say():
+    builder = SnapshotBuilder()
+    on = builder._on_package_verify
+    good = {"path": FWUPD, "package": "fwupd", "lines": ["StateDirectory=fwupd"]}
+    on("package_service", good)
+    for bad in ({"path": 7}, {"package": None}, {"lines": "x"}, {"lines": [7]},
+                {"lines": ["x"] * 101}, {"lines": ["x" * 513]}):  # fmt: skip
+        on("package_service", {**good, "path": "/bad", **bad})
+    assert builder.live["package_services"] == {
+        FWUPD: {"package": "fwupd", "lines": ["StateDirectory=fwupd"]}
+    }

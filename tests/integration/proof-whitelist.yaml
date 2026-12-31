@@ -22,6 +22,11 @@ rules:
     reason: "The proof creates proofuser to give the persistence modules something to find."
     owner: compromise-checker proofs
     expires: never
+  - id: proof-omarchy-owner
+    match: {check: account.log_changes, variant: created, account: owner}
+    reason: "The proof creates Omarchy's owner, as its installer does before the first start."
+    owner: compromise-checker proofs
+    expires: never
   - id: proof-root-login
     match: {check: ssh.login, variant: root_login, account: root}
     reason: "The proof logs in as root to set the server up."

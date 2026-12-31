@@ -1,7 +1,7 @@
 """Live process state (DESIGN.md §8.7): ★ processes running from deleted
 or memory-only files, from scratch directories, posing as kernel threads,
-hidden from /proc's listing; ★ shells talking to a network socket; miners;
-code mapped from deleted or memory-only files."""
+hidden from /proc's listing or by a mount over their folder there; ★ shells
+talking to a network socket; miners; code mapped from deleted or memory-only files."""
 
 from __future__ import annotations
 
@@ -178,6 +178,8 @@ def _processes(context: Context):
             yield process
 
 
+# Another process's folder, as the root of a mount of /proc ("//deleted" once that one ended).
+_PROCESS_FOLDER = re.compile(r"/([0-9]+)(?://deleted)?")
 _FPM_MASTER = re.compile(r"php-fpm: master process \((/[^)\s]+)\)\s*")
 
 
@@ -223,9 +225,42 @@ def _finding(check_id, title, band, process, detail, category=COMPROMISE, varian
     )
 
 
-@check("process.hidden", "Processes hidden from /proc's listing")
+def _covered(process: dict) -> Finding:
+    """A process with something mounted on or in its /proc folder."""
+    pid, cover = process.get("pid"), process["covered"]
+    point = cover.get("point") or f"/proc/{pid}"
+    root = str(cover.get("root") or "?")
+    other = _PROCESS_FOLDER.fullmatch(root) if cover.get("fstype") == "proc" else None
+    laid = f"process {other[1]}'s folder" if other else f"{root} on {cover.get('fstype') or '?'}"
+    effect = (
+        "so ps and top show nothing of this process, or another one's details"
+        if cover.get("whole")
+        else "so what ps and top show of this process may be false"
+    )
+    return Finding(
+        "process.hidden",
+        "A process hidden by a mount over its folder in /proc"
+        if cover.get("whole")
+        else "A process with a mount over part of its folder in /proc",
+        COMPROMISE,
+        "critical",
+        f"process {pid}: something is mounted over {point}, {effect} (mounted there: {laid})",
+        [f"pid:{pid}"],  # its name and program can't be believed
+        [{"live": ["processes", pid]}],
+        variant="covered",
+    )
+
+
+@check(
+    "process.hidden",
+    "Processes hidden from /proc's listing, or by a mount over their folder there",
+    variants=("covered",),
+)
 def hidden(context: Context) -> list[Finding]:
-    return [
+    # Every one, the tool's own too: which are its own is read from the folders that a mount
+    # can falsify.
+    covered = [p for p in context.snapshot.live.get("processes", []) if p.get("covered")]
+    return [_covered(p) for p in covered] + [
         _finding(
             "process.hidden",
             "A process hidden from /proc's listing (what ps sees)",

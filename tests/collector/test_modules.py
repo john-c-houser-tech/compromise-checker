@@ -6,6 +6,7 @@ temporary directory laid out like a server (its ROOT), which only tests can do.
 """
 
 import base64
+import contextlib
 import datetime
 import errno
 import gzip
@@ -25,6 +26,7 @@ import tempfile
 import time
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from checker.record_shapes import misshapen, misshapen_meta
@@ -42,6 +44,10 @@ def load_collector(root):
     # Don't renice the test runner itself; priority has its own test.
     module.lower_priority = lambda: {"nice": None, "io": "unchanged"}
     return module
+
+
+# The collector reads its table of mounts by its own PID, which here is the test's.
+OWN_MOUNTS = f"proc/{os.getpid()}/mountinfo"
 
 
 def settings(
@@ -79,8 +85,8 @@ def shaped(records):
     return records
 
 
-def collect(root, modules, **kwargs):
-    collector = load_collector(root)
+def collect(root, modules, collector=None, **kwargs):
+    collector = collector or load_collector(root)
     out = io.BytesIO()
     collector.main(settings(modules, **kwargs), out=out)
     return shaped([json.loads(line) for line in gzip.decompress(out.getvalue()).splitlines()])
@@ -1102,6 +1108,143 @@ class WalkTests(FixtureRoot):
         self.assertEqual(entries["/etc/app/shadow-link"]["link_target"], "/etc/shadow")
         self.assertEqual(entries["/etc/app/root-link"]["link_target"], "/")
         self.assertFalse(any(p.startswith("/etc/app/root-link/") for p in entries))
+
+    @contextlib.contextmanager
+    def on_disks(self, collector, disks):
+        """The folders in `disks`, and all in them, as if on other disks: {folder: device}."""
+
+        def on_its_disk(name, info):
+            within = [d for d in disks if name == d or name.startswith(d + "/")]
+            values = list(info)
+            values[2] = disks[max(within, key=len)] if within else 0
+            return os.stat_result(values)
+
+        real_scandir, real_open, opened = os.scandir, collector._open_directory, {}
+        real_fstat = os.fstat
+
+        class Item:
+            def __init__(self, item, folder):
+                self.item, self.name, self.folder = item, item.name, folder
+
+            def stat(self, follow_symlinks=True):
+                info = self.item.stat(follow_symlinks=follow_symlinks)
+                return on_its_disk(self.folder + "/" + self.name, info)
+
+        def open_directory(name):
+            fd = real_open(name)
+            opened[fd] = name
+            return fd
+
+        @contextlib.contextmanager
+        def scandir(folder):
+            with real_scandir(folder) as listing:
+                if folder in opened:
+                    yield (Item(item, opened[folder]) for item in listing)
+                else:
+                    yield listing
+
+        def fstat(fd):
+            return on_its_disk(opened[fd], real_fstat(fd)) if fd in opened else real_fstat(fd)
+
+        def lstat(name, **more):
+            return on_its_disk("", real_lstat(name, **more))
+
+        real_lstat = os.lstat
+        fake = unittest.mock.patch.object
+        with (
+            fake(collector, "_open_directory", open_directory),
+            fake(collector.os, "scandir", scandir),
+            fake(collector.os, "fstat", fstat),
+            fake(collector.os, "lstat", lstat),
+        ):
+            yield
+
+    def mounts(self, *points):
+        lines = ["22 1 8:1 / / rw - ext4 none rw\n"]
+        lines += [
+            f"{n} 22 8:{n} / {point} rw - {fstype} none rw\n"
+            for n, (point, fstype) in enumerate(points, 30)
+        ]
+        self.write(OWN_MOUNTS, "".join(lines).encode())
+
+    def test_only_the_named_mount_is_entered_and_none_inside_it(self):
+        self.mounts(("/etc/app/deep", "vfat"))
+        collector = load_collector(self.root)
+        disks = {"/etc/app/bin": 1, "/etc/app/deep": 2, "/etc/app/deep/a/b": 3}
+
+        def walked(enter):
+            run, _ = direct_run(collector)
+            walk = collector.Walk(run, "/etc/app", enter=enter)
+            with self.on_disks(collector, disks):
+                return {e["path"] for e in walk}, walk.summary()
+
+        found, summary = walked(("/etc/app/deep",))
+        self.assertIn("/etc/app/deep/a", found)
+        self.assertIn("/etc/app/deep/a/b", found)  # the entry, on the entered disk's folder
+        self.assertNotIn("/etc/app/deep/a/b/c", found)
+        self.assertNotIn("/etc/app/bin/tool", found)
+        self.assertEqual((summary["entered"], summary["not_descended"]["other_filesystem"]), (1, 2))
+        found, summary = walked(())
+        self.assertNotIn("/etc/app/deep/a", found)
+        self.assertNotIn("entered", summary)
+        self.assertEqual(summary["not_descended"]["other_filesystem"], 2)
+
+    def test_a_program_on_the_boot_disk_is_reported(self):
+        self.write("boot/efi/x", b"\x7fELF").chmod(0o4755)
+        for points, entered in (
+            ([("/boot/efi", "vfat")], 1),
+            ([("/boot/efi", "ext4")], 1),
+            ([("/boot/efi", "fuse.x")], 0),  # it could hang: left out, and a gap
+            ([("/boot/efi", "vfat"), ("/boot/efi", "fuse.x")], 0),  # the one on top
+            ([], 0),  # not in the table: mounted since it was read
+        ):
+            self.mounts(*points)
+            collector = load_collector(self.root)
+            collector.file_capabilities = lambda absolute: ({}, None)
+            with self.on_disks(collector, {"/boot/efi": 5}):
+                records = collect(self.root, ["system_files"], collector=collector)
+            found = [r["path"] for r in records_named(records, "privileged_file")]
+            [boot] = [w for w in records_named(records, "walk_summary") if w["top"] == "/boot"]
+            self.assertEqual("/boot/efi/x" in found, bool(entered), points)
+            self.assertEqual(boot["entered"], entered)
+            self.assertEqual(boot["not_descended"]["other_filesystem"], 1 - entered)
+
+    def test_what_could_not_be_looked_at_is_counted_and_what_is_gone_is_not(self):
+        collector = load_collector(self.root)
+        run, _ = direct_run(collector)
+
+        def unseen(**patches):
+            walk = collector.Walk(run, "/etc/app")
+            kept = {name: getattr(collector, name) for name in patches}
+            vars(collector).update(patches)
+            try:
+                list(walk)
+            finally:
+                vars(collector).update(kept)
+            return walk.summary()["unseen"]
+
+        real_open = collector._open_directory
+
+        def refusing(error):
+            def opened(name):
+                if name == "/etc/app/deep/a":
+                    raise error
+                return real_open(name)
+
+            return opened
+
+        self.assertEqual(unseen(), 0)
+        self.assertEqual(unseen(_open_directory=refusing(PermissionError(13, "no"))), 1)
+        self.assertEqual(unseen(_open_directory=refusing(FileNotFoundError(2, "gone"))), 0)
+        network = lambda name: "network_filesystem" if name == "/etc/app/deep" else None  # noqa: E731
+        self.assertEqual(unseen(mount_risk=network), 1)
+
+    def test_the_boot_disk_is_searched(self):
+        self.write("boot/efi/x", b"x")
+        records = collect(self.root, ["system_files"])
+        [boot] = [w for w in records_named(records, "walk_summary") if w["top"] == "/boot"]
+        self.assertEqual(boot["entered"], 0)  # no disk of its own here
+        self.assertEqual(load_collector(self.root).BOOT_DISK, "/boot/efi")
 
     def test_depth_limit_is_a_recorded_gap(self):
         entries, summary = self.walk(max_depth=2)
@@ -2506,7 +2649,7 @@ class MountTests(FixtureRoot):
 
     def setUp(self):
         super().setUp()
-        self.write("proc/self/mountinfo", MOUNTINFO.encode())
+        self.write(OWN_MOUNTS, MOUNTINFO.encode())
         self.write(
             "etc/passwd",
             b"root:x:0:0:root:/root:/bin/bash\nteam:x:1001:1001::/mnt/team/u:/bin/bash\n",
@@ -2516,7 +2659,7 @@ class MountTests(FixtureRoot):
 
     def test_a_mount_point_whose_name_isnt_utf8_is_still_guarded(self):
         self.write(
-            "proc/self/mountinfo",
+            OWN_MOUNTS,
             MOUNTINFO.encode() + b"43 40 0:43 / /srv/\xff rw - nfs4 f:/x rw\n",
         )
         collector = load_collector(self.root)
@@ -2575,7 +2718,7 @@ class MountTests(FixtureRoot):
 
     def test_one_refused_include_does_not_cost_its_siblings(self):
         self.write(
-            "proc/self/mountinfo",
+            OWN_MOUNTS,
             (
                 MOUNTINFO + "50 22 0:50 / /etc/ssh/sshd_config.d/10-remote.conf rw - nfs4 f:/x rw\n"
             ).encode(),
@@ -2594,7 +2737,7 @@ class MountTests(FixtureRoot):
 
     def test_mounts_inside_a_walked_directory_are_not_probed(self):
         self.write(
-            "proc/self/mountinfo",
+            OWN_MOUNTS,
             (MOUNTINFO + "60 22 0:60 / /usr/lib64/security/remote rw - nfs4 f:/x rw\n").encode(),
         )
         self.write("usr/lib64/security/pam_unix.so", b"\x7fELF")
@@ -2610,7 +2753,7 @@ class MountTests(FixtureRoot):
 
     def test_direct_automount_points_are_never_touched(self):
         self.write(
-            "proc/self/mountinfo",
+            OWN_MOUNTS,
             (MOUNTINFO + "61 22 0:61 / /srv/homes rw - autofs map rw,fd=5,direct\n").encode(),
         )
         collector = load_collector(self.root)
@@ -2904,6 +3047,378 @@ class PersistenceTests(FixtureRoot):
         self.assertIn("/run/systemd/user-generators/ugen", sent)
         files = {f["path"] for f in records_named(records, "file")}
         self.assertIn("/home/jch/.config/systemd/user.control/a.service.d/x.conf", files)
+
+    def test_every_place_systemd_reads_is_read_and_said(self):
+        """systemd-analyze unit-paths (and --global, --user) on Ubuntu 22.04, Rocky 9, Alma 10
+        and Arch, and the folders its programs name. A place left out hides what is put there."""
+        four = ("etc", "run", "usr/local/lib", "usr/lib")
+        folders = [
+            *(f"{p}/systemd/{who}" for p in four for who in ("system", "user")),
+            *(f"{p}/systemd/system.{k}" for p in four[:2] for k in ("control", "attached")),
+            *(f"run/systemd/{k}" for k in ("transient", "generator", "generator.early",
+                                           "generator.late")),
+            "etc/xdg/systemd/user", "usr/share/systemd/user", "usr/local/share/systemd/user",
+            *(f"{p}/systemd/{who}-{k}" for p in four for who in ("system", "user")
+              for k in ("generators", "environment-generators")),
+            *(f"{p}/systemd/{who}.conf.d" for p in four for who in ("system", "user")),
+            *(f"{p}/{k}" for p in four for k in ("environment.d", "tmpfiles.d", "modules-load.d",
+                                                 "modprobe.d", "binfmt.d")),
+            "usr/lib/systemd/system-shutdown", "usr/lib/systemd/system-sleep",
+            *(f"home/jch/.config/systemd/{k}" for k in ("user", "user.control", "user.attached")),
+            "home/jch/.local/share/systemd/user",
+        ]  # fmt: skip
+        wanted = {f"{folder}/x.conf" for folder in folders}
+        wanted |= {f"{p}/systemd/{who}.conf" for p in four for who in ("system", "user")}
+        for file in wanted:
+            self.write(file, b"[Service]\n")
+        records = collect(self.root, ["systemd"])
+        seen = {f["path"] for f in records_named(records, "file")} | set(sources(records))
+        self.assertEqual({f"/{file}" for file in wanted} - seen, set())
+        [scope] = records_named(records, "systemd_scope")
+        system = {f"/{f}" for f in folders if not f.startswith("home/")}
+        self.assertEqual(system - set(scope["system"]), set())
+
+    def test_a_unit_link_that_leads_elsewhere_is_followed(self):
+        unit, etc = b"[Service]\nExecStart=/x\n", Path(self.root, "etc/systemd/system")
+        self.write("opt/app/app.service", unit)
+        self.write("opt/over/x.conf", unit)
+        self.write("opt/over/deeper/y.conf", unit)
+        self.write("usr/lib/systemd/system/a.service", unit)
+        self.write("etc/environment", b"A=1\n")
+        self.write("usr/lib/environment.d/10-x.conf", b"")
+        self.write("home/jch/dotfiles/own.service", unit)
+        own = Path(self.root, "home/jch/.config/systemd/user")
+        for folder in (etc / "multi-user.target.wants", own / "default.target.wants"):
+            folder.mkdir(parents=True)
+        self.write("home/jch/.config/systemd/user/b.service", unit)
+        links = {
+            etc / "app.service": "/opt/app/app.service",
+            etc / "sshd.service.d": "/opt/over",
+            etc / "data": "/opt/over",  # not a folder systemd reads
+            etc / "gone.service": "/opt/none.service",
+            etc / "masked.service": "/dev/null",
+            etc / "multi-user.target.wants/a.service": "/usr/lib/systemd/system/a.service",
+            Path(self.root, "usr/lib/environment.d/99-environment.conf"): "/etc/environment",
+            own / "own.service": "/home/jch/dotfiles/own.service",
+            own / "default.target.wants/b.service": "/home/jch/.config/systemd/user/b.service",
+        }
+        for link, target in links.items():
+            os.symlink(target, link)
+        records = collect(self.root, ["systemd"])
+        files = {f["path"]: f for f in records_named(records, "file")}
+        hashed = {p for p, f in files.items() if "target_sha256" in f}
+        self.assertEqual(
+            hashed,
+            {"/etc/systemd/system/app.service", "/home/jch/.config/systemd/user/own.service"},
+        )
+        digest = hashlib.sha256(unit).hexdigest()
+        self.assertEqual(files["/etc/systemd/system/app.service"]["target_sha256"], digest)
+        self.assertIn("target_ctime", files["/etc/systemd/system/app.service"])
+        # Where each leads is always said: a link on the way there can be moved.
+        self.assertEqual(files["/etc/systemd/system/masked.service"]["resolved"], "/dev/null")
+        inside = files["/etc/systemd/system/multi-user.target.wants/a.service"]
+        self.assertEqual(inside["resolved"], "/usr/lib/systemd/system/a.service")
+        self.assertNotIn("target_ctime", files["/etc/systemd/system/sshd.service.d"])
+        # The drop-ins behind the linked folder, one level deep, as hashes alone.
+        drop_in = files["/opt/over/x.conf"]
+        self.assertEqual(drop_in["reached_from"], "/etc/systemd/system/sshd.service.d")
+        self.assertEqual(drop_in["sha256"], digest)
+        self.assertNotIn("/opt/over/deeper/y.conf", files)
+        self.assertNotIn("/opt/over/x.conf", sources(records))
+        [scope] = records_named(records, "systemd_scope")
+        self.assertIs(scope["links"], True)
+
+    def unit_files(self, links, **limits):
+        """The systemd module's records with these links made, `{link: target}`."""
+        for link, target in links.items():
+            where = Path(self.root, link.lstrip("/"))
+            where.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(target, where)
+        collector = load_collector(self.root)
+        for name, value in limits.items():
+            self.assertTrue(hasattr(collector, name), name)
+            setattr(collector, name, value)
+        records = collect(self.root, ["systemd"], collector=collector)
+        return {f["path"]: f for f in records_named(records, "file")}, records
+
+    def test_a_link_to_a_unit_folder_never_stands_in_for_its_own_walk(self):
+        """One link with a drop-in folder's name would hide every unit of another account's."""
+        jch, bob = "/home/jch/.config/systemd/user", "/home/bob/.config/systemd/user"
+        for file in (f"{jch}/evil.service", f"{jch}/sub.wants/x.txt", f"{bob}/own.service",
+                     "/opt/u/deep.service", "/opt/both/a.conf", "/opt/both/a.service",
+                     "/var/lib/systemd/linger/jch"):  # fmt: skip
+            self.write(file.lstrip("/"), b"[Service]\n")
+        files, records = self.unit_files({
+            "/etc/systemd/system/1.service.d": jch,
+            "/etc/systemd/system/1.wants": jch,
+            f"{bob}/2.service.d": jch,
+            "/etc/systemd/system/3.wants": "/var/lib/systemd/linger",
+            "/etc/xdg/systemd/user": "/opt/u",
+            "/etc/systemd/system/4.service.d": "/opt/u",
+            "/etc/systemd/system/5.wants": "/opt/both",
+            "/etc/systemd/system/6.service.d": "/opt/both",
+        })  # fmt: skip
+        for path in (f"{jch}/evil.service", f"{jch}/sub.wants/x.txt", "/opt/u/deep.service",
+                     "/var/lib/systemd/linger/jch"):  # fmt: skip
+            self.assertNotIn("reached_from", files[path], path)
+        self.assertEqual(files[f"{jch}/evil.service"]["home"], "/home/jch")
+        self.assertIn("/opt/both/a.conf", files)
+        self.assertIn("/opt/both/a.service", files)
+        paths = [f["path"] for f in records_named(records, "file")]
+        self.assertEqual(len(paths), len(set(paths)))  # each once
+
+    def test_a_link_deeper_than_a_walk_goes_is_read(self):
+        deep = "/usr/lib/systemd/system/a/b/c/d"
+        self.write(f"{deep[1:]}/old.conf", b"")
+        self.write(f"{deep[1:]}/one.service", b"")
+        self.write("usr/lib/systemd/system/near.service", b"")
+        files, _ = self.unit_files({
+            "/etc/systemd/system/x.service.d": deep,
+            "/etc/systemd/system/one.service": f"{deep}/one.service",
+            "/etc/systemd/system/near.service": "/usr/lib/systemd/system/near.service",
+            "/etc/systemd/system/gone.service": f"{deep}/gone.service",
+        })  # fmt: skip
+        self.assertEqual(files[f"{deep}/old.conf"]["reached_from"],
+                         "/etc/systemd/system/x.service.d")  # fmt: skip
+        self.assertIn("sha256", files[f"{deep}/one.service"])
+        self.assertNotIn("reached_from", files["/usr/lib/systemd/system/near.service"])
+        self.assertNotIn(f"{deep}/gone.service", files)
+
+    def test_a_hard_linked_target_is_told_by_its_change_time(self):
+        self.write("opt/a.service", b"[Service]\n")
+        self.write("opt/d/x.conf", b"[Service]\n")
+        self.write("etc/systemd/system/own.service", b"[Service]\n")
+        for file in ("opt/a.service", "opt/d/x.conf", "etc/systemd/system/own.service"):
+            os.link(Path(self.root, file), Path(self.root, "opt", file.replace("/", "-")))
+        files, _ = self.unit_files({"/etc/systemd/system/a.service": "/opt/a.service",
+                                    "/etc/systemd/system/a.service.d": "/opt/d"})  # fmt: skip
+        link = files["/etc/systemd/system/a.service"]
+        self.assertNotIn("target_sha256", link)
+        self.assertIn("target_ctime", link)
+        for file in (link, files["/opt/d/x.conf"], files["/etc/systemd/system/own.service"]):
+            self.assertTrue(file["hash_skipped"].startswith("is hard-linked"), file)
+
+    def test_one_home_s_links_don_t_use_up_another_s_limit(self):
+        self.write("etc/passwd", b"jch:x:1000:1000::/home/jch:/bin/sh\n"
+                                 b"bob:x:1001:1001::/home/bob:/bin/sh\n")  # fmt: skip
+        links = {}
+        for who in ("bob", "jch"):
+            for n in range(3):
+                self.write(f"opt/{who}{n}/x.conf", b"")
+                links[f"/home/{who}/.config/systemd/user/{n}.service.d"] = f"/opt/{who}{n}"
+        files, records = self.unit_files(links, MAX_LINKED_FOLDERS=2)
+        self.assertEqual(sum(p.startswith("/opt/bob") for p in files), 2)
+        self.assertEqual(sum(p.startswith("/opt/jch") for p in files), 2)
+        said = [r["reason"] for r in records_named(records, "not_examined")]
+        self.assertEqual(len(said), 2)
+        self.assertTrue(all(r.startswith("1 linked folder") for r in said), said)
+
+    def test_links_in_start_up_cron_and_hook_folders_are_followed(self):
+        self.write("opt/x", b"secret text\n")
+        self.write("usr/share/p/x.sh", b"x\n")
+        self.write("etc/init.d/svc", b"#!/bin/sh\n")
+        links = {
+            "/etc/profile.d/x.sh": "/opt/x", "/etc/profile.d/p.sh": "/usr/share/p/x.sh",
+            "/etc/cron.daily/x": "/opt/x", "/etc/apt/apt.conf.d/x": "/opt/x",
+            "/etc/rc.d/rc3.d/S01svc": "/etc/init.d/svc",  # read anyway: not once for each link
+            "/etc/udev/rules.d/off.rules": "/dev/null", "/etc/profile.d/loop.sh": "loop.sh",
+            "/etc/cron.daily/gone": "/opt/gone",
+        }  # fmt: skip
+        for link, target in links.items():
+            where = Path(self.root, link[1:])
+            where.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(target, where)
+        records = collect(self.root, ["cron", "startup", "hooks"])
+        files = {f["path"]: f for f in records_named(records, "file")}
+        digest = hashlib.sha256(b"secret text\n").hexdigest()
+        for link, target in links.items():
+            if "loop" in link:
+                continue
+            self.assertEqual(files[link]["resolved"], target)
+            followed = target in ("/opt/x", "/usr/share/p/x.sh")
+            self.assertEqual("target_sha256" in files[link], followed, link)
+            self.assertEqual("target_ctime" in files[link], followed, link)
+        self.assertEqual(files["/etc/cron.daily/x"]["target_sha256"], digest)
+        self.assertNotIn("secret", json.dumps(records))
+        [said] = records_named(records, "not_examined")
+        self.assertEqual(said["path"], "/etc/profile.d/loop.sh")
+
+    def test_a_link_that_isn_t_followed_is_said(self):
+        """Onto a network mount, or a loop: the collection has a gap there."""
+        collector = load_collector(self.root)
+        real = collector.mount_risk
+        collector.mount_risk = lambda p: "network" if p.startswith("/mnt/n") else real(p)
+        Path(self.root, "mnt/n").mkdir(parents=True)
+        folder = Path(self.root, "etc/systemd/system")
+        folder.mkdir(parents=True)
+        for name, target in (("a.service", "/mnt/n/a.service"), ("a.service.d", "/mnt/n/d"),
+                             ("loop.service", "loop.service")):  # fmt: skip
+            os.symlink(target, folder / name)
+        records = collect(self.root, ["systemd"], collector=collector)
+        said = {r["path"]: r["reason"] for r in records_named(records, "not_examined")}
+        self.assertEqual(
+            {p.rpartition("/")[2] for p in said}, {"a.service", "a.service.d", "loop.service"}
+        )
+        files = {f["path"]: f for f in records_named(records, "file")}
+        self.assertEqual(files["/etc/systemd/system/a.service"]["target_not_examined"], "network")
+
+    def test_deep_links_past_the_limit_are_counted(self):
+        deep = "/usr/lib/systemd/system/a/b/c/d"
+        for n in range(5):
+            self.write(f"{deep[1:]}/{n}.service", b"")
+        links = {f"/etc/systemd/system/{n}.service": f"{deep}/{n}.service" for n in range(5)}
+        files, records = self.unit_files(links, MAX_LINKED_FILES=2)
+        self.assertEqual(sum(p.startswith(deep) and p.endswith(".service") for p in files), 2)
+        [said] = records_named(records, "not_examined")
+        self.assertIn("3 not read", said["reason"])
+
+    def test_files_read_already_don_t_count_towards_the_limit(self):
+        for n in range(3):
+            self.write(f"opt/d/{n}.conf", b"")
+            self.write(f"usr/lib/systemd/system/{n}.service", b"")
+        links = {
+            "/etc/systemd/system/a.service.d": "/opt/d",
+            "/etc/systemd/system/b.service.d": "/opt/d",
+            "/etc/systemd/system/c.wants": "/usr/lib/systemd/system",
+        }
+        files, records = self.unit_files(links, MAX_LINKED_FILES=3)
+        self.assertEqual(sum(p.startswith("/opt/d/") for p in files), 3)
+        self.assertEqual(records_named(records, "not_examined"), [])
+
+    def test_the_system_s_linked_files_come_before_any_home_s(self):
+        """However large an account's files are, they can't use up the time for the system's. One
+        in a home's unit folder is still left to that home's own walk."""
+        self.write("etc/passwd", b"jch:x:1000:1000::/home/jch:/bin/sh\n")
+        own = "/home/jch/.config/systemd/user"
+        self.write(f"{own[1:]}/own.service", b"")
+        self.write(f"{own[1:]}/a/b/c/d/deep.conf", b"")
+        self.write("opt/d/x.conf", b"")
+        files, _ = self.unit_files({
+            "/etc/systemd/system/a.service.d": "/opt/d",
+            "/etc/systemd/system/b.wants": own,
+            "/etc/systemd/system/c.service.d": f"{own}/a/b/c/d",
+        })  # fmt: skip
+        order = list(files)
+        self.assertLess(order.index("/opt/d/x.conf"), order.index(f"{own}/own.service"))
+        self.assertNotIn("reached_from", files[f"{own}/own.service"])
+        self.assertIn("home", files[f"{own}/own.service"])
+        self.assertEqual(files[f"{own}/a/b/c/d/deep.conf"]["reached_from"],
+                         "/etc/systemd/system/c.service.d")  # fmt: skip
+
+    def test_a_home_s_link_to_a_folder_outside_it_puts_off_nothing(self):
+        self.write("etc/passwd", b"jch:x:1000:1000::/home/jch:/bin/sh\n")
+        self.write("home/jch/x", b"")
+        self.write("opt/d/x.conf", b"")
+        files, _ = self.unit_files({"/etc/systemd/system/a.service.d": "/opt/d",
+                                    "/home/jch/.config/systemd/user": "/opt"})  # fmt: skip
+        self.assertLess(list(files).index("/opt/d/x.conf"), list(files).index("/opt"))
+
+    def test_the_system_s_links_are_read_without_an_account_list(self):
+        os.remove(Path(self.root, "etc/passwd"))
+        self.write("opt/d/x.conf", b"")
+        files, _ = self.unit_files({"/etc/systemd/system/a.service.d": "/opt/d"})
+        self.assertIn("/opt/d/x.conf", files)
+
+    def test_a_folder_only_named_like_a_read_place_is_followed(self):
+        self.write("etc/environment.app/x.service", b"[Service]\n")
+        files, _ = self.unit_files(
+            {"/etc/systemd/system/x.service": "/etc/environment.app/x.service"}
+        )
+        self.assertIn("target_sha256", files["/etc/systemd/system/x.service"])
+
+    def test_linked_unit_folders_have_limits_that_are_said(self):
+        for n in range(3):
+            self.write(f"opt/{n}/a{n}.conf", b"")
+            self.write(f"opt/{n}/b{n}.conf", b"")
+        links = {f"/etc/systemd/system/{n}.service.d": f"/opt/{n}" for n in range(3)}
+        files, records = self.unit_files(links, MAX_LINKED_FOLDERS=2)
+        self.assertEqual(sum(p.startswith("/opt/") for p in files), 4)
+        [said] = records_named(records, "not_examined")
+        self.assertIn(said["path"], links)
+        files, records = self.unit_files({}, MAX_LINKED_FILES=3)
+        self.assertEqual(sum(p.startswith("/opt/") for p in files), 3)
+        self.assertTrue(records_named(records, "not_examined"))
+        os.remove(Path(self.root, "etc/systemd/system/1.service.d"))
+        os.remove(Path(self.root, "etc/systemd/system/2.service.d"))
+        files, records = self.unit_files({}, MAX_LINKED_FILES=1)  # a folder cut within
+        self.assertEqual(sum(p.startswith("/opt/") for p in files), 1)
+        self.assertEqual(len(records_named(records, "not_examined")), 1)
+
+    def test_what_systemd_wouldn_t_read_behind_a_link_isn_t_hashed(self):
+        self.write("opt/d/big.bin", b"x")
+        self.write("opt/d/x.conf", b"x")
+        self.write("opt/d/.git/config", b"x")
+        self.write("opt/real/y.conf", b"y")
+        os.symlink("/opt/real/y.conf", Path(self.root, "opt/d/y.conf"))
+        hashed = []
+        collector = load_collector(self.root)
+        plain = collector.hash_file
+        collector.hash_file = lambda run, file, **more: (
+            hashed.append(file) or plain(run, file, **more)
+        )
+        folder = Path(self.root, "etc/systemd/system")
+        folder.mkdir(parents=True)
+        for name in ("a.service.d", "b.upholds", "c.service.wants"):
+            os.symlink("/opt/d", folder / name)
+        os.symlink("/opt/none", folder / "gone.service.d")
+        records = collect(self.root, ["systemd"], collector=collector)
+        self.assertEqual(sorted(hashed), ["/opt/d/x.conf", "/opt/real/y.conf"])
+        files = {f["path"]: f for f in records_named(records, "file")}
+        self.assertIn("target_sha256", files["/opt/d/y.conf"])  # a link in the linked folder
+        self.assertIn("target_ctime", files["/opt/d/y.conf"])
+        self.assertEqual(records_named(records, "not_examined"), [])  # .git is no gap
+
+    def test_units_are_listed_behind_each_kind_of_dependency_folder(self):
+        for kind in ("wants", "requires", "upholds"):
+            self.write(f"opt/{kind}/{kind}.service", b"")
+        files, _ = self.unit_files(
+            {f"/etc/systemd/system/a.{k}": f"/opt/{k}" for k in ("wants", "requires", "upholds")}
+        )
+        self.assertEqual(sum(p.startswith("/opt/") for p in files), 3)
+
+    @unittest.skipIf(os.geteuid() == 0, "root lists any folder")
+    def test_a_linked_folder_that_can_t_be_listed_is_said(self):
+        self.write("opt/shut/x.conf", b"")
+        os.chmod(Path(self.root, "opt/shut"), 0)
+        self.addCleanup(os.chmod, Path(self.root, "opt/shut"), 0o700)
+        _, records = self.unit_files({"/etc/systemd/system/a.service.d": "/opt/shut"})
+        [said] = records_named(records, "not_examined")
+        self.assertEqual(said["path"], "/etc/systemd/system/a.service.d")
+
+    def test_a_link_s_target_date_is_the_target_s(self):
+        self.write("opt/a.service", b"")
+        Path(self.root, "etc/systemd/system").mkdir(parents=True)
+        time.sleep(0.02)
+        files, _ = self.unit_files({"/etc/systemd/system/a.service": "/opt/a.service"})
+        link = files["/etc/systemd/system/a.service"]
+        self.assertLess(link["target_ctime"], link["ctime"])
+
+    def test_a_link_within_an_account_s_own_linked_unit_folder_isn_t_followed(self):
+        self.write("home/jch/dot/user/a.service", b"")
+        own = "/home/jch/.config/systemd/user"
+        files, _ = self.unit_files(
+            {
+                own: "/home/jch/dot/user",
+                "/home/jch/dot/user/b.service": "/home/jch/dot/user/a.service",
+            }
+        )
+        self.assertNotIn("target_sha256", files["/home/jch/dot/user/b.service"])
+
+    def test_a_unit_link_never_gives_a_protected_file_s_hash(self):
+        self.write("etc/shadow", b"root:*::\n")
+        self.write("home/jch/.bash_history", b"secret\n")
+        self.write("home/jch/letters/to-amy.txt", b"dear\n")
+        etc = Path(self.root, "etc/systemd/system")
+        etc.mkdir(parents=True)
+        os.symlink("/etc/shadow", etc / "s.service")
+        os.symlink("/home/jch/.bash_history", etc / "k.service")
+        os.symlink("/home/jch/letters", etc / "k.service.d")
+        os.symlink("/home/jch/letters", etc / "k.service.wants")
+        records = collect(self.root, ["systemd"])
+        for file in records_named(records, "file"):
+            self.assertNotIn("target_sha256", file, file["path"])
+            # Nor lists what systemd wouldn't read behind a linked folder.
+            self.assertFalse(file["path"].startswith("/home/"), file["path"])
 
     def test_what_the_stock_bashrc_reads_is_collected_and_the_scope_said(self):
         # Ubuntu's .bashrc reads ~/.bash_aliases; the RHEL family's, every file in ~/.bashrc.d.
@@ -3831,6 +4346,327 @@ class RpmVerifyTests(FixtureRoot):
         self.assertEqual(sources(records), {})
         self.assertEqual(records[-1]["modules"]["package_verify"]["status"], "ok")
 
+    def test_a_changed_folder_s_package_sends_what_its_services_say_of_their_folders(self):
+        import sqlite3
+
+        units = {
+            "fwupd": b"[Unit]\nStateDirectory=no\n[Service]\n# StateDirectory=x\n"
+            b"ExecStart=/x --key=1\n"
+            b"StateDirectory = fwupd\nStateDirectoryMode=0755\n[Install]\nCacheDirectory=no\n",
+            "edited": b"[Service]\nStateDirectory=fwupd\n",
+            "continued": b"[Service]\nStateDirectory=a \\\n b\n",
+            "silent": b"[Service]\nExecStart=/x\n",
+        }
+        files = [("/var/lib/fwupd", None, 0o040700, 0, "")]
+        for name, text in units.items():
+            where = f"/usr/lib/systemd/system/{name}.service"
+            self.write(where[1:], text + (b"#\n" if name == "edited" else b""))
+            Path(self.root, where[1:]).chmod(0o644)
+            files.append((where, text, 0o100644, 0, ""))
+        Path(self.root, "var/lib/fwupd").mkdir(parents=True)
+        Path(self.root, "var/lib/fwupd").chmod(0o755)
+        self.write("usr/lib/systemd/system/quiet.service", units["fwupd"])
+        Path(self.root, "usr/lib/systemd/system/quiet.service").chmod(0o644)
+        quiet = [("/usr/lib/systemd/system/quiet.service", units["fwupd"], 0o100644, 0, "")]
+        Path(self.root, "var/lib/rpm").mkdir(parents=True)
+        connection = sqlite3.connect(Path(self.root, "var/lib/rpm/rpmdb.sqlite"))
+        connection.execute("CREATE TABLE Packages (hnum INTEGER PRIMARY KEY, blob BLOB)")
+        for package, listed in (("fwupd", files), ("quiet", quiet)):
+            connection.execute(
+                "INSERT INTO Packages (blob) VALUES (?)", (rpm_package(package, listed),)
+            )
+        connection.commit()
+        connection.close()
+        records = collect(self.root, ["package_verify"])
+        self.assertEqual(
+            [
+                {k: r[k] for k in ("path", "package", "lines")}
+                for r in records_named(records, "package_service")
+            ],
+            [
+                {
+                    "path": "/usr/lib/systemd/system/fwupd.service",
+                    "package": "fwupd",
+                    "lines": ["StateDirectory=fwupd", "StateDirectoryMode=0755"],
+                }
+            ],
+        )
+
+    def test_what_a_unit_says_of_its_folders(self):
+        lines = load_collector(self.root).service_folder_lines
+        folder = b"StateDirectory=x"
+        self.assertEqual(
+            lines(b"[Service]\r\nDynamicUser=yes\r\n" + folder + b"\r\nLogsDirectoryMode=0700\n"),
+            ["DynamicUser=yes", "StateDirectory=x", "LogsDirectoryMode=0700"],
+        )
+        self.assertEqual(lines(b"[Service]\nExecStart=/x \\\n  -y\n\n" + folder), [folder.decode()])
+        for unclear in (
+            b"[Service]\nEnvironment=A \\\n" + folder,  # part of Environment=
+            b"[Service]\nEnvironment=A \\\n# a comment inside\n" + folder,
+            b"[Service]\n" + folder + b" \\\n y",
+            b"[Service]\nEnvironment=A \\\n[Install]\n" + folder,
+            b"[Service]\n" + folder + b"x" * 600,
+        ):
+            self.assertIsNone(lines(unclear), unclear)
+        # Only a newline ends a line for systemd.
+        self.assertEqual(lines(b"[Service]\nExecStart=/x\x0c" + folder), [])
+        self.assertEqual(lines("[Service]\nExecStart=/x\u2028".encode() + folder), [])
+
+    def test_only_a_unit_that_is_surely_its_package_s_is_sent(self):
+        collector = load_collector(self.root)
+        text = b"[Service]\nStateDirectory=x\n"
+
+        def sent(
+            name="a.service", algorithm="sha256", flags=0, mode=0o100644, limit=200, late=False
+        ):
+            where = "/usr/lib/systemd/system/" + name
+            self.write(where[1:], text)
+            digest = hashlib.new(algorithm, text).hexdigest()
+            entry = ("p", where, digest, algorithm, mode, flags, 0, "", "root", "root", "")
+            records = []
+            run = types.SimpleNamespace(
+                out_of_time=lambda: late,
+                refusal=lambda *_a, **_k: None,
+                stream=types.SimpleNamespace(record=lambda *r: records.append(r)),
+            )
+            collector.MAX_SERVICES = limit
+            collector.record_package_services(run, "package_verify", [entry, entry], {"p"})
+            return len(records)
+
+        self.assertEqual(sent(), 2)
+        self.assertEqual(sent(algorithm="sha512"), 2)
+        for other in (
+            {"algorithm": "md5"}, {"algorithm": "sha1"}, {"name": "sub/a.service"},
+            {"name": "a.socket"}, {"flags": collector.RPMFILE_GHOST},
+            {"flags": collector.RPMFILE_CONFIG}, {"mode": 0o120777}, {"late": True}, {"limit": 0},
+        ):  # fmt: skip
+            self.assertEqual(sent(**other), 0, other)
+        self.assertEqual(sent(limit=1), 1)
+
+    def rpm_in_the_log(self):
+        """rpm's database as AlmaLinux 10's cloud image has it: `base` in the file, and in the
+        write-ahead log only, `late` installed and `base` updated so it has /usr/sbin/new too.
+        The writer stays open: closing it would move the log into the file."""
+        import sqlite3
+
+        def package(name, *paths):
+            files = [(p, b"\x7fELF" + p.encode(), 0o100755, 0, "") for p in paths]
+            for p, content, _, _, _ in files:
+                self.write(p[1:], content)
+                Path(self.root, p[1:]).chmod(0o755)
+            return rpm_package(name, files)
+
+        self.write("etc/passwd", f"root:x:{os.getuid()}:{os.getgid()}::/root:/bin/bash\n".encode())
+        self.write("etc/group", f"root:x:{os.getgid()}:\n".encode())
+        database = Path(self.root, "usr/lib/sysimage/rpm/rpmdb.sqlite")
+        database.parent.mkdir(parents=True)
+        writer = sqlite3.connect(database)
+        self.addCleanup(writer.close)
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute(
+            "CREATE TABLE IF NOT EXISTS 'Packages'"
+            " (hnum INTEGER PRIMARY KEY AUTOINCREMENT, blob BLOB NOT NULL)"
+        )
+        insert = "INSERT INTO Packages (blob) VALUES (?)"
+        writer.execute(insert, (package("base", "/usr/bin/old"),))
+        writer.commit()
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        many = [f"/usr/bin/late{i}" for i in range(200)]  # a header over several pages
+        writer.execute(insert, (package("late", *many),))
+        writer.commit()
+        writer.execute("DELETE FROM Packages WHERE hnum = 1")
+        writer.execute(insert, (package("base", "/usr/bin/old", "/usr/sbin/new"),))
+        writer.commit()
+        return database
+
+    def seen_of_rpm(self, database):
+        """(packages listed, programs that belong to none, files of the packages verified,
+        whether the software and package_verify modules say the log wasn't read)."""
+        before = {p.name: p.stat().st_mtime_ns for p in database.parent.iterdir()}
+        records = collect(self.root, ["software", "system_files", "package_verify"])
+        after = {p.name: p.stat().st_mtime_ns for p in database.parent.iterdir()}
+        self.assertEqual(after, before)  # nothing written
+        [summary] = records_named(records, "package_verify_summary")
+        return (
+            sorted(r["name"] for r in records_named(records, "package")),
+            sorted(r["path"] for r in records_named(records, "unowned_executable")),
+            summary["files"],
+            (bool(records_named(records, "packages_pending")), summary["wal_pending"]),
+        )
+
+    def test_packages_still_in_rpms_write_ahead_log_are_read(self):
+        """AlmaLinux 10's cloud image has its last installs only there: 33 of its own programs
+        looked as if they belonged to no package."""
+        database = self.rpm_in_the_log()
+        self.write("usr/bin/planted", b"\x7fELF planted")
+        Path(self.root, "usr/bin/planted").chmod(0o755)
+        self.assertEqual(
+            self.seen_of_rpm(database),
+            (["base", "late"], ["/usr/bin/planted"], 202, (False, False)),
+        )
+
+    def test_a_write_ahead_log_that_cant_be_read_leaves_the_file_and_says_so(self):
+        database = self.rpm_in_the_log()
+        log = Path(str(database) + "-wal")
+        whole = log.read_bytes()
+        damaged = bytearray(whole)
+        damaged[40] ^= 1  # the first frame's checksum no longer holds, and commits follow
+        other = Path(self.root, "other")
+        other.write_bytes(whole)
+        for case in ("no log at all", "damaged", "link"):
+            log.unlink()
+            if case == "link":
+                log.symlink_to(other)
+            else:
+                log.write_bytes(damaged if case == "damaged" else b"x" * 100)
+            with self.subTest(case):
+                packages, unowned, files, said = self.seen_of_rpm(database)
+                self.assertEqual((packages, files, said), (["base"], 1, (True, True)))
+                self.assertEqual(len(unowned), 201)
+
+    def rpm_seen_both_ways(self, database):
+        """What rpm_headers gives (headers, pending), and what SQLite itself reads from a copy
+        (it tidies the log away when done), or None if it refuses."""
+        code = (
+            "import sqlite3,sys,hashlib\nc=sqlite3.connect(sys.argv[1])\n"
+            "for (b,) in c.execute('SELECT blob FROM Packages'):\n"
+            "    print(hashlib.sha256(b).hexdigest())"
+        )
+        collector = load_collector(self.root)
+        run, _ = direct_run(collector)
+        where = "/" + str(database.relative_to(self.root))
+        try:
+            with collector.rpm_headers(run, where) as (headers, pending):
+                ours = [hashlib.sha256(h).hexdigest() for h in headers]
+        except Exception as exc:  # noqa: BLE001 - as SQLite's own refusal of the file
+            ours, pending = type(exc).__name__, True
+        copy = Path(tempfile.mkdtemp(dir=self.root), "copy")
+        for end in ("", "-wal"):
+            shutil.copy(str(database) + end, str(copy) + end)
+        found = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", code, str(copy)], capture_output=True, text=True, timeout=20
+        )
+        return ours, bool(pending), found.stdout.split() if not found.returncode else None
+
+    def test_a_log_sqlite_reads_otherwise_is_never_believed(self):
+        """An intruder's log must not show this check packages that rpm doesn't see."""
+        import sqlite3
+
+        def frames(page_size, salts, running, pages, collector):
+            out = b""
+            for number, commit, page in pages:
+                head = struct.pack(">2I", number, commit)
+                running = collector._wal_sum(
+                    page, False, *collector._wal_sum(head, False, *running)
+                )
+                out += head + salts + struct.pack(">2I", *running) + page
+            return out
+
+        collector = load_collector(self.root)
+        cases = {}
+        # The database is open in another program, whose index doesn't count the last frame.
+        database = self.rpm_in_the_log()
+        log = Path(str(database) + "-wal")
+        whole = log.read_bytes()
+        ours, pending, theirs = self.rpm_seen_both_ways(database)
+        self.assertEqual((ours, pending), (theirs, False))  # as it is
+        size = struct.unpack(">I", whole[8:12])[0]
+        last = whole[-(24 + size) :]
+        planted = bytearray(last[24:])
+        cases["a frame the index doesn't count"] = whole + frames(
+            size,
+            whole[16:24],
+            struct.unpack(">2I", last[16:24]),
+            [(struct.unpack(">I", last[:4])[0], struct.unpack(">I", last[4:8])[0], bytes(planted))],
+            collector,
+        )
+        head = struct.pack(">6I", 0x377F0682, 3007000, 1024, 0, 1, 2)
+        running = collector._wal_sum(head, False, 0, 0)
+        cases["another page size"] = (
+            head
+            + struct.pack(">2I", *running)
+            + frames(1024, head[16:24], running, [(1, 40, bytes(1024))], collector)
+        )
+        for case, content in cases.items():
+            with self.subTest(case):
+                log.write_bytes(content)
+                _, pending, _ = self.rpm_seen_both_ways(database)
+                self.assertTrue(pending)
+        # Another table than rpm's: names in it could be told apart otherwise than by SQLite.
+        for number, columns in enumerate(
+            ("x BLOB DEFAULT 'a, blob q', blob BLOB, y BLOB", "hnum INTEGER PRIMARY KEY, y, blob")
+        ):
+            other = Path(self.root, f"other{number}.sqlite")
+            writer = sqlite3.connect(other)
+            self.addCleanup(writer.close)
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.execute(f"CREATE TABLE Packages ({columns})")
+            writer.execute("INSERT INTO Packages (blob, y) VALUES (x'01', x'02')")
+            writer.commit()
+            with self.subTest(columns):
+                self.assertTrue(self.rpm_seen_both_ways(other)[1])
+
+    def test_a_database_whose_pages_lead_round_costs_little(self):
+        """Each page of a tree can name thousands of others: refused once there are more than
+        the database has."""
+        collector = load_collector(self.root)
+        run = types.SimpleNamespace(check_time=lambda: None)
+        size, count = 4096, 50
+        page = bytearray(size)
+        page[0] = 5
+        page[3:5] = struct.pack(">H", 2000)
+        page[8:12] = struct.pack(">I", 3)
+        data = bytearray(bytes(page) * count)
+        data[:100] = bytes(100)
+        data[:16] = b"SQLite format 3\0"
+        data[16:24] = bytes([16, 0, 2, 2, 0, 64, 32, 32])
+        data[44:48] = data[56:60] = struct.pack(">I", 1)
+        data[47] = 4
+        with self.assertRaisesRegex(ValueError, "more pages"):
+            list(collector._SqliteImage(run, data).rows(2))
+        for at, value in ((18, 3), (21, 65), (31, 51), (47, 9)):  # what SQLite refuses to open
+            odd = bytearray(data)
+            odd[at] = value
+            with self.assertRaises(ValueError):
+                collector._SqliteImage(run, odd)
+
+    def test_rpms_write_ahead_log_cant_use_up_the_modules_time(self):
+        from unittest import mock
+
+        database = self.rpm_in_the_log()
+        collector = load_collector(self.root)
+        run, _ = direct_run(collector)
+        deadline = run.deadline
+
+        def endless(run, *_):
+            self.assertLess(run.deadline, deadline)
+            raise collector.ModuleTimeout
+
+        where = "/" + str(database.relative_to(self.root))
+        with (
+            mock.patch.object(collector, "apply_wal", endless),
+            collector.rpm_headers(run, where) as (headers, pending),
+        ):
+            self.assertEqual((len(list(headers)), pending > 0), (1, True))
+        self.assertEqual(run.deadline, deadline)
+
+    def test_a_header_with_values_of_another_type_is_one_malformed_header(self):
+        """A package name that is a list, or flags that are text, ended the whole module."""
+        from unittest import mock
+
+        collector = load_collector(self.root)
+        folder = [("/var/lib/x", None, 0o040700, 0, "")]
+        real = collector.RpmHeader.get
+        run = types.SimpleNamespace(check_time=lambda: None)
+        rows = [rpm_package("p", folder)]
+        self.assertEqual(collector._rpm_entries(run, rows)[1:3], (1, 0))
+        for tag, value in ((collector.RPMTAG_NAME, ["p"]), (collector.RPMTAG_FILEFLAGS, ["1"])):
+            wrong = lambda self, t, tag=tag, value=value: value if t == tag else real(self, t)  # noqa: E731
+            with mock.patch.object(collector.RpmHeader, "get", wrong):
+                entries, _, malformed, _ = collector._rpm_entries(run, rows)
+            self.assertEqual((entries, malformed), ([], 1))
+
     def test_entry_cap_is_reported(self):
         self.rpm_fixture()
         collector = load_collector(self.root)
@@ -4219,6 +5055,146 @@ class SystemFilesTests(FixtureRoot):
         self.assertEqual(
             records_named(records, "pam_owners_summary"), [{"complete": True, "count": 0}]
         )
+
+    def test_boot_files_no_package_owns_are_named(self):
+        self.fixture()
+        self.write(
+            "var/lib/dpkg/info/systemd:amd64.list",
+            b"/usr/lib/tmpfiles.d/systemd.conf\n/lib/modprobe.d/systemd.conf\n"
+            b"/usr/lib/tmpfiles.d/claimed.conf\n",
+        )
+        # A line in the list alone checks nothing: the package must have a checksum as well.
+        self.write(
+            "var/lib/dpkg/info/systemd:amd64.md5sums",
+            f"{'a' * 32}  usr/lib/tmpfiles.d/systemd.conf\n"
+            f"{'a' * 32}  lib/modprobe.d/systemd.conf\n".encode(),
+        )
+        os.symlink("usr/lib", Path(self.root, "lib"))
+        self.present("/usr/lib/tmpfiles.d/systemd.conf", "/usr/lib/modprobe.d/systemd.conf",
+                     "/usr/lib/tmpfiles.d/evil.conf",
+                     "/usr/lib/tmpfiles.d/claimed.conf")  # fmt: skip
+        [said] = records_named(self.run_with(caps={}), "unowned_boot_files")
+        unowned = ["/usr/lib/tmpfiles.d/claimed.conf", "/usr/lib/tmpfiles.d/evil.conf"]
+        self.assertEqual(said, {"paths": unowned, "complete": True, "linked": [],
+                                "linked_unowned": []})  # fmt: skip
+        [said] = records_named(self.run_with(caps={}, MAX_TREE_ENTRIES=1), "unowned_boot_files")
+        self.assertIs(said["complete"], False)
+        plain = load_collector(self.root).list_directory
+
+        def refused(folder, *rest):
+            if folder == "/usr/lib/modprobe.d":
+                raise PermissionError(errno.EACCES, "no")
+            return plain(folder, *rest)
+
+        [said] = records_named(self.run_with(caps={}, list_directory=refused), "unowned_boot_files")
+        self.assertIs(said["complete"], False)
+        # Package records not read whole name no file's owner for certain.
+        records = self.run_with(caps={}, _dpkg_list_paths=lambda *_: ([], False))
+        [said] = records_named(records, "unowned_boot_files")
+        self.assertIs(said["complete"], False)
+        self.present(*(f"/usr/lib/binfmt.d/{i}.conf" for i in range(3)))
+        [said] = records_named(
+            self.run_with(caps={}, MAX_UNOWNED_BOOT_FILES=2), "unowned_boot_files"
+        )
+        self.assertEqual((len(said["paths"]), said["complete"]), (2, False))
+
+    def test_pacman_s_claim_on_a_boot_file_needs_a_checksum_too(self):
+        self.pacman_fixture()
+        base = "var/lib/pacman/local"
+        self.write(f"{base}/kmod-34-1/desc", b"%NAME%\nkmod\n\n%ARCH%\nx86_64\n\n")
+        listed = b"%FILES%\nusr/lib/modprobe.d/k.conf\nusr/lib/modprobe.d/claimed.conf\n\n"
+        self.write(f"{base}/kmod-34-1/files", listed)
+        mtree = b"#mtree\n./usr/lib/modprobe.d/k.conf time=1.0 mode=644 sha256digest="
+        self.write(f"{base}/kmod-34-1/mtree", gzip.compress(mtree + b"0" * 64 + b"\n"))
+        self.present("/usr/lib/modprobe.d/k.conf", "/usr/lib/modprobe.d/claimed.conf")
+        [said] = records_named(self.run_with(caps={}), "unowned_boot_files")
+        self.assertEqual(said["paths"], ["/usr/lib/modprobe.d/claimed.conf"])
+        self.assertIs(said["complete"], True)
+
+    def test_what_a_unit_s_link_leads_to_in_usr_is_looked_up_too(self):
+        """dracut's services on the RHEL family, podman's and netplan's generators."""
+        self.fixture()
+        self.write("var/lib/dpkg/info/podman.list", b"/usr/libexec/podman/quadlet\n")
+        self.write("var/lib/dpkg/info/podman.md5sums",
+                   b"a" * 32 + b"  usr/libexec/podman/quadlet\n")  # fmt: skip
+        self.present("/usr/libexec/podman/quadlet", "/usr/libexec/nobody", "/opt/x")
+        os.link(Path(self.root, "usr/libexec/nobody"), Path(self.root, "opt/y"))  # never hashed
+        folder = Path(self.root, "etc/systemd/system-generators")
+        folder.mkdir(parents=True)
+        for name, target in (("a", "/usr/libexec/podman/quadlet"), ("b", "/usr/libexec/nobody"),
+                             ("c", "/opt/x")):  # fmt: skip
+            os.symlink(target, folder / name)
+        own = Path(self.root, "home/jch/.config/systemd/user")
+        own.mkdir(parents=True)
+        os.symlink("/usr/libexec/other", own / "x.service")
+        autostart = Path(self.root, "home/jch/.config/autostart")
+        autostart.mkdir()
+        os.symlink("/usr/libexec/other", autostart / "x.desktop")
+        self.present("/usr/libexec/daily")
+        Path(self.root, "etc/cron.daily").mkdir(exist_ok=True)
+        os.symlink("/usr/libexec/daily", Path(self.root, "etc/cron.daily/x"))
+        # Behind a file named by its path; never read, by its name.
+        self.present("/usr/libexec/x/.bash_history")
+        os.symlink("/usr/libexec/x/.bash_history", Path(self.root, "etc/rc.local"))
+        self.present("/usr/libexec/other")
+        self.write("etc/passwd", b"jch:x:1000:1000::/home/jch:/bin/sh\n")
+        collector = load_collector(self.root)
+        collector.file_capabilities = lambda absolute: ({}, None)
+        records = collect(
+            self.root, ["cron", "systemd", "startup", "system_files"], collector=collector
+        )
+        [said] = records_named(records, "unowned_boot_files")
+        self.assertEqual(said, {"paths": [], "complete": True,
+                                "linked": ["/usr/libexec/podman/quadlet"],
+                                "linked_unowned": ["/usr/libexec/daily", "/usr/libexec/nobody",
+                                                   "/usr/libexec/x/.bash_history"]})  # fmt: skip
+        # What nobody could look up isn't said to be nobody's.
+        real = collector.record_unowned_boot_files
+
+        def unread(run, module, manager, owners, complete, facts, links):
+            return real(run, module, manager, owners, False, facts, links)
+
+        collector.record_unowned_boot_files = unread
+        records = collect(self.root, ["systemd", "system_files"], collector=collector)
+        [said] = records_named(records, "unowned_boot_files")
+        self.assertEqual((said["linked_unowned"], said["complete"]), ([], False))
+        collector.record_unowned_boot_files = real
+        # A planted boot file stays named though a link leads to it as well.
+        self.present("/usr/lib/tmpfiles.d/both.conf")
+        os.symlink("/usr/lib/tmpfiles.d/both.conf", Path(self.root, "etc/cron.daily/y"))
+        records = collect(self.root, ["cron", "system_files"], collector=collector)
+        [said] = records_named(records, "unowned_boot_files")
+        self.assertEqual(said["paths"], ["/usr/lib/tmpfiles.d/both.conf"])
+        self.assertEqual(said["linked_unowned"].count("/usr/lib/tmpfiles.d/both.conf"), 1)
+        os.remove(Path(self.root, "usr/lib/tmpfiles.d/both.conf"))
+        os.remove(Path(self.root, "etc/cron.daily/y"))
+        # Links to many files don't push a planted boot file off the list.
+        self.present("/usr/lib/tmpfiles.d/evil.conf")
+        collector.MAX_UNOWNED_BOOT_FILES = 1
+        records = collect(
+            self.root, ["cron", "systemd", "startup", "system_files"], collector=collector
+        )
+        [said] = records_named(records, "unowned_boot_files")
+        self.assertEqual(said["paths"], ["/usr/lib/tmpfiles.d/evil.conf"])
+        self.assertEqual(said["linked_unowned"], ["/usr/libexec/daily"])
+
+    def test_repository_file_owners_in_records_of_their_own(self):
+        self.fixture()
+        mine = ["/etc/yum.repos.d/rocky.repo", "/etc/dnf/dnf.conf", "/etc/yum/vars/infra"]
+        self.write(
+            "var/lib/dpkg/info/repos.list",
+            ("\n".join([*mine, "/etc/yum.repos.d", "/etc/yum.repos.d/gone.repo", "/etc/dnf/x"]))
+            .encode() + b"\n",
+        )  # fmt: skip
+        self.present(*mine, "/etc/dnf/x", "/etc/yum.repos.d/by-hand.repo")
+        records = self.run_with(caps={})
+        owners = {r["path"]: r["package"] for r in records_named(records, "repository_file_owner")}
+        self.assertEqual(owners, dict.fromkeys(mine, "repos"))
+        [summary] = records_named(records, "repository_owners_summary")
+        self.assertEqual(summary, {"complete": True, "count": 3})
+        # dnf.conf is among the package managers' hook files too (HOOK_FILES).
+        both = [r["path"] for r in records_named(records, "config_file_owner")]
+        self.assertEqual(both, ["/etc/dnf/dnf.conf"])
 
     def test_skel_copies_dont_crowd_out_the_systems_config_owners(self):
         # Omarchy's package puts many start-up files in /etc/skel: the limit cuts those.
@@ -4730,6 +5706,108 @@ class UnusualFilesTests(FixtureRoot):
         collector.main(unusual_settings(None), out=out)
         return [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
 
+    def building(self, name="dracut", uid=0, real=0, state="S (sleeping)", words=()):
+        status = f"Name:\t{name}\nState:\t{state}\nUid:\t{real}\t{uid}\t{uid}\t{uid}\n"
+        self.write("proc/7/status", status.encode())
+        self.write("proc/7/cmdline", b"".join(word + b"\0" for word in words))
+
+    def test_only_a_running_build_of_roots_is_waited_for(self):
+        for facts, wanted in (
+            ({}, True),
+            ({"name": "mkinitramfs"}, True),
+            ({"name": "mkinitcpio"}, True),
+            ({"name": "dracut-install"}, False),
+            ({"name": "x dracut"}, False),
+            ({"uid": 1000, "real": 1000}, False),
+            ({"real": 1000}, False),  # su, through a link of a user's named dracut
+            ({"state": "Z (zombie)"}, False),
+            # As on Arch, whose script starts with "#!/usr/bin/env bash".
+            ({"name": "bash", "words": (b"bash", b"/usr/bin/mkinitcpio", b"-P")}, True),
+            ({"name": "bash", "words": (b"bash", b"-e", b"/usr/bin/mkinitcpio")}, True),
+            ({"name": "bash", "words": (b"bash", b"/root/x", b"mkinitcpio")}, False),
+            ({"name": "bash", "words": (b"-bash",)}, False),
+            ({"name": "bash"}, False),
+        ):
+            self.building(**facts)
+            self.assertEqual(load_collector(self.root).building_image(set()), wanted, facts)
+        self.write("proc/7/status", b"")
+        self.assertFalse(load_collector(self.root).building_image(set()))
+
+    def test_a_command_line_that_blocks_is_read_once_in_the_whole_wait(self):
+        self.building(name="bash", words=(b"bash", b"/usr/bin/mkinitcpio"))
+        self.write("proc/8/status", b"Name:\tdracut\nState:\tS\nUid:\t0\t0\t0\t0\n")
+        collector = load_collector(self.root)
+        asked = []
+        collector.read_proc_bounded = lambda name, limit: (asked.append(name), (None, True))[1]
+        collector.IMAGE_BUILD_WAIT, collector.IMAGE_BUILD_POLL = 0.2, 0.02
+        run, read = direct_run(collector)
+        with unittest.mock.patch.object(collector.os, "listdir", lambda folder: ["7", "8"]):
+            collector.wait_for_image_build(run, "unusual_files")
+        self.assertEqual(asked, ["/proc/7/cmdline"])
+
+    def test_a_start_up_image_being_built_is_waited_for(self):
+        self.building()
+        built = self.write("var/tmp/dracut.x/init", b"#!/bin/sh")
+        self.write("var/tmp/tool", b"\x7fELF")
+        collector = load_collector(self.root)
+        collector.file_capabilities = lambda absolute: ({}, None)
+        slept = []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            if len(slept) == 3:
+                shutil.rmtree(built.parent)
+                shutil.rmtree(Path(self.root, "proc/7"))
+
+        out = io.BytesIO()
+        with unittest.mock.patch.object(collector.time, "sleep", sleep):
+            collector.main(unusual_settings(None), out=out)
+        records = [json.loads(x) for x in gzip.decompress(out.getvalue()).splitlines()]
+        self.assertEqual(len(slept), 3)
+        [wait] = records_named(records, "image_build")
+        self.assertTrue(wait["finished"])
+        files = {r["path"] for r in records_named(records, "unusual_file")}
+        self.assertIn("/var/tmp/tool", files)
+        self.assertNotIn("/var/tmp/dracut.x/init", files)
+
+    def test_a_build_that_never_ends_hides_nothing(self):
+        self.building()
+        self.write("var/tmp/dracut.x/init", b"#!/bin/sh")
+        records = self.run_shares(IMAGE_BUILD_WAIT=0.2, IMAGE_BUILD_POLL=0.05)
+        [wait] = records_named(records, "image_build")
+        self.assertFalse(wait["finished"])
+        self.assertLess(wait["waited_seconds"], 10)  # and not the share of the whole time
+        files = {r["path"] for r in records_named(records, "unusual_file")}
+        self.assertIn("/var/tmp/dracut.x/init", files)
+
+    def test_the_wait_keeps_to_the_collections_time(self):
+        self.building()
+        collector = load_collector(self.root)
+        run, read = direct_run(collector, seconds=1)
+        run.deadline -= 0.5
+        before = run.deadline
+        collector.wait_for_image_build(run, "unusual_files")
+        [wait] = records_named(read(), "image_build")
+        self.assertLess(wait["waited_seconds"], 1)  # a quarter of a second, and one look more
+        self.assertAlmostEqual(run.deadline - before, wait["waited_seconds"], delta=0.1)
+        self.assertLessEqual(run.deadline, run.overall)
+
+    def test_a_module_knows_when_the_whole_collection_ends(self):
+        collector = load_collector(self.root)
+        seen = []
+        collector.wait_for_image_build = lambda run, module: seen.append(run)
+        collector.main(unusual_settings(None), out=io.BytesIO())
+        limits = json.loads(unusual_settings(None))["limits"]
+        self.assertAlmostEqual(
+            seen[0].overall - seen[0].deadline,
+            limits["overall_seconds"] - limits["module_seconds"],
+            delta=2,
+        )
+
+    def test_nothing_is_waited_for_without_a_build(self):
+        self.write("tmp/a", b"x")
+        self.assertEqual(records_named(self.run_unusual(web_roots=[]), "image_build"), [])
+
     def test_a_search_out_of_its_time_share_never_stops_the_next(self):
         self.write("tmp/a", b"x")
         self.write("var/www/site/shell.php", b"<?php")
@@ -4944,6 +6022,143 @@ class ProcessTests(FixtureRoot):
         self.assertEqual([h["pid"] for h in hidden], [40])
         self.assertTrue(hidden[0]["hidden_from_listing"])
         self.assertEqual(records_named(records, "process_summary")[0]["probe"]["hidden"], 1)
+
+    MOUNTS = (
+        "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+        "23 22 0:22 / /proc rw - proc proc rw\n"
+        "24 23 0:23 / /proc/sys/fs/binfmt_misc rw - autofs systemd-1 rw,direct\n"
+        "25 22 0:22 /23 /srv/jail/proc/23 rw - proc proc rw\n"  # not this /proc
+    )
+
+    def test_a_process_covered_by_a_mount_is_found(self):
+        self.fixture()
+        # What lies on top of 23 now: an init's folder, as if mounted there.
+        table = self.MOUNTS + (
+            "26 23 8:1 /tmp/an\\040empty /proc/23 rw - ext4 /dev/sda1 rw\n"
+            "27 23 0:22 /1 /proc/23 rw shared:3 - proc proc rw\n"
+            "28 27 0:9 / /proc/23/fd rw - tmpfs none rw\n"
+        )
+        self.write(OWN_MOUNTS, table.encode())
+        records = self.run_processes()
+        procs = {r["pid"]: r for r in records_named(records, "process")}
+        # Nothing else read in the folder is sent: it isn't the process's own.
+        cover = {"mounts": 3, "whole": True, "point": "/proc/23", "root": "/1", "fstype": "proc"}
+        self.assertEqual(procs[23], {"pid": 23, "covered": cover})
+        self.assertEqual([p for p in procs if "covered" in procs[p]], [23])
+        self.assertEqual(records_named(records, "hidden_process"), [])
+        summary = records_named(records, "process_summary")[0]
+        self.assertTrue(summary["mounts_complete"])
+        # The one gone: this test's own folder, which holds only the table of mounts.
+        self.assertEqual((summary["counts"]["covered"], summary["counts"]["gone"]), (1, 1))
+        sockets = {r["inode"]: r for r in records_named(records, "socket")}
+        self.assertEqual(sockets["4343"]["pids"], [])  # held by a process that can't be told
+
+    def test_an_empty_folder_over_a_process_is_not_one_that_ended(self):
+        self.fixture()
+        Path(self.root, "proc/40").mkdir()
+        mount = "26 23 8:1 /tmp/e /proc/40 rw - ext4 /dev/sda1 rw\n"
+        self.write(OWN_MOUNTS, (self.MOUNTS + mount).encode())
+        records = self.run_processes()
+        procs = {r["pid"]: r for r in records_named(records, "process")}
+        self.assertEqual(procs[40]["covered"]["root"], "/tmp/e")
+        self.assertEqual(records_named(records, "process_summary")[0]["counts"]["gone"], 1)
+
+    def cover(self, *points, root="/x"):
+        """The processes said to be covered, with `root` mounted at each of `points`."""
+        lines = "".join(
+            f"{n} 23 8:1 {root} {point} rw - ext4 /dev/sda1 rw\n"
+            for n, point in enumerate(points, 40)
+        )
+        self.write(OWN_MOUNTS, (self.MOUNTS + lines).encode())
+        records = self.run_processes(hide=(40,))
+        self.assertEqual(records[-1]["modules"]["processes"]["status"], "ok")
+        procs = records_named(records, "process")
+        self.assertEqual(len(procs), len({r["pid"] for r in procs}))  # each once
+        return {r["pid"]: r for r in procs if "covered" in r}, records
+
+    def test_a_mount_over_one_file_of_a_process_is_said_and_nothing_there_is_read(self):
+        self.fixture()
+        # Each would end the module, or never answer.
+        Path(self.root, "proc/23/status").write_bytes(b"Uid:\tx y z\n")
+        Path(self.root, "proc/31/stat").unlink()
+        os.mkfifo(Path(self.root, "proc/31/stat"))
+        # 40 is also kept out of the listing: said here, not twice.
+        fake_process(self.root, 40, comm="hidden", cmdline=b"/dev/shm/.h\0")
+        covered, records = self.cover("/proc/23/status", "/proc/31/stat", "/proc/40/exe")
+        self.assertEqual(sorted(covered), [23, 31, 40])
+        self.assertEqual(covered[23]["covered"]["point"], "/proc/23/status")
+        self.assertFalse(covered[23]["covered"]["whole"])
+        self.assertEqual({len(r) for r in covered.values()}, {2})  # the PID and `covered`
+        self.assertEqual(records_named(records, "hidden_process"), [])
+
+    def test_characters_the_kernel_leaves_as_they_are_dont_move_a_mount_s_fields(self):
+        self.fixture()
+        for odd in "\r\v\f\x1c\x85\u2028":
+            with self.subTest(odd=odd):
+                self.assertEqual(sorted(self.cover("/proc/23", root=f"/a{odd}b")[0]), [23])
+                self.assertEqual(self.cover("/srv", root=f"/x{odd}/proc/23")[0], {})
+                self.assertEqual(sorted(self.cover(f"/proc/23/{odd}")[0]), [23])
+                self.write(OWN_MOUNTS, f"40 22 0:9 /a{odd}b /srv/n rw - nfs h:/ rw\n".encode())
+                self.assertEqual(load_collector(self.root).mount_table(), [("/srv/n", "nfs")])
+
+    def test_a_mount_over_the_link_to_this_process_is_said(self):
+        self.fixture()
+        self.write("proc/self/mountinfo", b"22 1 8:1 / / rw - ext4 x rw\n")  # a false table
+        for link in ("/proc/self", "/proc/thread-self"):
+            covered, _ = self.cover(link)
+            self.assertEqual(list(covered), [os.getpid()])
+            self.assertEqual(covered[os.getpid()]["covered"]["point"], link)
+
+    def test_a_covered_process_is_said_when_the_listing_has_no_time(self):
+        self.fixture()
+        self.write(OWN_MOUNTS, (self.MOUNTS + "26 23 8:1 /e /proc/23/fd rw - ext4 x rw\n").encode())
+        records = self.run_processes(LISTING_TIME_SHARE=0.0)
+        self.assertFalse(records_named(records, "process_summary")[0]["listing_complete"])
+        self.assertEqual([r["pid"] for r in records_named(records, "process")], [23])
+
+    def test_the_mount_that_matters_is_found_after_any_number_of_others(self):
+        self.fixture()
+        others = "".join(f"{n} 22 8:1 /{'d' * 200} /m/{n} rw - ext4 x rw\n" for n in range(30000))
+        self.assertGreater(len(others), 4 * 1024 * 1024)  # where mount_table() stops
+        mount = "26 23 8:1 /e /proc/23 rw - ext4 /dev/sda1 rw\n"
+        self.write(OWN_MOUNTS, (self.MOUNTS + others + mount).encode())
+        records = self.run_processes()
+        covered = [r["pid"] for r in records_named(records, "process") if "covered" in r]
+        self.assertEqual(covered, [23])
+
+    def test_no_table_of_mounts_is_said(self):
+        self.fixture()
+        records = self.run_processes()
+        summary = records_named(records, "process_summary")[0]
+        self.assertFalse(summary["mounts_complete"])
+        self.assertTrue(summary["listing_complete"])
+
+    def test_an_empty_table_of_mounts_is_not_one_read_whole(self):
+        self.fixture()
+        self.write(OWN_MOUNTS, b"")
+        summary = records_named(self.run_processes(), "process_summary")[0]
+        self.assertFalse(summary["mounts_complete"])
+
+    def test_more_covered_processes_than_are_sent_is_said(self):
+        self.fixture()
+        points = [f"/proc/{pid}" for pid in (1, 2, 23, 31)]
+        lines = "".join(f"{n} 23 8:1 /e {p} rw - ext4 x rw\n" for n, p in enumerate(points, 40))
+        self.write(OWN_MOUNTS, (self.MOUNTS + lines).encode())
+        for most, whole in ((4, True), (3, False)):
+            with self.subTest(most=most):
+                records = self.run_processes(MAX_PROCESSES=most)
+                covered = [r for r in records_named(records, "process") if "covered" in r]
+                self.assertEqual(len(covered), most)
+                summary = records_named(records, "process_summary")[0]
+                self.assertEqual(summary["mounts_complete"], whole)
+
+    def test_a_table_of_mounts_out_of_time_is_said_and_the_rest_goes_on(self):
+        self.fixture()
+        self.write(OWN_MOUNTS, self.MOUNTS.encode())
+        records = self.run_processes(MOUNTS_TIME_SHARE=0.0)
+        summary = records_named(records, "process_summary")[0]
+        self.assertFalse(summary["mounts_complete"])
+        self.assertTrue(summary["listing_complete"])
 
     def thread_entry(self, tid, tgid):
         # The kernel answers /proc/<tid> for a thread but never lists it.
@@ -6055,7 +7270,7 @@ class LoggingStateTests(FixtureRoot):
         Path(self.root, "var").mkdir(exist_ok=True)
         Path(self.root, "var/log").symlink_to("/data/log")
         self.write(
-            "proc/self/mountinfo",
+            OWN_MOUNTS,
             b"22 1 8:1 / / rw - ext4 none rw\n23 22 0:9 / /data rw - overlay none rw\n",
         )
         collector = load_collector(self.root)
@@ -6063,7 +7278,7 @@ class LoggingStateTests(FixtureRoot):
         self.assertTrue(collector.keeps_creation_times("/var"))
 
     def test_a_logs_creation_time_stays_while_the_file_does(self):
-        self.write("proc/self/mountinfo", b"22 1 8:1 / / rw - ext4 none rw\n")
+        self.write(OWN_MOUNTS, b"22 1 8:1 / / rw - ext4 none rw\n")
         log = Path(self.root, "var/log/app.log")
         self.write("var/log/app.log", b"x" * 100)
         Path(self.root, "var/log/link.log").symlink_to("app.log")
@@ -6098,7 +7313,7 @@ class LoggingStateTests(FixtureRoot):
             table = f"22 1 0:20 / / rw - {root} none rw\n" if root else ""
             if logs:
                 table += f"23 22 8:1 / /var/log rw - {logs} /dev/sdb1 rw\n"
-            self.write("proc/self/mountinfo", table.encode())
+            self.write(OWN_MOUNTS, table.encode())
             [log] = named(collect(self.root, ["logging_state"]), "log_file")
             created = log["data"]["created"]
             if told and created is None:
@@ -6387,6 +7602,39 @@ class PacmanVerifyTests(FixtureRoot):
         self.assertEqual(
             (plugin["now_mode"], plugin["uid"], plugin["gid"]), ("100666", os.getuid(), os.getgid())
         )
+
+    def test_a_pacman_mode_difference_says_whether_an_access_list_is_behind_it(self):
+        """`setfacl -m u:33:rw` shows as the group's write bit, though the group gained nothing."""
+        self.pacman_fixture()
+        plugin = Path(self.root, "usr/lib/sudo/plugin.so")
+
+        def sent():
+            records = collect(self.root, ["package_verify"])
+            [change] = [
+                r
+                for r in records_named(records, "package_file_changed")
+                if r["path"].endswith("plugin.so")
+            ]
+            return change
+
+        everyone = 0xFFFFFFFF
+        entries = [(1, 6, everyone), (2, 6, 33), (4, 4, everyone), (16, 6, everyone)]
+        entries.append((32, 4, everyone))
+        access_list = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *e) for e in entries)
+        plugin.chmod(0o644)
+        try:
+            os.setxattr(plugin, "system.posix_acl_access", access_list)
+        except OSError as exc:
+            self.skipTest(f"no access lists on this file system: {exc}")
+        self.assertEqual((sent()["now_mode"], sent()["access_list"]), ("100664", True))
+        os.removexattr(plugin, "system.posix_acl_access")
+        plugin.chmod(0o664)
+        self.assertEqual((sent()["now_mode"], sent()["access_list"]), ("100664", False))
+        unsupported = OSError(errno.ENOTSUP, "not supported")
+        from unittest import mock
+
+        with mock.patch.object(os, "getxattr", side_effect=unsupported):
+            self.assertIsNone(sent()["access_list"])  # it may keep another kind
 
     def test_a_package_with_an_epoch_is_checked(self):
         self.write("usr/bin/go", b"trojaned")
@@ -8907,8 +10155,27 @@ class PackageHistoryReviewTests(FixtureRoot):
         index[16:20] = struct.pack("=I", 999)
         index[32:40] = data[16:24]
         self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
-        index[32:40] = b"otherlog"  # an index left from another log says nothing
-        self.assertIsNotNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
+        index[16:20] = struct.pack("=I", 0)  # fewer: SQLite, going by it, sees less
+        self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
+        index[32:40] = b"otherlog"  # another log's index, but this one has something new
+        self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(index)))
+        applied = collector.apply_wal(run, db.read_bytes(), data, bytes(48))  # no index yet
+        self.assertIsNotNone(applied)
+        # The index says the first frames are in the database already: SQLite looks there.
+        frame = 24 + struct.unpack(">I", data[8:12])[0]
+        live = bytearray(100)
+        live[16:20] = struct.pack("=I", (len(data) - 32) // frame)
+        live[32:40] = data[16:24]
+        self.assertIsNotNone(collector.apply_wal(run, db.read_bytes(), data, bytes(live)))
+        live[96:100] = struct.pack("=I", (len(data) - 32) // frame)
+        self.assertIsNone(collector.apply_wal(run, db.read_bytes(), data, bytes(live)))
+        self.assertEqual(collector.apply_wal(run, applied, data, bytes(live)), applied)
+        # As much in the database as in the log, but the index stops at an earlier transaction.
+        live[16:20] = struct.pack("=I", 1)
+        self.assertIsNone(collector.apply_wal(run, bytes(applied), data, bytes(live)))
+        # A log started over, all of it in the database already: nothing is missed.
+        again = collector.apply_wal(run, bytes(applied), data, bytes(index))
+        self.assertEqual(again, applied)
 
     def test_a_log_claiming_a_huge_database_is_refused_without_allocating_it(self):
         collector = load_collector(self.root)
@@ -8922,7 +10189,8 @@ class PackageHistoryReviewTests(FixtureRoot):
         first, second = collector._wal_sum(page, False, first, second)
         wal = header + frame + struct.pack(">4I", 1, 2, first, second) + page
         with self.assertRaises(ValueError):
-            collector.apply_wal(run, b"", wal)
+            collector.apply_wal(run, bytes(16) + b"\x02\x00" + bytes(494), wal)
+        self.assertIsNone(collector.apply_wal(run, b"", wal))  # SQLite: an empty database
 
     def test_odd_bytes_are_refused_before_they_cost_anything(self):
         collector = load_collector(self.root)
@@ -8930,6 +10198,11 @@ class PackageHistoryReviewTests(FixtureRoot):
             collector._columns("CREATE TABLE t (" + "/*" * 40000)
         with self.assertRaises(ValueError):
             collector._columns("CREATE TABLE t (id INTEGER, PRIMARY KEY(id))")
+        with self.assertRaises(ValueError):  # a comma in the text: columns told wrongly
+            collector._columns("CREATE TABLE t (a TEXT DEFAULT 'x, b y', b TEXT)")
+        self.assertEqual(
+            collector._columns("CREATE TABLE t (a TEXT DEFAULT '', b TEXT)"), (["a", "b"], None)
+        )
         with self.assertRaises(ValueError):
             collector._record(b"\x83\xff\x7f" + bytes(10))
 

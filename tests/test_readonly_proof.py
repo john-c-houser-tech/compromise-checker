@@ -4,10 +4,14 @@ Records are in `ausearch --raw` form, shaped like the real runs on Ubuntu
 24.04 and Rocky 9 (2026-10-26).
 """
 
+import argparse
 import asyncio
+import dataclasses
 import importlib.util
+import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -71,8 +75,8 @@ def event(comm, exe, syscall, *paths, cwd=None):
 MEMORY, DISK = "00:2a", "fd:01"  # tmpfs (/run/user/…), and a disk
 
 
-def judge(text, memory=frozenset({MEMORY})):
-    return proof.classify(proof.parse_audit(text, SYSCALLS), set(memory))
+def judge(text, memory=frozenset({MEMORY}), cgroups=frozenset()):
+    return proof.classify(proof.parse_audit(text, SYSCALLS), set(memory), set(cgroups))
 
 
 SUDO, SSHD, SYSTEMD = "/usr/bin/sudo", "/usr/sbin/sshd", "/usr/lib/systemd/systemd"
@@ -319,7 +323,7 @@ async def test_cancelling_during_creation_still_deletes_the_server():
     deleted = []
 
     class SlowApi:
-        def create(self, *args):
+        def create(self, *args, **more):
             time.sleep(0.3)  # the request is already on its way
             return {"id": 42, "label": "cc-test-x"}
 
@@ -426,6 +430,185 @@ def test_placeholder_names_are_accepted_from_the_session_manager_only():
     assert judge(collector).collector == ["python3 (/usr/bin/python3) mknodat /chr"]
 
 
+def test_systemd_opening_its_control_group_s_files_again_is_known_by_their_device():
+    """systemd 263 opens its pressure files again with an empty name (Arch, 2026-12-26)."""
+    cgroup = "00:1e"
+
+    def opened(*paths, comm="(systemd)", exe=SYSTEMD, call="openat", mode="0100644"):
+        text = event(comm, exe, call, *paths, cwd="/")
+        text = text.replace(" nametype=", f" mode={mode} nametype=")
+        return judge(text, {MEMORY, cgroup}, {cgroup})
+
+    again = opened(("", "NORMAL", cgroup))
+    assert again.unexpected == [] and proof.REOPENED in again.disclosed[0]
+    for other in (
+        opened(("", "NORMAL", DISK)),
+        opened(("", "NORMAL", MEMORY)),  # in memory, but not a control group's
+        opened(("", "NORMAL")),  # no device told
+        opened(("x", "NORMAL", cgroup)),
+        opened(("", "CREATE", cgroup)),
+        opened(("", "NORMAL", cgroup), mode="060660"),  # a disk's own device node
+        opened(("", "NORMAL", cgroup), call="unlinkat"),
+        opened(("", "NORMAL", cgroup), exe=SSHD),
+        # Beside another record: one of them is on the disk.
+        opened(("", "NORMAL", DISK), ("", "NORMAL", cgroup)),
+        opened(("", "NORMAL", DISK), ("", "PARENT", cgroup)),
+        opened(("/", "NORMAL", DISK), ("", "NORMAL", cgroup)),
+    ):
+        assert other.unexpected, other
+    nowhere = judge(event("(systemd)", SYSTEMD, "openat", ("", "NORMAL", cgroup), cwd="/"))
+    assert nowhere.unexpected  # no mount table: no control groups known
+    mounts = "30 1 0:30 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n25 1 0:42 / /run rw - tmpfs tmpfs"
+    assert proof.devices_of(mounts) == {MEMORY, cgroup}
+    assert proof.devices_of(mounts, proof.CONTROL_GROUPS) == {cgroup}
+
+
+def test_an_unknown_write_says_what_tells_a_file_in_memory_from_one_on_disk():
+    line = event("x", "/usr/bin/x", "openat", ("", "NORMAL", DISK), cwd="/").replace(
+        " auid=1000", " a0=9 a1=7f a2=4080902 a3=0 pid=7 ppid=1 auid=1000"
+    )
+    [said] = judge(line).unexpected
+    assert "names: '' NORMAL on fd:01" in said and "arguments 9 7f 4080902 0" in said
+
+
+def test_what_a_failed_command_said_is_printed_and_kept_out_of_the_result(capsys):
+    """The result's error reaches docs/scoring.md, which is public."""
+    exc = proof.asyncssh.ProcessError(
+        env=None, command="set -eu\nfalse", subsystem=None, exit_status=1, exit_signal=None,
+        returncode=1, stdout="", stderr="no\nroom",
+    )  # fmt: skip
+    for said, shown in (
+        ("no\nroom", "no room"),
+        (b"no\xff room", "no\ufffd room"),
+        ("", "nothing"),
+    ):
+        exc.stderr = said
+        assert proof.broke("arch", exc) == f"ProcessError: {exc}" and "room" not in str(exc)
+        assert capsys.readouterr().out == f"arch: broke off: 'set -eu false' said: {shown}\n"
+    assert proof.broke("arch", ValueError("x")) == "ValueError: x"
+    assert capsys.readouterr().out == ""
+    try:
+        list(zip([1], [], strict=True))
+    except ValueError as exc:  # its text names no place: where it was raised is printed
+        assert proof.broke("arch", exc).startswith("ValueError: zip()")
+    assert "arch: broke off in test_readonly_proof.py:" in capsys.readouterr().out
+    try:
+        json.loads("{")  # raised deep in a library: our own line is said as well
+    except ValueError as exc:
+        proof.broke("arch", exc)
+    said = capsys.readouterr().out.splitlines()
+    assert "test_readonly_proof.py:" in said[0] and "decoder.py:" in said[-1] and len(said) == 2
+
+
+class Server:
+    """What `asyncssh.connect` gives, answering the last state's script with `answer`."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def run(self, command, **kwargs):
+        assert kwargs["errors"] == "replace" and kwargs["timeout"] <= 60
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def told(monkeypatch, tmp_path, capsys, answer, node=None):
+    monkeypatch.setattr(proof.asyncssh, "connect", lambda *_a, **_k: Server(answer))
+    node = {"ipv4": ["192.0.2.1"]} if node is None else node
+    asyncio.run(proof.last_state("arch", node, tmp_path / "known", None))
+    return capsys.readouterr().out.splitlines()
+
+
+def test_a_server_too_slow_to_finish_still_says_what_it_had(tmp_path, monkeypatch, capsys):
+    done = {"env": None, "command": "sh", "subsystem": None, "exit_signal": None,
+            "returncode": None, "stderr": ""}  # fmt: skip
+    whole = proof.asyncssh.SSHCompletedProcess(**done, exit_status=0, stdout="== uptime\n up")
+    said = ["arch: last state: == uptime", "arch: last state:  up"]
+    assert told(monkeypatch, tmp_path, capsys, whole) == said
+    slow = proof.asyncssh.TimeoutError(**done, exit_status=None, stdout="== uptime\n up")
+    [*lines, cut] = told(monkeypatch, tmp_path, capsys, slow)
+    assert lines == said and "cut short, no more came in 60 seconds" in cut
+    lost = proof.asyncssh.SSHCompletedProcess(**done, exit_status=None, stdout="== uptime\n up")
+    [*lines, cut] = told(monkeypatch, tmp_path, capsys, lost)
+    assert lines == said and "the connection was lost" in cut
+    for answer, node in ((OSError("no route"), None), (whole, {})):  # {}: no address yet
+        [cut] = told(monkeypatch, tmp_path, capsys, answer, node)
+        assert "it couldn't be read" in cut
+
+
+class Hangs:
+    async def __aenter__(self):
+        await asyncio.Event().wait()
+
+    async def __aexit__(self, *_exc):
+        return False
+
+
+@pytest.mark.parametrize("name", ["readonly_proof", "detection_proof", "deploy_day_proof"])
+@pytest.mark.parametrize("ends", ["at its limit", "cancelled"])
+def test_a_proof_that_breaks_off_asks_its_server_and_deletes_it(
+    name, ends, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "integration"))
+    module = importlib.import_module(name)
+    used = module if name == "readonly_proof" else module.proof
+    run = getattr(module, "detect" if name == "detection_proof" else "prove")
+
+    class Api(Linodes):
+        def create(self, label, *_args, **_kwargs):
+            return {"id": label, "status": "running", "ipv4": ["192.0.2.1"]}
+
+    async def never_up(*_args, **_kwargs):
+        raise OSError("never came up")
+
+    asked = []
+
+    def connect(address, **_kwargs):
+        asked.append(address)
+        return Hangs()
+
+    monkeypatch.setattr(used, "wait_for_ssh", never_up)
+    monkeypatch.setattr(used.asyncssh, "connect", connect)
+    if ends == "at its limit":
+        monkeypatch.setattr(used, "LAST_STATE_CONNECT", 0.05)
+        monkeypatch.setattr(used, "LAST_STATE_WAIT", 0.05)
+    api = Api()
+
+    async def going():
+        task = asyncio.ensure_future(run(api, "rocky9", "us-sea", False, tmp_path))
+        while not asked and not task.done():
+            await asyncio.sleep(0.01)
+        if ends == "cancelled":
+            task.cancel()
+        [result] = await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5)
+        return result
+
+    result = asyncio.run(going())
+    assert asked == ["192.0.2.1"] and len(api.deleted) == 1
+    if ends == "at its limit":
+        assert result.error == "OSError: never came up"
+        assert "last state: cut short, it couldn't be read: TimeoutError" in capsys.readouterr().out
+    else:
+        assert isinstance(result, asyncio.CancelledError)
+
+
+def test_the_last_state_script_runs_to_its_end():
+    said = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-s"], input=proof.LAST_STATE + "say echo from 192.0.2.7 port 9\n",
+        capture_output=True, text=True, timeout=60,
+        env={**os.environ, "SSH_CLIENT": "192.0.2.7 9 22"},
+    )  # fmt: skip
+    assert said.returncode == 0 and said.stdout.endswith("from (this side) port 9\n")
+    assert "== uptime" in said.stdout and "== journalctl -b --no-pager -q -u sshd" in said.stdout
+
+
 def test_in_memory_comes_from_the_mount_table_not_the_device_number():
     mountinfo = "\n".join(
         [
@@ -435,7 +618,7 @@ def test_in_memory_comes_from_the_mount_table_not_the_device_number():
             "28 1 253:1 / /boot rw - xfs /dev/vda1 rw",
         ]
     )
-    memory = proof.memory_devices(mountinfo)
+    memory = proof.devices_of(mountinfo)
     assert memory == {"00:16", "00:2a"}
     btrfs = event("systemd", SYSTEMD, "mknodat", ("chr", "CREATE", "00:1f"), cwd="/")
     assert judge(btrfs, memory).unexpected == ["systemd (/usr/lib/systemd/systemd) mknodat /chr"]
@@ -811,3 +994,279 @@ def test_a_redirect_from_the_api_isnt_followed_so_the_token_goes_nowhere_else(mo
         server.shutdown()
         server.server_close()
     assert asked == ["/v4/regions", "/v4/account"]
+
+
+@dataclasses.dataclass
+class Tried:
+    error: str | None = None
+    found: tuple = ()
+
+    def failures(self):
+        return self.found
+
+
+class Linodes:
+    """Its API, out of reach the first times it's asked."""
+
+    def __init__(self, unreachable=0, left=()):
+        self.unreachable, self.asked, self.deleted = unreachable, 0, []
+        self.left = [{"id": label, "label": label} for label in left]
+
+    def tagged(self):
+        self.asked += 1
+        if self.asked <= self.unreachable:
+            raise OSError("no route")
+        return self.left
+
+    def delete(self, linode_id):
+        self.deleted.append(linode_id)
+
+
+def second_try(tmp_path, monkeypatch, outcomes, api=None, keep=False):
+    """What came of these outcomes, one per try, and the folder each try had."""
+    folders = []
+
+    async def attempt(api, distro, region, keep, work, golden):
+        assert (distro, region, golden, work.is_dir()) == ("arch", "us-sea", "golden", True)
+        folders.append(work)
+        outcome = outcomes[len(folders) - 1]
+        return outcome if isinstance(outcome, Tried) else Tried(outcome)
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    api = api or Linodes()
+    run = proof.with_a_second_try(attempt, api, "arch", "us-sea", keep, tmp_path, "golden")
+    return asyncio.run(run).error, folders
+
+
+def test_a_proof_that_broke_off_is_tried_once_more_when_linode_answers(tmp_path, monkeypatch):
+    api = Linodes(unreachable=3)
+    error, folders = second_try(tmp_path, monkeypatch, ["connection lost", None], api)
+    assert error is None and api.asked == 4
+    assert folders == [tmp_path, tmp_path / "arch-again"]
+
+
+def test_the_first_try_s_server_goes_before_the_second_and_no_other(tmp_path, monkeypatch):
+    mine = proof.run_label("arch")
+    others = [proof.run_label("omarchy"), f"{proof.LABEL_PREFIX}abcdef-arch-1234"]
+    api = Linodes(left=[mine, *others])
+    second_try(tmp_path, monkeypatch, ["lost", None], api)
+    assert api.deleted == [mine]
+
+
+def test_why_the_first_try_broke_off_is_said_on_one_line(tmp_path, monkeypatch, capsys):
+    second_try(tmp_path, monkeypatch, ["it said:\n  no\n  more", None])
+    [_, line] = capsys.readouterr().out.splitlines()
+    assert (
+        line.startswith("arch: ") and proof.SECOND_TRY in line and line.endswith("it said: no more")
+    )
+
+
+def test_a_proof_is_not_tried_a_third_time(tmp_path, monkeypatch):
+    error, folders = second_try(tmp_path, monkeypatch, ["lost", "lost again", None])
+    assert error == "lost again" and len(folders) == 2
+
+
+def test_one_that_ran_to_its_end_or_is_kept_has_no_second_try(tmp_path, monkeypatch):
+    assert len(second_try(tmp_path, monkeypatch, [None])[1]) == 1
+    assert len(second_try(tmp_path, monkeypatch, ["lost"], keep=True)[1]) == 1
+    monkeypatch.setattr(proof, "REACH_AGAIN", -1)
+    assert second_try(tmp_path, monkeypatch, ["lost"], Linodes(unreachable=9)) == (
+        "lost",
+        [tmp_path],
+    )
+
+
+def test_omarchy_s_server_has_room_for_its_packages(monkeypatch):
+    sent = []
+    api = proof.Linode("t")
+    monkeypatch.setattr(api, "call", lambda method, path, body: sent.append(body["type"]))
+    for distro in ("arch", "omarchy"):
+        size = proof.SIZES.get(distro, proof.NANODE)
+        asyncio.run(proof._create_server(api, "label", "image", "region", "key", size=size))
+    assert sent == ["g6-nanode-1", "g6-standard-1"]
+
+
+def test_a_second_try_never_replaces_a_failure_already_found(tmp_path, monkeypatch, capsys):
+    first = Tried("lost", ("the collector wrote: x openat /etc/x",))
+    error, folders = second_try(tmp_path, monkeypatch, [first, None])
+    assert error == "lost" and len(folders) == 1
+    said = capsys.readouterr().out.splitlines()[-1]
+    assert proof.NO_SECOND_TRY in said and "the collector wrote: x openat /etc/x" in said
+
+
+def test_what_each_proof_had_found_wrong_before_it_broke_off():
+    assert proof.Result("arch").failures() == []
+    wrote = proof.Result("arch", audit=proof.Verdict(collector=["x"], unexpected=["y"]))
+    assert wrote.failures() == ["the collector wrote: x", "unexpected write: y"]
+    assert proof.Result("arch", checks_failed=["c"], mail_leaks=["m"]).failures() == [
+        "left the server unmasked: m",
+        "c",
+    ]
+    scored = [proof.Result("arch", band=band, missing=["m"]) for band in ("Low", "High")]
+    assert [r.failures() for r in scored] == [
+        ["not collected: m"],
+        ["scored High", "not collected: m"],
+    ]
+
+
+def run_all(tmp_path, monkeypatch, api):
+    """`prove_all` over two systems whose servers can't be deleted by the proof itself."""
+
+    async def attempt(api, distro, region, keep, work):
+        api.nodes.append({"id": distro, "label": proof.run_label(distro)})
+        return proof.Result(distro, passed=True)
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    monkeypatch.setattr(proof, "linode_token", lambda: "t")
+    monkeypatch.setattr(proof, "Linode", lambda token: api)
+    monkeypatch.setattr(proof, "sweep", lambda api: api.tagged())
+    out = tmp_path / "out.json"
+    args = argparse.Namespace(distro=["arch", "rocky9"], region="r", keep=False, json=out)
+    results = asyncio.run(proof.prove_all(attempt, args, "cc-test-"))
+    assert [r.distro for r in results] == ["arch", "rocky9"]
+    assert [r["passed"] for r in json.loads(out.read_text())] == [True, True]
+
+
+class Flaky:
+    """Linode, out of reach for the calls numbered in `down` (all from the first, for None)."""
+
+    def __init__(self, down):
+        self.down, self.calls, self.nodes = down, 0, []
+
+    def answer(self):
+        self.calls += 1
+        if (self.down is None and self.nodes) or self.calls in (self.down or ()):
+            raise OSError("no route")
+
+    def tagged(self):
+        self.answer()
+        return list(self.nodes)
+
+    def delete(self, linode_id):
+        self.answer()
+        self.nodes = [n for n in self.nodes if n["id"] != linode_id]
+
+    def stackscripts(self):
+        return []
+
+
+# Each call of a run without an outage: the first sweep, the last one's list, its two deletes.
+@pytest.mark.parametrize("down", [(), (1, 2), (2, 3), (3,), (4,), (3, 4, 5)])
+def test_an_outage_at_either_end_loses_no_result_and_no_server(tmp_path, monkeypatch, down):
+    api = Flaky(down)
+    run_all(tmp_path, monkeypatch, api)
+    assert api.nodes == []
+
+
+def test_servers_that_could_not_be_deleted_are_named_loudly(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(proof, "REACH_AGAIN", 0.05)
+    run_all(tmp_path, monkeypatch, Flaky(None))  # the results are there all the same
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith(proof.LEFT_RUNNING) and f"{proof.LABEL_PREFIX}{proof.RUN}-" in last
+
+
+def test_stopping_the_last_sweep_while_it_waits_names_the_servers_too(monkeypatch, capsys):
+    async def job():
+        sweeping = asyncio.ensure_future(proof.sweep_up(Flaky(range(1, 99))))
+        await asyncio.sleep(0.1)
+        sweeping.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await sweeping
+
+    asyncio.run(job())
+    waiting, last = capsys.readouterr().out.splitlines()
+    assert waiting.startswith("waiting up to 15 minutes") and last.startswith(proof.LEFT_RUNNING)
+
+
+def test_a_delete_refused_for_now_is_tried_again(monkeypatch):
+    class Busy(Flaky):
+        def delete(self, linode_id):
+            self.calls += 1
+            if self.calls < 4:
+                raise RuntimeError("Linode API DELETE /linode/instances/1: 429 too many")
+            self.nodes = []
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    api = Busy(())
+    api.nodes = [{"id": 1, "label": proof.run_label("arch")}]
+    asyncio.run(proof.sweep_up(api))
+    assert api.nodes == []
+
+
+def test_a_server_made_without_an_answer_is_looked_for_until_linode_answers(monkeypatch):
+    class Api:
+        looked = 0
+
+        def create(self, *args, size):
+            raise TimeoutError("no answer")
+
+        def find(self, label):
+            self.looked += 1
+            if self.looked < 4:
+                raise OSError("no route")
+            return {"id": 7, "label": label}
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    assert asyncio.run(proof._create_server(Api(), "mine"))["id"] == 7
+
+
+def test_an_analysis_is_done_again_while_the_package_servers_are_out_of_reach(monkeypatch):
+    done = []
+
+    async def analyse():
+        done.append(1)
+        return len(done)
+
+    async def no_wait(seconds):
+        pass
+
+    monkeypatch.setattr(proof.asyncio, "sleep", no_wait)
+    again = proof.with_packages_reached
+    assert asyncio.run(again("arch", analyse, lambda: len(done) < 3)) == 3
+    monkeypatch.setattr(proof, "REACH_AGAIN", -1)
+    assert asyncio.run(again("arch", analyse, lambda: True)) == 4  # not for ever
+
+
+def test_a_connection_lost_during_a_command_is_an_error(tmp_path):
+    """Against a real one: asyncssh by itself returns what had arrived, even for check=True."""
+    import asyncssh
+
+    async def serve(process):
+        process.stdout.write("half of i")
+        await process.stdout.drain()
+        if process.command == "whole":
+            process.exit(0)
+        else:
+            process.get_extra_info("connection").abort()
+
+    class Open(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            return False
+
+    async def job():
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        async with asyncssh.listen(
+            "127.0.0.1", 0, server_host_keys=[key], server_factory=Open, process_factory=serve
+        ) as server:
+            async with asyncssh.connect(
+                "127.0.0.1", server.get_port(), known_hosts=None, config=None, agent_path=None,
+                client_keys=None, username="x",
+            ) as conn:  # fmt: skip
+                conn = proof.Answering(conn)
+                assert (await conn.run("whole", check=True, timeout=10)).stdout == "half of i"
+                with pytest.raises((OSError, asyncssh.Error)):
+                    await conn.run("cut", check=True, timeout=10)
+
+    asyncio.run(job())

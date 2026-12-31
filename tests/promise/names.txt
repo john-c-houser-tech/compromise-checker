@@ -1,0 +1,355 @@
+check account.changes
+check account.changes new
+check account.changes removed
+check account.changes root_group
+check account.changes service_login
+check account.log_changes
+check account.log_changes created
+check account.log_changes deleted
+check account.log_changes group_created
+check account.log_changes group_member_added
+check account.log_changes group_member_removed
+check account.log_changes group_members_set
+check account.log_changes locked
+check account.log_changes modified
+check account.log_changes renamed
+check account.log_changes unlocked
+check account.password
+check account.password password_changed
+check account.password su
+check account.password su_failed
+check account.password sudo_denied
+check account.password sudo_failed
+check account.uid0
+check agent.stopped
+check agent.stopped moved
+check clock.jump
+check container.host_namespace
+check container.new
+check container.new image_changed
+check container.new new
+check container.privileged
+check container.privileged new
+check container.privileged standing
+check files.backdated
+check files.deceptive
+check files.dev
+check files.privileged
+check files.privileged device
+check files.scratch
+check files.unowned
+check files.web
+check files.web changed_script
+check files.web double_extension
+check files.web link
+check files.web new_script
+check files.web outside
+check files.web program
+check files.web secrets
+check files.web upload_script
+check group.privileged
+check history.disabled
+check history.disabled deleted
+check history.disabled emptied
+check history.disabled link
+check history.disabled startup
+check kernel.core_dump
+check kernel.errors
+check kernel.oom_kill
+check kernel.segfault
+check kernel.taint
+check kernel.taint flags
+check kernel.taint unexplained
+check kernel.taint unloaded
+check logs.cleared
+check logs.cleared deleted
+check logs.cleared journal_removed
+check logs.cleared replaced
+check logs.cleared truncated
+check logs.journald_config
+check logs.stopped
+check logs.stopped audit_daemon
+check logs.stopped audit_image
+check logs.stopped audit_rules
+check logs.stopped moved
+check logs.stopped not_running
+check logs.stopped unit
+check mac.disabled
+check mac.disabled apparmor
+check mac.disabled selinux
+check mac.disabled selinux_audit
+check mail.domains
+check mail.relay
+check mail.relay open_relay
+check mail.relay relay
+check mail.volume
+check mail.volume deliveries
+check mail.volume queue
+check mail.web_user
+check net.config
+check net.config empty_chain
+check net.config f2b_after_reboot
+check net.config file
+check net.config firewall
+check net.config json_lost
+check net.config package_new
+check net.config package_update
+check net.directory
+check net.directory ldap_kerberos
+check net.directory smb_winrm
+check net.f2b_chain_rule
+check net.firewall_comment
+check net.hidden_listener
+check net.listener
+check net.managed_chain
+check net.metadata
+check net.peer
+check net.peer new_destination
+check net.peer tor
+check net.promiscuous
+check net.transfer
+check net.transfer archive
+check net.transfer counters
+check net.transfer tool
+check net.tunnel
+check pack.detection
+check pack.exposure
+check pack.exposure cant_judge
+check pack.exposure mitigation_missing
+check pack.exposure stale_code
+check pack.exposure vulnerable
+check pack.exposure was_exposed
+check package.changed
+check package.changed config
+check package.changed file
+check package.changed lists
+check package.changed mode
+check package.changed permissions
+check package.changed privilege
+check package.changed program
+check pam.changes
+check pam.changes added
+check pam.changes authselect_config
+check pam.changes changed
+check pam.changes differs
+check pam.changes downgrade
+check pam.changes elsewhere
+check pam.changes first_look
+check pam.changes include_only
+check pam.changes new_package
+check pam.changes official_update
+check pam.changes owner_changed
+check pam.changes owner_unverified
+check pam.changes owners_cut
+check pam.changes owners_unread
+check pam.changes package_exec
+check pam.changes package_new
+check pam.changes package_update
+check pam.changes packages_unread
+check pam.changes service_link
+check pam.changes unexamined
+check pam.changes unhashed
+check pam.changes version_unknown
+check pam.changes version_unverified
+check persistence.at_jobs
+check persistence.changes
+check persistence.changes at
+check persistence.changes cron
+check persistence.changes home_bin
+check persistence.changes home_bin_system
+check persistence.changes home_bin_unchecked
+check persistence.changes hooks
+check persistence.changes loader
+check persistence.changes package_new
+check persistence.changes package_update
+check persistence.changes skel_copy
+check persistence.changes startup
+check persistence.changes systemd
+check persistence.homes
+check persistence.homes autostart
+check persistence.homes home_bin_shadow
+check persistence.homes linger
+check persistence.homes unit
+check persistence.ld_preload
+check process.executable
+check process.executable deleted
+check process.executable kernel_thread
+check process.executable memory
+check process.executable replaced
+check process.executable scratch
+check process.hidden
+check process.hidden covered
+check process.injected
+check process.injected deleted
+check process.injected libffi
+check process.injected memory
+check process.injected replaced
+check process.injected scratch
+check process.injected shared
+check process.miner
+check process.reverse_shell
+check software.global
+check software.packages
+check software.packages automatic
+check software.packages foreign
+check software.packages installed
+check software.packages omarchy_name
+check software.packages removed
+check software.packages replaced
+check software.packages upgraded
+check software.repository
+check software.repository above
+check software.repository key
+check software.repository order
+check software.repository package_update
+check software.repository repository
+check software.repository signatures
+check software.tools
+check software.tools attack_tool
+check software.tools compiler
+check ssh.authorized_keys
+check ssh.authorized_keys new_key
+check ssh.authorized_keys options
+check ssh.authorized_keys unattributed
+check ssh.guessed
+check ssh.login
+check ssh.login new_address
+check ssh.login root_login
+check ssh.login_hours
+check sshd.config
+check sshd.config authentication
+check sshd.config forwarding
+check sshd.config keys
+check sshd.config other
+check sudo.rules
+check system.reboot
+check system.reboot operator
+check system.reboot planned
+check system.reboot power_button
+check system.reboot unclean
+check system.reboot unexplained
+check web.errors
+check web.exploit
+check web.exploit answered
+check web.exploit refused
+check web.new_script_hit
+check web.noise
+check web.worker_child
+check web.worker_child history
+check web.worker_child live
+check web.worker_child too_long
+event account.created
+event account.deleted
+event account.locked
+event account.modified
+event account.password_changed
+event account.renamed
+event account.unlocked
+event group.created
+event group.member_added
+event group.member_removed
+event group.members_set
+event logind.session_end
+event logind.session_new
+event session.closed
+event session.opened
+event ssh.invalid_user
+event ssh.login.abandoned
+event ssh.login.accepted
+event ssh.login.failed
+event ssh.login.too_many_failures
+event su.failed
+event su.switch
+event sudo.command
+event sudo.denied
+event sudo.failed
+finding band critical
+finding band high
+finding band info
+finding band low
+finding band medium
+finding category compromise indicator
+finding category exposure
+finding category hygiene
+profile base
+profile build
+profile database
+profile mail
+profile web
+setting advisor.api
+setting advisor.api_key_source
+setting advisor.base_url
+setting advisor.effort
+setting advisor.enabled
+setting advisor.fallback
+setting advisor.fallback_model.api
+setting advisor.fallback_model.api_key_source
+setting advisor.fallback_model.base_url
+setting advisor.fallback_model.model
+setting advisor.inference_geo
+setting advisor.max_cost_per_run
+setting advisor.model
+setting advisor.redaction
+setting advisor.triage_model
+setting analysis.minutes_per_host
+setting base_profile
+setting exec_records
+setting home_text
+setting notify_command
+setting packs.apply
+setting packs.source
+setting prior
+setting retention_days
+setting stale_after_days
+setting updates.check
+setting verify.almalinux
+setting verify.enabled
+setting verify.older_versions
+setting verify.rocky
+setting verify.seconds_per_run
+setting verify.seconds_per_server
+setting verify.ubuntu_archive
+setting web_access_logs
+snapshot section accounts
+snapshot section authorized_keys
+snapshot section authselect
+snapshot section checksum_store
+snapshot section containers
+snapshot section crash_dumps
+snapshot section cron
+snapshot section firewall_rules
+snapshot section global_packages
+snapshot section groups
+snapshot section hooks
+snapshot section host
+snapshot section interfaces
+snapshot section kernel_modules
+snapshot section listeners
+snapshot section log_config
+snapshot section logging
+snapshot section mail_config
+snapshot section mail_files
+snapshot section network_files
+snapshot section package_changes
+snapshot section package_history
+snapshot section package_sources
+snapshot section packages
+snapshot section pam
+snapshot section pam_rules
+snapshot section peers
+snapshot section php_settings
+snapshot section privileged_files
+snapshot section resolver
+snapshot section shell_history
+snapshot section software_files
+snapshot section ssh_files
+snapshot section sshd_config
+snapshot section startup
+snapshot section sudo_files
+snapshot section sudo_rules
+snapshot section systemd
+snapshot section unowned_executables
+snapshot section unusual_files
+snapshot section web_config
+snapshot section web_files
+snapshot section web_served

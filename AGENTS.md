@@ -7,7 +7,8 @@ repository. Read them before making changes.
 
 An agentless, read-only compromise checker for RHEL 9+, Ubuntu 22.04+, Arch Linux and Omarchy
 servers. Answers one question: has this server been broken into? Not a
-vulnerability scanner or patching tool. AGPL-3.0, pre-release (0.x). The
+vulnerability scanner or patching tool. AGPL-3.0. What 1.0.0
+promises is in README.md, "What you can count on". The
 controller needs Python 3.12 or later; the collector runs on the server's own
 Python (see below).
 
@@ -18,6 +19,16 @@ Python (see below).
   pass. Lint + format + tests all must pass before a change is considered
   done.
 - Full bar: `ruff check . && ruff format --check . && pytest -n auto`
+
+## Names that have to stay
+
+`tests/promise/` lists the commands, options, settings, whitelist and threat pack
+fields, check names and JSON report fields that people's scripts and files use,
+with an example of each file. Don't rename or drop one, ask more of what people
+already have, or edit those lists or examples to make a change work: keep the old
+name working beside the new one, or ask the maintainer. A new name gets listed
+with `python tests/test_promise.py`; a new JSON report field is added to
+`report.txt` by hand.
 
 ## Where work goes
 

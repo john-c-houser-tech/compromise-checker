@@ -2069,6 +2069,7 @@ def test_an_added_config_file_not_owned_by_root_is_never_matched():
 # --- P.4: the checks use the config files' results (#250) ----------------------------------
 
 from checker.checks import Context, run_checks  # noqa: E402
+from checker.checks.packaged import own_when_first_read  # noqa: E402
 
 
 def config_findings(before, after, files=None, results=None):
@@ -3198,3 +3199,196 @@ def test_a_package_removed_from_omarchy_is_judged_by_whose_it_was():
     assert status(archs).status == "not affected"
     assert status(archs, previous_snapshot=had).removed_at  # built on the machine, it said then
     assert status(None).untold == ["php-fpm"]
+
+
+# --- Repository files (John, 2026-12-26) --------------------------------------------------
+
+REPO = "/etc/yum.repos.d/rocky.repo"
+EXTRAS = "/etc/yum.repos.d/rocky-extras.repo"
+OLD_REPOS, NEW_REPOS = "9.9-1.0.el9", "9.9-1.1.el9"
+
+
+def repo_snap(files, version=OLD_REPOS, listed=True, keys=None):
+    taken = config_snap({}, {})
+    taken.sections["packages"] = Section(
+        {"rocky-repos noarch": {"version": version, "manager": "rpm"}}
+    )
+    signing = {k: dict(item(v), record="signing_key") for k, v in (keys or {}).items()}
+    taken.sections["software_files"] = Section({**files, **signing})
+    if listed:  # a collector from before these owners were sent has no such list
+        owners = {f: owner("rocky-repos", "noarch") for f in (REPO, EXTRAS, *(keys or {}))}
+        taken.live["repository_owners"] = {"complete": True, "owners": owners}
+    return taken
+
+
+def shipped(by_path):
+    return {path: {"sha256": digest, "mode": "0644"} for path, digest in by_path.items()}
+
+
+def repository_findings(before, after, old, new):
+    both = VersionsVerifier({OLD_REPOS: shipped(old), NEW_REPOS: shipped(new)})
+    found = config_findings(before, after, both)
+    return [
+        (f.band, f.variant, sorted(f.entities)) for f in found if f.check == "software.repository"
+    ]
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_repository_files_their_distribution_updated_are_one_low_finding(listed):
+    """Rocky's own update of rocky-repos read as a medium for each file (2026-12-26). Also with
+    a baseline from before the collector sent these files' owners."""
+    before = repo_snap({REPO: item(GOOD), EXTRAS: item(GOOD)}, listed=listed)
+    after = repo_snap({REPO: item(BAD), EXTRAS: item(BAD)}, NEW_REPOS)
+    old, new = {REPO: GOOD, EXTRAS: GOOD}, {REPO: BAD, EXTRAS: BAD}
+    assert repository_findings(before, after, old, new) == [
+        ("low", "package_update", [f"path:{EXTRAS}", f"path:{REPO}"])
+    ]
+
+
+def test_a_repository_file_the_update_added_is_part_of_it():
+    before, after = repo_snap({REPO: item(GOOD)}), repo_snap(
+        {REPO: item(GOOD), EXTRAS: item(BAD)}, NEW_REPOS
+    )  # fmt: skip
+    new = {REPO: GOOD, EXTRAS: BAD}
+    added = ("low", "package_update", [f"path:{EXTRAS}"])
+    assert repository_findings(before, after, {REPO: GOOD}, new) == [added]
+    # The old package had it too: someone had deleted it, and it's back.
+    assert repository_findings(before, after, {REPO: GOOD, EXTRAS: GOOD}, new) == [
+        ("medium", "repository", [f"path:{EXTRAS}"])
+    ]
+
+
+@pytest.mark.parametrize(
+    "now, version, old, new",
+    [
+        (item(BAD), NEW_REPOS, GOOD, GOOD),  # not what the signed package holds
+        (item(BAD), NEW_REPOS, BAD, BAD),  # an operator's edit undone
+        (dict(item(BAD), mode="0666"), NEW_REPOS, GOOD, BAD),
+        (dict(item(BAD), uid=1000), NEW_REPOS, GOOD, BAD),
+        (dict(item(BAD), content_masked=1), NEW_REPOS, GOOD, BAD),  # a password in it
+        (item(BAD), "9.9-0.9.el9", GOOD, BAD),  # moved back to an older version
+        (item(BAD), "9.9-1.2.el9", GOOD, BAD),  # a version the distribution doesn't have
+    ],
+)
+def test_any_other_change_of_a_repository_file_stays_medium(now, version, old, new):
+    before, after = repo_snap({REPO: item(GOOD)}), repo_snap({REPO: now}, version)
+    assert repository_findings(before, after, {REPO: old}, {REPO: new}) == [
+        ("medium", "repository", [f"path:{REPO}"])
+    ]
+
+
+def test_a_repository_file_no_package_owns_and_a_signing_key_stay_medium():
+    mine, key = "/etc/yum.repos.d/mine.repo", "/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9"
+    before = repo_snap({mine: item(GOOD)}, keys={key: GOOD})
+    after = repo_snap({mine: item(BAD)}, NEW_REPOS, keys={key: BAD})
+    found = repository_findings(before, after, {mine: GOOD, key: GOOD}, {mine: BAD, key: BAD})
+    assert sorted(found) == [
+        ("medium", "key", [f"path:{key}"]),
+        ("medium", "repository", [f"path:{mine}"]),
+    ]
+
+
+def test_a_repository_file_s_mode_its_update_put_back_is_part_of_it():
+    before = repo_snap({REPO: dict(item(GOOD), mode="0755")})
+    after = repo_snap({REPO: item(GOOD)}, NEW_REPOS)
+    assert repository_findings(before, after, {REPO: GOOD}, {REPO: GOOD}) == [
+        ("low", "package_update", [f"path:{REPO}"])
+    ]
+    # With no update of the package, nobody's update did it.
+    same = repo_snap({REPO: item(GOOD)})
+    assert repository_findings(before, same, {REPO: GOOD}, {REPO: GOOD}) == [
+        ("medium", "repository", [f"path:{REPO}"])
+    ]
+
+
+@pytest.mark.parametrize(
+    "now, band",
+    [
+        ({}, "low"),
+        ({"uid": 1000, "mode": "0666"}, "medium"),
+        ({"sha256": BAD, "content_sha256": "c" * 64}, "medium"),  # its text isn't the file hashed
+    ],
+)
+def test_a_file_two_modules_read_counts_as_an_update_only_if_both_saw_it_alike(now, band):
+    """dnf.conf is a hook file too, and its result comes from that section's copy."""
+    conf = "/etc/dnf/dnf.conf"
+    before, after = repo_snap({conf: item(GOOD)}), repo_snap(
+        {conf: dict(item(BAD), **now)}, NEW_REPOS
+    )  # fmt: skip
+    for taken, digest in ((before, GOOD), (after, BAD)):
+        taken.sections["hooks"] = Section({conf: item(digest)})
+        for owners in ("config_owners", "repository_owners"):
+            taken.live[owners] = {
+                "complete": True,
+                "owners": {conf: owner("rocky-repos", "noarch")},
+            }
+    found = repository_findings(before, after, {conf: GOOD}, {conf: BAD})
+    assert [b for b, _, _ in found] == [band]
+
+
+# --- Places of systemd's an older baseline's collector didn't read -------------------------
+
+XDG, SLEEP = "/etc/xdg/systemd/user", "/usr/lib/systemd/system-sleep/hook"
+
+
+@pytest.mark.parametrize("late", [True, False])
+@pytest.mark.parametrize("scoped", [True, False])  # whether the baseline's collector read them
+def test_an_update_of_a_file_first_read_now_isn_t_a_new_file(late, scoped):
+    """systemd's update makes the stock /etc/xdg/systemd/user link again: with a baseline of
+    0.3.11 it read as a new systemd file."""
+    when = "2026-12-02T00:00:00+00:00" if late else "2026-11-01T00:00:00+00:00"
+    now = {
+        XDG: {"type": "l", "link_target": "../../systemd/user", "uid": 0, "gid": 0, "ctime": when},
+        SLEEP: dict(item(GOOD), type="-", ctime=when),
+        SLEEP + "-mine": dict(item(GOOD), type="-", ctime=when),
+    }
+    owners = {f: owner("systemd", "x86_64") for f in (XDG, SLEEP)}
+    shipped = {XDG: {"link": "../../systemd/user"}, SLEEP: {"sha256": GOOD, "mode": "0644"}}
+    before, after = config_snap({}, owners), config_snap(now, owners, version="252-68.el9")
+    places = {"files": [], "dirs": [], "system": [XDG, "/usr/lib/systemd/system-sleep"]}
+    after.live["systemd_scope"] = places
+    if scoped:
+        before.live["systemd_scope"] = places
+    diff = compare(before, after)
+    versions = VersionsVerifier({"252-67.el9": shipped, "252-68.el9": shipped})
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=diff, baseline_snapshot=before, baseline_time="2026-12-01T00:00:00+00:00",
+        official=official.verify_pam(after, before, diff, versions, "b0"),
+    )  # fmt: skip
+    found = sorted(
+        (f.band, f.variant, sorted(f.entities))
+        for f in run_checks(context)[0] if f.check == "persistence.changes"
+    )  # fmt: skip
+    mine = ("medium", "systemd", [f"path:{SLEEP}-mine"])
+    if scoped:  # read then, and the old package had them: someone had removed them
+        assert found == sorted(("medium", "systemd", [f"path:{p}"]) for p in now)
+    elif late:
+        assert found == [("low", "package_update", [f"path:{XDG}", f"path:{SLEEP}"]), mine]
+    else:
+        assert found == []
+        # Named, so it's looked at before a new baseline accepts it; the packages' own counted.
+        [own] = [g for g in context.gaps if "signed packages" in g]
+        [names] = [g for g in context.gaps if "look through them first" in g]
+        assert own.startswith("2 more") and names.startswith("1 file(s)")
+        assert names.endswith(f"first: {SLEEP}-mine")
+
+
+@pytest.mark.parametrize("how", ["package new since the baseline", "an older version now"])
+def test_a_file_first_read_now_isn_t_an_update_of_a_new_or_older_package(how):
+    places = {"files": [], "dirs": [], "system": ["/usr/lib/systemd/system-sleep"]}
+    now = {SLEEP: dict(item(GOOD), type="-", ctime="2026-12-02T00:00:00+00:00")}
+    owners, shipped = {SLEEP: owner("systemd", "x86_64")}, {SLEEP: {"sha256": GOOD, "mode": "0644"}}
+    before, after = config_snap({}, owners), config_snap(now, owners, version="252-66.el9")
+    if how == "package new since the baseline":
+        before.sections["packages"] = Section({})
+    after.live["systemd_scope"] = places
+    diff = compare(before, after)
+    versions = VersionsVerifier({"252-67.el9": shipped, "252-66.el9": shipped})
+    result = official.verify_pam(after, before, diff, versions, "b0")
+    assert result["config_files"][SLEEP]["outcome"] == "matched"
+    assert not own_when_first_read(result["config_files"][SLEEP])
+    found = config_findings(before, after, results=result)
+    [one] = [f for f in found if f.check == "persistence.changes"]
+    assert one.variant == ("package_new" if how.startswith("package") else "systemd")
+    assert one.band == "medium"

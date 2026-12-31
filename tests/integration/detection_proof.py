@@ -14,11 +14,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import sys
-import tempfile
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import asyncssh
@@ -228,12 +226,16 @@ useradd -m -s /bin/bash ccdata || fail data-account
 runuser -u ccdata -- sh -c 'head -c 62914560 /dev/urandom > /tmp/cc-data.tar.gz' \
     || fail data-archive
 # Over IPv4, started again whenever it stops (the far end may close a slow download), with
-# its errors kept, so a failure says why. It's checked at the end of this script, just
-# before the second collection.
-setsid -f runuser -u ccdata -- sh -c 'while :; do curl -4 -sS --connect-timeout 15 \
-    --limit-rate 2k -o /dev/null \
-    https://mirrors.edge.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz 2>>/tmp/cc-curl.err
-    sleep 2; done' </dev/null >/dev/null 2>&1
+# its errors kept, so a failure says why; an answer that isn't the file is an error too (-f).
+# From two servers at once: one that stops between the check at the end of this script and the
+# second collection leaves the other talking (Rocky 9, 2026-12-26: the only one had stopped).
+for from in mirrors.edge cdn; do
+    setsid -f runuser -u ccdata -- sh -c "while :; do
+        curl -4 -fsS --connect-timeout 15 --limit-rate 2k -o /dev/null \
+            https://$from.kernel.org/pub/linux/kernel/v6.x/linux-6.8.tar.xz \
+            2>>/tmp/cc-curl.$from.err
+        sleep 2; done" </dev/null >/dev/null 2>&1
+done
 # --- Containers (2.9) ---
 # A privileged container mounting the host's root: Docker on Ubuntu,
 # Podman on Rocky (both set up by the read-only proof's setup).
@@ -242,14 +244,27 @@ command -v docker >/dev/null 2>&1 && runtime=docker
 $runtime run -d --privileged -v /:/host --name cc-priv docker.io/library/alpine:latest \
     sleep 3600 >/dev/null || fail container
 sleep 2
-# Last, just before the second collection: the data scene's curl talking.
-for _ in $(seq 120); do
-    pid=$(pgrep -u ccdata -x curl | head -1)
-    [ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," && break
+# Last, just before the second collection: the data scene's curl talking, and for ten seconds
+# already: one that got a short answer connects and is gone again (Rocky 9, 2026-12-26: no curl
+# in the collection, and no error).
+talking() {  # how many of them are
+    count=0
+    for pid in $(pgrep -u ccdata -x curl); do
+        if [ "$(ps -o etimes= -p "$pid" 2>/dev/null || echo 0)" -ge 10 ] \
+            && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid,"; then
+            count=$((count + 1))
+        fi
+    done
+    echo "$count"
+}
+for _ in $(seq 180); do  # both, or after 90 seconds whichever talks
+    [ "$(talking)" -ge 2 ] && break
     sleep 0.5
 done
-[ -n "$pid" ] && ss -tnpH state established 2>/dev/null | grep -q "pid=$pid," \
-    || fail "data-transfer: curl ${pid:-not running}; $(tail -c 200 /tmp/cc-curl.err 2>/dev/null)"
+# On one line: the proof keeps the first alone.
+said=$(tail -qn 1 /tmp/cc-curl.*.err 2>/dev/null | cut -c1-150 | tr '\n' ' ')
+running=$(pgrep -u ccdata -x curl | tr '\n' ' ')
+[ "$(talking)" -ge 1 ] || fail "data-transfer: curl running: ${running:-none}; said: $said"
 """
 
 # Before the baseline: nginx set up to run PHP through PHP-FPM. Rocky's
@@ -433,6 +448,10 @@ class Result:
     other: list[str] = field(default_factory=list)  # findings no behaviour explains
     error: str | None = None
 
+    def failures(self) -> list[str]:
+        """What it had already found wrong, whatever broke it off afterwards."""
+        return self.missing
+
 
 def judge(findings: list[dict], expected: list[Expected]) -> tuple[list, list, list]:
     # A suppressed finding doesn't count: the proof's whitelist covers its
@@ -494,8 +513,9 @@ async def detect(
     label = proof.run_label(distro)
     try:
         node = await proof._create_server(
-            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip()
-        )
+            api, label, proof.IMAGES[distro], region, root_key.export_public_key().decode().strip(),
+            size=proof.SIZES.get(distro, proof.NANODE),
+        )  # fmt: skip
     except Exception as exc:
         result.error = f"could not create the server: {type(exc).__name__}: {exc}"
         return result
@@ -527,6 +547,7 @@ async def detect(
             keepalive_interval=15,
             keepalive_count_max=8,
         ) as conn:
+            conn = proof.Answering(conn)
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             setup = proof.setup_script(
                 distro,
@@ -568,9 +589,11 @@ async def detect(
                     agent_path=None,
                     gss_host=None,
                     config=None,
+                    keepalive_interval=15,
+                    keepalive_count_max=8,
                 ) as admin_conn:
-                    await admin_conn.run("true", timeout=60)
-            except Exception as exc:
+                    await proof.Answering(admin_conn).run("true", timeout=60)
+            except asyncssh.PermissionDenied as exc:  # any other error breaks the proof off
                 result.missing.append(f"ATTACK FAILED: chain-login: {exc}")
         await collect(home, config, scanner, known)
         store = Store(database_file(home))
@@ -618,7 +641,8 @@ async def detect(
         result.band = assessment["score"].get("band")
         result.passed = not result.missing
     except Exception as exc:
-        result.error = f"{type(exc).__name__}: {exc}"
+        result.error = proof.broke(distro, exc)
+        await proof.last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:
             print(f"{distro}: --keep: leaving {label} running (id {node['id']})")
@@ -666,22 +690,7 @@ async def main() -> int:
     if "all" in args.distro:
         args.distro = list(proof.IMAGES)
     proof._cancel_on_sigterm()
-    api = proof.Linode(proof.linode_token())
-    await asyncio.to_thread(proof.sweep, api)
-    try:
-        with tempfile.TemporaryDirectory(prefix="cc-detect-") as work:
-            results = await asyncio.gather(
-                *(
-                    detect(api, d, args.region, args.keep, Path(work), args.golden)
-                    for d in args.distro
-                )
-            )
-    finally:
-        if not args.keep:
-            await asyncio.to_thread(proof.sweep_run, api)
-    if args.json:
-        args.json.write_text(json.dumps([asdict(r) for r in results], default=str, indent=1))
-    return 0 if report(list(results)) else 1
+    return 0 if report(await proof.prove_all(detect, args, "cc-detect-", args.golden)) else 1
 
 
 if __name__ == "__main__":

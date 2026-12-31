@@ -66,6 +66,11 @@ pre-release of `0.1.0`, the next final is `0.1.1` or later.
 From the newest commit on `main`, after the change that sets the version has been merged:
 
 1. Refresh and audit the lists, and refresh Arch's and Omarchy's keys, as above, and merge any change first.
+   Then check that an update keeps what people have. This sets everything up with older releases, against
+   throwaway containers, and takes it over with this code. It needs Docker and takes about two minutes:
+
+       python tests/integration/update_proof.py
+
 2. Tag the commit, and don't push the tag yet: `git switch main && git pull --ff-only && git tag vVERSION`.
 3. Build it. Use `--final` instead of `--prerelease` for a final release, and add `--security-fix` for one
    that machines should be told to hurry with:

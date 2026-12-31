@@ -145,7 +145,7 @@ def new_host_problems(host: Host, before: Host | None = None) -> list[tuple[str,
         or UNSAFE_IN_ADDRESS.search(address)
         or not address.isprintable()
     ):
-        problems.append(("address", "a host name or IP address, and nothing else"))
+        problems.append(("address", "type a host name or an IP address, such as web1.example.com"))
     user = host.user
     if changed("user") and (
         not user
@@ -154,17 +154,19 @@ def new_host_problems(host: Host, before: Host | None = None) -> list[tuple[str,
         or user[0] == "-"
         or not user.isprintable()  # it's printed in a terminal by `checker hosts list`
     ):
-        problems.append(("user", "an account name, as the server knows it"))
+        problems.append(("user", "type the account's name as the server knows it"))
     if changed("group") and host.group is not None and not _NAME.fullmatch(host.group):
         # A group's whitelist is a file named after it.
-        problems.append(("group", "letters, digits, '.', '_' and '-' only; at most 63 characters"))
+        problems.append(
+            ("group", "use only letters, digits, '.', '_' and '-', and at most 63 characters")
+        )
     path = host.key_path
     if (
         changed("key_path")
         and path is not None
         and (not path.startswith(("/", "~/")) or len(path) > 4096 or not path.isprintable())
     ):
-        problems.append(("key_path", "a full path, starting with / or ~/"))
+        problems.append(("key_path", "type a full path, starting with / or ~/"))
     return problems
 
 

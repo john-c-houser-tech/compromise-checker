@@ -3,6 +3,7 @@ unusual places, live processes."""
 
 from datetime import timedelta
 
+import pytest
 from test_checks import T0, accounts, ev, of, run  # noqa: F401 - accounts unused here
 from test_snapshot import host_records, snapshot_of_records
 
@@ -784,6 +785,43 @@ def test_hidden_processes():
     assert finding.band == "critical" and "pid 66" in finding.summary
 
 
+def _cover(pid, **fields):
+    return {"mounts": 1, "whole": True, "point": f"/proc/{pid}", "fstype": "ext4", **fields}
+
+
+@pytest.mark.parametrize(
+    ("cover", "words"),
+    [
+        (_cover(66, root="/tmp/empty"), "(mounted there: /tmp/empty on ext4)"),
+        (_cover(66, root="/", fstype="tmpfs"), "(mounted there: / on tmpfs)"),
+        (_cover(66, root="/1", fstype="proc"), "(mounted there: process 1's folder)"),
+        (_cover(66, root="/9//deleted", fstype="proc"), "(mounted there: process 9's folder)"),
+        ({}, None),  # nothing covers it
+        ({"mounts": 1}, "over /proc/66,"),  # what is mounted there unread: still reported
+    ],
+)
+def test_a_process_covered_by_a_mount_is_hidden(cover, words):
+    live = {"processes": [{"pid": 66, "hidden": False, "covered": cover}, proc(67, "y")]}
+    found = of(run([], snap(live)), "process.hidden")
+    if words is None:
+        assert found == []
+        return
+    [finding] = found
+    assert (finding.band, finding.variant) == ("critical", "covered")
+    assert finding.summary.startswith("process 66: something is mounted over /proc/66")
+    assert words in finding.summary
+    assert finding.entities == ["pid:66"]
+
+
+def test_a_mount_over_one_file_of_a_process_says_which():
+    cover = _cover(66, whole=False, point="/proc/66/cmdline", root="/x")
+    live = {"processes": [proc(66, "nginx", exe="/usr/sbin/nginx", covered=cover)]}
+    [finding] = of(run([], snap(live)), "process.hidden")
+    assert finding.title == "A process with a mount over part of its folder in /proc"
+    assert "mounted over /proc/66/cmdline, so what ps and top show" in finding.summary
+    assert "nginx" not in " ".join(finding.entities)  # may be false
+
+
 def _tool_tree(collector_stdin=None):
     """sshd listener (29) → session (30) → sudo (31) → the collector (32)."""
     collector = {
@@ -803,6 +841,28 @@ def _tool_tree(collector_stdin=None):
 
 
 TCP = {"protocol": "tcp", "state": "established"}
+
+
+def test_a_covered_process_is_found_though_it_seems_the_tools_own():
+    """A file mounted over its stat can name the tool's own session as its parent."""
+    fake = {**proc(66, "bash", covered=_cover(66, whole=False)), "ppid": 32}
+    live = {"processes": [*_tool_tree(), fake]}
+    own_login = ev("ssh.login.accepted", own=True, user="scanner", pid=30)
+    [finding] = of(run([own_login], snap(live)), "process.hidden")
+    assert finding.entities == ["pid:66"]
+
+
+def test_a_table_of_mounts_not_read_whole_is_a_gap(tmp_path):
+    def gaps(**summary):
+        extra = [
+            {"type": "record", "module": "processes", "name": "process_summary", "data": summary}
+        ]
+        return snapshot_of_records(host_records(extra=extra), tmp_path).sections["listeners"].gaps
+
+    words = "mounts over processes' folders not all read"
+    assert words in gaps(mounts_complete=False)
+    assert words not in gaps(mounts_complete=True)
+    assert words not in gaps(listing_complete=True)  # an older collector
 
 
 def test_reverse_shells_but_not_the_tools_own_session():
@@ -1170,6 +1230,70 @@ def test_mode_changes_by_what_they_allow():
         ("/usr/bin/sudo", "high"),
         ("/usr/share/x/data", "medium"),
     ]
+
+
+def test_a_file_only_the_group_root_may_now_write_is_low_while_root_is_alone_in_it():
+    """Linode's Arch image ships /etc writable by its group (John, 2026-12-26)."""
+    etc = {
+        **{"package": "at", "results": ["mode"], "expected_mode": "40755", "mode": "40775"},
+        **{"now_mode": "40775", "uid": 0, "gid": 0, "access_list": False},
+    }
+    root, http = {"uid": 0, "gid": 0}, {"uid": 33, "gid": 33}
+    people = {"root": root, "http": http}
+    groups = {"root": {"gid": 0, "members": ["root"]}, "http": {"gid": 33, "members": []}}
+
+    # As on a real Arch server: atd's real group is root's, and sudo acts as root.
+    running = [proc(1, "systemd", uids=[0] * 4, gids=[0] * 4)]
+    running.append(proc(2, "atd", uids=[0, 2, 2, 2], gids=[0, 2, 2, 2]))
+    running.append(proc(3, "sudo", uids=[1000, 0, 0, 0], gids=[0] * 4))
+    whole = {"process_summary": {"listing_complete": True}}
+    known = {**whole, "processes": running}
+
+    def rated(path="/etc", people=people, groups=groups, live=known, **changed):
+        sections = {"accounts": people, "groups": groups} if people else {}
+        sections["package_changes"] = {path: {**etc, **changed}}
+        [finding] = of(run([], snap(live, **sections)), "package.changed")
+        return finding
+
+    assert rated().band == "low" and "lists no other account" in rated().summary
+    assert rated(groups={**groups, "root": {"gid": 0, "members": []}}).band == "low"
+    # An access list, or not known: a named account may be the one that can write.
+    assert rated(access_list=True).band == "medium"
+    assert rated(access_list=None).band == "medium"
+    before = {k: v for k, v in etc.items() if k != "access_list"}  # an older collector
+    old = snap(known, accounts=people, groups=groups, package_changes={"/etc": before})
+    assert of(run([], old), "package.changed")[0].band == "medium"
+    # Someone else in the group: listed, by their own group, or under a second name for it.
+    assert rated(groups={**groups, "root": {"gid": 0, "members": ["eve"]}}).band == "medium"
+    assert rated(people={**people, "eve": {"uid": 1000, "gid": 0}}).band == "medium"
+    assert rated(groups={**groups, "wheel2": {"gid": 0, "members": ["eve"]}}).band == "medium"
+    # Not known who is in it.
+    assert rated(people=None).band == "medium"
+    assert rated(people={**people, "odd": {"uid": 5, "gid": None}}).band == "medium"
+    # Something running in the group as someone else, or not known.
+    service = proc(9, "grafana", uids=[472] * 4, gids=[0] * 4)
+    odd = proc(9, "grafana", uids=None, gids=None)
+    for other in (service, odd):
+        assert rated(live={**whole, "processes": [*running, other]}).band == "medium"
+    assert rated(live=whole).band == "medium"
+    cut = {"process_summary": {"listing_complete": False}, "processes": running}
+    assert rated(live=cut).band == "medium"
+    assert rated(live={"processes": running}).band == "medium"
+    # Others gained something too, if only reading.
+    for path, before, after in (
+        ("/root", "40750", "40775"),
+        ("/etc/sudoers.d/x", "100440", "100464"),
+        ("/usr/share/x/key", "100600", "100664"),
+    ):
+        assert rated(path, expected_mode=before, mode=after, now_mode=after).band == "medium"
+    # Everyone may write, another group, another owner too, or a critical program.
+    assert rated(mode="40777", now_mode="40777").band == "medium"
+    assert rated(gid=33).band == "medium"
+    assert rated(results=["mode", "owner"], uid=33, owner="http").band == "medium"
+    program = {"expected_mode": "100755", "mode": "100775", "now_mode": "100775"}
+    assert rated("/usr/bin/sudo", **program).band == "high"
+    # What else came with it is rated as before.
+    assert rated(mode="42775", now_mode="42775").band == "high"
 
 
 def test_pacman_lists_changed_by_their_own_packages_updates_are_information():

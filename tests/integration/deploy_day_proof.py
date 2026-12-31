@@ -25,11 +25,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import sys
-import tempfile
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -40,11 +38,13 @@ import golden
 import readonly_proof as proof
 import yaml
 
+from checker.analysis import load_official
 from checker.assess import analyze
 from checker.baseline import accept, usable_bundles
 from checker.checks import COMPROMISE
 from checker.evidence import Store, database_file, initialise, load_config, load_identity
 from checker.inventory import Host
+from checker.official import summary as official_summary
 from checker.official import verifier_for
 from checker.whitelist import directory, read_layer
 from checker.whitelist import load as whitelist_load
@@ -317,8 +317,10 @@ STEPS = (
     _step("patch", {"pam.changes"}, variants={"official_update"}),
     # Config and start-up files the distribution's own packages explain (#250).
     _step(
-        "patch", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_update"}
-    ),  # fmt: skip
+        "patch",
+        {"pam.changes", "persistence.changes", "net.config", "software.repository"},
+        variants={"package_update"},
+    ),
     _step(
         "packages", {"pam.changes", "persistence.changes", "net.config"}, variants={"package_new"}
     ),  # fmt: skip
@@ -599,6 +601,8 @@ class Result:
             for p in o.problems
         ]
 
+    failures = problems  # what a second try mustn't replace
+
     def judge(self) -> None:
         if self.patched is not None and self.patched < MIN_PATCHED:
             self.inconclusive = (
@@ -621,6 +625,8 @@ def _connect(address: str, user: str, key, known: Path):
         gss_host=None,
         config=None,
         connect_timeout=30,
+        keepalive_interval=15,  # so a connection that's gone is noticed, in two minutes
+        keepalive_count_max=8,
     )
 
 
@@ -693,6 +699,7 @@ async def prove(
             deadline,
         )
         async with _connect(address, "root", root_key, known) as conn:
+            conn = proof.Answering(conn)
             controller = (await conn.run("echo $SSH_CLIENT", check=True, timeout=60)).stdout
             setup = proof.SETUP.replace("{controller}", controller.split()[0]).replace(
                 "{scanner_key}", scanner_key.export_public_key().decode().strip()
@@ -718,15 +725,22 @@ async def prove(
             recipients = load_config(home).recipients
             layer = host_layer(home, distro)
 
-            def analysed() -> dict[str, Any]:
+            async def once() -> dict[str, Any]:
                 return analyze(
                     store, distro, identity, recipients,
                     whitelist=whitelist_load(home, distro, None),
                     verifier=verifier_for(load_config(home).verify, home),
                 )  # fmt: skip
 
+            def offline() -> int:
+                row = store.bundle(usable_bundles(store, distro)[-1]["id"])
+                return (official_summary(load_official(store, row, identity)) or {}).get("offline")
+
+            async def analysed() -> dict[str, Any]:
+                return await proof.with_packages_reached(distro, once, offline)
+
             await detection.collect(home, config, scanner, known)
-            analysed()  # the baseline, every PAM module checked against its package
+            await analysed()  # the baseline, every PAM module checked against its package
             print(f"{distro}: baseline collected; deploying")
 
             start = datetime.now(UTC) - MARGIN
@@ -745,7 +759,7 @@ async def prove(
             end = datetime.now(UTC) + MARGIN
 
             await detection.collect(home, config, scanner, known)
-            deployed = analysed()
+            deployed = await analysed()
             result.steps = steps_seen(deployed)
             result.without_notice = without_notice(deployed)
 
@@ -757,7 +771,7 @@ async def prove(
             merged = merged_notice(yaml.safe_load(own) or {}, yaml.safe_load(text))
             layer.write_text(yaml.safe_dump(merged, sort_keys=False), encoding="utf-8")
             try:
-                result.with_notice = with_notice(analysed(), ids)
+                result.with_notice = with_notice(await analysed(), ids)
             finally:
                 layer.write_text(own, encoding="utf-8")  # the host's own rules, as they were
 
@@ -780,12 +794,13 @@ async def prove(
             accept(store, distro, "The deploy, reviewed (deploy-day proof).", identity,
                    recipients, bundle)  # fmt: skip
             await detection.collect(home, config, scanner, known)
-            result.after_baseline = after_baseline(analysed())
+            result.after_baseline = after_baseline(await analysed())
 
         finally:
             store.close()
     except Exception as exc:
-        result.error = f"{type(exc).__name__}: {exc}"
+        result.error = proof.broke(distro, exc)
+        await proof.last_state(distro, node, work / f"{distro}-known_hosts", root_key)
     finally:
         if keep:
             print(f"{distro}: --keep: leaving {label} running (id {node['id']})")
@@ -847,20 +862,7 @@ async def main() -> int:
     )  # fmt: skip
     args = parser.parse_args()
     proof._cancel_on_sigterm()
-    api = proof.Linode(proof.linode_token())
-    await asyncio.to_thread(proof.sweep, api)
-    try:
-        with tempfile.TemporaryDirectory(prefix="cc-deploy-") as work:
-            results = await asyncio.gather(
-                *(prove(api, d, args.region, args.keep, Path(work), args.golden)
-                  for d in args.distro)
-            )  # fmt: skip
-    finally:
-        if not args.keep:
-            await asyncio.to_thread(proof.sweep_run, api)
-    if args.json:
-        args.json.write_text(json.dumps([asdict(r) for r in results], default=str, indent=1))
-    return 0 if report(list(results)) else 1
+    return 0 if report(await proof.prove_all(prove, args, "cc-deploy-", args.golden)) else 1
 
 
 if __name__ == "__main__":

@@ -224,7 +224,7 @@ scoring, not the parsers or the collector.
 ## Calibration
 
 The ratios are expert estimates. Plan 2.10 tunes them against fresh
-servers on all seven images (false alarms) and the detection proof's
+servers of all nine systems (false alarms) and the detection proof's
 compromised servers (detections), and records the results here.
 `tests/integration/calibrate.py` runs three proofs (on throwaway servers,
 with John's approval). It judges done-means 2 (every clean image Low, with
@@ -246,6 +246,39 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A process with something mounted over its folder in `/proc` is critical** (John, 2026-12-30;
+  `CHECKS_VERSION` 64), as other hidden processes are. It takes root, attackers are known to do
+  it, and no ordinary software is known to.
+- **Repository files their distribution's own update changed are one low finding, in place of a
+  medium for each** (John, 2026-12-26; `CHECKS_VERSION` 59). Rocky's `rocky-repos` 9.9-1.1
+  changed five `.repo` files, and the calibration's deploy day showed five mediums, though each
+  file was exactly the signed package's. They're now held to the signed package as config files
+  are (#250), before the update and after it. Any file that doesn't match keeps its medium, and
+  so does every signing key.
+- **A fix keeps its date through an Ubuntu release upgrade** (John, 2026-12-29;
+  `CHECKS_VERSION` 62; `plans/release-upgrade-exposure-plan-2026-12-29.md`). A server moved from
+  24.04 to 26.04 read 37%: three threats fixed within days in October counted as open for 43 to
+  71 days, which took the prior from 2.4% to 16.9%. Its earlier packages were judged by 26.04's
+  entries, and PHP, taken off for the upgrade and put back, was dated to the day it came back.
+  With both put right it should read about 7%, worked out from the formula. An exposure can come out longer too: a
+  vulnerable package the upgrade took away, which the new release's entries don't name, now counts.
+- **An audit log that ended before the server's first start is low, in place of high** (John,
+  2026-12-27; `CHECKS_VERSION` 61). A new AlmaLinux 9 server made from AlmaLinux's own cloud
+  image read 38%: the image comes with the audit log of its making, which ends with a stop. It
+  reads 4.4% now. `docs/checks.md` says what has to agree; any other stop stays high.
+- **A package's folder with the mode its own service gives it is no longer a finding** (John,
+  2026-12-26; `CHECKS_VERSION` 60). A clean AlmaLinux 10 server read 7.5%, against 2.0% for the
+  other RHEL images, from one medium: `fwupd`'s package ships `/var/lib/fwupd` closed, and its
+  own service opens it for reading at each start. `docs/checks.md` says what keeps the medium.
+- **A network configuration file whose dates alone changed is no longer a finding** (2026-12-26;
+  `CHECKS_VERSION` 59). The same deploy day showed a medium for `/etc/nsswitch.conf`, which the
+  update had left with the same content, owner and mode. The repository and start-up checks
+  already pass over such a file. Only a file read whole with nothing masked counts as the same.
+- **A package file only the group `root` may now write is low, in place of medium** (John,
+  2026-12-26; `CHECKS_VERSION` 58). Linode's Arch image ships `/etc` and `/var/cache/pacman`
+  so, and those two mediums made a clean Arch server Elevated (19.7%). With `root` alone in
+  that group nobody gained any access. With the low rating the same server reads 5.8%, Low.
+  What keeps the medium is in `docs/checks.md`.
 - **Weak findings together add at most log 3**
   (`plans/first-check-scoring-plan-2026-12-20.md`, John 2026-12-20; `SCORING_VERSION` 8). A
   production web server's first check, with its false alarms fixed, still read Elevated: the
@@ -336,20 +369,34 @@ Each change, with the reason the results gave for it:
   a look; the fixes above stop clean servers producing them.
 
 <!-- calibration:start -->
-Calibration run of 2026-10-29 (tests/integration/calibrate.py).
+Calibration of 2026-12-27. The compromised servers, the deploy day and the clean Arch server ran
+on Linode (tests/integration/calibrate.py), before that day's last fixes for clean servers. The
+other clean servers ran the same proof (tests/integration/readonly_proof.py) on our own virtual
+machines, with the code prepared for 0.3.12: the internet connection failed during their run on
+Linode. Those machines came from each distribution's cloud image, with the firewall and audit
+packages Linode's images have; Omarchy's was set up on Arch's image.
 
 | Clean image | Probability | Band | Compromise findings by band |
 |---|---|---|---|
-| alma10 | 5.8% | Low | 2 info, 9 low |
-| alma9 | 5.8% | Low | 2 info, 9 low |
-| rocky10 | 5.8% | Low | 2 info, 9 low |
-| rocky9 | 5.8% | Low | 2 info, 9 low |
-| ubuntu22.04 | 5.8% | Low | 3 info, 6 low |
-| ubuntu24.04 | 5.8% | Low | 3 info, 4 low |
-| ubuntu26.04 | 5.8% | Low | 3 info, 4 low |
+| alma10 | 4.4% | Low | 11 info, 2 low |
+| alma9 | 4.4% | Low | 11 info, 2 low |
+| arch | 4.4% | Low | 3 info, 2 low |
+| omarchy | 2.0% | Low | 14 info |
+| rocky10 | 4.4% | Low | 11 info, 2 low |
+| rocky9 | 4.4% | Low | 11 info, 2 low |
+| ubuntu22.04 | 2.0% | Low | 10 info |
+| ubuntu24.04 | 2.0% | Low | 7 info |
+| ubuntu26.04 | 2.0% | Low | 7 info |
 
 | Compromised image | Probability | Band | Behaviours and chains |
 |---|---|---|---|
-| rocky9 | 100.0% | Critical | 32 found, 0 missed |
-| ubuntu24.04 | 100.0% | Critical | 32 found, 0 missed |
+| arch | 100.0% | Critical | 34 found, 0 missed |
+| omarchy | 100.0% | Critical | 34 found, 0 missed |
+| rocky9 | 100.0% | Critical | 35 found, 0 missed |
+| ubuntu24.04 | 100.0% | Critical | 35 found, 0 missed |
+
+| Deploy image | Without notice | With notice | After a new baseline | Rules used |
+|---|---|---|---|---|
+| rocky9 | Critical (100.0%); left: 2 high, 23 medium, 28 low, 12 info | Low (5.8%); left: 3 low, 53 info | Low (2.0%); left: 16 info | 2 |
+| ubuntu24.04 | Critical (100.0%); left: 2 high, 21 medium, 20 low, 10 info | Low (7.5%); left: 1 medium, 43 info | Low (2.0%); left: 15 info | 2 |
 <!-- calibration:end -->

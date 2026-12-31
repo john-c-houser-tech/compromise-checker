@@ -15,6 +15,7 @@ from checker.checks.packaged import (
     explains,
     from_new_package,
     mode_put_back,
+    own_when_first_read,
     unverified_note,
     updated,
 )
@@ -50,6 +51,66 @@ def _band(path: str, installing: bool) -> str:
     return "medium"
 
 
+def _ships(path: str) -> bool:
+    """Where packages put files: what a unit's link leads to there is package.changed's too."""
+    return path.startswith("/usr/") and not path.startswith("/usr/local/")
+
+
+def _followed(item: dict) -> bool:
+    return "target_sha256" in item or "target_ctime" in item
+
+
+# What tells that the file a link leads to changed: its hash, or, for one that isn't hashed (a
+# second name, a size or a name the collector refuses), its change time; or that a link on the
+# way there was moved to another file.
+OF_TARGET = {"target_sha256", "target_ctime", "resolved"}
+
+
+def _unread(item: dict) -> bool:
+    return item.get("hash_skipped") is not None
+
+
+def _moved(fields: dict, current: dict) -> bool:
+    """A link that leads to another file though it says the same: one on the way was changed.
+    Not one whose files are both hashed and the same."""
+    return (
+        current.get("type") == "l"
+        and "link_target" not in fields
+        and all(fields.get("resolved") or [None])
+        and ("target_sha256" in fields or "target_sha256" not in current)
+    )
+
+
+def _own_target(item: dict) -> bool:
+    """False for a link that leads to a file elsewhere. A signed package vouches for where its
+    link points, never for that file."""
+    return not _followed(item) or _ships(str(item.get("resolved") or ""))
+
+
+def _band_of(context: Context, path: str, item: dict, what: list | None, installing: bool) -> str:
+    """The band of a new (`what` is None) or changed file. The loader's own files first, and what
+    a link in their place leads to: always high."""
+    startup = context.items("startup")
+    if path in LOADER or any((startup.get(p) or {}).get("resolved") == path for p in LOADER):
+        return "high"
+    if _nobody_s(context, path, item):
+        return "medium"
+    return _link_band(path, item, what, installing)
+
+
+def _link_band(path: str, current: dict, what: list | None, installing: bool) -> str:
+    """The band with what a link leads to counted: by that file alone if only it changed, else
+    by whichever of the two is worse."""
+    if what is not None and "resolved" in what:  # a link on the way there was moved (_moved)
+        return "medium"
+    if not _followed(current) or (what is not None and not OF_TARGET & set(what)):
+        return _band(path, installing)
+    target = "low" if installing and _ships(str(current.get("resolved") or "")) else "medium"
+    if what is not None and set(what) <= OF_TARGET:
+        return target
+    return target if _band(path, installing) == "low" else _band(path, installing)
+
+
 def _installing(context: Context) -> bool:
     """Whether packages were installed or updated since the baseline (their
     checksum lists changed)."""
@@ -67,6 +128,7 @@ def _is_file(item: dict) -> bool:
 
 
 SKEL = "/etc/skel/"
+UNLOOKED_SHOWN = 20  # files named in the note of those a baseline's collector didn't look for
 
 
 def _home_of(path: str, item: dict) -> str | None:
@@ -152,6 +214,40 @@ FIRST_SYSTEM = (
     "/etc/rc.d", "/etc/xdg/autostart",
 )  # fmt: skip
 
+# The places of systemd's read since 0.3.12, which a baseline without a systemd_scope didn't have.
+_PLACES = ("/etc", "/run", "/usr/local/lib", "/usr/lib")
+_BOOT_KINDS = ("tmpfiles.d", "modules-load.d", "modprobe.d", "binfmt.d")
+BOOT_VENDOR = tuple(f"/usr/lib/{kind}/" for kind in _BOOT_KINDS)
+NEW_UNIT_PLACES = {
+    "dirs": [".config/systemd/user.attached"],
+    "system": [
+        "/etc/systemd/system.attached", "/run/systemd/system.attached", "/etc/xdg/systemd/user",
+        "/usr/local/share/systemd/user", "/usr/share/systemd/user",
+        "/usr/lib/systemd/system-shutdown", "/usr/lib/systemd/system-sleep",
+        *(f"{p}/environment.d" for p in _PLACES),
+        *(
+            f"{p}/systemd/{who}-environment-generators" for p in _PLACES
+            for who in ("system", "user")
+        ),
+        *(
+            f"{p}/systemd/{name}" for p in _PLACES[1:]
+            for name in ("system.conf", "user.conf", "system.conf.d", "user.conf.d")
+        ),
+        *(f"{p}/{kind}" for p in _PLACES for kind in _BOOT_KINDS),
+    ],
+}  # fmt: skip
+
+
+# The files the collector looks for by name (its CRON_FILES, STARTUP_FILES and HOOK_FILES;
+# systemd's own were read by no baseline that needs this, but in /etc).
+NAMED_FILES = frozenset((
+    "/etc/crontab", "/etc/anacrontab", "/etc/cron.allow", "/etc/cron.deny", "/etc/at.allow",
+    "/etc/at.deny", "/etc/systemd/system.conf", "/etc/systemd/user.conf", "/etc/sddm.conf",
+    "/etc/gdm/custom.conf", "/etc/gdm3/custom.conf", "/etc/apt/apt.conf", "/etc/dpkg/dpkg.cfg",
+    "/etc/dnf/dnf.conf", "/etc/yum.conf", "/etc/pacman.conf",
+    *(p for p in FIRST_SYSTEM if not p.endswith((".d", "/zsh", "/fish", "/skel", "/autostart"))),
+))  # fmt: skip
+
 
 # Omarchy's backups of a home's Hyprland files (hyprland.lua.bak.1793220217): not loaded, but
 # only in ~/.config/hypr: elsewhere a ".bak" name runs all the same (bash sources every file in
@@ -214,21 +310,111 @@ def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     return _late(item, context)
 
 
-def _target_first_hashed(fields: dict, current: dict) -> bool:
-    """A link in a home's start-up folder whose target the baseline's collector didn't follow
-    (before A.5c only a named file's was, ~/.bashrc): its hash now is a first look, not a
-    change. A link whose target was followed then and not hashed stays judged."""
-    old_target = fields["target_sha256"][0]
-    old_resolved = fields["resolved"][0] if "resolved" in fields else current.get("resolved")
-    return old_target is None and old_resolved is None and current.get("record") == "file"
+def _behind_link(context: Context, item: dict) -> str | None:
+    """The same for a file behind a folder that is a link, followed since 0.3.12."""
+    if context.baseline_snapshot is None or _followed_links(context):
+        return None
+    return _late(item, context)
+
+
+def _refused_then(context: Context, section: str, path: str, item: dict) -> str | None:
+    """The same for a file the baseline's collector looks for by name but recorded nothing of, as
+    it has a second name (/etc/crontab, before 0.3.12)."""
+    then = context.baseline_snapshot and context.baseline_snapshot.sections.get(section)
+    if not then or path not in NAMED_FILES or _followed_links(context):
+        return None
+    if not {f"unreadable_file: {p}" for p in (path, item.get("resolved"))} & set(then.gaps):
+        return None
+    return _late(item, context)
+
+
+def _new_unit_place(context: Context, path: str, item: dict) -> str | None:
+    """The same for a systemd file, in a place the baseline's collector didn't read."""
+    now = context.snapshot.live.get("systemd_scope")
+    if context.baseline_snapshot is None or not isinstance(now, dict):
+        return None
+    then = context.baseline_snapshot.live.get("systemd_scope")
+    home = _home_of(path, item)
+
+    def read(scope: dict) -> bool:
+        if home is not None:
+            return _in_scope(scope, path[len(home) + 1 :])
+        return _in_system(scope.get("system") or [], path)
+
+    unread = not read(then) if isinstance(then, dict) else read(NEW_UNIT_PLACES)
+    return _late(item, context) if read(now) and unread else None
+
+
+def _nobody_s(context: Context, path: str, item: dict) -> bool:
+    """A file in the vendor folders of what is applied at boot, or one a link leads to,
+    that the collector named as no package's: no update brought it."""
+    unowned = context.snapshot.live.get("unowned_boot_files") or {}
+    return path in unowned.get("paths", []) or (
+        _followed(item) and item.get("resolved") in unowned.get("linked_unowned", [])
+    )
+
+
+def _package_s_by_record(context: Context, path: str) -> bool:
+    """A file in the vendor folders of what is applied at boot that a package owns, by the
+    server's own records. Whether it's still as the package has it is package.changed's."""
+    unowned = context.snapshot.live.get("unowned_boot_files") or {}
+    return (
+        path.rpartition("/")[0] + "/" in BOOT_VENDOR  # systemd reads no folder below them
+        and unowned.get("complete") is True
+        and path not in unowned.get("paths", [])
+    )
+
+
+def _package_s_target(context: Context, item: dict) -> bool:
+    """The same for the file a unit's link leads to (podman's generators, dracut's services),
+    if the collector looked it up and found its package. It doesn't for a home's link."""
+    unowned = context.snapshot.live.get("unowned_boot_files") or {}
+    target = str(item.get("resolved") or "")
+    return (
+        "target_sha256" in item
+        and _ships(target)
+        and unowned.get("complete") is True
+        and target in unowned.get("linked", [])
+    )
+
+
+def _followed_links(context: Context) -> bool:
+    """Whether the baseline's collector followed the system's links (since 0.3.12): it says so in
+    two modules' scopes, as one of them can fail."""
+    live = context.baseline_snapshot.live if context.baseline_snapshot else {}
+    scopes = [live.get(name) for name in ("systemd_scope", "home_startup_scope")]
+    return any(isinstance(scope, dict) and scope.get("links") is True for scope in scopes)
+
+
+def _target_first_hashed(context: Context, path: str, fields: dict, current: dict) -> bool:
+    """A link whose target the baseline's collector recorded nothing of: its hash or its change
+    time now is a first look, not a change. Never one a collector made that followed them all
+    (0.3.12). An older one hashed what a home's links led to where it said so (`resolved`), and
+    said where some of the system's led, with nothing of what was there."""
+    if _followed_links(context):
+        return False
+
+    def then(key: str):
+        return fields[key][0] if key in fields else current.get(key)
+
+    if then("target_sha256") is not None or then("target_ctime") is not None:
+        return False
+    if "target_sha256" not in fields:
+        return True  # not hashed now either
+    if _in_home(path, current):
+        return then("resolved") is None and current.get("record") == "file"
+    return "resolved" not in fields or fields["resolved"][0] is None
 
 
 def _late(item: dict, context: Context) -> str:
     """ "since" when a file changed after the baseline (its ctime), so it is judged all the same;
     else "unseen"."""
-    changed, since = item.get("ctime"), context.baseline_time
+    times = [item.get("ctime")]
+    if item.get("target_ctime"):  # a unit's link: the file it leads to counts as well
+        times.append(item["target_ctime"])
     try:
-        late = datetime.fromisoformat(str(changed)) > datetime.fromisoformat(str(since))
+        since = datetime.fromisoformat(str(context.baseline_time))
+        late = any(datetime.fromisoformat(str(t)) > since for t in times)
     except (TypeError, ValueError):
         late = True  # not known: judged
     return "since" if late else "unseen"
@@ -388,9 +574,12 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
 def changes(context: Context) -> list[Finding]:
     findings = []
     copied: list[tuple[str, str]] = []  # (section, path): a new home's copies of /etc/skel
-    unlooked: list[str] = []  # home files the baseline's collector didn't look for
+    unlooked: list[str] = []  # files the baseline's collector didn't look for
+    unlooked_own = 0  # and how many more of them are their signed packages' own
+    unlooked_packaged = 0  # or a package's, by the server's records
     in_bin: list[tuple[str, str, str]] = []  # (section, path, how): other files in homes' bins
     names = _system_names(context)
+    to_packages: list[tuple[str, str]] = []  # links whose packaged targets an update changed
     explained: list[tuple[str, str, str, str, dict]] = []
     newly: list[tuple[str, str, str, str, dict]] = []
     installing = _installing(context)
@@ -401,36 +590,74 @@ def changes(context: Context) -> list[Finding]:
             if not _is_file(item) or _transient_scope(path) or _not_loaded(section, path, item):
                 continue
             result = config_result(context, section, path)
-            if explains(result, "added"):  # the distribution's own file, an update (#250)
+            unseen = None
+            if item.get("reached_from"):
+                unseen = _behind_link(context, item)
+            elif section == "startup":
+                unseen = _newly_looked_for(context, path, item)
+            elif section == "systemd":
+                unseen = _new_unit_place(context, path, item)
+            unseen = unseen or _refused_then(context, section, path, item)
+            if (context.items(section).get(path) or {}).get("devices_only") is True:
+                continue  # /run's list of this kernel's devices, made again at each boot
+            own_target = _own_target(item)
+            if (
+                own_target
+                and (unseen == "unseen" or (unseen and installing))
+                and _package_s_by_record(context, path)
+            ):
+                unlooked_packaged += 1
+                continue
+            if own_target and (
+                explains(result, "added")  # the distribution's own file, an update (#250)
+                or (section == "systemd" and unseen == "since" and own_when_first_read(result))
+            ):
                 explained.append((section, path, "added", path, result))
                 continue
-            if from_new_package(result):  # its own, from a package new since the baseline
+            if (
+                unseen == "since"
+                and not own_target
+                and own_when_first_read(result)
+                and _late({"ctime": item.get("target_ctime")}, context) == "unseen"
+            ):
+                # An update remade its package's link (Ubuntu's modules.conf), and the file it
+                # leads to is as old as the baseline.
+                unlooked.append(path)
+                continue
+            if own_target and from_new_package(
+                result
+            ):  # its own, from a package new since the baseline
                 newly.append((section, path, "added", path, result))
                 continue
             if _from_skel(context, section, path, context.items(section).get(path) or item):
                 copied.append((section, path))
                 continue
-            unseen = _newly_looked_for(context, path, item) if section == "startup" else None
             current = context.items(section).get(path) or item
             in_home_bin = section == "startup" and _home_bin(path, current)
             if unseen == "unseen" and not (
                 in_home_bin
                 and _bin_tier(names, path, current) in ("sensitive", "system", "unknown")
             ):
-                unlooked.append(path)  # a system command's name is always judged
+                # A system command's name is always judged.
+                if own_target and own_when_first_read(result):
+                    unlooked_own += 1
+                else:
+                    unlooked.append(path)
                 continue
             if in_home_bin:
                 if not _bin_finding(context, section, path, "added", findings, unseen, names):
                     in_bin.append((section, path, "added"))
                 continue
             if unseen == "since":
-                note = "the baseline's collector didn't look for it; it changed after the baseline"
+                note = (
+                    "the baseline's collector recorded nothing of it; it changed after the baseline"
+                )
             findings.append(
                 Finding(
                     "persistence.changes",
                     f"A new {section} file",
                     COMPROMISE,
-                    _band(path, installing),
+                    _band_of(context, path, current, None, installing),
                     path + unverified_note(result),
                     [f"path:{path}"],
                     [context.change_ref(section, path, "added")],
@@ -443,9 +670,32 @@ def changes(context: Context) -> list[Finding]:
             current = context.items(section).get(path, {})
             if not _is_file(current) or _not_loaded(section, path, current):
                 continue
+            if current.get("devices_only") is True:
+                continue
             what = sorted(set(fields) & (CONTENT | OWNERSHIP))
-            if "target_sha256" in what and _target_first_hashed(fields, current):
-                what.remove("target_sha256")
+            if not what and _unread(current):
+                # Never hashed, so its change time is all that tells of an edit.
+                what = ["target_ctime" if current.get("type") == "l" else "ctime"]
+                what = [w for w in what if w in fields and w in current]
+            first = bool({"target_sha256", "target_ctime"} & set(what)) and _target_first_hashed(
+                context, path, fields, current
+            )
+            if _moved(fields, current):
+                what = sorted({*what, "resolved"})
+            late = None
+            if section == "systemd" or (first and current.get("target_ctime")):
+                late = _late({"ctime": current.get("target_ctime")}, context)
+            packaged = _package_s_target(context, current)
+            if first and late != "since":
+                what = [w for w in what if w not in OF_TARGET]
+                if late and not what:  # a unit's link: named, as a file first read now is
+                    if packaged:
+                        unlooked_packaged += 1
+                    else:
+                        unlooked.append(path)
+            if packaged and installing and what == ["target_sha256"]:
+                to_packages.append((section, path))  # what is there is package.changed's
+                continue
             if not what:
                 continue  # only its times or inode: touched, not changed
             if section == "startup" and _home_bin(path, current):
@@ -453,7 +703,9 @@ def changes(context: Context) -> list[Finding]:
                     in_bin.append((section, path, "changed"))
                 continue
             result = config_result(context, section, path)
-            if explains(result, "changed") or mode_put_back(result, fields):
+            if not OF_TARGET & set(what) and (
+                explains(result, "changed") or mode_put_back(result, fields)
+            ):
                 explained.append((section, path, "changed", path, result))
                 continue
             findings.append(
@@ -461,8 +713,15 @@ def changes(context: Context) -> list[Finding]:
                     "persistence.changes",
                     f"A {section} file changed",
                     COMPROMISE,
-                    _band(path, installing),
-                    f"{path}: {', '.join(what)}" + unverified_note(result),
+                    _band_of(context, path, current, what, installing),
+                    f"{path}: {', '.join(what)}"
+                    + (
+                        ", the only sign of an edit, as the file isn't read"
+                        f" ({current.get('hash_skipped')})"
+                        if set(what) <= {"ctime", "target_ctime"}
+                        else ""
+                    )
+                    + unverified_note(result),
                     [f"path:{path}"],
                     [context.change_ref(section, path, "changed")],
                     new=context.new_since_previous(section, path),
@@ -470,6 +729,26 @@ def changes(context: Context) -> list[Finding]:
                     variant=_kind(section, path),
                 )
             )
+    for section in SECTIONS:
+        paths = sorted(p for s_, p in to_packages if s_ == section)
+        if not paths:
+            continue
+        findings.append(
+            Finding(
+                "persistence.changes",
+                f"Files of packages that {section} links lead to were updated",
+                COMPROMISE,
+                "low",
+                f"{len(paths)} link(s), each to a file an installed package owns by the server's"
+                f" own records, with packages updated since the baseline: {', '.join(paths[:6])}"
+                + (f" and {len(paths) - 6} more" if len(paths) > 6 else ""),
+                [f"path:{p}" for p in paths],
+                [context.change_ref(section, p, "changed") for p in paths],
+                new=any(context.new_since_previous(section, p) for p in paths),
+                uncertain=context.uncertain(section),
+                variant=section,
+            )
+        )
     if in_bin:
         paths = sorted(p for _, p, _ in in_bin)
         findings.append(
@@ -489,11 +768,23 @@ def changes(context: Context) -> list[Finding]:
             )
         )
     if unlooked:
+        shown = sorted(unlooked)[:UNLOOKED_SHOWN]
+        more = len(unlooked) - len(shown)
         context.gaps.append(
-            f"{len(unlooked)} start-up file(s) the baseline's collector didn't look for, "
-            f"unchanged since the baseline (such as {sorted(unlooked)[0]}), aren't judged new: "
-            "one that was there before isn't told apart from one added since; a new baseline "
-            "compares them"
+            f"{len(unlooked)} file(s) the baseline's collector didn't look for, "
+            "unchanged since the baseline, aren't judged new: one that was there before isn't "
+            "told apart from one added since. A new baseline accepts them as they are, so look "
+            f"through them first: {', '.join(shown)}" + (f" and {more} more" if more else "")
+        )
+    if unlooked_own:
+        context.gaps.append(
+            f"{unlooked_own} more file(s) the baseline's collector didn't look for are the same "
+            "as in their signed packages"
+        )
+    if unlooked_packaged:
+        context.gaps.append(
+            f"{unlooked_packaged} more file(s) the baseline's collector didn't look for belong to "
+            "installed packages, by the server's own records"
         )
     if copied:
         paths = sorted(p for _, p in copied)

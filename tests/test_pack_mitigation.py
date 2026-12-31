@@ -179,11 +179,11 @@ def test_a_downgrade_back_restarts_the_clock():
 
 
 def test_an_earlier_collection_that_had_the_fix_bounds_it():
-    earlier = [(datetime(2026, 10, 22, tzinfo=UTC), dpkg("8.3.6-0ubuntu0.24.04.7"))]
+    earlier = [(datetime(2026, 10, 22, tzinfo=UTC), dpkg("8.3.6-0ubuntu0.24.04.7"), "ubuntu:24.04")]
     found = judge(PACK, UBUNTU, dpkg("8.3.6-0ubuntu0.24.04.7", LATER), [], NOW, True, [], earlier)
     assert found.exposed_until.startswith("2026-10-22") and not found.fix_time_exact
     # A different version then: it may have changed in between, so no bound.
-    changed = [(datetime(2026, 10, 22, tzinfo=UTC), dpkg("8.3.6-0ubuntu0.24.04.6"))]
+    changed = [(datetime(2026, 10, 22, tzinfo=UTC), dpkg("8.3.6-0ubuntu0.24.04.6"), "ubuntu:24.04")]
     later = judge(PACK, UBUNTU, dpkg("8.3.6-0ubuntu0.24.04.7", LATER), [], NOW, True, [], changed)
     assert later.exposed_until.startswith("2026-10-28")
 
@@ -413,7 +413,7 @@ def test_an_uncertain_history_time_isnt_exact():
 
 
 def test_an_earlier_vulnerable_listing_means_a_later_install_isnt_fresh():
-    earlier = [(datetime(2026, 10, 21, tzinfo=UTC), dpkg(V5))]
+    earlier = [(datetime(2026, 10, 21, tzinfo=UTC), dpkg(V5), "ubuntu:24.04")]
     history = [event("install", V6, "2026-10-25T00:00:00+00:00")]
     found = judge(PACK, UBUNTU, dpkg(V6), [], NOW, True, history, earlier, True)
     assert found.share == pytest.approx(0.5)

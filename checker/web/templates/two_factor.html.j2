@@ -8,11 +8,13 @@
 {{ draw.coil("coil coil-large") }}
 <h1>Enter your code</h1>
 <p>Open your authenticator app and type the six digits it shows for this account. If you've lost your phone, type one of your recovery codes instead. <a href="{{ url('help') }}#recovering-access">Getting back in</a></p>
-{{ parts.problem_list(problems) }}
+{% set alone = parts.only_about(problems, "code") %}
+{% if not alone %}{{ parts.problem_list(problems) }}{% endif %}
 <form method="post">
   {{ csrf_input }}
   <input type="hidden" name="next" value="{{ next }}">
-  <div class="field"><label for="f-code">Code</label>{{ parts.said(errors, "code") }} <input id="f-code" name="code" inputmode="text" autocomplete="one-time-code" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "code") }}></div>
+  <div class="field"><label for="f-code">Code</label>{{ parts.said(errors, "code") }} <input id="f-code" name="code" inputmode="text" autocomplete="one-time-code" required{% if alone or not problems %} autofocus{% endif %}{{ parts.about(errors, "code") }}></div>
   <button>Continue</button>
 </form>
+{% if wrong_code %}<p class="note">If you never turned this on, or no code works, someone may have your password. <a href="{{ url('help') }}#recovering-access">What to do</a></p>{% endif %}
 {% endblock %}

@@ -1333,6 +1333,12 @@ class Lockdown(unittest.TestCase):
         installer._run = fake
         return fake
 
+    def test_ssh_held_by_systemd_is_found_while_a_login_prompt_starts(self):
+        held = (
+            'LISTEN 0 4096 *:22 *:* users:(("(agetty",pid=898,fd=200),("systemd",pid=1,fd=200))\n'
+        )
+        self.assertEqual(installer.ssh_ports(held, "[::]:22 (Stream)\n"), ["22"])
+
     def test_ssh_ports_are_those_other_machines_can_reach(self):
         self.assertEqual(installer.ssh_ports(SS_SSH), ["22"])
         held = 'LISTEN 0 4096 *:22 *:* users:(("systemd",pid=1,fd=200))\n'
@@ -2384,6 +2390,29 @@ class LimitAndNotesReviewed(unittest.TestCase):
         for line in ("RestrictAddressFamilies=AF_UNIX", "PrivateNetwork=yes", "ProtectHome=yes"):
             self.assertIn(line + "\n", service)
         self.assertIn(" -I -S /x/machine_status.py ", service)
+
+
+class StartingPrograms(unittest.TestCase):
+    """As `ss` showed a new Rocky 9 just after it booted (2026-12-27)."""
+
+    HELD = (
+        ' 0 4096 0.0.0.0:111 0.0.0.0:* users:(("(agetty",pid=898,fd=31),("(agetty",pid=897,fd=31),'
+        '("rpcbind",pid=689,fd=4),("systemd",pid=1,fd=31))\n'
+    )
+
+    def test_a_login_prompt_about_to_start_is_no_sign_of_use(self):
+        self.assertEqual(installer.signs_of_use("LISTEN" + self.HELD, PASSWD, "sam"), [])
+        self.assertEqual(installer.udp_signs("UNCONN" + self.HELD), [])
+
+    def test_the_program_that_has_the_port_is_named(self):
+        other = "LISTEN" + self.HELD.replace("rpcbind", "nginx").replace(":111", ":80")
+        [sign] = installer.signs_of_use(other, PASSWD, "sam")
+        self.assertEqual(sign.what, "nginx is accepting connections on port 80")
+
+    def test_a_port_only_such_a_name_has_still_counts(self):
+        alone = 'LISTEN 0 1 0.0.0.0:4444 0.0.0.0:* users:(("(x",pid=9,fd=3))\n'
+        [sign] = installer.signs_of_use(alone, PASSWD, "sam")
+        self.assertEqual(sign.what, "(x is accepting connections on port 4444")
 
 
 class UdpSigns(unittest.TestCase):

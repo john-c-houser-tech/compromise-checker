@@ -329,6 +329,7 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
         UNKNOWN_RELEASE,
         judge,
         prior_raise,
+        release_of,
     )
     from checker.packs.format import MAX_LR
     from checker.packs.mitigation import judge as judge_mitigations
@@ -351,7 +352,8 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
     ):
         collected = parse_time(when) if when else None
         if collected is not None and snap is not None and "packages" in snap.sections:
-            earlier.append((collected, snap.sections["packages"].items))
+            host = snap.sections["host"].items if "host" in snap.sections else {}
+            earlier.append((collected, snap.sections["packages"].items, release_of(host)[0]))
     whole = context.snapshot.sections.get("package_history")
     history_complete = whole is not None and whole.complete
     php = context.snapshot.sections.get("php_settings")
@@ -509,7 +511,7 @@ def exposure_records(exposures: list[Any]) -> list[dict[str, Any]]:
     from checker.packs.exposure import CANT_JUDGE, VULNERABLE
 
     def judged(e) -> bool:
-        if e.status != CANT_JUDGE or e.removed_at:
+        if e.status != CANT_JUDGE or e.removed_at or (e.fixed_at and not e.packages):
             return True
         # An install that can't be judged only because its web root's walk was
         # cut short is a gap, as a package listing collected in part is.

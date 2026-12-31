@@ -64,6 +64,7 @@
 </div>
 {% if not rows and not current_total and not tone %}<p>None of your servers is being checked now. Those you removed are under "No longer checked".</p>
 {% elif not rows %}<p>No servers match this filter.</p>{% endif %}
+{% if rows | length > 1 and tone != "removed" %}<p class="note">Most urgent first.</p>{% endif %}
 <ol class="fleet" role="list">
 {% for row in rows %}
   <li class="server tone-{{ row.tone }}">

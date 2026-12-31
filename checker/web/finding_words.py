@@ -181,7 +181,7 @@ WORDS = {
         "Check what was sent and by which account.",
     ),
     "process.hidden": (
-        "A running program is hidden from the system's own list. Very little legitimate software does this.",
+        "A running program is hidden, or its details are covered up. Very little legitimate software does this.",
         "Treat this as urgent, and have someone investigate before restarting the server.",
     ),
     "process.executable": (
@@ -387,6 +387,10 @@ BY_VARIANT = {
         "Files in the network configuration changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
         "Nothing to do unless this server shows other signs of a break-in.",
     ),
+    ("software.repository", "package_update"): (
+        "Files that say where this server gets its software changed, and each one is exactly the file in the distribution's own signed package for the version the server reports, and the change is what the update between the two versions makes. That is what a normal update looks like.",
+        "Nothing to do unless this server shows other signs of a break-in.",
+    ),
     ("net.config", "package_new"): (
         "New files in the network configuration are exactly the distribution's own, from packages the server says were installed since the last known-good check.",
         "Check that someone you know installed those packages.",
@@ -450,6 +454,10 @@ BY_VARIANT = {
     ("kernel.taint", "unexplained"): (
         "The core of the system shows a module was loaded, but none is listed. A module may be hiding itself, which is one of the most serious kinds of attack.",
         "Treat this as urgent, and have someone investigate before restarting: a restart loses the evidence.",
+    ),
+    ("logs.stopped", "audit_image"): (
+        "The system's audit log stopped once before this server was first started. The image it was made from came with an old log, as AlmaLinux's cloud images do.",
+        "Nothing to do if this server was made from a ready-made image.",
     ),
     ("logs.stopped", "moved"): (
         "This logging program is now running from a different file than before. It may be an impostor.",

@@ -1196,6 +1196,403 @@ def test_a_linked_start_up_file_s_target_is_judged_once_hashed():
     ]
 
 
+def test_systemd_s_places_are_judged_new_only_once_read():
+    from checker.checks import Context, run_checks
+    from checker.checks.persistence import NEW_UNIT_PLACES
+
+    old = {"dirs": [".config/systemd/user"], "system": ["/etc/systemd/system", "/etc/systemd/user"]}
+    now = {k: old[k] + NEW_UNIT_PLACES[k] for k in old}
+
+    def found(path, then=None, ctime="2026-11-01T00:00:00+00:00", scope=now):
+        before, home = snap(systemd={}), path.startswith("/home/")
+        if then is not None:  # None: a baseline from before the scope record
+            before.live["systemd_scope"] = then
+        item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "ctime": ctime,
+                **({"home": "/home/amy"} if home else {})}  # fmt: skip
+        after = snap(systemd={path: item})
+        if scope is not None:
+            after.live["systemd_scope"] = scope
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=after, baseline_id="a",
+            since_baseline=compare(before, after), baseline_snapshot=before,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )  # fmt: skip
+        findings, _ = run_checks(context)
+        said = any("didn't look for" in g for g in context.gaps)
+        return [f.band for f in findings if f.check == "persistence.changes"], said
+
+    late = "2026-11-21T00:00:00+00:00"
+    for path in (
+        "/etc/systemd/system.attached/evil.service",
+        "/usr/lib/systemd/system-environment-generators/10-arch",
+        "/usr/lib/systemd/system.conf",
+        "/etc/xdg/systemd/user",  # the link itself, on the RHEL family and Arch
+        "/home/amy/.config/systemd/user.attached/evil.service",
+    ):
+        # Not read at the baseline: there before it, as far as is known, and said so.
+        assert found(path) == found(path, then=old) == ([], True), path
+        # Changed after the baseline, or read then too: new.
+        assert found(path, ctime=late) == (["medium"], False), path
+        assert found(path, then=now) == (["medium"], False), path
+    # A folder there reached through a link: its files are listed elsewhere, so no scope has them.
+    assert found("/opt/units/evil.service", then=old) == (["medium"], False)
+    for path in ("/etc/systemd/system/a.service", "/home/amy/.config/systemd/user/a.service"):
+        assert found(path) == found(path, then=old) == (["medium"], False), path
+        assert found(path, scope=None) == (["medium"], False), path
+
+
+def test_boot_settings_and_followed_links_are_judged_new_only_once_read():
+    from checker.checks import Context, run_checks
+    from checker.checks.persistence import NEW_UNIT_PLACES
+
+    now = {"dirs": [], "system": ["/etc/systemd/system", *NEW_UNIT_PLACES["system"]], "links": True}
+    early, late = "2026-11-01T00:00:00+00:00", "2026-11-21T00:00:00+00:00"
+    stock, evil = "/usr/lib/tmpfiles.d/systemd.conf", "/usr/lib/tmpfiles.d/evil.conf"
+    whole = {"paths": [evil], "complete": True}
+
+    def found(
+        path,
+        then=None,
+        ctime=early,
+        unowned=whole,
+        before=None,
+        updated=False,
+        official=None,
+        **fields,
+    ):
+        old, new = snap(systemd={path: before} if before else {}), None
+        item = {"sha256": "a" * 64, "mode": "0644", "type": "-", "ctime": ctime, **fields}
+        new = snap(systemd={path: item})
+        if then is not None:
+            old.live["systemd_scope"] = then
+        new.live.update(systemd_scope=now, unowned_boot_files=unowned)
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+            since_baseline=compare(old, new), baseline_snapshot=old,
+            baseline_time="2026-11-20T00:00:00+00:00",
+            official={"config_files": {path: official}} if official else None,
+        )  # fmt: skip
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr("checker.checks.persistence._installing", lambda _: updated)
+            findings, _ = run_checks(context)
+        bands = [f.band for f in findings if f.check == "persistence.changes"]
+        return bands, " ".join(g for g in context.gaps if "didn't look for" in g)
+
+    # A package's, by the server's records: counted, but one changed since the baseline only if
+    # packages were updated (a line in dpkg's lists claims a file). One nobody owns: judged if
+    # it's late, else named.
+    assert found(stock, ctime=late)[0] == ["medium"]
+    below = "/usr/lib/tmpfiles.d/sub/x.conf"  # not listed by the collector: not known
+    assert found(below, ctime=late, updated=True)[0] == ["low"] and below in found(below)[1]
+    for ctime, updated in ((early, False), (early, True), (late, True)):
+        bands, said = found(stock, ctime=ctime, updated=updated)
+        assert bands == [] and said.startswith("1 more") and stock not in said
+    for updated in (False, True):  # an update doesn't explain a file no package owns
+        assert found(evil, ctime=late, updated=updated)[0] == ["medium"]
+        assert found(evil, then=now, updated=updated)[0] == ["medium"]
+    assert evil in found(evil)[1]
+    for unknown in ({"paths": [], "complete": False}, None):
+        assert found(stock, ctime=late, unowned=unknown)[0] == ["medium"]
+        assert stock in found(stock, unowned=unknown)[1]
+    # Not outside those folders, and not once the baseline has them.
+    assert found("/etc/modprobe.d/x.conf", ctime=late)[0] == ["medium"]
+    assert found(stock, then=now)[0] == ["medium"]
+    # /run's list of this kernel's devices, new or changed.
+    nodes = "/run/tmpfiles.d/static-nodes.conf"
+    was = {"sha256": "b" * 64, "mode": "0644", "type": "-"}
+    assert (
+        found(nodes, devices_only=True) == found(nodes, before=was, devices_only=True) == ([], "")
+    )
+    assert found(nodes, devices_only=False, ctime=late)[0] == ["medium"]
+    assert found(nodes, before={**was, "devices_only": True}, devices_only=False)[0] == ["medium"]
+    # A drop-in behind a linked folder.
+    link = {"reached_from": "/etc/systemd/system/sshd.service.d"}
+    assert found("/opt/over/x.conf", **link)[0] == []
+    assert found("/opt/over/x.conf", ctime=late, **link)[0] == ["medium"]
+    assert found("/opt/over/x.conf", then=now, **link)[0] == ["medium"]
+    # The unit a link leads to: its first hash is no change, a later one is.
+    unit = {"type": "l", "link_target": "/opt/a.service", "record": "file"}
+    first = {**unit, "resolved": "/opt/a.service", "target_sha256": "b" * 64, "sha256": None}
+    path = "/etc/systemd/system/a.service"
+    linked = {**unit, "sha256": None, "mode": "0644"}
+    bands, said = found(path, before=linked, target_ctime=early, **first)
+    assert bands == [] and path in said
+    for since in (late, None):  # edited after the baseline, or not known
+        assert found(path, before=linked, target_ctime=since, **first)[0] == ["medium"]
+    was = {**first, "mode": "0644", "target_sha256": "c" * 64}
+    assert found(path, before=was, **first)[0] == ["medium"]
+    # A new link to a file edited since the baseline, in a place first read now; the same for a
+    # link in a linked folder.
+    new = "/etc/tmpfiles.d/x.conf"
+    assert found(new, target_ctime=late, **first)[0] == ["medium"]
+    assert new in found(new, target_ctime=early, **first)[1]
+    assert found("/opt/over/y.conf", target_ctime=late, **first, **link)[0] == ["medium"]
+    # A package's own link (podman's generator, netplan's) follows an update; not one out of
+    # /usr, or into /usr/local, which no package writes.
+    path = "/usr/lib/systemd/system-generators/podman"
+    for target, band in (("/usr/libexec/podman/quadlet", "low"), ("/usr/local/x", "medium"),
+                         ("/opt/x", "medium")):  # fmt: skip
+        to = {**first, "resolved": target}
+        was = {**to, "mode": "0644", "target_sha256": "c" * 64}
+        assert found(path, before=was, updated=True, **to)[0] == [band]
+        assert found(path, before=was, **to)[0] == ["medium"]
+        assert found(path, then=now, updated=True, **to)[0] == [band]
+    # A file a package owns by the server's records (dracut's services): counted when first read,
+    # and all of them in one low finding when packages were updated.
+    known = {"paths": ["/usr/libexec/nobody"], "complete": True,
+             "linked": ["/usr/libexec/podman/quadlet"],
+             "linked_unowned": ["/usr/libexec/nobody"]}  # fmt: skip
+    to = {**first, "resolved": "/usr/libexec/podman/quadlet"}
+    was = {**to, "mode": "0644", "target_sha256": "c" * 64}
+    bands, said = found(path, before=linked, target_ctime=early, unowned=known, **to)
+    assert bands == [] and said.startswith("1 more") and path not in said
+    assert found(path, before=was, updated=True, unowned=known, **to)[0] == ["low"]
+    assert found(path, before=was, unowned=known, **to)[0] == ["medium"]
+    for unknown in ({**known, "linked": []}, {**known, "complete": False}):
+        assert path in found(path, before=linked, target_ctime=early, unowned=unknown, **to)[1]
+    never = "/usr/libexec/never-looked-up"  # as what a home's link leads to
+    assert never not in str(known)
+    home, was = "/home/jch/.config/systemd/user/a.service", {**was, "resolved": never}
+    assert found(home, before=was, unowned=known, **{**to, "resolved": never})[0] == ["medium"]
+    assert path in found(path, before=linked, target_ctime=early, unowned=known,
+                         **{**to, "resolved": never})[1]  # fmt: skip
+    to["resolved"] = "/usr/libexec/nobody"
+    assert path in found(path, before=linked, target_ctime=early, unowned=known, **to)[1]
+    # One the collector looked up and no package owns: no update brought its change.
+    was = {**to, "mode": "0644", "target_sha256": "c" * 64}
+    assert found(path, before=was, updated=True, unowned=known, **to)[0] == ["medium"]
+    # The link says the same and leads elsewhere, to another package's file even: a link on the
+    # way there was moved. A baseline whose collector followed links has nothing to look at first.
+    to = {**unit, "resolved": "/usr/libexec/podman/quadlet"}
+    was = {**to, "mode": "0644", "resolved": "/usr/libexec/other", "target_sha256": "c" * 64}
+    for digest in ({"target_sha256": "b" * 64}, {}):
+        assert found(path, before=was, updated=True, unowned=known, **to, **digest)[0] == ["medium"]
+    inside = {"sha256": None, "mode": "0644", "type": "l", "link_target": "/opt/l",
+              "record": "file"}  # fmt: skip
+    was = {**inside, "resolved": "/usr/lib/systemd/system/good.service"}
+    to = {**inside, "resolved": "/usr/lib/systemd/system/debug-shell.service"}
+    unit_path = "/etc/systemd/system/a.service"
+    assert found(unit_path, before=was, then=now, **to)[0] == ["medium"]
+    assert found(unit_path, before={**inside}, **to)[0] == []  # an older one didn't say
+    to = {**inside, "resolved": "/opt/evil.service", "target_sha256": "b" * 64}
+    for old in (was, {**inside, "resolved": "/dev/null"}, inside):
+        assert found(unit_path, before=old, then=now, target_ctime=early, **to)[0] == ["medium"]
+    # A file that isn't hashed (a second name, its size, its name): its change time tells.
+    for why in ("larger than 8388608 bytes", "is named like a shell history"):
+        file = {"sha256": None, "mode": "0644", "type": "-", "hash_skipped": why}
+        was = {**file, "ctime": early}
+        assert found(unit_path, before=was, ctime=late, **file)[0] == ["medium"], why
+    # A link's own dates are nothing, nor are those of a folder it leads to.
+    for why in ("[Errno 2] No such file or directory", "not a regular file"):
+        link = {**inside, "resolved": "/opt/x", "hash_skipped": why}
+        assert found(unit_path, before={**link, "ctime": early}, ctime=late, **link)[0] == [], why
+    skipped = {"hash_skipped": "is hard-linked, so it could be a protected file"}
+    path, plain = "/etc/systemd/system/a.service", {"sha256": None, "mode": "0644", "type": "-"}
+    was = {**plain, **skipped, "ctime": early}
+    assert found(path, before=was, ctime=late, **{**plain, **skipped})[0] == ["medium"]
+    assert found(path, before=was, ctime=early, **{**plain, **skipped})[0] == []
+    was = {**plain, "ctime": early, "sha256": "a" * 64}  # hashed: its dates alone are nothing
+    assert found(path, before=was, ctime=late)[0] == []
+    to = {**unit, **skipped, "resolved": "/opt/a.service", "sha256": None}
+    was = {**to, "mode": "0644", "target_ctime": early}
+    assert found(path, before=was, target_ctime=late, **to)[0] == ["medium"]
+    assert found(path, before=was, target_ctime=early, **to)[0] == []
+    bands, said = found(path, before=linked, target_ctime=early, **to)
+    assert bands == [] and path in said
+    assert found(path, before=linked, target_ctime=late, **to)[0] == ["medium"]
+    # One no package owns, changed while packages were updated.
+    was = {"sha256": "b" * 64, "mode": "0644", "type": "-"}
+    assert found(evil, before=was, updated=True)[0] == ["medium"]
+    assert found(stock, before=was, updated=True)[0] == ["low"]
+    path = "/usr/lib/systemd/system-generators/podman"
+    # The signed package vouches for where its link points, never for that file.
+    signed = {
+        "outcome": "matched", "older_than_seen": False, "older_than_baseline": False,
+        "baseline_was_package": True, "baseline_lacked": True, "publisher": "ubuntu",
+        "package": "kmod", "link_target": "/usr/lib/a",
+    }  # fmt: skip
+    path, plain = "/etc/modules-load.d/modules.conf", {**unit, "link_target": "/usr/lib/a"}
+    to = {**plain, "resolved": "/etc/modules", "target_sha256": "b" * 64, "sha256": None}
+    was = {**to, "mode": "0644", "target_sha256": "c" * 64}
+    as_signed = {"updated": True, "official": signed}
+    assert found(path, before=was, **as_signed, **to)[0] == ["medium"]
+    assert found(path, ctime=late, target_ctime=late, **as_signed, **to)[0] == ["medium"]
+    # Nor for one with a second name, whose change time is all that tells.
+    unread = {**plain, **skipped, "resolved": "/etc/modules", "sha256": None}
+    was = {**unread, "mode": "0644", "target_ctime": early}
+    assert found(path, before=was, target_ctime=late, **as_signed, **unread)[0] == ["medium"]
+    # An update that only remade the link: the file there, as old as the baseline, is named.
+    bands, said = found(path, ctime=late, target_ctime=early, **as_signed, **to)
+    assert bands == [] and path in said
+    assert found(path, ctime=late, target_ctime=early, updated=True, **to)[0] == ["medium"]
+    assert found(path, then=now, ctime=late, target_ctime=early, **as_signed, **to)[0] == ["medium"]
+    was = {**plain, "mode": "0644", "link_target": "/usr/lib/b", "sha256": None}
+    assert found(path, before=was, **as_signed, **{**plain, "sha256": None})[0] == ["low"]
+
+
+def test_linked_files_an_update_changed_are_one_finding():
+    """dracut's services on the RHEL family: a dozen links, one update."""
+    from checker.checks import Context, run_checks
+
+    folder, targets = "/etc/systemd/system", ["/usr/lib/dracut/a.service", "/usr/lib/dracut/b"]
+
+    def links(digest):
+        return {
+            f"{folder}/{n}.service": {
+                "type": "l", "mode": "0777", "link_target": target, "resolved": target,
+                "target_sha256": digest * 64, "target_ctime": "2026-11-21T00:00:00+00:00",
+            } for n, target in enumerate(targets)
+        }  # fmt: skip
+
+    old, new = snap(systemd=links("a")), snap(systemd=links("b"))
+    new.live["unowned_boot_files"] = {
+        "paths": [], "complete": True, "linked": targets, "linked_unowned": [],
+    }  # fmt: skip
+    context = Context(
+        host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+        since_baseline=compare(old, new), baseline_snapshot=old,
+        baseline_time="2026-11-20T00:00:00+00:00",
+    )  # fmt: skip
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr("checker.checks.persistence._installing", lambda _: True)
+        [found] = [f for f in run_checks(context)[0] if f.check == "persistence.changes"]
+    assert found.band == "low" and found.summary.startswith("2 link(s)")
+    assert len(found.evidence) == 2
+
+
+def test_a_link_moved_as_a_packaged_unit_became_an_alias_is_medium():
+    """Also with packages updated: nothing here says that an update made the alias."""
+    from checker.checks import Context, run_checks
+
+    a, b = "/usr/lib/systemd/system/a.service", "/usr/lib/systemd/system/b.service"
+    wants = "/etc/systemd/system/multi-user.target.wants/a.service"
+    file = {"type": "-", "mode": "0644", "sha256": "a" * 64}
+    alias = {"type": "l", "mode": "0777", "link_target": "b.service", "resolved": b}
+    link = {"type": "l", "mode": "0777", "link_target": a, "resolved": a}
+
+    def bands(old, new, updated):
+        old, new = snap(systemd=old), snap(systemd=new)
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+            since_baseline=compare(old, new), baseline_snapshot=old,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )  # fmt: skip
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr("checker.checks.persistence._installing", lambda _: updated)
+            found = [f for f in run_checks(context)[0] if f.check == "persistence.changes"]
+        return {f.entities[0].removeprefix("path:"): f.band for f in found}
+
+    was, now = {a: file, wants: link}, {a: alias, wants: {**link, "resolved": b}}
+    assert bands(was, now, True) == {a: "low", wants: "medium"}
+    assert bands(was, now, False) == {a: "medium", wants: "medium"}
+
+
+def test_the_loader_s_file_is_high_whatever_its_link_leads_to():
+    from checker.checks import Context, run_checks
+
+    preload, target = "/etc/ld.so.preload", "/usr/lib/x"
+    link = {"type": "l", "mode": "0777", "link_target": "/opt/cur/x", "record": "config_link"}
+    unread = {
+        **link, "resolved": target, "target_ctime": "2026-11-19T00:00:00+00:00",
+        "hash_skipped": "is hard-linked",
+    }  # fmt: skip
+    later = "2026-11-21T00:00:00+00:00"
+    sent = {"type": "-", "mode": "0644", "content_sha256": "a" * 64}
+    for old, new, where in (
+        ({preload: {**link, "resolved": "/opt/a"}}, {preload: {**link, "resolved": "/opt/b"}}, 0),
+        ({preload: unread}, {preload: {**unread, "target_ctime": later}}, 0),
+        (
+            {preload: {**link, "resolved": target}, target: sent},
+            {
+                preload: {**link, "resolved": target},
+                target: {**sent, "content_sha256": "b" * 64},
+            },
+            1,
+        ),
+    ):
+        old, new = snap(startup=old), snap(startup=new)
+        for one in (old, new):
+            one.live["home_startup_scope"] = {"files": [], "dirs": [], "links": True}
+        new.live["unowned_boot_files"] = {
+            "paths": [], "complete": True, "linked": [], "linked_unowned": [target],
+        }  # fmt: skip
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+            since_baseline=compare(old, new), baseline_snapshot=old,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )  # fmt: skip
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr("checker.checks.persistence._installing", lambda _: True)
+            [found] = [f for f in run_checks(context)[0] if f.check == "persistence.changes"]
+        assert (found.band, found.entities) == ("high", [f"path:{(preload, target)[where]}"])
+
+
+def test_an_unread_start_up_link_s_target_against_an_older_baseline():
+    """0.3.11 didn't send when the file behind ~/.bashrc's link changed."""
+    from checker.checks import Context, run_checks
+
+    path, then = "/home/jch/.bashrc", "2026-11-20T00:00:00+00:00"
+    link = {
+        "type": "l", "mode": "0777", "record": "file", "resolved": "/home/jch/d/rc",
+        "link_target": "d/rc", "hash_skipped": "is hard-linked, so it could be a protected file",
+    }  # fmt: skip
+    for when, bands in (("2026-11-01", []), ("2026-11-21", ["medium"])):
+        old = snap(startup={path: link})
+        new = snap(startup={path: {**link, "target_ctime": f"{when}T00:00:00+00:00"}})
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+            since_baseline=compare(old, new), baseline_snapshot=old, baseline_time=then,
+        )  # fmt: skip
+        found = [f.band for f in run_checks(context)[0] if f.check == "persistence.changes"]
+        assert found == bands
+        assert any(path in gap for gap in context.gaps) is (not bands)
+
+
+def test_links_out_of_the_cron_start_up_and_hook_folders():
+    from checker.checks import Context, run_checks
+
+    early, late = "2026-11-01T00:00:00+00:00", "2026-11-21T00:00:00+00:00"
+    link = {"type": "l", "mode": "0777", "record": "file", "link_target": "/opt/a"}
+    hashed = {**link, "resolved": "/opt/a", "target_sha256": "a" * 64, "target_ctime": early}
+    edited = {**hashed, "target_sha256": "b" * 64, "target_ctime": late}
+    packaged = {"resolved": "/usr/share/a"}
+    places = {"cron": "/etc/cron.daily/a", "startup": "/etc/profile.d/a.sh",
+              "hooks": "/etc/apt/apt.conf.d/a"}  # fmt: skip
+
+    def found(section, old, new, updated=False):
+        path = places[section]
+        old, new = snap(**{section: {path: old}}), snap(**{section: {path: new}})
+        new.live["unowned_boot_files"] = {
+            "paths": [], "complete": True, "linked": ["/usr/share/a"], "linked_unowned": [],
+        }  # fmt: skip
+        context = Context(
+            host="h", bundle_id="b", events=[], snapshot=new, baseline_id="a",
+            since_baseline=compare(old, new), baseline_snapshot=old,
+            baseline_time="2026-11-20T00:00:00+00:00",
+        )  # fmt: skip
+        with pytest.MonkeyPatch.context() as patched:
+            patched.setattr("checker.checks.persistence._installing", lambda _: updated)
+            findings = [f for f in run_checks(context)[0] if f.check == "persistence.changes"]
+        return [(f.band, f.variant) for f in findings], any(path in gap for gap in context.gaps)
+
+    for section in places:
+        medium = ([("medium", section)], False)
+        assert found(section, hashed, edited) == medium
+        assert found(section, hashed, edited, updated=True) == medium  # /opt: no package's
+        # 0.3.11 recorded the link alone: changed since, a finding; else named.
+        assert found(section, link, edited) == medium
+        assert found(section, link, hashed) == ([], True)
+        # An update of the package that owns it.
+        old, new = {**hashed, **packaged}, {**edited, **packaged}
+        assert found(section, old, new, updated=True) == ([("low", section)], False)
+        assert found(section, old, new) == medium
+        # A link on the way moved, to a file that differs, or one that isn't hashed.
+        assert found(section, hashed, {**hashed, "resolved": "/opt/b"}) == ([], False)
+        assert found(section, old, {**edited, "resolved": "/usr/b"}, updated=True) == medium
+        inside = {**link, "resolved": "/etc/init.d/a"}
+        assert found(section, inside, {**inside, "resolved": "/etc/init.d/b"}) == medium
+
+
 def test_the_desktop_s_start_up_places_are_judged_new_only_once_looked_for():
     from checker.checks import Context, run_checks
 

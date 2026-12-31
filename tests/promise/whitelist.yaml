@@ -1,0 +1,45 @@
+# Stands for a whitelist file someone has (tests/test_promise.py). Only add to it.
+profiles: [web, database, mail, build]
+rules:
+  - id: home-office
+    match:
+      check: ssh.login
+      variant: new_address
+      address: 203.0.113.0/28
+    reason: "Home office."
+    owner: someone
+    expires: 2027-10-25
+  - id: monitoring-agent
+    match:
+      check: process.injected
+      exe: /opt/datadog-agent/**
+    reason: "The monitoring agent maps JIT code."
+    owner: ops
+    expires: never
+  - id: deploy-after-login
+    match:
+      check: ssh.login
+      variant: new_address
+      account: deploy
+      correlated_with:
+        event: sudo.command
+        within: 30s
+        direction: after
+        same: [account]
+        command: "/usr/bin/git -C /srv/app pull"
+    reason: "Deploys log in from anywhere, then pull at once."
+    owner: someone
+    expires: never
+disable:
+  - id: some-group-rule
+    reason: "This host doesn't do that."
+    owner: someone
+maintenance:
+  - id: patch-night
+    every: [sun]
+    from: "02:00"
+    to: "04:00"
+    tz: America/Los_Angeles
+    reason: "Weekly patching."
+    owner: ops
+    expires: never

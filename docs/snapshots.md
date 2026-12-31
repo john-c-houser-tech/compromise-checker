@@ -78,7 +78,8 @@ one built on the machine), which pick out the installed build for the check agai
 Omarchy's signed packages, and what pacman packages declare about their files' modes and owners
 (`declared_states`: each systemd-tmpfiles file under `/usr/lib/tmpfiles.d` and Postfix's
 `/etc/postfix/postfix-files`, sent only when its SHA-256 is the one pacman's database on the
-server lists for it, with its package and its lines). The
+server lists for it, with its package and its lines), and what the services of an rpm package with
+a changed folder say of their folders (`package_services`, the same way). The
 checks read it (DESIGN.md §8.5, §8.7); it is never compared. Logins are
 events.
 
@@ -101,7 +102,8 @@ search past its limit); a configuration file too large to search for
 includes; a key file, an include directory or `/etc/pam.d` cut short; a
 walk or listing cut off, or a directory not entered (too deep, or another
 filesystem mounted on it — except in the walks of writable places, which
-leave other filesystems by design); not every home directory examined.
+leave other filesystems by design; from 0.3.12 also a directory that
+couldn't be listed); not every home directory examined.
 
 A gap counts only against the sections it touches, judged by what reported
 it: an unreadable `/etc/shadow` leaves `accounts` incomplete, not `groups`;
@@ -137,7 +139,10 @@ rules with overlapping command specs, so `network_files`, `sudo_rules` and
 and across any other change of version, every section with masked text. A
 section present on only one side is not compared at all (and says so).
 Sections with no change and nothing to note are left out. Comparisons
-always run from the older bundle to the newer.
+always run from the older bundle to the newer. A baseline from before 0.3.12
+left out the start-up disk on `/boot/efi`, on every server that has one; where
+the later collection went into it, that one directory is no reason to doubt a
+comparison.
 
 ## Baselines
 

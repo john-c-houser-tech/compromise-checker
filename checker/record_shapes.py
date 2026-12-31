@@ -149,9 +149,25 @@ _PROCESS: dict[str, Check] = {
     "fds": _dict_of(WHOLE),
     "std_streams": _dict_of(_shaped({"kind": OPT_TEXT, "inode": OPT_TEXT})),
     "open_files": _list_of(_shaped({"fd": OPT_TEXT, "target": OPT_TEXT})),
+    # What is mounted on or in its /proc folder (0.3.12 on).
+    "covered": _or_none(
+        _shaped(
+            {
+                "mounts": OPT_WHOLE,
+                "whole": _or_none(_flag),
+                "point": OPT_TEXT,
+                "root": OPT_TEXT,
+                "fstype": OPT_TEXT,
+            }
+        )
+    ),
 }
 
-_CHANGED_FILE: dict[str, Check] = {"package": OPT_TEXT, "result": TEXT}
+_CHANGED_FILE: dict[str, Check] = {
+    "package": OPT_TEXT,
+    "result": TEXT,
+    "access_list": _or_none(_flag),
+}
 
 SHAPES: dict[tuple[str, str], dict[str, Check]] = {
     ("host_facts", "clock"): {
@@ -311,7 +327,12 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "sig_levels": _dict_of(_dict_of(_text)),
     },
     # Any module's walk: how many directories it didn't enter, and why.
-    ("*", "walk_summary"): {"top": OPT_TEXT, "not_descended": _or_none(_dict_of(OPT_WHOLE))},
+    ("*", "walk_summary"): {
+        "top": OPT_TEXT,
+        "not_descended": _or_none(_dict_of(OPT_WHOLE)),
+        "entered": OPT_WHOLE,
+        "unseen": OPT_WHOLE,
+    },
 }
 
 # A file source's facts (source_start's meta), as the collector's path_facts

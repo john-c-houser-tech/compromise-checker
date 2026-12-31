@@ -4,7 +4,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18187/badge)](https://www.bestpractices.dev/projects/18187)
 
 Checks your Linux servers for signs of a break-in, and tells you what it found
-in plain words.
+and what to do next.
 
 ![Your servers, in the order to deal with them: one plain answer at the top, then each server with what's new since the last check and its chance of a break-in](docs/screenshots/fleet.png)
 
@@ -61,12 +61,12 @@ today. [How to install it](https://nouriloop.com/work/compromise-checker/install
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/answer-dark.svg">
-  <img alt="Evidence from one check is compared with the server's baseline, the checks run and produce findings, a finding that a rule says is routine on this server goes to the report's appendix and counts for nothing, the rest are linked into chains where they tell one attack's story, scored as a chance of a break-in (Low, Elevated, High or Critical) and written up in a report in plain words with the evidence behind each finding and what the check couldn't see" src="docs/diagrams/answer-light.svg">
+  <img alt="Evidence from one check is compared with the server's baseline, the checks run and produce findings, a finding that a rule says is routine on this server goes to the report's appendix and counts for nothing, the rest are linked into chains where they tell one attack's story, scored as a chance of a break-in (Low, Elevated, High or Critical) and written up in a report with the evidence behind each finding and what the check couldn't see" src="docs/diagrams/answer-light.svg">
 </picture>
 
 | The server scores | Which means |
 | --- | --- |
-| **Low** | No strong signs of a break-in. A fresh server scores 5.8%. |
+| **Low** | No strong signs of a break-in. A fresh server scores 2.0% to 4.4%. |
 | **Elevated** | Some warning signs. Something needs an explanation. |
 | **High** | Signs of a break-in. Look into this today. |
 | **Critical** | Strong signs of a break-in. Act on this now. |
@@ -161,9 +161,9 @@ The main commands and their options are described in
 
 ## How we know it works
 
-- **It writes nothing.** On throwaway servers running seven Linux images
-  (Ubuntu 22.04, 24.04 and 26.04; Rocky Linux 9 and 10; AlmaLinux 9 and 10),
-  the audit system recorded every write made during the tool's session. The
+- **It writes nothing.** On throwaway servers running nine Linux systems
+  (Ubuntu 22.04, 24.04 and 26.04; Rocky Linux 9 and 10; AlmaLinux 9 and 10;
+  Arch and Omarchy), the audit system recorded every write made during the tool's session. The
   collector made none. Every other write came from the system's own login
   machinery and matched the traces the
   [policy](docs/security-and-privacy-policy.md) discloses
@@ -178,8 +178,8 @@ The main commands and their options are described in
   answering, then starting a shell; and a large archive made, then a transfer
   to a public address by the same account
   ([proof](tests/integration/detection_proof.py)).
-- **It stays calm on clean servers.** Fresh servers on all seven images score
-  Low (5.8%), with the proof's own setup whitelisted and the `base` profile;
+- **It stays calm on clean servers.** Fresh servers on all nine systems score
+  Low (2.0% to 4.4%), with the proof's own setup whitelisted and the `base` profile;
   the compromised ones score Critical
   ([calibration](docs/scoring.md#calibration)).
 - **It installs.** The published 0.3.8 was installed from its real download on
@@ -193,15 +193,38 @@ The main commands and their options are described in
   restart, and rebuilt itself when Python was installed again
   ([proof](tests/integration/install_proof.py)).
 - **Arch and Omarchy.** The same proofs ran on servers made Arch and Omarchy.
-  The collector wrote nothing, and every planted compromise produced its
-  finding, with all three attack chains recognised. Their fresh servers don't read
-  Low yet: Elevated on Arch and High on Omarchy, mostly from Linode's Arch
-  image and the proofs' own setup, which the calibration hasn't covered for
-  them yet.
+  The collector wrote nothing, every planted compromise produced its
+  finding, with all three attack chains recognised, and their fresh servers
+  score Low. For Omarchy that takes an internet connection where the tool runs:
+  two of Omarchy's login settings files run commands, and the tool checks that
+  both match the signed packages. When it can't, a fresh Omarchy server reads
+  Elevated (about 27%).
 - **One gap.** Red Hat Enterprise Linux itself hasn't been tested. Rocky
   Linux and AlmaLinux, built from the same sources, stand in for it. Red
   Hat's own subscription and Insights services may raise findings no run has
   seen yet.
+
+## What you can count on
+
+From version 1.0.0, every 1.x version keeps these promises:
+
+- **Updates keep your setup working.** Your servers, accounts, settings,
+  whitelist rules and stored evidence carry over, with nothing to redo by
+  hand.
+- **Commands and the JSON report stay compatible.** Scripts you build on them
+  keep working. If something has to go, the changelog says so at least one
+  release ahead, and it's only removed in version 2.0.
+- **Security fixes come in the newest version.** Older versions don't get
+  their own fixes, so please keep up to date.
+
+Some things will still change:
+
+- **Findings and scores.** They change as new attacks appear, so the same
+  server can score differently after an update. The changelog says when to
+  expect that.
+- **The look and wording** of the web pages and of the HTML and PDF reports.
+- **Anything an urgent security fix requires.** If a fix has to break one of
+  these promises, the release notes say so.
 
 ## Learn more
 

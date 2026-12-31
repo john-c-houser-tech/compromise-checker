@@ -297,9 +297,9 @@ def _in_scope(scope: dict, rest: str) -> bool:
 def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     """For a new home file the baseline's collector didn't look for, though this one does
     (~/.bash_aliases, ~/.bashrc.d before they were collected): "unseen", it says nothing about
-    being new; "since", it was changed after the baseline all the same (its ctime), so it is
-    judged, as uncertain. None: judged as any (a path reached through a link, say, which no
-    scope names: #276's reviews)."""
+    being new; "since", it was changed after the baseline all the same (its ctime), or its date
+    isn't known, so it is judged, as uncertain. None: judged as any (a path reached through a
+    link, say, which no scope names: #276's reviews)."""
     home = _home_of(path, item)
     baseline = context.baseline_snapshot
     now = context.snapshot.live.get("home_startup_scope")
@@ -422,8 +422,8 @@ def _target_first_hashed(context: Context, path: str, fields: dict, current: dic
 
 
 def _late(item: dict, context: Context) -> str:
-    """ "since" when a file changed after the baseline (its ctime), so it is judged all the same;
-    else "unseen"."""
+    """ "since" when a file changed after the baseline (its ctime), or when that can't be told (no
+    date, as under /run), so it is judged all the same; else "unseen". `_when` says which."""
     times = [item.get("ctime")]
     if item.get("target_ctime"):  # a unit's link: the file it leads to counts as well
         times.append(item["target_ctime"])
@@ -439,9 +439,11 @@ def _when(context: Context, path: str, item: dict) -> str:
     """What is known of when a file judged as "since" came. /run is made again at each boot, so a
     date there says nothing of the baseline (John, 2026-12-31). Only the words differ: it is
     judged, as anyone could put one there."""
-    times = [] if path.startswith("/run/") else [item.get("ctime")]
-    if times and not str(item.get("resolved") or "").startswith("/run/"):
-        times.append(item.get("target_ctime"))
+    in_run = str(item.get("resolved") or "").startswith("/run/")
+    if path.startswith("/run/") or (in_run and item.get("type") != "l"):
+        times = []  # there, or in a home that is a link to there
+    else:
+        times = [item.get("ctime"), None if in_run else item.get("target_ctime")]
     try:
         since = datetime.fromisoformat(str(context.baseline_time))
         if any(datetime.fromisoformat(str(t)) > since for t in times if t):

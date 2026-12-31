@@ -392,6 +392,9 @@ def test_only_a_date_outside_run_says_a_file_changed_after_the_baseline():
         (etc, {"ctime": None}, False),
         (etc, {"ctime": "x"}, False),
         (run, {"ctime": late}, False),
+        # A link of its own that is new, and a file in a home that is a link to /run.
+        (etc, {"type": "l", "ctime": late, "resolved": "/run/x"}, True),
+        ("/home/svc/.bash_aliases", {"type": "-", "ctime": late, "resolved": "/run/svc/x"}, False),
         (run, {"target_ctime": late, "resolved": "/opt/x"}, False),
     ):
         said = _when(context, path, item)
@@ -417,3 +420,25 @@ def test_a_home_under_run_has_the_same_words_for_its_bin_folder():
     assert found.uncertain == (
         "the baseline's collector didn't look for it; whether it was there then isn't known"
     )
+
+
+def test_a_link_to_a_file_made_again_under_run_doesnt_say_it_changed(tmp_path):
+    root = tmp_path / "root"
+    (root / "etc/modprobe.d").mkdir(parents=True)
+    (root / "run").mkdir()
+    (root / "etc/modprobe.d/x.conf").symlink_to("/run/x.conf")
+    before = collected(root, tmp_path / "a", older=True)
+    unread = set(NEW_UNIT_PLACES["system"])
+    scope = before.live["systemd_scope"]
+    scope["system"] = [p for p in scope["system"] if p not in unread]
+    items = before.sections["systemd"].items
+    for path in [p for p in items if "/modprobe.d" in p]:
+        del items[path]
+    time.sleep(0.05)
+    since = datetime.now(UTC).isoformat()
+    time.sleep(0.05)
+    (root / "run/x.conf").write_text("blacklist nouveau\n")  # after the baseline, as a boot would
+    after = collected(root, tmp_path / "b")
+    [found] = changes(before, after, since)
+    assert (found.summary, found.band) == ("/etc/modprobe.d/x.conf", "medium")
+    assert found.uncertain.endswith("; whether it was there then isn't known")

@@ -22,8 +22,9 @@ reviewed.
   image's own packages could be reported as installed since the baseline. Older versions couldn't
   see them. The report now says that the baseline couldn't show them. They count as before, until
   you accept a new baseline.
-- A start-up file under `/run`, in a folder that versions before 0.3.12 didn't read, no longer says
-  that it changed after the baseline. The report now says it isn't known whether it was there.
+- A start-up or systemd file under `/run`, in a folder that versions before 0.3.12 didn't read, no
+  longer says that it changed after the baseline, and neither does a link to one. The report now
+  says it isn't known whether it was there.
 
 ## 0.3.13 (2026-12-31)
 

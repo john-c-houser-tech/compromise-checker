@@ -71,6 +71,16 @@ From the newest commit on `main`, after the change that sets the version has bee
 
        python tests/integration/update_proof.py
 
+   And check that an update reports nothing for nothing, on every system: a server checked by this code has
+   to read as it did with the older release that made its baseline. 0.3.12 failed that and had to be followed
+   the same day. It starts virtual machines on this computer, needs Docker, `/dev/kvm` and uv, and takes most
+   of an hour or less, by how many fit in memory at once:
+
+       python tests/integration/old_baseline_proof.py
+
+   It fails on anything new. If the release means to report more, read each finding it lists, and go on only
+   if people should be told that after an update.
+
 2. Tag the commit, and don't push the tag yet: `git switch main && git pull --ff-only && git tag vVERSION`.
 3. Build it. Use `--final` instead of `--prerelease` for a final release, and add `--security-fix` for one
    that machines should be told to hurry with:

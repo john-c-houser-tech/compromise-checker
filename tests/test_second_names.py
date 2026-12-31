@@ -16,7 +16,7 @@ from pyrage import x25519
 
 from checker.bundle import walk_bundle
 from checker.checks import Context, run_checks
-from checker.checks.persistence import NAMED_FILES
+from checker.checks.persistence import NAMED_FILES, NEW_UNIT_PLACES
 from checker.snapshot import SnapshotBuilder, compare
 
 SPEC = importlib.util.spec_from_file_location(
@@ -340,3 +340,105 @@ def test_what_is_behind_a_linked_folder(tmp_path, folder, ending):
     for found in (changes(before, now), changes(older, now, since)):
         assert {f.band for f in found} == {"medium"}
         assert sorted(f.entities[0] for f in found) == [f"path:/opt/d/{n}.{ending}" for n in "abc"]
+
+
+def test_a_file_under_run_doesnt_say_it_changed_when_its_date_isnt_known(tmp_path):
+    """/run is made again at each boot, so its files' dates are left out. dracut writes such a
+    file where the kernel is told to leave a driver out (2026-12-31)."""
+    root = tmp_path / "root"
+    for place in ("run/modprobe.d", "etc/modprobe.d"):
+        (root / place).mkdir(parents=True)
+        (root / place / "x.conf").write_text("blacklist nouveau\n")
+    # Never hashed, as it has a second name: it keeps its change time, which a boot sets as well.
+    (root / "run/modprobe.d/y.conf").write_text("blacklist nouveau\n")
+    os.link(root / "run/modprobe.d/y.conf", root / "run/second")
+    before = collected(root, tmp_path / "a", older=True)
+    unread = set(NEW_UNIT_PLACES["system"])
+    scope = before.live["systemd_scope"]
+    scope["system"] = [p for p in scope["system"] if p not in unread]
+    items = before.sections["systemd"].items
+    for path in [p for p in items if "/modprobe.d" in p]:
+        del items[path]
+    after = collected(root, tmp_path / "b")
+
+    def said(minutes):
+        when = (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
+        return {f.summary: (f.band, f.uncertain) for f in changes(before, after, when)}
+
+    # Judged all the same, whatever the baseline's time: it's no place to hide.
+    unknown = (
+        "the baseline's collector recorded nothing of it; whether it was there then isn't known"
+    )
+    known = "the baseline's collector recorded nothing of it; it changed after the baseline"
+    run, second, etc = (f"/{p}" for p in ("run/modprobe.d/x.conf", "run/modprobe.d/y.conf",
+                                          "etc/modprobe.d/x.conf"))  # fmt: skip
+    assert said(1) == {run: ("medium", unknown)}
+    assert said(-1) == {
+        run: ("medium", unknown), second: ("medium", unknown), etc: ("medium", known),
+    }  # fmt: skip
+
+
+def test_only_a_date_outside_run_says_a_file_changed_after_the_baseline():
+    from checker.checks.persistence import _when
+
+    early, late = "2026-11-01T00:00:00+00:00", "2026-11-21T00:00:00+00:00"
+    context = Context(host="h", bundle_id="b", events=[], snapshot=None)
+    context.baseline_time = "2026-11-20T00:00:00+00:00"
+    etc, run = "/etc/modprobe.d/x.conf", "/run/modprobe.d/x.conf"
+    for path, item, changed in (
+        (etc, {"ctime": late}, True),
+        (etc, {"ctime": early, "target_ctime": late, "resolved": "/opt/x"}, True),
+        (etc, {"ctime": early, "target_ctime": late, "resolved": "/run/x"}, False),
+        (etc, {"ctime": None}, False),
+        (etc, {"ctime": "x"}, False),
+        (run, {"ctime": late}, False),
+        # A link of its own that is new, and a file in a home that is a link to /run.
+        (etc, {"type": "l", "ctime": late, "resolved": "/run/x"}, True),
+        ("/home/svc/.bash_aliases", {"type": "-", "ctime": late, "resolved": "/run/svc/x"}, False),
+        (run, {"target_ctime": late, "resolved": "/opt/x"}, False),
+    ):
+        said = _when(context, path, item)
+        assert said == (
+            "it changed after the baseline" if changed else "whether it was there then isn't known"
+        ), (path, item)
+
+
+def test_a_home_under_run_has_the_same_words_for_its_bin_folder():
+    from checker.snapshot import Section, Snapshot
+
+    path = "/run/svc/bin/make"
+    item = {"type": "-", "mode": "0755", "sha256": "a" * 64, "home": "/run/svc", "home_bin": True}
+    before, after = (
+        Snapshot({"masking_version": 6, "full": True}, {"startup": Section(items)})
+        for items in ({}, {path: item})
+    )
+    before.live["home_startup_scope"] = {"files": [".bashrc"], "dirs": []}
+    after.live["home_startup_scope"] = {"files": [".bashrc"], "dirs": ["bin"]}
+    after.live["system_commands"] = {"names": ["make"], "truncated": False}
+    [found] = changes(before, after)
+    assert found.variant == "home_bin_system" and found.band == "medium"
+    assert found.uncertain == (
+        "the baseline's collector didn't look for it; whether it was there then isn't known"
+    )
+
+
+def test_a_link_to_a_file_made_again_under_run_doesnt_say_it_changed(tmp_path):
+    root = tmp_path / "root"
+    (root / "etc/modprobe.d").mkdir(parents=True)
+    (root / "run").mkdir()
+    (root / "etc/modprobe.d/x.conf").symlink_to("/run/x.conf")
+    before = collected(root, tmp_path / "a", older=True)
+    unread = set(NEW_UNIT_PLACES["system"])
+    scope = before.live["systemd_scope"]
+    scope["system"] = [p for p in scope["system"] if p not in unread]
+    items = before.sections["systemd"].items
+    for path in [p for p in items if "/modprobe.d" in p]:
+        del items[path]
+    time.sleep(0.05)
+    since = datetime.now(UTC).isoformat()
+    time.sleep(0.05)
+    (root / "run/x.conf").write_text("blacklist nouveau\n")  # after the baseline, as a boot would
+    after = collected(root, tmp_path / "b")
+    [found] = changes(before, after, since)
+    assert (found.summary, found.band) == ("/etc/modprobe.d/x.conf", "medium")
+    assert found.uncertain.endswith("; whether it was there then isn't known")

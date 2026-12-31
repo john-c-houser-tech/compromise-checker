@@ -297,9 +297,9 @@ def _in_scope(scope: dict, rest: str) -> bool:
 def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     """For a new home file the baseline's collector didn't look for, though this one does
     (~/.bash_aliases, ~/.bashrc.d before they were collected): "unseen", it says nothing about
-    being new; "since", it was changed after the baseline all the same (its ctime), so it is
-    judged, as uncertain. None: judged as any (a path reached through a link, say, which no
-    scope names: #276's reviews)."""
+    being new; "since", it was changed after the baseline all the same (its ctime), or its date
+    isn't known, so it is judged, as uncertain. None: judged as any (a path reached through a
+    link, say, which no scope names: #276's reviews)."""
     home = _home_of(path, item)
     baseline = context.baseline_snapshot
     now = context.snapshot.live.get("home_startup_scope")
@@ -422,8 +422,8 @@ def _target_first_hashed(context: Context, path: str, fields: dict, current: dic
 
 
 def _late(item: dict, context: Context) -> str:
-    """ "since" when a file changed after the baseline (its ctime), so it is judged all the same;
-    else "unseen"."""
+    """ "since" when a file changed after the baseline (its ctime), or when that can't be told (no
+    date, as under /run), so it is judged all the same; else "unseen". `_when` says which."""
     times = [item.get("ctime")]
     if item.get("target_ctime"):  # a unit's link: the file it leads to counts as well
         times.append(item["target_ctime"])
@@ -433,6 +433,24 @@ def _late(item: dict, context: Context) -> str:
     except (TypeError, ValueError):
         late = True  # not known: judged
     return "since" if late else "unseen"
+
+
+def _when(context: Context, path: str, item: dict) -> str:
+    """What is known of when a file judged as "since" came. /run is made again at each boot, so a
+    date there says nothing of the baseline (John, 2026-12-31). Only the words differ: it is
+    judged, as anyone could put one there."""
+    in_run = str(item.get("resolved") or "").startswith("/run/")
+    if path.startswith("/run/") or (in_run and item.get("type") != "l"):
+        times = []  # there, or in a home that is a link to there
+    else:
+        times = [item.get("ctime"), None if in_run else item.get("target_ctime")]
+    try:
+        since = datetime.fromisoformat(str(context.baseline_time))
+        if any(datetime.fromisoformat(str(t)) > since for t in times if t):
+            return "it changed after the baseline"
+    except (TypeError, ValueError):
+        pass
+    return "whether it was there then isn't known"
 
 
 def _home_bin(path: str, item: dict) -> bool:
@@ -539,7 +557,8 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
     named like a privilege or hiding command (reported in every collection by persistence.homes,
     so nothing here), like another system command (its own medium), or whose name can't be
     checked (medium). True when handled here; False for the low finding that holds the rest."""
-    tier = _bin_tier(names, path, context.items(section).get(path))
+    item = context.items(section).get(path) or {}
+    tier = _bin_tier(names, path, item)
     if tier == "sensitive":
         return True  # persistence.homes: in every collection, baseline or not
     if tier in ("other", "same"):
@@ -560,7 +579,7 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
             [context.change_ref(section, path, how)],
             new=context.new_since_previous(section, path),
             uncertain=(
-                "the baseline's collector didn't look for it; it changed after the baseline"
+                f"the baseline's collector didn't look for it; {_when(context, path, item)}"
                 if unseen == "since"
                 else context.uncertain(section)
             ),
@@ -665,7 +684,7 @@ def changes(context: Context) -> list[Finding]:
                 continue
             if unseen == "since":
                 note = (
-                    "the baseline's collector recorded nothing of it; it changed after the baseline"
+                    f"the baseline's collector recorded nothing of it; {_when(context, path, item)}"
                 )
             findings.append(
                 Finding(

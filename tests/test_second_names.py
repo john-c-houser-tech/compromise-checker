@@ -442,3 +442,86 @@ def test_a_link_to_a_file_made_again_under_run_doesnt_say_it_changed(tmp_path):
     [found] = changes(before, after, since)
     assert (found.summary, found.band) == ("/etc/modprobe.d/x.conf", "medium")
     assert found.uncertain.endswith("; whether it was there then isn't known")
+
+
+@pytest.mark.parametrize(
+    ("leads_to", "by_then", "judged"),
+    [
+        ("../../systemd/user", False, False),  # systemd's own, made again by an update
+        ("../../systemd/user", True, True),  # the baseline's collector read there: new is new
+        ("/opt/d", False, True),
+        ("/home/jch/x", False, True),  # there in the end, by way of another's link
+        ("../../systemd/system", False, True),  # its files would run for users as well
+    ],
+)
+def test_systemd_s_own_link_to_a_folder_read_all_along(tmp_path, leads_to, by_then, judged):
+    """With no result of package checking, an update of systemd left it as a new file."""
+    root = server(tmp_path)
+    (root / "etc/xdg/systemd").mkdir(parents=True)
+    (root / "etc/systemd/user").mkdir(parents=True)
+    (root / "etc/systemd/system").mkdir()
+    (root / "home/jch").mkdir(parents=True)
+    os.symlink("/etc/systemd/user", root / "home/jch/x")
+    before = collected(root, tmp_path / "1", older=not by_then)
+    if not by_then:
+        del before.live["systemd_scope"]
+    since = datetime.now(UTC).isoformat()
+    time.sleep(0.02)
+    os.symlink(leads_to, root / "etc/xdg/systemd/user")
+    now = collected(root, tmp_path / "2")
+    assert "/etc/xdg/systemd/user" in now.sections["systemd"].items
+    found, context = findings(before, now, since)
+    assert [(f.band, f.entities) for f in found] == (
+        [("medium", ["path:/etc/xdg/systemd/user"])] if judged else []
+    )
+    assert not any("didn't look for" in g for g in context.gaps)
+    # A unit put behind it is judged, whatever is said of the link.
+    (root / "etc/systemd/user/evil.service").write_text("[Service]\nExecStart=/x\n")
+    units = [f.entities for f in changes(before, collected(root, tmp_path / "3"), since)]
+    assert ["path:/etc/systemd/user/evil.service"] in units
+
+
+def test_systemd_s_own_link_is_judged_when_the_folder_leads_elsewhere(tmp_path):
+    root = server(tmp_path)
+    (root / "etc/xdg/systemd").mkdir(parents=True)
+    (root / "etc/systemd").mkdir()
+    os.symlink("/opt/d", root / "etc/systemd/user")
+    before = collected(root, tmp_path / "1", older=True)
+    del before.live["systemd_scope"]
+    since = datetime.now(UTC).isoformat()
+    time.sleep(0.02)
+    os.symlink("../../systemd/user", root / "etc/xdg/systemd/user")
+    [found] = changes(before, collected(root, tmp_path / "2"), since)
+    assert found.band == "medium" and found.entities == ["path:/etc/xdg/systemd/user"]
+
+
+@pytest.mark.parametrize(
+    ("leads_to", "edited", "judged"),
+    [
+        ("../modules", False, False),  # Ubuntu's own, made again by an update of systemd
+        ("../modules", True, True),
+        ("/opt/a", False, True),  # as old, but not where systemd's leads
+        ("/opt/m", False, True),  # there in the end, by way of another link
+    ],
+)
+def test_ubuntu_s_link_to_the_modules_file_is_as_old_as_that_file(
+    tmp_path, leads_to, edited, judged
+):
+    root = server(tmp_path)
+    (root / "etc/modules-load.d").mkdir()
+    (root / "etc/modules").write_text("a\n")
+    os.symlink("/etc/modules", root / "opt/m")
+    before = collected(root, tmp_path / "1", older=True)
+    del before.live["systemd_scope"]
+    since = datetime.now(UTC).isoformat()
+    time.sleep(0.02)
+    link = "/etc/modules-load.d/modules.conf"
+    os.symlink(leads_to, root / link[1:])
+    if edited:
+        (root / "etc/modules").write_text("evil\n")
+    found, context = findings(before, collected(root, tmp_path / "2"), since)
+    assert [(f.band, f.entities) for f in found] == (
+        [("medium", [f"path:{link}"])] if judged else []
+    )
+    # Not judged, it's named, to look at before a new baseline accepts it.
+    assert any("look through them first" in g and link in g for g in context.gaps) != judged

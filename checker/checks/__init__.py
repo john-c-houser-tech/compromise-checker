@@ -104,7 +104,10 @@ from checker.snapshot import Snapshot
 # apart from those installed since (low, as before)
 # 67: a start-up or systemd file under /run (or a link to one), in a place the baseline's collector
 # didn't read, no longer says that it changed after the baseline
-CHECKS_VERSION = 67
+# 68: systemd's own link of /etc/xdg/systemd/user to /etc/systemd/user, which every baseline's
+# collector read, isn't a new file when an update made it again, and Ubuntu's of modules.conf to
+# /etc/modules is as old as that file, also with no result of package checking
+CHECKS_VERSION = 68
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

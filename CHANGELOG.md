@@ -21,10 +21,16 @@ reviewed.
 - On a server made from AlmaLinux 10's cloud image, with a baseline from before 0.3.12, 20 of the
   image's own packages could be reported as installed since the baseline. Older versions couldn't
   see them. The report now says that the baseline couldn't show them. They count as before, until
-  you accept a new baseline.
+  you accept a new baseline. With such a baseline, an update that replaces PAM modules reports each
+  one as "its version not compared". Once you've looked through the report, accept a new baseline,
+  and later updates are compared as usual.
 - A start-up or systemd file under `/run`, in a folder that versions before 0.3.12 didn't read, no
   longer says that it changed after the baseline, and neither does a link to one. The report now
   says it isn't known whether it was there.
+- With a baseline from before 0.3.12, an update of systemd could leave one of systemd's own links as
+  a new systemd file: `/etc/xdg/systemd/user` on AlmaLinux 10, and with package checking turned off,
+  also on Rocky Linux and Arch, and `/etc/modules-load.d/modules.conf` on Ubuntu. They're no longer
+  reported for the update. The files they lead to are checked as before.
 
 ## 0.3.13 (2026-12-31)
 

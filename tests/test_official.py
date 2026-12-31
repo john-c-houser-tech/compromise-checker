@@ -3338,7 +3338,14 @@ def test_an_update_of_a_file_first_read_now_isn_t_a_new_file(late, scoped):
     0.3.11 it read as a new systemd file."""
     when = "2026-12-02T00:00:00+00:00" if late else "2026-11-01T00:00:00+00:00"
     now = {
-        XDG: {"type": "l", "link_target": "../../systemd/user", "uid": 0, "gid": 0, "ctime": when},
+        XDG: {
+            "type": "l",
+            "link_target": "../../systemd/user",
+            "resolved": "/etc/systemd/user",
+            "uid": 0,
+            "gid": 0,
+            "ctime": when,
+        },
         SLEEP: dict(item(GOOD), type="-", ctime=when),
         SLEEP + "-mine": dict(item(GOOD), type="-", ctime=when),
     }

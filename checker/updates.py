@@ -28,6 +28,7 @@ import subprocess  # noqa: S404 - pip, with fixed arguments
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -46,6 +47,7 @@ CHECK_EVERY = timedelta(hours=24)
 MAX_LIST_BYTES = 2 * 1024 * 1024
 MAX_CANDIDATES = 6  # manifests looked at before saying the check couldn't be completed
 MAX_SKIPPED = 30  # releases looked at for a security mark: as many as the list is asked for
+SKIPPED_SECONDS = 45.0  # and no new one is asked for after this long
 WHEELS = "wheels"
 REQUEST = "request"
 CHECKED = "check.json"
@@ -126,12 +128,16 @@ def _manifest_of(version: str, fetch: Fetch) -> releases.Manifest | None:
 
 
 def newest(
-    running: dict[str, Any], fetch: Fetch = fetch, listing_url: str = RELEASES_LIST
+    running: dict[str, Any],
+    fetch: Fetch = fetch,
+    listing_url: str = RELEASES_LIST,
+    fix_seen: str | None = None,
 ) -> dict[str, Any] | None:
     """The newest release this machine may move to, as its signed manifest says, or None if there's
     nothing newer. Pre-releases count only for a machine already on one. It's called a security fix
     if it or any release this machine skipped is marked as one, since moving to it brings that fix
-    too: an ordinary release soon after a security fix mustn't quieten the notice."""
+    too: an ordinary release soon after a security fix mustn't quieten the notice. `fix_seen` is
+    a version an earlier check called one for this same running version, which stays true."""
     listing = fetch(listing_url, MAX_LIST_BYTES)
     if listing is None:
         raise UpdateError("GitHub has no list of releases for this tool")
@@ -156,7 +162,9 @@ def newest(
             "version": manifest.version,
             "published": manifest.published,
             "prerelease": manifest.prerelease,
-            "security_fix": manifest.security_fix or _skipped_a_fix(newer[place + 1 :], fetch),
+            "security_fix": manifest.security_fix
+            or (fix_seen is not None and not _newer(fix_seen, version))
+            or _skipped_a_fix(newer[place + 1 :], fetch),
         }
     return None
 
@@ -164,15 +172,16 @@ def newest(
 def _skipped_a_fix(versions: list[str], fetch: Fetch) -> bool:
     """Whether any of these releases, all newer than the running one and older than the one it's
     offered, is marked as a security fix. A pre-release counts: a later release has its fix. One
-    that isn't there or isn't signed is passed over, and a network that stops answering ends the
-    search, so that neither keeps the newer release itself from being shown."""
+    that can't be had or isn't signed is passed over, and the search has an end, so that nothing
+    here keeps the newer release itself from being shown."""
+    until = time.monotonic() + SKIPPED_SECONDS
     for version in versions[:MAX_SKIPPED]:
+        if time.monotonic() > until:
+            break
         try:
             manifest = _manifest_of(version, fetch)
-        except releases.ReleaseError:
+        except (PullError, releases.ReleaseError):
             continue
-        except PullError:
-            return False
         if manifest and manifest.version == version and manifest.security_fix:
             return True
     return False
@@ -226,12 +235,27 @@ def check(base: Path, fetch: Fetch = fetch, program: Path | None = None) -> dict
         running = installed(program)
         found: dict[str, Any] = {"checked": _now(), "installed": running["version"]}
         try:
-            found["newest"] = newest(running, fetch)
+            found["newest"] = newest(running, fetch, fix_seen=_fix_seen(base, running["version"]))
         except (PullError, releases.ReleaseError, UpdateError) as exc:
             found["newest"] = None
             found["problem"] = _plain(str(exc))
         _write(updates_folder(base) / CHECKED, found)
     return found
+
+
+def _fix_seen(base: Path, running: str) -> str | None:
+    """The version the last check called a security fix for this same running version: a download
+    that fails today mustn't take the warning away."""
+    last = _read(updates_folder(base) / CHECKED)
+    found = last.get("newest")
+    if last.get("installed") != running or not isinstance(found, dict):
+        return None
+    version = found.get("version")
+    return version if found.get("security_fix") is True and _is_version(version) else None
+
+
+def _is_version(text: Any) -> bool:
+    return isinstance(text, str) and _TAG.fullmatch(f"v{text}") is not None
 
 
 def check_now(base: Path) -> dict[str, Any]:

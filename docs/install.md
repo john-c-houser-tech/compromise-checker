@@ -314,11 +314,11 @@ packages pacman installed stay, since other programs may use them.
 ## Updating
 
 The web interface asks GitHub once a day, when someone with full access opens a page, for the public list of
-this tool's releases, and downloads the newest one's signed description. Nothing about this machine or its
-servers is sent, and the check can be turned off in Settings. When a newer version exists, every page says so
-to people with full access, more loudly when it, or a release you skipped, is marked as a security fix. The
-check can't tell when a newer release is being kept from it, so a security fix is also announced on
-nouriloop.com.
+this tool's releases, and downloads the signed descriptions of the newest one and of those you skipped.
+Nothing about this machine or its servers is sent, and the check can be turned off in Settings. When a newer
+version exists, every page says so to people with full access, more loudly when it, or a release you skipped,
+is marked as a security fix. The check can't tell when a newer release is being kept from it, so a security
+fix is also announced on nouriloop.com.
 
 Manage → Updates installs it. A person with full access confirms with their password, and a code if two-factor
 sign-in is on, and the tool's own account fetches the release and its dependencies, checks them against what

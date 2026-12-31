@@ -338,7 +338,7 @@ _SERVICE_UNIT = re.compile(r"/usr/lib/systemd/system/([A-Za-z0-9_.@:-]+\.service
 # Where systemd reads the system's units (not a user's): the folder, then what is in it.
 _SYSTEM_UNITS = re.compile(
     r"(/(?:etc|run|usr/local/lib|usr/lib|lib)/systemd/"
-    r"(?:system|system\.control|transient|generator(?:\.early|\.late)?))(?:/([^/]+)(/.+)?)?"
+    r"(?:system|system\.attached|system\.control|transient|generator(?:\.early|\.late)?))(?:/([^/]+)(/.+)?)?"
 )
 _PACKAGED_UNITS = ("/usr/lib/systemd/system", "/lib/systemd/system")
 _SERVICE_FOLDERS = {"State": "/var/lib/", "Cache": "/var/cache/", "Logs": "/var/log/"}

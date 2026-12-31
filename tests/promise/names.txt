@@ -178,6 +178,7 @@ check process.executable memory
 check process.executable replaced
 check process.executable scratch
 check process.hidden
+check process.hidden covered
 check process.injected
 check process.injected deleted
 check process.injected libffi

@@ -830,7 +830,7 @@ class ModuleTimeout(Exception):
 class Run:
     """What a module needs: the stream, the settings, and its time budget."""
 
-    def __init__(self, stream, settings, deadline, overall=None):
+    def __init__(self, stream, settings, deadline, overall=None, link_targets=None):
         self.stream = stream
         self.settings = settings
         self.since = parse_time(settings["since"])
@@ -838,6 +838,9 @@ class Run:
         # Text of home start-up files and user units (policy §7), opt-in.
         self.home_text = settings.get("home_text") or "off"
         self.environment_targets = set()  # see homes_for
+        # What the system's unit, start-up, cron and hook links lead to in /usr: one set for the
+        # whole collection, as system_files looks up whose they are.
+        self.link_targets = set() if link_targets is None else link_targets
         self.deadline = deadline
         self.overall = deadline if overall is None else overall  # the whole collection's end
         self._protected = None
@@ -1329,6 +1332,7 @@ class Walk:
         hash_files="executable",
         prune=None,
         first=(),
+        enter=(),
     ):
         self.run = run
         self.top = top
@@ -1352,9 +1356,12 @@ class Walk:
         self.hash_bytes = hash_bytes
         self.hash_files = hash_files
         self.prune = prune  # prune(path) -> a reason not to descend, or None
+        self.enter = enter  # folders to go into though another local disk is mounted there
+        self.entered = 0
         self.entries = 0
         self.errors = 0
         self.unexamined = 0  # entries not examined (a mount the walk won't enter)
+        self.unseen = 0  # those, and what couldn't be looked at: not what was gone by then
         self.not_descended = {"depth": 0, "other_filesystem": 0, "pruned": 0}
         self.truncated_reason = None
 
@@ -1363,12 +1370,15 @@ class Walk:
             "top": self.top,
             "entries": self.entries,
             "errors": self.errors,
+            "unseen": self.unseen,
             "not_descended": dict(self.not_descended),
             "truncated": self.truncated_reason is not None,
             "truncated_reason": self.truncated_reason,
         }
         if self.first:
             summary["first"] = self._first_summary()
+        if self.enter:
+            summary["entered"] = self.entered
         return summary
 
     def _first_summary(self):
@@ -1452,8 +1462,10 @@ class Walk:
             self.truncated_reason = "entries"
         return self.truncated_reason is not None
 
-    def _counted(self, entry):
+    def _counted(self, entry, gone=False):
         self.entries += 1
+        if ("error" in entry and not gone) or "not_examined" in entry:
+            self.unseen += 1
         if "error" in entry:
             self.errors += 1
         if "not_examined" in entry:
@@ -1469,7 +1481,8 @@ class Walk:
         try:
             top_info = os.lstat(path(self.top))
         except OSError as exc:
-            yield self._counted({"path": self.top, "error": str(exc)})
+            gone = isinstance(exc, FileNotFoundError)
+            yield self._counted({"path": self.top, "error": str(exc)}, gone)
             return
         link_target = None
         if stat.S_ISLNK(top_info.st_mode):
@@ -1485,7 +1498,6 @@ class Walk:
         yield self._counted(top_entry)
         if "not_descended" in top_entry or not stat.S_ISDIR(top_info.st_mode):
             return
-        device = top_info.st_dev
         # Each directory is opened by path, so it must still be the directory
         # that was listed (same device and inode): if a parent was swapped for
         # a symbolic link meanwhile, the path leads somewhere else, and the
@@ -1510,7 +1522,8 @@ class Walk:
                 fd = _open_directory(directory)
             except OSError as exc:
                 self._unlisted(depth)
-                yield self._counted({"path": directory, "error": str(exc)})
+                gone = isinstance(exc, FileNotFoundError)
+                yield self._counted({"path": directory, "error": str(exc)}, gone)
                 continue
             try:
                 opened = os.fstat(fd)
@@ -1538,9 +1551,10 @@ class Walk:
                         except OSError as exc:
                             if self.first and self._first_name(item.name):
                                 self._first_undescended += 1
-                            if not isinstance(exc, FileNotFoundError):
+                            gone = isinstance(exc, FileNotFoundError)
+                            if not gone:
                                 self._unlisted(depth + 1)  # a file gone mid-walk hides nothing
-                            yield self._counted({"path": absolute, "error": str(exc)})
+                            yield self._counted({"path": absolute, "error": str(exc)}, gone)
                             continue
                         entry = self._entry(absolute, info, link_target)
                         if stat.S_ISDIR(info.st_mode):
@@ -1549,7 +1563,13 @@ class Walk:
                             )
                             if matched and not self._in_first:
                                 self._first_found += 1
-                            if info.st_dev != device:
+                            # Compared with the folder it's in: a mount inside one that was
+                            # entered is another file system too, and not entered.
+                            mounted = info.st_dev != identity[0]
+                            if mounted and absolute in self.enter and is_local_disk(absolute):
+                                mounted = False
+                                self.entered += 1
+                            if mounted:
                                 entry["not_descended"] = "other_filesystem"
                                 self.not_descended["other_filesystem"] += 1
                             elif depth + 1 >= self.max_depth:
@@ -2768,7 +2788,7 @@ _SUDO_INCLUDE = re.compile(r"^\s*[#@](include|includedir)(?=\s)")  # a head for 
 # the automounter connects the first time anything looks inside them. That is
 # a change to the server, and a lookup on a slow or unreachable file server
 # can block in the kernel, past any time limit. So before the collector looks
-# inside a path it checks the mount table (/proc/self/mountinfo, which is
+# inside a path it checks the mount table (/proc/<its PID>/mountinfo, which is
 # kernel memory) and leaves alone anything under an autofs mount point or on
 # a network file system, recording it as not examined.
 
@@ -2776,8 +2796,22 @@ NETWORK_FILESYSTEMS = frozenset(
     "nfs nfs4 cifs smb3 smbfs ncpfs ceph glusterfs fuse.glusterfs lustre gpfs afs openafs"
     " 9p fuse.sshfs sshfs davfs fuse.davfs2 fuse.s3fs fuse.rclone beegfs fuse.cephfs".split()
 )
+# What a start-up disk can hold: a local disk's own. Any other type (FUSE, say) may hang.
+BOOT_DISK_FILESYSTEMS = frozenset(
+    ("vfat", "msdos", "exfat", "ext2", "ext3", "ext4", "xfs", "btrfs")
+)
 OVERLAY_FILESYSTEMS = frozenset(("overlay", "aufs", "fuse.fuse-overlayfs"))
 _MOUNTS = None
+
+
+def _mount_text(field):
+    """A path as /proc/self/mountinfo writes it, with its octal escapes undone."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+
+
+def _mountinfo():
+    """This process's table of mounts, by its PID: the link /proc/self can be mounted over."""
+    return _raw_path(f"/proc/{os.getpid()}/mountinfo")
 
 
 def mount_table():
@@ -2786,19 +2820,21 @@ def mount_table():
     if _MOUNTS is None:
         mounts = []
         try:  # raw: path() itself consults this table
-            with open(_raw_path("/proc/self/mountinfo"), "rb") as table:
+            with open(_mountinfo(), "rb") as table:
                 # surrogateescape, as the walk's own names: the kernel escapes
                 # only spaces, tabs, newlines and backslashes, so a byte that
                 # isn't UTF-8 comes raw, and must match the path it guards.
                 text = table.read(4 * 1024 * 1024).decode("utf-8", "surrogateescape")
         except OSError:
             text = ""
-        for index, line in enumerate(text.splitlines()):
+        # At newlines and spaces only: the kernel escapes those, but not \r, \v and the like,
+        # which would move a path into the wrong field.
+        for index, line in enumerate(text.split("\n")):
             left, separator, right = line.partition(" - ")
-            fields, rest = left.split(), right.split()
+            fields, rest = left.split(" "), right.split(" ")
             if not separator or len(fields) < 5 or not rest:
                 continue
-            point = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[4])
+            point = _mount_text(fields[4])
             fstype = rest[0]
             options = rest[2].split(",") if len(rest) > 2 else []
             if fstype == "autofs" and ("direct" in options or "offset" in options):
@@ -2807,6 +2843,12 @@ def mount_table():
         mounts.sort(reverse=True)
         _MOUNTS = [(point, fstype) for _, _, point, fstype in mounts]
     return _MOUNTS
+
+
+def is_local_disk(point):
+    """Whether the file system seen at a mount point is one of BOOT_DISK_FILESYSTEMS."""
+    fstype = next((fstype for mounted, fstype in mount_table() if mounted == point), None)
+    return fstype in BOOT_DISK_FILESYSTEMS
 
 
 def has_risky_mounts():
@@ -2882,11 +2924,13 @@ def resolve_links(absolute):
     return resolved or "/", None
 
 
-def send_config_file(run, module, absolute, text_only=False, transform=None):
+def send_config_file(run, module, absolute, text_only=False, transform=None, follow=False):
     """Send a configuration file the way its program reads it: through
     symbolic links (RHEL's authselect and crypto-policies use them by
     design). A link is recorded, then its resolved target is sent, still only
-    if that is a regular file. Returns the path sent, or None."""
+    if that is a regular file. Returns the path sent, or None. With `follow`,
+    a file that isn't sent is recorded all the same (record_unsent_file)."""
+    named = absolute
     resolved, risk = resolve_links(absolute)
     if risk:  # before any probe of the path: probing could follow the link
         run.stream.record(module, "not_examined", {"path": absolute, "reason": risk})
@@ -2901,7 +2945,23 @@ def send_config_file(run, module, absolute, text_only=False, transform=None):
         # A transform for certain files (nsswitch_line), held to the file actually read: a
         # link from its name to another file gets the plain masking (#265's review).
         transform = None
-    return absolute if send_file(run, module, absolute, text_only, transform=transform) else None
+    if send_file(run, module, absolute, text_only, transform=transform):
+        return absolute
+    if follow:
+        record_unsent_file(run, module, named)
+    return None
+
+
+def record_unsent_file(run, module, absolute):
+    """A start-up, cron or hook file named by its path (/etc/crontab, /etc/ld.so.preload) whose
+    text isn't sent, as it has a second name or is a link to a place not read: what a folder's
+    walk records of such a file, so that it shows and an edit does. Never its text."""
+    facts = home_file_facts(run, absolute)
+    if facts is None:
+        return
+    add_target_ctime(facts)
+    note_packaged_target(run, facts, facts.get("resolved", absolute))
+    run.stream.record(module, "file", facts)
 
 
 def read_config_text(run, module, absolute):
@@ -4018,7 +4078,8 @@ def collect_tree(
     spool=False,
     home=None,
     transform=None,
-    home_links=False,
+    follow=None,
+    units=None,
 ):
     """Walk one directory (see "Directory walks"), recording each entry as a
     `file` record, then send the text of the small text files in it, masked.
@@ -4029,9 +4090,12 @@ def collect_tree(
     files already sent (by path), so each is done once per module; a linked
     top is recorded as a `config_link` (with `extra`) even when its target
     was walked already. `spool` marks cron's spool walks and `home` a home
-    whose text the opt-in allows (see send_file). `home_links`: a home's
-    folder, whose links' targets are hashed (home_file_facts). A missing top
-    is skipped without a record."""
+    whose text the opt-in allows (see send_file). `follow`: what links
+    in the folder lead to is hashed, unless one of the module's own walks reads it: their
+    folders, and how deep they go (followed_link_facts). `units`: what module_systemd
+    keeps of the unit folders' walks: a link that leads out of them is followed
+    (unit_link_facts).
+    A missing top is skipped without a record."""
     directory, risk = resolve_links(top)
     if risk:
         run.stream.record(module, "not_examined", {"path": top, "reason": risk})
@@ -4091,14 +4155,12 @@ def collect_tree(
     for entry in walk:
         if extra:
             entry.update(extra)
-        if home_links and entry.get("type") == "l" and "error" not in entry:
-            # A link in a home's folder (stow's ~/.config/hypr/autostart.lua -> ~/dotfiles/…):
-            # what it leads to is hashed under the home rules, as for ~/.bashrc, so an edit
-            # there shows. Never its text.
-            facts = home_file_facts(run, entry["path"]) or {}
-            for key in ("resolved", "target_sha256", "target_not_examined", "hash_skipped"):
-                if key in facts:
-                    entry[key] = facts[key]
+        if units is not None:
+            units["recorded"].add(entry["path"])
+            if entry.get("type") == "l" and "error" not in entry:
+                unit_link_facts(run, module, entry, units)
+        if follow is not None and entry.get("type") == "l" and "error" not in entry:
+            followed_link_facts(run, module, entry, follow, system=not extra)
         run.stream.record(module, "file", entry)
         if entry.get("type") != "-" or "error" in entry:
             continue
@@ -4138,10 +4200,152 @@ def collect_tree(
             seen.add(absolute)
 
 
-def send_config_files(run, module, names, seen, transform=None):
+NOT_A_FILE = "not a regular file"  # home_file_facts' hash_skipped: a linked folder, a device
+MAX_LINKED_FOLDERS = 50  # folders of drop-ins or units reached through a link, for one home
+MAX_LINKED_FILES = 500  # and the files read in them
+UNIT_FOLDERS = (".d", ".wants", ".requires", ".upholds")
+UNIT_SUFFIXES = (
+    ".service", ".socket", ".timer", ".path", ".target", ".mount", ".automount", ".swap",
+    ".slice", ".scope", ".device",
+)  # fmt: skip
+
+
+def collect_linked_folders(run, module, units, extra=None, leave=()):
+    """The files systemd reads behind each linked folder `units` names (`.conf` files of drop-ins,
+    else units), one level deep: facts and a hash, never text. After the walks, and never a file
+    one recorded: a link to someone's unit folder mustn't stand in for its own walk. First, a
+    file a link names in the places read that their walks didn't reach (deeper than they go).
+    One inside `leave` (the homes' unit folders, walked later) waits in units["later"]."""
+    record_linked_files(run, module, units, extra, units["within"], leave)
+    for count, link in enumerate(units["linked"]):
+        run.check_time()
+        if count >= MAX_LINKED_FOLDERS:
+            reason = f"{len(units['linked']) - count} linked folder(s) are past the limit"
+            run.stream.record(module, "not_examined", {"path": link, "reason": reason})
+            return
+        folder, risk = resolve_links(link)
+        names, cut = [], False
+        try:
+            if not risk:
+                names, cut = list_directory(folder, MAX_TREE_ENTRIES, run)
+        except UnsafePath as exc:
+            risk = exc.reason
+        except OSError as exc:
+            risk = str(exc)
+        ending = ".conf" if link.endswith(".d") else UNIT_SUFFIXES
+        wanted = [(link, _join(folder, name)) for name in names if name.endswith(ending)]
+        if cut:
+            risk = "more files than the limit"
+        if risk:
+            run.stream.record(module, "not_examined", {"path": link, "reason": risk})
+        record_linked_files(run, module, units, extra, wanted, leave)
+
+
+def record_linked_files(run, module, units, extra, files, leave=()):
+    """Record each of these (link, file) no walk has, until the limit for all of `units`."""
+    files = [pair for pair in files if pair[1] not in units["recorded"]]
+    for count, (link, file) in enumerate(files):
+        run.check_time()
+        if file.startswith(leave):
+            units["later"].append((link, file))
+        elif units["left"] <= 0:
+            reason = f"more files than the limit: {len(files) - count} not read"
+            run.stream.record(module, "not_examined", {"path": link, "reason": reason})
+            return
+        elif file not in units["recorded"]:
+            units["left"] -= record_linked_file(run, module, units, extra, link, file)
+
+
+def record_linked_file(run, module, units, extra, link, file):
+    """1 when this file behind a link was recorded, 0 when it isn't there."""
+    facts = home_file_facts(run, file)
+    if facts is None:
+        return 0
+    add_target_ctime(facts)
+    units["recorded"].add(file)
+    run.stream.record(module, "file", {**facts, **(extra or {}), "reached_from": link})
+    return 1
+
+
+def followed_link_facts(run, module, entry, follow, system):
+    """Where a link in a start-up, cron or hook folder leads (/etc/cron.daily/backup ->
+    /opt/backup.sh; stow's ~/.config/hypr/autostart.lua -> ~/dotfiles/...) and, unless a walk in
+    `follow` reads it, the hash of the file there, under the rules for files in homes, so an edit
+    shows. Never its text."""
+    target, risk = resolve_links(entry["path"])
+    if risk:
+        entry["target_not_examined"] = risk
+        run.stream.record(module, "not_examined", {"path": entry["path"], "reason": risk})
+        return
+    entry["resolved"] = target
+    places, depth = follow
+    if any(target.startswith(p) and target[len(p) :].count("/") < depth for p in places):
+        return
+    facts = home_file_facts(run, entry["path"]) or {}
+    for key in ("target_sha256", "target_not_examined", "hash_skipped", "target_ctime"):
+        if key in facts:
+            entry[key] = facts[key]
+    if system:
+        add_target_ctime(entry)
+        note_packaged_target(run, entry, target)
+
+
+def note_packaged_target(run, entry, target):
+    """Whose package is what a link of the system's leads to: see record_unowned_boot_files."""
+    if "target_ctime" in entry and target.startswith("/usr/"):
+        run.link_targets.add(target)
+
+
+def add_target_ctime(facts):
+    """When the file a link leads to last changed: against an older baseline, or for a file that
+    can't be hashed (Run.refusal, or its size), that is all there is."""
+    if facts.get("type") == "l" and (
+        "target_sha256" in facts or facts.get("hash_skipped", NOT_A_FILE) != NOT_A_FILE
+    ):
+        try:
+            target = os.lstat(path(facts.get("resolved") or facts["path"]))
+            facts["target_ctime"] = iso_from_timestamp(target.st_ctime)
+        except (OSError, UnsafePath):
+            pass
+
+
+def unit_link_facts(run, module, entry, units):
+    """Where a link in a unit folder leads in the end, and, out of the places read (`systemctl
+    link` makes one), the hash of the file there, so an edit shows. A linked folder of drop-ins
+    or units is noted in `units`, for collect_linked_folders. Never any text."""
+    target, risk = resolve_links(entry["path"])
+    if risk:
+        entry["target_not_examined"] = risk
+        run.stream.record(module, "not_examined", {"path": entry["path"], "reason": risk})
+        return
+    entry["resolved"] = target
+    if target in ("/dev/null", "/etc/environment"):
+        return  # masked; read by module_startup
+    folder = False
+    if entry["path"].endswith(UNIT_FOLDERS):
+        try:
+            folder = stat.S_ISDIR(os.lstat(path(target)).st_mode)
+        except (OSError, UnsafePath):
+            pass  # a link to nothing, or onto a network mount: the link itself is recorded
+    if folder:
+        units["linked"].append(entry["path"])
+    if target.startswith(units["places"]):
+        if not folder:
+            units["within"].append((entry["path"], target))
+        return
+    facts = home_file_facts(run, entry["path"]) or {}
+    for key in ("target_sha256", "target_not_examined", "hash_skipped"):
+        if key in facts:
+            entry[key] = facts[key]
+    add_target_ctime(entry)
+    if units["system"]:
+        note_packaged_target(run, entry, target)
+
+
+def send_config_files(run, module, names, seen, transform=None, follow=False):
     """Send each of these single files that exists, through links, as text,
     unless already sent (`seen`, as in collect_tree); with `transform`, its
-    lines go through it (see pump_lines)."""
+    lines go through it (see pump_lines); `follow` as in send_config_file."""
     for absolute in names:
         run.check_time()
         resolved, risk = resolve_links(absolute)
@@ -4151,7 +4355,9 @@ def send_config_files(run, module, names, seen, transform=None):
             continue
         elif resolved not in seen:
             seen.add(resolved)
-            send_config_file(run, module, absolute, text_only=True, transform=transform)
+            send_config_file(
+                run, module, absolute, text_only=True, transform=transform, follow=follow
+            )
         else:
             # Its target was sent already; the link itself is still evidence
             # (/etc/profile -> /etc/rc.d/rc.local).
@@ -4239,17 +4445,27 @@ def module_cron(run):
     masked; at jobs without their copy of the user's environment."""
     module = "cron"
     seen = set()
-    send_config_files(run, module, CRON_FILES, seen)
+    send_config_files(run, module, CRON_FILES, seen, follow=True)
+    places = tuple(d + "/" for d in CRON_DIRS)
     for directory in CRON_DIRS:
-        collect_tree(run, module, directory, seen, max_depth=2)
+        collect_tree(run, module, directory, seen, max_depth=2, follow=(places, 2))
     collect_tree(
-        run, module, "/var/spool/cron", seen, max_depth=3, choose=_cron_spool_text, spool=True
+        run,
+        module,
+        "/var/spool/cron",
+        seen,
+        max_depth=3,
+        choose=_cron_spool_text,
+        spool=True,
+        follow=(("/var/spool/cron/",), 3),  # cronie runs a crontab that is a link
     )
     collect_tree(run, module, "/var/spool/at", seen, max_depth=2, choose=_at_spool_text, spool=True)
 
 
-# systemd: unit directories in its search order, generators (programs that
-# write units at boot), and the manager's own settings.
+# systemd: the system's and the users' unit directories, generators (programs that write units
+# or the managers' environment at boot), what it runs at a shutdown or around sleep, the
+# managers' settings and the environment files users' managers read. The persistence check
+# has those not read before 0.3.12 (NEW_UNIT_PLACES).
 SYSTEMD_DIRS = (
     "/etc/systemd/system.control",
     "/run/systemd/system.control",
@@ -4279,13 +4495,83 @@ SYSTEMD_DIRS = (
     "/lib/systemd/user-generators",
     "/etc/systemd/system.conf.d",
     "/etc/systemd/user.conf.d",
+    # Units of attached portable services; drop-ins and .wants folders there count too.
+    "/etc/systemd/system.attached",
+    "/run/systemd/system.attached",
+    "/etc/xdg/systemd/user",
+    "/usr/local/share/systemd/user",
+    "/usr/share/systemd/user",
+    "/etc/systemd/system-environment-generators",
+    "/run/systemd/system-environment-generators",
+    "/usr/local/lib/systemd/system-environment-generators",
+    "/usr/lib/systemd/system-environment-generators",
+    "/etc/systemd/user-environment-generators",
+    "/run/systemd/user-environment-generators",
+    "/usr/local/lib/systemd/user-environment-generators",
+    "/usr/lib/systemd/user-environment-generators",
+    "/usr/lib/systemd/system-shutdown",
+    "/usr/lib/systemd/system-sleep",
+    "/run/systemd/system.conf.d",
+    "/usr/local/lib/systemd/system.conf.d",
+    "/usr/lib/systemd/system.conf.d",
+    "/run/systemd/user.conf.d",
+    "/usr/local/lib/systemd/user.conf.d",
+    "/usr/lib/systemd/user.conf.d",
+    "/etc/environment.d",
+    "/run/environment.d",
+    "/usr/local/lib/environment.d",
+    "/usr/lib/environment.d",
+    # What its services apply at each start: files made or written, modules loaded, and with
+    # what commands, programs run for other formats.
+    "/etc/tmpfiles.d",
+    "/run/tmpfiles.d",
+    "/usr/local/lib/tmpfiles.d",
+    "/etc/modules-load.d",
+    "/run/modules-load.d",
+    "/usr/local/lib/modules-load.d",
+    "/etc/modprobe.d",
+    "/run/modprobe.d",
+    "/usr/local/lib/modprobe.d",
+    "/etc/binfmt.d",
+    "/run/binfmt.d",
+    "/usr/local/lib/binfmt.d",
+    "/usr/lib/tmpfiles.d",
+    "/usr/lib/modules-load.d",
+    "/usr/lib/modprobe.d",
+    "/usr/lib/binfmt.d",
 )
-SYSTEMD_FILES = ("/etc/systemd/system.conf", "/etc/systemd/user.conf")
+# Packages put many files in these (tmpfiles.d: 20 to 60): those none owns, or has a
+# checksum for, are named (record_unowned_boot_files), so one planted among them shows.
+BOOT_VENDOR_DIRS = SYSTEMD_DIRS[-4:]
+SYSTEMD_FILES = (
+    "/etc/systemd/system.conf",
+    "/etc/systemd/user.conf",
+    "/run/systemd/system.conf",
+    "/run/systemd/user.conf",
+    "/usr/local/lib/systemd/system.conf",
+    "/usr/local/lib/systemd/user.conf",
+    "/usr/lib/systemd/system.conf",
+    "/usr/lib/systemd/user.conf",
+)
+# Of these, a package's own files whose owners are sent (_config_owner_places): the few read
+# since 0.3.12, so that an update of them is told as one.
+SYSTEMD_VENDOR = (
+    "/usr/lib/environment.d",
+    "/usr/lib/systemd/system-environment-generators",
+    "/usr/lib/systemd/user-environment-generators",
+    "/usr/lib/systemd/system-shutdown",
+    "/usr/lib/systemd/system-sleep",
+    "/usr/lib/systemd/system.conf.d",
+    "/usr/lib/systemd/user.conf.d",
+    "/usr/share/systemd/user",
+)
+SYSTEMD_VENDOR_FILES = ("/usr/lib/systemd/system.conf", "/usr/lib/systemd/user.conf")
 # Users whose own units start at boot, without a login.
 LINGER_DIR = "/var/lib/systemd/linger"
 HOME_UNIT_DIRS = (
     ".config/systemd/user.control",
     ".config/systemd/user",
+    ".config/systemd/user.attached",
     ".local/share/systemd/user",
 )
 
@@ -4354,22 +4640,72 @@ def module_systemd(run):
     masked text only where the home_text opt-in covers the home."""
     module = "systemd"
     seen = set()
-    send_config_files(run, module, SYSTEMD_FILES, seen)
+    # Where this collector looks, as module_startup says it.
+    run.stream.record(
+        module,
+        "systemd_scope",
+        {
+            "files": [],
+            "dirs": list(HOME_UNIT_DIRS),
+            "system": [*SYSTEMD_FILES, *SYSTEMD_DIRS, LINGER_DIR],
+            "links": True,  # and follows links out of them
+        },
+    )
+    places, recorded = tuple(d + "/" for d in SYSTEMD_DIRS), set()
+    system = linked_from(places, recorded, system=True)
+    linked = []
+    send_config_files(run, module, SYSTEMD_FILES, seen, follow=True)
     for directory in SYSTEMD_DIRS:
-        collect_tree(run, module, directory, seen, max_depth=4)
+        collect_tree(run, module, directory, seen, max_depth=4, units=system)
     collect_tree(run, module, LINGER_DIR, seen, max_depth=1, choose=_no_text)
-    for home in homes_for(run, module):
-        for relative in HOME_UNIT_DIRS:
+    try:
+        homes = homes_for(run, module)
+    except OSError:
+        collect_linked_folders(run, module, system)
+        raise
+    theirs = []  # each home's unit folders, also as reached through a link
+    in_homes = ()
+    for home in homes:
+        own = [_join(home["home"], relative) for relative in HOME_UNIT_DIRS]
+        own += [resolve_links(d)[0] or d for d in own]
+        theirs.append(own)
+        # Only those inside the home: a link to / there mustn't put off the system's files.
+        real = resolve_links(home["home"])[0] or home["home"]
+        inside = (home["home"].rstrip("/") + "/", real.rstrip("/") + "/")
+        in_homes += tuple(d.rstrip("/") + "/" for d in own if d.startswith(inside))
+    # Before the homes: files there, however large, mustn't use up the time for the system's.
+    collect_linked_folders(run, module, system, leave=in_homes)
+    for home, own in zip(homes, theirs):
+        units = linked_from(places + tuple(d.rstrip("/") + "/" for d in own), recorded)
+        linked.append((units, _home_fields(home)))
+        for directory in own[: len(HOME_UNIT_DIRS)]:
             collect_tree(
                 run,
                 module,
-                _join(home["home"], relative),
+                directory,
                 seen,
                 max_depth=4,
                 choose=_text if home["text"] else _no_text,
                 extra=_home_fields(home),
                 home=home["text"],
+                units=units,
             )
+    record_linked_files(run, module, system, None, system["later"])
+    for units, extra in linked:
+        collect_linked_folders(run, module, units, extra)
+
+
+def linked_from(places, recorded, system=False):
+    """What the walks of the system's unit folders, or of one home's, keep of the links there."""
+    return {
+        "places": places,
+        "recorded": recorded,
+        "system": system,
+        "linked": [],
+        "within": [],
+        "later": [],
+        "left": MAX_LINKED_FILES,
+    }
 
 
 # Run at boot or at login. System files are sent as text; files in homes
@@ -4516,7 +4852,7 @@ def home_file_facts(run, absolute):
         facts["hash_skipped"] = str(exc)
         return facts
     if not stat.S_ISREG(info.st_mode):
-        facts["hash_skipped"] = "not a regular file"
+        facts["hash_skipped"] = NOT_A_FILE
         return facts
     refusal = run.refusal(target, info, key_file=True, walked=True)
     if refusal:
@@ -4529,6 +4865,8 @@ def home_file_facts(run, absolute):
             facts[key] = digest
         else:
             facts["hash_skipped"] = problem
+    if "hash_skipped" in facts and facts["type"] == "l":
+        facts["target_ctime"] = iso_from_timestamp(info.st_ctime)  # all that tells of an edit
     return facts
 
 
@@ -4644,6 +4982,66 @@ def collect_skel_file(run, module, file, seen):
             seen.add(file)
 
 
+# Folders inside STARTUP_DIRS whose files with this ending a program reads (every fish shell;
+# lightdm, which runs commands as root), also where the folder is a link.
+LINKED_FOLDERS = (
+    ("/etc/fish/conf.d", ".fish"),
+    ("/etc/fish/functions", ".fish"),
+    ("/etc/fish/completions", ".fish"),
+    ("/etc/lightdm/lightdm.conf.d", ".conf"),
+)
+# The same inside HOOK_DIRS: dnf's and dnf5's plugins run each line as root.
+LINKED_HOOK_FOLDERS = (
+    ("/etc/dnf/plugins/pre-transaction-actions.d", ".action"),
+    ("/etc/dnf/plugins/post-transaction-actions.d", ".action"),
+    ("/etc/dnf/libdnf5-plugins/actions.d", ".actions"),
+)
+# In a home: Omarchy runs every file in a hook's NAME.d here.
+OMARCHY_HOOKS = ".config/omarchy/hooks"
+
+
+def record_behind_folder(run, module, link, ending="", extra=None):
+    """The files a program reads in such a folder (LINKED_FOLDERS) that is a link, which the
+    walk around it doesn't enter: their facts and hashes, never their text."""
+    folder, risk = resolve_links(link)
+    if risk or not os.path.islink(path(link)):
+        return  # what isn't followed, the walk has said
+    try:
+        names, cut = list_directory(folder, MAX_DIR_FILES, run)
+    except UnsafePath as exc:
+        names, cut, risk = [], False, exc.reason
+    except (FileNotFoundError, NotADirectoryError):
+        return  # it leads to nothing that is read; the link itself is recorded
+    except OSError as exc:
+        names, cut, risk = [], False, str(exc)
+    if cut:
+        risk = "more files than the limit"
+    if risk:
+        run.stream.record(module, "not_examined", {"path": link, "reason": risk})
+    for name in names:
+        run.check_time()
+        facts = home_file_facts(run, _join(folder, name)) if name.endswith(ending) else None
+        if facts is not None:
+            add_target_ctime(facts)
+            run.stream.record(module, "file", {**facts, **(extra or {}), "reached_from": link})
+
+
+def record_linked_home_hooks(run, module, home, extra):
+    """What Omarchy runs behind each linked NAME.d in a home's OMARCHY_HOOKS."""
+    hooks = _join(home, OMARCHY_HOOKS)
+    try:
+        names, _ = list_directory(hooks, MAX_DIR_FILES, run)
+    except OSError:
+        return  # its walk has said why
+    links = [_join(hooks, n) for n in names if n.endswith(".d")]
+    links = [link for link in links if os.path.islink(path(link))]
+    for link in links[:MAX_LINKED_FOLDERS]:
+        record_behind_folder(run, module, link, extra=extra)
+    if len(links) > MAX_LINKED_FOLDERS:
+        reason = f"{len(links) - MAX_LINKED_FOLDERS} linked folder(s) are past the limit"
+        run.stream.record(module, "not_examined", {"path": hooks, "reason": reason})
+
+
 def module_startup(run):
     """Boot scripts, login shell start-up files, the dynamic loader's
     preload and search paths, and update-motd.d, masked; start-up files in
@@ -4661,12 +5059,16 @@ def module_startup(run):
             "dirs": list(HOME_STARTUP_DIRS + HOME_BIN_DIRS),
             # The system's too: a file in a folder an older collector didn't read isn't new.
             "system": list(STARTUP_FILES + STARTUP_DIRS + skel_files + skel_dirs),
+            "links": True,  # and follows links, LINKED_FOLDERS among them
         },
     )  # fmt: skip
     system_dirs = record_system_commands(run, module)
-    send_config_files(run, module, STARTUP_FILES, seen)
+    send_config_files(run, module, STARTUP_FILES, seen, follow=True)
+    places = tuple(d + "/" for d in STARTUP_DIRS)
     for directory in STARTUP_DIRS:
-        collect_tree(run, module, directory, seen, max_depth=3)
+        collect_tree(run, module, directory, seen, max_depth=3, follow=(places, 3))
+    for link, ending in LINKED_FOLDERS:
+        record_behind_folder(run, module, link, ending)
     for file in skel_files:
         collect_skel_file(run, module, file, seen)
     for relative in HOME_STARTUP_DIRS + HOME_BIN_DIRS:
@@ -4705,8 +5107,9 @@ def module_startup(run):
                 # leaves out there (Hyprland's backups, Omarchy's hook examples) goes by it.
                 extra=dict(fields, startup_dir=relative),
                 home=home["text"],
-                home_links=True,
+                follow=((), 0),
             )
+        record_linked_home_hooks(run, module, home["home"], dict(fields, startup_dir=OMARCHY_HOOKS))
         for relative in HOME_BIN_DIRS:
             record_home_bin(run, module, home, relative, fields, system_dirs)
 
@@ -4806,16 +5209,26 @@ def module_hooks(run):
     hooks, and udev rules, masked."""
     module = "hooks"
     seen = set()
-    send_config_files(run, module, HOOK_FILES, seen)
+    send_config_files(run, module, HOOK_FILES, seen, follow=True)
+    places = tuple(d + "/" for d in HOOK_DIRS)
     for directory in HOOK_DIRS:
-        collect_tree(run, module, directory, seen, max_depth=3)
+        collect_tree(run, module, directory, seen, max_depth=3, follow=(places, 3))
+    for link, ending in LINKED_HOOK_FOLDERS:
+        record_behind_folder(run, module, link, ending)
     conf = pacman_conf(run, module)
-    for directory in PACMAN_HOOK_DIRS + tuple(conf["HookDir"]):
+    hook_dirs = PACMAN_HOOK_DIRS + tuple(conf["HookDir"])
+    for directory in hook_dirs:
         collect_tree(
-            run, module, directory, seen, max_depth=1, choose=lambda r: r.endswith(".hook")
+            run,
+            module,
+            directory,
+            seen,
+            max_depth=1,
+            choose=lambda r: r.endswith(".hook"),
         )
         # pacman follows a hook that is a link: send what it points to, under the same rules
-        # (a link to /dev/null, the usual way to turn a packaged hook off, sends nothing).
+        # (a link to /dev/null, the usual way to turn a packaged hook off, sends nothing), or
+        # record it unread.
         try:
             names, _ = list_directory(directory, MAX_DIR_FILES, run)
         except OSError:
@@ -4823,14 +5236,14 @@ def module_hooks(run):
         for name in names:
             absolute = _join(directory, name)
             if name.endswith(".hook") and os.path.islink(path(absolute)):
-                send_config_files(run, module, [absolute], seen)
+                send_config_files(run, module, [absolute], seen, follow=True)
     for pattern in DNF_PLUGIN_DIRS:
         skipped = []
         matches = glob_absolute(pattern, skipped, run)
         for gap in skipped:
             run.stream.record(module, "not_examined", gap)
         for directory in matches:
-            collect_tree(run, module, directory, seen, max_depth=2)
+            collect_tree(run, module, directory, seen, max_depth=2, follow=((directory + "/",), 2))
 
 
 # --- Logs, boots and the kernel (DESIGN.md §8.1, §8.2) -------------------------------
@@ -6940,6 +7353,8 @@ SYSTEM_FILE_ROOTS = (
     "/etc",
     "/boot",
 )
+# Where many servers mount the firmware's start-up disk: a few files, so it's searched too.
+BOOT_DISK = "/boot/efi"
 PROGRAM_DIRS = re.compile(r"^/(?:usr/)?(?:s?bin|lib(?:32|64|x32|exec)?)/")
 LIBRARY_DIRS = re.compile(r"^/(?:usr/)?lib(?:32|64|x32)?/")
 SHARED_LIBRARY = re.compile(r"\.so(?:\.[0-9.]+)?$")
@@ -7265,7 +7680,14 @@ def module_system_files(run):
             continue  # /bin -> /usr/bin: already inside the /usr walk
         seen.add((info.st_dev, info.st_ino))
         walked.append(directory)
-        walk = Walk(run, directory, max_depth=32, max_entries=MAX_SYSTEM_ENTRIES, hash_files=None)
+        walk = Walk(
+            run,
+            directory,
+            max_depth=32,
+            max_entries=MAX_SYSTEM_ENTRIES,
+            hash_files=None,
+            enter=(BOOT_DISK,),
+        )
         for entry in walk:
             if entry.get("type") != "-":
                 continue
@@ -7355,6 +7777,7 @@ def module_system_files(run):
     record_pam_owners(run, module, owners, owners_complete, facts, links)
     record_config_owners(run, module, owners, owners_complete, facts, links)
     record_repository_owners(run, module, owners, owners_complete, facts, links)
+    record_unowned_boot_files(run, module, manager, owners, owners_complete, facts, links)
     run.check_time()
 
 
@@ -7464,16 +7887,19 @@ MAX_CONFIG_OWNERS = 4000  # owner records for those (a system has a few hundred)
 
 def _config_owner_places(links):
     """(the files named, the directory prefixes) whose owners are sent: what the PAM,
-    persistence and network modules read, under /etc. Built here, from those modules' own
-    lists, so the two can't drift apart."""
+    persistence and network modules read, under /etc, and a few vendor folders. Built here,
+    from those modules' own lists, so the two can't drift apart."""
     skel_files, skel_dirs = skel_startup_places()
     named = ("/etc/pam.conf", *CRON_FILES, *STARTUP_FILES, *skel_files, *HOOK_FILES, *NETWORK_FILES)
-    dirs = ("/etc/pam.d", "/etc/systemd", "/etc/udev", "/etc/security",
-            *CRON_DIRS, *STARTUP_DIRS, *skel_dirs, *HOOK_DIRS, *NETWORK_DIRS)  # fmt: skip
+    dirs = ("/etc/pam.d", "/etc/systemd", "/etc/environment.d", "/etc/xdg/systemd", "/etc/udev",
+            "/etc/tmpfiles.d", "/etc/modules-load.d", "/etc/modprobe.d", "/etc/binfmt.d",
+            "/etc/security", *CRON_DIRS, *STARTUP_DIRS, *skel_dirs, *HOOK_DIRS,
+            *NETWORK_DIRS)  # fmt: skip
     files = {canonical_path(f, links) for f in named if f.startswith("/etc/")}
+    files |= {canonical_path(f, links) for f in SYSTEMD_VENDOR_FILES}
     # And PAM's vendor folders (a few dozen files): read as /etc/pam.d is, so a package's own
     # file there is checked against its package too.
-    places = [d for d in dirs if d.startswith("/etc/")] + list(PAM_VENDOR_DIRS)
+    places = [d for d in dirs if d.startswith("/etc/")] + [*PAM_VENDOR_DIRS, *SYSTEMD_VENDOR]
     prefixes = tuple(sorted({canonical_path(d, links).rstrip("/") + "/" for d in places}))
     return files, prefixes
 
@@ -7487,6 +7913,88 @@ def record_config_owners(run, module, owners, complete, facts, links):
         run, module, owners, complete, facts or {}, present,
         ("config_file_owner", "config_owners_summary", MAX_CONFIG_OWNERS, "a config file path"),
     )  # fmt: skip
+
+
+MAX_UNOWNED_BOOT_FILES = 200
+
+
+def checksummed_files(run, manager, package, arch, links):
+    """The canonical paths a package has a checksum for, by dpkg's or pacman's own lists: a line
+    in the list of its files alone claims a file and checks nothing."""
+    listed = set()
+    if manager == "dpkg":
+        for name in (f"{package}:{arch}.md5sums", f"{package}.md5sums"):
+            absolute = _join(DPKG_INFO, name)
+            if store_refusal(run, absolute):
+                continue
+            text, _ = read_whole_lines(absolute, 16 * 1024 * 1024, "surrogateescape")
+            for line in (text or "").splitlines():
+                digest, _, relative = line.partition("  ")
+                if len(digest) == 32 and relative:
+                    listed.add(canonical_path("/" + relative.lstrip("/"), links))
+        return listed
+    try:
+        folders, _ = list_directory(PACMAN_LOCAL, MAX_PACKAGE_FILES, run)
+    except OSError:
+        return listed
+    for folder in folders:
+        if folder.rsplit("-", 2)[0] == package:
+            base = _join(PACMAN_LOCAL, folder)
+            entries, _, _ = pacman_mtree(run, _join(base, "mtree"), MAX_PACKAGE_FILES)
+            listed.update(canonical_path(entry[0], links) for entry in entries or ())
+    return listed
+
+
+def record_unowned_boot_files(run, module, manager, owners, complete, facts, links):
+    """The files in BOOT_VENDOR_DIRS no package owns, or whose package has no checksum for them,
+    by the server's own package records. Always recorded: without it, or incomplete, none counts
+    as a package's. What the system's links lead to (note_packaged_target) is looked up as well,
+    and named in `linked` when a package owns it: a file never looked up mustn't pass for a
+    package's."""
+    unowned, linked, linked_unowned, whole = [], [], [], bool(complete) and owners is not None
+    arches, checked = (facts or {}).get("arches") or {}, {}
+    files = []
+    for directory in BOOT_VENDOR_DIRS:
+        run.check_time()
+        try:
+            names, cut = list_directory(directory, MAX_TREE_ENTRIES, run)
+        except FileNotFoundError:
+            continue
+        except (OSError, UnsafePath):
+            whole = False
+            continue
+        files += [directory + "/" + name for name in names]
+        whole = whole and not cut
+    for file in sorted({*files, *run.link_targets}):
+        canonical = canonical_path(file, links)
+        package = (owners or {}).get(canonical)
+        if package and manager in ("dpkg", "pacman"):  # rpm keeps both in one header
+            key = (package, arches.get(canonical))
+            if key not in checked:
+                run.check_time()
+                checked[key] = checksummed_files(run, manager, *key, links)
+            if canonical not in checked[key]:
+                package = None
+        if file in run.link_targets and package:
+            linked.append(file)
+        elif file in run.link_targets and complete and owners is not None:
+            linked_unowned.append(file)  # else its package may just not have been read
+        if file in files and not package:
+            unowned.append(file)
+    # Each its own limit: links to many files mustn't push a planted one off the list.
+    sent = [f for f in unowned if _sendable_path(f)][:MAX_UNOWNED_BOOT_FILES]
+    run.stream.record(
+        module,
+        "unowned_boot_files",
+        {
+            "paths": sent,
+            "complete": whole and len(sent) == len(unowned),
+            "linked": [f for f in linked if _sendable_path(f)][:MAX_UNOWNED_BOOT_FILES],
+            "linked_unowned": [f for f in linked_unowned if _sendable_path(f)][
+                :MAX_UNOWNED_BOOT_FILES
+            ],
+        },
+    )
 
 
 MAX_REPOSITORY_OWNERS = 500  # owner records for repository files (a system has a few)
@@ -8163,6 +8671,7 @@ MAX_MAPPINGS_LISTED = 20
 BLOCKING_READ_SECONDS = 2.0
 MAX_ABANDONED_READS = 8
 LISTING_TIME_SHARE = 0.4
+MOUNTS_TIME_SHARE = 0.1  # before it: the table of mounts, read whole
 # The kernel's PID_MAX_LIMIT on 64-bit: probed even if pid_max is lower now,
 # since root can lower it after starting a process above it.
 PID_MAX_LIMIT = 4194304
@@ -8619,12 +9128,51 @@ def probe_hidden(run, module, listed, threads, listed_at_ticks):
     return reached, pid_max, hidden
 
 
+_PROCESS_MOUNT = re.compile(r"/proc/([0-9]{1,10}|self|thread-self)(/.*)?", re.S)
+
+
+def covered_processes(run, found):
+    """Processes with something mounted on or in their /proc folder, into `found` by PID:
+    where (the folder itself, if that is covered), what is mounted there, and how many such
+    mounts there are. Someone with root does it to hide a process: ps and this collector then
+    read what lies on top, an empty folder or another process's (MITRE's T1564.013). The
+    kernel's table of mounts still says so. It is read to its end, a line at a time, as root
+    can make any number of mounts before the one that matters; not mount_table()'s copy,
+    which stops at a size and was made earlier. A mount over the link /proc/self counts as
+    one over this process. Returns True once all of it was read: False for an empty table,
+    which no server has."""
+    index = None
+    with open(_mountinfo(), "rb") as table:
+        for index, line in enumerate(table):
+            if index % 1024 == 0:
+                run.check_time()
+            left, _, right = line.decode("utf-8", "surrogateescape").partition(" - ")
+            # At spaces only: the kernel escapes those, but not \r, \v and the like.
+            fields = left.split(" ")
+            point = _mount_text(fields[4]) if len(fields) > 4 else ""
+            match = _PROCESS_MOUNT.fullmatch(point)
+            if match is None:
+                continue
+            name, inside = match.groups()
+            whole = name.isdigit() and not inside
+            cover = found.setdefault(int(name) if name.isdigit() else os.getpid(), {"mounts": 0})
+            cover["mounts"] += 1
+            if cover.get("whole") and not whole:
+                continue  # inside what is covered already
+            cover["whole"] = whole  # the last one is on top
+            cover["point"], _ = masked(point)
+            cover["root"], _ = masked(_mount_text(fields[3]))
+            cover["fstype"], _ = masked(right.split(" ")[0])
+    return index is not None
+
+
 def module_processes(run):
     """Every process from /proc (DESIGN.md §8.7): executable (deleted or
     memory-only), working directory, root, parent, user, start and CPU time,
     cgroup, network namespace, masked command line, only the loader's
     environment variables, suspicious executable mappings, and open files;
-    a check for processes hidden from /proc's listing; and TCP, UDP, raw
+    a check for processes hidden from /proc's listing, or by a mount over
+    their folder in it (`covered`); and TCP, UDP, raw
     and packet sockets in every network namespace with the processes
     holding them. The listing and the probe each get a share of the time,
     and the summary is always written."""
@@ -8639,15 +9187,35 @@ def module_processes(run):
     names = os.listdir(path("/proc"))
     listed = sorted(int(n) for n in names if n.isdigit())
     sockets_of, threads, namespaces = {}, set(), {}
-    counts = {"processes": 0, "gone": 0, "threads": 0, "sockets": 0}
-    summary = {"listing_complete": False, "probe": None, "sockets_truncated": False}
+    counts = {"processes": 0, "gone": 0, "covered": 0, "threads": 0, "sockets": 0}
+    summary = {
+        "listing_complete": False,
+        "mounts_complete": False,
+        "probe": None,
+        "sockets_truncated": False,
+    }
+    covered = {}
     # This process's own namespace, read through /proc/net, even when its
     # name can't be read.
     namespaces[read_link("/proc/self/ns/net") or "self"] = None
     try:
+        with time_share(run, module, "mounts", MOUNTS_TIME_SHARE):
+            try:
+                summary["mounts_complete"] = covered_processes(run, covered)
+            except OSError:
+                pass  # no table to read: said in the summary
+        counts["covered"] = len(covered)
+        if len(covered) > MAX_PROCESSES:
+            summary["mounts_complete"] = False  # not each of them is said below
+        # Said first, and nothing in such a folder is read: what lies on top is what someone
+        # chose to show, and one file can be made to fail or hold up the rest (a pipe, say).
+        for pid in sorted(covered)[:MAX_PROCESSES]:
+            run.stream.record(module, "process", {"pid": pid, "covered": covered[pid]})
         with time_share(run, module, "listing", LISTING_TIME_SHARE):
             for pid in listed[:MAX_PROCESSES]:
                 run.check_time()
+                if pid in covered:
+                    continue
                 process = describe_process(run, pid, boot_time, ticks, sockets_of)
                 if process is None:
                     counts["gone"] += 1
@@ -8666,7 +9234,7 @@ def module_processes(run):
                 summary["listing_complete"] = len(listed) <= MAX_PROCESSES
         with time_share(run, module, "hidden_process_probe", PROBE_TIME_SHARE):
             reached, pid_max, hidden = probe_hidden(
-                run, module, set(listed), threads, listed_at_ticks
+                run, module, set(listed) | set(covered), threads, listed_at_ticks
             )
             summary["probe"] = {
                 "reached": reached,
@@ -12306,6 +12874,7 @@ def main(settings_json, out=None):
     else:
         limits = settings["limits"]
         overall_deadline = started + limits["overall_seconds"]
+        link_targets = set()
         for name in planned:
             module_started = time.monotonic()
             if module_started >= overall_deadline:
@@ -12313,7 +12882,7 @@ def main(settings_json, out=None):
                 continue
             deadline = min(overall_deadline, module_started + limits["module_seconds"])
             try:
-                MODULES[name](Run(stream, settings, deadline, overall_deadline))
+                MODULES[name](Run(stream, settings, deadline, overall_deadline, link_targets))
                 outcome = "ok"
             except ModuleTimeout:
                 stream.error(name, "time limit reached; module stopped early")

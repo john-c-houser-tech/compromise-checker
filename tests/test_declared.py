@@ -404,6 +404,9 @@ def test_a_service_something_else_may_set_differently_explains_nothing():
     assert opened(units={etc: {"type": "d", "resolved": "/opt/systemd/system"}})
     assert not opened(units={lib: {"type": "d", "resolved": "/usr/lib/systemd/system"}})
     assert opened(units={lib: {"type": "d", "resolved": "/opt/systemd/system"}})
+    for unit in ("fwupd.service", "fwupd.service.d/x.conf", "service.d/x.conf"):
+        for folder in ("/etc/systemd/system.attached", "/run/systemd/system.attached"):
+            assert opened(units=[f"{folder}/{unit}"]), (folder, unit)
     alias = "/etc/systemd/system/dbus-org.freedesktop.fwupd.service"
     named = {alias: {"type": "l", "link_target": FWUPD}}
     assert not opened(units=named)

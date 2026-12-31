@@ -41,6 +41,18 @@ EXTRA = [
     rec("processes", "process", **PROCESS),
     rec("processes", "hidden_process", **dict(PROCESS, pid=903, comm="kworker/0:1")),
     rec(
+        "processes",
+        "process",
+        pid=904,
+        covered={
+            "mounts": 1,
+            "whole": True,
+            "point": "/proc/904",
+            "root": "/1",
+            "fstype": "proc",
+        },
+    ),
+    rec(
         "containers",
         "container",
         runtime="docker",
@@ -131,6 +143,8 @@ WRONG = [
     ("processes", "process", "loader_environment", 5),
     ("processes", "process", "suspicious_mappings", 5),
     ("processes", "process", "start_time", "2020-01-01T00:00:00"),
+    ("processes", "process", "covered", "x"),
+    ("processes", "process", "covered", {"root": ["/"]}),
     ("processes", "hidden_process", "comm", ["x"]),
     ("processes", "hidden_process", "cmdline", ["a"]),
     ("processes", "socket", "uid", "0"),
@@ -368,3 +382,9 @@ def test_a_changed_package_file_without_its_result_fails_no_check(home):
     second = analyze(store, "web01", identity, config.recipients)
     assert _failed(second) == []
     assert "conffile_changed record not as the collector sends it (result)" in _gaps(second)
+
+
+def test_a_walks_counts_are_numbers():
+    for key in ("entered", "unseen"):
+        assert misshapen("system_files", "walk_summary", {key: 1}) is None
+        assert misshapen("system_files", "walk_summary", {key: "1"})

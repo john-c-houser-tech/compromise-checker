@@ -76,6 +76,20 @@ def explains(result: dict[str, Any] | None, how: str) -> bool:
 
 
 DATES = frozenset({"ctime", "mtime", "atime", "inode"})  # what rewriting a file alone changes
+
+
+def own_when_first_read(result: dict[str, Any] | None) -> bool:
+    """For a file in a place the baseline's collector didn't read: its package's own now, from a
+    package that was there at the baseline, and not moved back to an older version since: an
+    update rewrote it. That the baseline's package had it too doesn't mean, here, that the
+    operator had removed it."""
+    return (
+        _genuine(result)
+        and not result.get("new_package")
+        and result.get("older_than_baseline") is False
+    )
+
+
 # What a change may touch besides the mode and still be "only its mode".
 _MODE_ONLY = DATES | {"mode"}
 

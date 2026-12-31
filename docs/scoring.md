@@ -246,6 +246,9 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A process with something mounted over its folder in `/proc` is critical** (John, 2026-12-30;
+  `CHECKS_VERSION` 64), as other hidden processes are. It takes root, attackers are known to do
+  it, and no ordinary software is known to.
 - **Repository files their distribution's own update changed are one low finding, in place of a
   medium for each** (John, 2026-12-26; `CHECKS_VERSION` 59). Rocky's `rocky-repos` 9.9-1.1
   changed five `.repo` files, and the calibration's deploy day showed five mediums, though each

@@ -231,7 +231,7 @@ def excerpts(
             process = next(
                 (p for p in snapshot.live.get("processes", []) if p.get("pid") == pid), None
             )
-            keep = ("pid", "ppid", "comm", "exe", "cmdline", "uids", "start_time", "cwd")
+            keep = ("pid", "ppid", "comm", "exe", "cmdline", "uids", "start_time", "cwd", "covered")
             shown.append(
                 {
                     "when": "",

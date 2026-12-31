@@ -94,7 +94,11 @@ from checker.snapshot import Snapshot
 # have, is low (John, 2026-12-27)
 # 62: after an Ubuntu release upgrade, a pack judges each earlier version by the release it was
 # installed on, and a fixed package removed and put back keeps its fix's date (John, 2026-12-29)
-CHECKS_VERSION = 62
+# 63: files in places of systemd's a baseline's collector didn't read aren't new, nor what its
+# links lead to; what each start applies (tmpfiles.d and the like) is judged
+# (plans/systemd-folders-2026-12-26.md)
+# 64: a process with something mounted over its folder in /proc is hidden (John, 2026-12-30)
+CHECKS_VERSION = 64
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

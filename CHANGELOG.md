@@ -12,6 +12,26 @@ reviewed.
 
 ## 0.3.12 (2026-12-31)
 
+- Security fix: the checker didn't read every place systemd loads services and settings from.
+  Someone who already had root could keep a service there, or a program that runs at each
+  start, without its file being reported. Those folders are read now, and so are `tmpfiles.d`,
+  `modules-load.d`, `modprobe.d` and `binfmt.d`, whose lines can write files, load modules or
+  run commands at each start. Where a service, or one of the system's start-up, cron or
+  package-hook files, is a link to a file elsewhere, a change of that file is
+  reported too. So is a change of one that isn't read, as it has a second name (a hard link)
+  or is very large. Files that were there
+  before the baseline aren't reported as new: the report names those that aren't the same as
+  in their signed packages, to look through before you accept a new baseline. Those an update
+  has rewritten since count into its one low finding.
+- Security fix: a running program could be hidden from the check by a mount over its folder in
+  `/proc`, which takes root. The check then took it for one that had just ended, or showed
+  another program's details in its place. It is reported now, as critical, like other hidden
+  programs.
+- Security fix: on a server with its start-up files on a disk of their own (`/boot/efi`), as the
+  Ubuntu, Rocky and AlmaLinux cloud images have, a new file with administrator powers in the
+  system's folders or a home counted for half of what it should. It counts in full now, also
+  against a baseline from an older version, and `/boot/efi` is searched for such files too.
+  A folder that couldn't be searched, a network mount say, is now a gap in the report.
 - Security fix: the SSH library is updated to asyncssh 2.26.0. With older versions, a server made to
   attack the checker could hold up a check, and those of your other servers with it, by sending a
   flood of very small packets (asyncssh's advisories GHSA-q6mf-qv34-2qvr and GHSA-gr49-wq59-mq5v).

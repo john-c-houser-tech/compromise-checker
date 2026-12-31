@@ -349,6 +349,9 @@ def test_a_file_under_run_doesnt_say_it_changed_when_its_date_isnt_known(tmp_pat
     for place in ("run/modprobe.d", "etc/modprobe.d"):
         (root / place).mkdir(parents=True)
         (root / place / "x.conf").write_text("blacklist nouveau\n")
+    # Never hashed, as it has a second name: it keeps its change time, which a boot sets as well.
+    (root / "run/modprobe.d/y.conf").write_text("blacklist nouveau\n")
+    os.link(root / "run/modprobe.d/y.conf", root / "run/second")
     before = collected(root, tmp_path / "a", older=True)
     unread = set(NEW_UNIT_PLACES["system"])
     scope = before.live["systemd_scope"]
@@ -367,6 +370,50 @@ def test_a_file_under_run_doesnt_say_it_changed_when_its_date_isnt_known(tmp_pat
         "the baseline's collector recorded nothing of it; whether it was there then isn't known"
     )
     known = "the baseline's collector recorded nothing of it; it changed after the baseline"
-    run, etc = "/run/modprobe.d/x.conf", "/etc/modprobe.d/x.conf"
+    run, second, etc = (f"/{p}" for p in ("run/modprobe.d/x.conf", "run/modprobe.d/y.conf",
+                                          "etc/modprobe.d/x.conf"))  # fmt: skip
     assert said(1) == {run: ("medium", unknown)}
-    assert said(-1) == {run: ("medium", unknown), etc: ("medium", known)}
+    assert said(-1) == {
+        run: ("medium", unknown), second: ("medium", unknown), etc: ("medium", known),
+    }  # fmt: skip
+
+
+def test_only_a_date_outside_run_says_a_file_changed_after_the_baseline():
+    from checker.checks.persistence import _when
+
+    early, late = "2026-11-01T00:00:00+00:00", "2026-11-21T00:00:00+00:00"
+    context = Context(host="h", bundle_id="b", events=[], snapshot=None)
+    context.baseline_time = "2026-11-20T00:00:00+00:00"
+    etc, run = "/etc/modprobe.d/x.conf", "/run/modprobe.d/x.conf"
+    for path, item, changed in (
+        (etc, {"ctime": late}, True),
+        (etc, {"ctime": early, "target_ctime": late, "resolved": "/opt/x"}, True),
+        (etc, {"ctime": early, "target_ctime": late, "resolved": "/run/x"}, False),
+        (etc, {"ctime": None}, False),
+        (etc, {"ctime": "x"}, False),
+        (run, {"ctime": late}, False),
+        (run, {"target_ctime": late, "resolved": "/opt/x"}, False),
+    ):
+        said = _when(context, path, item)
+        assert said == (
+            "it changed after the baseline" if changed else "whether it was there then isn't known"
+        ), (path, item)
+
+
+def test_a_home_under_run_has_the_same_words_for_its_bin_folder():
+    from checker.snapshot import Section, Snapshot
+
+    path = "/run/svc/bin/make"
+    item = {"type": "-", "mode": "0755", "sha256": "a" * 64, "home": "/run/svc", "home_bin": True}
+    before, after = (
+        Snapshot({"masking_version": 6, "full": True}, {"startup": Section(items)})
+        for items in ({}, {path: item})
+    )
+    before.live["home_startup_scope"] = {"files": [".bashrc"], "dirs": []}
+    after.live["home_startup_scope"] = {"files": [".bashrc"], "dirs": ["bin"]}
+    after.live["system_commands"] = {"names": ["make"], "truncated": False}
+    [found] = changes(before, after)
+    assert found.variant == "home_bin_system" and found.band == "medium"
+    assert found.uncertain == (
+        "the baseline's collector didn't look for it; whether it was there then isn't known"
+    )

@@ -435,6 +435,22 @@ def _late(item: dict, context: Context) -> str:
     return "since" if late else "unseen"
 
 
+def _when(context: Context, path: str, item: dict) -> str:
+    """What is known of when a file judged as "since" came. /run is made again at each boot, so a
+    date there says nothing of the baseline (John, 2026-12-31). Only the words differ: it is
+    judged, as anyone could put one there."""
+    times = [] if path.startswith("/run/") else [item.get("ctime")]
+    if times and not str(item.get("resolved") or "").startswith("/run/"):
+        times.append(item.get("target_ctime"))
+    try:
+        since = datetime.fromisoformat(str(context.baseline_time))
+        if any(datetime.fromisoformat(str(t)) > since for t in times if t):
+            return "it changed after the baseline"
+    except (TypeError, ValueError):
+        pass
+    return "whether it was there then isn't known"
+
+
 def _home_bin(path: str, item: dict) -> bool:
     """A file in a home's bin folder (~/bin, ~/.local/bin), which the stock start-up files put
     ahead of the system's on PATH."""
@@ -539,7 +555,8 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
     named like a privilege or hiding command (reported in every collection by persistence.homes,
     so nothing here), like another system command (its own medium), or whose name can't be
     checked (medium). True when handled here; False for the low finding that holds the rest."""
-    tier = _bin_tier(names, path, context.items(section).get(path))
+    item = context.items(section).get(path) or {}
+    tier = _bin_tier(names, path, item)
     if tier == "sensitive":
         return True  # persistence.homes: in every collection, baseline or not
     if tier in ("other", "same"):
@@ -560,7 +577,7 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
             [context.change_ref(section, path, how)],
             new=context.new_since_previous(section, path),
             uncertain=(
-                "the baseline's collector didn't look for it; it changed after the baseline"
+                f"the baseline's collector didn't look for it; {_when(context, path, item)}"
                 if unseen == "since"
                 else context.uncertain(section)
             ),
@@ -664,13 +681,8 @@ def changes(context: Context) -> list[Finding]:
                     in_bin.append((section, path, "added"))
                 continue
             if unseen == "since":
-                # /run is made again at each boot, so its files have no date to go by (snapshot.py).
-                # They're judged, as anyone could put one there: only the words differ
-                # (part J of the 0.3.14 plan, 2026-12-31).
-                note = "the baseline's collector recorded nothing of it; " + (
-                    "it changed after the baseline"
-                    if item.get("ctime")
-                    else "whether it was there then isn't known"
+                note = (
+                    f"the baseline's collector recorded nothing of it; {_when(context, path, item)}"
                 )
             findings.append(
                 Finding(

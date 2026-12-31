@@ -318,7 +318,9 @@ def test_a_newer_version_seeing_more_is_not_seeing_less(home, monkeypatch):
     assert doubts(UNLOOKED.format(10) + "/etc/a\nb.conf and 3 more", own, packaged) == ()
     # What was lost is still said beside them, and in a name that starts like one.
     for lost in ("containers not inventoried: x", f"{own}: couldn't be read (ValueError)",
-                 f"{UNLOOKED.format(1)[:200]}: couldn't be read (ValueError)"):  # fmt: skip
+                 f"{UNLOOKED.format(1)[:200]}: couldn't be read (ValueError)",
+                 f"{UNLOOKED.format(5)}/etc/x: cut short (truncated)",
+                 "pack p1 v1: cut short (truncated)"):  # fmt: skip
         assert any("see less" in d for d in doubts(own, lost)), lost
 
 

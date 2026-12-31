@@ -279,6 +279,14 @@ def _gap_kind(gap: str) -> str:
     return re.sub(r"[-+]?\d+", "#", gap)
 
 
+def _not_hiding(gap: str) -> bool:
+    """A note that doesn't tell of something the server stopped showing. One on a source cut
+    short always does, whatever it starts with (its names are the collection's own)."""
+    if ": cut short (" in gap:
+        return False
+    return gap.startswith(_NOT_HIDING) or _SEES_MORE.fullmatch(gap) is not None
+
+
 def _in_effect(assessment: dict) -> list[dict]:
     findings = assessment.get("findings")
     if not isinstance(findings, list):
@@ -499,12 +507,7 @@ def _with_details(
     known = {_gap_kind(g) for g in _gaps(previous)}
     # Notes on what a pack or a check chose not to judge aren't the host hiding anything.
     new_gaps = [
-        g
-        for g in _gaps(after)
-        if previous
-        and _gap_kind(g) not in known
-        and not g.startswith(_NOT_HIDING)
-        and not _SEES_MORE.fullmatch(g)
+        g for g in _gaps(after) if previous and _gap_kind(g) not in known and not _not_hiding(g)
     ]
     blind = [g for g in _gaps(after) if g.startswith(_BLIND)]
     doubts += [visible(g, 200) for g in blind]

@@ -6,13 +6,16 @@ new SSH settings, and a server that read 7% read 37% after the update (2026-12-3
 
 For each system it starts a server of that kind on this computer (local_vm.py) and sets it up as
 readonly_proof.py does. Each older release, as published, checks it and accepts a baseline. Then
-the server restarts, the older release checks it again, and so does this checkout, with the same
-stored files. It fails if this checkout
+the server restarts and the older release checks it again. This checkout takes over a copy of the
+stored files, as an update does, and gives its report twice: of that stored check, which is what
+people see first, and of a new check of its own. Each is compared with the older release's report.
+It fails if this checkout
 - reports a finding the older release doesn't, or gives one more weight or a higher band,
 - comes to a higher estimate or finds a chain of events the older release doesn't,
-- has a doubt on the fleet page that the older release hasn't, or
+- has a note, or on the fleet page a doubt or another line of its state, that's new, or
 - couldn't run a check, finish the collection or use the older release's baseline.
-What this checkout no longer reports is listed, and doesn't fail: read that too.
+What this checkout no longer reports is listed, and doesn't fail: read that too. It installs no
+threat packs, and doesn't compare the words of a finding that stayed the same otherwise.
 
 A release can mean to report more, a new check say. The proof can't tell, so it lists what's new
 and fails: read each one, and if an update should tell people that, add it to MEANT with the reason.
@@ -53,10 +56,25 @@ from checker.releases import version_key  # noqa: E402
 
 FIRST = "0.3.0"  # its baselines are read by every later release, and the newest one's
 DOUBTS = ("may have changed since: ", "can't be relied on: ")  # as `checker fleet` starts one
-# What a release meant to say, and the ones before it said otherwise: the check, the title, that
-# release, and why. Listed as meant, for baselines from before it, and doesn't fail.
+# Its other lines of how the server is now. Not those on what changed since the analysis before,
+# or the number of gaps, which grows when a release looks at more.
+STATE = (
+    "high or critical findings: ",
+    "hygiene and exposure: ",
+    "threat packs: ",
+    "can't tell now: ",
+    "out of date: ",
+)
+# What a release meant to say, and the ones before it said otherwise: the check, its variant, the
+# title and the band, that release, and why. Listed as meant, for baselines from before it, and
+# doesn't fail.
 MEANT = {
-    ("logs.stopped", "The audit log ends once before this server's first start"): (
+    (
+        "logs.stopped",
+        "audit_image",
+        "The audit log ends once before this server's first start",
+        "low",
+    ): (
         "0.3.12",
         "low, in place of a high finding for the same line (John, 2026-12-27; docs/scoring.md)",
     ),
@@ -96,17 +114,20 @@ def unmatched(these: list[dict], those: list[dict]) -> list[dict]:
     return out
 
 
-def doubts(fleet: str) -> list[str]:
-    """The fleet page's doubts of the one server on it, without their start, which goes by the
-    band."""
+def state(fleet: str) -> list[str]:
+    """What the fleet page says of how its one server is now. A doubt's start goes by the band, so
+    it's left out."""
     lines = [line.strip() for line in fleet.splitlines()]
-    return [line.removeprefix(d) for line in lines for d in DOUBTS if line.startswith(d)]
+    return [line.removeprefix(d) for line in lines for d in DOUBTS if line.startswith(d)] + [
+        line for line in lines if line.startswith(STATE)
+    ]
 
 
 def meant(finding: dict, version: str) -> str | None:
     """Why a finding that a baseline from this older release brings is meant to be there, if it
     is."""
-    since, why = MEANT.get((finding["check"], finding["title"]), (version, None))
+    what = (finding["check"], finding["variant"], finding["title"], finding["band"])
+    since, why = MEANT.get(what, (version, None))
     return why if version_key(version) < version_key(since) else None
 
 
@@ -128,8 +149,9 @@ def told(new: dict, old: dict, new_fleet: str, old_fleet: str, version: str) -> 
         out.append(f"its collection was {new['bundle']['status']}")
     if not new["baseline_id"] or new["baseline_id"] != old["baseline_id"]:
         out.append(f"not the same baseline: {old['baseline_id']}, {new['baseline_id']}")
-    known = doubts(old_fleet)
-    out += [f"on the fleet page: {d}" for d in doubts(new_fleet) if d not in known]
+    out += [f"a note: {n}" for n in new["notes"] if n not in old["notes"]]
+    known = state(old_fleet)
+    out += [f"on the fleet page: {line}" for line in state(new_fleet) if line not in known]
     if f"vm  {after['band']}" not in new_fleet:
         out.append(f"the fleet page doesn't show the result: {new_fleet[:300]!r}")
     return out
@@ -167,6 +189,10 @@ class Checker:
         """The report of a check of the server now."""
         self("collect", "vm")
         self("analyze", "vm")
+        return self.report()
+
+    def report(self) -> dict:
+        """The report of the newest stored check, analysed again if an older version did it."""
         report = self.folder / "report.json"
         report.unlink(missing_ok=True)
         self("report", "vm", "--format", "json", "--plain", "--output", report)
@@ -183,7 +209,7 @@ def prove(distro: str, programs: dict[str, Path], controller: str, work: Path) -
         return f"{100 * report['score']['probability']:.1f}%, {len(report['findings'])} findings"
 
     good = True
-    machine = None
+    machine = node = None
     key = work / "key"
     try:
         subprocess.run(  # noqa: S603
@@ -229,24 +255,25 @@ def prove(distro: str, programs: dict[str, Path], controller: str, work: Path) -
         # Whatever starts late has started: only the check that comes second would see it.
         node.run("timeout 180 systemctl is-system-running --wait", timeout=240)
         for version, checker in old.items():
-            shutil.copytree(work / version, work / f"{version}-updated", symlinks=True)
             before = checker.check()
+            fleet = checker("fleet")
+            shutil.copytree(work / version, work / f"{version}-updated", symlinks=True)
             updated = Checker(work / f"{version}-updated", None)
-            after = updated.check()
-            new = told(after, before, updated("fleet"), checker("fleet"), version)
-            good = good and not new
-            say(
-                f"with {version}'s baseline: {score(before)} by {version},"
-                f" {score(after)} by this code: {'FAILED' if new else 'nothing new'}"
-            )
-            for line in new:
-                say(f"  NEW {line}")
-            for f in unmatched(after["findings"], before["findings"]):
-                if why := meant(f, version):
-                    say(f"  meant: {f['band']}, {f['check']}: {f['title']}: {why}")
-            for f in unmatched(before["findings"], after["findings"]):
-                say(f"  gone, or weighs less: {f['band']}, {f['check']}: {f['title']}")
-        node.close()
+            for what, give in (("that check", updated.report), ("a new check", updated.check)):
+                after = give()
+                new = told(after, before, updated("fleet"), fleet, version)
+                good = good and not new
+                say(
+                    f"with {version}'s baseline: {score(before)} by {version}, {score(after)} by"
+                    f" this code from {what}: {'FAILED' if new else 'nothing new'}"
+                )
+                for line in new:
+                    say(f"  NEW {line}")
+                for f in unmatched(after["findings"], before["findings"]):
+                    if why := meant(f, version):
+                        say(f"  meant: {f['band']}, {f['check']}: {f['title']}: {why}")
+                for f in unmatched(before["findings"], after["findings"]):
+                    say(f"  gone, or weighs less: {f['band']}, {f['check']}: {f['title']}")
     except Exception:  # noqa: BLE001 - one system's trouble mustn't hide another's
         good = False
         say(f"FAILED, it stopped:\n{traceback.format_exc()[-1800:]}")
@@ -254,6 +281,9 @@ def prove(distro: str, programs: dict[str, Path], controller: str, work: Path) -
             with contextlib.suppress(Exception):
                 say(f"its console: {machine.last_words()}")
     finally:
+        if node:
+            with contextlib.suppress(Exception):
+                node.close()
         if machine:
             with contextlib.suppress(Exception):  # main removes whatever is left
                 machine.remove()
@@ -288,13 +318,13 @@ def main() -> int:
             (work / system).mkdir()
             return prove(system, programs, controller, work / system)
 
-        pool = ThreadPoolExecutor(asked.at_once or local_vm.at_once(systems))
+        pool = ThreadPoolExecutor(local_vm.at_once(systems, asked.at_once))
         try:
             good = list(pool.map(one, systems))
-        except (
-            KeyboardInterrupt,
-            SystemExit,
-        ):  # stopped: the servers go now, not when they're done
+        except (KeyboardInterrupt, SystemExit):
+            # Stopped: the servers go now, not when they're done. Nothing cuts that short.
+            for stop in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(stop, signal.SIG_IGN)
             local_vm.remove_started()
             shutil.rmtree(work, ignore_errors=True)
             os._exit(1)

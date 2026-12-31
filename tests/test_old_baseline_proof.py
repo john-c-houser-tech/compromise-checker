@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent / "integration"))
 import local_vm  # noqa: E402
 import old_baseline_proof as proof  # noqa: E402
@@ -60,6 +62,7 @@ def _report(**changes):
         "checks_not_run": [],
         "bundle": {"status": "complete"},
         "baseline_id": "one",
+        "notes": [],
         **changes,
     }
 
@@ -75,6 +78,7 @@ def test_what_an_update_would_tell_of_an_unchanged_server():
         ({"bundle": {"status": "partial"}}, "partial"),
         ({"baseline_id": None}, "baseline"),
         ({"baseline_id": "two"}, "baseline"),
+        ({"notes": ["the baseline is from before"]}, "a note: the baseline"),
     ):
         (line,) = proof.told(_report(**changes), _report(), fleet, fleet, "0.3.0")
         assert said in line
@@ -86,17 +90,32 @@ def test_what_an_update_would_tell_of_an_unchanged_server():
     less = fleet + "  can't be relied on: it can see less than before: 8 files\n"
     (line,) = proof.told(_report(), _report(), less, fleet, "0.3.0")
     assert "less than before" in line
+    other = fleet + "  out of date: its settings\n"
+    (line,) = proof.told(_report(), _report(), other, fleet, "0.3.0")
+    assert "out of date" in line
+    # What changed since the analysis before, and a count of gaps, aren't what's looked for.
+    history = fleet + "  was Elevated at the analysis before\n  coverage gaps: 9\n"
+    assert proof.told(_report(), _report(), history, fleet, "0.3.0") == []
     (line,) = proof.told(_report(), _report(), "", fleet, "0.3.0")
     assert "doesn't show the result" in line
 
 
 def test_a_change_a_release_meant_is_new_only_to_baselines_from_that_release_on():
     fleet = "vm  Low 7.0%"
-    for (check, title), (since, _) in proof.MEANT.items():
-        assert title in "".join(p.read_text() for p in (proof.ROOT / "checker/checks").glob("*.py"))
-        new = _report(findings=[_finding(), _finding(title, "low", check=check)])
-        assert proof.told(new, _report(), fleet, fleet, "0.3.0") == []
-        assert len(proof.told(new, _report(), fleet, fleet, since)) == 1
+    source = "".join(p.read_text() for p in (proof.ROOT / "checker" / "checks").glob("*.py"))
+    for (check, variant, title, band), (since, _) in proof.MEANT.items():
+        assert title in source and f'"{variant}"' in source
+        said = {"title": title, "band": band, "check": check, "variant": variant}
+
+        def lines(version, said=said, **other):
+            new = _report(findings=[_finding(), _finding(**{**said, **other})])
+            return proof.told(new, _report(), fleet, fleet, version)
+
+        assert lines("0.3.0") == []
+        assert len(lines(since)) == 1
+        # Only as it was meant: not in another band, or of another kind.
+        assert len(lines("0.3.0", band="high")) == 1
+        assert len(lines("0.3.0", variant="other")) == 1
 
 
 def test_the_fleet_page_s_doubts_start_as_looked_for():
@@ -104,6 +123,8 @@ def test_the_fleet_page_s_doubts_start_as_looked_for():
     assert 'print(f"  {label}: {doubt}")' in source
     for start in proof.DOUBTS:
         assert f'"{start.removesuffix(": ")}"' in source
+    for start in proof.STATE:
+        assert f'print(f"  {start}{{' in source
 
 
 def test_an_image_s_hash_is_read_from_each_maker_s_list():
@@ -116,3 +137,20 @@ def test_an_image_s_hash_is_read_from_each_maker_s_list():
     # A name that only holds it, or only starts like it, is another file.
     assert local_vm.listed_hash(f"{two}  Alma-ext4-latest.qcow2", "latest.qcow2") is None
     assert local_vm.listed_hash("", "Arch.qcow2") is None
+
+
+def test_no_more_servers_run_at_once_than_fit(monkeypatch, tmp_path):
+    monkeypatch.setattr(local_vm, "docker", lambda *_: str(tmp_path))
+
+    def free(gigabytes):
+        usage = type("Usage", (), {"free": gigabytes * 10**9})
+        monkeypatch.setattr(local_vm.shutil, "disk_usage", lambda _: usage)
+
+    free(1000)
+    assert local_vm.at_once(["rocky9", "arch"], 9) == 2
+    assert local_vm.at_once(["rocky9"]) == 1
+    free(40)
+    assert local_vm.at_once(["rocky9", "arch", "alma9"], 3) == 2
+    free(15)
+    with pytest.raises(RuntimeError, match="disk"):
+        local_vm.at_once(["rocky9"], 1)

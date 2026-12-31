@@ -78,9 +78,11 @@ From the newest commit on `main`, after the change that sets the version has bee
 
        python tests/integration/old_baseline_proof.py
 
-   It fails on anything new, and lists what's no longer reported. If the release means to report more, read
-   each finding, and if people should be told that after an update, add it to the script's `MEANT` list with
-   the reason.
+   It fails on a new or heavier finding, a higher estimate, a new chain or note, or a new doubt on the fleet
+   page, both in this code's report of the older release's last check and in a check of its own. It lists
+   what's no longer reported, and doesn't cover threat packs. If the release means to report more, read each
+   finding, and if people should be told that after an update, add it to the script's `MEANT` list with the
+   reason.
 
 2. Tag the commit, and don't push the tag yet: `git switch main && git pull --ff-only && git tag vVERSION`.
 3. Build it. Use `--final` instead of `--prerelease` for a final release, and add `--security-fix` for one

@@ -13,9 +13,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import threading
-import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,6 +82,8 @@ exec qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m "$MEM" -display none -mo
 
 
 _stopping = threading.Event()
+_starting = threading.Lock()  # held while a server is made, so stopping can wait for it
+DISK = 12  # GB one may come to use: Omarchy's packages are the most
 
 
 def docker(*words: str, text: str = "") -> str:
@@ -102,11 +104,17 @@ def memory(distro: str) -> int:
     return 3072 if distro == "omarchy" else 2048
 
 
-def at_once(distros: list[str]) -> int:
-    """How many of these fit in the memory that's free now, with 2 GB left over."""
+def at_once(distros: list[str], asked: int | None = None) -> int:
+    """How many of these fit in the memory that's free now, with 2 GB left over, or as many as
+    asked for; and in the free disk space where Docker keeps things, with 10 GB left over."""
     lines = Path("/proc/meminfo").read_text().splitlines()
     free = int(next(x for x in lines if x.startswith("MemAvailable")).split()[1]) // 1024
-    return max(1, (free - 2048) // (max(map(memory, distros)) + 300))
+    fit = max(1, (free - 2048) // (max(map(memory, distros)) + 300))
+    where = Path(docker("info", "-f", "{{.DockerRootDir}}"))
+    space = shutil.disk_usage(where if where.exists() else "/").free // 10**9 - 10
+    if space < DISK:
+        raise RuntimeError(f"a server needs {DISK} GB of disk free under {where}, and 10 to spare")
+    return min(asked or fit, space // DISK, len(distros))
 
 
 def listed_hash(listed: str, name: str) -> str | None:
@@ -216,29 +224,31 @@ def start(distro: str, label: str, key: str) -> Machine:
         "META_DATA": f"instance-id: {label}\nlocal-hostname: proof\n",
     }
     machine = Machine(label, "")
-    if _stopping.is_set():
-        raise RuntimeError("stopped")
-    try:
-        docker(
-            *("run", "-d", "--name", label, "--label", f"{NAME}={os.getpid()}", "--network", NAME),
-            *("--device", "/dev/kvm", "-v", f"{image(distro)}:/image.qcow2:ro"),
-            *(word for name, value in settings.items() for word in ("-e", f"{name}={value}")),
-            *(NAME, "bash", "-c", START),
-        )
-        machine.address = docker(
-            "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", label
-        )
-    except Exception:
-        machine.remove()  # Docker can fail after making the container
-        raise
+    kept = image(distro)
+    with _starting:
+        if _stopping.is_set():
+            raise RuntimeError("stopped")
+        try:
+            docker(
+                *("run", "-d", "--name", label, "--label", f"{NAME}={os.getpid()}"),
+                *("--network", NAME, "--memory", f"{memory(distro) + 1024}m"),
+                *("--device", "/dev/kvm", "-v", f"{kept}:/image.qcow2:ro"),
+                *(word for name, value in settings.items() for word in ("-e", f"{name}={value}")),
+                *(NAME, "bash", "-c", START),
+            )
+            machine.address = docker(
+                "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", label
+            )
+        except Exception:
+            machine.remove()  # Docker can fail after making the container
+            raise
     return machine
 
 
 def remove_started() -> None:
     """Every server this process started that's still there, and no new one from now on."""
     _stopping.set()
-    for wait in (0, 3):  # one could be on its way
-        time.sleep(wait)
+    with _starting:  # one on its way is there now
         left = docker("ps", "-aq", "--filter", f"label={NAME}={os.getpid()}").split()
         if left:
             docker("rm", "-f", *left)

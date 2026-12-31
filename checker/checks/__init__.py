@@ -102,7 +102,9 @@ from checker.snapshot import Snapshot
 # for the release now don't name, can't be judged; it read as not affected (issue #554)
 # 66: packages that rpm dates before a baseline whose collector couldn't read rpm's log are said
 # apart from those installed since (low, as before)
-CHECKS_VERSION = 66
+# 67: a start-up file with no date, in a place the baseline's collector didn't read, no longer
+# says that it changed after the baseline
+CHECKS_VERSION = 67
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

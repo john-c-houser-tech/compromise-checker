@@ -16,7 +16,7 @@ from pyrage import x25519
 
 from checker.bundle import walk_bundle
 from checker.checks import Context, run_checks
-from checker.checks.persistence import NAMED_FILES
+from checker.checks.persistence import NAMED_FILES, NEW_UNIT_PLACES
 from checker.snapshot import SnapshotBuilder, compare
 
 SPEC = importlib.util.spec_from_file_location(
@@ -340,3 +340,33 @@ def test_what_is_behind_a_linked_folder(tmp_path, folder, ending):
     for found in (changes(before, now), changes(older, now, since)):
         assert {f.band for f in found} == {"medium"}
         assert sorted(f.entities[0] for f in found) == [f"path:/opt/d/{n}.{ending}" for n in "abc"]
+
+
+def test_a_file_under_run_doesnt_say_it_changed_when_its_date_isnt_known(tmp_path):
+    """/run is made again at each boot, so its files' dates are left out. dracut writes such a
+    file where the kernel is told to leave a driver out (2026-12-31)."""
+    root = tmp_path / "root"
+    for place in ("run/modprobe.d", "etc/modprobe.d"):
+        (root / place).mkdir(parents=True)
+        (root / place / "x.conf").write_text("blacklist nouveau\n")
+    before = collected(root, tmp_path / "a", older=True)
+    unread = set(NEW_UNIT_PLACES["system"])
+    scope = before.live["systemd_scope"]
+    scope["system"] = [p for p in scope["system"] if p not in unread]
+    items = before.sections["systemd"].items
+    for path in [p for p in items if "/modprobe.d" in p]:
+        del items[path]
+    after = collected(root, tmp_path / "b")
+
+    def said(minutes):
+        when = (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
+        return {f.summary: (f.band, f.uncertain) for f in changes(before, after, when)}
+
+    # Judged all the same, whatever the baseline's time: it's no place to hide.
+    unknown = (
+        "the baseline's collector recorded nothing of it; whether it was there then isn't known"
+    )
+    known = "the baseline's collector recorded nothing of it; it changed after the baseline"
+    run, etc = "/run/modprobe.d/x.conf", "/etc/modprobe.d/x.conf"
+    assert said(1) == {run: ("medium", unknown)}
+    assert said(-1) == {run: ("medium", unknown), etc: ("medium", known)}

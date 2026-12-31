@@ -664,8 +664,13 @@ def changes(context: Context) -> list[Finding]:
                     in_bin.append((section, path, "added"))
                 continue
             if unseen == "since":
-                note = (
-                    "the baseline's collector recorded nothing of it; it changed after the baseline"
+                # /run is made again at each boot, so its files have no date to go by (snapshot.py).
+                # They're judged, as anyone could put one there: only the words differ
+                # (part J of the 0.3.14 plan, 2026-12-31).
+                note = "the baseline's collector recorded nothing of it; " + (
+                    "it changed after the baseline"
+                    if item.get("ctime")
+                    else "whether it was there then isn't known"
                 )
             findings.append(
                 Finding(

@@ -386,9 +386,9 @@ Once a day, when someone with full access opens a page, the web interface asks G
 releases and downloads the newest one's signed description; nothing from that list is trusted until the
 release key's signature on the description checks out, and nothing about this machine is sent. The setting
 `updates.check` turns the daily check off; the page's own button still works. A newer version is announced
-on every page to people with full access, in the warning style when the release is marked as a security fix. A
-machine on a final version isn't offered pre-releases, which is read from the signed description the
-installer kept beside the running version.
+on every page to people with full access, in the warning style when it, or a release you skipped, is marked
+as a security fix. A machine on a final version isn't offered pre-releases, which is read from the signed
+description the installer kept beside the running version.
 
 Installing needs the password again, and a code if two-factor sign-in is on, and goes in the activity record
 as `started an update`. The web interface fetches the release and its dependencies as the tool's own account,

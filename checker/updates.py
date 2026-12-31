@@ -4,11 +4,12 @@ and getting it ready for the root service that installs it.
 Finding out: GitHub's public list of this repository's releases says which versions exist. Nothing
 in that list is trusted. The newest version it names is only reported once that release's manifest
 has been downloaded and its signature checked against the release key (checker.releases), so what
-the page shows is what the release key signed: the version, when it was published, and whether it
-fixes a security problem. A pre-release is only offered to a machine that's already on one. The
-check runs as the tool's own account, once a day when someone with full access opens a page, or
-when they ask, and can be turned off in the settings (policy §10). A newer release being withheld
-can't be detected (docs/releasing.md); the page shows how old the newest it can see is.
+the page shows is what the release key signed: the version, when it was published, and whether it,
+or a release this machine skipped, fixes a security problem. A pre-release is only offered to a
+machine that's already on one. The check runs as the tool's own account, once a day when someone
+with full access opens a page, or when they ask, and can be turned off in the settings (policy §10).
+A newer release being withheld can't be detected (docs/releasing.md); the page shows how old the
+newest it can see is.
 
 Getting it ready: still as the tool's account, the release's files are downloaded into this
 machine's own folder, checked against the signed manifest, and the dependencies' wheels fetched so
@@ -44,6 +45,7 @@ PROGRAM = Path("/opt/compromise-checker")  # where the installer puts the tool (
 CHECK_EVERY = timedelta(hours=24)
 MAX_LIST_BYTES = 2 * 1024 * 1024
 MAX_CANDIDATES = 6  # manifests looked at before saying the check couldn't be completed
+MAX_SKIPPED = 30  # releases looked at for a security mark: as many as the list is asked for
 WHEELS = "wheels"
 REQUEST = "request"
 CHECKED = "check.json"
@@ -127,15 +129,16 @@ def newest(
     running: dict[str, Any], fetch: Fetch = fetch, listing_url: str = RELEASES_LIST
 ) -> dict[str, Any] | None:
     """The newest release this machine may move to, as its signed manifest says, or None if there's
-    nothing newer. Pre-releases count only for a machine already on one."""
+    nothing newer. Pre-releases count only for a machine already on one. It's called a security fix
+    if it or any release this machine skipped is marked as one, since moving to it brings that fix
+    too: an ordinary release soon after a security fix mustn't quieten the notice."""
     listing = fetch(listing_url, MAX_LIST_BYTES)
     if listing is None:
         raise UpdateError("GitHub has no list of releases for this tool")
     mine = releases.version_key(running["version"])
+    newer = [v for v in versions_listed(listing) if releases.version_key(v) > mine]
     looked = 0
-    for version in versions_listed(listing):
-        if releases.version_key(version) <= mine:
-            break
+    for place, version in enumerate(newer):
         if looked == MAX_CANDIDATES:  # not "nothing newer": the search stopped short
             raise UpdateError(
                 f"more than {MAX_CANDIDATES} newer releases are listed, which is more than one"
@@ -153,9 +156,26 @@ def newest(
             "version": manifest.version,
             "published": manifest.published,
             "prerelease": manifest.prerelease,
-            "security_fix": manifest.security_fix,
+            "security_fix": manifest.security_fix or _skipped_a_fix(newer[place + 1 :], fetch),
         }
     return None
+
+
+def _skipped_a_fix(versions: list[str], fetch: Fetch) -> bool:
+    """Whether any of these releases, all newer than the running one and older than the one it's
+    offered, is marked as a security fix. A pre-release counts: a later release has its fix. One
+    that isn't there or isn't signed is passed over, and a network that stops answering ends the
+    search, so that neither keeps the newer release itself from being shown."""
+    for version in versions[:MAX_SKIPPED]:
+        try:
+            manifest = _manifest_of(version, fetch)
+        except releases.ReleaseError:
+            continue
+        except PullError:
+            return False
+        if manifest and manifest.version == version and manifest.security_fix:
+            return True
+    return False
 
 
 def _newer(version: Any, than: str) -> bool:

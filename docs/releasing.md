@@ -133,6 +133,10 @@ Installed machines find releases through GitHub's list of them (`checker/updates
 trust only the signed `release.json` published with each. `--security-fix` is what makes their notice loud, and
 `--prerelease` keeps a release from machines on a final version.
 
+A machine that skipped a security fix keeps its loud notice when an ordinary release follows. Version 0.3.13
+and earlier read the mark of the newest release only, so for those machines, give a release that comes soon
+after a security fix `--security-fix` as well.
+
 ## Making the key
 
     minisign -G -p release.pub -s release.key -c "Compromise Checker release key"

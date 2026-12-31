@@ -7,7 +7,7 @@
   <label for="every">Update running checks' pages</label>
   <select id="every" name="every">{% for seconds, words in choices %}<option value="{{ seconds }}"{% if seconds == chosen %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
   <button class="quiet">Save</button>
-  <p class="note">For your account, in any browser.</p>
+  <p class="note">For your account, in any browser. A screen reader starts reading again at each update, so with one, choose "Only when I press Refresh".</p>
 </form>
 {% endmacro %}
 {% macro scale(probability) %}
@@ -36,23 +36,30 @@
 </ul>
 {% endif %}
 {% endmacro %}
-{# Focus goes to the list as the page opens, with no script: autofocus works on anything focusable.
-   A screen reader then reads its heading and the problems. `level` fits it into the page's
-   headings. #}
+{# Focus goes to the list's heading as the page opens, with no script: autofocus works on anything
+   focusable. A screen reader reads on from there. Not a group with that name: VoiceOver said the
+   name and then the same heading (John, 2026-12-30). `level` fits it into the page's headings. #}
 {# `name` starts its ids, for a page where more than one form can list problems. `focus`: off for
    all but one list on a page. #}
 {% macro problem_list(problems, level=2, name="problems", focus=True) %}
 {% if problems %}
-<div class="problems" role="group" tabindex="-1"{% if focus %} autofocus{% endif %} aria-labelledby="{{ name }}-title" aria-describedby="{{ name }}-list">
-  <h{{ level }} id="{{ name }}-title">There's a problem</h{{ level }}>
-  <ul id="{{ name }}-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#f-{{ problem.field }}">{{ problem.sentence | visible(800) }}</a>{% else %}{{ problem.sentence | visible(800) }}{% endif %}</li>{% endfor %}</ul>
+<div class="problems">
+  <h{{ level }} id="{{ name }}-title" tabindex="-1"{% if focus %} autofocus{% endif %}>There's a problem</h{{ level }}>
+  <ul id="{{ name }}-list">{% for problem in problems %}<li>{% if problem.field %}<a href="#error-{{ problem.field }}">{{ problem.sentence | visible(800) }}</a>{% else %}{{ problem.sentence | visible(800) }}{% endif %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 {% endmacro %}
+{# Whether all that's wrong is one thing in a form's only box. The box then takes focus and its words
+   beside it say it: the list above would say the same again (John, 2026-12-30). #}
+{% macro only_about(problems, key) %}{% if problems and problems | length == 1 and problems[0].field == key %}yes{% endif %}{% endmacro %}
 {# What an action just did (checker/web/notices.py). `holds`: whether the page shows the same. #}
 {% macro done(notice, holds=True) %}
 {% if notice and holds %}<p class="nudge{{ " " ~ notice.style if notice.style }}" role="status"><strong>{{ notice.said }}</strong>{{ " " ~ notice.more if notice.more }}</p>{% endif %}
 {% endmacro %}
+{# The words beside a box, and where the list's link lands: the next Tab is in the box. Not the box
+   itself: Safari then says it has the focus, but nothing typed goes in. And no tabindex here: the
+   keyboard follows VoiceOver onto anything that can take focus, so reading these words took it out
+   of the box (John, 2026-12-30). #}
 {% macro said(errors, key) %}{% if errors and errors.get(key) %} <p class="field-error" id="error-{{ key }}"><span class="visually-hidden">Error: </span>{{ errors[key] | visible(800) }}</p>{% endif %}{% endmacro %}
 {% macro also(errors, key) %}{% if errors and errors.get(key) %} error-{{ key }}{% endif %}{% endmacro %}
 {% macro invalid(errors, key) %}{% if errors and errors.get(key) %} aria-invalid="true"{% endif %}{% endmacro %}
@@ -166,9 +173,10 @@
 {% macro said_from_server() %}<span class="visually-hidden said-only">From the server: </span>{% endmacro %}
 {% macro evidence_line(text, label, wrap=false) %}<pre class="from-server line{% if wrap %} wrapped{% endif %}"{% if not wrap %} tabindex="0" role="group" aria-label="{{ label }}"{% endif %}>{{ said_from_server() }}{% if wrap %}{{ text | breakable }}{% else %}{{ text }}{% endif %}</pre>{% endmacro %}
 
-{% macro finding_detail(r, title=false, here=none, page="", in_order="", wrap=false) %}
+{# `anchor`: this is where a link to the finding lands, and takes focus. #}
+{% macro finding_detail(r, title=false, here=none, page="", in_order="", wrap=false, anchor=false) %}
 {% if title %}<p>{{ r.title }}</p>{% endif %}
-<p class="from-server">{{ said_from_server() }}{{ r.summary | visible(400) }}</p>
+<p class="from-server"{% if anchor and r.number %} id="F-{{ r.number }}" tabindex="-1"{% endif %}>{{ said_from_server() }}{{ r.summary | visible(400) }}</p>
 {% if r.uncertain %}<p>The check only saw part of this, so it may be wrong. Details:</p><p class="from-server">{{ said_from_server() }}{{ r.uncertain }}</p>{% endif %}
 {% for link in r.links %}<p class="linked">{{ draw.icon("link") }}<span><strong>{% if link.with %}Linked with {% for n in link.with %}<a href="{{ '' if here is none or n in here else page | wrapping(wrap) }}#F-{{ n }}">F-{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Part of a pattern{% endif %}{% if link.title %}:{% endif %}</strong>{% if link.title %} {{ link.title }}.{% endif %}</span></p>{% endfor %}
 {% if r.excerpts is defined %}

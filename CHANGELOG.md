@@ -51,6 +51,18 @@ reviewed.
   dpkg's or pacman's log shows it, a package that was fixed and later removed now counts as exposed
   until its fix. Purging a
   removed package's leftover settings no longer counts as the day it was removed.
+- The web pages work better with a screen reader, after a run through them with VoiceOver on a Mac:
+  - A mistake in a form can be put right from the list of problems in Safari. The link went to the
+    box, but nothing typed went in. It now goes to the message beside the box, and the next Tab is
+    in the box.
+  - A link to a place in a page, such as "See F-1 in order", starts the reading there and not at the
+    top, and so does each update of a running check.
+  - Labels and table headings aren't in capitals any more: "ACT ON THIS NOW" was spelled out.
+  - A page with one box, such as the sign-in code's, says what's wrong once, in fewer words.
+- Long lines of evidence wrap, where they scrolled sideways with nothing to show it. "Show each on
+  one line" brings that back.
+- The Servers page says that the most urgent come first, each step of adding a server has its own
+  title, and a form's messages say what to type.
 
 ## 0.3.11 (2026-12-26)
 

@@ -1,6 +1,6 @@
 {% extends "base.html.j2" %}
 {% import "parts.html.j2" as parts %}
-{% block title %}Add a server: {{ product_name() }}{% endblock %}
+{% block title %}Add a server{{ "" if not setup else ": every detail" if setup == "custom" else ": its details" }}: {{ product_name() }}{% endblock %}
 {# Which set-up fits the server comes first, for someone who doesn't know what any of the
    settings mean; each choice is its name and one sentence, the rest folded (John, 2026-12-19,
    plans/server-setup-guide-plan-2026-12-19.md). #}
@@ -22,7 +22,7 @@
   "root": "Sign in as root",
 } %}
 <p class="back"><a href="{{ url('manage') }}">Back to Manage</a></p>
-<h1 class="page-title">Add a server</h1>
+<h1 class="page-title">Add a server{{ "" if not setup else ": every detail" if setup == "custom" else ": its details" }}</h1>
 {% if not setup %}
 <p>First, how should this tool sign in to the server? If someone looks after the server for you, ask them which fits. If that's you and you aren't sure, choose the first one.</p>
 <form method="get" action="{{ url('manage_add') }}">

@@ -10,12 +10,13 @@
 {% else %}
 <p>Once you've confirmed, it goes ahead. You won't be asked again for {{ minutes }} minutes.</p>
 {% endif %}
-{{ parts.problem_list(problems) }}
+{% set alone = not code_needed and parts.only_about(problems, "confirm_password") %}
+{% if not alone %}{{ parts.problem_list(problems) }}{% endif %}
 <form method="post" action="{{ action_path }}">
   {{ csrf_input }}
   {% for key, value in carried %}<input type="hidden" name="{{ key }}" value="{{ value }}">
   {% endfor %}
-  <div class="field"><label for="f-confirm_password">Your password</label>{{ parts.said(errors, "confirm_password") }} <input id="f-confirm_password" name="confirm_password" type="password" autocomplete="{{ "current-password" if code_needed else "new-password" }}" required{% if not problems %} autofocus{% endif %}{{ parts.about(errors, "confirm_password") }}></div>
+  <div class="field"><label for="f-confirm_password">Your password</label>{{ parts.said(errors, "confirm_password") }} <input id="f-confirm_password" name="confirm_password" type="password" autocomplete="{{ "current-password" if code_needed else "new-password" }}" required{% if alone or not problems %} autofocus{% endif %}{{ parts.about(errors, "confirm_password") }}></div>
   {% if code_needed %}<div class="field"><label for="f-confirm_code">A code from your authenticator app, or a recovery code</label>{{ parts.said(errors, "confirm_code") }} <input id="f-confirm_code" name="confirm_code" autocomplete="one-time-code" inputmode="text" required{{ parts.about(errors, "confirm_code") }}></div>{% endif %}
   <button>Confirm</button>
 </form>

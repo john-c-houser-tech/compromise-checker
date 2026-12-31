@@ -737,10 +737,10 @@ def add_a_server(c) -> None:
             _confirm_if_asked(page, _enter(page), password, device, failures, label)
         else:
             failures.add(label, "Tab from the box didn't reach Connect")
-    focused = page.evaluate("() => document.activeElement && document.activeElement.className")
+    focused = page.evaluate("() => document.activeElement && document.activeElement.id")
     if not page.locator(".problems").count():
         failures.add(label, "no problem said when the server couldn't be reached")
-    elif "problems" not in (focused or ""):
+    elif not (focused or "").endswith("problems-title"):
         failures.add(label, f"focus not on the problem, but on {focused!r}")
 
 
@@ -797,11 +797,12 @@ def follow_a_finding(c) -> str | None:
         stepped = False
         for path in pages:
             if path.startswith("/hosts/") and path.count("/") == 2:
-                page.goto(base + path)
+                page.goto(f"{base}{path}?wrap=0")  # each line a stop
                 target = page.evaluate(
                     """() => { const a = [...document.querySelectorAll(".overview a")].find(a => {
                       const el = document.getElementById(a.getAttribute("href").slice(1));
-                      return el && el.querySelector("pre.from-server.line[tabindex]"); });
+                      return el && el.closest(".finding-row, article")
+                        .querySelector("pre.from-server.line[tabindex]"); });
                       return a ? a.getAttribute("href") : null; }"""
                 )
                 if target:
@@ -829,7 +830,8 @@ def follow_a_finding(c) -> str | None:
     if not stepped:
         if tab_to(page, "pre.from-server.line", failures, label, limit=80):
             inside = page.evaluate(
-                "id => document.getElementById(id).contains(document.activeElement)",
+                "id => document.getElementById(id).closest('.finding-row, article')"
+                ".contains(document.activeElement)",
                 f"F-{number}",
             )
             if not inside:
@@ -880,8 +882,9 @@ def accept_a_baseline(c) -> str | None:
 
 def fix_a_refused_form(c) -> None:
     """Add a server with an address that can't be one: refused before anything is saved or sent
-    anywhere, so on a dataset too. Focus goes to the problems, a problem's link takes focus to its
-    field, and what was typed is still there (the review's acceptance check)."""
+    anywhere, so on a dataset too. Focus goes to the problems, a problem's link goes to the words
+    beside its field and the next Tab to the field, and what was typed is still there (the
+    review's acceptance check)."""
     page, base, failures = c.page, c.base, c.failures
     label = "task: fixing a refused form"
     page.goto(f"{base}/manage/add?setup=custom")  # every setting, typed in turn
@@ -891,24 +894,28 @@ def fix_a_refused_form(c) -> None:
             page.keyboard.press("Control+A")
             page.keyboard.type(value)
     status = _enter(page)  # refused for its address before any password is asked
-    focused = page.evaluate("() => document.activeElement && document.activeElement.className")
+    focused = page.evaluate("() => document.activeElement && document.activeElement.id")
     if status == 200 and "/manage/server" in page.url:
         failures.add(label, "the address was taken")
         return
-    if "problems" not in (focused or ""):
+    if not (focused or "").endswith("problems-title"):
         failures.add(label, f"focus not on the problems, but on {focused!r}")
-    if not tab_to(page, ".problems a[href='#f-address']", failures, label, limit=10):
+    if not tab_to(page, ".problems a[href='#error-address']", failures, label, limit=10):
         return
     page.keyboard.press("Enter")
     page.wait_for_timeout(200)
-    on = page.evaluate("() => document.activeElement && document.activeElement.id")
-    if on != "f-address":
-        failures.add(label, f"the problem's link took focus to {on!r}, not the address")
+    if not page.url.endswith("#error-address"):
+        failures.add(label, f"the problem's link went to {page.url}, not the address's problem")
     for name, value in typed.items():
         field = page.locator(f"main form [name={name}]")
         kept = field.input_value() if field.count() else None
         if kept != value:
             failures.add(label, f"{name} came back as {kept!r}, not what was typed")
+    page.keyboard.press("Tab")
+    page.keyboard.type("x")  # in Safari a box the link itself went to had focus but took no typing
+    on = page.evaluate("() => document.activeElement && document.activeElement.id")
+    if on != "f-address" or "x" not in page.locator("#f-address").input_value():
+        failures.add(label, f"the next Tab and a letter went to {on!r}, not into the address")
 
 
 def preview_a_deletion(c) -> None:

@@ -20,7 +20,8 @@ and sends any notification. Above its output, the page sums it up: its state, ho
 how many servers are done and its last step (an analysis or AI advice shows its state and time). It
 updates every 30 seconds, landing at the newest output, or at the rate each person chooses on the page
 (every 15 seconds to every 2 minutes, or only when they press Refresh), kept with their account and
-also chosen on the Checks page.
+also chosen on the Checks page. A screen reader starts reading again at each update, so with one, choose
+Refresh.
 You can leave the page while it runs, and anyone with full access can stop it: what it has collected so
 far is kept and recorded, so a purge can find it. One check runs at a time, including
 any on a timer, and one still going after 4 hours is ended, since it may be waiting for a prompt nobody
@@ -41,7 +42,7 @@ the check saw with no time of its own, such as a program running then, is at the
 that check; and a step that's part of a pattern says so. Past 100 steps they are in pages, and a
 finding's "in order" link opens the page its first step is on. A switch at the top goes to what was found,
 and under each finding the excerpts it rests on, each with its source, time and finding number (a
-long line scrolls sideways, or wraps with "Wrap long lines"), and for whoever looks into it, the
+long line wraps, or scrolls sideways with "Show each on one line"), and for whoever looks into it, the
 collection's fingerprints and record of custody. A server with no step tied to a finding rated above
 For information opens on what was found, with its steps a switch away. Pages show what is stored,
 and if part of a check's details isn't stored they say so. Text from a server is boxed apart, since

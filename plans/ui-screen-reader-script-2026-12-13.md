@@ -82,15 +82,17 @@ note it.
 5. **Tables.** Open Checks, then Manage > Threat updates.
    - Listen for: each table is named; moving across a row says each column's heading with the
      cell.
-6. **A form with mistakes.** Manage > Add a server. Type a name, "not an address!" as the
+6. **A form with mistakes.** Manage > Add a server > "Set every detail yourself", below the choices.
+   Type a name, "not an address!" as the
    address and an account; leave the key file empty. Confirm with your password (and a code, if
    it asks) and send it.
    - Listen for: "There's a problem" read first, with the list of problems (the address, and the
      key file); each problem is a link.
-   - Do: follow the address problem's link. Listen for: focus lands in the address field, which
-     says its label, that it's invalid and what's wrong. What you typed is still there.
-   - Then sign out, sign in, and type a wrong code at the code step. Listen for: the problem is
-     said first, and its link takes you to the code field. Then type the right code to finish
+   - Do: follow the address problem's link. Listen for: what's wrong with the address. Then press
+     Tab, listen for the address field, which says its label and that it's invalid, and type in it.
+     What you typed is still there.
+   - Then sign out, sign in, and type a wrong code at the code step. Listen for: you're
+     in the code field, and the problem is said once. Then type the right code to finish
      signing in.
 7. **A running check.** Check your servers > Start checking.
    - Listen for: the page's name says what it checks and when it started; reading from the top,
@@ -119,12 +121,25 @@ note it.
 
 | Task | Orca + Firefox | VoiceOver + Safari |
 |---|---|---|
-| 1 Finding your way | | |
-| 2 Estimate | | |
-| 3 Headings, severity, folds | | |
-| 4 Evidence | | |
-| 5 Tables | | |
-| 6 Forms with mistakes | | |
-| 7 Running check | | |
-| 8 What's normal | | |
-| 9 Pages apart, status | | |
+| 1 Finding your way | | Passed. "ACT" spelled out; nothing said the list's order |
+| 2 Estimate | | Passed |
+| 3 Headings, severity, folds | | Passed |
+| 4 Evidence | | Passed. Long lines looked cut off; "See F-n in order" read from the top |
+| 5 Tables | | Passed. "IT" in capitals spelled out |
+| 6 Forms with mistakes | | **Failed:** the link reached the field, but typing did nothing |
+| 7 Running check | | Passed. Refresh and each update read from the top |
+| 8 What's normal | | Passed |
+| 9 Pages apart, status | | Passed. Pages' names not said as they open |
+
+**VoiceOver + Safari (John, 2026-12-30):** a first run with VoiceOver, on a saved demo fleet and a
+local practice server. Fixed on `voiceover-fixes`: a problem's link goes to the words beside the box,
+since Safari's focus on a box reached by a link takes no typing; what a link or an update lands on
+takes focus; `<main>` no longer does (a heavy press on a link in it was lost); no capitals from the
+style; evidence wraps from the start; one-box forms say a problem once, and "There's a problem" is
+said once; clearer words and titles. John approved the wording the same day. The words beside a box can't take focus: the keyboard follows
+VoiceOver onto anything that can, and out of the box.
+
+**Tried again in Safari (John, the same day):** the form, the wrong code, "See F-n in order", the
+updates and the heavy click work. Still open: a page's name isn't said as it opens (Control+Option+F2
+says it); the practice site's own certificate warning may be talking over it, so try with a trusted
+one first. A Mac's Force click opens Safari's preview of a link, on any site, unless it's turned off.

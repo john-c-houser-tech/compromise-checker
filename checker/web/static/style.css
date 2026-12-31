@@ -212,7 +212,9 @@ a.avatar:hover, a.avatar[aria-current] { box-shadow: 0 0 0 2px var(--on-bar); }
 .skip-link { position: absolute; z-index: 10; inset-block-start: 0.75rem; inset-inline-start: 0.75rem; padding: 0.625rem 1rem; border-radius: 8px; background: var(--sheet); color: var(--ink); font-weight: 700; }
 .skip-link:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip-link:focus-visible { outline-color: var(--on-bar); }
-main:focus { outline: none; }
+/* Where a link in a page or an update lands takes focus for a screen reader, and isn't something to
+   press: no outline. */
+main :is(h1, h2, h3, h4, p, section)[tabindex="-1"]:focus { outline: none; }
 .bar-button,
 .theme-switch button {
   padding: 0 0.875rem;
@@ -363,8 +365,6 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
   font-size: 0.875rem;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   text-align: center;
   color: #ffffff;
   background: var(--tone);
@@ -440,7 +440,7 @@ h1 { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.5rem); line-height: 1.12; lette
 /* An old or partial check, under the verdict (U.4): ink, since amber is too faint on the band. */
 .flag { margin: 0.125rem 0 0; font-weight: 700; font-size: 0.9375rem; }
 .new { margin: 0.625rem 0 0; padding: 0.5rem 0.75rem; border-radius: 10px; background: var(--code); }
-.new p { margin: 0; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
+.new p { margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--quiet); }
 .what ul { margin: 0.25rem 0 0; padding-inline-start: 1.1rem; font-size: 0.875rem; overflow-wrap: anywhere; }
 .notes { color: var(--quiet); }
 .server .chance p { margin: 0 0 0.375rem; display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
@@ -605,8 +605,6 @@ main .phone-only { display: none; }
   padding: 0.625rem 1.125rem;
   font-size: 0.875rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   background: var(--tone);
   color: #ffffff;
 }
@@ -615,8 +613,8 @@ main .phone-only { display: none; }
 .band-medium .severity { --tone: var(--elevated); }
 .band-low .severity { --tone: var(--quiet); }
 .finding .severity .icon { width: 16px; height: 16px; }
-.finding .severity .fresh { padding: 0.0625rem 0.5rem; border-radius: 6px; border: 1px solid currentcolor; letter-spacing: 0; text-transform: none; }
-.finding .severity .number { margin-left: auto; font-weight: 400; color: inherit; letter-spacing: 0; text-transform: none; }
+.finding .severity .fresh { padding: 0.0625rem 0.5rem; border-radius: 6px; border: 1px solid currentcolor; }
+.finding .severity .number { margin-left: auto; font-weight: 400; color: inherit; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .finding .severity { background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone); }
 
@@ -654,7 +652,7 @@ main .phone-only { display: none; }
 .finding-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .finding-row > summary { display: list-item; min-height: 44px; box-sizing: border-box; padding-block: 0.625rem 0; margin: 0; font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 /* Arriving at a row by its link shows its summary line above it too. */
-.finding-row-body { scroll-margin-top: 4.5rem; }
+.finding-row-body > [id], .finding h3[id] { scroll-margin-top: 6rem; }
 .finding-row > summary .number { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ink); }
 .finding-row > summary .fresh { display: inline-block; margin-left: 0.375rem; padding: 0 0.5rem; border-radius: 6px; border: 1px solid currentcolor; font-size: 0.875rem; font-weight: 700; }
 .linked { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--accent-soft); }
@@ -730,8 +728,8 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .view-switch a[aria-current="page"] span { color: inherit; }
 .sequence h3 { margin: 1.5rem 0 0.5rem; font-size: 1rem; }
 .happened { list-style: none; margin: 0; padding: 0; border-inline-start: 2px solid var(--rule); }
-.step { display: grid; grid-template-columns: 7.5rem 1fr; column-gap: 1rem; padding: 0.5rem 0 0.75rem 1rem; scroll-margin-top: 4.5rem; }
-.step:target { background: var(--accent-soft); }
+.step { display: grid; grid-template-columns: 7.5rem 1fr; column-gap: 1rem; padding: 0.5rem 0 0.75rem 1rem; }
+.step:has(> .step-time:target, > :is(p, summary):target, > details > summary:target) { background: var(--accent-soft); }
 .step p { margin: 0; }
 .step .gap { grid-column: 1 / -1; font-size: 0.875rem; color: var(--quiet); }
 .step-time time { font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -745,8 +743,8 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .step.between { display: block; }
 .step.between > * + *, .step.between details > * + * { margin-top: 0.25rem; }
 .step.between summary { min-height: 44px; display: list-item; padding: 0.5rem 0; }
-.step.between .led-to { scroll-margin-top: 4.5rem; }
-.step.between .led-to:target { background: var(--accent-soft); }
+.step [id] { scroll-margin-top: 6rem; }
+.step.between .led-to:is(:target, :has(> :target)) { background: var(--accent-soft); }
 @media (max-width: 40rem) {
   .step { grid-template-columns: 1fr; }
 }
@@ -791,7 +789,7 @@ pre.line:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; 
 .from-ai code { display: inline-block; overflow-wrap: anywhere; }
 
 .record { width: 100%; border-collapse: collapse; font-size: 0.9375rem; background: var(--sheet); }
-.record thead th { font-size: 0.875rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--quiet); background: var(--code); white-space: nowrap; }
+.record thead th { font-size: 0.875rem; color: var(--quiet); background: var(--code); white-space: nowrap; }
 .record th, .record td { text-align: start; padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--rule); overflow-wrap: break-word; vertical-align: top; }
 .record tbody tr:last-child td, .record tbody tr:last-child th { border-bottom: 0; }
 .record tbody th { font-weight: 400; }
@@ -852,7 +850,7 @@ p.warning::before, .nudge.warning::before { content: "!"; content: "!" / ""; pad
 .steps .done { color: var(--quiet); font-weight: 400; }
 /* A step's three parts (U.9-3): a small label over each, the action in the middle. */
 .step-parts { margin: 0.5rem 0 0; }
-.step-parts dt { margin-top: 0.75rem; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--quiet); }
+.step-parts dt { margin-top: 0.75rem; font-size: 0.875rem; font-weight: 700; color: var(--quiet); }
 .step-parts dt:first-child { margin-top: 0; }
 .step-parts dd { margin: 0.125rem 0 0; }
 .step-parts dd > p { margin: 0; }
@@ -878,14 +876,14 @@ div.nudge { margin-block: 1rem; }
 /* A form's problems: listed at the top, each linking to its field, and said again beside it. The
    field's thicker border and the bold words beside it mark it as well as their colour. */
 .problems { margin: 1rem 0; padding: 1rem 1.25rem; max-width: 75ch; border: 2px solid var(--critical); border-radius: 12px; background: color-mix(in srgb, var(--critical) var(--wash), var(--sheet)); overflow-wrap: break-word; }
-.problems:focus-visible, .problems:focus { outline: 3px solid var(--critical); outline-offset: 3px; }
+.problems:has(> [tabindex]:focus) { outline: 3px solid var(--critical); outline-offset: 3px; }
 .problems h2, .problems h3 { margin: 0 0 0.5rem; font-size: 1.125rem; }
 .problems ul { margin: 0; padding-inline-start: 1.25rem; }
 .problems a { color: var(--critical); font-weight: 700; }
 .field-error { margin: 0.25rem 0; max-width: 62ch; color: var(--critical); font-weight: 700; }
 form [aria-invalid="true"] { border: 2px solid var(--critical); }
 /* Reached from the list, a field shows its label, hint and error above it, not only its box. */
-form .field :is(input, select, textarea) { scroll-margin-block-start: 10rem; }
+form .field :is(input, select, textarea, .field-error) { scroll-margin-block-start: 10rem; }
 @media (max-width: 24rem) { p.error, p.warning, .nudge { padding-inline: 2.5rem 0.75rem; } p.error::before, p.warning::before, .nudge::before { inset-inline-start: 0.625rem; } }
 .qr svg { display: block; width: 100%; max-width: 18rem; height: auto; }
 /* Two columns while each fits a whole code, else one: a code is never split across lines. */
@@ -932,7 +930,8 @@ form details.method > summary { cursor: pointer; min-height: 44px; display: list
 /* Help: a short list of the topics, then each topic, read like a page of a guide. */
 .help-contents ul { margin: 0; padding-inline-start: 1.1rem; }
 .help-contents li + li { margin-top: 0.25rem; }
-.help-topic { max-width: 75ch; margin-top: 2.5rem; scroll-margin-top: 1rem; }
+.help-topic { max-width: 75ch; margin-top: 2.5rem; }
+.help-topic h2 { scroll-margin-top: 1rem; }
 .help-topic h2 { margin-top: 0; }
 .help-topic h3 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
 .help-topic ol, .help-topic ul { padding-inline-start: 1.5rem; }

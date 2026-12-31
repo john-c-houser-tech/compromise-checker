@@ -59,8 +59,11 @@ FORM_FIELDS = tuple(LABELS)
 PYTHON_WORDS = "type python3, python3.12 or a full path ending in one of those"
 # Words of ours, in place of a validator's, which can repeat what was typed or speak in fractions.
 PLAIN = {
+    "name": "use only letters, digits, '.', '_' and '-', and at most 63 characters",
+    "port": "type a number from 1 to 65535, usually 22",
+    "python": PYTHON_WORDS,
     "prior": "type a percentage above 0 and below 100",
-    "web_roots": "full paths, starting with /, without ..",
+    "web_roots": "type full paths, starting with /, without ..",
 }
 _FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")
 # From a page this names what runs as root on a server, so it has to be Python by name at least.
@@ -295,7 +298,9 @@ def host_from_form(post, kept: Host | None = None) -> Host:
         found.append(field_problem("port", "type a number, usually 22"))
         port = 22
     if text["auth"] == "key" and not text["key_path"]:
-        found.append(field_problem("key_path", "this is needed when it logs in with a key file"))
+        found.append(
+            field_problem("key_path", "type the full path of the key file it logs in with")
+        )
     try:
         prior = _prior(text["prior"], kept)
     except FormProblem as exc:

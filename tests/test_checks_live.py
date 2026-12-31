@@ -3,6 +3,7 @@ unusual places, live processes."""
 
 from datetime import timedelta
 
+import pytest
 from test_checks import T0, accounts, ev, of, run  # noqa: F401 - accounts unused here
 from test_snapshot import host_records, snapshot_of_records
 
@@ -784,6 +785,43 @@ def test_hidden_processes():
     assert finding.band == "critical" and "pid 66" in finding.summary
 
 
+def _cover(pid, **fields):
+    return {"mounts": 1, "whole": True, "point": f"/proc/{pid}", "fstype": "ext4", **fields}
+
+
+@pytest.mark.parametrize(
+    ("cover", "words"),
+    [
+        (_cover(66, root="/tmp/empty"), "(mounted there: /tmp/empty on ext4)"),
+        (_cover(66, root="/", fstype="tmpfs"), "(mounted there: / on tmpfs)"),
+        (_cover(66, root="/1", fstype="proc"), "(mounted there: process 1's folder)"),
+        (_cover(66, root="/9//deleted", fstype="proc"), "(mounted there: process 9's folder)"),
+        ({}, None),  # nothing covers it
+        ({"mounts": 1}, "over /proc/66,"),  # what is mounted there unread: still reported
+    ],
+)
+def test_a_process_covered_by_a_mount_is_hidden(cover, words):
+    live = {"processes": [{"pid": 66, "hidden": False, "covered": cover}, proc(67, "y")]}
+    found = of(run([], snap(live)), "process.hidden")
+    if words is None:
+        assert found == []
+        return
+    [finding] = found
+    assert (finding.band, finding.variant) == ("critical", "covered")
+    assert finding.summary.startswith("process 66: something is mounted over /proc/66")
+    assert words in finding.summary
+    assert finding.entities == ["pid:66"]
+
+
+def test_a_mount_over_one_file_of_a_process_says_which():
+    cover = _cover(66, whole=False, point="/proc/66/cmdline", root="/x")
+    live = {"processes": [proc(66, "nginx", exe="/usr/sbin/nginx", covered=cover)]}
+    [finding] = of(run([], snap(live)), "process.hidden")
+    assert finding.title == "A process with a mount over part of its folder in /proc"
+    assert "mounted over /proc/66/cmdline, so what ps and top show" in finding.summary
+    assert "nginx" not in " ".join(finding.entities)  # may be false
+
+
 def _tool_tree(collector_stdin=None):
     """sshd listener (29) → session (30) → sudo (31) → the collector (32)."""
     collector = {
@@ -803,6 +841,28 @@ def _tool_tree(collector_stdin=None):
 
 
 TCP = {"protocol": "tcp", "state": "established"}
+
+
+def test_a_covered_process_is_found_though_it_seems_the_tools_own():
+    """A file mounted over its stat can name the tool's own session as its parent."""
+    fake = {**proc(66, "bash", covered=_cover(66, whole=False)), "ppid": 32}
+    live = {"processes": [*_tool_tree(), fake]}
+    own_login = ev("ssh.login.accepted", own=True, user="scanner", pid=30)
+    [finding] = of(run([own_login], snap(live)), "process.hidden")
+    assert finding.entities == ["pid:66"]
+
+
+def test_a_table_of_mounts_not_read_whole_is_a_gap(tmp_path):
+    def gaps(**summary):
+        extra = [
+            {"type": "record", "module": "processes", "name": "process_summary", "data": summary}
+        ]
+        return snapshot_of_records(host_records(extra=extra), tmp_path).sections["listeners"].gaps
+
+    words = "mounts over processes' folders not all read"
+    assert words in gaps(mounts_complete=False)
+    assert words not in gaps(mounts_complete=True)
+    assert words not in gaps(listing_complete=True)  # an older collector
 
 
 def test_reverse_shells_but_not_the_tools_own_session():

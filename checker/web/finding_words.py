@@ -181,7 +181,7 @@ WORDS = {
         "Check what was sent and by which account.",
     ),
     "process.hidden": (
-        "A running program is hidden from the system's own list. Very little legitimate software does this.",
+        "A running program is hidden, or its details are covered up. Very little legitimate software does this.",
         "Treat this as urgent, and have someone investigate before restarting the server.",
     ),
     "process.executable": (

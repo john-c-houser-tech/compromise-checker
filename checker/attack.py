@@ -174,7 +174,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "mail.volume": ("T1496.002",),
     "mail.domains": ("T1496.002",),
     # Processes
-    "process.hidden": ("T1014",),  # Rootkit
+    "process.hidden": {"covered": ("T1564.013",), "*": ("T1014",)},  # Bind Mounts; Rootkit
     "process.executable": {
         "memory": ("T1620",),  # Reflective Code Loading
         "scratch": ("T1105",),  # Ingress Tool Transfer

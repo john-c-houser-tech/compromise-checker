@@ -2069,6 +2069,7 @@ def test_an_added_config_file_not_owned_by_root_is_never_matched():
 # --- P.4: the checks use the config files' results (#250) ----------------------------------
 
 from checker.checks import Context, run_checks  # noqa: E402
+from checker.checks.packaged import own_when_first_read  # noqa: E402
 
 
 def config_findings(before, after, files=None, results=None):
@@ -3323,3 +3324,71 @@ def test_a_file_two_modules_read_counts_as_an_update_only_if_both_saw_it_alike(n
             }
     found = repository_findings(before, after, {conf: GOOD}, {conf: BAD})
     assert [b for b, _, _ in found] == [band]
+
+
+# --- Places of systemd's an older baseline's collector didn't read -------------------------
+
+XDG, SLEEP = "/etc/xdg/systemd/user", "/usr/lib/systemd/system-sleep/hook"
+
+
+@pytest.mark.parametrize("late", [True, False])
+@pytest.mark.parametrize("scoped", [True, False])  # whether the baseline's collector read them
+def test_an_update_of_a_file_first_read_now_isn_t_a_new_file(late, scoped):
+    """systemd's update makes the stock /etc/xdg/systemd/user link again: with a baseline of
+    0.3.11 it read as a new systemd file."""
+    when = "2026-12-02T00:00:00+00:00" if late else "2026-11-01T00:00:00+00:00"
+    now = {
+        XDG: {"type": "l", "link_target": "../../systemd/user", "uid": 0, "gid": 0, "ctime": when},
+        SLEEP: dict(item(GOOD), type="-", ctime=when),
+        SLEEP + "-mine": dict(item(GOOD), type="-", ctime=when),
+    }
+    owners = {f: owner("systemd", "x86_64") for f in (XDG, SLEEP)}
+    shipped = {XDG: {"link": "../../systemd/user"}, SLEEP: {"sha256": GOOD, "mode": "0644"}}
+    before, after = config_snap({}, owners), config_snap(now, owners, version="252-68.el9")
+    places = {"files": [], "dirs": [], "system": [XDG, "/usr/lib/systemd/system-sleep"]}
+    after.live["systemd_scope"] = places
+    if scoped:
+        before.live["systemd_scope"] = places
+    diff = compare(before, after)
+    versions = VersionsVerifier({"252-67.el9": shipped, "252-68.el9": shipped})
+    context = Context(
+        host="web01", bundle_id="b2", events=[], snapshot=after, baseline_id="b0",
+        since_baseline=diff, baseline_snapshot=before, baseline_time="2026-12-01T00:00:00+00:00",
+        official=official.verify_pam(after, before, diff, versions, "b0"),
+    )  # fmt: skip
+    found = sorted(
+        (f.band, f.variant, sorted(f.entities))
+        for f in run_checks(context)[0] if f.check == "persistence.changes"
+    )  # fmt: skip
+    mine = ("medium", "systemd", [f"path:{SLEEP}-mine"])
+    if scoped:  # read then, and the old package had them: someone had removed them
+        assert found == sorted(("medium", "systemd", [f"path:{p}"]) for p in now)
+    elif late:
+        assert found == [("low", "package_update", [f"path:{XDG}", f"path:{SLEEP}"]), mine]
+    else:
+        assert found == []
+        # Named, so it's looked at before a new baseline accepts it; the packages' own counted.
+        [own] = [g for g in context.gaps if "signed packages" in g]
+        [names] = [g for g in context.gaps if "look through them first" in g]
+        assert own.startswith("2 more") and names.startswith("1 file(s)")
+        assert names.endswith(f"first: {SLEEP}-mine")
+
+
+@pytest.mark.parametrize("how", ["package new since the baseline", "an older version now"])
+def test_a_file_first_read_now_isn_t_an_update_of_a_new_or_older_package(how):
+    places = {"files": [], "dirs": [], "system": ["/usr/lib/systemd/system-sleep"]}
+    now = {SLEEP: dict(item(GOOD), type="-", ctime="2026-12-02T00:00:00+00:00")}
+    owners, shipped = {SLEEP: owner("systemd", "x86_64")}, {SLEEP: {"sha256": GOOD, "mode": "0644"}}
+    before, after = config_snap({}, owners), config_snap(now, owners, version="252-66.el9")
+    if how == "package new since the baseline":
+        before.sections["packages"] = Section({})
+    after.live["systemd_scope"] = places
+    diff = compare(before, after)
+    versions = VersionsVerifier({"252-67.el9": shipped, "252-66.el9": shipped})
+    result = official.verify_pam(after, before, diff, versions, "b0")
+    assert result["config_files"][SLEEP]["outcome"] == "matched"
+    assert not own_when_first_read(result["config_files"][SLEEP])
+    found = config_findings(before, after, results=result)
+    [one] = [f for f in found if f.check == "persistence.changes"]
+    assert one.variant == ("package_new" if how.startswith("package") else "systemd")
+    assert one.band == "medium"

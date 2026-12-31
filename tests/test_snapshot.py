@@ -640,6 +640,52 @@ def test_gaps_go_to_the_right_sections(tmp_path):
     assert snap.sections["unusual_files"].complete
 
 
+def test_a_folder_that_could_not_be_looked_at_is_a_gap(tmp_path):
+    def complete(module, unseen):
+        walk = rec(module, "walk_summary", top="/usr", truncated=False, unseen=unseen)
+        made = snapshot_of_records(host_records(extra=[walk]), tmp_path)
+        return [made.sections[s].complete for s in ("privileged_files", "unowned_executables")]
+
+    assert complete("system_files", 0) == [True, True]
+    assert complete("system_files", 1) == [False, False]
+    # Writable places have mounts of their users' own, by design.
+    assert complete("unusual_files", 1) == [True, True]
+
+
+def boot_walk(skipped=0, **entered):
+    counts = {"depth": 0, "other_filesystem": skipped, "pruned": 0}
+    return rec(
+        "system_files",
+        "walk_summary",
+        top="/boot",
+        truncated=False,
+        not_descended=counts,
+        **entered,
+    )
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "comparable"),
+    [
+        (boot_walk(1), boot_walk(entered=1), True),  # a baseline from before 0.3.12
+        (boot_walk(2), boot_walk(entered=1), False),
+        (boot_walk(1), boot_walk(entered=0), False),  # no such disk now
+        (boot_walk(1, entered=0), boot_walk(entered=1), False),  # that collector would say
+        (boot_walk(entered=1), boot_walk(1, entered=1), False),  # another one inside it
+        (boot_walk(1), boot_walk(1), False),
+        (boot_walk(entered=1), boot_walk(entered=1), True),
+    ],
+)
+def test_an_older_baseline_left_the_start_up_disk_out(tmp_path, old, new, comparable):
+    snaps = []
+    for name, walk in (("old", old), ("new", new)):
+        (tmp_path / name).mkdir()
+        snaps.append(snapshot_of_records(host_records(extra=[walk]), tmp_path / name))
+    found = compare(*snaps)
+    for section in ("privileged_files", "unowned_executables"):
+        assert found.get(section, {"comparable": True})["comparable"] is comparable
+
+
 def test_a_partial_run_is_not_compared_and_cannot_be_a_baseline(home):
     _, store, identity, config = home
     partial = host_records(planned=["host_facts", "accounts"])
@@ -1941,6 +1987,58 @@ def test_what_homes_are_looked_at_for_is_kept(tmp_path):
     assert snap.live["home_startup_scope"]["system"] == ["/etc/greetd"]
 
 
+def test_where_systemd_s_files_were_looked_for_is_kept(tmp_path):
+    told = [rec("systemd", "systemd_scope", files=[], dirs=[".config/systemd/user"],
+                system=["/etc/systemd/system", 3])]  # fmt: skip
+    snap = snapshot_of_records(host_records(extra=told), tmp_path)
+    assert snap.live["systemd_scope"] == {
+        "files": [], "dirs": [".config/systemd/user"], "system": ["/etc/systemd/system"]
+    }  # fmt: skip
+    assert "home_startup_scope" not in snap.live
+
+
+def test_kmod_s_device_list_under_run_is_told_from_other_lines(tmp_path):
+    stock = "c! /dev/cuse 0600 - - - 10:203\nd /dev/net 0755 - - -\n"
+    odd = (
+        "b /dev/x 0666 - - - 8:0", "c /dev/x 0640 - - - 1:1", "d /dev/x 0777 - - -",
+        "c! /dev/../etc/x 0600 - - - 1:3", "f+ /etc/cron.d/x 0644 - - - *",
+        "c! /etc/x 0600 - - - 1:3", "c! /dev/x 0600 mallory - - 1:3", "c! /dev/x 04755 - - - 1:3",
+    )  # fmt: skip
+    for n, text in enumerate((stock, *(stock + line + "\n" for line in odd))):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        path = "/run/tmpfiles.d/static-nodes.conf"
+        told = text_source(90, "systemd", path, text)
+        item = snapshot_of_records(host_records(extra=told), folder).sections["systemd"].items[path]
+        assert item["devices_only"] is (n == 0), text
+
+    def told_of(path, folder, cut=False, **meta):
+        (tmp_path / folder).mkdir()
+        records = text_source(90, "systemd", path, stock, cut=cut)
+        records[0]["meta"].update(meta)
+        got = snapshot_of_records(host_records(extra=records), tmp_path / folder)
+        return got.sections["systemd"].items[path].get("devices_only")
+
+    assert told_of("/run/tmpfiles.d/kmod.conf", "kmod") is True
+    # Another file there, one others can write, and one not read whole.
+    assert not told_of("/run/tmpfiles.d/evil.conf", "other")
+    assert not told_of("/etc/tmpfiles.d/static-nodes.conf", "etc")
+    assert not told_of("/run/tmpfiles.d/kmod.conf", "writable", mode="0666")
+    assert not told_of("/run/tmpfiles.d/kmod.conf", "owned", uid=1000)
+    assert not told_of("/run/tmpfiles.d/kmod.conf", "cut", cut=True)
+
+
+def test_boot_files_no_package_owns_and_followed_links_are_kept(tmp_path):
+    told = [rec("system_files", "unowned_boot_files", paths=["/usr/lib/tmpfiles.d/x", 3],
+                complete=True, linked=["/usr/libexec/x", 3]),
+            rec("systemd", "systemd_scope", files=[], dirs=[], system=[], links=True)]  # fmt: skip
+    live = snapshot_of_records(host_records(extra=told), tmp_path).live
+    told = live["unowned_boot_files"]
+    assert told == {"paths": ["/usr/lib/tmpfiles.d/x"], "complete": True,
+                    "linked": ["/usr/libexec/x"], "linked_unowned": []}  # fmt: skip
+    assert live["systemd_scope"]["links"] is True
+
+
 def test_a_sudoers_file_under_authselect_s_directory_is_still_read_as_sudoers(tmp_path):
     # #262's reviews: keeping authselect's text must never skip another module's parsing.
     told = text_source(80, "sudoers", "/etc/authselect/zz", "evil ALL=(ALL) NOPASSWD: ALL\n")
@@ -2078,3 +2176,18 @@ def test_pacman_gaps_land_in_their_sections():
     # A LogFile pacman.conf moves: the collector names its section.
     assert gap(path="/srv/logs/pacman.log", section="package_history") == {"package_history"}
     assert gap(path="/etc/pacman.d/mirrorlist") == {"software_files"}
+
+
+def test_a_hard_linked_file_under_run_keeps_its_change_time():
+    """Never hashed, so nothing else tells of an edit; other files there are made at each boot."""
+    from checker.snapshot import _forget_boot_facts
+
+    for skipped, kept in (
+        ("is hard-linked, so it could be", True),
+        ("larger than 8388608 bytes", True),
+        ("not a regular file", False),
+        (None, False),
+    ):
+        item = {"ctime": "x", "hash_skipped": skipped}
+        _forget_boot_facts("/run/systemd/system/x.service", item)
+        assert ("ctime" in item) is kept

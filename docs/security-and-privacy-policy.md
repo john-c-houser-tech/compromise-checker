@@ -223,7 +223,11 @@ that may include access tokens, and sometimes secrets typed into commands.
   as metadata and a SHA-256 fingerprint only, unless your organization
   chooses during setup to collect their text too; then only for root,
   service accounts and accounts with administrator rights, unless you also
-  enable it for ordinary users. Secret masking always applies.
+  enable it for ordinary users. Secret masking always applies. Where a
+  systemd unit, a folder of its settings, or any of the system's start-up,
+  cron or package-manager hook files or folders is a link to a place the
+  collector doesn't otherwise read, the names and fingerprints of the files it
+  leads to are collected too, even in a home directory; never their text.
 - **Secret masking.** Before evidence leaves the server, the collector
   replaces text matching these patterns with a marker such as
   `[MASKED:password]`:

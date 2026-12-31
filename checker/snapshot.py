@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 38
+SNAPSHOT_VERSION = 39
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -50,7 +50,9 @@ SNAPSHOT_VERSION = 38
 # declarations of their files' modes and owners (live "declared_states": tmpfiles.d, Postfix's
 # postfix-files, each exactly its package's, A.6); 36: whether there is a login database that isn't
 # read (live "login_database_unread"); 37: repository files' owners (live "repository_owners");
-# 38: what rpm packages' own services say of their folders (live "package_services")
+# 38: what rpm packages' own services say of their folders (live "package_services"); 39: every
+# place systemd reads, and which those are (live "systemd_scope"), where links out of them lead,
+# and vendor files there no package owns (live "unowned_boot_files")
 
 WTMPDB = "/var/lib/wtmpdb/wtmp.db"  # where newer systems keep logins and boots, in SQLite
 MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
@@ -1543,11 +1545,22 @@ def _meta(data: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in data.items() if k != "path"}
 
 
+# kmod's lists of the device nodes this kernel's modules have, made again at each boot: a node
+# only root can open, or a folder under /dev. Anything else in them is judged.
+_KMOD_LISTS = ("/run/tmpfiles.d/static-nodes.conf", "/run/tmpfiles.d/kmod.conf")
+_DEVICE_LINE = re.compile(
+    r"(?:[cb]!?\s+/dev(?:/[A-Za-z0-9_-]+)+\s+0600|d\s+/dev(?:/[A-Za-z0-9_-]+)+\s+0755)"
+    r"(?:\s+-){3}(?:\s+[-0-9:]+)?\s*"
+)
+
+
 def _forget_boot_facts(path: str, item: dict[str, Any]) -> None:
     """A file under /run is made again at every boot or service start (transient units,
     generators' output, systemd-resolved's stub-resolv.conf): its content, owner and mode
     matter, not its inode and times."""
     if path.startswith("/run/"):
+        if item.get("hash_skipped") not in (None, "not a regular file"):
+            return  # never hashed: its change time is all that tells of an edit
         # time_out_of_range: the collector's note that one of those times was unusual.
         for volatile in ("inode", "ctime", "mtime", "time_out_of_range"):
             item.pop(volatile, None)
@@ -1859,6 +1872,10 @@ class SnapshotBuilder:
             deeper = skipped.get("depth") or 0
             if module != "unusual_files":
                 deeper += skipped.get("other_filesystem") or 0
+                # A network mount, or a folder that couldn't be listed (0.3.12 on).
+                deeper += data.get("unseen") or 0
+            if module == "system_files" and data.get("top") == "/boot" and "entered" in data:
+                self.live["boot_disk_entered"] = bool(data["entered"])
             if deeper:
                 why = f"walk of {data.get('top')}: {deeper} directories not entered"
                 self._module_gap(module, why, name, data)
@@ -1885,18 +1902,31 @@ class SnapshotBuilder:
                     "names": sorted({n for n in names if isinstance(n, str)}),
                     "truncated": bool(data.get("truncated")),
                 }
-        if module == "startup" and name == "home_startup_scope":
+        if (module, name) in (("startup", "home_startup_scope"), ("systemd", "systemd_scope")):
             files, dirs = data.get("files"), data.get("dirs")
             if isinstance(files, list) and isinstance(dirs, list):
-                self.live["home_startup_scope"] = {
+                self.live[name] = {
                     "files": [f for f in files if isinstance(f, str)],
                     "dirs": [d for d in dirs if isinstance(d, str)],
                 }
                 system = data.get("system")
                 if isinstance(system, list):  # from A.5c: the system's places too
-                    self.live["home_startup_scope"]["system"] = [
+                    self.live[name]["system"] = [
                         s for s in system if isinstance(s, str) and s.startswith("/")
                     ]
+                if data.get("links") is True:
+                    self.live[name]["links"] = True
+        if module == "system_files" and name == "unowned_boot_files":
+            paths = data.get("paths")
+            if isinstance(paths, list):
+                self.live["unowned_boot_files"] = {
+                    "paths": [p for p in paths if isinstance(p, str)],
+                    "complete": data.get("complete") is True,
+                    **{
+                        key: [p for p in data.get(key) or [] if isinstance(p, str)]
+                        for key in ("linked", "linked_unowned")
+                    },
+                }
         if module == "pam":
             self._pam_refusal(name, data)
         if (
@@ -1996,6 +2026,7 @@ class SnapshotBuilder:
             # authselect's generated files, nsswitch.conf among them (#250): kept in order
             or (start.module == "network" and start.name.startswith(AUTHSELECT_DIR))
             or (start.module == "network" and start.name in self._resolver_files)
+            or (start.module == "systemd" and start.name in _KMOD_LISTS)
             else None
         )
         if wanted:
@@ -2119,6 +2150,11 @@ class SnapshotBuilder:
             self._module_gap(start.module, f"{start.name} cut short", "source", where)
         if lines is None:
             return
+        if start.name in _KMOD_LISTS and not (cut or masked):
+            root_s = item.get("uid") == 0 and re.fullmatch(r"0[0-7][045]{2}", str(item.get("mode")))
+            item["devices_only"] = bool(root_s) and all(
+                _DEVICE_LINE.fullmatch(t) for t in lines if t.strip()
+            )
         if (
             start.module in ("pam", "network")
             and start.name.startswith(AUTHSELECT_DIR)
@@ -2774,6 +2810,8 @@ class SnapshotBuilder:
                 self._module_gap("processes", "socket list cut short")
             if data.get("listing_complete") is False:
                 self._module_gap("processes", "process list incomplete")
+            if data.get("mounts_complete") is False:  # an older collector doesn't say
+                self._module_gap("processes", "mounts over processes' folders not all read")
 
     # The end
     def _listeners(self) -> None:
@@ -2857,7 +2895,15 @@ class SnapshotBuilder:
         """A file whose content wasn't read (refused: hard-linked, say — RHEL
         hard-links identical .pyc files) but which its walk still listed
         is marked on its item: its inode, size and times still show any
-        change. Only one not listed at all leaves its section incomplete."""
+        change. The same goes for one that a listed link leads to, with its
+        hash or its change time there. Only one not listed at all leaves its
+        section incomplete."""
+        behind = {
+            (module, item.get("resolved"))
+            for module in {module for module, _ in self._unread}
+            for item in self.sections.get(_FILE_SECTIONS[module], Section()).items.values()
+            if "target_sha256" in item or "target_ctime" in item
+        }
         for module, data in self._unread:
             item = self.sections.get(_FILE_SECTIONS[module], Section()).items.get(data["path"])
             if module == "web_logs" and is_php_config(str(data["path"])):
@@ -2867,7 +2913,7 @@ class SnapshotBuilder:
                 )
             if item is not None and "inode" in item:
                 item["content_unread"] = data.get("reason") or "unreadable"
-            else:
+            elif (module, data["path"]) not in behind:
                 self._module_gap(
                     module, f"unreadable_file: {data['path']}", "unreadable_file", data
                 )
@@ -3125,6 +3171,15 @@ def _pam_first_looked(old: Snapshot, new: Snapshot, name: str, a: dict, b: dict)
     return a, b, first_named or None, gone_named or None
 
 
+def _gaps(side: Section, snapshot: Snapshot, other: Snapshot) -> list[str]:
+    """What the section misses. A collector before 0.3.12 left out the start-up disk mounted in
+    /boot, on every server that has one. Its firmware reads FAT, which keeps no privileges, so
+    where the other side's collector found it, that one folder is no reason to doubt a change."""
+    if "boot_disk_entered" in snapshot.live or not other.live.get("boot_disk_entered"):
+        return side.gaps
+    return [gap for gap in side.gaps if gap != "walk of /boot: 1 directories not entered"]
+
+
 def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
     """Per section: items added, removed and changed (field by field), and
     whether the comparison can be trusted. A section incomplete on either
@@ -3146,9 +3201,12 @@ def compare(old: Snapshot, new: Snapshot) -> dict[str, dict[str, Any]]:
                 "notes": ["collected in only one of the two; not compared"],
             }
             continue
-        for label, side in (("earlier", before), ("later", after)):
-            if side is not None and not side.complete:
-                notes.append(f"{label} incomplete: " + "; ".join(side.gaps[:3]))
+        for label, side, whole, other in (
+            ("earlier", before, old, new),
+            ("later", after, new, old),
+        ):
+            if gaps := _gaps(side, whole, other):
+                notes.append(f"{label} incomplete: " + "; ".join(gaps[:3]))
         if name in masked:
             notes.append("masking changed between the two; text may differ without a change")
         a, b = before.items, after.items

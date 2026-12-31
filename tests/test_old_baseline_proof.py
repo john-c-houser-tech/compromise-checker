@@ -66,7 +66,7 @@ def _report(**changes):
 
 def test_what_an_update_would_tell_of_an_unchanged_server():
     fleet = "vm  Low 7.0%  collected 2026-12-31\n  can't be relied on: no system journal events\n"
-    assert proof.told(_report(), _report(), fleet, fleet) == []
+    assert proof.told(_report(), _report(), fleet, fleet, "0.3.0") == []
     elevated = {"band": "Elevated", "probability": 0.37, "log_odds": -0.5}
     elevated["chains"] = [{"title": "a, then b", "findings": [1]}]
     for changes, said in (
@@ -76,18 +76,27 @@ def test_what_an_update_would_tell_of_an_unchanged_server():
         ({"baseline_id": None}, "baseline"),
         ({"baseline_id": "two"}, "baseline"),
     ):
-        (line,) = proof.told(_report(**changes), _report(), fleet, fleet)
+        (line,) = proof.told(_report(**changes), _report(), fleet, fleet, "0.3.0")
         assert said in line
-    lines = proof.told(_report(score=elevated), _report(), fleet, fleet)
+    lines = proof.told(_report(score=elevated), _report(), fleet, fleet, "0.3.0")
     assert ["estimate" in lines[0], "chain" in lines[1], "fleet page" in lines[2]] == [True] * 3
     # The label goes by the band, so it isn't what's new; another doubt is.
     serious = fleet.replace("can't be relied on", "may have changed since")
-    assert proof.told(_report(), _report(), serious, fleet) == []
+    assert proof.told(_report(), _report(), serious, fleet, "0.3.0") == []
     less = fleet + "  can't be relied on: it can see less than before: 8 files\n"
-    (line,) = proof.told(_report(), _report(), less, fleet)
+    (line,) = proof.told(_report(), _report(), less, fleet, "0.3.0")
     assert "less than before" in line
-    (line,) = proof.told(_report(), _report(), "", fleet)
+    (line,) = proof.told(_report(), _report(), "", fleet, "0.3.0")
     assert "doesn't show the result" in line
+
+
+def test_a_change_a_release_meant_is_new_only_to_baselines_from_that_release_on():
+    fleet = "vm  Low 7.0%"
+    for (check, title), (since, _) in proof.MEANT.items():
+        assert title in "".join(p.read_text() for p in (proof.ROOT / "checker/checks").glob("*.py"))
+        new = _report(findings=[_finding(), _finding(title, "low", check=check)])
+        assert proof.told(new, _report(), fleet, fleet, "0.3.0") == []
+        assert len(proof.told(new, _report(), fleet, fleet, since)) == 1
 
 
 def test_the_fleet_page_s_doubts_start_as_looked_for():

@@ -15,10 +15,11 @@ stored files. It fails if this checkout
 What this checkout no longer reports is listed, and doesn't fail: read that too.
 
 A release can mean to report more, a new check say. The proof can't tell, so it lists what's new
-and still fails: read each one, and go on only if an update should tell people that.
+and fails: read each one, and if an update should tell people that, add it to MEANT with the reason.
 
 Run by hand before a release, not in CI. It needs Docker, /dev/kvm, uv and the internet, and costs
-nothing. A system takes 4 to 14 minutes, and as many run at once as there's memory for:
+nothing. A system takes 5 to 20 minutes, and as many run at once as there's memory for: all nine
+took 34 minutes on a laptop with 24 GB.
 
     python tests/integration/old_baseline_proof.py                    # every system
     python tests/integration/old_baseline_proof.py rocky10 arch       # or only these
@@ -48,9 +49,18 @@ from readonly_proof import run_label, setup_notes, setup_script, setup_timeout  
 from update_proof import LATEST, fetched, installed  # noqa: E402
 
 from checker.checks import BANDS  # noqa: E402  (the most serious first)
+from checker.releases import version_key  # noqa: E402
 
 FIRST = "0.3.0"  # its baselines are read by every later release, and the newest one's
 DOUBTS = ("may have changed since: ", "can't be relied on: ")  # as `checker fleet` starts one
+# What a release meant to say, and the ones before it said otherwise: the check, the title, that
+# release, and why. Listed as meant, for baselines from before it, and doesn't fail.
+MEANT = {
+    ("logs.stopped", "The audit log ends once before this server's first start"): (
+        "0.3.12",
+        "low, in place of a high finding for the same line (John, 2026-12-27; docs/scoring.md)",
+    ),
+}
 # These differ between two checks of one server, whatever checks it.
 PASSING = ("pid:", "boot:")
 
@@ -93,12 +103,20 @@ def doubts(fleet: str) -> list[str]:
     return [line.removeprefix(d) for line in lines for d in DOUBTS if line.startswith(d)]
 
 
-def told(new: dict, old: dict, new_fleet: str, old_fleet: str) -> list[str]:
+def meant(finding: dict, version: str) -> str | None:
+    """Why a finding that a baseline from this older release brings is meant to be there, if it
+    is."""
+    since, why = MEANT.get((finding["check"], finding["title"]), (version, None))
+    return why if version_key(version) < version_key(since) else None
+
+
+def told(new: dict, old: dict, new_fleet: str, old_fleet: str, version: str) -> list[str]:
     """What an update would tell someone of a server that hasn't changed: `new` is this checkout's
-    report, `old` the older release's, both against the same baseline."""
+    report, `old` that older version's, both against the same baseline."""
     out = [
         f"{f['band']}, {f['check']}: {f['title']}: {f['summary'][:200]}"
         for f in unmatched(new["findings"], old["findings"])
+        if not meant(f, version)
     ]
     before, after = old["score"], new["score"]
     if after["log_odds"] > before["log_odds"] + 0.01:
@@ -215,7 +233,7 @@ def prove(distro: str, programs: dict[str, Path], controller: str, work: Path) -
             before = checker.check()
             updated = Checker(work / f"{version}-updated", None)
             after = updated.check()
-            new = told(after, before, updated("fleet"), checker("fleet"))
+            new = told(after, before, updated("fleet"), checker("fleet"), version)
             good = good and not new
             say(
                 f"with {version}'s baseline: {score(before)} by {version},"
@@ -223,6 +241,9 @@ def prove(distro: str, programs: dict[str, Path], controller: str, work: Path) -
             )
             for line in new:
                 say(f"  NEW {line}")
+            for f in unmatched(after["findings"], before["findings"]):
+                if why := meant(f, version):
+                    say(f"  meant: {f['band']}, {f['check']}: {f['title']}: {why}")
             for f in unmatched(before["findings"], after["findings"]):
                 say(f"  gone, or weighs less: {f['band']}, {f['check']}: {f['title']}")
         node.close()

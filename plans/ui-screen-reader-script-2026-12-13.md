@@ -135,5 +135,11 @@ note it.
 local practice server. Fixed on `voiceover-fixes`: a problem's link goes to the words beside the box,
 since Safari's focus on a box reached by a link takes no typing; what a link or an update lands on
 takes focus; `<main>` no longer does (a heavy press on a link in it was lost); no capitals from the
-style; evidence wraps from the start; one-box forms say a problem once; clearer words and titles.
-Checked in WebKitGTK, and in Safari again by John: still to do.
+style; evidence wraps from the start; one-box forms say a problem once, and "There's a problem" is
+said once; clearer words and titles. John approved the wording the same day. The words beside a box can't take focus: the keyboard follows
+VoiceOver onto anything that can, and out of the box.
+
+**Tried again in Safari (John, the same day):** the form, the wrong code, "See F-n in order", the
+updates and the heavy click work. Still open: a page's name isn't said as it opens (Control+Option+F2
+says it); the practice site's own certificate warning may be talking over it, so try with a trusted
+one first. A Mac's Force click opens Safari's preview of a link, on any site, unless it's turned off.

@@ -12133,13 +12133,11 @@ def test_a_server_forms_problems_are_listed_and_said_beside_each_field(web, unco
     response = client.post("/manage/adding", server_form(port="twenty", key_path=""))
     assert response.status_code == 400 and "new01" not in hosts_now()
     page = said(response)
-    listed = page.split('<div class="problems" role="group" tabindex="-1" autofocus')[1].split(
-        "</div>"
-    )[0]
+    listed = page.split('<div class="problems">')[1].split("</div>")[0]
     assert '<a href="#error-port">SSH port: type a number, usually 22.</a>' in listed
     assert page.index('<div class="problems"') < page.index('action="/manage/adding"')
     assert (
-        '<p class="field-error" id="error-port" tabindex="-1">'
+        '<p class="field-error" id="error-port">'
         '<span class="visually-hidden">Error: </span>'
         "Type a number, usually 22.</p>" in page
     )
@@ -12178,7 +12176,7 @@ def test_a_wrong_password_brings_back_the_server_form_with_what_was_typed(web, u
     assert 'value="192.0.2.77"' in page and 'value="web-servers"' in page
     said_once = "That password didn't work, so nothing was changed."
     assert page.count(said_once) == 1 and '<div class="problems"' not in page
-    assert '<p class="field-error" id="error-confirm_password" tabindex="-1">' in page
+    assert '<p class="field-error" id="error-confirm_password">' in page
     box = page.split('<input id="f-confirm_password"')[1].split(">")[0]
     assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in box
     assert "value=" not in box  # a password is never sent back
@@ -12211,8 +12209,8 @@ def test_a_server_forms_problems_are_listed_in_the_pages_order_all_at_once(web, 
     assert "Type python3, python3.12 or a full path ending in one of those." in page
     # The list's heading and its problems are read when it takes focus.
     assert (
-        '<div class="problems" role="group" tabindex="-1" autofocus'
-        ' aria-labelledby="problems-title" aria-describedby="problems-list">' in page
+        '<div class="problems">\n  <h2 id="problems-title" tabindex="-1" autofocus>'
+        "There's a problem</h2>" in page
     )
 
 
@@ -12683,6 +12681,8 @@ def test_a_wrong_code_at_sign_in_is_said_beside_the_code(web):
     assert '<div class="problems"' not in page and marked(page, "code")
     assert page.count("That code didn't work.") == 1
     assert page.count(" autofocus") == 1 and " autofocus" in page.split('<input id="f-code"')[1]
+    # The keyboard follows VoiceOver onto anything that can take focus, and out of the box.
+    assert "tabindex" not in page.split('id="error-code"')[1].split("</form>")[0]
 
 
 def test_what_a_link_or_an_update_lands_on_takes_focus_and_holds_no_link():

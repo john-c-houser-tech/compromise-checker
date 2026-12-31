@@ -100,14 +100,6 @@ PACMAN_LOCAL_RING = frozenset(
 )
 KEYRING_MINUTES = 15  # the local ring's change, after the keyring package's install
 MAX_ENTITIES = 200
-# The note on packages the baseline's collector couldn't see. The fleet page knows it by these
-# words: seeing more isn't seeing less.
-UNSEEN = (
-    "{} package(s) aren't judged new: rpm's own record says they were installed before the"
-    " baseline, whose collector couldn't read rpm's newest changes. A new baseline accepts them,"
-    " so look through them first: "
-)
-UNSEEN_SHOWN = 40
 
 
 def _name(key: str) -> str:
@@ -124,10 +116,11 @@ def _time(value) -> datetime | None:
 
 
 def _unseen(context: Context, added: dict[str, dict]) -> set[str]:
-    """The added packages that only a baseline which couldn't read rpm's log makes look new: before
-    0.3.12 no collector read it, and AlmaLinux 10's cloud image has its last installs only there.
-    Their install time is the server's word, which root can set, so it decides only this low
-    finding: a signing key in rpm's database, or an attack tool, is still said."""
+    """The added packages that only look new because the baseline's collector couldn't read rpm's
+    log: before 0.3.12 none did, and AlmaLinux 10's cloud image has its last installs only there.
+    Their install time is the server's word, which root can set. So one that a complete check
+    since didn't have is new whatever it says, and attack tools, compilers and signing keys are
+    reported as before."""
     then = context.baseline_snapshot
     section = then.sections.get("packages") if then is not None else None
     if section is None or not any(g.startswith("packages_pending") for g in section.gaps):
@@ -136,10 +129,16 @@ def _unseen(context: Context, added: dict[str, dict]) -> set[str]:
     at = parse_time(then.meta.get("host_time"))
     if now is None or not now.complete or at is None:
         return set()
+    last = context.previous_snapshot.sections.get("packages") if context.previous_snapshot else None
+    known = last.items if last is not None and last.complete else added
     return {
         key
         for key, item in added.items()
-        if item.get("manager") == "rpm" and (t := _time(item.get("installed"))) and t <= at
+        if item.get("manager") == "rpm"
+        and key in known
+        and _name(key) not in ATTACK_TOOLS | COMPILERS
+        and (t := _time(item.get("installed")))
+        and t <= at
     }
 
 
@@ -222,6 +221,7 @@ def _grouped(
     # Omarchy machine under a name Omarchy's repository has (omarchy_name).
     variants=(
         "installed",
+        "unseen",
         "removed",
         "upgraded",
         "automatic",
@@ -333,9 +333,20 @@ def packages(context: Context) -> list[Finding]:
     }
     unseen = _unseen(context, listed)
     if unseen:
-        shown = sorted(_name(k) for k in unseen)
-        more = f" and {len(shown) - UNSEEN_SHOWN} more" if len(shown) > UNSEEN_SHOWN else ""
-        context.gaps.append(UNSEEN.format(len(shown)) + ", ".join(shown[:UNSEEN_SHOWN]) + more)
+        keys = sorted(unseen)
+        findings.append(
+            _grouped(
+                "software.packages",
+                "Packages the baseline couldn't show",
+                "info",
+                "unseen",
+                [_name(k) for k in keys],
+                [context.change_ref("packages", k, "added") for k in keys],
+                [t for k in keys if (t := _time(listed[k].get("installed")))],
+                context,
+                keys,
+            )
+        )
     installed = [(k, _time(i.get("installed"))) for k, i in listed.items() if k not in unseen]
     for group in _clusters(installed):
         keys = [k for k, _ in group]

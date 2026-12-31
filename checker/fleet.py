@@ -18,7 +18,6 @@ import pyrage
 from checker.assess import load_assessment
 from checker.baseline import USABLE, usable_bundles
 from checker.checks.persistence import UNLOOKED, UNLOOKED_OWN, UNLOOKED_PACKAGED
-from checker.checks.software import UNSEEN
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, store_unreadable
 from checker.report import OLDER_CHECKS, out_of_date, visible
@@ -57,12 +56,7 @@ _NOT_HIDING = (
 _SEES_MORE = re.compile(
     "|".join(
         re.escape(words).replace(re.escape("{}"), "[0-9]{1,9}") + rest
-        for words, rest in (
-            (UNLOOKED, ".*"),
-            (UNLOOKED_OWN, ""),
-            (UNLOOKED_PACKAGED, ""),
-            (UNSEEN, ".*"),
-        )
+        for words, rest in ((UNLOOKED, ".*"), (UNLOOKED_OWN, ""), (UNLOOKED_PACKAGED, ""))
     ),
     re.DOTALL,
 )

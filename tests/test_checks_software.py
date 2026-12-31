@@ -411,32 +411,57 @@ def test_packages_an_older_collector_couldnt_see_arent_new():
         }
     )
 
-    def judged(baseline, now=after):
-        findings = run([], now, baseline=baseline, baseline_snapshot=baseline)
-        named = [f.summary for f in of(findings, "software.packages") if f.variant == "installed"]
-        return findings, " ".join(named)
+    def judged(baseline, now=after, **more):
+        findings = run([], now, baseline=baseline, baseline_snapshot=baseline, **more)
+        named = {"installed": "", "unseen": ""}
+        for f in of(findings, "software.packages"):
+            named[f.variant] = named.get(f.variant, "") + f.summary
+        return findings, named["installed"], named["unseen"]
 
-    findings, named = judged(before)
-    assert "later" in named and "openssl" not in named and "checkpolicy" not in named
+    findings, new, unseen = judged(before)
+    assert unseen == "2: checkpolicy, openssl"
+    assert "later" in new and "openssl" not in new and "checkpolicy" not in new
+    [listed] = [f for f in findings if f.variant == "unseen"]
+    assert listed.band == "info"
+    assert listed.entities == ["package:checkpolicy", "package:openssl"]
     # Root can set an install time: what matters more is said whatever rpm's record says.
     assert [f.variant for f in of(findings, "software.repository")] == ["key"]
-    assert any("nmap" in f.summary for f in of(findings, "software.tools"))
+    assert any("nmap" in f.summary for f in of(findings, "software.tools")) and "nmap" in new
     # Only for a baseline that said it couldn't read the log, with a time, and rpm's packages.
     whole = _unread_log(T0, gaps=(), bash=rpm)
     other = _unread_log(T0, gaps=("listing_truncated: x",), bash=rpm)
     earlier = _unread_log(T0 - timedelta(days=30), bash=rpm)
-    for baseline in (whole, other, earlier):
-        assert "openssl" in judged(baseline)[1]
     no_time = _unread_log(T0, bash=rpm)
     del no_time.meta["host_time"]
-    assert "openssl" in judged(no_time)[1]
-    undated = {"manager": "rpm", "installed": None}
-    assert "openssl" in judged(before, snap(packages=packages(bash=rpm, openssl=undated)))[1]
-    dpkg = {**image, "manager": "dpkg"}
-    assert "openssl" in judged(before, snap(packages=packages(bash=rpm, openssl=dpkg)))[1]
+    undated = snap(packages=packages(bash=rpm, openssl={"manager": "rpm", "installed": None}))
+    dpkg = snap(packages=packages(bash=rpm, openssl={**image, "manager": "dpkg"}))
     # A collection that can't read it now either is no better informed.
     pending = _unread_log(T0, bash=rpm, openssl=image)
-    assert "openssl" in judged(before, pending)[1]
+    for baseline, now in (
+        (whole, after), (other, after), (earlier, after), (no_time, after),
+        (before, undated), (before, dpkg), (before, pending),
+    ):  # fmt: skip
+        _, new, unseen = judged(baseline, now)
+        assert "openssl" in new and not unseen
+
+
+def test_a_package_a_check_since_would_have_shown_is_new_whatever_its_date_says():
+    rpm = {"manager": "rpm"}
+    before = _unread_log(T0, bash=rpm)
+    image = {"manager": "rpm", "installed": (T0 - timedelta(days=20)).timestamp()}
+    now = snap(packages=packages(bash=rpm, openssl=image, backdoor=image))
+
+    def variants(previous):
+        found = run(
+            [], now, baseline=before, baseline_snapshot=before,
+            previous=previous, previous_snapshot=previous,
+        )  # fmt: skip
+        return {f.variant: f.summary for f in of(found, "software.packages")}
+
+    seen = snap(packages=packages(bash=rpm, openssl=image))
+    assert variants(seen) == {"unseen": "1: openssl", "installed": "1: backdoor"}
+    # A check that couldn't read the log either says nothing of it.
+    assert variants(before) == {"unseen": "2: backdoor, openssl"}
 
 
 def test_removals_arent_read_from_an_incomplete_listing():

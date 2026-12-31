@@ -17,6 +17,7 @@ import pyrage
 
 from checker.assess import load_assessment
 from checker.baseline import USABLE, usable_bundles
+from checker.checks.persistence import UNLOOKED, UNLOOKED_OWN, UNLOOKED_PACKAGED
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, store_unreadable
 from checker.report import OLDER_CHECKS, out_of_date, visible
@@ -49,6 +50,15 @@ _NOT_HIDING = (
     "Arch family checks in progress",  # analyses from before A.4b
     "login database not read",  # a newer system's, new here with an upgrade of it or of this tool
     "checked on the machine only",  # foreign packages: the machine's own, not a change
+)
+# Nor do the notes on what a newer version looks at and the baseline's didn't. Their whole wording:
+# a gap can start with a name the server gave.
+_SEES_MORE = re.compile(
+    "|".join(
+        re.escape(words).replace(re.escape("{}"), "[0-9]{1,9}") + rest
+        for words, rest in ((UNLOOKED, ".*"), (UNLOOKED_OWN, ""), (UNLOOKED_PACKAGED, ""))
+    ),
+    re.DOTALL,
 )
 
 # Why an analysis can't be read, in words for whoever is looking.
@@ -491,7 +501,10 @@ def _with_details(
     new_gaps = [
         g
         for g in _gaps(after)
-        if previous and _gap_kind(g) not in known and not g.startswith(_NOT_HIDING)
+        if previous
+        and _gap_kind(g) not in known
+        and not g.startswith(_NOT_HIDING)
+        and not _SEES_MORE.fullmatch(g)
     ]
     blind = [g for g in _gaps(after) if g.startswith(_BLIND)]
     doubts += [visible(g, 200) for g in blind]

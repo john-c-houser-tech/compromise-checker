@@ -15,6 +15,7 @@ from test_snapshot import START, add_bundle
 from checker import cli
 from checker import fleet as fleet_module
 from checker.assess import analyze, events_of, load_assessment
+from checker.checks.persistence import UNLOOKED, UNLOOKED_OWN, UNLOOKED_PACKAGED
 from checker.evidence import EvidenceError, Store, load_identity, store_unreadable
 from checker.fleet import STALE_AFTER, FleetHost, fleet, fleet_host, sort_key
 from checker.inventory import inventory_transaction
@@ -302,6 +303,23 @@ def test_a_new_packs_own_note_is_not_seeing_less(home, monkeypatch):
     ]
     patched(monkeypatch, {"b2": {"coverage": {"gaps": gaps}}})
     assert fleet_host(home[1], "web01", identity_of(home), now=SOON).doubts == ()
+
+
+def test_a_newer_version_seeing_more_is_not_seeing_less(home, monkeypatch):
+    """0.3.12's notes on files the baseline's collector didn't look for."""
+    analysed(home, "b1", 10, CLEAN)
+    second = analysed(home, "b2", 20, CLEAN)
+
+    def doubts(*notes):
+        patched(monkeypatch, {"b2": {"coverage": {"gaps": [*second["coverage"]["gaps"], *notes]}}})
+        return fleet_host(home[1], "web01", identity_of(home), now=SOON).doubts
+
+    own, packaged = UNLOOKED_OWN.format(15), UNLOOKED_PACKAGED.format(59)
+    assert doubts(UNLOOKED.format(10) + "/etc/a\nb.conf and 3 more", own, packaged) == ()
+    # What was lost is still said beside them, and in a name that starts like one.
+    for lost in ("containers not inventoried: x", f"{own}: couldn't be read (ValueError)",
+                 f"{UNLOOKED.format(1)[:200]}: couldn't be read (ValueError)"):  # fmt: skip
+        assert any("see less" in d for d in doubts(own, lost)), lost
 
 
 def test_a_new_gap_is_said_once_and_a_gap_in_what_was_read_stays(home, monkeypatch):

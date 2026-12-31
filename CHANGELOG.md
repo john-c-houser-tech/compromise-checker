@@ -17,6 +17,9 @@ reviewed.
   baseline from an earlier version, that raised the estimate, to 37% on one that should read 7%.
   They're no longer read as SSH settings. There's nothing to accept: once updated, work out the
   latest check again.
+- After the update to 0.3.12, the fleet page could say of a server that the check "can see less than
+  before", when it sees more. It no longer takes the notes on files that an earlier version didn't
+  look for as something the server stopped showing.
 
 ## 0.3.12 (2026-12-31)
 

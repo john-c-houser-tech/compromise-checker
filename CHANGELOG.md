@@ -10,7 +10,7 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.13 (2026-12-31)
 
 - 0.3.12 took the lines of `/run/tmpfiles.d/static-nodes.conf` and `kmod.conf`, which list the
   kernel's devices and are made again at each start, for new SSH settings. On a server with a

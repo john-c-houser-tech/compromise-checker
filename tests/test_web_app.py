@@ -12365,13 +12365,14 @@ def test_an_address_the_commands_cant_use_is_said_beside_it(keyed):
     assert '<a href="#error-from">' in problems_listed(page) and marked(page, "from")
 
 
-def test_a_wrong_password_on_a_key_lists_it_above_asking_again_and_contacts_nothing(
+def test_a_wrong_password_on_a_key_is_said_by_its_box_and_contacts_nothing(
     web, unconfirmed, offered
 ):
     client, _ = signed_in(web)
     form = trust_form(printed(offered["key"]), confirm_password="no")
     page = confirm_page(client.post("/manage/server/trust-key", form))
     assert offered["asked"] == 0 and page.count("That password didn") == 1
+    assert marked(page, "confirm_password") and "<ul id=" not in page
 
 
 # What the reviews of U.2b-2 found: a form brought back must never undo someone else's change.
@@ -12696,7 +12697,8 @@ def test_what_a_link_or_an_update_lands_on_takes_focus_and_holds_no_link():
         if "There's a problem" in inside:  # focused as its page opens, so a press moves nothing
             continue
         assert tag != "main" and "<a " not in inside and "<button" not in inside, inside[:80]
-    # Every place a link, a form or a redirect names, wherever it is.
+    # Every place whose name is written out in full in a link, a form or a redirect. Those with a
+    # finding's or a box's name in them (F-1, since-..., error-...) have tests of their own.
     views = (templates.parent / "views.py").read_text()
     named = set(re.findall(r'#([a-z][a-z-]+)["\']', text)) | set(re.findall(r'#([a-z-]+)"', views))
     assert {"overview-name", "server-name", "latest", "connect-title", "settings"} <= named
@@ -12719,6 +12721,27 @@ def test_a_wrong_recovery_code_isnt_told_to_wait_for_another(web):
     page = said(client.post("/two-factor", {"code": "abcde-fghij"}))
     assert "That code didn't work. Check it and try again." in page
     assert "Wait for the next one" not in page and "someone may have your password" in page
+
+
+def test_a_wait_after_wrong_codes_doesnt_say_twice_that_someone_has_the_password(web):
+    client, _ = web
+    device = with_app(account())
+    past_the_password(client)
+    in_the_wait(device)
+    page = said(client.post("/two-factor", {"code": code_from(device)}))
+    assert "Too many wrong codes have been tried" in page and "someone has your password" in page
+    assert "someone may have your password" not in page
+
+
+def test_each_step_of_adding_a_server_has_its_own_title(web, inventory):
+    client, _ = signed_in(web)
+    client.post("/first-setup/make-key", {"confirm_password": PASSWORD})
+    for setup, title in (
+        ("", "Add a server: Compromise Checker"),
+        ("?setup=existing-account", "Add a server: its details: "),
+        ("?setup=custom", "Add a server: every detail: "),
+    ):
+        assert f"<title>{title}" in said(client.get(f"/manage/add{setup}")), setup
 
 
 def test_a_password_form_sent_from_a_problems_link_opens_at_its_problems_again(web):
@@ -12962,6 +12985,10 @@ def test_servers_no_longer_checked_have_a_filter_of_their_own(web, monkeypatch):
     band = page.split('<section class="band"')[1].split("</section>")[0]
     assert "No longer checked" not in band, "the counts are of servers being checked"
     assert "<strong>1</strong> <span>Signs of a break-in</span>" in band, "gone-bad, still counted"
+    assert '<p class="note">Most urgent first.</p>' in page
+    more = [*hosts, FleetHost("gone-too", None, "analysed", "Low", 0.02, removed=True)]
+    page = fleet_of(client, monkeypatch, more, show="removed")
+    assert len(listed(page)) == 2 and "Most urgent first" not in page, "none of them is urgent"
     page = fleet_of(client, monkeypatch, hosts, show="removed")
     assert listed(page) == ["gone"]
     assert 'href="?show=removed" class="tone-removed" aria-current="true"' in page
@@ -14778,9 +14805,27 @@ def test_find_it_for_me_says_so_when_the_site_can_t_be_asked(keyed, monkeypatch)
     client, _ = keyed
     failed = client.post("/manage/server/find-address", {"host": "web01"})
     assert failed.status_code == 400
-    assert "api.ipify.org couldn't be asked just now" in html.unescape(failed.content.decode())
+    page = html.unescape(failed.content.decode())
+    assert "api.ipify.org couldn't be asked just now" in page
+    # Focus goes to the box, and its words are said with it.
+    box = page.split('<input id="f-from"')[1].split(">")[0]
+    assert page.count(" autofocus") == 1 and " autofocus" in box and "error-find" in box
     monkeypatch.setattr(where_from, "fetch", lambda url, limit: b"10.0.0.1")
     assert client.post("/manage/server/find-address", {"host": "web01"}).status_code == 400
+
+
+def test_a_refused_address_opens_at_its_box_not_at_the_heading(keyed, monkeypatch):
+    """Its form's address names the heading, and a browser that finds the place named skips
+    autofocus: the box's words weren't said."""
+    routing_says(monkeypatch, "198.51.100.7")
+    client, _ = keyed
+    asked = {"host": "web01", "where": "only", "from": "not-an-address"}
+    page = said(client.get("/manage/server", asked))
+    box = page.split('<input id="f-from"')[1].split(">")[0]
+    assert page.count(" autofocus") == 1 and " autofocus" in box and "error-from" in box
+    assert 'server#connect-title"' in page and 'id="connect-title"' not in page
+    page = said(client.get("/manage/server", {"host": "web01"}))
+    assert 'id="connect-title"' in page and " autofocus" not in page, "nothing refused yet"
 
 
 def test_a_refused_settings_save_asks_where_from_rather_than_taking_any(keyed, monkeypatch):
@@ -15218,6 +15263,8 @@ def test_what_isn_t_one_public_key_is_refused_and_never_shown(keyed, unconfirmed
     )
     refused = client.post("/manage/server/agent-key", agent_key_form(text))
     page = html.unescape(said(refused))
+    box = page.split('<textarea id="f-agent_key"')[1].split(">")[0]
+    assert page.count(" autofocus") == 1 and " autofocus" in box and "error-agent_key" in box
     assert refused.status_code == 400 and words in page
     assert hosts_now()["web01"].agent_key is None
     if pasted in ("private", "two"):

@@ -7,7 +7,7 @@
   {% if connect and connect.where %}<input type="hidden" name="where" value="{{ connect.where }}">
   <input type="hidden" name="from" value="{{ connect.typed_from if connect.address else "" }}">{% endif %}
   <div class="field"><label for="f-agent_key">The public half of your agent's key</label>{{ parts.said(errors, "agent_key") }} <small id="hint-agent_key">The one line in its file ending .pub, such as ~/.ssh/id_ed25519.pub, starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. <code>ssh-add -L</code> lists the keys your agent holds. Best is a key kept only for this tool: for an account already on the server, the commands stop rather than limit a key you sign in with.</small>
-  <textarea id="f-agent_key" name="agent_key" rows="3" autocomplete="off" spellcheck="false" aria-describedby="hint-agent_key{{ parts.also(errors, "agent_key") }}"{{ parts.invalid(errors, "agent_key") }}></textarea></div>
+  <textarea id="f-agent_key" name="agent_key" rows="3" autocomplete="off" spellcheck="false" aria-describedby="hint-agent_key{{ parts.also(errors, "agent_key") }}"{{ parts.invalid(errors, "agent_key") }}{% if "agent_key" in errors %} autofocus{% endif %}></textarea></div>
   <button>Use this key</button>
 </form>
 {%- endmacro %}
@@ -19,10 +19,14 @@
 {% if earlier %}<p><a href="{{ url('host', name=host.name) }}">See its results</a></p>{% endif %}
 
 {% if connect and not connect.unsuited %}
-<section class="connect" aria-labelledby="connect-title">
+{# A refused address: focus goes to its box, which says why. The form's own address names this
+   heading, and a browser skips autofocus where it finds the place named: so not under that name. #}
+{% set refused = connect.step == 1 and (connect.from_problem or connect.lookup_problem) %}
+{% set title = "connect-refused" if refused else "connect-title" %}
+<section class="connect" aria-labelledby="{{ title }}">
 {% if connect.step == 1 %}
 <p class="step-of" id="connect-step">Connect this server · step 1 of 2</p>
-<h2 id="connect-title" tabindex="-1" aria-describedby="connect-step">Where may it sign in from?</h2>
+<h2 id="{{ title }}" tabindex="-1" aria-describedby="connect-step">Where may it sign in from?</h2>
 <p>Limit this machine's key to the address it connects from. Then a copy of the key can't sign in from anywhere outside the addresses you choose.</p>
 {{ parts.problem_list(key_problems, level=3, name="key-problems") }}
 {% if connect.behind_router %}
@@ -42,7 +46,7 @@
         {% if connect.from_problem %}<p class="error" id="error-from">{{ connect.from_problem }}</p>{% endif %}
         {% if connect.source_note %}<small id="note-from-source">{{ connect.source_note }}</small>{% endif %}
         {% if connect.lookup_problem %}<p class="error" id="error-find">{{ connect.lookup_problem }}</p>{% endif %}
-        <input id="f-from" name="from" value="{{ connect.box }}" autocomplete="off" spellcheck="false" aria-describedby="{% if connect.from_problem %}error-from {% endif %}{% if connect.source_note %}note-from-source {% endif %}note-from"{% if connect.from_problem %} aria-invalid="true"{% endif %}>
+        <input id="f-from" name="from" value="{{ connect.box }}" autocomplete="off" spellcheck="false" aria-describedby="{% if connect.from_problem %}error-from {% endif %}{% if connect.lookup_problem %}error-find {% endif %}{% if connect.source_note %}note-from-source {% endif %}note-from"{% if connect.from_problem %} aria-invalid="true"{% endif %}{% if refused and not key_problems %} autofocus{% endif %}>
         {% if connect.behind_router %}
         <div class="find-address">
           <button form="find-address" class="quiet" aria-describedby="{% if connect.lookup_problem %}error-find {% endif %}about-find">Find it for me</button>

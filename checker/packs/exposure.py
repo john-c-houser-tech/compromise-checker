@@ -287,7 +287,16 @@ class Lists:
         self.current = current
         self.by_release = by_release or {}
         self.periods = _releases(history or [], current) if self.by_release else []
-        self.made = _from_the_making(history or [])
+        # Whether the releases known are all it had. A history that starts with another release and
+        # shows no change to this one has a part missing.
+        self.made = _from_the_making(history or []) and (
+            bool(self.periods)
+            or all(
+                _base_files_release(fields.get("version")) == current
+                for fields in ((event.get("fields") or {}) for event in history or [])
+                if fields.get("name") == "base-files"
+            )
+        )
         self.returns = 0  # of removed packages, over all of them (_MOST_RETURNS)
         self.known: dict[tuple[str | None, str, str], tuple[str, bool]] = {}
         # When each version of a package came, oldest first; no architecture
@@ -349,9 +358,10 @@ class Lists:
     def left_over(self, name: str, arch: str | None, version: str, now: datetime) -> str | None:
         """The earlier release whose entries call an installed version vulnerable, for one that
         the entries for the release now say nothing of: a package an upgrade left behind. By the
-        history, or by the release the version names; when neither says which release it is of,
-        any earlier one the server can have had. One that only can't be judged isn't enough: that
-        is what a build of the release now can look like to an earlier one's entries."""
+        release the version names, or the history; when neither says which release it is of, any
+        earlier one the server can have had. One that came with the release now, or since, wasn't
+        left. One that only can't be judged isn't enough: that is what a build of the release now
+        can look like to an earlier one's entries."""
         had = {release for _, release in self.periods}
         older = [
             r
@@ -365,12 +375,14 @@ class Lists:
         named = {f"ubuntu:{r}" for r in _NAMED_RELEASE.findall(version)}
         if named & set(older):
             return next((r for r in vulnerable if r in named), None)
-        if self.periods and None not in had:
-            state = self.then(name, arch, version, now)
-            if state != "absent":
-                return vulnerable[0] if state == VULNERABLE else None
-            if self._came(name, arch, version, now) is not None:
-                return None  # installed since, on a release whose entries say nothing of it
+        if self.current in named:
+            return None
+        if self.periods:
+            came, began = self._came(name, arch, version, now), self.periods[-1][0]
+            if came is not None and began is not None and came >= began:
+                return None
+            if self.then(name, arch, version, now) == FIXED:
+                return None
         return vulnerable[0]
 
     def _answer(self, release: str | None, name: str, version: str) -> tuple[str, bool]:
@@ -934,6 +946,10 @@ def _ended(
             removed = fields.get("version") is None
             exact = removed or (complete and not _uncertain(event))
             ends.append(Ended(when, exact, removed))
+        elif there == "absent" and kind == "package.remove":
+            # As it was judged while installed: left from an earlier release, vulnerable there.
+            if lists.left_over(name, arch, str(before), when):
+                ends.append(Ended(when))
         elif (
             there == FIXED
             and first

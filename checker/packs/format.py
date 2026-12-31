@@ -87,7 +87,8 @@ Omarchy an entry judges only builds from the repository it is for: Arch's
 own, or with `repository: omarchy` Omarchy's. A build from Omarchy's
 repository, or built on the machine, that only Arch's entry names can't be
 judged by it. A version no entry matches is not affected, unless the pack says `other_builds:
-cant_judge`, for a threat in every build of the package.
+cant_judge`, for a threat in every build of the package, or it was left by an Ubuntu release upgrade
+and the earlier release's entries call it vulnerable: then it can't be judged.
 
 A fixed version carries the vendor's revision (dpkg) or release (rpm, pacman):
 "8.3.6" alone would count every distribution build of 8.3.6 as fixed,

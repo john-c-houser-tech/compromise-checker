@@ -31,7 +31,7 @@ def snap(**sections):
 
 def run(
     events=(), snapshot=None, baseline=None, previous=None, earlier=(), baseline_events=None,
-    baseline_snapshot=None,
+    baseline_snapshot=None, previous_snapshot=None,
 ):  # fmt: skip
     snapshot = snapshot or snap()
     context = Context(
@@ -45,6 +45,7 @@ def run(
         earlier_events=lambda: [list(e) for e in earlier],
         baseline_events=lambda: list(baseline_events or []),
         baseline_snapshot=baseline_snapshot,
+        previous_snapshot=previous_snapshot,
     )
     findings, ran = run_checks(context)
     assert not [r for r in ran if r["status"].startswith("failed")], ran

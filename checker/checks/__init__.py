@@ -100,7 +100,9 @@ from checker.snapshot import Snapshot
 # 64: a process with something mounted over its folder in /proc is hidden (John, 2026-12-30)
 # 65: a package left from the Ubuntu release before, which its entries call vulnerable and those
 # for the release now don't name, can't be judged; it read as not affected (issue #554)
-CHECKS_VERSION = 65
+# 66: packages that rpm dates before a baseline whose collector couldn't read rpm's log are said
+# apart from those installed since (low, as before)
+CHECKS_VERSION = 66
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

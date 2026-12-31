@@ -295,6 +295,10 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("software.packages", "unseen"): (
+        "The server's own records say these packages were installed before the baseline. The version of the checker that made the baseline couldn't read rpm's newest changes, so the checker can't confirm that.",
+        "Look through them, and accept a new baseline if they belong here.",
+    ),
     ("software.packages", "omarchy_name"): (
         "A program built on this server (from the AUR, say) or installed from a file has the name of one Omarchy provides. Nothing signed vouches for it, and it stands where Omarchy's own signed package would.",
         "Check that someone you know installed it, and reinstall Omarchy's package if nobody did.",

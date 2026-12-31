@@ -78,6 +78,16 @@ MEANT = {
         "0.3.12",
         "low, in place of a high finding for the same line (John, 2026-12-27; docs/scoring.md)",
     ),
+    (
+        "software.packages",
+        "unseen",
+        "Packages the baseline couldn't show",
+        "low",
+    ): (
+        "0.3.14",
+        "low, in place of the same low finding that said they were installed since the baseline"
+        " (John, 2026-12-31; docs/checks.md)",
+    ),
 }
 # These differ between two checks of one server, whatever checks it.
 PASSING = ("pid:", "boot:")

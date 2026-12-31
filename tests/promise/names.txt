@@ -196,6 +196,7 @@ check software.packages installed
 check software.packages omarchy_name
 check software.packages removed
 check software.packages replaced
+check software.packages unseen
 check software.packages upgraded
 check software.repository
 check software.repository above

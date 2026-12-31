@@ -100,6 +100,7 @@ PACMAN_LOCAL_RING = frozenset(
 )
 KEYRING_MINUTES = 15  # the local ring's change, after the keyring package's install
 MAX_ENTITIES = 200
+UNSEEN_SHOWN = 40
 
 
 def _name(key: str) -> str:
@@ -113,6 +114,34 @@ def _time(value) -> datetime | None:
         return datetime.fromtimestamp(float(value), UTC) if value is not None else None
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _unseen(context: Context, added: dict[str, dict]) -> set[str]:
+    """The added packages that rpm's own record dates before a baseline whose collector couldn't
+    read rpm's log: before 0.3.12 none did, and AlmaLinux 10's cloud image has its last installs
+    only there. That date is the server's word, which root can set, so it changes only what is
+    said of them: they keep the band of any package installed since (John, 2026-12-31). One that
+    the check just before this one read the whole list without is said to be installed since, and
+    so are attack tools and compilers."""
+    then = context.baseline_snapshot
+    section = then.sections.get("packages") if then is not None else None
+    if section is None or not any(g.startswith("packages_pending") for g in section.gaps):
+        return set()
+    now = context.snapshot.sections.get("packages")
+    at = parse_time(then.meta.get("host_time"))
+    if now is None or not now.complete or at is None:
+        return set()
+    last = context.previous_snapshot.sections.get("packages") if context.previous_snapshot else None
+    known = last.items if last is not None and last.complete else added
+    return {
+        key
+        for key, item in added.items()
+        if item.get("manager") == "rpm"
+        and key in known
+        and _name(key) not in ATTACK_TOOLS | COMPILERS
+        and (t := _time(item.get("installed")))
+        and t <= at
+    }
 
 
 def _updater_runs(context: Context) -> list[tuple[datetime, datetime]]:
@@ -160,13 +189,14 @@ def _clusters(items: list[tuple[str, datetime | None]]) -> list[list[tuple[str, 
 
 
 def _grouped(
-    check_id, title, band, variant, names, refs, times, context, keys=(), labels=None, new=None
-):
+    check_id, title, band, variant, names, refs, times, context, keys=(), labels=None, new=None,
+    most=SHOWN,
+):  # fmt: skip
     """`names` are the entities (package:NAME, as a whitelist rule names them); `labels`, if
     given, how the summary shows each (with its version, say)."""
     labels = labels or names
-    shown = ", ".join(labels[:SHOWN]) + (
-        f" and {len(labels) - SHOWN} more" if len(labels) > SHOWN else ""
+    shown = ", ".join(labels[:most]) + (
+        f" and {len(labels) - most} more" if len(labels) > most else ""
     )
     first = min(times).isoformat() if times else None
     last = max(times).isoformat() if times else None
@@ -194,6 +224,7 @@ def _grouped(
     # Omarchy machine under a name Omarchy's repository has (omarchy_name).
     variants=(
         "installed",
+        "unseen",
         "removed",
         "upgraded",
         "automatic",
@@ -297,12 +328,30 @@ def packages(context: Context) -> list[Finding]:
             )
         )
     findings += [_omarchy_named(context, k, foreign, diff, foreign_before) for k in named]
-    installed = [
-        (k, _time(item.get("installed")))
+    listed = {
+        k: item
         for k, item in sorted(diff["added"].items())
         if _name(k) != "gpg-pubkey"  # a signing key: software.repository
         and k not in foreign
-    ]
+    }
+    unseen = _unseen(context, listed)
+    if unseen:
+        keys = sorted(unseen)
+        findings.append(
+            _grouped(
+                "software.packages",
+                "Packages the baseline couldn't show",
+                "low",
+                "unseen",
+                [_name(k) for k in keys],
+                [context.change_ref("packages", k, "added") for k in keys],
+                [t for k in keys if (t := _time(listed[k].get("installed")))],
+                context,
+                keys,
+                most=UNSEEN_SHOWN,  # they're there to be looked through
+            )
+        )
+    installed = [(k, _time(i.get("installed"))) for k, i in listed.items() if k not in unseen]
     for group in _clusters(installed):
         keys = [k for k, _ in group]
         times = [t for _, t in group if t is not None]

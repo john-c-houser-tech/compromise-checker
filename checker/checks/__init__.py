@@ -98,7 +98,9 @@ from checker.snapshot import Snapshot
 # links lead to; what each start applies (tmpfiles.d and the like) is judged
 # (plans/systemd-folders-2026-12-26.md)
 # 64: a process with something mounted over its folder in /proc is hidden (John, 2026-12-30)
-CHECKS_VERSION = 64
+# 65: a package left from the Ubuntu release before, which its entries call vulnerable and those
+# for the release now don't name, can't be judged; it read as not affected (issue #554)
+CHECKS_VERSION = 65
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

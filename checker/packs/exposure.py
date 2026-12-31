@@ -28,7 +28,10 @@ Rules (plans/phase4, 4.3):
   24.04 build means nothing to 26.04's entries. When that can't be told, it
   is judged by the entries for the release now, which takes a build of
   another release that they name for one it can't judge, and says nothing of
-  a package they don't name. The version installed now is always judged so.
+  a package they don't name. The version installed now is always judged so,
+  but for one the entries for the release now say nothing of, left from an
+  earlier release whose entries call it vulnerable: that is "can't judge",
+  not "not affected" (Lists.left_over).
 - A fixed package that was removed and is installed again, fixed, was fixed
   all along: not being there exposed nothing. That takes a package history
   with no part missing.
@@ -213,6 +216,11 @@ def _shifted(when: datetime | None, by: timedelta) -> datetime | None:
         return None
 
 
+def _in_words(release: str) -> str:
+    """ubuntu:24.04 as a person says it."""
+    return release.replace("ubuntu:", "Ubuntu ")
+
+
 def _base_files_release(version: Any) -> str | None:
     found = re.fullmatch(r"([0-9.]{1,10}ubuntu[0-9]{1,4})(?:\.[0-9]{1,4})?", str(version))
     return _BASE_FILES.get(found.group(1)) if found else None
@@ -276,8 +284,10 @@ class Lists:
         current: str = "",
     ):
         self.now, self.manager, self.other_builds = now, manager, other_builds
+        self.current = current
         self.by_release = by_release or {}
         self.periods = _releases(history or [], current) if self.by_release else []
+        self.made = _from_the_making(history or [])
         self.returns = 0  # of removed packages, over all of them (_MOST_RETURNS)
         self.known: dict[tuple[str | None, str, str], tuple[str, bool]] = {}
         # When each version of a package came, oldest first; no architecture
@@ -335,6 +345,33 @@ class Lists:
             if state in states:
                 return state
         return "absent"
+
+    def left_over(self, name: str, arch: str | None, version: str, now: datetime) -> str | None:
+        """The earlier release whose entries call an installed version vulnerable, for one that
+        the entries for the release now say nothing of: a package an upgrade left behind. By the
+        history, or by the release the version names; when neither says which release it is of,
+        any earlier one the server can have had. One that only can't be judged isn't enough: that
+        is what a build of the release now can look like to an earlier one's entries."""
+        had = {release for _, release in self.periods}
+        older = [
+            r
+            for r in sorted(self.by_release, reverse=True)
+            if r < self.current and (not self.made or r in had)
+            and self._answer(r, name, version)[1]
+        ]  # fmt: skip
+        vulnerable = [r for r in older if self._answer(r, name, version)[0] == VULNERABLE]
+        if not vulnerable:
+            return None
+        named = {f"ubuntu:{r}" for r in _NAMED_RELEASE.findall(version)}
+        if named & set(older):
+            return next((r for r in vulnerable if r in named), None)
+        if self.periods and None not in had:
+            state = self.then(name, arch, version, now)
+            if state != "absent":
+                return vulnerable[0] if state == VULNERABLE else None
+            if self._came(name, arch, version, now) is not None:
+                return None  # installed since, on a release whose entries say nothing of it
+        return vulnerable[0]
 
     def _answer(self, release: str | None, name: str, version: str) -> tuple[str, bool]:
         """on(), and whether the release's own entries cover the version. Kept: a history can
@@ -501,6 +538,17 @@ def _judge_packages(
     met |= {key.split(" ", 1)[0] for listing in (packages, *(x for _, x, _ in earlier or []))
             for key, item in listing.items() if item.get("manager") == manager}  # fmt: skip
     found.untold = sorted(n for n in entries.by_name if n in met and entries.untold(n))
+    history = sorted((h for h in history or [] if _time(h.get("time"))), key=lambda h: h["time"])
+    other_builds = window.other_builds
+    # Ubuntu alone for now (John, 2026-12-29): how an upgrade from RHEL 9 to 10 shows in dnf's
+    # history hasn't been seen.
+    by_release: dict[str, list] = {}
+    for entry in window.packages if release.startswith("ubuntu:") else ():
+        by_release.setdefault(entry.release, []).append(entry)
+    lists = Lists(
+        entries, manager, other_builds, history,
+        {r: Entries(e, Origins()) for r, e in by_release.items()}, release,
+    )  # fmt: skip
     for key, item in sorted(packages.items()):
         name = key.split(" ", 1)[0]
         version = str(item.get("version"))
@@ -521,19 +569,17 @@ def _judge_packages(
             )  # fmt: skip
         judged = _judge_one(key, name, version, installed, matching, manager) if matching else None
         judged = _with_rivals(judged, entries, key, name, version, installed, manager)
+        if not named or (not matching and window.other_builds != "cant_judge"):
+            arch = key.partition(" ")[2] or None
+            if by_release and (release_then := lists.left_over(name, arch, version, now)):
+                judged = Judged(
+                    key, name, version[:100], installed.isoformat() if installed else None,
+                    CANT_JUDGE, None,
+                    f"left from {_in_words(release_then)}, where the pack calls it vulnerable;"
+                    f" the pack says nothing of it on {_in_words(release)}",
+                )  # fmt: skip
         if judged is not None:
             found.packages.append(judged)
-    history = sorted((h for h in history or [] if _time(h.get("time"))), key=lambda h: h["time"])
-    other_builds = window.other_builds
-    # Ubuntu alone for now (John, 2026-12-29): how an upgrade from RHEL 9 to 10 shows in dnf's
-    # history hasn't been seen.
-    by_release: dict[str, list] = {}
-    for entry in window.packages if release.startswith("ubuntu:") else ():
-        by_release.setdefault(entry.release, []).append(entry)
-    lists = Lists(
-        entries, manager, other_builds, history,
-        {r: Entries(e, Origins()) for r, e in by_release.items()}, release,
-    )  # fmt: skip
     statuses = {p.status for p in found.packages}
     # A package that was vulnerable in the window exposed the host until it was removed or fixed,
     # whatever is installed now.

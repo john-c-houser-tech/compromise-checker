@@ -40,11 +40,13 @@ def entry(release, name, fixed, versions=None, native=False):
     )
 
 
-def pack(*entries):
+def pack(*entries, other_builds="cant_judge"):
     """The format tests' pack, with these entries in place of its own."""
     start, rest = GOOD.split("  packages:\n")
     _, end = rest.split("  stale_code:")
-    text = f"{start}  packages:\n{''.join(entries)}  other_builds: cant_judge\n  stale_code:{end}"
+    text = (
+        f"{start}  packages:\n{''.join(entries)}  other_builds: {other_builds}\n  stale_code:{end}"
+    )
     return read(text.encode())
 
 
@@ -859,3 +861,69 @@ def test_a_history_that_starts_with_the_servers_making(first, made):
     base = event("install", "13ubuntu10", on(21), name="base-files")
     assert _from_the_making([first, base]) is made
     assert not _from_the_making([first]) and not _from_the_making([])
+
+
+# --- What an upgrade leaves behind (issue #554) ---------------------------------------------------
+
+LEFT, LEFT_OLD, LEFT_FIX = "php8.3-fpm", "8.3.6-0ubuntu0.24.04.5", "8.3.6-0ubuntu0.24.04.9"
+MOVED = pack(  # 24.04 has PHP 8.3, 26.04 has 8.5
+    entry("ubuntu:24.04", LEFT, LEFT_FIX),
+    entry("ubuntu:26.04", "php8.5-fpm", "8.5.2-0ubuntu1.4"),
+)
+HELD = pack(
+    entry("ubuntu:24.04", "libbrotli1", "1.1.0-2ubuntu0.1", "1.1.0-2*"),
+    entry("ubuntu:26.04", "libbrotli1", "1.2.0-3ubuntu0.1", "1.2.0-3*"),
+    other_builds="not_affected",
+)
+MADE_NOW = [event("install", "14ubuntu6", on(1), name="base-files")]
+
+
+@pytest.mark.parametrize("history", [[base_files()], []], ids=["upgrade seen", "upgrade not seen"])
+@pytest.mark.parametrize(
+    ("pack", "name", "version"),
+    [(MOVED, LEFT, LEFT_OLD), (HELD, "libbrotli1", "1.1.0-2build2")],
+    ids=["not named", "named for other versions"],
+)
+def test_a_vulnerable_package_the_upgrade_left_cant_be_judged(pack, name, version, history):
+    found = judged(pack, name, version, history)
+    assert found.status == CANT_JUDGE and found.share == 1.0
+    (package,) = found.packages
+    assert "left from Ubuntu 24.04" in package.why and "on Ubuntu 26.04" in package.why
+
+
+@pytest.mark.parametrize("history", [[base_files()], []], ids=["upgrade seen", "upgrade not seen"])
+def test_a_fixed_package_the_upgrade_left_is_said_nothing_of(history):
+    found = judged(MOVED, LEFT, LEFT_FIX, history)
+    assert not found.packages and found.status != CANT_JUDGE
+
+
+def test_a_build_of_the_release_now_isnt_taken_for_one_left_behind():
+    """Synced from Debian, without Ubuntu's mark: 24.04's entry can't judge it, and needn't."""
+    found = judged(HELD, "libbrotli1", "1.2.0-2build1", [base_files()])
+    assert not found.packages
+    # Older than 24.04's fix, but on a server that never had 24.04, or installed since it left it.
+    plain = pack(
+        entry("ubuntu:24.04", "tool", "2.0-1ubuntu0.1"), entry("ubuntu:26.04", "other", "1.0-1")
+    )
+    assert not judged(plain, "tool", "1.9-1", MADE_NOW).packages
+    since = [base_files(), event("install", "1.9-1", on(30), name="tool")]
+    assert not judged(plain, "tool", "1.9-1", since).packages
+    assert judged(plain, "tool", "1.9-1", [base_files()]).status == CANT_JUDGE
+
+
+def test_a_version_that_names_its_release_is_judged_by_that_one():
+    three = pack(
+        entry("ubuntu:22.04", "tool", "1.0-1ubuntu0.22.04.2"),
+        entry("ubuntu:24.04", "tool", "2.0-1ubuntu0.24.04.2"),
+        entry("ubuntu:26.04", "other", "1.0-1"),
+    )
+    assert not judged(three, "tool", "1.0-1ubuntu0.22.04.2", []).packages, "22.04's fix"
+    found = judged(three, "tool", "1.0-1ubuntu0.22.04.1", [])
+    assert "left from Ubuntu 22.04" in found.packages[0].why
+
+
+def test_a_package_of_a_newer_release_isnt_one_left_behind():
+    ahead = pack(
+        entry("ubuntu:24.04", "other", "1.0-1"), entry("ubuntu:26.04", "tool", "2.0-1ubuntu1")
+    )
+    assert not judged(ahead, "tool", "1.9-1", [], host=NOBLE).packages

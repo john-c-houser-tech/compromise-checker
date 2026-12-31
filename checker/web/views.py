@@ -2157,7 +2157,7 @@ def _not_just_checked(request) -> None:
 @action("asked whether a newer version exists", check=_not_just_checked)
 def update_check(request) -> HttpResponse:
     """A POST, since it makes this machine contact GitHub, and at most once a minute from these
-    pages. No password: it fetches a public list and a signed description, and a stolen session
+    pages. No password: it fetches a public list and signed descriptions, and a stolen session
     gets nothing from it."""
     try:
         found = updates.check_now(home())

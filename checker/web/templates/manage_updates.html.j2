@@ -28,7 +28,7 @@
 {% endif %}
 <h2>The newest version</h2>
 {% if newest %}
-<p{% if newest.security_fix %} class="warning"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>It fixes a security problem</strong>, so install it soon.{% endif %}</p>
+<p{% if newest.security_fix %} class="warning"{% endif %}><strong>Version {{ newest.version }} is available</strong>, published {{ newest.published }}{% if newest.prerelease %} as a pre-release{% endif %}.{% if newest.security_fix %} <strong>Updating fixes a security problem</strong>, so install it soon.{% endif %}</p>
 {% if by_installer and not requested and (not progress.state or progress.state in ("failed", "handed over", "taken back")) %}
 <form method="post" action="{{ url('update_start') }}">
   {{ csrf_input }}
@@ -42,7 +42,7 @@
 {% else %}
 <p>Nothing is known yet: no check has run.</p>
 {% endif %}
-<p class="note">Last checked: {% if checked %}{{ checked | when }}{% else %}never{% endif %}.{% if enabled %} The check runs once a day, when someone with full access opens a page, and can be turned off in <a href="{{ url('manage_settings') }}">Settings</a>.{% elif enabled is sameas false %} The daily check is off in <a href="{{ url('manage_settings') }}">Settings</a>; this button is the only check.{% endif %} A check asks GitHub for the public list of this tool's releases and downloads the newest one's signed description. Nothing about this machine or its servers is sent. It can't tell when a newer release is being kept from it, so a security fix is also announced on nouriloop.com.</p>
+<p class="note">Last checked: {% if checked %}{{ checked | when }}{% else %}never{% endif %}.{% if enabled %} The check runs once a day, when someone with full access opens a page, and can be turned off in <a href="{{ url('manage_settings') }}">Settings</a>.{% elif enabled is sameas false %} The daily check is off in <a href="{{ url('manage_settings') }}">Settings</a>; this button is the only check.{% endif %} A check asks GitHub for the public list of this tool's releases and downloads the signed descriptions of the newest one and of those you skipped. Nothing about this machine or its servers is sent. It can't tell when a newer release is being kept from it, so a security fix is also announced on nouriloop.com.</p>
 <form method="post" action="{{ url('update_check') }}">
   {{ csrf_input }}
   <button class="quiet">Check now</button>

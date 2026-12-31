@@ -16,6 +16,8 @@ reviewed.
   "not affected" when a threat pack names it only for that release. The check now says that it can't
   judge the package, why, and counts the server as exposed. Removing the package settles it, if
   nothing needs it.
+- The notice of a newer version now stays marked as a security fix when a release you skipped was
+  one. Before, an ordinary release soon after a security fix took that warning away.
 
 ## 0.3.13 (2026-12-31)
 

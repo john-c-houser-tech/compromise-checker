@@ -389,6 +389,56 @@ def test_the_updaters_journal_lines_are_parsed():
     )[0] == ("unit.finished")
 
 
+def _unread_log(at, gaps=("packages_pending: /usr/lib/sysimage/rpm/rpmdb.sqlite-wal",), **items):
+    """A baseline whose collector couldn't read rpm's log."""
+    from checker.snapshot import Section, Snapshot
+
+    meta = {"masking_version": 6, "full": True, "host_time": at.isoformat()}
+    section = Section(packages(**items), complete=not gaps, gaps=list(gaps))
+    return Snapshot(meta, {"packages": section})
+
+
+def test_packages_an_older_collector_couldnt_see_arent_new():
+    """AlmaLinux 10's cloud image: its last packages are only in rpm's log (2026-12-31)."""
+    rpm = {"manager": "rpm"}
+    before = _unread_log(T0, bash=rpm)
+    image = {"manager": "rpm", "installed": (T0 - timedelta(days=20)).timestamp()}
+    after = snap(
+        packages={
+            **packages(bash=rpm, openssl=image, checkpolicy=image, later=rpm),
+            "gpg-pubkey 1-2": {"manager": "rpm", "version": "1-2", "installed": image["installed"]},
+            "nmap x86_64": {"manager": "rpm", "version": "7", "installed": image["installed"]},
+        }
+    )
+
+    def judged(baseline, now=after):
+        findings = run([], now, baseline=baseline, baseline_snapshot=baseline)
+        named = [f.summary for f in of(findings, "software.packages") if f.variant == "installed"]
+        return findings, " ".join(named)
+
+    findings, named = judged(before)
+    assert "later" in named and "openssl" not in named and "checkpolicy" not in named
+    # Root can set an install time: what matters more is said whatever rpm's record says.
+    assert [f.variant for f in of(findings, "software.repository")] == ["key"]
+    assert any("nmap" in f.summary for f in of(findings, "software.tools"))
+    # Only for a baseline that said it couldn't read the log, with a time, and rpm's packages.
+    whole = _unread_log(T0, gaps=(), bash=rpm)
+    other = _unread_log(T0, gaps=("listing_truncated: x",), bash=rpm)
+    earlier = _unread_log(T0 - timedelta(days=30), bash=rpm)
+    for baseline in (whole, other, earlier):
+        assert "openssl" in judged(baseline)[1]
+    no_time = _unread_log(T0, bash=rpm)
+    del no_time.meta["host_time"]
+    assert "openssl" in judged(no_time)[1]
+    undated = {"manager": "rpm", "installed": None}
+    assert "openssl" in judged(before, snap(packages=packages(bash=rpm, openssl=undated)))[1]
+    dpkg = {**image, "manager": "dpkg"}
+    assert "openssl" in judged(before, snap(packages=packages(bash=rpm, openssl=dpkg)))[1]
+    # A collection that can't read it now either is no better informed.
+    pending = _unread_log(T0, bash=rpm, openssl=image)
+    assert "openssl" in judged(before, pending)[1]
+
+
 def test_removals_arent_read_from_an_incomplete_listing():
     from checker.snapshot import Section, Snapshot
 

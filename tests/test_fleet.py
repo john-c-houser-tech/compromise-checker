@@ -16,6 +16,7 @@ from checker import cli
 from checker import fleet as fleet_module
 from checker.assess import analyze, events_of, load_assessment
 from checker.checks.persistence import UNLOOKED, UNLOOKED_OWN, UNLOOKED_PACKAGED
+from checker.checks.software import UNSEEN
 from checker.evidence import EvidenceError, Store, load_identity, store_unreadable
 from checker.fleet import STALE_AFTER, FleetHost, fleet, fleet_host, sort_key
 from checker.inventory import inventory_transaction
@@ -316,6 +317,7 @@ def test_a_newer_version_seeing_more_is_not_seeing_less(home, monkeypatch):
 
     own, packaged = UNLOOKED_OWN.format(15), UNLOOKED_PACKAGED.format(59)
     assert doubts(UNLOOKED.format(10) + "/etc/a\nb.conf and 3 more", own, packaged) == ()
+    assert doubts(UNSEEN.format(20) + "checkpolicy, openssl and 18 more") == ()
     # What was lost is still said beside them, and in a name that starts like one.
     for lost in ("containers not inventoried: x", f"{own}: couldn't be read (ValueError)",
                  f"{UNLOOKED.format(1)[:200]}: couldn't be read (ValueError)",

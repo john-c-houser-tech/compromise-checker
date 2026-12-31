@@ -18,6 +18,10 @@ reviewed.
   nothing needs it.
 - The notice of a newer version now stays marked as a security fix when a release you skipped was
   one. Before, an ordinary release soon after a security fix took that warning away.
+- On a server made from AlmaLinux 10's cloud image, with a baseline from before 0.3.12, 20 of the
+  image's own packages could be reported as installed since the baseline. Older versions couldn't
+  see them. They're now named in the report's coverage section instead, until you accept a new
+  baseline.
 
 ## 0.3.13 (2026-12-31)
 

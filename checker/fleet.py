@@ -17,6 +17,7 @@ import pyrage
 
 from checker.assess import load_assessment
 from checker.baseline import USABLE, usable_bundles
+from checker.checks.persistence import UNLOOKED, UNLOOKED_OWN, UNLOOKED_PACKAGED
 from checker.database import DATABASE_ERRORS
 from checker.evidence import EvidenceError, store_unreadable
 from checker.report import OLDER_CHECKS, out_of_date, visible
@@ -49,6 +50,15 @@ _NOT_HIDING = (
     "Arch family checks in progress",  # analyses from before A.4b
     "login database not read",  # a newer system's, new here with an upgrade of it or of this tool
     "checked on the machine only",  # foreign packages: the machine's own, not a change
+)
+# Nor do the notes on what a newer version looks at and the baseline's didn't. Their whole wording:
+# a gap can start with a name the server gave.
+_SEES_MORE = re.compile(
+    "|".join(
+        re.escape(words).replace(re.escape("{}"), "[0-9]{1,9}") + rest
+        for words, rest in ((UNLOOKED, ".*"), (UNLOOKED_OWN, ""), (UNLOOKED_PACKAGED, ""))
+    ),
+    re.DOTALL,
 )
 
 # Why an analysis can't be read, in words for whoever is looking.
@@ -267,6 +277,14 @@ def _reduces_coverage(gap: str) -> bool:
 def _gap_kind(gap: str) -> str:
     """A gap without its numbers: a clock off by another second isn't a new gap."""
     return re.sub(r"[-+]?\d+", "#", gap)
+
+
+def _not_hiding(gap: str) -> bool:
+    """A note that doesn't tell of something the server stopped showing. One on a source cut
+    short always does, whatever it starts with (its names are the collection's own)."""
+    if ": cut short (" in gap:
+        return False
+    return gap.startswith(_NOT_HIDING) or _SEES_MORE.fullmatch(gap) is not None
 
 
 def _in_effect(assessment: dict) -> list[dict]:
@@ -489,9 +507,7 @@ def _with_details(
     known = {_gap_kind(g) for g in _gaps(previous)}
     # Notes on what a pack or a check chose not to judge aren't the host hiding anything.
     new_gaps = [
-        g
-        for g in _gaps(after)
-        if previous and _gap_kind(g) not in known and not g.startswith(_NOT_HIDING)
+        g for g in _gaps(after) if previous and _gap_kind(g) not in known and not _not_hiding(g)
     ]
     blind = [g for g in _gaps(after) if g.startswith(_BLIND)]
     doubts += [visible(g, 200) for g in blind]

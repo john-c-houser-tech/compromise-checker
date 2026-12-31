@@ -129,6 +129,21 @@ def _is_file(item: dict) -> bool:
 
 SKEL = "/etc/skel/"
 UNLOOKED_SHOWN = 20  # files named in the note of those a baseline's collector didn't look for
+# The notes on them. The fleet page knows them by these words: seeing more isn't seeing less.
+UNLOOKED = (
+    "{} file(s) the baseline's collector didn't look for, "
+    "unchanged since the baseline, aren't judged new: one that was there before isn't "
+    "told apart from one added since. A new baseline accepts them as they are, so look "
+    "through them first: "
+)
+UNLOOKED_OWN = (
+    "{} more file(s) the baseline's collector didn't look for are the same "
+    "as in their signed packages"
+)
+UNLOOKED_PACKAGED = (
+    "{} more file(s) the baseline's collector didn't look for belong to "
+    "installed packages, by the server's own records"
+)
 
 
 def _home_of(path: str, item: dict) -> str | None:
@@ -771,21 +786,14 @@ def changes(context: Context) -> list[Finding]:
         shown = sorted(unlooked)[:UNLOOKED_SHOWN]
         more = len(unlooked) - len(shown)
         context.gaps.append(
-            f"{len(unlooked)} file(s) the baseline's collector didn't look for, "
-            "unchanged since the baseline, aren't judged new: one that was there before isn't "
-            "told apart from one added since. A new baseline accepts them as they are, so look "
-            f"through them first: {', '.join(shown)}" + (f" and {more} more" if more else "")
+            UNLOOKED.format(len(unlooked))
+            + ", ".join(shown)
+            + (f" and {more} more" if more else "")
         )
     if unlooked_own:
-        context.gaps.append(
-            f"{unlooked_own} more file(s) the baseline's collector didn't look for are the same "
-            "as in their signed packages"
-        )
+        context.gaps.append(UNLOOKED_OWN.format(unlooked_own))
     if unlooked_packaged:
-        context.gaps.append(
-            f"{unlooked_packaged} more file(s) the baseline's collector didn't look for belong to "
-            "installed packages, by the server's own records"
-        )
+        context.gaps.append(UNLOOKED_PACKAGED.format(unlooked_packaged))
     if copied:
         paths = sorted(p for _, p in copied)
         homes = sorted({_home_of(p, context.items(s).get(p) or {}) or "?" for s, p in copied})

@@ -16,5 +16,5 @@
   <div class="field"><label for="f-code">Code</label>{{ parts.said(errors, "code") }} <input id="f-code" name="code" inputmode="text" autocomplete="one-time-code" required{% if alone or not problems %} autofocus{% endif %}{{ parts.about(errors, "code") }}></div>
   <button>Continue</button>
 </form>
-{% if problems %}<p class="note">If you never turned this on, or no code works, someone may have your password. <a href="{{ url('help') }}#recovering-access">What to do</a></p>{% endif %}
+{% if wrong_code %}<p class="note">If you never turned this on, or no code works, someone may have your password. <a href="{{ url('help') }}#recovering-access">What to do</a></p>{% endif %}
 {% endblock %}

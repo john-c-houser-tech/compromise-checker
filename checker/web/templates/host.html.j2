@@ -23,7 +23,7 @@
     <div class="host-title">
       <span class="badge">{{ draw.icon(row.tone if row.tone in ("critical", "high", "elevated", "low") else "unknown") }}</span>
       <div>
-        <h1 id="server-name">{{ row.host.host }}</h1>
+        <h1 id="server-name" tabindex="-1">{{ row.host.host }}</h1>
         <p class="verdict">{{ row.verdict }}</p>
         {% if row.action %}<p class="action">{{ row.action }}</p>{% endif %}
         {% for flag in row.flags %}<p class="flag">{{ flag }}</p>{% endfor %}
@@ -190,8 +190,8 @@
 {% set fold = filters.offered and not filters.narrowing %}
 {% set split = overview_sections | length > 1 %}
 <nav class="overview" aria-labelledby="overview-name">
-  {% if fold %}<details><summary><h2 id="overview-name">All {{ overview | length }} findings{% if split %}, by section{% endif %}</h2></summary>
-  {% else %}<h2 id="overview-name">{{ overview | length }} findings{% if filters.narrowing %} shown{% endif %}</h2>{% endif %}
+  {% if fold %}<details><summary id="overview-name"><h2>All {{ overview | length }} findings{% if split %}, by section{% endif %}</h2></summary>
+  {% else %}<h2 id="overview-name" tabindex="-1">{{ overview | length }} findings{% if filters.narrowing %} shown{% endif %}</h2>{% endif %}
   {% for title, rows in overview_sections %}
   {% if split %}<h3>{{ title }}</h3>{% endif %}
   <ol role="list">

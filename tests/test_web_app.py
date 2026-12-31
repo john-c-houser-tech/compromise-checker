@@ -2522,6 +2522,8 @@ def test_a_wrong_password_asks_again_with_the_form_still_carried(web, unconfirme
     form = server_form(same_server="on", name="new01")
     page = confirm_page(client.post("/manage/adding", {**form, "confirm_password": "wrong"}))
     assert page.count("That password didn't work") == 1 and "<ul id=" not in page, "said once"
+    assert page.count(" autofocus") == 1, "the box itself"
+    assert " autofocus" in page.split('<input id="f-confirm_password"')[1].split(">")[0]
     assert 'aria-describedby="error-confirm_password" aria-invalid="true"' in page
     assert ("same_server", "on") in carried(page) and "new01" not in hosts_now()
     assert all(key != "confirm_password" for key, _ in carried(page))
@@ -12512,9 +12514,8 @@ def test_choices_already_made_leave_no_link_to_a_missing_box(web, inventory):
         == 302
     )
     page = said(client.post("/first-setup/choices", {**reader.fields, "confirm_password": "no"}))
-    assert "That password didn" in page
-    for target in re.findall(r'<a href="#(error-[^"]+)">', page):
-        assert f'id="{target}"' in page, target
+    assert page.count("That password didn") == 1 and 'href="#error-' not in page
+    assert marked(page, "confirm_password"), "said by the box on the page that asks again"
 
 
 def test_a_baseline_reason_and_pasted_key_come_back_exactly(two_checks, offered):
@@ -12611,9 +12612,8 @@ def test_an_update_or_key_form_gone_meanwhile_leaves_no_link_to_it(web, monkeypa
     (home[0] / "keys" / "evidence-identity.txt").unlink()
     pages.append(said(show_key(client, "no")))
     for page in pages:
-        assert "That password didn" in page
-        for target in re.findall(r'<a href="#(error-[^"]+)">', page):
-            assert f'id="{target}"' in page, target
+        assert page.count("That password didn") == 1 and 'href="#error-' not in page
+        assert marked(page, "confirm_password"), "said by the box on the page that asks again"
 
 
 def test_a_decision_changed_meanwhile_isnt_offered_again_until_the_page_is_opened(two_checks):
@@ -12692,11 +12692,47 @@ def test_what_a_link_or_an_update_lands_on_takes_focus_and_holds_no_link():
     text = "".join(path.read_text() for path in sorted(templates.glob("*.j2")))
     text = re.sub(r"\{#.*?#\}", "", text, flags=re.S)
     landings = re.findall(r'<(\w+)[^>]*tabindex="-1"[^>]*>(.*?)</\1>', text, flags=re.S)
-    assert len(landings) > 12
     for tag, inside in landings:
         if "There's a problem" in inside:  # focused as its page opens, so a press moves nothing
             continue
         assert tag != "main" and "<a " not in inside and "<button" not in inside, inside[:80]
+    # Every place a link, a form or a redirect names, wherever it is.
+    views = (templates.parent / "views.py").read_text()
+    named = set(re.findall(r'#([a-z][a-z-]+)["\']', text)) | set(re.findall(r'#([a-z-]+)"', views))
+    assert {"overview-name", "server-name", "latest", "connect-title", "settings"} <= named
+    assert {"recovering-access", "scanner-account", "evidence-kept", "host-key"} <= named
+    for name in named - {"main"}:  # the skip link: see base.html.j2
+        places = re.findall(rf'<(\w+)[^>]*\sid="{name}"([^>]*)>', text)
+        assert places, name
+        for tag, rest in places:
+            assert tag == "summary" or 'tabindex="-1"' in rest, name
+
+
+def test_a_wrong_recovery_code_isnt_told_to_wait_for_another(web):
+    from checker.web import two_factor
+
+    client, _ = web
+    user = account()
+    with_app(user)
+    two_factor.new_recovery_codes(user)
+    past_the_password(client)
+    page = said(client.post("/two-factor", {"code": "abcde-fghij"}))
+    assert "That code didn't work. Check it and try again." in page
+    assert "Wait for the next one" not in page and "someone may have your password" in page
+
+
+def test_a_password_form_sent_from_a_problems_link_opens_at_its_problems_again(web):
+    """With no address of its own, a form is sent to the browser's, "#error-password2" and all: the
+    next page then opened there, and focus on "There's a problem" was skipped."""
+    from checker.web.accounts import setup_link
+
+    client, _ = web
+    token = link_token(setup_link("http://x"))
+    page = said(setup_post(client, token, username="a", password="pwtyped1", password2="other"))
+    action = re.search(r'<form method="post" action="([^"]+)">', page)[1]
+    assert token in action and "#" not in action and " autofocus" in page
+    join = (Path(__file__).parent.parent / "checker/web/templates/join.html.j2").read_text()
+    assert '<form method="post" action="{{ request.path }}">' in join
 
 
 def test_no_words_are_shown_in_capitals_by_the_style():
@@ -13999,7 +14035,7 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
         'href="#overview-name">Back to the list of findings' in page
         and 'id="overview-name"' in page
     )
-    assert '<details><summary><h2 id="overview-name">All 16 findings</h2></summary>' in page, (
+    assert '<details><summary id="overview-name"><h2>All 16 findings</h2></summary>' in page, (
         "folded on a busy server; one section, so not split"
     )
     glance = page.split('<dl class="glance">')[1].split("</dl>")[0]
@@ -14012,7 +14048,9 @@ def test_the_overview_and_filters_on_a_busy_server(web, monkeypatch):
     assert old["Location"] == "/hosts/x/findings?severity=critical&new=1"
     page = said(client.get("/hosts/x/findings?severity=critical"))
     assert page.split('<dl class="glance">')[1].split("</dl>")[0] == glance, "the whole server"
-    assert '<h2 id="overview-name">6 findings shown</h2>' in page, "open while filtered"
+    assert '<h2 id="overview-name" tabindex="-1">6 findings shown</h2>' in page, (
+        "open while filtered"
+    )
     assert (
         "Showing 6 of 16 findings." in page
         and '<a href="/hosts/x/findings">Show all 16</a>' in page
@@ -14618,6 +14656,10 @@ def test_a_check_s_title_says_what_it_checked(web, inventory):
         started_at=run.started_at.replace(second=(run.started_at.second + 1) % 60),
     )
     assert title(soon).split(", ", 1)[1] != title(run).split(", ", 1)[1], "to the second"
+    CheckRun.objects.filter(pk=soon.pk).update(
+        ended="finished with problems", finished_at=timezone.now()
+    )
+    assert title(soon).startswith("Finished with problems: "), "not only that it finished"
     # Said at each reload of a running check: twenty names would be read out every time.
     assert title(many).startswith("Didn't finish: Check of 20 servers, ") and "web03" not in title(
         many

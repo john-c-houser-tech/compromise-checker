@@ -431,9 +431,11 @@ def two_factor_page(request) -> HttpResponse:
                 status=403,
             )
         record_if_possible(request, "wrong code at sign-in", outcome="refused")
+        # Short: read out in full each time. The page and Help say the rest (John, 2026-12-30).
         error = (
-            # Short: read out in full each time. The page and Help say the rest (John, 2026-12-30).
             "That code didn't work. Wait for the next one and try again."
+            if two_factor.from_the_app(code)
+            else "That code didn't work. Check it and try again."  # no next one: a recovery code
         )
     return render(
         request,
@@ -441,6 +443,7 @@ def two_factor_page(request) -> HttpResponse:
         {
             **_form_problems((Problem(error, "code"),) if error else ()),
             "next": request.POST.get("next") or request.GET.get("next", ""),
+            "wrong_code": bool(error and not wait),  # a wait's words already say what it may mean
         },
         status=200 if error is None else 403,
     )

@@ -214,7 +214,7 @@ a.avatar:hover, a.avatar[aria-current] { box-shadow: 0 0 0 2px var(--on-bar); }
 .skip-link:focus-visible { outline-color: var(--on-bar); }
 /* Where a link in a page or an update lands takes focus for a screen reader, and isn't something to
    press: no outline. */
-main :is(h2, h3, p, section)[tabindex="-1"]:focus { outline: none; }
+main :is(h1, h2, h3, h4, p, section)[tabindex="-1"]:focus { outline: none; }
 .bar-button,
 .theme-switch button {
   padding: 0 0.875rem;

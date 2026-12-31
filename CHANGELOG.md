@@ -10,6 +10,14 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## Unreleased
+
+- 0.3.12 took the lines of `/run/tmpfiles.d/static-nodes.conf` and `kmod.conf`, which list the
+  kernel's devices and are made again at each start, for new SSH settings. On a server with a
+  baseline from an earlier version, that raised the estimate, to 37% on one that should read 7%.
+  They're no longer read as SSH settings. There's nothing to accept: once updated, work out the
+  latest check again.
+
 ## 0.3.12 (2026-12-31)
 
 - Security fix: the checker didn't read every place systemd loads services and settings from.

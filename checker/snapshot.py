@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 39
+SNAPSHOT_VERSION = 40
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -52,7 +52,8 @@ SNAPSHOT_VERSION = 39
 # read (live "login_database_unread"); 37: repository files' owners (live "repository_owners");
 # 38: what rpm packages' own services say of their folders (live "package_services"); 39: every
 # place systemd reads, and which those are (live "systemd_scope"), where links out of them lead,
-# and vendor files there no package owns (live "unowned_boot_files")
+# and vendor files there no package owns (live "unowned_boot_files"); 40: kmod's device lists
+# (_KMOD_LISTS) aren't SSH settings
 
 WTMPDB = "/var/lib/wtmpdb/wtmp.db"  # where newer systems keep logins and boots, in SQLite
 MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
@@ -2240,9 +2241,7 @@ class SnapshotBuilder:
             rules = self.section("pam_rules")
             for text in pam_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
-        elif start.module in ("sudoers", "pam"):
-            pass  # read above
-        else:
+        elif start.module == "ssh":  # the others' lines were read above
             config = self.section("sshd_config")
             for block, key, value in sshd_lines(lines):
                 where = f" [Match {block}]" if block else ""

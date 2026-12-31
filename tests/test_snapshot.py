@@ -22,6 +22,8 @@ from checker.evidence import (
     open_text,
 )
 from checker.snapshot import (
+    _FILE_SECTIONS,
+    _KMOD_LISTS,
     FULL,
     SnapshotBuilder,
     compare,
@@ -2026,6 +2028,21 @@ def test_kmod_s_device_list_under_run_is_told_from_other_lines(tmp_path):
     assert not told_of("/run/tmpfiles.d/kmod.conf", "writable", mode="0666")
     assert not told_of("/run/tmpfiles.d/kmod.conf", "owned", uid=1000)
     assert not told_of("/run/tmpfiles.d/kmod.conf", "cut", cut=True)
+
+
+def test_only_ssh_s_own_files_are_read_as_ssh_settings(tmp_path):
+    """0.3.12 read kmod's device lists, sent by the systemd module, as SSH settings too."""
+    paths = {"systemd": sorted(_KMOD_LISTS), "network": ["/etc/resolv.conf", "/etc/hosts"]}
+    for n, module in enumerate(sorted(_FILE_SECTIONS)):
+        for m, path in enumerate(paths.get(module, ["/etc/some/file.conf"])):
+            folder, bare = tmp_path / f"{n}-{m}", tmp_path / f"{n}-{m}-without"
+            folder.mkdir()
+            bare.mkdir()
+            told = text_source(90, module, path, "Port 22\nc! /dev/cuse 0600 - - - 10:203\n")
+            snap = snapshot_of_records(host_records(extra=told), folder)
+            before = snapshot_of_records(host_records(), bare)
+            same = snap.sections["sshd_config"].items == before.sections["sshd_config"].items
+            assert same is (module != "ssh"), (module, path)
 
 
 def test_boot_files_no_package_owns_and_followed_links_are_kept(tmp_path):

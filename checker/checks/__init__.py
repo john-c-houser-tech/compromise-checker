@@ -111,7 +111,9 @@ from checker.snapshot import Snapshot
 # 2026-12-31)
 # 70: on the RHEL family a package's fix keeps its date through an upgrade from 9 to 10, and one
 # fixed and then removed, or gone with no line in dnf's history, counts until then (#553)
-CHECKS_VERSION = 70
+# 71: a package whose first change in the package history replaced a fixed version was fixed by the
+# history's start, at the latest, unless it lacks lines; not at that change, exactly (#555)
+CHECKS_VERSION = 71
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

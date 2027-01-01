@@ -44,6 +44,14 @@ reviewed.
   Before, these weren't counted, so an exposure could read as shorter than it was.
 - On the same systems, a vulnerable version 9 package still installed on 10, which a threat pack
   names only for 9, no longer reads as "not affected". It can't be judged, which counts as exposed.
+- If a threat pack's package was fixed before the server's package history starts, the fix is now
+  dated to that start, "at the latest". After an upgrade from 9 to 10 on Rocky Linux, AlmaLinux or
+  RHEL, it is dated to the upgrade if that is what brought the fixed version. Before, the package's
+  first routine update was taken for the fix, and said as an exact time, so the exposure and the
+  estimate came out too high. The later date stays, "at the latest", if something shows that the
+  history lacks lines, or if an earlier check shows the package vulnerable after the history starts.
+  A package that is gone now, and was fixed already at its first change, counts until that change in
+  those cases too; before, it could read as "not affected".
 
 ## 0.3.13 (2026-12-31)
 

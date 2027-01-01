@@ -31,6 +31,9 @@ reviewed.
   a new systemd file: `/etc/xdg/systemd/user` on AlmaLinux 10, and with package checking turned off,
   also on Rocky Linux and Arch, and `/etc/modules-load.d/modules.conf` on Ubuntu. They're no longer
   reported for the update. The files they lead to are checked as before.
+- An update that adds a PAM link of its package's own, as systemd 263 does on Arch, no longer gives a
+  medium finding. It counts into the low finding for that update when the signed package has the same
+  link, and the file it leads to is unchanged or is the update's too.
 
 ## 0.3.13 (2026-12-31)
 

@@ -2647,6 +2647,106 @@ def test_a_vendor_service_link_added_or_retargeted_shows():
         ("high", "A PAM service file now leads to another file's login rules")]  # fmt: skip
 
 
+RUN0, PTY = "/usr/lib/pam.d/systemd-run0", "/usr/lib/pam.d/systemd-ptybroker-shell"
+SAME = ["auth required pam_rootok.so", "auth sufficient pam_x.so"]  # RUN0's lines
+
+
+def _update_adds_a_link(link=None, shipped=None, old=None, files=None, versions=None,
+                        package=True, now=None, path=PTY, new=None, owned=(RUN0,)):  # fmt: skip
+    """What pam.changes says when an update of systemd adds `path`, a link to RUN0 (Arch's 263);
+    `now`: what RUN0 is after it, where it isn't as before, and the lines it has then."""
+    link = {"type": "l", "link_target": "systemd-run0", "resolved": RUN0, "uid": 0, "gid": 0,
+            **(link or {})}  # fmt: skip
+    lines = {RUN0: SAME}
+    there = {RUN0: item(GOOD), **(files or {})}
+    run0, rules = now or ({}, lines[RUN0])
+    before = _pam_snap(there, lines)
+    after = _pam_snap({**there, RUN0: {**there[RUN0], **run0}, path: link}, {RUN0: rules})
+    if new:  # a file that wasn't there
+        after.sections["pam"].items[new] = item(BAD)
+    versions = versions or ("252-46.el9", "252-47.el9")
+    for s, version in zip((before, after), versions, strict=True):
+        s.sections["packages"] = Section({"systemd x86_64": {"version": version, "manager": "rpm"}})
+    if not package:
+        before.sections["packages"] = Section({})
+    for s, files in ((before, owned), (after, (*owned, path))):
+        s.live["config_owners"]["owners"] |= {f: owner("systemd", "x86_64") for f in files}
+    stock = {RUN0: {"sha256": GOOD, "mode": "0644"}}
+    mine = {**stock, **({path: {"link": "systemd-run0"}} if shipped is None else shipped)}
+    both = VersionsVerifier({versions[0]: {**stock, **(old or {})}, versions[1]: mine})
+    return [f for f in config_findings(before, after, both) if f.check == "pam.changes"]
+
+
+def test_a_pam_link_an_update_s_signed_package_adds_counts_as_the_update():
+    [found] = _update_adds_a_link()
+    assert (found.band, found.variant, found.entities) == ("low", "package_update", [f"path:{PTY}"])
+    assert found.evidence == [{"change": ["b0", "pam", PTY, "added"]}]
+    # RUN0 only installed again, which needs no word from its package.
+    remade = ({"ctime": "b", "mtime": "b", "inode": 2}, SAME)
+    for owned in ((RUN0,), ()):
+        assert [f.variant for f in _update_adds_a_link(now=remade, owned=owned)] == [
+            "package_update"]  # fmt: skip
+
+
+@pytest.mark.parametrize("target", ["../../usr/lib/pam.d/systemd-run0", RUN0])
+@pytest.mark.parametrize("folder", ["/etc/pam.d", "/usr/etc/pam.d", "/usr/lib/pam.d"])
+def test_such_a_link_in_each_of_pam_s_folders(folder, target):
+    if folder.startswith("/usr") and target != RUN0:
+        target = "../../lib/pam.d/systemd-run0"
+    path = f"{folder}/systemd-ptybroker-shell"
+    [found] = _update_adds_a_link(path=path, link={"link_target": target},
+                                  shipped={path: {"link": target}})  # fmt: skip
+    assert (found.band, found.variant, found.entities) == (
+        "low", "package_update", [f"path:{path}"])  # fmt: skip
+
+
+def test_an_update_that_adds_the_link_and_changes_what_it_leads_to_is_one_finding():
+    [found] = _update_adds_a_link(
+        now=(item(BAD), ["auth required pam_rootok.so", "auth sufficient pam_y.so"]),
+        shipped={PTY: {"link": "systemd-run0"}, RUN0: {"sha256": BAD, "mode": "0644"}},
+    )
+    assert (found.band, found.variant) == ("low", "package_update")
+    assert sorted(found.entities) == [f"path:{PTY}", f"path:{RUN0}"]
+
+
+@pytest.mark.parametrize("case", [
+    {"now": (item(BAD), SAME)},
+    # The package's own now, but not at the baseline: an edit was undone.
+    {"files": {RUN0: item("c" * 64)}, "now": (item(BAD), SAME),
+     "shipped": {PTY: {"link": "systemd-run0"}, RUN0: {"sha256": BAD, "mode": "0644"}}},
+    {"now": ({"mode": "0600"}, SAME)},
+    {"now": ({"content_cut": True}, SAME)},
+    {"now": ({"sha256": BAD}, SAME)},  # two reads that differ
+    {"new": "/usr/lib/pam.d/evil", "shipped": {PTY: {"link": "evil"}},
+     "link": {"link_target": "evil", "resolved": "/usr/lib/pam.d/evil"}},
+])  # fmt: skip
+def test_such_a_link_is_reported_when_what_it_leads_to_isn_t_the_package_s(case):
+    found = [(f.band, f.variant) for f in _update_adds_a_link(**case)]
+    assert ("medium", "service_link") in found
+
+
+@pytest.mark.parametrize("case", [
+    {"shipped": {}},  # not in the package
+    {"shipped": {PTY: {"link": "other"}}},  # there, but leading elsewhere
+    {"old": {PTY: {"link": "systemd-run0"}}},  # in the old one too: someone had removed it
+    {"versions": ("252-47.el9", "252-46.el9")},  # moved back to an older version
+    {"package": False},  # from a package new since the baseline
+    {"link": {"uid": 1000}},
+    {"link": {"resolved": "/opt/x"}},  # the file it names is itself a link out of PAM's folders
+    {"link": {"resolved": "/usr/lib/pam.d/su"}, "files": {"/usr/lib/pam.d/su": item(GOOD)}},
+    {"link": {"link_target": "/opt/y", "resolved": RUN0},  # by way of somewhere else
+     "shipped": {PTY: {"link": "/opt/y"}}},
+    {"link": {"link_target": "../x", "resolved": "/usr/lib/x"},  # not a PAM service's file
+     "shipped": {PTY: {"link": "../x"}}, "files": {"/usr/lib/x": item(GOOD)}},
+    {"link": {"link_target": "gone", "resolved": "/usr/lib/pam.d/gone"},  # not collected
+     "shipped": {PTY: {"link": "gone"}}},
+])  # fmt: skip
+def test_any_other_new_pam_link_is_still_reported(case):
+    [found] = _update_adds_a_link(**case)
+    assert (found.band, found.variant) == ("medium", "service_link")
+    assert f"path:{PTY}" in found.entities
+
+
 def test_a_vendor_link_into_etc_doesnt_make_a_new_etc_file_first_looked():
     # The older baseline did look in /etc/pam.d: a new file there is added, link or not.
     etc, zz = "/etc/pam.d/sshd", "/usr/lib/pam.d/zz"

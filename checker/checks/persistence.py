@@ -360,6 +360,29 @@ def _new_unit_place(context: Context, path: str, item: dict) -> str | None:
     return _late(item, context) if read(now) and unread else None
 
 
+# systemd's own links, each as its package has it, and where it leads. An update can make them
+# again, so their dates are new. Every baseline's collector read the folder, whose files are judged
+# in their own place: that link adds none. The other is as old as its file. John, 2026-12-31.
+USER_UNITS, MODULES = "/etc/xdg/systemd/user", "/etc/modules-load.d/modules.conf"
+SYSTEMD_LINKS = {
+    USER_UNITS: ("../../systemd/user", "/etc/systemd/user"),
+    MODULES: ("../modules", "/etc/modules"),
+}
+
+
+def _systemd_s_link(path: str, item: dict, result: dict | None) -> bool:
+    """One of those, its text and where it leads as listed here, not compared with the package:
+    through any other link it could be led elsewhere later. Not against what the package check
+    found, where there was one."""
+    result = result or {}
+    return (
+        item.get("type") == "l"
+        and (item.get("link_target"), item.get("resolved")) == SYSTEMD_LINKS.get(path)
+        and result.get("outcome") in (None, "not_checked", "matched")
+        and not (result.get("older_than_baseline") or result.get("older_than_seen"))
+    )
+
+
 def _nobody_s(context: Context, path: str, item: dict) -> bool:
     """A file in the vendor folders of what is applied at boot, or one a link leads to,
     that the collector named as no package's: no update brought it."""
@@ -651,12 +674,12 @@ def changes(context: Context) -> list[Finding]:
             if (
                 unseen == "since"
                 and not own_target
-                and own_when_first_read(result)
+                and (own_when_first_read(result) or _systemd_s_link(path, item, result))
                 and _late({"ctime": item.get("target_ctime")}, context) == "unseen"
             ):
-                # An update remade its package's link (Ubuntu's modules.conf), and the file it
-                # leads to is as old as the baseline.
-                unlooked.append(path)
+                # Its package's link (Ubuntu's modules.conf) was made again, as an update does; the
+                # file it leads to, as old as the baseline, is named.
+                unlooked.append(f"{item.get('resolved')} (through {path})")
                 continue
             if own_target and from_new_package(
                 result
@@ -668,6 +691,13 @@ def changes(context: Context) -> list[Finding]:
                 continue
             current = context.items(section).get(path) or item
             in_home_bin = section == "startup" and _home_bin(path, current)
+            if (
+                unseen
+                and path == USER_UNITS
+                and _systemd_s_link(path, item, result)
+                and not own_when_first_read(result)  # counted as its package's, unchanged
+            ):
+                continue
             if unseen == "unseen" and not (
                 in_home_bin
                 and _bin_tier(names, path, current) in ("sensitive", "system", "unknown")

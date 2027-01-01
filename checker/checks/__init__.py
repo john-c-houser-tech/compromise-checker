@@ -107,7 +107,9 @@ from checker.snapshot import Snapshot
 # 68: systemd's own link of /etc/xdg/systemd/user to /etc/systemd/user, which every baseline's
 # collector read, isn't a new file when an update made it again, and Ubuntu's of modules.conf to
 # /etc/modules is as old as that file, also with no result of package checking
-CHECKS_VERSION = 68
+# 69: a PAM link that an update's signed package added counts into that update's finding (John,
+# 2026-12-31)
+CHECKS_VERSION = 69
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

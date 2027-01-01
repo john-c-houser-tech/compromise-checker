@@ -20,6 +20,7 @@ from checker.checks import (
 )
 from checker.checks.citing import cite
 from checker.checks.packaged import (
+    DATES,
     NEW_VARIANT,
     VARIANT,
     config_result,
@@ -1815,15 +1816,18 @@ def _service_name(path: str) -> str | None:
     return None
 
 
-def _pam_service_links(context: Context) -> list[Finding]:
+def _pam_service_links(context: Context, explained: list) -> list[Finding]:
     """A /etc/pam.d entry whose stack changed though no line did (lines are kept under the file
     they're in): added as a link (medium), an existing one now leading to another file (high: as
     an added line, it can let anyone in), a link removed (medium: the service falls back to
     /etc/pam.d/other). By where each link really leads, not its text. Not reported: authselect's
     own links to its same-named files (/etc/pam.d/system-auth to /etc/authselect/system-auth,
     as a routine update adds them). A mail server's link through /etc/alternatives to its own
-    package file for that service (smtp to smtp.postfix) is low when added, medium when switched."""
+    package file for that service (smtp to smtp.postfix) is low when added, medium when switched.
+    One an update's signed package added goes to `explained`, for the update's finding (John,
+    2026-12-31: systemd 263's systemd-ptybroker-shell, on Arch)."""
     from checker.authselect import GENERATED_DIR, PAM_FILES
+    from checker.official import raw_hash
 
     diff = context.changes("pam")
     if diff is None:
@@ -1846,6 +1850,20 @@ def _pam_service_links(context: Context) -> list[Finding]:
             and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", suffix) is not None
             and suffix not in LEFTOVER_SUFFIXES
         )
+
+    def among_them(path: str, item: dict, leads: str) -> bool:
+        """It leads straight to a file in PAM's own folders, read whole, that is as it was at the
+        baseline or that the update explains too."""
+        target = posixpath.join(posixpath.dirname(path), str(item.get("link_target")))
+        there = items.get(leads) or {}
+        if leads != posixpath.normpath(target) or not _service_name(leads):
+            return False
+        if raw_hash(there)[0] is None:
+            return False
+        if leads in (diff.get("added") or {}):
+            return explains(config_result(context, "pam", leads), "added")
+        fields = set((diff.get("changed") or {}).get(leads) or {})
+        return fields <= DATES or explains(config_result(context, "pam", leads), "changed")
 
     findings = []
 
@@ -1873,6 +1891,10 @@ def _pam_service_links(context: Context) -> list[Finding]:
         name = _service_name(path)
         leads = _leads(items.get(path))
         if name is None or leads is None or own(name, leads):
+            continue
+        result = config_result(context, "pam", path)
+        if explains(result, "added") and among_them(path, items[path], leads):
+            explained.append(("pam", path, "added", path, result))
             continue
         band = "low" if alternative(name, items[path], leads) else "medium"
         report(path, "added", "A PAM service file was added as a link", band, items[path], leads)
@@ -2293,7 +2315,7 @@ def pam_changes(context: Context) -> list[Finding]:
                     findings.append(finding)
         if explained:
             findings.append(_pam_modules_updated(context, explained))
-        findings += _pam_service_links(context)
+        findings += _pam_service_links(context, lines_explained)
         what = "PAM configuration files"
         if lines_explained:
             findings.append(updated(context, "pam.changes", what, lines_explained))

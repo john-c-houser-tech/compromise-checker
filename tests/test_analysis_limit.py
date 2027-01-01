@@ -386,7 +386,7 @@ def test_a_stop_while_reading_an_earlier_bundle_is_kept_with_that_one_too(home, 
     is what never ends, it is left out too, and the next analysis goes ahead.
 
     It is to blame if reading it took half the limit or more. So starting the child can take
-    6 of the 12 seconds: with a limit of 3, a busy runner took more than that."""
+    6 of the 12 seconds. With a limit of 3, a busy runner took more than half of it."""
     _, store, identity, config = home
     add_bundle(home, "b0", 0, host_records())
     add_bundle(home, "b1", 10, host_records())  # never analysed: read again by b2's

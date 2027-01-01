@@ -10374,6 +10374,8 @@ _DPKG_LOG_LINE = re.compile(
 # replacement), and the ones that take one away.
 _DNF_ACTIONS = {1: "install", 2: "downgrade", 4: "install", 6: "upgrade", 9: "reinstall",
                 5: "remove", 8: "remove"}  # fmt: skip
+# The versions those put in replaced, each a row of its own: downgraded, upgraded.
+_DNF_REPLACED = (3, 7)
 # Rows a SQLite statement may step through between deadline checks.
 SQLITE_PROGRESS_STEPS = 10000
 
@@ -11074,7 +11076,7 @@ def _history_from_log(run, since):
                 isinstance(when, (int, float))
                 and when >= since
                 and item.get("state") == 1
-                and item.get("action") in (1, 2, 4, 5, 6, 8, 9)
+                and item.get("action") in (1, 2, 3, 4, 5, 6, 7, 8, 9)
                 and package is not None
             ):
                 changes.append(
@@ -11087,6 +11089,7 @@ def _history_from_log(run, since):
                         package.get("version"),
                         package.get("release"),
                         package.get("arch"),
+                        item.get("trans_id"),
                     )
                 )
     except _LOG_PROBLEMS:
@@ -11096,18 +11099,44 @@ def _history_from_log(run, since):
 
 
 def _dnf_changes(run, rows, change):
-    """Each row of dnf's history as one package change."""
-    for began, action, name, epoch, version, release, arch in rows:
-        run.check_time()
-        kind = _DNF_ACTIONS.get(action)
-        if kind is None or not name or not isinstance(name, str):
-            continue
+    """Each row of dnf's history as one package change, an update's with the version it replaced:
+    the one row of that transaction for the same name and architecture, or for the same name if
+    the architecture changed. None where there are several versions, or none. A replaced one with
+    no update is a removal: libdnf (PackageKit, microdnf) records one so if another of that name is
+    installed."""
+
+    def evr(row):
+        _, _, name, epoch, version, release, arch, _ = row
+        if not name or not isinstance(name, str):
+            return None
         if not all(isinstance(v, (str, int, type(None))) for v in (epoch, version, release, arch)):
+            return None
+        return f"{epoch}:{version}-{release}" if epoch else f"{version}-{release}"
+
+    updated = {(row[7], row[2], row[6]) for row in rows if row[1] in (2, 6)}
+    had = {(row[7], row[2], row[6]) for row in rows if row[1] in _DNF_REPLACED}
+    moved = {own[:2] for own in updated - had}  # to another architecture, if anything was replaced
+    replaced = {}
+    for row in rows:
+        run.check_time()
+        if row[1] in _DNF_REPLACED and evr(row):
+            own = (row[7], row[2], row[6])
+            # Under no architecture if there's no update for its own: that changed.
+            replaced.setdefault(own if own in updated else (*own[:2], None), set()).add(evr(row))
+    for row in rows:
+        run.check_time()
+        began, action, name, _, _, _, arch, transaction = row
+        kind, version = _DNF_ACTIONS.get(action), evr(row)
+        if action in _DNF_REPLACED and (transaction, name, arch) not in updated:
+            kind = None if (transaction, name) in moved else "remove"
+        if kind is None or version is None or not isinstance(began, (int, float)):
             continue
-        if not isinstance(began, (int, float)):
-            continue
-        evr = f"{version}-{release}"
-        evr = f"{epoch}:{evr}" if epoch else evr
+        found = ()
+        if kind in ("upgrade", "downgrade"):
+            found = replaced.get((transaction, name, arch)) or replaced.get(
+                (transaction, name, None), ()
+            )
+        before = next(iter(found)) if len(found) == 1 else None
         change(
             {
                 "manager": "rpm",
@@ -11115,8 +11144,8 @@ def _dnf_changes(run, rows, change):
                 "action": kind,
                 "name": name,
                 "arch": arch,
-                "previous": evr if kind == "remove" else None,
-                "version": None if kind == "remove" else evr,
+                "previous": version if kind == "remove" else before,
+                "version": None if kind == "remove" else version,
                 "source": DNF_HISTORY,
             }
         )
@@ -11135,10 +11164,11 @@ def _dnf_rows_on_disk(run, module, since):
             return None
         found = []
         for row in connection.execute(
-            "SELECT t.dt_begin, ti.action, r.name, r.epoch, r.version, r.release, r.arch"
+            "SELECT t.dt_begin, ti.action, r.name, r.epoch, r.version, r.release, r.arch, t.id"
             " FROM trans_item ti JOIN trans t ON t.id = ti.trans_id"
             " JOIN rpm r ON r.item_id = ti.item_id"
-            " WHERE t.dt_begin >= ? AND ti.state = 1 AND ti.action IN (1, 2, 4, 5, 6, 8, 9)"
+            " WHERE t.dt_begin >= ? AND ti.state = 1"
+            " AND ti.action IN (1, 2, 3, 4, 5, 6, 7, 8, 9)"
             " ORDER BY t.dt_begin, ti.id",
             (int(since),),
         ):

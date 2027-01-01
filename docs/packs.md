@@ -70,9 +70,23 @@ coverage gap in that host's analysis.
   judged by the release the host has now. A package removed
   while it was fixed, and put back fixed, keeps the date of its fix, unless
   part of the history is missing, or something else the pack covers was there
-  vulnerable when it came back. By dpkg's and pacman's logs, a package that
-  isn't installed any more counts until it was fixed or removed; dnf's history
-  tells only of removals.
+  vulnerable when it came back. A package that isn't installed any more counts
+  until it was fixed or removed.
+- **Exposure's end on Rocky Linux, AlmaLinux and RHEL.** Each version in the
+  history is judged by the entries for the release its name says it was built
+  for (`.el9`). dnf's history says nothing of an upgrade from 9 to 10, nor of
+  what `rpm` does by itself. A fix from before the upgrade keeps its date if
+  the next version known was fixed too. Where that is the version installed
+  now, the whole history must have been read and the upgrade itself must have
+  brought it. A vulnerable version that went without a line in the history
+  counts until the latest it can have been there. For one the upgrade replaced
+  or took away, that is the upgrade: at the latest, an earlier collection made
+  on the new release, the last install of the package that names it
+  (`rocky-release` and the like), or the first sign of a build for it among
+  the system's core packages (`glibc`, `systemd` and the like). Otherwise
+  it is the next line for that package, or the collection. Collections from
+  before 0.3.14 don't say which version an update replaced. Where the history
+  doesn't show it either, that version is taken to have been vulnerable.
 - **Mitigations.** A setting not in place is a finding. Being in place is a
   coverage note, because what an application changes as it runs isn't seen.
 - **Detections.** See below. Findings a whitelist suppresses stay suppressed.

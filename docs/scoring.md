@@ -246,6 +246,12 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A fix keeps its date through an upgrade from 9 to 10 on the RHEL family** (John, 2026-12-31;
+  `CHECKS_VERSION` 70; issue #553), as on Ubuntu since `CHECKS_VERSION` 62. An AlmaLinux 9 server
+  upgraded with ELevate had nothing of it in dnf's history, so a fix from before it was dated to
+  the upgrade. An exposure can come out longer too: a package fixed and then removed now counts, and
+  so does a vulnerable one that went with no line in dnf's history, or that was left from 9 and the
+  pack doesn't name for 10.
 - **A vulnerable package an Ubuntu release upgrade left behind counts as exposed** (John, 2026-12-30;
   `CHECKS_VERSION` 65; issue #554). On 26.04, a `php8.3-fpm` still there from 24.04 read as not
   affected when a pack named it for 24.04 only, though nothing fixes it any more. It now can't be

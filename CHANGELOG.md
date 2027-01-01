@@ -34,6 +34,16 @@ reviewed.
 - An update that adds a PAM link of its package's own, as systemd 263 does on Arch, no longer gives a
   medium finding. It counts into the low finding for that update when the signed package has the same
   link, and the file it leads to is unchanged or is the update's too.
+- On Rocky Linux, AlmaLinux and RHEL, an upgrade from 9 to 10 no longer moves the date of an earlier
+  fix. Before, a threat fixed within days could read as open until the upgrade, which raised the
+  estimate. To date later updates rightly too, the collector now also sends the version each
+  update replaced, from dnf's history. It already read that file.
+- On the same systems, a package that was fixed and later removed now counts as exposed until its
+  fix. A vulnerable one that was replaced or removed with no record of it in dnf's history, as an
+  upgrade from 9 to 10 or `rpm` by itself does, counts until the latest it can have been there.
+  Before, these weren't counted, so an exposure could read as shorter than it was.
+- On the same systems, a vulnerable version 9 package still installed on 10, which a threat pack
+  names only for 9, no longer reads as "not affected". It can't be judged, which counts as exposed.
 
 ## 0.3.13 (2026-12-31)
 

@@ -109,7 +109,9 @@ from checker.snapshot import Snapshot
 # /etc/modules is as old as that file, also with no result of package checking
 # 69: a PAM link that an update's signed package added counts into that update's finding (John,
 # 2026-12-31)
-CHECKS_VERSION = 69
+# 70: on the RHEL family a package's fix keeps its date through an upgrade from 9 to 10, and one
+# fixed and then removed, or gone with no line in dnf's history, counts until then (#553)
+CHECKS_VERSION = 70
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"

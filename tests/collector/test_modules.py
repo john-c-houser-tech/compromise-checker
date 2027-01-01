@@ -9409,7 +9409,7 @@ class PackageHistoryTests(FixtureRoot):
         connection.execute("INSERT INTO trans VALUES (2, ?)", (int(NOW - 900 * DAY),))
         rows = [
             (1, 1, 1, 6, 1, "php-fpm", 0, "8.3.15", "1.el9_6", "x86_64"),  # upgrade, done
-            (2, 1, 2, 7, 1, "php-fpm", 0, "8.3.14", "1.el9", "x86_64"),  # upgraded: skipped
+            (2, 1, 2, 7, 1, "php-fpm", 0, "8.3.14", "1.el9", "x86_64"),  # what it replaced
             (3, 1, 3, 1, 2, "nmap", 3, "7.92", "1.el9", "x86_64"),  # failed: skipped
             (4, 1, 4, 1, 1, "bind", 32, "9.16", "2.el9", "x86_64"),  # install, epoch
             (5, 2, 5, 1, 1, "old", 0, "1", "1", "noarch"),  # too old
@@ -9425,8 +9425,11 @@ class PackageHistoryTests(FixtureRoot):
         records = collect(self.root, ["software"])
         changes = [r["data"] for r in named(records, "package_change")]
         self.assertEqual(
-            [(c["action"], c["name"], c["version"]) for c in changes],
-            [("upgrade", "php-fpm", "8.3.15-1.el9_6"), ("install", "bind", "32:9.16-2.el9")],
+            [(c["action"], c["name"], c["version"], c["previous"]) for c in changes],
+            [
+                ("upgrade", "php-fpm", "8.3.15-1.el9_6", "8.3.14-1.el9"),
+                ("install", "bind", "32:9.16-2.el9", None),
+            ],
         )
         self.assertTrue(
             changes[0]["time"].startswith(
@@ -9434,6 +9437,56 @@ class PackageHistoryTests(FixtureRoot):
             )
         )
         self.assertEqual(sorted(os.listdir(db.parent)), before)  # no -wal, -shm or journal
+
+    def test_the_version_an_update_in_dnfs_history_replaced(self):
+        """Rows as dnf writes them: a version replaced is its own row in the same transaction."""
+        rows = [
+            # when, action, name, epoch, version, release, arch, transaction
+            (100, 7, "a", 0, "1", "1.el9", "x86_64", 1),
+            (100, 6, "a", 1, "2", "1.el9", "x86_64", 1),
+            (100, 7, "a", 0, "1", "2.el9", "i686", 1),
+            (100, 6, "a", 1, "2", "1.el9", "i686", 1),
+            (200, 2, "a", 1, "1", "9.el9", "x86_64", 2),
+            (200, 3, "a", 1, "2", "1.el9", "x86_64", 2),
+            (300, 6, "b", 0, "2", "1.el9", "noarch", 3),  # was for one architecture
+            (300, 7, "b", 2, "1", "1.el9", "x86_64", 3),
+            (400, 6, "c", 0, "2", "1.el9", "noarch", 4),  # was for two, of two versions
+            (400, 7, "c", 0, "1", "1.el9", "x86_64", 4),
+            (400, 7, "c", 0, "1", "2.el9", "i686", 4),
+            (500, 6, "a", 1, "3", "1.el9", "x86_64", 5),  # no row for it in this transaction
+            (600, 9, "a", 1, "3", "1.el9", "x86_64", 6),
+            (600, 8, "b", 0, "2", "1.el9", "noarch", 6),
+            (700, 6, "d", 0, "2", "1.el9", "x86_64", 7),
+            (700, 7, "d", b"?", "1", "1.el9", "x86_64", 7),  # not what dnf writes
+            (700, 7, b"d", 0, "1", "1.el9", "x86_64", 7),
+            # As libdnf writes a removal when another of that name is installed.
+            (800, 6, "e", 0, "2", "1.el9", "x86_64", 8),
+            (800, 7, "e", 0, "1", "1.el9", "x86_64", 8),
+            (800, 7, "e", 0, "1", "1.el9", "i686", 8),
+            (900, 1, "kernel-core", 0, "5", "3.el9", "x86_64", 9),
+            (900, 7, "kernel-core", 0, "5", "1.el9", "x86_64", 9),
+        ]
+        sent = []
+        run = types.SimpleNamespace(check_time=lambda: None)
+        load_collector(self.root)._dnf_changes(run, rows, sent.append)
+        self.assertEqual(
+            [(c["action"], c["name"], c["arch"], c["previous"], c["version"]) for c in sent],
+            [
+                ("upgrade", "a", "x86_64", "1-1.el9", "1:2-1.el9"),
+                ("upgrade", "a", "i686", "1-2.el9", "1:2-1.el9"),
+                ("downgrade", "a", "x86_64", "1:2-1.el9", "1:1-9.el9"),
+                ("upgrade", "b", "noarch", "2:1-1.el9", "2-1.el9"),
+                ("upgrade", "c", "noarch", None, "2-1.el9"),
+                ("upgrade", "a", "x86_64", None, "1:3-1.el9"),
+                ("reinstall", "a", "x86_64", None, "1:3-1.el9"),
+                ("remove", "b", "noarch", "2-1.el9", None),
+                ("upgrade", "d", "x86_64", None, "2-1.el9"),
+                ("upgrade", "e", "x86_64", "1-1.el9", "2-1.el9"),
+                ("remove", "e", "i686", "1-1.el9", None),
+                ("install", "kernel-core", "x86_64", None, "5-3.el9"),
+                ("remove", "kernel-core", "x86_64", "5-1.el9", None),
+            ],
+        )
 
     def test_no_history_is_said(self):
         records = collect(self.root, ["software"])
@@ -10041,7 +10094,7 @@ class PackageHistoryReviewTests(FixtureRoot):
         writer.execute("PRAGMA journal_mode=WAL")
         writer.execute("PRAGMA wal_autocheckpoint=0")
         for number in range(10, 900):
-            action = (1, 2, 4, 5, 6, 8, 9, 7)[number % 8]
+            action = (1, 2, 4, 5, 6, 8, 9, 7, 3, 10)[number % 10]
             state = 2 if number % 11 == 0 else 1
             writer.execute(
                 "INSERT INTO trans_item VALUES (?, ?, ?, ?, ?)",
@@ -10056,10 +10109,10 @@ class PackageHistoryReviewTests(FixtureRoot):
                 writer.commit()
         writer.commit()
         expected = writer.execute(
-            "SELECT t.dt_begin, ti.action, r.name, r.epoch, r.version, r.release, r.arch"
+            "SELECT t.dt_begin, ti.action, r.name, r.epoch, r.version, r.release, r.arch, t.id"
             " FROM trans_item ti JOIN trans t ON t.id = ti.trans_id"
             " JOIN rpm r ON r.item_id = ti.item_id"
-            " WHERE t.dt_begin >= 0 AND ti.state = 1 AND ti.action IN (1, 2, 4, 5, 6, 8, 9)"
+            " WHERE t.dt_begin >= 0 AND ti.state = 1 AND ti.action != 10"
             " ORDER BY t.dt_begin, ti.id"
         ).fetchall()
         self.assertGreater(len(expected), 500)
@@ -10254,8 +10307,8 @@ class PackageHistoryReviewTests(FixtureRoot):
         run = types.SimpleNamespace(check_time=lambda: None)
         found = []
         rows = [
-            (1, 1, b"blob", 0, "1", "1", "x"),
-            (2, 1, "php", 0, "1", "1", "x"),
+            (1, 1, b"blob", 0, "1", "1", "x", 1),
+            (2, 1, "php", 0, "1", "1", "x", 2),
         ]
         collector._dnf_changes(run, rows, found.append)
         self.assertEqual([c["name"] for c in found], ["php"])

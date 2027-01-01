@@ -371,9 +371,9 @@ SYSTEMD_LINKS = {
 
 
 def _systemd_s_link(path: str, item: dict, result: dict | None) -> bool:
-    """One of those, exactly: through any other link it could be led elsewhere later. Also when its
-    package wasn't checked, or the baseline's version isn't known, but not against what the check
-    found."""
+    """One of those, its text and where it leads as listed here, not compared with the package:
+    through any other link it could be led elsewhere later. Not against what the package check
+    found, where there was one."""
     result = result or {}
     return (
         item.get("type") == "l"

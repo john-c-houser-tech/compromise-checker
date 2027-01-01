@@ -1434,8 +1434,17 @@ def test_boot_settings_and_followed_links_are_judged_new_only_once_read():
         bands, said = found(path, **remade, official=result, **to)
         assert bands == [] and named in said
     for result in ({**signed, "outcome": "differs"}, {**signed, "outcome": "owner_differs"},
-                   {**signed, "older_than_baseline": True}):  # fmt: skip
+                   {**signed, "older_than_baseline": True},
+                   {**signed, "outcome": "not_checked", "older_than_seen": True}):  # fmt: skip
         assert found(path, **remade, official=result, **to)[0] == ["medium"], result
+    # The same for its link to the folder of users' units, which has no file to go by.
+    units = {"type": "l", "link_target": "../../systemd/user", "resolved": "/etc/systemd/user",
+             "sha256": None, "ctime": late}  # fmt: skip
+    own = {**signed, "package": "systemd", "link_target": "../../systemd/user"}
+    for outcome, bands in (("not_checked", []), ("differs", ["medium"]), ("absent", ["medium"]),
+                           ("owner_differs", ["medium"])):  # fmt: skip
+        result = {**own, "outcome": outcome}
+        assert found("/etc/xdg/systemd/user", official=result, **units)[0] == bands, outcome
     for other in ({"resolved": "/opt/a"}, {"link_target": "/home/amy/m"}):
         assert found(path, **remade, **{**to, **other})[0] == ["medium"], other
     assert found(path, then=now, ctime=late, target_ctime=early, **as_signed, **to)[0] == ["medium"]

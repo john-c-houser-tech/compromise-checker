@@ -2688,11 +2688,16 @@ def test_a_pam_link_an_update_s_signed_package_adds_counts_as_the_update():
             "package_update"]  # fmt: skip
 
 
-def test_such_a_link_in_etc_pam_d():
-    etc, target = "/etc/pam.d/systemd-ptybroker-shell", "../../usr/lib/pam.d/systemd-run0"
-    [found] = _update_adds_a_link(path=etc, link={"link_target": target},
-                                  shipped={etc: {"link": target}})  # fmt: skip
-    assert (found.band, found.variant, found.entities) == ("low", "package_update", [f"path:{etc}"])
+@pytest.mark.parametrize("target", ["../../usr/lib/pam.d/systemd-run0", RUN0])
+@pytest.mark.parametrize("folder", ["/etc/pam.d", "/usr/etc/pam.d", "/usr/lib/pam.d"])
+def test_such_a_link_in_each_of_pam_s_folders(folder, target):
+    if folder.startswith("/usr") and target != RUN0:
+        target = "../../lib/pam.d/systemd-run0"
+    path = f"{folder}/systemd-ptybroker-shell"
+    [found] = _update_adds_a_link(path=path, link={"link_target": target},
+                                  shipped={path: {"link": target}})  # fmt: skip
+    assert (found.band, found.variant, found.entities) == (
+        "low", "package_update", [f"path:{path}"])  # fmt: skip
 
 
 def test_an_update_that_adds_the_link_and_changes_what_it_leads_to_is_one_finding():
@@ -2706,6 +2711,9 @@ def test_an_update_that_adds_the_link_and_changes_what_it_leads_to_is_one_findin
 
 @pytest.mark.parametrize("case", [
     {"now": (item(BAD), SAME)},
+    # The package's own now, but not at the baseline: an edit was undone.
+    {"files": {RUN0: item("c" * 64)}, "now": (item(BAD), SAME),
+     "shipped": {PTY: {"link": "systemd-run0"}, RUN0: {"sha256": BAD, "mode": "0644"}}},
     {"now": ({"mode": "0600"}, SAME)},
     {"now": ({"content_cut": True}, SAME)},
     {"now": ({"sha256": BAD}, SAME)},  # two reads that differ

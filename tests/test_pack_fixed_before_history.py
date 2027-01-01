@@ -6,7 +6,17 @@ import pytest
 import test_pack_rhel_history as rhel
 from test_pack_format import GOOD
 from test_pack_mitigation import V5, V6, V7, event
-from test_pack_release_upgrade import NOBLE, NOW, base_files, entry, installed, judged, on, pack
+from test_pack_release_upgrade import (
+    NOBLE,
+    NOW,
+    RESOLUTE,
+    base_files,
+    entry,
+    installed,
+    judged,
+    on,
+    pack,
+)
 from test_pack_rhel_history import FIX, LAST, NEW, NINE, OLD, TEN, change
 
 from checker.checks.packs import _was_exposed
@@ -178,6 +188,53 @@ def test_one_fixed_earlier_at_the_latest_leaves_the_last_ones_time_exact():
     assert exact(last=fix) == (on(21), False)
 
 
+def test_one_that_is_gone_now_follows_the_same_rules():
+    """Fixed before its first change, then removed: that is known only of a whole history."""
+    logged = event("upgrade", "3", on(25), "2", name="logged")
+    away = [event("upgrade", V7, on(26), V6), event("remove", None, on(27), V7)]
+
+    def found(history, other=25, earlier=(), whole=True, listing=None):
+        listing = installed("logged", "3", on(other)) if listing is None else listing
+        return judge(PHP, NOBLE, listing, [], NOW, True, history, list(earlier), whole)
+
+    def ends(*args, **kwargs):
+        got = found(*args, **kwargs)
+        return got.status, got.exposed_until, got.fix_time_exact, got.fix_source
+
+    unsure = FIXED, on(26), False, "unseen"
+    assert found([START, logged, *away]).share == 0.0
+    assert ends([START, logged, *away], other=23) == unsure  # a hole
+    assert ends([START, logged, *away], whole=False) == unsure
+    made = event("install", "13ubuntu10.5", on(1), name="base-files")
+    assert ends([made, *away], listing={}) == unsure
+    # An earlier collection shows it vulnerable, or another package.
+    seen = datetime(2026, 10, 24, tzinfo=UTC)
+    assert ends([START, logged, *away], earlier=[(seen, installed(FPM, V5), "ubuntu:24.04")]) == (
+        unsure)  # fmt: skip
+    fine = found([START, logged, *away], earlier=[(seen, installed(FPM, V6), "ubuntu:24.04")])
+    assert fine.share == 0.0
+    # Settings of a vulnerable one: the line that took it away can be the missing one.
+    settings = [START, logged, event("purge", None, on(26), V5)]
+    assert ends(settings) == (FIXED, on(21), False, "history")
+    assert ends(settings, other=23) == unsure
+
+
+def test_one_gone_after_a_release_upgrade_follows_them_too():
+    fixed = {"ubuntu:24.04": "8.3.6-0ubuntu0.24.04.9", "ubuntu:26.04": "8.5.4-0ubuntu1.1"}
+    some = pack(entry("ubuntu:24.04", "php8.3-fpm", fixed["ubuntu:24.04"]),
+                entry("ubuntu:26.04", "php8.5-fpm", fixed["ubuntu:26.04"]))  # fmt: skip
+    logged = event("upgrade", "3", on(25), "2", name="logged")
+    history = [START, logged, event("remove", None, on(26), fixed["ubuntu:24.04"]), base_files()]
+
+    def until(other):
+        listing = installed("logged", "3", other)
+        got = judge(some, RESOLUTE, listing, [], NOW, True, history, [], True)
+        return got.exposed_until, got.fix_source
+
+    assert until(on(25)) == (on(21), "history")
+    assert until(on(23)) == (on(26), "unseen")
+
+
 def test_a_change_that_doesnt_follow_from_the_last_shows_a_hole_in_the_log():
     def until(*lines):
         start = START | {"fields": START["fields"] | {"name": "yy"}}
@@ -218,6 +275,15 @@ def test_a_hole_after_the_change_or_before_the_start_doesnt_matter():
     ]
     assert with_others([START | {"fields": START["fields"] | {"name": "yy"}}, UPDATE, *late]) == (
         on(21))  # fmt: skip
+
+
+def test_later_holes_dont_cover_up_an_earlier_one():
+    late = [event("upgrade", version, on(day), before, name=name)
+            for name in ("xx", "yy")
+            for day, version, before in ((27, "2", "1"), (28, "4", "3"))]  # fmt: skip
+    history = sorted([START, UPDATE, *late], key=lambda line: line["time"])
+    assert with_others(history) == on(21)
+    assert with_others(history, ("nginx", on(23))) == on(26)
 
 
 def test_settings_left_by_one_removed_before_the_history():
@@ -350,6 +416,11 @@ def test_what_an_upgrade_to_ten_did_isnt_a_hole():
 
     assert until() == on(24)
     versions["curl"] = ("8-1.el10", on(26))  # two days after it
+    assert until() == on(28)
+    # A short hole from before the upgrade doesn't end a longer one that lasts beyond it.
+    versions["curl"] = ("8-1.el9", on(22, 12))
+    assert until() == on(24)
+    history.insert(2, change("upgrade", "1-4.el9", on(25), "1-3.el9", name="zz"))
     assert until() == on(28)
 
 

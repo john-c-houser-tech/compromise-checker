@@ -68,18 +68,21 @@ coverage gap in that host's analysis.
   left and it is installed again. That takes a history with nothing known to be
   missing: all there is of it was read, each change follows from the one before,
   and every package that this check or an earlier one lists as installed since
-  has a line. Otherwise, or if an earlier collection shows the package
-  vulnerable since, the fix came by that first change. A service is always
-  compared with that change. After an Ubuntu release upgrade, each earlier
-  version is judged by the entries for the release it was installed on, which
-  `base-files`' changes in the package history tell. When they can't, it is
-  judged by the release the host has now: a build of the old release then counts
-  as one that can't be judged, and a package only the old release's entries name
-  isn't counted. What's installed now is always judged by the release the host
-  has now. A package removed while it was fixed, and put back fixed, keeps the
-  date of its fix, unless part of the history is missing, or something else the
-  pack covers was there vulnerable when it came back. A package that isn't
-  installed any more counts until it was fixed or removed.
+  has a line. A history that starts with the server's making should also have
+  the package's install. Otherwise, or if an earlier collection shows the
+  package vulnerable since, the fix came by that first change. A service is
+  always compared with that change. After an Ubuntu release upgrade, each
+  earlier version is judged by the entries for the release it was installed on,
+  which `base-files`' changes in the package history tell. When they can't, it
+  is judged by the release the host has now: a build of the old release then
+  counts as one that can't be judged, and a package only the old release's
+  entries name isn't counted. What's installed now is always judged by the
+  release the host has now. A package removed while it was fixed, and put back
+  fixed, keeps the date of its fix, unless part of the history is missing, or
+  something else the pack covers was there vulnerable when it came back. A
+  package that isn't installed any more counts until it was fixed or removed. If
+  it was fixed already at its first change, and the history can lack lines, it
+  counts until that change.
 - **Exposure's end on Rocky Linux, AlmaLinux and RHEL.** Each version in the
   history is judged by the entries for the release its name says it was built
   for (`.el9`). dnf's history says nothing of an upgrade from 9 to 10, nor of

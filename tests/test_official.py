@@ -3274,6 +3274,7 @@ def test_a_package_removed_from_omarchy_is_judged_by_whose_it_was():
 
     gone, had = _omarchy_with([]), _omarchy_with([], local=["php-fpm"])
     gone.sections["packages"].items.pop("php-fpm x86_64", None)
+    gone.sections["package_history"] = Section({})  # read whole
     removal = SimpleNamespace(
         type="package.remove", time="2026-10-28T00:00:00+00:00", corrected=None,
         own_session=False,

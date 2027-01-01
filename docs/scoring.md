@@ -246,13 +246,17 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
-- **A fix older than the package history is dated to its start** (John, 2026-12-31;
-  `CHECKS_VERSION` 71; issue #555). If the first change the history has of a package replaced a
-  fixed version, the fix was dated to that change, as an exact time. On ordinary servers that is a
-  routine update, often weeks later, so the exposure and the estimate came out too high. The start
-  is used only if nothing shows that the history lacks lines. Of 20,000 simulated Ubuntu servers
-  with known dates and whole logs, the days counted that shouldn't be went from 2,090 to 435. With
-  lines missing from the logs, no more dates came out too early than before.
+- **A fix older than the package history is dated to its start** (John, 2026-12-31; `CHECKS_VERSION`
+  71; issue #555). If the first change the history has of a package replaced a fixed version, the
+  fix was dated to that change, as an exact time. On ordinary servers that is a routine update,
+  often weeks later, so the exposure and the estimate came out too high. The start is used only if
+  nothing shows that the history lacks lines. If something does, a package that is gone now, and was
+  fixed already at its first change, counts until that change; it counted only after a release
+  upgrade. Of 20,000 simulated Ubuntu servers with known dates and whole logs, the days counted that
+  shouldn't be went from 2,090 to 435. With a stretch of one to 21 days missing from the logs, no
+  more dates came out too early than before. Each server had up to two of a pack's packages and six
+  others, changed at random times over two months, four in ten had a release upgrade, and its logs
+  started at a random time.
 - **A fix keeps its date through an upgrade from 9 to 10 on the RHEL family** (John, 2026-12-31;
   `CHECKS_VERSION` 70; issue #553), as on Ubuntu since `CHECKS_VERSION` 62. An AlmaLinux 9 server
   upgraded with ELevate had nothing of it in dnf's history, so a fix from before it was dated to

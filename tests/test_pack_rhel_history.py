@@ -517,7 +517,8 @@ def test_one_first_named_after_the_upgrade_was_something_else_before_it():
         late = nine | {"time": on(29)}  # another release's package, put on it since
         assert judged([*lines, late]).status == NOT_AFFECTED
         earlier = [(datetime(2026, 10, 24, tzinfo=UTC), {}, "rhel:9")]
-        assert judged(lines, earlier=earlier).exposed_until == on(28, 1)
+        # What was there between the upgrade and the history's start isn't known.
+        assert judged(lines, earlier=earlier).exposed_until == on(29)
     assert judged([nine, gone(NEW, on(27))]).exposed_until == on(27)
 
 

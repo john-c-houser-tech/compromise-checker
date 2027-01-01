@@ -819,7 +819,7 @@ def test_what_a_servers_image_had_fixed_exposed_nothing():
             event("install", "13ubuntu10", on(21), name="base-files")]  # fmt: skip
     moved = base_files(before="13ubuntu10")
     good = read(GOOD.encode())
-    gone = [*made, moved, event("remove", None, AFTER, V6)]
+    gone = [*made, event("install", V6, on(21)), moved, event("remove", None, AFTER, V6)]
     assert judged(PHP83, "php8.5-fpm", None, gone).share == 0.0
     back = [*made, event("install", V6, on(21)), event("upgrade", V7, on(26), V6),
             event("remove", None, on(27), V7), event("install", V7, on(28))]  # fmt: skip
@@ -832,6 +832,8 @@ def test_what_a_servers_image_had_fixed_exposed_nothing():
     # the log only begins somewhere before base-files.
     bad = [*made, event("remove", None, on(25), V5)]
     assert judged(good, "php8.3-fpm", None, bad, NOBLE).exposed_until == on(25)
+    del gone[2]  # its install
+    assert judged(PHP83, "php8.5-fpm", None, gone).exposed_until == AFTER
     assert judged(PHP83, "php8.5-fpm", None, gone, whole=False).exposed_until == AFTER
     later = [event("upgrade", "1", on(21), "0", name="zz"), *gone]
     assert judged(PHP83, "php8.5-fpm", None, later).exposed_until == on(21)

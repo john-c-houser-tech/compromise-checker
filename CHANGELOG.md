@@ -44,6 +44,10 @@ reviewed.
   Before, these weren't counted, so an exposure could read as shorter than it was.
 - On the same systems, a vulnerable version 9 package still installed on 10, which a threat pack
   names only for 9, no longer reads as "not affected". It can't be judged, which counts as exposed.
+- A package that already had a threat pack's fix when the server's package history starts is now
+  dated to that start, "at the latest", unless something shows that the history lacks lines. Before,
+  its first routine update was taken for the fix, and said as an exact time, so the exposure and the
+  estimate came out too high.
 
 ## 0.3.13 (2026-12-31)
 

@@ -344,9 +344,10 @@ def test_an_update_whose_version_before_isnt_known_is_taken_for_the_fix():
 
 
 def test_one_still_installed_is_dated_by_its_own_history():
-    history = [change("upgrade", FIX, on(22)), change("upgrade", LAST, on(25))]
-    found = judged(history, LAST, host=NINE)
-    assert found.exposed_until == on(22) and found.fix_time_exact
+    for previous in (OLD, None):  # the first as 0.3.14 collects it, the second as before
+        history = [change("upgrade", FIX, on(22), previous), change("upgrade", LAST, on(25))]
+        found = judged(history, LAST, host=NINE)
+        assert found.exposed_until == on(22) and found.fix_time_exact is bool(previous)
 
 
 def test_each_architecture_is_a_package_of_its_own():

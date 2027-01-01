@@ -742,8 +742,8 @@ def test_already_fixed_when_the_history_starts_and_put_back_is_dated_to_its_star
     found = judged(good, "php8.3-fpm", V7, removal, NOBLE)
     assert found.exposed_until == on(21) and not found.fix_time_exact
     assert judged(good, "php8.3-fpm", V7, removal, NOBLE, whole=False).exposed_until == on(28)
-    # Never removed, it is dated to its first change, as before.
-    assert judged(good, "php8.3-fpm", V7, history[:2], NOBLE).exposed_until == on(26)
+    # And the same if it was never removed (#555).
+    assert judged(good, "php8.3-fpm", V7, history[:2], NOBLE).exposed_until == on(21)
 
 
 @pytest.mark.parametrize(
@@ -821,9 +821,11 @@ def test_what_a_servers_image_had_fixed_exposed_nothing():
     good = read(GOOD.encode())
     gone = [*made, moved, event("remove", None, AFTER, V6)]
     assert judged(PHP83, "php8.5-fpm", None, gone).share == 0.0
-    back = [*made, event("upgrade", V7, on(26), V6), event("remove", None, on(27), V7),
-            event("install", V7, on(28))]  # fmt: skip
+    back = [*made, event("install", V6, on(21)), event("upgrade", V7, on(26), V6),
+            event("remove", None, on(27), V7), event("install", V7, on(28))]  # fmt: skip
     assert judged(good, "php8.3-fpm", V7, back, NOBLE).share == 0.0
+    # A log that starts with the image has its install: without it, lines are missing (#555).
+    assert judged(good, "php8.3-fpm", V7, [*made, *back[3:]], NOBLE).exposed_until == on(26)
     settings = [*made, event("purge", None, on(25), V5)]
     assert judged(good, "php8.3-fpm", None, settings, NOBLE).share == 0.0
     # A vulnerable one in the image counts, and so does anything when lines are missing, or when

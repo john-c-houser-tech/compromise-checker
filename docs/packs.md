@@ -60,25 +60,35 @@ coverage gap in that host's analysis.
   at most a ratio of 10 ([scoring](scoring.md)).
 - **Exposure's end.** The fix's time comes from the package history when it can
   be read; otherwise the last install time is the latest it can have been, and
-  the report says "at the latest". A service still running code from before
-  the fix keeps the host counted as exposed. After an Ubuntu release upgrade,
-  each earlier version is judged by the entries for the release it was
-  installed on, which `base-files`' changes in the package history tell. When
-  they can't, it is judged by the release the host has now: a build of the
-  old release then counts as one that can't be judged, and a package only the
-  old release's entries name isn't counted. What's installed now is always
-  judged by the release the host has now. A package removed
-  while it was fixed, and put back fixed, keeps the date of its fix, unless
-  part of the history is missing, or something else the pack covers was there
-  vulnerable when it came back. A package that isn't installed any more counts
-  until it was fixed or removed.
+  the report says "at the latest". A service still running code from before the
+  fix keeps the host counted as exposed. If a package's first change in the
+  history replaced a version that was fixed already, the fix came before the
+  history starts, and the report says it was by then at the latest. The same
+  goes for a package removed before the history starts, if its settings were
+  left and it is installed again. That takes a history with nothing known to be
+  missing: all there is of it was read, each change follows from the one before,
+  and every package that this check or an earlier one lists as installed since
+  has a line. Otherwise, or if an earlier collection shows the package
+  vulnerable since, the fix came by that first change. A service is always
+  compared with that change. After an Ubuntu release upgrade, each earlier
+  version is judged by the entries for the release it was installed on, which
+  `base-files`' changes in the package history tell. When they can't, it is
+  judged by the release the host has now: a build of the old release then counts
+  as one that can't be judged, and a package only the old release's entries name
+  isn't counted. What's installed now is always judged by the release the host
+  has now. A package removed while it was fixed, and put back fixed, keeps the
+  date of its fix, unless part of the history is missing, or something else the
+  pack covers was there vulnerable when it came back. A package that isn't
+  installed any more counts until it was fixed or removed.
 - **Exposure's end on Rocky Linux, AlmaLinux and RHEL.** Each version in the
   history is judged by the entries for the release its name says it was built
   for (`.el9`). dnf's history says nothing of an upgrade from 9 to 10, nor of
   what `rpm` does by itself. A fix from before the upgrade keeps its date if
   the next version known was fixed too. Where that is the version installed
   now, the whole history must have been read and the upgrade itself must have
-  brought it. A vulnerable version that went without a line in the history
+  brought it. If the first change in the history replaced a fixed version that
+  the upgrade brought, the date is the upgrade's, since what was there before
+  isn't known. A vulnerable version that went without a line in the history
   counts until the latest it can have been there. That is the next line for
   the package, or else the collection. For one that an upgrade to the release
   now replaced or took away, it is the upgrade, which was there by the earliest
@@ -88,8 +98,9 @@ coverage gap in that host's analysis.
   like). Something must show that the version was there before the upgrade: a
   core package's build for the release before, an earlier collection on that
   release, or the version itself, more than a day earlier. Collections from
-  before 0.3.14 don't say which version an update replaced. Where the history
-  doesn't show it either, that version is taken to have been vulnerable.
+  before 0.3.14 don't say which version an update replaced, so a first update
+  from one says only when the fix had come by. Where the history doesn't show
+  it either, that version is taken to have been vulnerable.
 - **Mitigations.** A setting not in place is a finding. Being in place is a
   coverage note, because what an application changes as it runs isn't seen.
 - **Detections.** See below. Findings a whitelist suppresses stay suppressed.

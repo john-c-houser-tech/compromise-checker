@@ -79,12 +79,15 @@ coverage gap in that host's analysis.
   the next version known was fixed too. Where that is the version installed
   now, the whole history must have been read and the upgrade itself must have
   brought it. A vulnerable version that went without a line in the history
-  counts until the latest it can have been there. For one the upgrade replaced
-  or took away, that is the upgrade: at the latest, an earlier collection made
-  on the new release, the last install of the package that names it
-  (`rocky-release` and the like), or the first sign of a build for it among
-  the system's core packages (`glibc`, `systemd` and the like). Otherwise
-  it is the next line for that package, or the collection. Collections from
+  counts until the latest it can have been there. That is the next line for
+  the package, or else the collection. For one that an upgrade to the release
+  now replaced or took away, it is the upgrade, which was there by the earliest
+  of: an earlier collection made on the new release, the last install of the
+  package that names it (`rocky-release` and the like), and the first sign of
+  a build for it among the system's core packages (`glibc`, `systemd` and the
+  like). Something must show that the version was there before the upgrade: a
+  core package's build for the release before, an earlier collection on that
+  release, or the version itself, more than a day earlier. Collections from
   before 0.3.14 don't say which version an update replaced. Where the history
   doesn't show it either, that version is taken to have been vulnerable.
 - **Mitigations.** A setting not in place is a finding. Being in place is a

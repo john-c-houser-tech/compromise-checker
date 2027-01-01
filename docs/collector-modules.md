@@ -1057,10 +1057,12 @@ packages installed system-wide by hand.
   rpm's), going back 400 days or the look-back window if longer, the
   newest 20,000 changes: each install, upgrade, downgrade, reinstall,
   obsoleting or removal with its time, package name, architecture and
-  versions, as `package_change` records. For an update or a downgrade that
-  includes the version it replaced, in dnf's history the row of that
-  transaction for the same package (left out where the history has several
-  versions, or none; a replaced version with no update is sent as a removal). dpkg's rotated logs are read in
+  versions, as `package_change` records. An update or a downgrade also carries
+  the version it replaced. In dnf's history that is the row for it in the same
+  transaction, for the same name and architecture (for the name alone if the
+  architecture changed). It is left out if there are several such versions, or
+  none. A replaced version with no update is sent as a removal. dpkg's rotated
+  logs are read in
   any name logrotate gives them (`.1`, `.2.gz`, `-20261001.gz`) and any
   compression this collector opens. The log's lines are parsed on the
   server and nothing else of them is sent; dpkg's times are the host's

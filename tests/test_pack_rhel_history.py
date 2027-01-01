@@ -275,7 +275,7 @@ def test_a_vulnerable_package_of_nine_left_on_ten_cant_be_judged(version, status
     assert found.status == status
     if status == CANT_JUDGE:
         assert found.packages[0].why == (
-            "left from release 9, where the pack calls it vulnerable; the pack says nothing of it"
+            "a build for release 9, where the pack calls it vulnerable; the pack says nothing of it"
             " on release 10")  # fmt: skip
 
 
@@ -713,3 +713,45 @@ def test_back_after_a_removal_by_an_update_that_doesnt_say_of_what():
     }
     found = judge(BROTLI, TEN, items, [], NOW, True, history, [], True)
     assert found.exposed_until == on(28, 16)
+
+
+def test_a_vendors_build_for_an_earlier_release_went_when_it_went():
+    """A server that never had that release: what was there from its making wasn't taken by an
+    upgrade, whatever the hour it was put on."""
+    made = "2026-01-05T00:00:00+00:00"
+    items = {"almalinux-release x86_64": {"manager": "rpm", "version": "9.9-1.el9"},
+             "bash x86_64": {"manager": "rpm", "version": "5.1-8.el9"}}  # fmt: skip
+    items = {key: item | {"installed": made} for key, item in items.items()}
+    for came in (made, "2026-01-04T23:00:00+00:00", "2026-01-05T01:00:00+00:00"):
+        history = [change("install", "1.0.9-1.el8", came)]
+        found = judge(BROTLI, NINE, items, [], NOW, True, history, [], True)
+        assert (found.exposed_until, found.fix_source) == (NOW.isoformat(), "unseen")
+    # Nor was a fix that came between two of its builds: it was there by the second's line.
+    history = [change("install", "1.0.9-1.el8", on(21)), change("upgrade", LAST, on(25), FIX)]
+    items["brotli x86_64"] = {"manager": "rpm", "version": LAST, "installed": on(25)}
+    found = judge(BROTLI, NINE, items, [], NOW, True, history, [], True)
+    assert (found.exposed_until, found.fix_time_exact) == (on(25), False)
+
+
+def test_one_from_just_before_the_upgrade_needs_a_sign_that_there_was_one():
+    shortly = [change("install", OLD, on(28))]
+    assert judged(shortly).exposed_until == NOW.isoformat()
+    core = change("install", "5.1-9.el9", on(20), name="bash")
+    assert judged([core, *shortly]).exposed_until == on(28, 1)
+    earlier = [(datetime(2026, 10, 24, tzinfo=UTC), {}, "rhel:9")]
+    assert judged(shortly, earlier=earlier).exposed_until == on(28, 1)
+
+
+def test_a_build_for_nine_put_on_after_the_upgrade_wasnt_taken_by_it():
+    core = change("install", "5.1-9.el9", on(20), name="bash")
+    assert judged([core, change("install", OLD, on(29))]).exposed_until == NOW.isoformat()
+
+
+def test_a_fix_between_two_builds_for_different_releases_is_dated_by_the_second():
+    """The first isn't one the pack covers, and nothing shows an upgrade between them."""
+    some = pack(entry("rhel:9", "brotli", FIX, "1.0.9*"), other_builds="not_affected")
+    items = {"almalinux-release x86_64": {"manager": "rpm", "version": "9.9", "installed": on(21)},
+             "brotli x86_64": {"manager": "rpm", "version": LAST, "installed": on(25)}}  # fmt: skip
+    history = [change("install", "0.5-1.el8", on(21)), change("upgrade", LAST, on(25), FIX)]
+    found = judge(some, NINE, items, [], NOW, True, history, [], True)
+    assert (found.exposed_until, found.fix_time_exact) == (on(25), False)

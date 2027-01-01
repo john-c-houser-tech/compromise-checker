@@ -445,7 +445,16 @@ class Lists:
     def behind(self, version: Any, came: datetime, moment: datetime) -> bool:
         """Whether an upgrade of the RHEL family had replaced or taken away a version, there since
         `came`, by `moment`. One it left is in the listing, or was removed with a line for it."""
-        return self.crossed(version) and came <= self.moved <= moment
+        return self.before_it(version, came) and self.moved <= moment
+
+    def before_it(self, version: Any, came: datetime | None) -> bool:
+        """Whether a version, there since `came`, is of an earlier release and was there before the
+        upgrade to the release now. A vendor's build for one can be put on a server that never had
+        it. So something must show a release before: a core package, an earlier collection, or this
+        version from over a day before the first sign of the release now."""
+        if came is None or not self.crossed(version):
+            return False
+        return came <= self.moved if self.climbed else came < self.moved - _UPGRADE_DAY
 
     def unseen(
         self, ends: list, name: str, arch: str | None, version: str, came: datetime,
@@ -456,7 +465,7 @@ class Lists:
         if self.then(name, arch, version, came) not in (VULNERABLE, CANT_JUDGE):
             return
         when = by or self.today
-        if self.crossed(version) and came <= self.moved:
+        if self.before_it(version, came):
             when = min(when, self.moved)
         ends.append(Ended(max(came, when), exact=False, source="unseen"))
 
@@ -697,7 +706,9 @@ def _judge_packages(
                 judged = Judged(
                     key, name, version[:100], installed.isoformat() if installed else None,
                     CANT_JUDGE, None,
-                    f"left from {_in_words(release_then)}, where the pack calls it vulnerable;"
+                    (f"a build for {_in_words(release_then)}," if manager == "rpm"  # by its name
+                     else f"left from {_in_words(release_then)},")
+                    + " where the pack calls it vulnerable;"
                     f" the pack says nothing of it on {_in_words(release)}",
                 )  # fmt: skip
         if judged is not None:
@@ -904,7 +915,7 @@ def _arrival(
     can have been, earlier if an earlier collection had this very version."""
     parts = package.key.split(" ")
     arch = parts[1] if len(parts) > 1 else None
-    since, left, last = None, None, None
+    since, left, last, last_at = None, None, None, None
     already = returned = False  # fixed at the first change; back after a removal
     events = _events(history, package.name, arch)
     for event in events:
@@ -928,10 +939,14 @@ def _arrival(
             since = None  # what was there isn't known: for all that is, vulnerable
         elif lists.crossed(last, version):
             if since is None and before == FIXED and when is not None:
-                # The upgrade brought it fixed.
-                came = min(when, lists.moved).isoformat()
-                since = event | {"time": came, "type": "package.upgrade", "source": "unseen"}
-        last = version
+                # It came fixed, with the upgrade if that was between the two.
+                by = min(when, lists.moved) if lists.before_it(last, last_at) else when
+                since = event | {
+                    "time": by.isoformat(),
+                    "type": "package.upgrade",
+                    "source": "unseen",
+                }
+        last, last_at = version, when
         if event is events[0] and event.get("type") != "package.install":
             already = before == FIXED
         if version is None and before == FIXED:

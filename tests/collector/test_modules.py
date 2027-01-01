@@ -9595,7 +9595,8 @@ class Fail2banHistoryTests(FixtureRoot):
         records = collect(self.root, ["network"], days=30)
         self.assertEqual([e["action"] for e in self.entries(records)], ["ban"])
         complete = datetime.datetime.fromisoformat(self.summary(records)["complete_from"])
-        window = datetime.datetime.fromtimestamp(NOW - 31 * DAY, datetime.timezone.utc)
+        # By the clock now: NOW is when this file was loaded, minutes ago on a busy runner.
+        window = datetime.datetime.fromtimestamp(time.time() - 31 * DAY, datetime.timezone.utc)
         self.assertLess(abs((complete - window).total_seconds()), 60)
 
     def test_a_long_lines_piece_is_never_a_line(self):

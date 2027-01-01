@@ -383,7 +383,10 @@ def test_a_report_on_several_hosts_leaves_out_one_whose_analysis_is_stopped(
 
 def test_a_stop_while_reading_an_earlier_bundle_is_kept_with_that_one_too(home, slow, children):
     """After a parser change, say, an analysis reads its previous bundle again: if that
-    is what never ends, it is left out too, and the next analysis goes ahead."""
+    is what never ends, it is left out too, and the next analysis goes ahead.
+
+    It is to blame if reading it took half the limit or more. So starting the child can take
+    6 of the 12 seconds: with a limit of 3, a busy runner took more than that."""
     _, store, identity, config = home
     add_bundle(home, "b0", 0, host_records())
     add_bundle(home, "b1", 10, host_records())  # never analysed: read again by b2's
@@ -392,7 +395,7 @@ def test_a_stop_while_reading_an_earlier_bundle_is_kept_with_that_one_too(home, 
     analysis_limit.analyze(store, "web01", identity, config.recipients, "b0")
     slow.reading({"b1": 120})
     with pytest.raises(AnalysisStopped):
-        analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=3)
+        analysis_limit.analyze(store, "web01", identity, config.recipients, "b2", seconds=12)
     assert slow.started.exists()
     stopped = store.stopped("web01")
     assert set(stopped) == {"b1", "b2"}

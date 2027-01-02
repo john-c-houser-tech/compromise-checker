@@ -10,7 +10,7 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## 0.3.14 (2027-01-03)
+## 0.3.14 (2027-01-02)
 
 - Security fix: someone with root could mount a folder over one of the system's own, such as a
   folder in `/usr/lib`, and hide the files there. The report didn't name the mount. It said that the

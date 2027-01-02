@@ -140,6 +140,7 @@ said once; clearer words and titles. John approved the wording the same day. The
 VoiceOver onto anything that can, and out of the box.
 
 **Tried again in Safari (John, the same day):** the form, the wrong code, "See F-n in order", the
-updates and the heavy click work. Still open: a page's name isn't said as it opens (Control+Option+F2
-says it); the practice site's own certificate warning may be talking over it, so try with a trusted
-one first. A Mac's Force click opens Safari's preview of a link, on any site, unless it's turned off.
+updates and the heavy click work. A page's name isn't said as it opens (Control+Option+F2 says it).
+On 2027-01-02, with a certificate the Mac trusts, Control+Option+Space on a link gave the same words
+here and on nouriloop.com, without the name: that's Safari and VoiceOver on any site, and nothing to
+change. A Mac's Force click opens Safari's preview of a link, on any site, unless it's turned off.

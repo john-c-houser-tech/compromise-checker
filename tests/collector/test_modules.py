@@ -11278,8 +11278,6 @@ class PackageHistoryReviewTests(FixtureRoot):
 
     def test_a_log_that_isn_t_read_is_said(self):
         """A copy in zstd, or a log that is a link: the history isn't whole."""
-        from checker.snapshot import _gap_sections
-
         self.write("var/log/dpkg.log.1.zst", b"x", age_days=3)
         self.write("srv/own.log", b"")
         Path(self.root, "var/log/dpkg.log").symlink_to("/srv/own.log")
@@ -11291,8 +11289,12 @@ class PackageHistoryReviewTests(FixtureRoot):
         }
         self.assertEqual(said["/var/log/dpkg.log.1.zst"]["reason"], "zstd can't be opened here")
         self.assertIn("a link", said["/var/log/dpkg.log"]["reason"])
-        for data in said.values():
-            self.assertEqual(_gap_sections("software", "not_examined", data), {"package_history"})
+        # tests/test_snapshot.py has what the history makes of such a record. Not here: these tests
+        # run on systems without the libraries that the checker's own side needs.
+        sections = {path: data.get("section") for path, data in said.items()}
+        self.assertEqual(
+            sections, {"/var/log/dpkg.log.1.zst": None, "/var/log/dpkg.log": "package_history"}
+        )
         self.assertEqual(named(records, "package_history_absent"), [])
 
     def test_logs_rotated_while_they_are_read(self):

@@ -2190,6 +2190,9 @@ def test_pacman_gaps_land_in_their_sections():
     gap = lambda **data: _gap_sections("software", "not_examined", data)  # noqa: E731
     assert gap(path="/var/lib/pacman/local") == {"packages"}
     assert gap(path="/var/log/pacman.log.1") == {"package_history"}
+    # A dpkg log that wasn't read (a link, a copy in zstd): as the collector sends it.
+    assert gap(path="/var/log/dpkg.log", section="package_history") == {"package_history"}
+    assert gap(path="/var/log/dpkg.log.1.zst") == {"package_history"}
     # A LogFile pacman.conf moves: the collector names its section.
     assert gap(path="/srv/logs/pacman.log", section="package_history") == {"package_history"}
     assert gap(path="/etc/pacman.d/mirrorlist") == {"software_files"}

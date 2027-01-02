@@ -3008,7 +3008,10 @@ def exec_findings(snapshot, results, baseline=None):
         baseline_snapshot=baseline, official=results,
     )  # fmt: skip
     found, _ = run_checks(context)
-    return [(f.band, f.title, f.variant) for f in found if f.check == "pam.changes"]
+    return [  # "writable": a file that isn't root's is a finding of its own
+        (f.band, f.title, f.variant)
+        for f in found if f.check == "pam.changes" and f.variant != "writable"
+    ]  # fmt: skip
 
 
 def test_a_pam_exec_line_its_signed_package_ships_is_information_from_the_first_check():

@@ -47,6 +47,11 @@
    "status": "ran"
   },
   {
+   "check": "files.covered",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
    "check": "files.deceptive",
    "findings": 0,
    "status": "ran"
@@ -240,6 +245,15 @@
   },
   {
    "check": "persistence.ld_preload",
+   "findings": 0,
+   "status": "ran"
+  },
+  {
+   "check": "persistence.start_programs",
+   "status": "this bundle is the baseline"
+  },
+  {
+   "check": "persistence.unit_folders",
    "findings": 0,
    "status": "ran"
   },

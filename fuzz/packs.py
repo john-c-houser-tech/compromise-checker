@@ -156,13 +156,16 @@ def _collections() -> dict[str, tuple]:
             raise AssertionError(f"the harness's earlier collection didn't read: {problem}")
         for name, changes in (("ubuntu", ()), ("fixed", _FIXED), ("rocky", _ROCKY)):
             events, snapshot = _told(state, changes)
+            then = before, earlier
+            if name == "fixed":  # so was it at the check before, which came after the fix
+                then = _told(_analysis._pack(_analysis._repair(lines)), changes)
             if name == "ubuntu":
                 events = sorted(events + logged, key=lambda e: (e.corrected or "", e.source))
                 snapshot.live["web_logs_summary"] = {
                     "access_logs_opted_in": True, "access_sent": 1, "error_sent": 1,
                 }  # fmt: skip
                 snapshot.live["exec_records_summary"] = {"starts": 1}
-            _COLLECTIONS[name] = (events, snapshot, before, earlier)
+            _COLLECTIONS[name] = (events, snapshot, *then)
     return _COLLECTIONS
 
 

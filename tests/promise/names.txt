@@ -32,6 +32,12 @@ check container.privileged
 check container.privileged new
 check container.privileged standing
 check files.backdated
+check files.covered
+check files.covered automount
+check files.covered disk
+check files.covered kernel
+check files.covered unlisted
+check files.covered unread
 check files.deceptive
 check files.dev
 check files.privileged
@@ -64,6 +70,8 @@ check kernel.taint unloaded
 check logs.cleared
 check logs.cleared deleted
 check logs.cleared journal_removed
+check logs.cleared package_lines
+check logs.cleared package_record
 check logs.cleared replaced
 check logs.cleared truncated
 check logs.journald_config
@@ -138,6 +146,7 @@ check pam.changes first_look
 check pam.changes include_only
 check pam.changes new_package
 check pam.changes official_update
+check pam.changes order
 check pam.changes owner_changed
 check pam.changes owner_unverified
 check pam.changes owners_cut
@@ -151,6 +160,7 @@ check pam.changes unexamined
 check pam.changes unhashed
 check pam.changes version_unknown
 check pam.changes version_unverified
+check pam.changes writable
 check persistence.at_jobs
 check persistence.changes
 check persistence.changes at
@@ -171,6 +181,12 @@ check persistence.homes home_bin_shadow
 check persistence.homes linger
 check persistence.homes unit
 check persistence.ld_preload
+check persistence.start_programs
+check persistence.start_programs own
+check persistence.start_programs program
+check persistence.start_programs settings
+check persistence.start_programs updated
+check persistence.unit_folders
 check process.executable
 check process.executable deleted
 check process.executable kernel_thread
@@ -223,6 +239,7 @@ check sshd.config forwarding
 check sshd.config keys
 check sshd.config other
 check sudo.rules
+check sudo.rules order
 check system.reboot
 check system.reboot operator
 check system.reboot planned
@@ -330,6 +347,7 @@ snapshot section log_config
 snapshot section logging
 snapshot section mail_config
 snapshot section mail_files
+snapshot section mounts
 snapshot section network_files
 snapshot section package_changes
 snapshot section package_history
@@ -345,10 +363,12 @@ snapshot section shell_history
 snapshot section software_files
 snapshot section ssh_files
 snapshot section sshd_config
+snapshot section start_programs
 snapshot section startup
 snapshot section sudo_files
 snapshot section sudo_rules
 snapshot section systemd
+snapshot section unit_folders
 snapshot section unowned_executables
 snapshot section unusual_files
 snapshot section web_config

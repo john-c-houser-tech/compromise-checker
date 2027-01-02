@@ -348,6 +348,9 @@ def _new_unit_place(context: Context, path: str, item: dict) -> str | None:
     now = context.snapshot.live.get("systemd_scope")
     if context.baseline_snapshot is None or not isinstance(now, dict):
         return None
+    if folder := item.get("unit_folder"):  # one that systemd was told to look in
+        known = context.baseline_snapshot.sections.get("unit_folders")
+        return None if known and folder in known.items else _late(item, context)
     then = context.baseline_snapshot.live.get("systemd_scope")
     home = _home_of(path, item)
 
@@ -529,12 +532,59 @@ def _bin_tier(names: frozenset[str] | None, path: str, item: dict | None = None)
     return "system" if name in names else "other"
 
 
+_TRANSIENT = re.compile(r"/run/(?:user/[0-9]+/)?systemd/transient/")
+# The folders of a signed-in account's systemd in memory, each file of which is judged itself.
+_IN_MEMORY = re.compile(
+    r"(/run/user/[0-9]+/systemd/)"
+    r"(?:user\.control|transient|generator\.early|user|user\.attached|generator|generator\.late)/"
+)
+_STARTS = (".service", ".timer", ".socket", ".path")
+
+
 def _transient_scope(path: str) -> bool:
-    # Every login and `systemd-run --scope` makes one: only services and
-    # timers made at run time are a way to keep something running.
-    return path.startswith("/run/systemd/transient/") and not path.endswith(
-        (".service", ".timer", ".socket", ".path")
-    )
+    """A scope systemd made for a login, or its settings: every login and `systemd-run --scope`
+    makes one. Only services and timers made at run time are a way to keep something running."""
+    made = _TRANSIENT.match(path)
+    if made is None:
+        return False
+    unit, _, setting = path[made.end() :].partition("/")
+    if setting:  # a folder of settings belongs to its unit: x.service.d/y.conf says what x starts
+        return (
+            unit.endswith(".d")
+            and not unit.removesuffix(".d").endswith(_STARTS)
+            and setting.endswith(".conf")
+            and "/" not in setting
+        )
+    return not unit.endswith(_STARTS)
+
+
+def _made_by_systemd(context: Context, path: str, item: dict) -> bool:
+    """A unit in memory for a signed-in account that says nothing new, by what the collector saw
+    in it (made_from): it starts nothing, or is made of an autostart entry that is judged itself
+    or a D-Bus service of a package's. Also a link to another unit in that memory that is judged
+    there: to a file, as what is in a folder goes by the names the link gives it."""
+    own = _IN_MEMORY.match(path)
+    if own is None:
+        return False
+    if item.get("type") == "l":
+        target = str(item.get("resolved") or "")
+        there = (context.items("systemd").get(target) or {}).get("type")
+        inside = _IN_MEMORY.match(target)
+        return (
+            there == "-"
+            and inside is not None
+            and inside[1] == own[1]
+            and not _transient_scope(target)
+        )
+    if _transient_scope(path):
+        return True
+    made_from = item.get("made_from")
+    if made_from == "dbus":
+        services = context.snapshot.live.get("dbus_services") or {}
+        return services.get("complete") is True and item.get("made_from_file") not in (
+            None, *(services.get("unowned") or ())
+        )  # fmt: skip
+    return made_from in ("nothing", "autostart")
 
 
 @check("persistence.ld_preload", "/etc/ld.so.preload and loader variables in processes")
@@ -646,6 +696,8 @@ def changes(context: Context) -> list[Finding]:
         for path, item in diff["added"].items():
             if not _is_file(item) or _transient_scope(path) or _not_loaded(section, path, item):
                 continue
+            if _made_by_systemd(context, path, item):
+                continue
             result = config_result(context, section, path)
             unseen = None
             if item.get("reached_from"):
@@ -733,6 +785,8 @@ def changes(context: Context) -> list[Finding]:
         for path, fields in diff["changed"].items():
             current = context.items(section).get(path, {})
             if not _is_file(current) or _not_loaded(section, path, current):
+                continue
+            if _made_by_systemd(context, path, current):
                 continue
             if current.get("devices_only") is True:
                 continue
@@ -918,7 +972,8 @@ def homes(context: Context) -> list[Finding]:
             )
         )
     for path, item in context.items("systemd").items():
-        if _in_home(path, item) and _is_file(item) and "/systemd/user" in path:
+        in_memory = _IN_MEMORY.match(path) is not None and not _made_by_systemd(context, path, item)
+        if _is_file(item) and (in_memory or (_in_home(path, item) and "/systemd/user" in path)):
             findings.append(
                 Finding(
                     "persistence.homes",
@@ -959,4 +1014,57 @@ def homes(context: Context) -> list[Finding]:
                     variant="autostart",
                 )
             )
+    return findings
+
+
+def _listed(names: list) -> str:
+    names = list(dict.fromkeys(str(name) for name in names))
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+
+
+@check("persistence.unit_folders", "Folders systemd was told to load services from")
+def unit_folders(context: Context) -> list[Finding]:
+    """A variable can make systemd load services from any folder. No server tried has one. The
+    XDG ones of an account's own systemd are left out: desktops use them, and the units in the
+    folders they name are judged like any (John, 2027-01-01)."""
+    findings = []
+    baseline = context.baseline_snapshot
+    looked = baseline is not None and "unit_folders" in baseline.sections
+    before = baseline.sections["unit_folders"].items if looked else {}
+    for path, item in sorted(context.items("unit_folders").items()):
+        known = (before.get(path) or {}).get("told") or []
+        told = [
+            (whose, variable) for whose, variable in item.get("told") or []
+            if str(variable).startswith("SYSTEMD_") and [whose, variable] not in known
+        ]  # fmt: skip
+        if not told:
+            continue
+        whose = [
+            "the server" if who == "server"
+            else "every account" if who == "every account"
+            else f"the account with UID {who}"
+            for who, _ in told
+        ]  # fmt: skip
+        since = (
+            "new since the baseline" if looked
+            else "the baseline's check didn't look for this" if baseline
+            else "there is no baseline to compare with"
+        )  # fmt: skip
+        where = path if path.startswith("/") else "a folder whose name systemd can't show"
+        how = "changed" if path in before else "added"
+        findings.append(
+            Finding(
+                "persistence.unit_folders",
+                "systemd was told to load services from another folder",
+                COMPROMISE,
+                "high" if looked else "medium",
+                f"systemd also looks for services in {where}, for {_listed(whose)}, as"
+                f" {_listed([v for _, v in told])} says: {since}",
+                [f"path:{path}"],
+                [context.change_ref("unit_folders", path, how)]
+                if looked
+                else [{"item": ["unit_folders", path]}],
+                new=context.new_since_previous("unit_folders", path),
+            )
+        )
     return findings

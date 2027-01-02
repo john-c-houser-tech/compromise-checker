@@ -60,7 +60,13 @@ coverage gap in that host's analysis.
   at most a ratio of 10 ([scoring](scoring.md)).
 - **Exposure's end.** The fix's time comes from the package history when it can
   be read; otherwise the last install time is the latest it can have been, and
-  the report says "at the latest". A service still running code from before the
+  the report says "at the latest". An install time from before the last vulnerable
+  version the history names isn't believed: then it's by the first collection
+  since that has the fix. Nor is a line that dates a fix or a removal before a
+  collection that still listed a vulnerable version, unless by no more than 26
+  hours, as a log's times can be hours off: then it's 26 hours after the line at
+  the latest. Lines earlier collections stored are put back where
+  the history has lost them. A service still running code from before the
   fix keeps the host counted as exposed. If a package's first change in the
   history replaced a version that was fixed already, the fix came before the
   history starts, and the report says it was by then at the latest. The same

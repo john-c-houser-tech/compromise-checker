@@ -12,8 +12,10 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from checker import package_log
 from checker.checks import COMPROMISE, Context, Finding, check, parse_time
 from checker.checks.log_files import holds, same_file
+from checker.events import Event
 
 # Logs whose shrinking or vanishing matters most (by name, anywhere under
 # /var/log): login records and the authentication, system and audit logs.
@@ -168,7 +170,14 @@ def _files(snapshot) -> dict[str, dict[str, Any]]:
 @check(
     "logs.cleared",
     "Logs cleared, truncated, replaced or deleted since the previous collection",
-    variants=("truncated", "deleted", "replaced", "journal_removed"),
+    variants=(
+        "truncated",
+        "deleted",
+        "replaced",
+        "journal_removed",
+        "package_lines",
+        "package_record",
+    ),
 )
 def cleared(context: Context) -> list[Finding]:
     """Against the previous bundle's log manifest: a log that is the same file
@@ -185,7 +194,7 @@ def cleared(context: Context) -> list[Finding]:
     at medium, naming it."""
     before, now = _files(context.previous_snapshot), _files(context.snapshot)
     if not before or not now:
-        return []
+        return _package_lines(context)
     # A listing cut short on either side: a missing log may just be unlisted.
     complete = not any(
         s is not None and s.live.get("log_manifest_truncated")
@@ -250,7 +259,89 @@ def cleared(context: Context) -> list[Finding]:
             finding.summary += f" (a compressed rotated copy exists, unverified: {copy})"
         findings.append(finding)
     findings += _journal_removed(before, now, complete)
+    return findings + _package_lines(context)
+
+
+HISTORY_FILES = {
+    "dpkg": "/var/log/dpkg.log",
+    "pacman": "/var/log/pacman.log",
+    "rpm": "/var/lib/dnf/history.sqlite",
+}
+
+
+def _package_lines(context: Context) -> list[Finding]:
+    """Lines of the package history that the baseline's check, or one since, read and that aren't
+    there now. Lines gone from among others are high: rotation takes the oldest. The whole record,
+    or all a log file had, gone or begun anew, is medium, as someone freeing space does that too
+    (John, 2027-01-01)."""
+    section = context.snapshot.sections.get("package_history")
+    absent = bool(context.snapshot.live.get("package_history_absent"))
+    if section is None or not (section.complete or absent):
+        return []  # the coverage says that it wasn't read whole
+    now = parse_time(context.collected_at) if context.collected_at else None
+    since = min(filter(None, (context.baseline_time, context.previous_time)), default="")
+    begins = parse_time(since) if since else None
+    # Not those from before the baseline, which accepted it.
+    checks = [c for c in context.earlier_checks() if begins and c.collected >= begins]
+    earlier = [c.events for c in checks]
+    # New unless the last check that could have said so did.
+    could = next((c for c in reversed(checks) if c.whole()), None)
+    last = package_log.lost(context.events, [could.events] if could else [])
+    findings = []
+    for manager, one in sorted(package_log.lost(context.events, earlier).items()):
+        path, before = HISTORY_FILES.get(manager, manager), last.get(manager)
+        cut = one.cut(now or datetime.now(UTC))
+        if one.holes:
+            lines, band, variant = one.holes, "high", "package_lines"
+            title = "Lines are missing from the package history"
+            text = f"{len(lines)} change(s) an earlier check read aren't there now, though older"
+            text += f" ones are: {_changes(lines)}"
+        elif one.emptied:
+            lines, band, variant = one.emptied, "medium", "package_record"
+            title = "The package history was emptied, deleted or cut short"
+            files = {e.source.partition(":")[2] for e in lines}
+            path = files.pop() if len(files) == 1 else path
+            text = f"none of the {len(lines)} change(s) an earlier check read in "
+            text += f"{len(files)} of its files" if files else "this file"
+            text += f" is there now, though older ones are, the newest: {_changes(lines[-1:])}"
+        elif cut:
+            lines, band, variant = cut, "medium", "package_record"
+            title = "The package history was emptied, deleted or cut short"
+            text = (
+                f"none of the {len(lines)} change(s) an earlier check read is there now"
+                if one.all_gone
+                else f"its oldest {len(lines)} change(s), which an earlier check read, aren't"
+                " there now"
+            )
+            text += f", the newest: {_changes(lines[-1:])}"
+        else:
+            continue
+        findings.append(
+            Finding(
+                "logs.cleared",
+                title,
+                COMPROMISE,
+                band,
+                f"{path}: {text}",
+                [f"path:{path}"],
+                [],
+                new=could is None
+                or (before is not None and bool(before.holes or before.emptied or before.early)),
+                variant=variant,
+            )
+        )
     return findings
+
+
+def _changes(lines: list[Event]) -> str:
+    shown = []
+    for event in lines[-3:][::-1]:
+        fields = event.fields
+        version = fields.get("version") or fields.get("previous") or ""
+        day = str(event.corrected or event.time)[:10]
+        shown.append(f"{event.type.split('.')[-1]} {fields.get('name')} {version} ({day})")
+    more = f"; and {len(lines) - 3} more" if len(lines) > 3 else ""
+    return "; ".join(shown) + more
 
 
 def _journal_removed(before, now, complete) -> list[Finding]:

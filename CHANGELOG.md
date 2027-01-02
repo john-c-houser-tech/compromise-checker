@@ -12,6 +12,35 @@ reviewed.
 
 ## 0.3.14 (2027-01-03)
 
+- Security fix: someone with root could mount a folder over one of the system's own, such as a
+  folder in `/usr/lib`, and hide the files there. The report didn't name the mount. It said that the
+  search left out folders, and then counted other findings for less. Such a mount is now a finding
+  (`files.covered`), and so is one over the kernel's own lists, which could hide a kernel module. A
+  disk added since the baseline where servers do have one, such as `/usr/local`, is a low finding,
+  and so is one set to connect only when it's used. The check covers the logs in `/var/log` too. In
+  the folders it covers, only findings about files under the mount count for less, and only if the
+  mount is a high finding itself. Btrfs subvolumes in them are searched now. With a baseline from an
+  earlier version, the first report says that the baseline didn't look at mounts.
+- Security fix: three places where something can start by itself weren't checked. A service in memory
+  for a signed-in account, in `/run/user`, is now judged as other services are. A folder that systemd
+  was told to load services from is a finding (`persistence.unit_folders`), and its files are checked.
+  So is a new or changed program on the start-up disk that isn't from an installed package
+  (`persistence.start_programs`), such as a replaced boot loader on Ubuntu. That one needs a baseline
+  from this version on. To see which folders systemd uses, the collector now also runs
+  `systemctl show --property=UnitPath`, which only reads.
+- Security fix: putting lines of sudoers, sshd's configuration or a PAM file in another order can
+  give an account more rights, or let someone log in, with no new line. That wasn't reported. Now it
+  counts as an added line does (`sudo.rules`, `sshd.config`, `pam.changes`), where the order matters.
+- Security fix: setting an rpm package's own install time back made a server look fixed earlier than
+  it was. A fix or a removal is no longer dated before the last time the package history, or an
+  earlier check, shows that the package was vulnerable. An install time in year 1 no longer stops the analysis.
+- Security fix: on Ubuntu, a program replaced with a link to another file wasn't reported. Now it's
+  a changed file (`package.changed`), critical for the programs intruders replace most.
+- Security fix: deleting a fix's line from the server's record of package changes made the server
+  look exposed for less time, which lowered the estimate. On Rocky Linux, AlmaLinux and RHEL that
+  wasn't reported, and elsewhere only as a shorter log. Lines that an earlier check read and that
+  are gone are now a high finding, or medium if the whole record is (`logs.cleared`). The estimate
+  uses the lines and the package lists that the server's earlier checks stored.
 - Arch Linux's signing keys are refreshed. Three packagers' keys ran out on 2026-12-31 in the
   versions before this one, which since then can't check the packages they signed.
 - The image library that comes with the PDF reports is updated to Pillow 13.1.0, which fixes many
@@ -56,6 +85,18 @@ reviewed.
   history lacks lines, or if an earlier check shows the package vulnerable after the history starts.
   A package that is gone now, and was fixed already at its first change, counts until that change in
   those cases too; before, it could read as "not affected".
+- The report says when a part of the package history wasn't read: a copy of dpkg's log in zstd, a
+  package log that is a link, or an update that dnf didn't finish. The history then counts as
+  incomplete.
+- A PAM file that others than root can write is now a high finding, at the first check too.
+- GnuPG's own programs, in `/usr/lib/gnupg`, are now compared with their package. They were left out
+  with the folders that hold people's keys. So are programs that share one file under two names and
+  that their package lists in `/bin`, such as `bzip2` on Ubuntu 22.04.
+- On Ubuntu, a package that another one replaced completely now counts as removed then.
+- A boot loader or kernel in `/boot` that differs from its package, or is missing, is now a high
+  finding. It was low. On Rocky Linux, AlmaLinux, RHEL and Arch a replaced kernel gave no finding at all.
+- Settings that systemd holds in memory for a service, in `/run/systemd/transient`, are now judged.
+  They were taken for those of a login.
 
 ## 0.3.13 (2026-12-31)
 

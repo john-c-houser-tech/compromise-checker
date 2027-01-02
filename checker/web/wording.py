@@ -271,7 +271,8 @@ def _only_by_time(host: FleetHost) -> bool:
 
 def _only_upper_limit(host: FleetHost, pack: str) -> bool:
     """When the fix arrived is only a latest time, so "it was open" can't be claimed: there's
-    no package history, or part of it couldn't be read, so a first install looks like a fix."""
+    no package history, part of it couldn't be read, so a first install looks like a fix, or the
+    fix came before it starts."""
     exact = (host.pack_records.get(pack) or {}).get("fix_time_exact", True)
     return not exact or host.package_history_incomplete
 

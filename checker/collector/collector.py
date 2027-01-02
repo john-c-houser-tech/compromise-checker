@@ -23,6 +23,7 @@ import contextlib
 import datetime
 import errno
 import fnmatch
+import functools
 import glob
 import gzip
 import hashlib
@@ -62,7 +63,7 @@ try:
 except ImportError:
     resource = None
 
-COLLECTOR_VERSION = "0.3.13"
+COLLECTOR_VERSION = "0.3.14"
 PROTOCOL = 1
 MASKING_VERSION = 8
 
@@ -884,6 +885,7 @@ class Run:
             len(parts) > 1
             and parts[-2] in _GNUPG_HOMES
             and not (key_file and parts[-1] in _GNUPG_PUBLIC)
+            and not (key_file and opened.startswith(_GNUPG_PROGRAMS))
         ):
             return "is in a GnuPG home; only its public ring and trust database are hashed"
         if info.st_nlink > 1 and (
@@ -1362,6 +1364,9 @@ class Walk:
         self.errors = 0
         self.unexamined = 0  # entries not examined (a mount the walk won't enter)
         self.unseen = 0  # those, and what couldn't be looked at: not what was gone by then
+        self.unseen_mounts = 0  # of them, network drives and automounted folders (mount_risk)
+        self.left_mounts = []  # where those are, and other file systems: the first MAX_LEFT_MOUNTS
+        self.left_system_mounts = []  # of those, the ones in the system's places (_touches)
         self.not_descended = {"depth": 0, "other_filesystem": 0, "pruned": 0}
         self.truncated_reason = None
 
@@ -1371,6 +1376,9 @@ class Walk:
             "entries": self.entries,
             "errors": self.errors,
             "unseen": self.unseen,
+            "unseen_mounts": self.unseen_mounts,
+            "left_mounts": self.left_mounts,
+            "left_system_mounts": self.left_system_mounts,
             "not_descended": dict(self.not_descended),
             "truncated": self.truncated_reason is not None,
             "truncated_reason": self.truncated_reason,
@@ -1380,6 +1388,18 @@ class Walk:
         if self.enter:
             summary["entered"] = self.entered
         return summary
+
+    def _left_mount(self, absolute):
+        if len(self.left_mounts) >= MAX_LEFT_MOUNTS:
+            return
+        self.left_mounts.append(masked(absolute)[0])
+        # By the name the kernel's table has for it: /opt can be a link to another disk's folder,
+        # and mounts there aren't sent.
+        folder, _, name = absolute.rpartition("/")
+        folder, risk = resolve_links(folder or "/")
+        real = None if risk else _join(folder, name)
+        if real and _touches(real):
+            self.left_system_mounts.append(masked(real)[0])
 
     def _first_summary(self):
         """Whether every folder the `first` patterns matched was walked
@@ -1541,6 +1561,8 @@ class Walk:
                             if self.first and self._first_name(item.name):
                                 self._first_undescended += 1
                             self._unlisted(depth + 1)
+                            self.unseen_mounts += 1
+                            self._left_mount(absolute)
                             yield self._counted({"path": absolute, "not_examined": risk})
                             continue
                         try:
@@ -1569,7 +1591,10 @@ class Walk:
                             if mounted and absolute in self.enter and is_local_disk(absolute):
                                 mounted = False
                                 self.entered += 1
+                            if mounted and _in_places(absolute) and _same_mount(fd, item.name):
+                                mounted = False  # a Btrfs subvolume, which is no mount
                             if mounted:
+                                self._left_mount(absolute)
                                 entry["not_descended"] = "other_filesystem"
                                 self.not_descended["other_filesystem"] += 1
                             elif depth + 1 >= self.max_depth:
@@ -1611,6 +1636,9 @@ COMMANDS = {
     # takes rules from a directory (sudo_input_logging): what sudo applies
     # to that account, read for input logging and never sent.
     "sudo": ("/usr/bin/sudo", "/bin/sudo"),
+    # Only `systemctl show --property=UnitPath`: the folders systemd loads units from, which a
+    # variable can change (named_unit_folders). It reads; nothing is started or loaded.
+    "systemctl": ("/usr/bin/systemctl", "/bin/systemctl"),
 }
 # A fixed, minimal environment: nothing from the login session reaches a command.
 _COMMAND_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
@@ -2353,6 +2381,8 @@ SYSTEM_LOCATIONS = ("/etc/", "/usr/", "/lib/", "/lib64/", "/var/log/", "/run/")
 _GNUPG_PRIVATE_PARTS = frozenset({"private-keys-v1.d", "openpgp-revocs.d"})
 _GNUPG_PRIVATE_NAMES = frozenset({"secring.gpg", "secring.gpg~", "secring.kbx"})
 _GNUPG_HOMES = frozenset({"gnupg", ".gnupg"})
+# GnuPG's own programs and data, which its package puts there: no one's home. Only hashed.
+_GNUPG_PROGRAMS = ("/usr/lib/gnupg/", "/usr/share/gnupg/")
 _GNUPG_PUBLIC = frozenset({"pubring.gpg", "pubring.kbx", "trustdb.gpg"})
 # Cron's and at's spools: crontabs and queued jobs, whose lines are the
 # evidence. Users write them only through crontab(1) and at(1). Read only by
@@ -2802,6 +2832,7 @@ BOOT_DISK_FILESYSTEMS = frozenset(
 )
 OVERLAY_FILESYSTEMS = frozenset(("overlay", "aufs", "fuse.fuse-overlayfs"))
 _MOUNTS = None
+MAX_LEFT_MOUNTS = 50  # paths a walk names of those it left for a mount
 
 
 def _mount_text(field):
@@ -2814,13 +2845,74 @@ def _mountinfo():
     return _raw_path(f"/proc/{os.getpid()}/mountinfo")
 
 
+class _HeldTable:
+    """This process's table of mounts, opened before anything else (main) and read through that:
+    someone who sees the collector start and mounts something over its folder in /proc can't show
+    it another table."""
+
+    fd = None
+    own = True  # whether what was opened is the kernel's, and this process's
+
+    @classmethod
+    def hold(cls):
+        folder = None
+        try:
+            folder = os.open(
+                _raw_path(f"/proc/{os.getpid()}"), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+            )
+            cls.fd = os.open("mountinfo", os.O_RDONLY | os.O_CLOEXEC, dir_fd=folder)
+            cls.own = ROOT != "/" or cls._is_own(folder)
+        except OSError:
+            cls.own = False  # read by its name instead, for the mounts to keep out of
+        finally:
+            if folder is not None:
+                os.close(folder)
+
+    @classmethod
+    def _is_own(cls, folder):
+        facts = os.open("stat", os.O_RDONLY | os.O_CLOEXEC, dir_fd=folder)
+        try:
+            return (
+                os.read(facts, 32).split(b" ")[0] == str(os.getpid()).encode()
+                and _in_procfs(facts)
+                and _in_procfs(cls.fd)
+            )
+        finally:
+            os.close(facts)
+
+    @classmethod
+    def release(cls):
+        if cls.fd is not None:
+            os.close(cls.fd)
+        cls.fd, cls.own = None, True
+
+
+def _in_procfs(fd):
+    """Whether an open file is in the kernel's /proc: fstatfs's type, the first number it gives.
+    True where the C library can't be asked."""
+    try:
+        facts = ctypes.create_string_buffer(512)
+        if ctypes.CDLL(None, use_errno=True).fstatfs(fd, facts) != 0:
+            return False
+    except (OSError, AttributeError):
+        return True
+    return ctypes.c_long.from_buffer(facts).value == 0x9FA0
+
+
+def _open_mountinfo():
+    if _HeldTable.fd is None:
+        return open(_mountinfo(), "rb")
+    os.lseek(_HeldTable.fd, 0, os.SEEK_SET)  # the kernel then makes the table anew
+    return os.fdopen(os.dup(_HeldTable.fd), "rb")
+
+
 def mount_table():
     """(mount point, file system type), deepest and most recent first."""
     global _MOUNTS
     if _MOUNTS is None:
         mounts = []
         try:  # raw: path() itself consults this table
-            with open(_mountinfo(), "rb") as table:
+            with _open_mountinfo() as table:
                 # surrogateescape, as the walk's own names: the kernel escapes
                 # only spaces, tabs, newlines and backslashes, so a byte that
                 # isn't UTF-8 comes raw, and must match the path it guards.
@@ -2843,6 +2935,29 @@ def mount_table():
         mounts.sort(reverse=True)
         _MOUNTS = [(point, fstype) for _, _, point, fstype in mounts]
     return _MOUNTS
+
+
+def _mount_id(fd):
+    """The mount an open file or folder is in, as the kernel numbers them; None if unknown."""
+    for line in (read_small(f"/proc/{os.getpid()}/fdinfo/{fd}") or "").splitlines():
+        if line.startswith("mnt_id:"):
+            return line.split()[-1]
+    return None
+
+
+def _same_mount(fd, name):
+    """Whether the folder `name` in the open folder `fd` is in the same mount, although it has a
+    device number of its own: a Btrfs subvolume. It isn't in the table of mounts, so a walk that
+    left it out would leave files unseen that nothing else says are there."""
+    try:
+        inside = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+    except OSError:
+        return False
+    try:
+        found = _mount_id(inside)
+        return found is not None and found == _mount_id(fd)
+    finally:
+        os.close(inside)
 
 
 def is_local_disk(point):
@@ -3974,6 +4089,7 @@ def module_pam(run):
     for folder in PAM_VENDOR_DIRS:
         run.check_time()
         record_pam_vendor_dir(run, module, folder)
+    record_pam_access(run, module, names)
     if user_nsswitch:
         # Its database lines as they are, as for nsswitch.conf (nsswitch_line).
         run.check_time()
@@ -4013,6 +4129,54 @@ def module_pam(run):
                 run.stream.record(module, "module_file", entry)
             run.stream.record(module, "walk_summary", walk.summary())
             run.check_time()
+
+
+def record_pam_access(run, module, names):
+    """Who can change PAM's settings beside what each file's own mode says: the folders they are
+    in (whoever can write one can replace its files), and the files with an access list."""
+    files = list(names)
+    for folder in PAM_VENDOR_DIRS:
+        try:
+            files += [_join(folder, name) for name in list_directory(folder, MAX_DIR_FILES, run)[0]]
+        except OSError:
+            continue
+    folders, listed = {"/etc/pam.d", *PAM_VENDOR_DIRS}, []
+    for absolute in files:
+        run.check_time()
+        real, risk = resolve_links(absolute)
+        if risk or not real:
+            continue
+        folders.add(real.rsplit("/", 1)[0] or "/")
+        if has_access_list(real):
+            listed.append(masked(real)[0])
+    listed = sorted(set(listed))
+    if listed:
+        run.stream.record(module, "access_lists", {"paths": listed[:200]})
+    # PAM's own first: links in them can lead to any number of others.
+    own = ["/etc/pam.d", *PAM_VENDOR_DIRS]
+    folders = own + sorted(folders.difference(own))
+    if len(listed) > 200 or len(folders) > 100:
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": "/etc/pam.d", "reason": "it leads to more folders than are looked at"},
+        )
+    done = set()
+    for folder in folders[:100]:
+        real, risk = resolve_links(folder)
+        try:
+            info = None if risk or not real or real in done else os.lstat(path(real))
+        except OSError:
+            info = None
+        if info is None or not stat.S_ISDIR(info.st_mode):
+            continue
+        done.add(real)
+        run.stream.record(
+            module,
+            "pam_folder",
+            {"path": masked(real)[0], "mode": f"{stat.S_IMODE(info.st_mode):04o}",
+             "uid": info.st_uid, "gid": info.st_gid, "access_list": has_access_list(real)},
+        )  # fmt: skip
 
 
 def record_pam_vendor_dir(run, module, folder):
@@ -4159,6 +4323,12 @@ def collect_tree(
             units["recorded"].add(entry["path"])
             if entry.get("type") == "l" and "error" not in entry:
                 unit_link_facts(run, module, entry, units)
+            elif entry.get("type") == "-" and "made_from" in units:
+                made_from, source = unit_made_from(entry["path"], units["made_from"])
+                if made_from:
+                    entry["made_from"] = made_from
+                if source:
+                    entry["made_from_file"] = masked(source)[0]
         if follow is not None and entry.get("type") == "l" and "error" not in entry:
             followed_link_facts(run, module, entry, follow, system=not extra)
         run.stream.record(module, "file", entry)
@@ -4576,6 +4746,387 @@ HOME_UNIT_DIRS = (
 )
 
 
+# What a signed-in account's systemd keeps in memory, in /run/user/<uid>.
+RUNTIME_DIR = "/run/user"
+RUNTIME_UNIT_DIRS = tuple(
+    "systemd/" + name
+    for name in (
+        "user.control", "transient", "generator.early", "user", "user.attached", "generator",
+        "generator.late",
+    )
+)  # fmt: skip
+MAX_RUNTIME_USERS = 200
+AUTOSTART_DIR = "/etc/xdg/autostart"
+DBUS_SERVICE_DIRS = ("/usr/share/dbus-1/services", "/usr/share/dbus-1/accessibility-services")
+# Settings that start nothing and hand nothing to what is started.
+QUIET_SETTINGS = frozenset((
+    "After", "Before", "CollectMode", "Description", "Documentation", "ExitType", "KillMode",
+    "PartOf", "RemainAfterExit", "Restart", "Slice", "SourcePath", "TimeoutSec", "TimeoutStartSec",
+    "TimeoutStopSec", "Type",
+))  # fmt: skip
+# What systemd puts before an autostart entry's command: its own test of the desktop, and GNOME's
+# and KDE's of an entry's condition. They read settings and start nothing.
+AUTOSTART_CONDITIONS = frozenset((
+    "/usr/lib/systemd/systemd-xdg-autostart-condition",
+    "/lib/systemd/systemd-xdg-autostart-condition",  # Ubuntu 22.04
+    "/usr/libexec/gnome-systemd-autostart-condition",
+    "/usr/lib/gnome-systemd-autostart-condition",
+    "/usr/bin/kde-systemd-start-condition",
+))  # fmt: skip
+_UNIT_LINE = re.compile(r"^([A-Za-z][A-Za-z0-9-]*)=(.*)")
+_DBUS_UNIT = re.compile(r"dbus-:[0-9.]+-([A-Za-z0-9_.-]+)@[0-9]+\.service")
+
+
+def _unit_settings(text):
+    """A unit file's settings as (name, value), or None if any of it could be read another way
+    than this does: systemd joins lines at a backslash and ends them at \r too."""
+    if text is None or len(text) >= 65536 or any(c < " " and c not in "\n\t" for c in text):
+        return None
+    found = []
+    for line in text.split("\n"):
+        if not line or line[0] in "#;[":
+            if line.endswith("\\"):
+                return None
+            continue
+        match = _UNIT_LINE.fullmatch(line)
+        if match is None or line.endswith("\\"):
+            return None
+        found.append(match.groups())
+    return found
+
+
+def _words(text):
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return None
+
+
+def _same_command(unit, source):
+    """Whether a unit's command is the one in the file it was made from: systemd gives the
+    program's whole path, and leaves out what stands for a file (%u)."""
+    unit = [w.replace("$$", "$").replace("%%", "%") for w in _words(unit.lstrip(":")) or []]
+    source = [w for w in _words(source) or [] if not re.fullmatch(r"%[A-Za-z]", w)]
+    if not unit or not source or unit[1:] != source[1:]:
+        return False
+    return unit[0] == source[0] or (
+        "/" not in source[0]
+        and unit[0].rpartition("/")[0] in SYSTEM_COMMAND_DIRS
+        and unit[0].endswith("/" + source[0])
+    )
+
+
+def _started_by(text, group):
+    """The command (Exec=) in a .desktop or D-Bus service file's own group, if it has just one.
+    Other groups hold a menu's actions, which nothing starts by itself."""
+    found, inside, groups = [], False, 0
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            inside = line == group
+            groups += inside
+        elif inside and line.partition("=")[0].strip() == "Exec":
+            found.append(line.partition("=")[2].strip())
+    return found[0] if len(found) == 1 and groups == 1 else None
+
+
+def unit_made_from(absolute, homes):
+    """Why a unit in memory says nothing new, and the file it was made from: "nothing" if it starts
+    and sets nothing (a drop-in with an order), "autostart" if it is what systemd makes of an
+    entry in an autostart folder that module_startup reads, "dbus" if D-Bus started it for a
+    service file (whether a package owns that is for system_files to say). Else (None, None)."""
+    settings = _unit_settings(read_small(absolute))
+    if settings is None:
+        return None, None
+    more = [(k, v) for k, v in settings if k not in QUIET_SETTINGS and not k.startswith("X-")]
+    if not more:
+        return "nothing", None
+    commands = [v for k, v in more if k == "ExecStart" and v]
+    checks = [v for k, v in more if k == "ExecCondition"]
+    if len(commands) != 1 or any(k not in ("ExecStart", "ExecCondition") for k, _ in more):
+        return None, None
+    if any(";" in v for v in commands + checks):
+        return None, None  # it can part two commands on one line
+    folder, _, name = absolute.rpartition("/")
+    if folder.endswith("/systemd/generator.late"):
+        source = next((v for k, v in settings if k == "SourcePath"), "")
+        places = [AUTOSTART_DIR, *(_join(h["home"], ".config/autostart") for h in homes)]
+        if source.rpartition("/")[0] not in places or any(
+            (_words(c) or [""])[0] not in AUTOSTART_CONDITIONS for c in checks
+        ):
+            return None, None
+        wanted = _started_by(read_small(source), "[Desktop Entry]")
+        if wanted and _same_command(commands[0], wanted):
+            return "autostart", source
+        return None, None
+    match = _DBUS_UNIT.fullmatch(name)
+    if match and not checks and folder.endswith("/systemd/transient"):
+        for place in DBUS_SERVICE_DIRS:
+            source = f"{place}/{match.group(1)}.service"
+            wanted = _started_by(read_small(source), "[D-BUS Service]")
+            if wanted and _same_command(commands[0], wanted):
+                return "dbus", source
+    return None, None
+
+
+def collect_runtime_units(run, module, seen, places, recorded, homes):
+    """Units in memory for each signed-in account: they run without a file on a disk."""
+    try:
+        names, cut = list_directory(RUNTIME_DIR, MAX_RUNTIME_USERS, run)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        reason = exc.reason if isinstance(exc, UnsafePath) else str(exc)
+        run.stream.record(module, "not_examined", {"path": RUNTIME_DIR, "reason": reason})
+        return
+    if cut:
+        reason = f"more than {MAX_RUNTIME_USERS} accounts"
+        run.stream.record(module, "not_examined", {"path": RUNTIME_DIR, "reason": reason})
+    accounts, _ = read_accounts()
+    for name in names:
+        if not re.fullmatch(r"[0-9]{1,10}", name):
+            continue
+        own = [f"{RUNTIME_DIR}/{name}/{d}" for d in RUNTIME_UNIT_DIRS]
+        who = sorted(a["name"] for a in accounts or [] if str(a.get("uid")) == name)[:5]
+        extra = {"accounts": who, "runtime_uid": int(name)}
+        units = linked_from(places + tuple(d + "/" for d in own), recorded)
+        units["made_from"] = homes
+        for directory in own:
+            collect_tree(
+                run, module, directory, seen, choose=_no_text, extra=extra, units=units
+            )  # fmt: skip
+        collect_linked_folders(run, module, units, extra)
+
+
+# Variables that name folders for systemd to look in instead of its own, and what it adds to
+# each. The XDG ones count for an account's systemd alone.
+UNIT_PATH_VARIABLES = {
+    "SYSTEMD_UNIT_PATH": ("",),
+    "SYSTEMD_GENERATOR_PATH": ("",),
+    "SYSTEMD_ENVIRONMENT_GENERATOR_PATH": ("",),
+    "XDG_CONFIG_HOME": ("/systemd/user.control", "/systemd/user", "/systemd/user.attached"),
+    "XDG_CONFIG_DIRS": ("/systemd/user",),
+    "XDG_DATA_HOME": ("/systemd/user",),
+    "XDG_DATA_DIRS": ("/systemd/user",),
+}
+MAX_UNIT_FOLDERS = 20
+MAX_SETTINGS_BYTES = 1 << 20  # of a system.conf or user.conf
+MAX_MANAGERS = 200
+
+
+def _named_folders(name, value, system, start="/"):
+    """The folders a variable names, as systemd would look in them: one that isn't a whole path
+    counts from the folder systemd runs in."""
+    if system and name.startswith("XDG_"):
+        return
+    for part in value.split(":"):
+        if part:
+            for more in UNIT_PATH_VARIABLES[name]:
+                yield os.path.normpath("/" + (_join(start, part) + more).lstrip("/"))
+
+
+_ESCAPED = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|([0-7]{3})|(.))")
+_ESCAPES = {"s": " ", "n": "\n", "t": "\t"}
+
+
+def _unescaped(word):
+    """A word of a settings file as systemd reads it: \\x2f is a slash."""
+
+    def one(match):
+        if match.group(3) is not None:
+            return _ESCAPES.get(match.group(3), match.group(3))
+        code = int(match.group(1), 16) if match.group(1) else int(match.group(2), 8)
+        return chr(code & 0xFF)
+
+    return _ESCAPED.sub(one, word)
+
+
+def _settings_variables(text):
+    """(name, value) of each of these variables in the ManagerEnvironment= lines of a system.conf
+    or user.conf: systemd sets them for itself, which its table of variables in /proc lacks.
+    (None, line) for a line whose words can't be told surely."""
+    lines, held = [], ""
+    for line in (text or "").splitlines():
+        if held and line.lstrip()[:1] in ("#", ";"):
+            continue  # a comment inside a continued line: systemd leaves it out
+        held += line
+        if held.endswith("\\"):
+            held = held[:-1] + " "
+            continue
+        lines.append(held)
+        held = ""
+    for line in [*lines, held]:
+        name, _, value = line.strip().partition("=")
+        if name.strip() != "ManagerEnvironment":
+            continue
+        # Quotes hold words together; what is escaped is put back after that.
+        words = None if re.search(r"\\[\"']|\0", value) else _words(value.replace("\\", "\0"))
+        if words is None:
+            yield None, line
+            continue
+        for word in words:
+            variable, _, folder = _unescaped(word.replace("\0", "\\")).partition("=")
+            if variable in UNIT_PATH_VARIABLES:
+                yield variable, folder  # a "%V" in it stays as it is: it was named all the same
+            elif "%" in variable:
+                yield None, line
+
+
+def _conf_files(run, folders):
+    """The settings files in these folders and their .d folders: [(file, text)]."""
+    for file in folders:
+        found = [file]
+        try:
+            names, _ = list_directory(file + ".d", 1000, run)
+            found += [f"{file}.d/{n}" for n in names if n.endswith(".conf")]
+        except OSError:
+            pass
+        for name in found:
+            target, risk = resolve_links(name)
+            text = None if risk else read_small(target, MAX_SETTINGS_BYTES)
+            if text:
+                yield name, text
+
+
+def _home_settings(homes):
+    """(uid, [its systemd's settings file]) of each home; -1 if it isn't known whose it is."""
+    uids = {a["name"]: a["uid"] for a in read_accounts()[0] or []}
+    for home in homes:
+        owner = home.get("owner_uid", next((uids.get(n) for n in home["accounts"]), None))
+        yield -1 if owner is None else owner, [_join(home["home"], ".config/systemd/user.conf")]
+
+
+def named_unit_folders(run, homes):
+    """What systemd was told of folders to look in, besides its own: {folder: {(uid, variable)}}
+    (uid None for the server's systemd, -1 for every account's), the command run to ask it, and
+    the settings files that couldn't be read surely. Asked of systemd (`systemctl show`, which
+    only reads), and read from its processes' variables and its settings files."""
+    found, unclear = {}, []
+
+    def add(folder, variable, uid):
+        found.setdefault(folder, set()).add((uid, variable))
+
+    asked = capture_command(run, "systemctl", ["show", "--property=UnitPath"], seconds=10.0)
+    shown = (asked.get("output") or b"").decode("utf-8", "surrogateescape").strip("\n")
+    used = {k: asked[k] for k in ("argv", "executable_sha256") if k in asked}
+    if asked.get("status") != 0 or asked.get("output_cut") or not shown.startswith("UnitPath="):
+        used["problem"] = asked.get("failed") or f"exit status {asked.get('status')}"
+    else:
+        # Parted by spaces, with no quotes: for a name that has one, "[unprintable]" is shown.
+        for folder in filter(None, shown.partition("=")[2].split(" ")):
+            whole = folder.startswith("/")
+            add(os.path.normpath(folder) if whole else folder, "SYSTEMD_UNIT_PATH", None)
+    for uid, environ, start in systemd_managers(run):
+        for item in environ.split(b"\0"):
+            name, _, value = item.decode("utf-8", "surrogateescape").partition("=")
+            if name in UNIT_PATH_VARIABLES:
+                for folder in _named_folders(name, value, uid is None, start):
+                    add(folder, name, uid)
+    settings = [
+        (None, [f for f in SYSTEMD_FILES if f.endswith("/system.conf")]),
+        (-1, [f for f in SYSTEMD_FILES if f.endswith("/user.conf")]),  # every account's
+        *_home_settings(homes),
+    ]
+    for uid, files in settings:
+        for file, text in _conf_files(run, files):
+            if len(text) >= MAX_SETTINGS_BYTES:
+                unclear.append(file)
+            for name, value in _settings_variables(text):
+                if name is None:
+                    unclear.append(file)
+                    continue
+                for folder in _named_folders(name, value, uid is None):
+                    add(folder, name, uid)
+    return found, used, sorted(set(unclear))
+
+
+def systemd_managers(run):
+    """(uid, its variables, the folder it runs in) of each systemd that loads units: the server's
+    (uid None), and the one of each signed-in account. Not a container's, whose folders are
+    others."""
+    try:
+        pids = sorted(int(n) for n in os.listdir(path("/proc")) if n.isdigit())
+    except OSError:
+        return
+    here, left = read_link("/proc/1/ns/mnt"), MAX_MANAGERS
+    for pid in pids:
+        base = f"/proc/{pid}"
+        if left <= 0 or run.out_of_time():
+            return
+        if pid != 1:
+            if (read_proc(base + "/comm", 64) or b"").strip() != b"systemd":
+                continue
+            args = (read_proc(base + "/cmdline", 4096) or b"").split(b"\0")
+            if b"--user" not in args or read_link(base + "/ns/mnt") != here:
+                continue
+        try:
+            uid = None if pid == 1 else os.stat(path(base)).st_uid
+        except OSError:
+            continue
+        left -= 1
+        environ, _ = read_proc_bounded(base + "/environ", ENVIRON_BYTES)
+        start = read_link(base + "/cwd") or "/"
+        yield uid, environ or b"", start if start.startswith("/") else "/"
+
+
+def collect_named_folders(run, module, seen, recorded, homes):
+    """What is in those folders, as in systemd's own, but never any text. Each is recorded, also
+    one that is empty or missing: it was named for a reason. All are recorded before any is
+    searched, so that a folder full of files can't keep the others out of the report."""
+    own = set(SYSTEMD_DIRS)
+    private = {_join(h["home"], d) for h in homes for d in HOME_UNIT_DIRS}
+    private |= {resolve_links(d)[0] or d for d in private}
+    found, used, unclear = named_unit_folders(run, homes)
+    wanted = {}
+    for folder, told in found.items():
+        in_memory = re.fullmatch(RUNTIME_DIR + r"/[0-9]+/(.*)", folder)
+        ordinary = folder in private or (in_memory and in_memory.group(1) in RUNTIME_UNIT_DIRS)
+        told = {(uid, v) for uid, v in told if uid is None or not ordinary}
+        if folder not in own and told:
+            wanted[folder] = told
+
+    def order(folder):  # the server's first, and the desktops' own variables last
+        told = wanted[folder]
+        return (
+            all(uid is not None for uid, _ in told),
+            all(v.startswith("XDG_") for _, v in told),
+            folder,
+        )
+
+    chosen = sorted(wanted, key=order)[:MAX_UNIT_FOLDERS]
+    for folder in chosen:
+        told = sorted(wanted[folder], key=lambda t: (t[0] is not None, t[0] or 0, t[1]))
+        for uid, variable in told:
+            run.stream.record(
+                module,
+                "unit_folder",
+                {
+                    "path": masked(folder)[0],
+                    "variable": variable,
+                    "uid": uid,
+                    "system": uid is None,
+                },
+            )
+    run.stream.record(
+        module,
+        "unit_folders_summary",
+        {
+            "named": len(wanted),
+            "complete": len(wanted) <= MAX_UNIT_FOLDERS,
+            "unclear": [masked(file)[0] for file in unclear[:20]],
+            "command": used,
+            "running": os.path.isdir(path("/run/systemd/system")),  # systemd runs this server
+        },
+    )
+    for folder in chosen:
+        if not folder.startswith("/"):
+            continue  # one whose name systemd can't show
+        units = linked_from((folder.rstrip("/") + "/", *(d + "/" for d in SYSTEMD_DIRS)), recorded)
+        extra = {"unit_folder": masked(folder)[0]}
+        collect_tree(run, module, folder, seen, choose=_no_text, extra=extra, units=units)
+        collect_linked_folders(run, module, units, extra)
+
+
 def _no_text(relative):
     return False
 
@@ -4647,7 +5198,7 @@ def module_systemd(run):
         {
             "files": [],
             "dirs": list(HOME_UNIT_DIRS),
-            "system": [*SYSTEMD_FILES, *SYSTEMD_DIRS, LINGER_DIR],
+            "system": [*SYSTEMD_FILES, *SYSTEMD_DIRS, LINGER_DIR, RUNTIME_DIR],
             "links": True,  # and follows links out of them
         },
     )
@@ -4693,6 +5244,8 @@ def module_systemd(run):
     record_linked_files(run, module, system, None, system["later"])
     for units, extra in linked:
         collect_linked_folders(run, module, units, extra)
+    collect_runtime_units(run, module, seen, places, recorded, homes)
+    collect_named_folders(run, module, seen, recorded, homes)
 
 
 def linked_from(places, recorded, system=False):
@@ -5685,7 +6238,11 @@ def digest_of(run, absolute, algorithm="md5", walked=False):
         return None, str(exc)
     # A package list could name a protected file (or a diversion lead to
     # one): the same rules as for any hash apply before a byte is read.
-    refusal = run.refusal(absolute, info, key_file=True, walked=walked)
+    opened = absolute
+    if info.st_nlink > 1:  # judged by where it is: /bin can be a link to /usr/bin
+        folder, name = absolute.rsplit("/", 1)
+        opened = (resolve_links(folder or "/")[0] or "").rstrip("/") + "/" + name
+    refusal = run.refusal(opened, info, key_file=True, walked=walked)
     if refusal:
         raw.close()
         return None, REFUSED + refusal
@@ -5703,6 +6260,20 @@ def digest_of(run, absolute, algorithm="md5", walked=False):
         except OSError as exc:
             return None, str(exc)
     return digest.hexdigest(), None
+
+
+def not_a_file_now(absolute):
+    """What stands where a package put a regular file, or None if it's still one: the program
+    started is then the one a link leads to, and no digest would say so."""
+    try:
+        mode = os.lstat(path(absolute)).st_mode
+        if stat.S_ISREG(mode):
+            return None
+        if stat.S_ISLNK(mode):
+            return "a link to " + masked(os.readlink(path(absolute))[:500])[0] + " now"
+    except OSError:
+        return None
+    return "not a regular file now"
 
 
 def _package_order(item):
@@ -5829,6 +6400,8 @@ def verify_dpkg(run, module):
         kind = "missing" if problem == "missing" else "unreadable" if problem else "changed"
         if problem and problem.startswith(REFUSED):
             kind = "refused"  # a protected file: never read, not even to hash
+        elif kind == "unreadable" and not_a_file_now(actual_path):
+            kind, problem = "changed", not_a_file_now(actual_path)
         counts[kind] += 1
         details = {"package": package, "path": absolute, "result": kind}
         if actual_path != absolute:
@@ -6096,6 +6669,47 @@ def record_package_services(run, module, entries, packages):
             )
 
 
+_KERNEL = re.compile(r"^(?:/usr)?/lib/modules/([^/]+)/vmlinuz$")
+
+
+def verify_kernel_copies(run, module, entries, counts):
+    """Each installed kernel's copy in /boot against the digest its package has for the one in
+    /lib/modules: the package lists the copy as %ghost, with no content. One that is missing is
+    said only if another is there: a server can start its kernels from elsewhere. Returns "time"
+    if that ran out."""
+    digests = {}
+    for entry in entries:
+        found = _KERNEL.match(entry[1])
+        if found and entry[2] and entry[3]:
+            digests[found.group(1)] = entry[2], entry[3]
+    missing, there = [], 0
+    for entry in entries:
+        package, absolute = entry[:2]
+        known = digests.get(absolute[len("/boot/vmlinuz-") :])
+        if not absolute.startswith("/boot/vmlinuz-") or not entry[5] & RPMFILE_GHOST or not known:
+            continue
+        actual, problem = digest_of(run, absolute, known[1])
+        if problem == "time":
+            return "time"
+        if problem == "missing":
+            missing.append((package, absolute))
+            continue
+        there += 1
+        if actual == known[0]:
+            continue
+        other = not_a_file_now(absolute) if problem else None
+        kind = "changed" if other or not problem else "unreadable"
+        if problem and problem.startswith(REFUSED):
+            kind = "refused"
+        counts[kind] += 1
+        reason = other or problem
+        report_package_change(run, module, package, absolute, kind, False, reason)
+    for package, absolute in missing if there else ():
+        counts["missing"] += 1
+        report_package_change(run, module, package, absolute, "missing", False)
+    return None
+
+
 def verify_rpm(run, module, database):
     """rpm -V's checks, done here from rpm's own database: digest, symlink
     target, mode, owner and group of every installed file (owners compared
@@ -6124,7 +6738,7 @@ def verify_rpm(run, module, database):
     }
     config = {"checked": 0, "changed": 0, "missing": 0}
     critical_total = sum(1 for e in entries if _package_order(e) == 0 and not e[5] & RPMFILE_GHOST)
-    critical_checked, cut = 0, None
+    critical_checked, cut = 0, verify_kernel_copies(run, module, entries, counts)
     folders_changed = set()  # the packages with a folder whose mode isn't theirs
     uid_names, gid_names = local_id_names()
     for (
@@ -6249,6 +6863,7 @@ def verify_rpm(run, module, database):
             if problem:
                 kind = "refused" if problem.startswith(REFUSED) else "unreadable"
                 counts[kind] += 1
+                problem = not_a_file_now(absolute) or problem
                 report_package_change(run, module, package, absolute, kind, is_config, problem)
             else:
                 tally["changed"] += 1
@@ -6300,7 +6915,7 @@ def local_id_names():
 
 def report_package_change(run, module, package, absolute, result, is_config, reason=None, **extra):
     details = {"package": package, "path": absolute, "result": result}
-    if reason and result in ("unreadable", "refused"):
+    if reason:
         details["reason"] = reason
     details.update(extra)
     run.stream.record(module, "conffile_changed" if is_config else "package_file_changed", details)
@@ -7778,7 +8393,209 @@ def module_system_files(run):
     record_config_owners(run, module, owners, owners_complete, facts, links)
     record_repository_owners(run, module, owners, owners_complete, facts, links)
     record_unowned_boot_files(run, module, manager, owners, owners_complete, facts, links)
+    record_dbus_services(run, module, owners, owners_complete, links)
+    record_start_programs(run, module, manager, owners, owners_complete, links)
     run.check_time()
+
+
+# Where servers mount the start-up disk. It is one only if it has the EFI folder; a start-up entry
+# can then name a program anywhere on it.
+START_DISKS = ("/boot/efi", "/efi", "/boot")
+START_SETTINGS = "grub.cfg"
+# Packages' own copies of such programs: shim's and grub's on Ubuntu, systemd's, fwupd's.
+# Also the kernels that Arch and others copy to a start-up disk mounted on /boot.
+START_PROGRAM_COPY = re.compile(r"(?:\.efi(?:\.[a-z.]+)?|/modules/[^/]+/vmlinuz)$", re.IGNORECASE)
+MAX_START_FILES = 2000
+MAX_START_PROGRAMS = 200
+# To hash, in all: a start-up program can hold a kernel and its archive.
+MAX_START_BYTES = 2 << 30
+
+
+# The forms the RHEL family's installer and its grub package write (gen_grub_cfgstub).
+_GRUB_SEARCH = re.compile(
+    r"search((?: --(?:no-floppy|root-dev-only|fs-uuid))*) --set=([a-z]+) ([0-9A-Fa-f-]{4,64})"
+)
+_GRUB_PREFIX = re.compile(r"set prefix=\(\$([a-z]+)\)((?:/[A-Za-z0-9@_-]+)+)")
+_GRUB_NEXT = re.compile(r"configfile (?:\$prefix|\(\$([a-z]+)\)((?:/[A-Za-z0-9@_-]+)+))/grub\.cfg")
+
+
+def grub_starts(text):
+    """ "<disk's UUID> <file>" for a grub.cfg that only hands over to another one on a disk it
+    names, or None for one that says anything else. The package writes the installer's again in
+    other words."""
+    lines = [line for line in (" ".join(raw.split()) for raw in text.splitlines()) if line]
+    if len(lines) == 4 and lines[2] == "export $prefix":
+        del lines[2]
+    if len(lines) != 3:
+        return None
+    found = [p.fullmatch(x) for p, x in zip((_GRUB_SEARCH, _GRUB_PREFIX, _GRUB_NEXT), lines)]
+    if not all(found) or "--fs-uuid" not in found[0].group(1):
+        return None
+    disk, folder = found[1].groups()
+    named = (found[2].group(1) or disk, found[2].group(2) or folder)
+    if disk != found[0].group(2) or named != (disk, folder):
+        return None
+    return f"{found[0].group(3).lower()} {folder}/grub.cfg"
+
+
+def _is_program(run, absolute):
+    """Whether a file is one the firmware can start, by its first two bytes: a start-up entry can
+    name a file of any name."""
+    try:
+        raw, _ = open_regular_file(absolute)
+    except (OSError, ValueError):
+        return False
+    with raw:
+        try:
+            return raw.read(2) == b"MZ"
+        except OSError:
+            return False
+
+
+def _start_disks():
+    """The start-up disks that can be looked at: [(folder, whether something is mounted there)]."""
+    found, seen = [], set()
+    mounted = {point for point, _ in mount_table()}
+    for disk in START_DISKS:
+        directory, risk = resolve_links(disk)
+        try:
+            there = not risk and stat.S_ISDIR(os.lstat(path(_join(directory, "EFI"))).st_mode)
+            info = os.lstat(path(directory)) if there else None
+        except OSError:
+            info = None
+        # None, or a disk that isn't connected; or the same one again (/efi and /boot/efi).
+        if info is not None and (info.st_dev, info.st_ino) not in seen:
+            seen.add((info.st_dev, info.st_ino))
+            found.append((directory, directory in mounted))
+    return found
+
+
+def _kernel_copies(run, disks):
+    """The kernels in /boot on an rpm or a pacman system that has its start-up disk elsewhere, and
+    whether they were all seen. Each is a copy of the one in /lib/modules, made when it's
+    installed: an rpm package lists it with no content to compare, and Arch's doesn't list it, so
+    package_verify can't."""
+    if any(disk == "/boot" for disk, _ in disks):
+        return [], None
+    try:
+        names, cut = list_directory("/boot", MAX_START_FILES, run)
+    except OSError:
+        return [], None
+    found = []
+    for name in names:
+        if name.startswith("vmlinuz"):
+            try:
+                info = os.lstat(path("/boot/" + name))
+            except OSError:
+                continue
+            entry = {"path": masked("/boot/" + name)[0], "size": info.st_size, "uid": info.st_uid,
+                     "gid": info.st_gid, "mode": f"{stat.S_IMODE(info.st_mode):04o}"}  # fmt: skip
+            if stat.S_ISLNK(info.st_mode):
+                # The boot loader follows it: the kernel it leads to is what starts.
+                real, risk = resolve_links("/boot/" + name)
+                entry["real"] = None if risk else real
+                try:
+                    entry["size"] = os.lstat(path(real)).st_size if entry["real"] else 0
+                except OSError:
+                    entry["real"] = None
+            elif not stat.S_ISREG(info.st_mode):
+                entry["real"] = None
+            found.append(entry)
+    return found, not cut
+
+
+def record_start_programs(run, module, manager, owners, complete, links):
+    """Each start-up program that no package owns, with its hash and whether an installed package
+    has the same file elsewhere: grub's and shim's packages on Ubuntu put copies of theirs on the
+    start-up disk. Those a package owns are package_verify's. Also each grub.cfg in the EFI folder,
+    whose ever it is: on Rocky a package lists it, but has no content for it to compare. The same
+    goes for the kernels in /boot there, and on Arch."""
+    disks = _start_disks()
+    kernels, every = _kernel_copies(run, disks) if manager in ("rpm", "pacman") else ([], None)
+    run.stream.record(
+        module,
+        "start_programs_summary",
+        {
+            "looked": [disk for disk, _ in disks] + ["/boot"] * (every is not None),
+            "mounted": [disk for disk, mounted in disks if mounted],
+            "compared": bool(complete) and owners is not None,
+        },
+    )
+    files, whole = [(kernel, False) for kernel in kernels], every is not False
+    for disk, _ in disks:
+        walk = Walk(run, disk, max_depth=32, max_entries=MAX_START_FILES, hash_files=None)
+        inside = _join(disk, "efi").lower() + "/"  # its file system takes EFI and efi for one
+        for entry in walk:
+            if "error" in entry:
+                whole = False
+            if entry.get("type") != "-" or "error" in entry:
+                continue
+            name = entry["path"].lower()
+            # Not /boot/grub/grub.cfg, which each kernel update can make again.
+            settings = name.startswith(inside) and name.endswith("/" + START_SETTINGS)
+            owned = (owners or {}).get(canonical_path(entry["path"], links)) is not None
+            kernel = name.rsplit("/", 1)[-1].startswith("vmlinuz")
+            if manager == "rpm" and kernel:
+                owned = False  # as in _kernel_copies: its package has nothing to compare
+            # grub starts a kernel whatever its first bytes are.
+            if settings or (not owned and (kernel or _is_program(run, entry["path"]))):
+                files.append((entry, settings))
+        depths = walk.not_descended["depth"]
+        whole = whole and walk.truncated_reason is None and not (walk.errors or depths)
+    copies, left = set(), MAX_START_BYTES
+    if any(not settings for _, settings in files):
+        for file in owners or ():
+            if START_PROGRAM_COPY.search(file):
+                run.check_time()
+                copies.add(digest_of(run, file, "sha256", walked=True)[0])
+    for entry, settings in files[:MAX_START_PROGRAMS]:
+        run.check_time()
+        sent = {k: entry[k] for k in ("path", "size", "mode", "uid", "gid", "mtime") if k in entry}
+        sent["settings"] = settings
+        digest, problem = None, "larger than the limit"
+        where = entry.get("real", entry["path"])
+        if where is None:
+            problem = "a link that leads to no file here, or not a regular file"
+        elif entry["size"] <= left:
+            left -= entry["size"]
+            digest, problem = digest_of(run, where, "sha256", walked=True)
+        sent["sha256"] = digest
+        if digest is None:
+            sent["hash_skipped"] = problem
+        elif not settings:
+            sent["packaged"] = digest in copies
+        elif entry["size"] <= 4096:
+            text, _ = read_whole_lines(where, 4096, "surrogateescape")
+            said = (text or "").encode("utf-8", "surrogateescape")
+            if hashlib.sha256(said).hexdigest() == digest and grub_starts(text):
+                sent["starts"] = grub_starts(text)
+        run.stream.record(module, "start_program", sent)
+    run.stream.record(
+        module, "start_programs_done", {"complete": whole and len(files) <= MAX_START_PROGRAMS}
+    )
+
+
+def record_dbus_services(run, module, owners, complete, links):
+    """The D-Bus service files that no package owns: what such a file starts isn't explained by it
+    (persistence.changes)."""
+    unowned, whole = [], bool(complete) and owners is not None
+    for place in DBUS_SERVICE_DIRS:
+        try:
+            names, cut = list_directory(place, 5000, run)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            names, cut = [], True
+        whole = whole and not cut
+        for name in names:
+            file = f"{place}/{name}"
+            if (owners or {}).get(canonical_path(file, links)) is None:
+                unowned.append(masked(file)[0])
+    run.stream.record(
+        module,
+        "dbus_services",
+        {"unowned": unowned[:1000], "complete": whole and len(unowned) <= 1000},
+    )
 
 
 def record_pam_owners(run, module, owners, complete, facts, links):
@@ -9129,20 +9946,110 @@ def probe_hidden(run, module, listed, threads, listed_at_ticks):
 
 
 _PROCESS_MOUNT = re.compile(r"/proc/([0-9]{1,10}|self|thread-self)(/.*)?", re.S)
+# The system's own places: a mount on one, in one, or over a folder that holds one hides files
+# this collector reads, and the server's programs too.
+MOUNT_PLACES = (
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/lib",
+    "/lib32",
+    "/lib64",
+    "/libx32",
+    "/etc",
+    "/boot",
+    "/efi",
+    "/opt",
+    "/var/spool/cron",
+    "/var/lib/dpkg",
+    "/var/lib/rpm",
+    "/var/lib/pacman",
+    "/var/spool/at",
+    "/var/log",
+    "/var/lib/systemd/linger",  # whose services start without a login
+    "/var/lib/dnf",  # what was installed, and when
+    "/var/lib/wtmpdb",  # logins
+    "/var/lib/lastlog",
+    "/run/udev/rules.d",
+    *(place for place in SYSTEMD_DIRS + SYSTEMD_FILES if place.startswith("/run/")),
+)
+# The kernel's own lists and settings that this collector reads, apart from the processes', and
+# from boot_id, which LXC gives each of its containers by a mount.
+KERNEL_PLACES = (
+    "/proc/modules",
+    "/proc/stat",
+    "/proc/uptime",
+    "/proc/sys/kernel/modules_disabled",
+    "/proc/sys/kernel/pid_max",
+    "/proc/sys/kernel/tainted",
+    "/sys/class/net",
+    "/sys/fs/selinux",
+    "/sys/kernel/security",
+    "/sys/module",
+)
+_MOUNT_TOPS = frozenset(place.split("/")[1] for place in MOUNT_PLACES + KERNEL_PLACES)
+MAX_SYSTEM_MOUNTS = 1000  # looked at
+# File systems a local disk can hold: those of a start-up disk, and others. ZFS mounts each of
+# its datasets as one (Ubuntu's installer makes one for /var/lib/dpkg).
+DISK_FILESYSTEMS = BOOT_DISK_FILESYSTEMS | {"zfs", "f2fs", "jfs", "bcachefs"}
+NOT_DISKS = ("/dev/loop", "/dev/ram", "/dev/zram", "/dev/nbd")
+NOT_DISK_NUMBERS = ("1", "7", "43")  # ram, loop and nbd, whatever their node is called
+# The network interfaces' own files are somewhere in here. Containers have mounts over the rest.
+DEVICE_FILES = "/sys/devices"
+DEVICE_FILES_UNREAD = ("/sys/devices/system", "/sys/devices/virtual/powercap")
 
 
-def covered_processes(run, found):
-    """Processes with something mounted on or in their /proc folder, into `found` by PID:
-    where (the folder itself, if that is covered), what is mounted there, and how many such
-    mounts there are. Someone with root does it to hide a process: ps and this collector then
-    read what lies on top, an empty folder or another process's (MITRE's T1564.013). The
-    kernel's table of mounts still says so. It is read to its end, a line at a time, as root
-    can make any number of mounts before the one that matters; not mount_table()'s copy,
-    which stops at a size and was made earlier. A mount over the link /proc/self counts as
-    one over this process. Returns True once all of it was read: False for an empty table,
-    which no server has."""
+def _under(path_, folder):
+    return path_ == folder or path_.startswith(folder + "/")
+
+
+# A signed-in account's units in memory. Every account that is signed in has a file system of its
+# own one folder up, so only a mount from here down hides something.
+_MEMORY_PLACE = re.compile(r"/run/user/[0-9]+/systemd(?:/|$)")
+
+
+def _in_places(absolute):
+    return _MEMORY_PLACE.match(absolute) is not None or any(
+        _under(absolute, place) for place in MOUNT_PLACES
+    )
+
+
+def _touches(point):
+    """Whether a mount point is one of MOUNT_PLACES or KERNEL_PLACES, in one, or holds one. The
+    root folder isn't counted: every server has a file system there."""
+    if point.partition("/")[2].partition("/")[0] not in _MOUNT_TOPS:
+        return False  # quickly, as there can be very many mounts
+    if _under(point, DEVICE_FILES):
+        return not any(_under(point, place) for place in DEVICE_FILES_UNREAD)
+    return _MEMORY_PLACE.match(point) is not None or any(
+        _under(point, place) or _under(place, point) for place in MOUNT_PLACES + KERNEL_PLACES
+    )
+
+
+def _own_file_system(device, root, fstype, source, options):
+    """Whether a mount shows a local disk's whole file system (for Btrfs, a whole subvolume), as
+    /etc/fstab's do: not a folder of one, nor one kept in a file, in memory or elsewhere."""
+    if fstype not in DISK_FILESYSTEMS or source.startswith(NOT_DISKS):
+        return False
+    if device.partition(":")[0] in NOT_DISK_NUMBERS:
+        return False
+    return root == "/" or (fstype == "btrfs" and f"subvol={root}" in options)
+
+
+def read_mounts(run, covered, system):
+    """What is mounted where it can hide something. Processes with something mounted on or in
+    their /proc folder go into `covered`, by PID: where (the folder itself, if that is covered),
+    what is mounted there, and how many such mounts there are. Someone with root does it to hide
+    a process: ps and this collector then read what lies on top, an empty folder or another
+    process's (MITRE's T1564.013). Mounts that touch MOUNT_PLACES or KERNEL_PLACES go into
+    `system`, by the kernel's number for each (system_mounts). The kernel's table of mounts still
+    says so. It is read to its end, a line at a time, as root can make any number of mounts
+    before the one that matters; not mount_table()'s copy, which stops at a size and was made
+    earlier. A mount over the link /proc/self counts as one over this process. Returns True once
+    all of it was read: False for an empty table, which no server has, and for one that isn't
+    this process's own (_HeldTable)."""
     index = None
-    with open(_mountinfo(), "rb") as table:
+    with _open_mountinfo() as table:
         for index, line in enumerate(table):
             if index % 1024 == 0:
                 run.check_time()
@@ -9152,10 +10059,12 @@ def covered_processes(run, found):
             point = _mount_text(fields[4]) if len(fields) > 4 else ""
             match = _PROCESS_MOUNT.fullmatch(point)
             if match is None:
+                if _touches(point) and len(system) <= MAX_SYSTEM_MOUNTS:
+                    system[fields[0]] = _system_mount(fields, right.rstrip("\n").split(" "))
                 continue
             name, inside = match.groups()
             whole = name.isdigit() and not inside
-            cover = found.setdefault(int(name) if name.isdigit() else os.getpid(), {"mounts": 0})
+            cover = covered.setdefault(int(name) if name.isdigit() else os.getpid(), {"mounts": 0})
             cover["mounts"] += 1
             if cover.get("whole") and not whole:
                 continue  # inside what is covered already
@@ -9163,7 +10072,90 @@ def covered_processes(run, found):
             cover["point"], _ = masked(point)
             cover["root"], _ = masked(_mount_text(fields[3]))
             cover["fstype"], _ = masked(right.split(" ")[0])
-    return index is not None
+    return index is not None and _HeldTable.own
+
+
+def _system_mount(fields, rest):
+    """A mount's line in the table, read."""
+    fstype, source, options = (rest + ["", "", ""])[:3]
+    root, source = _mount_text(fields[3]), _mount_text(source)
+    return {
+        "parent": fields[1],
+        "device": fields[2],
+        "root": root,
+        "point": _mount_text(fields[4]),
+        "fstype": fstype,
+        "own": _own_file_system(fields[2], root, fstype, source, _mount_text(options).split(",")),
+        "loop": source.startswith("/dev/loop") or fields[2].startswith("7:"),
+        "partial": fstype == "proc" and "subset=pid" in options.split(","),  # only processes
+    }
+
+
+def _over_itself(mount, parent):
+    """Whether a mount shows the same folder or file as was there: it hides nothing. Containers
+    and services have such mounts, to make a folder read-only."""
+    inside = mount["point"][len(parent["point"].rstrip("/")) :]
+    return mount["device"] == parent["device"] and (
+        mount["root"] == (parent["root"].rstrip("/") + inside or "/")
+    )
+
+
+def _another_kernel(mount, places):
+    """Whether a proc or sysfs isn't the one this server's programs would see at that place: one
+    that leaves out the kernel's lists, or another copy than the one at /proc or /sys, such as a
+    network namespace's own, which shows other interfaces."""
+    if mount["partial"]:
+        return True
+    top = "/" + mount["point"].split("/")[1]
+    whole = [
+        m for m in places.get(top, {}).values()
+        if m is not mount and m["fstype"] == mount["fstype"] and m["root"] == "/"
+    ]  # fmt: skip
+    if mount["fstype"] == "proc" and mount["point"] == "/proc":
+        return False  # a service can have a copy of its own, which shows the same lists
+    return bool(whole) and all(m["device"] != mount["device"] for m in whole)
+
+
+def system_mounts(system):
+    """What is seen at each mount point in `system`, as the records to send. Which mount is on top
+    is told by the kernel's numbers, as one that was moved there keeps its earlier line: it is the
+    one that no other at that place is mounted on. Under a folder mounted over itself it's the one
+    below that counts, and if there is none, the folder isn't sent."""
+    wanted = {m["parent"] for m in system.values()} - set(system)
+    parents = dict(system)
+    with _open_mountinfo() as table:
+        for line in table:
+            left, _, right = line.decode("utf-8", "surrogateescape").partition(" - ")
+            fields = left.split(" ")
+            if fields[0] in wanted and len(fields) > 4:
+                parents[fields[0]] = _system_mount(fields, right.rstrip("\n").split(" "))
+    places = {}
+    for number, mount in system.items():
+        places.setdefault(mount["point"], {})[number] = mount
+    for point, layers in places.items():
+        below = {m["parent"] for m in layers.values()}
+        kinds = [m["fstype"] for m in layers.values()]
+        for number in [n for n in layers if n not in below] or list(layers):
+            mount = layers[number]
+            for _ in layers:
+                parent = parents.get(mount["parent"])
+                if parent is None or not _over_itself(mount, parent):
+                    break
+                if parent["point"] != point:
+                    mount = None
+                    break
+                mount = parent
+            if mount is None:
+                continue
+            found = {key: mount[key] for key in ("own", "loop")}
+            for key in ("point", "root", "fstype"):
+                found[key], _ = masked(mount[key])
+            # systemd or autofs connects a drive when it's used, and may leave it again.
+            found["auto"] = "autofs" in kinds
+            found["mounts"] = len(kinds) - kinds.count("autofs")
+            if point.startswith(("/proc", "/sys")) and mount["fstype"] in ("proc", "sysfs"):
+                found["other"] = _another_kernel(mount, places)
+            yield found
 
 
 def module_processes(run):
@@ -9172,10 +10164,11 @@ def module_processes(run):
     cgroup, network namespace, masked command line, only the loader's
     environment variables, suspicious executable mappings, and open files;
     a check for processes hidden from /proc's listing, or by a mount over
-    their folder in it (`covered`); and TCP, UDP, raw
-    and packet sockets in every network namespace with the processes
-    holding them. The listing and the probe each get a share of the time,
-    and the summary is always written."""
+    their folder in it (`covered`); mounts over the system's own places and
+    the kernel's lists (`system_mount`); and TCP, UDP, raw and packet sockets
+    in every network namespace with the processes holding them. The listing
+    and the probe each get a share of the time, and the summary is always
+    written."""
     module = "processes"
     boot_time = None
     for line in (read_small("/proc/stat") or "").splitlines():
@@ -9194,16 +10187,24 @@ def module_processes(run):
         "probe": None,
         "sockets_truncated": False,
     }
-    covered = {}
+    covered, system = {}, {}
     # This process's own namespace, read through /proc/net, even when its
     # name can't be read.
     namespaces[read_link("/proc/self/ns/net") or "self"] = None
     try:
         with time_share(run, module, "mounts", MOUNTS_TIME_SHARE):
             try:
-                summary["mounts_complete"] = covered_processes(run, covered)
+                summary["mounts_complete"] = read_mounts(run, covered, system)
             except OSError:
                 pass  # no table to read: said in the summary
+        summary["system_mounts_complete"] = (
+            summary["mounts_complete"] and len(system) <= MAX_SYSTEM_MOUNTS
+        )
+        try:
+            for found in system_mounts(system):
+                run.stream.record(module, "system_mount", found)
+        except OSError:
+            summary["system_mounts_complete"] = False
         counts["covered"] = len(covered)
         if len(covered) > MAX_PROCESSES:
             summary["mounts_complete"] = False  # not each of them is said below
@@ -10350,7 +11351,7 @@ MAX_PACKAGE_CHANGES = 20000
 DNF_HISTORY = "/var/lib/dnf/history.sqlite"
 # dpkg.log, dpkg.log.1, dpkg.log.2.gz, and logrotate's dateext names
 # (dpkg.log-20260901.gz), in any compression this collector can open.
-_DPKG_LOG = re.compile(r"^dpkg\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2))?$")
+_DPKG_LOG = re.compile(r"^dpkg\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
 # pacman's log (Arch family): local time with its offset, then what happened.
 _PACMAN_LOG = re.compile(r"^pacman\.log(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
 _PACMAN_LOG_LINE = re.compile(
@@ -10366,7 +11367,7 @@ _PACMAN_ACTIONS = {
     b"removed": "remove",
 }
 _DPKG_LOG_LINE = re.compile(
-    rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (install|upgrade|remove|purge)"
+    rb"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (install|upgrade|remove|purge|disappear)"
     rb" ([a-z0-9][a-z0-9+.-]*)(?::([a-z0-9-]+))? (\S+) (\S+)\s*$"
 )
 # dnf's (libdnf's) TransactionItemAction values: the ones that leave a
@@ -10374,6 +11375,8 @@ _DPKG_LOG_LINE = re.compile(
 # replacement), and the ones that take one away.
 _DNF_ACTIONS = {1: "install", 2: "downgrade", 4: "install", 6: "upgrade", 9: "reinstall",
                 5: "remove", 8: "remove"}  # fmt: skip
+# The versions those put in replaced, each a row of its own: downgraded, upgraded.
+_DNF_REPLACED = (3, 7)
 # Rows a SQLite statement may step through between deadline checks.
 SQLITE_PROGRESS_STEPS = 10000
 
@@ -10392,55 +11395,33 @@ def package_history(run, module, pacman_logs=()):
         total[0] += 1
 
     found = False
-    try:
-        names = os.listdir(path("/var/log"))
-    except OSError:
-        names = []
-    for pattern, live, reader in (
-        (_DPKG_LOG, "/var/log/dpkg.log", _dpkg_log),
-        (_PACMAN_LOG, "/var/log/pacman.log", _pacman_log),
-    ):
-        logs = []
-        for name in names:
-            if pattern.match(name):
-                absolute = "/var/log/" + name
-                try:
-                    info = os.lstat(path(absolute))
-                except OSError:
-                    continue
-                if stat.S_ISREG(info.st_mode):
-                    found = True  # the manager keeps a log, even if nothing changed lately
-                    if info.st_mtime >= since:
-                        logs.append((info.st_mtime, absolute))
+    sources = [
+        ("/var/log", _DPKG_LOG, "/var/log/dpkg.log", _dpkg_log),
+        ("/var/log", _PACMAN_LOG, "/var/log/pacman.log", _pacman_log),
+    ]
+    for live in pacman_logs:
+        if live != "/var/log/pacman.log":
+            # A log pacman.conf moved, and its rotated copies beside it: read under the protection
+            # rules, since this path comes from a file on the server; only parsed changes are sent.
+            folder, base = live.rsplit("/", 1)
+            rotated = re.compile("^" + re.escape(base) + r"(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
+            checked = functools.partial(_pacman_log, checked=True)
+            sources.append((folder or "/", rotated, live, checked))
+    for folder, pattern, live, reader in sources:
+        logs = _history_logs(run, folder, pattern)
+        found = found or bool(logs)  # the manager keeps a log, even if nothing changed lately
         # Oldest first, so the newest end up kept; the live log is the newest of
         # any written in the same second.
-        for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
-            reader(run, module, absolute, since, change)
-    for live in pacman_logs:
-        if live == "/var/log/pacman.log":
-            continue
-        # A log pacman.conf moved, and its rotated copies beside it: read under the protection
-        # rules, since this path comes from a file on the server; only parsed changes are sent.
-        folder, base = live.rsplit("/", 1)
-        rotated = re.compile("^" + re.escape(base) + r"(?:[.-]\d+)?(?:\.(?:gz|xz|bz2|zst))?$")
-        try:
-            names, _ = list_directory(folder or "/", MAX_DIR_FILES, run)
-        except OSError:
-            names = []
-        logs = []
-        for name in names:
-            if rotated.match(name):
-                absolute = _join(folder or "/", name)
-                try:
-                    info = os.lstat(path(absolute))
-                except OSError:
-                    continue
-                if stat.S_ISREG(info.st_mode):
-                    found = True
-                    if info.st_mtime >= since:
-                        logs.append((info.st_mtime, absolute))
-        for _, _, absolute in sorted((t, a == live, a) for t, a in logs):
-            _pacman_log(run, module, absolute, since, change, checked=True)
+        for _, _, absolute, regular in sorted(
+            (t, a == live, a, r) for a, (_, t, r) in logs.items()
+        ):
+            if not regular:
+                _history_gap(run, module, absolute, "a link, or not a regular file")
+            elif logs[absolute][1] >= since:
+                reader(run, module, absolute, since, change)
+        after = _history_logs(run, folder, pattern)
+        if {a: log[0] for a, log in logs.items()} != {a: log[0] for a, log in after.items()}:
+            _history_gap(run, module, live, "the logs were rotated while they were read")
     if os.path.isfile(path(DNF_HISTORY)):
         found = True
         _dnf_history(run, module, since, change)
@@ -10456,6 +11437,42 @@ def package_history(run, module, pacman_logs=()):
         run.stream.record(module, "package_history_absent", {})
 
 
+def _history_logs(run, folder, pattern):
+    """A package manager's logs in a folder, by path: which file it is, when it was last written,
+    and whether it's a regular file."""
+    try:
+        if folder == "/var/log":
+            names = os.listdir(path(folder))
+        else:
+            names, _ = list_directory(folder, MAX_DIR_FILES, run)
+    except OSError:
+        names = []
+    logs = {}
+    for name in names:
+        if pattern.match(name):
+            absolute = _join(folder, name)
+            try:
+                info = os.lstat(path(absolute))
+            except OSError:
+                continue
+            if not stat.S_ISDIR(info.st_mode):
+                logs[absolute] = (
+                    (info.st_dev, info.st_ino),
+                    info.st_mtime,
+                    stat.S_ISREG(info.st_mode),
+                )
+    return logs
+
+
+def _history_gap(run, module, absolute, reason):
+    """A part of the package history that wasn't read."""
+    run.stream.record(
+        module,
+        "not_examined",
+        {"path": absolute, "section": "package_history", "reason": reason},
+    )
+
+
 def _dpkg_log(run, module, absolute, since, change):
     """One dpkg log's install, upgrade and remove lines within `since`
     (local time, as dpkg writes it: a day's slack for the zone)."""
@@ -10465,6 +11482,11 @@ def _dpkg_log(run, module, absolute, since, change):
         run.stream.record(module, "not_examined", {"path": absolute, "reason": str(exc)})
         return
     suffix = os.path.splitext(absolute)[1]
+    if suffix in _COMPRESSED and suffix not in _OPENERS:
+        raw.close()
+        reason = _COMPRESSED[suffix] + " can't be opened here"
+        run.stream.record(module, "not_examined", {"path": absolute, "reason": reason})
+        return
     earliest = datetime.datetime.fromtimestamp(since - 86400, datetime.timezone.utc)
     earliest = earliest.strftime("%Y-%m-%d").encode()
     try:
@@ -10476,6 +11498,8 @@ def _dpkg_log(run, module, absolute, since, change):
                 when, action, name, arch, before, after = (
                     g.decode("ascii", "replace") if g is not None else None for g in found.groups()
                 )
+                if action == "disappear":  # another package took over all its files
+                    action, after = "remove", "<none>"
                 change(
                     {
                         "manager": "dpkg",
@@ -11073,20 +12097,20 @@ def _history_from_log(run, since):
             if (
                 isinstance(when, (int, float))
                 and when >= since
-                and item.get("state") == 1
-                and item.get("action") in (1, 2, 4, 5, 6, 8, 9)
+                and item.get("action") in (1, 2, 3, 4, 5, 6, 7, 8, 9)
                 and package is not None
             ):
                 changes.append(
                     (
                         when,
                         item.get("id"),
-                        item["action"],
+                        item["action"] if item.get("state") == 1 else -item["action"],
                         package.get("name"),
                         package.get("epoch"),
                         package.get("version"),
                         package.get("release"),
                         package.get("arch"),
+                        item.get("trans_id"),
                     )
                 )
     except _LOG_PROBLEMS:
@@ -11096,18 +12120,44 @@ def _history_from_log(run, since):
 
 
 def _dnf_changes(run, rows, change):
-    """Each row of dnf's history as one package change."""
-    for began, action, name, epoch, version, release, arch in rows:
-        run.check_time()
-        kind = _DNF_ACTIONS.get(action)
-        if kind is None or not name or not isinstance(name, str):
-            continue
+    """Each row of dnf's history as one package change, an update's with the version it replaced:
+    the one row of that transaction for the same name and architecture, or for the same name if
+    the architecture changed. None where there are several versions, or none. A replaced one with
+    no update is a removal: libdnf (PackageKit, microdnf) records one so if another of that name is
+    installed."""
+
+    def evr(row):
+        _, _, name, epoch, version, release, arch, _ = row
+        if not name or not isinstance(name, str):
+            return None
         if not all(isinstance(v, (str, int, type(None))) for v in (epoch, version, release, arch)):
+            return None
+        return f"{epoch}:{version}-{release}" if epoch else f"{version}-{release}"
+
+    updated = {(row[7], row[2], row[6]) for row in rows if row[1] in (2, 6)}
+    had = {(row[7], row[2], row[6]) for row in rows if row[1] in _DNF_REPLACED}
+    moved = {own[:2] for own in updated - had}  # to another architecture, if anything was replaced
+    replaced = {}
+    for row in rows:
+        run.check_time()
+        if row[1] in _DNF_REPLACED and evr(row):
+            own = (row[7], row[2], row[6])
+            # Under no architecture if there's no update for its own: that changed.
+            replaced.setdefault(own if own in updated else (*own[:2], None), set()).add(evr(row))
+    for row in rows:
+        run.check_time()
+        began, action, name, _, _, _, arch, transaction = row
+        kind, version = _DNF_ACTIONS.get(action), evr(row)
+        if action in _DNF_REPLACED and (transaction, name, arch) not in updated:
+            kind = None if (transaction, name) in moved else "remove"
+        if kind is None or version is None or not isinstance(began, (int, float)):
             continue
-        if not isinstance(began, (int, float)):
-            continue
-        evr = f"{version}-{release}"
-        evr = f"{epoch}:{evr}" if epoch else evr
+        found = ()
+        if kind in ("upgrade", "downgrade"):
+            found = replaced.get((transaction, name, arch)) or replaced.get(
+                (transaction, name, None), ()
+            )
+        before = next(iter(found)) if len(found) == 1 else None
         change(
             {
                 "manager": "rpm",
@@ -11115,15 +12165,16 @@ def _dnf_changes(run, rows, change):
                 "action": kind,
                 "name": name,
                 "arch": arch,
-                "previous": evr if kind == "remove" else None,
-                "version": None if kind == "remove" else evr,
+                "previous": version if kind == "remove" else before,
+                "version": None if kind == "remove" else version,
                 "source": DNF_HISTORY,
             }
         )
 
 
 def _dnf_rows_on_disk(run, module, since):
-    """Each completed change SQLite can read from the database file alone, or None."""
+    """Each change SQLite can read from the database file alone, or None: with the action
+    made negative for one that dnf didn't finish: it was interrupted, or is at it now."""
     import sqlite3
 
     connection = sqlite_readonly(run, DNF_HISTORY)
@@ -11135,10 +12186,12 @@ def _dnf_rows_on_disk(run, module, since):
             return None
         found = []
         for row in connection.execute(
-            "SELECT t.dt_begin, ti.action, r.name, r.epoch, r.version, r.release, r.arch"
+            "SELECT t.dt_begin, CASE WHEN ti.state = 1 THEN ti.action ELSE -ti.action END, r.name,"
+            " r.epoch, r.version, r.release, r.arch, t.id"
             " FROM trans_item ti JOIN trans t ON t.id = ti.trans_id"
             " JOIN rpm r ON r.item_id = ti.item_id"
-            " WHERE t.dt_begin >= ? AND ti.state = 1 AND ti.action IN (1, 2, 4, 5, 6, 8, 9)"
+            " WHERE t.dt_begin >= ?"
+            " AND ti.action IN (1, 2, 3, 4, 5, 6, 7, 8, 9)"
             " ORDER BY t.dt_begin, ti.id",
             (int(since),),
         ):
@@ -11170,12 +12223,29 @@ def _dnf_history(run, module, since, change):
                 with_log = _history_from_log(run, int(since))
         except ModuleTimeout:
             with_log = None
-        if with_log is not None and set(on_disk) <= set(with_log):
+        done = {row for row in on_disk if row[1] > 0}  # the log can have finished it
+        if with_log is not None and done <= set(with_log):
             on_disk = with_log
         else:
             run.stream.record(
                 module, "package_history_pending", {"path": DNF_HISTORY + "-wal", "bytes": pending}
             )
+    # Done again later, just the same, it hadn't been done. Otherwise rpm may have done it, though
+    # dnf didn't: a change whose line isn't there.
+    again = {}
+    for row in on_disk:
+        if row[1] > 0 and isinstance(row[7], int):
+            again[row[1:7]] = max(again.get(row[1:7], row[7]), row[7])
+    if any(
+        row[1] < 0
+        and not (isinstance(row[7], int) and again.get((-row[1], *row[2:7]), -1) > row[7])
+        for row in on_disk
+    ):
+        run.stream.record(
+            module,
+            "not_examined",
+            {"path": DNF_HISTORY, "reason": "has an update that dnf didn't finish"},
+        )
     _dnf_changes(run, on_disk, change)
 
 
@@ -12828,6 +13898,14 @@ def settings_shown(settings):
 
 def main(settings_json, out=None):
     """Run one collection and write the result stream. Returns the exit status."""
+    _HeldTable.hold()  # first of all
+    try:
+        return _collect(settings_json, out)
+    finally:
+        _HeldTable.release()
+
+
+def _collect(settings_json, out):
     started = time.monotonic()
     priority = lower_priority()
     stream = Stream(out if out is not None else sys.stdout.buffer)

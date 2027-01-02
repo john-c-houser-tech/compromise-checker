@@ -71,6 +71,19 @@ From the newest commit on `main`, after the change that sets the version has bee
 
        python tests/integration/update_proof.py
 
+   And check that an update reports nothing for nothing, on every system: a server checked by this code has
+   to read as it did with the older release that made its baseline. 0.3.12 failed that and had to be followed
+   the same day. It starts virtual machines on this computer, needs Docker, `/dev/kvm` and uv, and takes about
+   half an hour:
+
+       python tests/integration/old_baseline_proof.py
+
+   It fails on a new or heavier finding, a higher estimate, a new chain or note, or a new doubt on the fleet
+   page, both in this code's report of the older release's last check and in a check of its own. It lists
+   what's no longer reported, and doesn't cover threat packs. If the release means to report more, read each
+   finding, and if people should be told that after an update, add it to the script's `MEANT` list with the
+   reason.
+
 2. Tag the commit, and don't push the tag yet: `git switch main && git pull --ff-only && git tag vVERSION`.
 3. Build it. Use `--final` instead of `--prerelease` for a final release, and add `--security-fix` for one
    that machines should be told to hurry with:
@@ -132,6 +145,12 @@ It says the release key signed these files once. It doesn't say they're the newe
 Installed machines find releases through GitHub's list of them (`checker/updates.py`), by tag `vVERSION`, and
 trust only the signed `release.json` published with each. `--security-fix` is what makes their notice loud, and
 `--prerelease` keeps a release from machines on a final version.
+
+A machine that skipped a security fix keeps its loud notice when ordinary releases follow, as long as the fix
+is among the 30 newest releases, which is what GitHub's list gives, or a check saw it earlier. Versions 0.3.13
+and earlier read the mark of the newest release only, so for machines still on one of those, any ordinary
+release after a security fix takes the loud notice away. While many are, give such a release `--security-fix`
+as well.
 
 ## Making the key
 

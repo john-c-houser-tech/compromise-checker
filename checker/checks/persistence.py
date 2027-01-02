@@ -297,9 +297,9 @@ def _in_scope(scope: dict, rest: str) -> bool:
 def _newly_looked_for(context: Context, path: str, item: dict) -> str | None:
     """For a new home file the baseline's collector didn't look for, though this one does
     (~/.bash_aliases, ~/.bashrc.d before they were collected): "unseen", it says nothing about
-    being new; "since", it was changed after the baseline all the same (its ctime), so it is
-    judged, as uncertain. None: judged as any (a path reached through a link, say, which no
-    scope names: #276's reviews)."""
+    being new; "since", it was changed after the baseline all the same (its ctime), or its date
+    isn't known, so it is judged, as uncertain. None: judged as any (a path reached through a
+    link, say, which no scope names: #276's reviews)."""
     home = _home_of(path, item)
     baseline = context.baseline_snapshot
     now = context.snapshot.live.get("home_startup_scope")
@@ -348,6 +348,9 @@ def _new_unit_place(context: Context, path: str, item: dict) -> str | None:
     now = context.snapshot.live.get("systemd_scope")
     if context.baseline_snapshot is None or not isinstance(now, dict):
         return None
+    if folder := item.get("unit_folder"):  # one that systemd was told to look in
+        known = context.baseline_snapshot.sections.get("unit_folders")
+        return None if known and folder in known.items else _late(item, context)
     then = context.baseline_snapshot.live.get("systemd_scope")
     home = _home_of(path, item)
 
@@ -358,6 +361,29 @@ def _new_unit_place(context: Context, path: str, item: dict) -> str | None:
 
     unread = not read(then) if isinstance(then, dict) else read(NEW_UNIT_PLACES)
     return _late(item, context) if read(now) and unread else None
+
+
+# systemd's own links, each as its package has it, and where it leads. An update can make them
+# again, so their dates are new. Every baseline's collector read the folder, whose files are judged
+# in their own place: that link adds none. The other is as old as its file. John, 2026-12-31.
+USER_UNITS, MODULES = "/etc/xdg/systemd/user", "/etc/modules-load.d/modules.conf"
+SYSTEMD_LINKS = {
+    USER_UNITS: ("../../systemd/user", "/etc/systemd/user"),
+    MODULES: ("../modules", "/etc/modules"),
+}
+
+
+def _systemd_s_link(path: str, item: dict, result: dict | None) -> bool:
+    """One of those, its text and where it leads as listed here, not compared with the package:
+    through any other link it could be led elsewhere later. Not against what the package check
+    found, where there was one."""
+    result = result or {}
+    return (
+        item.get("type") == "l"
+        and (item.get("link_target"), item.get("resolved")) == SYSTEMD_LINKS.get(path)
+        and result.get("outcome") in (None, "not_checked", "matched")
+        and not (result.get("older_than_baseline") or result.get("older_than_seen"))
+    )
 
 
 def _nobody_s(context: Context, path: str, item: dict) -> bool:
@@ -422,8 +448,8 @@ def _target_first_hashed(context: Context, path: str, fields: dict, current: dic
 
 
 def _late(item: dict, context: Context) -> str:
-    """ "since" when a file changed after the baseline (its ctime), so it is judged all the same;
-    else "unseen"."""
+    """ "since" when a file changed after the baseline (its ctime), or when that can't be told (no
+    date, as under /run), so it is judged all the same; else "unseen". `_when` says which."""
     times = [item.get("ctime")]
     if item.get("target_ctime"):  # a unit's link: the file it leads to counts as well
         times.append(item["target_ctime"])
@@ -433,6 +459,24 @@ def _late(item: dict, context: Context) -> str:
     except (TypeError, ValueError):
         late = True  # not known: judged
     return "since" if late else "unseen"
+
+
+def _when(context: Context, path: str, item: dict) -> str:
+    """What is known of when a file judged as "since" came. /run is made again at each boot, so a
+    date there says nothing of the baseline (John, 2026-12-31). Only the words differ: it is
+    judged, as anyone could put one there."""
+    in_run = str(item.get("resolved") or "").startswith("/run/")
+    if path.startswith("/run/") or (in_run and item.get("type") != "l"):
+        times = []  # there, or in a home that is a link to there
+    else:
+        times = [item.get("ctime"), None if in_run else item.get("target_ctime")]
+    try:
+        since = datetime.fromisoformat(str(context.baseline_time))
+        if any(datetime.fromisoformat(str(t)) > since for t in times if t):
+            return "it changed after the baseline"
+    except (TypeError, ValueError):
+        pass
+    return "whether it was there then isn't known"
 
 
 def _home_bin(path: str, item: dict) -> bool:
@@ -488,12 +532,59 @@ def _bin_tier(names: frozenset[str] | None, path: str, item: dict | None = None)
     return "system" if name in names else "other"
 
 
+_TRANSIENT = re.compile(r"/run/(?:user/[0-9]+/)?systemd/transient/")
+# The folders of a signed-in account's systemd in memory, each file of which is judged itself.
+_IN_MEMORY = re.compile(
+    r"(/run/user/[0-9]+/systemd/)"
+    r"(?:user\.control|transient|generator\.early|user|user\.attached|generator|generator\.late)/"
+)
+_STARTS = (".service", ".timer", ".socket", ".path")
+
+
 def _transient_scope(path: str) -> bool:
-    # Every login and `systemd-run --scope` makes one: only services and
-    # timers made at run time are a way to keep something running.
-    return path.startswith("/run/systemd/transient/") and not path.endswith(
-        (".service", ".timer", ".socket", ".path")
-    )
+    """A scope systemd made for a login, or its settings: every login and `systemd-run --scope`
+    makes one. Only services and timers made at run time are a way to keep something running."""
+    made = _TRANSIENT.match(path)
+    if made is None:
+        return False
+    unit, _, setting = path[made.end() :].partition("/")
+    if setting:  # a folder of settings belongs to its unit: x.service.d/y.conf says what x starts
+        return (
+            unit.endswith(".d")
+            and not unit.removesuffix(".d").endswith(_STARTS)
+            and setting.endswith(".conf")
+            and "/" not in setting
+        )
+    return not unit.endswith(_STARTS)
+
+
+def _made_by_systemd(context: Context, path: str, item: dict) -> bool:
+    """A unit in memory for a signed-in account that says nothing new, by what the collector saw
+    in it (made_from): it starts nothing, or is made of an autostart entry that is judged itself
+    or a D-Bus service of a package's. Also a link to another unit in that memory that is judged
+    there: to a file, as what is in a folder goes by the names the link gives it."""
+    own = _IN_MEMORY.match(path)
+    if own is None:
+        return False
+    if item.get("type") == "l":
+        target = str(item.get("resolved") or "")
+        there = (context.items("systemd").get(target) or {}).get("type")
+        inside = _IN_MEMORY.match(target)
+        return (
+            there == "-"
+            and inside is not None
+            and inside[1] == own[1]
+            and not _transient_scope(target)
+        )
+    if _transient_scope(path):
+        return True
+    made_from = item.get("made_from")
+    if made_from == "dbus":
+        services = context.snapshot.live.get("dbus_services") or {}
+        return services.get("complete") is True and item.get("made_from_file") not in (
+            None, *(services.get("unowned") or ())
+        )  # fmt: skip
+    return made_from in ("nothing", "autostart")
 
 
 @check("persistence.ld_preload", "/etc/ld.so.preload and loader variables in processes")
@@ -539,7 +630,8 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
     named like a privilege or hiding command (reported in every collection by persistence.homes,
     so nothing here), like another system command (its own medium), or whose name can't be
     checked (medium). True when handled here; False for the low finding that holds the rest."""
-    tier = _bin_tier(names, path, context.items(section).get(path))
+    item = context.items(section).get(path) or {}
+    tier = _bin_tier(names, path, item)
     if tier == "sensitive":
         return True  # persistence.homes: in every collection, baseline or not
     if tier in ("other", "same"):
@@ -560,7 +652,7 @@ def _bin_finding(context, section, path, how, findings, unseen, names) -> bool:
             [context.change_ref(section, path, how)],
             new=context.new_since_previous(section, path),
             uncertain=(
-                "the baseline's collector didn't look for it; it changed after the baseline"
+                f"the baseline's collector didn't look for it; {_when(context, path, item)}"
                 if unseen == "since"
                 else context.uncertain(section)
             ),
@@ -604,6 +696,8 @@ def changes(context: Context) -> list[Finding]:
         for path, item in diff["added"].items():
             if not _is_file(item) or _transient_scope(path) or _not_loaded(section, path, item):
                 continue
+            if _made_by_systemd(context, path, item):
+                continue
             result = config_result(context, section, path)
             unseen = None
             if item.get("reached_from"):
@@ -632,12 +726,12 @@ def changes(context: Context) -> list[Finding]:
             if (
                 unseen == "since"
                 and not own_target
-                and own_when_first_read(result)
+                and (own_when_first_read(result) or _systemd_s_link(path, item, result))
                 and _late({"ctime": item.get("target_ctime")}, context) == "unseen"
             ):
-                # An update remade its package's link (Ubuntu's modules.conf), and the file it
-                # leads to is as old as the baseline.
-                unlooked.append(path)
+                # Its package's link (Ubuntu's modules.conf) was made again, as an update does; the
+                # file it leads to, as old as the baseline, is named.
+                unlooked.append(f"{item.get('resolved')} (through {path})")
                 continue
             if own_target and from_new_package(
                 result
@@ -649,6 +743,13 @@ def changes(context: Context) -> list[Finding]:
                 continue
             current = context.items(section).get(path) or item
             in_home_bin = section == "startup" and _home_bin(path, current)
+            if (
+                unseen
+                and path == USER_UNITS
+                and _systemd_s_link(path, item, result)
+                and not own_when_first_read(result)  # counted as its package's, unchanged
+            ):
+                continue
             if unseen == "unseen" and not (
                 in_home_bin
                 and _bin_tier(names, path, current) in ("sensitive", "system", "unknown")
@@ -665,7 +766,7 @@ def changes(context: Context) -> list[Finding]:
                 continue
             if unseen == "since":
                 note = (
-                    "the baseline's collector recorded nothing of it; it changed after the baseline"
+                    f"the baseline's collector recorded nothing of it; {_when(context, path, item)}"
                 )
             findings.append(
                 Finding(
@@ -684,6 +785,8 @@ def changes(context: Context) -> list[Finding]:
         for path, fields in diff["changed"].items():
             current = context.items(section).get(path, {})
             if not _is_file(current) or _not_loaded(section, path, current):
+                continue
+            if _made_by_systemd(context, path, current):
                 continue
             if current.get("devices_only") is True:
                 continue
@@ -869,7 +972,8 @@ def homes(context: Context) -> list[Finding]:
             )
         )
     for path, item in context.items("systemd").items():
-        if _in_home(path, item) and _is_file(item) and "/systemd/user" in path:
+        in_memory = _IN_MEMORY.match(path) is not None and not _made_by_systemd(context, path, item)
+        if _is_file(item) and (in_memory or (_in_home(path, item) and "/systemd/user" in path)):
             findings.append(
                 Finding(
                     "persistence.homes",
@@ -910,4 +1014,57 @@ def homes(context: Context) -> list[Finding]:
                     variant="autostart",
                 )
             )
+    return findings
+
+
+def _listed(names: list) -> str:
+    names = list(dict.fromkeys(str(name) for name in names))
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+
+
+@check("persistence.unit_folders", "Folders systemd was told to load services from")
+def unit_folders(context: Context) -> list[Finding]:
+    """A variable can make systemd load services from any folder. No server tried has one. The
+    XDG ones of an account's own systemd are left out: desktops use them, and the units in the
+    folders they name are judged like any (John, 2027-01-01)."""
+    findings = []
+    baseline = context.baseline_snapshot
+    looked = baseline is not None and "unit_folders" in baseline.sections
+    before = baseline.sections["unit_folders"].items if looked else {}
+    for path, item in sorted(context.items("unit_folders").items()):
+        known = (before.get(path) or {}).get("told") or []
+        told = [
+            (whose, variable) for whose, variable in item.get("told") or []
+            if str(variable).startswith("SYSTEMD_") and [whose, variable] not in known
+        ]  # fmt: skip
+        if not told:
+            continue
+        whose = [
+            "the server" if who == "server"
+            else "every account" if who == "every account"
+            else f"the account with UID {who}"
+            for who, _ in told
+        ]  # fmt: skip
+        since = (
+            "new since the baseline" if looked
+            else "the baseline's check didn't look for this" if baseline
+            else "there is no baseline to compare with"
+        )  # fmt: skip
+        where = path if path.startswith("/") else "a folder whose name systemd can't show"
+        how = "changed" if path in before else "added"
+        findings.append(
+            Finding(
+                "persistence.unit_folders",
+                "systemd was told to load services from another folder",
+                COMPROMISE,
+                "high" if looked else "medium",
+                f"systemd also looks for services in {where}, for {_listed(whose)}, as"
+                f" {_listed([v for _, v in told])} says: {since}",
+                [f"path:{path}"],
+                [context.change_ref("unit_folders", path, how)]
+                if looked
+                else [{"item": ["unit_folders", path]}],
+                new=context.new_since_previous("unit_folders", path),
+            )
+        )
     return findings

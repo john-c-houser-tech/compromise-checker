@@ -389,6 +389,88 @@ def test_the_updaters_journal_lines_are_parsed():
     )[0] == ("unit.finished")
 
 
+def _unread_log(at, gaps=("packages_pending: /usr/lib/sysimage/rpm/rpmdb.sqlite-wal",), **items):
+    """A baseline whose collector couldn't read rpm's log."""
+    from checker.snapshot import Section, Snapshot
+
+    meta = {"masking_version": 6, "full": True, "host_time": at.isoformat()}
+    section = Section(packages(**items), complete=not gaps, gaps=list(gaps))
+    return Snapshot(meta, {"packages": section})
+
+
+def test_packages_an_older_collector_couldnt_see_are_said_apart():
+    """AlmaLinux 10's cloud image: its last packages are only in rpm's log (2026-12-31)."""
+    rpm = {"manager": "rpm"}
+    before = _unread_log(T0, bash=rpm)
+    image = {"manager": "rpm", "installed": (T0 - timedelta(days=20)).timestamp()}
+    after = snap(
+        packages={
+            **packages(bash=rpm, openssl=image, checkpolicy=image, later=rpm),
+            "gpg-pubkey 1-2": {"manager": "rpm", "version": "1-2", "installed": image["installed"]},
+            "nmap x86_64": {"manager": "rpm", "version": "7", "installed": image["installed"]},
+        }
+    )
+
+    def judged(baseline, now=after, **more):
+        findings = run([], now, baseline=baseline, baseline_snapshot=baseline, **more)
+        named = {"installed": "", "unseen": ""}
+        for f in of(findings, "software.packages"):
+            named[f.variant] = named.get(f.variant, "") + f.summary
+        return findings, named["installed"], named["unseen"]
+
+    findings, new, unseen = judged(before)
+    assert unseen == "2: checkpolicy, openssl"
+    assert "later" in new and "openssl" not in new and "checkpolicy" not in new
+    [listed] = [f for f in findings if f.variant == "unseen"]
+    # Only what is said of them differs: they weigh what any other installed package does.
+    [other] = [f for f in findings if f.variant == "installed" and "later" in f.summary]
+    assert listed.band == other.band == "low" and listed.uncertain and other.uncertain
+    assert listed.entities == ["package:checkpolicy", "package:openssl"]
+    # Root can set an install time: what matters more is said whatever rpm's record says.
+    assert [f.variant for f in of(findings, "software.repository")] == ["key"]
+    assert any("nmap" in f.summary for f in of(findings, "software.tools")) and "nmap" in new
+    # Only for a baseline that said it couldn't read the log, with a time, and rpm's packages.
+    whole = _unread_log(T0, gaps=(), bash=rpm)
+    other = _unread_log(T0, gaps=("listing_truncated: x",), bash=rpm)
+    earlier = _unread_log(T0 - timedelta(days=30), bash=rpm)
+    no_time = _unread_log(T0, bash=rpm)
+    del no_time.meta["host_time"]
+    undated = snap(packages=packages(bash=rpm, openssl={"manager": "rpm", "installed": None}))
+    dpkg = snap(packages=packages(bash=rpm, openssl={**image, "manager": "dpkg"}))
+    # A collection that can't read it now either is no better informed.
+    pending = _unread_log(T0, bash=rpm, openssl=image)
+    for baseline, now in (
+        (whole, after), (other, after), (earlier, after), (no_time, after),
+        (before, undated), (before, dpkg), (before, pending),
+    ):  # fmt: skip
+        _, new, unseen = judged(baseline, now)
+        assert "openssl" in new and not unseen
+
+
+def test_a_package_a_check_since_would_have_shown_is_new_whatever_its_date_says():
+    rpm = {"manager": "rpm"}
+    before = _unread_log(T0, bash=rpm)
+    image = {"manager": "rpm", "installed": (T0 - timedelta(days=20)).timestamp()}
+    now = snap(packages=packages(bash=rpm, openssl=image, backdoor=image))
+
+    def variants(previous):
+        found = run(
+            [], now, baseline=before, baseline_snapshot=before,
+            previous=previous, previous_snapshot=previous,
+        )  # fmt: skip
+        return {f.variant: f.summary for f in of(found, "software.packages")}
+
+    seen = snap(packages=packages(bash=rpm, openssl=image))
+    assert variants(seen) == {"unseen": "1: openssl", "installed": "1: backdoor"}
+    many = {f"image{n:02}": image for n in range(45)}
+    now = snap(packages=packages(bash=rpm, **many))
+    said = variants(None)["unseen"]
+    assert "image39" in said and "image40" not in said and said.endswith(" and 5 more")
+    now = snap(packages=packages(bash=rpm, openssl=image, backdoor=image))
+    # A check that couldn't read the log either can't tell them apart.
+    assert variants(before) == {"unseen": "2: backdoor, openssl"}
+
+
 def test_removals_arent_read_from_an_incomplete_listing():
     from checker.snapshot import Section, Snapshot
 

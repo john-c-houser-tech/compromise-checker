@@ -20,6 +20,9 @@ both with 0.3.12.
 - **An update that rewrote its package's own file** counts into the low update finding, although
   the baseline's package had the file: nobody had looked, so it doesn't mean that an operator had
   removed it. The owners of the few new files under `/usr/lib` are sent for this.
+- **Two links of systemd's own that an update makes again** aren't new files, also where the package
+  check has no result (John, 2026-12-31): `/etc/xdg/systemd/user` adds nothing to
+  `/etc/systemd/user`, and `/etc/modules-load.d/modules.conf` is as old as `/etc/modules`.
 - **In homes too,** a start-up file in a place first looked for now is counted, no longer named,
   when it is its signed package's own.
 

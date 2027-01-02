@@ -286,7 +286,9 @@ authselect merges into `nsswitch.conf`), each if present, the `config_dir`
 record saying whether it was (`authselect_conf`, `user_nsswitch`); every file in
 `/usr/lib/pam.d` and `/usr/etc/pam.d`, where Linux-PAM reads a service or stack
 `/etc/pam.d` lacks, the same way, with a `vendor_dir` record for each saying it was
-looked in (`present`: there, not there, or not read; `entries`, `truncated`); and a directory walk (see "Directory walks") of each PAM module
+looked in (`present`: there, not there, or not read; `entries`, `truncated`);
+the mode and owner of each folder those files are in (`pam_folder`), and which of them has
+an access list (`access_lists`); and a directory walk (see "Directory walks") of each PAM module
 directory found (`/usr/lib64/security`, `/usr/lib/<architecture>/security`
 and their `/lib` equivalents, each walked once at its real location), with
 the SHA-256 of every file up to 8 MiB.
@@ -347,6 +349,38 @@ matches is known to be unchanged), and any user unit or user autostart entry
 is reported by name, owner and times, since servers rarely have one. Their
 contents are left for a person on the server to read, unless the opt-in
 below collects them.
+
+**Units of signed-in accounts, and named folders** (from 0.3.14 on). Each signed-in account's
+systemd also loads units from memory, in `/run/user/<UID>/systemd`. `systemd` lists and hashes the
+files in those folders of it that systemd reads (`runtime_uid` and `accounts` say whose). Their text
+is never sent. On a desktop, and on some servers, systemd makes units there itself. The collector
+reads each and says so in `made_from`, only where it is sure:
+
+- `nothing`: it has only settings that start nothing, such as what to start before it;
+- `autostart`: systemd made it from an autostart entry that the modules read, and it runs that
+  entry's command;
+- `dbus`: systemd made it for a D-Bus service, and it runs the command of that service's file in
+  `/usr/share/dbus-1`. `system_files` names those that no package owns (`dbus_services`), and a unit
+  made from one of them is judged as any other.
+
+A link there is passed over only if the file it leads to is in one of the same folders, and so judged
+itself. `made_from_file` names the file a unit was made from.
+
+Variables can make systemd load units from any other folder: `SYSTEMD_UNIT_PATH` and the ones for
+its generators, and for an account's own systemd also `XDG_CONFIG_HOME` and the like. The module
+looks for them in `ManagerEnvironment=` in `system.conf`, `user.conf` and their `.d` folders, in each
+home's `user.conf`, and in the environment of each running systemd. It asks systemd itself which
+folders it uses (`systemctl show --property=UnitPath`), as it can have been told at start-up. No other
+variable is kept or sent. A settings file whose words can't be read surely is named (`unclear`), and
+the coverage says so. Each folder that isn't one of systemd's own gives a `unit_folder` record
+(its path, the variable, and whose systemd) for each systemd told so and each variable, and its files are listed and hashed, at most 20 folders.
+A `unit_folders_summary` says how many there were and whether all were looked at, and records the
+command (`command`: what was run, the program's SHA-256, and why it gave no answer, if so).
+
+**Limit: what is no longer written down.** Only the server's own systemd is asked, and it tells its
+unit folders, not its generators'. If someone names a folder in a settings file, has systemd read it,
+and deletes the file, nothing shows a generator folder, or any folder of an account's systemd. What a
+generator makes is judged, as it's in systemd's own folders.
 
 **Opt-in: home text** (`checker init --home-text`, policy §7). With
 `privileged` or `all`, `startup` also sends the masked text of each home
@@ -537,7 +571,8 @@ moved them. A file left out on purpose by dpkg's `path-exclude` options
 missing. Configuration files are compared with the checksums in dpkg's
 status file and reported apart (`conffile_changed`), since most changes are
 administrators' edits. **Sends:** only the differences
-(`package_file_changed`: changed, missing or unreadable, with the package)
+(`package_file_changed`: changed, missing or unreadable, with the package; changed, with what
+it is now, for one that isn't a regular file any more)
 and a `package_verify_summary` (packages, files, how many of the critical
 ones were checked, results, whether time ran out, and `complete`: false
 when any package's files went unchecked — a checksum list unreadable,
@@ -547,7 +582,8 @@ reached). dpkg's own lists and status file are read under the protection
 rules too: one hard-linked to a protected file is neither read nor hashed. An unreadable status file ends the module with an
 error. Every file is hashed under the protection rules: a list naming a
 protected file, a history file or a hard-linked file (or a diversion
-leading to one) gets `refused`, and the file is not read. `%config` files on
+leading to one) gets `refused`, and the file is not read. A hard-linked file of
+root's that lies in `/usr`, also by a link such as `/bin`, is hashed. `%config` files on
 RHEL are reported the same way as dpkg's configuration files. No file
 content is sent.
 
@@ -626,7 +662,8 @@ homes, `/srv`) are the "files in unusual places" module's (Phase 1 plan,
 firmware's start-up disk, and only when it's a local disk's file system (FAT,
 exFAT, ext, XFS, Btrfs); the summary says whether it did (`entered`). Any
 other mount, on it or inside it, is left out and counted as anywhere. Files under
-`/boot` that no package installed aren't reported. The start-up files a
+`/boot` that no package installed aren't reported, but for the start-up programs
+below. The start-up files a
 package installed there are compared with that package by `package_verify`. For every
 regular file it reads the `security.capability` extended attribute (kernel
 metadata, read with `getxattr`; no `getcap` is run) and decodes it —
@@ -673,6 +710,24 @@ counts, which package manager said who owns what and whether its lists were
 complete, the mapped directories, and whether a limit — the walk's entry or
 time limit, or the findings limit — cut the pass short. With no package
 manager, nothing is called unowned.
+
+**Start-up programs** (from 0.3.14 on). The firmware starts programs from the start-up disk, in
+`/boot/efi`, `/efi` or `/boot` (the one with an `EFI` folder), and can be told to start one anywhere on
+it. Ubuntu's packages put copies of theirs there, and
+Arch builds its own, so no package owns them. A `start_program` record gives each such program's
+size and SHA-256, whatever its name (by its first two bytes, `MZ`), and whether an installed
+package has the same file elsewhere (`packaged`), such as `/usr/lib/shim` on Ubuntu. Each `grub.cfg`
+in the `EFI` folder is sent the same way, never its text (`settings`), even if a package lists it: on
+Rocky Linux one does, with no content to compare. At most 200 are sent, and 2 GiB hashed in all. First, a
+`start_programs_summary` names the disks looked at, says whether something is mounted there
+(`mounted`), and whether the package lists were whole. Last, `start_programs_done` says whether all
+was looked at. On an rpm or a pacman system, the kernels in `/boot` (`vmlinuz…`) are sent too, as the
+package has nothing to compare them with. Each should be a copy of its package's in `/lib/modules`.
+For one that is a link, it's the file it leads to that is hashed. A `grub.cfg` there that only
+hands over to another one is sent with the disk and the file it names (`starts`). A disk that isn't connected isn't looked at, as looking would connect it.
+
+**Limit: the start-up archive.** The archive of files the kernel starts with (the initramfs) isn't
+compared. Each server builds its own at every kernel update, so no copy tells what it should be.
 
 For each file in a PAM module directory, a `pam_module_owner` record names
 the package that owns it and, where dpkg's list name or rpm's header gives
@@ -848,11 +903,25 @@ and writes a `process_summary` however far it got. It **sends**:
   `unmatched_sockets` counts socket inodes held by processes but in no table
   read (unix, netlink and the like). Tables are read up to 16 MiB each;
   `sockets_truncated` in the summary says if one was cut;
+- a `system_mount` record for each place with something mounted on, in or over
+  the system's own folders (`/usr`, `/bin`, `/sbin`, `/lib…`, `/etc`, `/boot`,
+  `/efi`, `/opt`, cron's and at's jobs, the package manager's database, the
+  logs in `/var/log`, the databases of logins and of dnf's history, the list of
+  users whose services start without a login, the folders in `/run` that systemd
+  and udev read) or the kernel's lists that this collector reads in `/proc` and
+  `/sys`: where, what is seen there (its folder and file system type, masked
+  like log text), how many mounts there are, whether that is a local disk's own
+  file system or a loop device, whether it is connected when it's used, and
+  whether a `proc` or `sysfs` there isn't the server's own: one without the
+  kernel's lists (`subset=pid`), or another copy than the one at `/proc` or
+  `/sys`, such as a network namespace's. At most 1,000 mounts are looked at.
+  Never the name of the disk or the network drive;
 - a `process_summary`: whether the listing finished, counts (processes,
   processes gone mid-run, threads, sockets), the network namespaces seen,
   processes with a mount over their folder (`covered`), whether the table of
   mounts was read whole and each of those processes sent
-  (`mounts_complete`; if not, the report says so),
+  (`mounts_complete`; if not, the report says so), whether every mount in the
+  system's places was sent (`system_mounts_complete`),
   the kernel's own count of tasks (from `/proc/loadavg`) to set against the
   threads found — meaningful on a host, not inside a container, where
   `/proc/loadavg` still counts the whole host's tasks — and the
@@ -885,6 +954,26 @@ covered: it would be what someone chose to show, and a pipe mounted there
 could hold up the rest. So a socket such a process holds is listed without
 it. What lies under the mount isn't looked at, as that would take a change to
 the server's mounts.
+
+**Files hidden by a mount.** The same table shows mounts over the system's
+folders, whose files nothing on the server then sees, and over the kernel's
+own lists, such as `/proc/modules`. Their records (`system_mount`) come from
+the table alone: nothing under or in such a mount is opened for it. Of several
+mounts at one place, the one on top is told by the kernel's numbers for them:
+a mount that was moved there keeps its earlier line in the table. A folder
+mounted over itself hides nothing and isn't sent.
+
+The collector opens its own copy of the table once, before anything else, and reads that one each
+time. Something mounted over its folder in `/proc` later can't show it another table. It also checks
+that the file is the kernel's, and this process's. If not, the list counts as not read whole.
+
+A walk that leaves a network drive, an automounted folder or another file
+system out names the first 50 such folders in its summary (`left_mounts`), and
+those of them that are in the system's folders by the name the kernel's table
+has for them, with links followed (`left_system_mounts`). A
+Btrfs subvolume in the system's folders has a device number of its own, but it
+is no mount, and no table lists it. So the walk opens the folder, and enters it
+if the kernel says it is in the same mount (`/proc/<pid>/fdinfo`).
 
 **Limit: kernel rootkits.** A rootkit loaded into the kernel can hide a
 process from the direct lookup too, so "no hidden processes found" means
@@ -1057,12 +1146,22 @@ packages installed system-wide by hand.
   rpm's), going back 400 days or the look-back window if longer, the
   newest 20,000 changes: each install, upgrade, downgrade, reinstall,
   obsoleting or removal with its time, package name, architecture and
-  versions, as `package_change` records. dpkg's rotated logs are read in
+  versions, as `package_change` records. An update or a downgrade also carries
+  the version it replaced. In dnf's history that is the row for it in the same
+  transaction, for the same name and architecture (for the name alone if the
+  architecture changed). It is left out if there are several such versions, or
+  none. A replaced version with no update is sent as a removal, and so is a
+  package that dpkg says disappeared (another took over all its files). dpkg's rotated
+  logs are read in
   any name logrotate gives them (`.1`, `.2.gz`, `-20261001.gz`) and any
   compression this collector opens. The log's lines are parsed on the
   server and nothing else of them is sent; dpkg's times are the host's
   local time (read in its zone), dnf's are UTC. `package_history_absent`
-  says there was none to read. dnf's write-ahead log
+  says there was none to read. A copy of dpkg's log in zstd, a package log
+  that is a link or no regular file, logs rotated while they were read, and a
+  change that dnf didn't finish (interrupted, or still at it) and didn't make
+  again later, just the same, are recorded as not examined, and the history
+  then counts as incomplete. dnf's write-ahead log
   (`history.sqlite-wal`) holds its newest transactions and often stays on
   disk after dnf exits, so it's read too: committed transactions are applied
   in memory, checked by SQLite's own checksums, and read by a small bounded
@@ -1408,9 +1507,11 @@ follow links too (see `ssh`); logs never do.
 Where a file can't practically be read directly, a module runs a command
 from the collector's fixed allow-list (DESIGN.md §5.4). The settings can't
 add to the list or change a command's arguments. Today the list is
-`journalctl`, `nft`, `iptables-legacy-save`, `ip6tables-legacy-save` and
-`sudo` (only `sudo -n -ll -U <account>`, see `sudoers`); the manifest
-carries the list as `commands_allowed`.
+`journalctl`, `nft`, `iptables-legacy-save`, `ip6tables-legacy-save`,
+`sudo` (only `sudo -n -ll -U <account>`, see `sudoers`) and `systemctl`
+(only `systemctl show --property=UnitPath`, see "Units of signed-in
+accounts, and named folders"); the manifest carries the list as
+`commands_allowed`.
 
 A command runs only from its absolute path (`/usr/bin/…` or `/bin/…`, never
 a search of `PATH`), and only if that file is owned by root and writable by

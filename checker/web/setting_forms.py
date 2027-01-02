@@ -181,9 +181,9 @@ SECTIONS += (
             Field(
                 "updates.check",
                 "Ask GitHub once a day whether a newer version exists",
-                "Fetches the public list of releases and the newest one's signed description."
-                " Nothing about this machine or its servers is sent. Off, the Updates page's own"
-                " button still works.",
+                "Fetches the public list of releases, and the signed descriptions of the newest"
+                " one and of those you skipped. Nothing about this machine or its servers is sent."
+                " Off, the Updates page's own button still works.",
                 "onoff",
             ),
         ),

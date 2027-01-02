@@ -50,6 +50,8 @@ _NOT_HIDING = (
     "Arch family checks in progress",  # analyses from before A.4b
     "login database not read",  # a newer system's, new here with an upgrade of it or of this tool
     "checked on the machine only",  # foreign packages: the machine's own, not a change
+    "mounted over ",  # one made since the baseline is a finding itself (files.covered)
+    "start-up programs not compared with the baseline's: ",  # it looks at more than it did
 )
 # Nor do the notes on what a newer version looks at and the baseline's didn't. Their whole wording:
 # a gap can start with a name the server gave.

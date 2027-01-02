@@ -31,7 +31,7 @@ def snap(**sections):
 
 def run(
     events=(), snapshot=None, baseline=None, previous=None, earlier=(), baseline_events=None,
-    baseline_snapshot=None,
+    baseline_snapshot=None, previous_snapshot=None,
 ):  # fmt: skip
     snapshot = snapshot or snap()
     context = Context(
@@ -45,6 +45,7 @@ def run(
         earlier_events=lambda: [list(e) for e in earlier],
         baseline_events=lambda: list(baseline_events or []),
         baseline_snapshot=baseline_snapshot,
+        previous_snapshot=previous_snapshot,
     )
     findings, ran = run_checks(context)
     assert not [r for r in ran if r["status"].startswith("failed")], ran
@@ -1409,9 +1410,9 @@ def test_boot_settings_and_followed_links_are_judged_new_only_once_read():
     signed = {
         "outcome": "matched", "older_than_seen": False, "older_than_baseline": False,
         "baseline_was_package": True, "baseline_lacked": True, "publisher": "ubuntu",
-        "package": "kmod", "link_target": "/usr/lib/a",
+        "package": "kmod", "link_target": "../modules",
     }  # fmt: skip
-    path, plain = "/etc/modules-load.d/modules.conf", {**unit, "link_target": "/usr/lib/a"}
+    path, plain = "/etc/modules-load.d/modules.conf", {**unit, "link_target": "../modules"}
     to = {**plain, "resolved": "/etc/modules", "target_sha256": "b" * 64, "sha256": None}
     was = {**to, "mode": "0644", "target_sha256": "c" * 64}
     as_signed = {"updated": True, "official": signed}
@@ -1422,9 +1423,30 @@ def test_boot_settings_and_followed_links_are_judged_new_only_once_read():
     was = {**unread, "mode": "0644", "target_ctime": early}
     assert found(path, before=was, target_ctime=late, **as_signed, **unread)[0] == ["medium"]
     # An update that only remade the link: the file there, as old as the baseline, is named.
-    bands, said = found(path, ctime=late, target_ctime=early, **as_signed, **to)
-    assert bands == [] and path in said
-    assert found(path, ctime=late, target_ctime=early, updated=True, **to)[0] == ["medium"]
+    remade = {"ctime": late, "target_ctime": early}
+    named = f"/etc/modules (through {path})"
+    bands, said = found(path, **remade, **as_signed, **to)
+    assert bands == [] and named in said
+    # With no result of package checking too, or no version to compare, but only systemd's own link,
+    # and not against what the check found.
+    for result in (None, {**signed, "outcome": "not_checked"},
+                   {**signed, "older_than_baseline": None}):  # fmt: skip
+        bands, said = found(path, **remade, official=result, **to)
+        assert bands == [] and named in said
+    for result in ({**signed, "outcome": "differs"}, {**signed, "outcome": "owner_differs"},
+                   {**signed, "older_than_baseline": True},
+                   {**signed, "outcome": "not_checked", "older_than_seen": True}):  # fmt: skip
+        assert found(path, **remade, official=result, **to)[0] == ["medium"], result
+    # The same for its link to the folder of users' units, which has no file to go by.
+    units = {"type": "l", "link_target": "../../systemd/user", "resolved": "/etc/systemd/user",
+             "sha256": None, "ctime": late}  # fmt: skip
+    own = {**signed, "package": "systemd", "link_target": "../../systemd/user"}
+    for outcome, bands in (("not_checked", []), ("differs", ["medium"]), ("absent", ["medium"]),
+                           ("owner_differs", ["medium"])):  # fmt: skip
+        result = {**own, "outcome": outcome}
+        assert found("/etc/xdg/systemd/user", official=result, **units)[0] == bands, outcome
+    for other in ({"resolved": "/opt/a"}, {"link_target": "/home/amy/m"}):
+        assert found(path, **remade, **{**to, **other})[0] == ["medium"], other
     assert found(path, then=now, ctime=late, target_ctime=early, **as_signed, **to)[0] == ["medium"]
     was = {**plain, "mode": "0644", "link_target": "/usr/lib/b", "sha256": None}
     assert found(path, before=was, **as_signed, **{**plain, "sha256": None})[0] == ["low"]

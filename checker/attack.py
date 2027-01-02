@@ -55,6 +55,7 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
     "files.backdated": ("T1070.006",),  # Timestomp
     # Setuid and Setgid (capabilities too); a device node out of place shows no such mechanism.
     "files.privileged": {"device": (), "*": ("T1548.001",)},
+    "files.covered": {"unread": (), "*": ("T1564.013",)},  # Hide Artifacts: Bind Mounts
     "files.unowned": ("T1036.005",),  # Match Legitimate Resource Name or Location
     "package.changed": {
         "program": ("T1554",),  # Compromise Host Software Binary
@@ -243,6 +244,8 @@ COMPROMISE_TECHNIQUES: dict[str, _Techniques] = {
         "autostart": ("T1547.013",),  # XDG Autostart Entries
         "*": (),  # linger: user units start at boot, which shows no unit of its own
     },
+    "persistence.unit_folders": ("T1543.002",),  # Systemd Service
+    "persistence.start_programs": {"updated": (), "*": ("T1542.003",)},  # Bootkit
     # Reboots and software
     # Shutdown/Reboot only when nothing explains it; an unclean one is a crash or power loss.
     "system.reboot": {"unexplained": ("T1529",), "*": ()},

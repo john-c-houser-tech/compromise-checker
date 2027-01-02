@@ -76,6 +76,17 @@ def fetcher(served: dict[str, bytes], asked: list | None = None):
     return fetch
 
 
+def failing(served: dict[str, bytes], part: str):
+    """As `fetcher`, but what has this in its address can't be had."""
+
+    def fetch(url: str, limit: int):
+        if part in url:
+            raise PullError("GitHub answered 503")
+        return fetcher(served)(url, limit)
+
+    return fetch
+
+
 def installed_at(program: Path, version: str, prerelease=False) -> None:
     current = program / "versions" / version
     _release(current, version, prerelease=prerelease)
@@ -155,6 +166,70 @@ def test_a_search_that_stops_short_says_so_rather_than_nothing_newer(tmp_path, t
     assert updates.newest(final, fetcher(served))["version"] == "0.2.0"
 
 
+def test_a_skipped_security_fix_keeps_the_notice_loud(tmp_path, trusted):
+    versions = ["0.5.0", "0.4.0", "0.3.0", "0.2.0"]
+    served = published(tmp_path, *versions, **{"0.3.0": {"security_fix": True}})
+    served[REPO_LIST] = listing(*((f"v{v}", False, False) for v in versions))
+
+    def offered(version, served=served, asked=None):
+        running = {"version": version, "prerelease": False}
+        found = updates.newest(running, fetcher(served, asked))
+        assert found["version"] == "0.5.0" and found["published"] == "2026-11-20"
+        return found["security_fix"]
+
+    assert offered("0.1.0") and offered("0.2.0")
+    # A machine that has the fix, or a later release, isn't told to hurry.
+    assert not offered("0.3.0") and not offered("0.4.0")
+    # The search ends at the first mark.
+    asked = []
+    assert offered("0.1.0", asked=asked)
+    assert not any("/v0.2.0/" in url for url in asked)
+    # A release that's gone, or signed by someone else, is passed over: the fix below it counts.
+    at = f"{updates.DOWNLOADS}/v0.4.0/release.json"
+    assert offered("0.1.0", {url: data for url, data in served.items() if url != at})
+    assert offered("0.1.0", {**served, f"{at}.minisig": Key().sign(served[at])})
+    # Neither says anything of its own mark, nor does one published under another version's tag.
+    fix = f"{updates.DOWNLOADS}/v0.3.0/release.json"
+    assert not offered("0.1.0", {**served, f"{fix}.minisig": Key().sign(served[fix])})
+    moved = {**served, at: served[fix], f"{at}.minisig": served[f"{fix}.minisig"]}
+    assert not offered("0.3.0", moved)
+
+
+def test_a_skipped_pre_release_s_fix_counts_only_when_the_offered_release_has_it(tmp_path, trusted):
+    marked = {"prerelease": True, "security_fix": True}
+    final = {"version": "0.1.0", "prerelease": False}
+    for order, wanted in ((("0.4.0", "0.3.0"), True), (("0.3.0", "0.4.0"), False)):
+        offered, pre = order
+        served = published(tmp_path / offered, offered, pre, **{pre: marked})
+        served[REPO_LIST] = listing(("v0.4.0", False, False), ("v0.3.0", False, False))
+        found = updates.newest(final, fetcher(served))
+        assert (found["version"], found["security_fix"]) == (offered, wanted)
+
+
+def test_looking_for_a_skipped_fix_never_hides_the_newer_release_and_has_an_end(
+    tmp_path, trusted, monkeypatch
+):
+    running = {"version": "0.1.0", "prerelease": False}
+    served = published(tmp_path, "0.9.0", "0.2.0", **{"0.2.0": {"security_fix": True}})
+    served[REPO_LIST] = listing(("v0.9.0", False, False), ("v0.2.0", False, False))
+
+    found = updates.newest(running, failing(served, "/v0.2.0/"))
+    assert (found["version"], found["security_fix"]) == ("0.9.0", False)
+    # The list isn't signed: a very long one can't keep the check busy.
+    served[REPO_LIST] = listing(
+        ("v0.9.0", False, False), *((f"v0.8.{n}", False, False) for n in range(500))
+    )
+    asked = []
+    assert updates.newest(running, fetcher(served, asked))["version"] == "0.9.0"
+    looked_at = [url for url in asked if "/v0.8." in url and url.endswith("release.json")]
+    assert len(looked_at) == updates.MAX_SKIPPED
+    # Nor can answers that take very long.
+    monkeypatch.setattr(updates, "SKIPPED_SECONDS", -1.0)
+    asked = []
+    assert updates.newest(running, fetcher(served, asked))["version"] == "0.9.0"
+    assert not any("/v0.8." in url for url in asked)
+
+
 def test_no_list_or_a_huge_one_is_said_so(tmp_path, trusted):
     with pytest.raises(updates.UpdateError, match="no list"):
         updates.newest({"version": "0.1.0", "prerelease": False}, fetcher({}))
@@ -212,6 +287,45 @@ def test_a_check_writes_down_what_it_found_or_why_not(base, tmp_path, trusted):
     assert "network is down" in updates.status(base, program)["problem"]
 
 
+def test_a_download_that_fails_doesn_t_quieten_the_notice(base, tmp_path, trusted):
+    program = tmp_path / "opt"
+    installed_at(program, "0.1.0")
+    versions = ["0.5.0", "0.4.0", "0.3.0"]
+    served = published(tmp_path, *versions, **{"0.3.0": {"security_fix": True}})
+    served[REPO_LIST] = listing(*((f"v{v}", False, False) for v in versions))
+
+    def marked(fetch):
+        updates.check(base, fetch, program)
+        found = updates.notice(base, program)
+        assert found["version"] == "0.5.0"
+        return found["security_fix"]
+
+    # One release that can't be had doesn't end the search for the fix below it.
+    assert marked(failing(served, "/v0.4.0/"))
+    # Nor does the fix's own, once a check has seen it.
+    assert marked(failing(served, "/v0.3.0/"))
+    # Nor a day when nothing could be had, and then one when the fix's own files can't.
+    assert updates.check(base, failing(served, ""), program)["newest"] is None
+    assert updates.notice(base, program) is None
+    assert marked(failing(served, "/v0.3.0/"))
+    # Nor does a newer release still, with the fix gone from the list.
+    newer = {**served, **published(tmp_path, "0.6.0")}
+    newer[REPO_LIST] = listing(("v0.6.0", False, False), ("v0.5.0", False, False))
+    updates.check(base, fetcher(newer), program)
+    found = updates.notice(base, program)
+    assert (found["version"], found["security_fix"]) == ("0.6.0", True)
+    # Seen for another running version, it says nothing of this one.
+    (program / "current").unlink()
+    installed_at(program, "0.4.0")
+    assert not marked(fetcher(served))
+    # A file that says something odd is no record.
+    here = {"installed": "0.4.0"}
+    for odd in ({**here, "version": "x"}, {**here, "version": 5}, here, {"version": "0.5.0"}, "x"):
+        text = json.dumps({**here, "newest": None, "fix": odd})
+        (base / "updates" / "check.json").write_text(text)
+        assert not marked(fetcher(served))
+
+
 def test_a_check_is_due_once_a_day_unless_turned_off(base, tmp_path, trusted):
     now = datetime(2026, 11, 20, 12, tzinfo=UTC)
     assert updates.due(base, now), "never checked"
@@ -252,6 +366,22 @@ def test_a_background_check_runs_once_at_a_time(base, tmp_path, trusted, monkeyp
             break
         threading.Event().wait(0.02)
     assert seen == [base]
+
+
+def test_a_check_that_breaks_keeps_the_fix_it_knew_of(base, monkeypatch):
+    path = updates.updates_folder(base) / updates.CHECKED
+    fix = {"installed": "0.1.0", "version": "0.3.0"}
+    updates._write(path, {"newest": None, "fix": fix})
+
+    def broken(home):
+        raise RuntimeError
+
+    monkeypatch.setattr(updates, "check", broken)
+    assert updates.check_in_background(base)
+    assert updates._lock.acquire(timeout=5)
+    updates._lock.release()
+    found = updates._read(path)
+    assert found["fix"] == fix and "went wrong" in found["problem"]
 
 
 def no_pip(command, **kwargs):

@@ -7,6 +7,7 @@ import re
 
 from checker import declared as declared_states
 from checker.checks import COMPROMISE, HYGIENE, Context, Finding, check
+from checker.snapshot import Snapshot
 
 # What an intruder replaces to hide or to keep access.
 CRITICAL = {
@@ -107,14 +108,52 @@ def _mode_kind(title: str) -> str:
     return "permissions"  # its type, a sticky bit, writable or readable by others
 
 
+# What the firmware and the boot loader start: boot loaders and kernels. An update changes the
+# package's record of them too. John, 2027-01-01.
+START_UP = re.compile(
+    r"^/(?:boot|efi)/(?:.+\.efi|(?:.+/)?vmlinu[xz][^/]*)$"
+    # What those are copied from: the next update puts them there.
+    r"|^/(?:usr/)?lib/modules/[^/]+/vmlinuz$|^/usr/(?:lib|share)/.+\.efi(?:\.[a-z.]+)?$",
+    re.IGNORECASE,
+)
+START_DISKS = ("/boot/efi", "/efi", "/boot")
+
+
+def _disk_gone(context: Context, path: str) -> str | None:
+    """The start-up disk a file is on, if it isn't mounted now though the baseline had it so: its
+    files are all missing then, which is the coverage's to say."""
+    disk = next((d for d in START_DISKS if path.startswith(d + "/")), None)
+    before = context.baseline_snapshot
+    if disk is None or before is None:
+        return None
+
+    def mounted(snapshot: Snapshot) -> bool:
+        section = snapshot.sections.get("mounts")
+        points = {i.get("point") for i in section.items.values()} if section else set()
+        start = (snapshot.live.get("start_programs") or {}).get("mounted") or []
+        return disk in points or disk in start
+
+    return disk if mounted(before) and not mounted(context.snapshot) else None
+
+
+NOT_MOUNTED = "start-up files not compared, as their disk isn't mounted: "
+
+
+def _is_program(path: str) -> bool:
+    return (
+        _critical(path)
+        or bool(PROGRAM_DIRS.search(path) or START_UP.match(path))
+        or ".so" in path.rsplit("/", 1)[-1]
+    )
+
+
 def _difference(
     path: str, item: dict, root_group: bool = False
 ) -> tuple[str, str, str, str] | None:
     """(title, band, detail, variant) for how a package file differs, the worst of
     its results; None when it only couldn't be checked."""
     results = set(item.get("results") or [item.get("result")])
-    critical = _critical(path)
-    program = critical or bool(PROGRAM_DIRS.search(path)) or ".so" in path.rsplit("/", 1)[-1]
+    critical, program = _critical(path), _is_program(path)
     worst = None
 
     def consider(title, band, detail, variant):
@@ -132,6 +171,8 @@ def _difference(
                 what,
                 "program",
             )
+        elif START_UP.match(path):
+            consider("A start-up program differs from its package", "high", what, "program")
         elif program:
             consider(
                 "A system program or library differs from its package", "medium", what, "program"
@@ -139,7 +180,8 @@ def _difference(
         else:
             consider("A package file differs from its package", "low", what, "file")
     if "mode" in results:
-        title, band, detail = _mode_change(path, item, critical, root_group)
+        program_like = critical or bool(START_UP.match(path))
+        title, band, detail = _mode_change(path, item, program_like, root_group, critical)
         consider(title, band, detail, _mode_kind(title))
     if "capabilities" in results:
         consider(
@@ -199,10 +241,11 @@ def _root_alone(context: Context) -> bool:
 
 
 def _mode_change(
-    path: str, item: dict, critical: bool, root_group: bool = False
+    path: str, item: dict, critical: bool, root_group: bool = False, private: bool = False
 ) -> tuple[str, str, str]:
     """How a package file's mode changed, rated by what it allows now. `root_group`: root is the
-    only account in its group, so a file only that group may write is still only root's."""
+    only account in its group, so a file only that group may write is still only root's.
+    `private`: that others can read it is serious too; a boot loader has nothing to hide."""
     now, expected = _mode(item.get("mode")), _mode(item.get("expected_mode"))
     detail = f"mode {item.get('expected_mode')} → {item.get('mode')}"
     if now is None or expected is None:
@@ -234,7 +277,7 @@ def _mode_change(
         secret = bool(SECRET_FILES.search(path))
         return (
             "A package file became readable by its group or everyone",
-            "high" if secret or critical else "medium",
+            "high" if secret or private else "medium",
             detail,
         )
     if gained & 0o055 and directory and PRIVATE_DIRS.search(path):
@@ -255,6 +298,8 @@ def package_changed(context: Context) -> list[Finding]:
     # What a repository's package itself declares (Arch: tmpfiles.d, Postfix's table): not a change.
     declared = declared_states.declarations(context.snapshot)
     signed = declared_states.repository_packages(context.snapshot)
+    unmounted: set[str] = set()
+    unchecked: list[str] = []
     root_group = _root_alone(context)
     for path, item in context.items("package_changes").items():
         package = item.get("package") or "?"
@@ -278,9 +323,14 @@ def package_changed(context: Context) -> list[Finding]:
             continue
         if declared_states.opened_by_its_service(path, item, context.snapshot):
             continue
+        if results == {"missing"} and (disk := _disk_gone(context, path)):
+            unmounted.add(disk)
+            continue
         found = _difference(path, item, root_group)
-        if found is None:
-            continue  # unreadable or refused: coverage, not a finding
+        if found is None:  # unreadable or refused: coverage, not a finding
+            if _is_program(path):
+                unchecked.append(path)
+            continue
         title, band, detail, variant = found
         findings.append(
             Finding(
@@ -295,6 +345,15 @@ def package_changed(context: Context) -> list[Finding]:
                 uncertain=uncertain,
                 variant=variant,
             )
+        )
+    for disk in sorted(unmounted):
+        context.gaps.append(f"{NOT_MOUNTED}{disk}")
+    # A collector from before 0.3.14, which sends no mounts, left out GnuPG's programs and some with
+    # two names on purpose: saying so after an update would read as the server hiding something.
+    if unchecked and "mounts" in context.snapshot.sections:
+        context.gaps.append(
+            f"{len(unchecked)} program(s) couldn't be compared with their package:"
+            f" {', '.join(sorted(unchecked)[:3])}"
         )
     diff = context.changes("checksum_store")
     if diff is not None and (diff["added"] or diff["changed"] or diff["removed"]):

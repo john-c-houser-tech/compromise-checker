@@ -6,6 +6,7 @@ import json
 import posixpath
 import re
 from collections import defaultdict
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -15,11 +16,13 @@ from checker.checks import (
     Context,
     Finding,
     check,
+    line_order,
     parse_time,
     span,
 )
 from checker.checks.citing import cite
 from checker.checks.packaged import (
+    DATES,
     NEW_VARIANT,
     VARIANT,
     config_result,
@@ -548,7 +551,33 @@ def _sudo_who(rule: str) -> list[str]:
     return found
 
 
-@check("sudo.rules", "New sudo rights", needs_baseline=True)
+def _orders(context: Context, module: str, moved: Callable, section: str) -> Iterator[tuple]:
+    """(path, what moved since the baseline, what its findings have in common) for each file whose
+    lines are in another order. New unless the previous check saw the same."""
+    then = {
+        path: (old, now)
+        for path, old, now in line_order.both(
+            context.baseline_snapshot, context.previous_snapshot or context.snapshot, module
+        )
+    }
+    for path, old, now in line_order.both(context.baseline_snapshot, context.snapshot, module):
+        try:
+            found = moved(path, old, now)
+            if not found:
+                continue
+            had = context.previous_snapshot is not None and path in then
+            same = had and moved(path, *then[path]) == found
+        except line_order.TooMany:
+            context.gaps.append(f"{path}: too many lines moved to compare their order")
+            continue
+        yield path, found, {"new": not same, "uncertain": context.uncertain(section)}
+
+
+def _some(lines: list[str]) -> str:
+    return "; ".join(lines[:3]) + (f"; and {len(lines) - 3} more" if len(lines) > 3 else "")
+
+
+@check("sudo.rules", "New sudo rights", needs_baseline=True, variants=("order",))
 def sudo_rules(context: Context) -> list[Finding]:
     diff = context.changes("sudo_rules")
     uncertain = context.uncertain("sudo_rules")
@@ -567,6 +596,24 @@ def sudo_rules(context: Context) -> list[Finding]:
                 [context.change_ref("sudo_rules", key, "added")],
                 new=context.new_since_previous("sudo_rules", key),
                 uncertain=uncertain,
+            )
+        )
+    for path, lines, common in _orders(
+        context, "sudoers", lambda _, old, now: line_order.sudoers_moved(old, now), "sudo_rules"
+    ):
+        who = list(dict.fromkeys(w for line in lines for w in _sudo_who(line)))
+        findings.append(
+            Finding(
+                "sudo.rules",
+                "sudo rules are in another order",
+                COMPROMISE,
+                "high",
+                f"{path}: the last rule that applies counts, and these stand elsewhere among the"
+                f" rules than at the baseline: {_some(lines)}",
+                [f"path:{path}", *who],
+                [{"item": ["sudo_rules", f"{path}: {line}"]} for line in lines[:20]],
+                variant="order",
+                **common,
             )
         )
     return findings
@@ -1007,7 +1054,49 @@ def sshd_config(context: Context) -> list[Finding]:
                     uncertain=uncertain,
                 )
             )
+    for path, found, common in _orders(
+        context, "ssh", lambda _, old, now: line_order.sshd_moved(old, now), "sshd_config"
+    ):
+        for keyword, settings in _sshd_reordered(found).items():
+            shown = [
+                f"{key} {value}" + (f" [Match {block}]" if block else "")
+                for block, key, value in settings
+            ]
+            findings.append(
+                Finding(
+                    "sshd.config",
+                    "sshd settings are in another order",
+                    COMPROMISE,
+                    "high" if keyword in SENSITIVE_SSHD else "medium",
+                    f"{path}: sshd takes the first value it finds for {keyword}, and these stand"
+                    f" elsewhere than at the baseline: {_some(shown)}",
+                    [f"path:{path}"],
+                    [
+                        {"item": ["sshd_config", _sshd_key(path, *setting)]}
+                        for setting in settings[:20]
+                    ],
+                    variant=SSHD_KINDS.get(keyword, "other"),
+                    **common,
+                )
+            )
     return findings
+
+
+def _sshd_key(path: str, block: str, key: str, value: str) -> str:
+    return f"{path}{f' [Match {block}]' if block else ''}: {key} {value}"
+
+
+def _sshd_reordered(moved: dict[str, list]) -> dict[str, list]:
+    """One finding for an Include, or a `Match all`, that was moved past several settings, not
+    one for each: the strongest of them."""
+    found, includes = {}, {}
+    for keyword, settings in moved.items():
+        only = all(key in ("include", "match") for _, key, _ in settings)
+        (includes if only and keyword != "include" else found)[keyword] = settings
+    if includes and "include" not in found:
+        first = sorted(includes, key=lambda k: (k not in SENSITIVE_SSHD, k))[0]
+        found[first] = includes[first]
+    return found
 
 
 # The system's own stacks a service's file includes (Red Hat's authselect ones, Debian's
@@ -1815,15 +1904,18 @@ def _service_name(path: str) -> str | None:
     return None
 
 
-def _pam_service_links(context: Context) -> list[Finding]:
+def _pam_service_links(context: Context, explained: list) -> list[Finding]:
     """A /etc/pam.d entry whose stack changed though no line did (lines are kept under the file
     they're in): added as a link (medium), an existing one now leading to another file (high: as
     an added line, it can let anyone in), a link removed (medium: the service falls back to
     /etc/pam.d/other). By where each link really leads, not its text. Not reported: authselect's
     own links to its same-named files (/etc/pam.d/system-auth to /etc/authselect/system-auth,
     as a routine update adds them). A mail server's link through /etc/alternatives to its own
-    package file for that service (smtp to smtp.postfix) is low when added, medium when switched."""
+    package file for that service (smtp to smtp.postfix) is low when added, medium when switched.
+    One an update's signed package added goes to `explained`, for the update's finding (John,
+    2026-12-31: systemd 263's systemd-ptybroker-shell, on Arch)."""
     from checker.authselect import GENERATED_DIR, PAM_FILES
+    from checker.official import raw_hash
 
     diff = context.changes("pam")
     if diff is None:
@@ -1846,6 +1938,20 @@ def _pam_service_links(context: Context) -> list[Finding]:
             and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", suffix) is not None
             and suffix not in LEFTOVER_SUFFIXES
         )
+
+    def among_them(path: str, item: dict, leads: str) -> bool:
+        """It leads straight to a file in PAM's own folders, read whole, that is as it was at the
+        baseline or that the update explains too."""
+        target = posixpath.join(posixpath.dirname(path), str(item.get("link_target")))
+        there = items.get(leads) or {}
+        if leads != posixpath.normpath(target) or not _service_name(leads):
+            return False
+        if raw_hash(there)[0] is None:
+            return False
+        if leads in (diff.get("added") or {}):
+            return explains(config_result(context, "pam", leads), "added")
+        fields = set((diff.get("changed") or {}).get(leads) or {})
+        return fields <= DATES or explains(config_result(context, "pam", leads), "changed")
 
     findings = []
 
@@ -1873,6 +1979,10 @@ def _pam_service_links(context: Context) -> list[Finding]:
         name = _service_name(path)
         leads = _leads(items.get(path))
         if name is None or leads is None or own(name, leads):
+            continue
+        result = config_result(context, "pam", path)
+        if explains(result, "added") and among_them(path, items[path], leads):
+            explained.append(("pam", path, "added", path, result))
             continue
         band = "low" if alternative(name, items[path], leads) else "medium"
         report(path, "added", "A PAM service file was added as a link", band, items[path], leads)
@@ -2130,6 +2240,67 @@ def _include_only_files(context: Context, rules: dict, diff: dict) -> dict[str, 
     return found
 
 
+PAM_MODULE = re.compile(r"/lib[^/]*/(?:[^/]+/)?security/")
+
+
+def _pam_writable(context: Context) -> list[Finding]:
+    """A file of PAM's lines, or a folder of them, that others than root can write: they can
+    change who gets in. In every collection, baseline or not."""
+    findings = []
+    live = context.snapshot.live
+    lists = set(live.get("pam_access_lists") or [])
+    files = {
+        path: item | ({"access_list": True} if path in lists else {})
+        for path, item in context.items("pam").items()
+        # A module is _unsafe's; a link's own mode is always 0777.
+        if item.get("record") != "module_file"
+        and not PAM_MODULE.search(path)
+        and item.get("type") != "l"
+    }
+    folders = live.get("pam_folders") or {}
+    before = (context.previous_snapshot.live.get("pam_folders") or {}
+              if context.previous_snapshot else {})  # fmt: skip
+    for path, item in sorted((files | folders).items()):
+        why = _others_can_write(item)
+        new = (
+            before.get(path) != item if path in folders
+            else context.new_since_previous("pam", path)
+        )  # fmt: skip
+        if why:
+            findings.append(
+                Finding(
+                    "pam.changes",
+                    "Others than root can change PAM's settings",
+                    COMPROMISE,
+                    "high",
+                    f"{path}: {why}",
+                    [f"path:{path}"],
+                    [] if path in folders else [{"item": ["pam", path]}],
+                    new=new,
+                    variant="writable",
+                )
+            )
+    return findings
+
+
+def _others_can_write(item: dict) -> str | None:
+    try:
+        mode = int(str(item.get("mode")), 8)
+    except ValueError:
+        return None
+    uid, gid = item.get("uid"), item.get("gid")
+    if isinstance(uid, int) and uid != 0:
+        return f"it belongs to UID {uid}"  # who can give itself the right to write
+    if mode & 0o002:
+        return f"anyone can write it (mode {mode & 0o7777:04o})"
+    if mode & 0o020 and item.get("access_list") is True:
+        # The group's bits are then what the list allows at most, for whom it names.
+        return f"an access list can let others write it (mode {mode & 0o7777:04o})"
+    if mode & 0o020 and isinstance(gid, int) and gid != 0:
+        return f"group {gid} can write it (mode {mode & 0o7777:04o})"
+    return None
+
+
 def _root_with_mode(item: dict | None) -> bool:
     """The PAM file as collected now has a mode and is root's: a package match is only enough
     to lower a pam_exec line with both known (a changed file's own check compares the mode
@@ -2168,6 +2339,8 @@ def _root_with_mode(item: dict | None) -> bool:
         "include_only",
         "first_look",
         "package_exec",
+        "order",
+        "writable",
     ),  # fmt: skip
 )
 def pam_changes(context: Context) -> list[Finding]:
@@ -2293,12 +2466,33 @@ def pam_changes(context: Context) -> list[Finding]:
                     findings.append(finding)
         if explained:
             findings.append(_pam_modules_updated(context, explained))
-        findings += _pam_service_links(context)
+        for path, lines, common in _orders(context, "pam", line_order.pam_moved, "pam_rules"):
+            result = config_result(context, "pam", path)
+            runs = any(pam_module(f"{path}: {line}") == "pam_exec.so" for line in lines)
+            if not runs and explains(result, (result or {}).get("how") or "changed"):
+                lines_explained.append(("pam", path, "changed", path, result))
+                continue
+            findings.append(
+                Finding(
+                    "pam.changes",
+                    "PAM lines are in another order",
+                    COMPROMISE,
+                    "high",
+                    f"{path}: PAM takes its lines in turn, and these stand elsewhere than at the"
+                    f" baseline: {_some(lines)}" + unverified_note(result),
+                    [f"path:{path}"],
+                    [{"item": ["pam_rules", f"{path}: {line}"]} for line in lines[:20]],
+                    variant="order",
+                    **common,
+                )
+            )
+        findings += _pam_service_links(context, lines_explained)
         what = "PAM configuration files"
         if lines_explained:
             findings.append(updated(context, "pam.changes", what, lines_explained))
         if lines_new:
             findings.append(updated(context, "pam.changes", what, lines_new, new=True))
+    findings += _pam_writable(context)
     findings += _authselect_changes(context)
     findings += _unchanged_modules_that_differ(context, reported if diff is not None else set())
     findings += _owner_changes(context, reported if diff is not None else set())

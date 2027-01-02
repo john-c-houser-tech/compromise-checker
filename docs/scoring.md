@@ -87,7 +87,9 @@ them and cut them.
   score. The contributors' table marks a finding "capped" only when a cap
   cut it.
 - **Uncertain findings count half** their log ratio: the section they
-  come from wasn't fully collected on one side.
+  come from wasn't fully collected on one side, or the files they are about
+  lie under a mount that is a high finding itself (`files.covered`), new
+  or different since the baseline, so they can't be compared with it.
 - **Suppressed findings don't count** (whitelists, plan 2.2), and are
   kept with the rule that suppressed them.
 - **Every analysis counts the state it finds.** A change stays a finding
@@ -246,6 +248,62 @@ listed as a `FAIL:` line under the tables.
 
 Each change, with the reason the results gave for it:
 
+- **A mount over a system folder is a finding, and weakens only what it covers** (John, 2026-12-31;
+  `CHECKS_VERSION` 72). A mounted folder counted as a part of the search left out, which made every
+  finding of its section count for half. So one mount over such a folder weakened the whole report,
+  and nothing named it. Now the mount is a finding itself (`files.covered`): high when new since the
+  baseline, medium at a first analysis, critical over the kernel's own lists, and low for a disk
+  added since the baseline where servers do have one, such as `/usr/local`, or one set to connect
+  only when it's used. Only findings about files under it count for half, and only where the mount
+  is a high finding. Under a new disk they count in full, as the low finding adds less than that
+  would take away. A mount that the search saw and the kernel's list doesn't show is high too
+  (John, 2027-01-01). On the eight systems tried, with Docker on Ubuntu and Podman on Rocky, nothing
+  ordinary gives one.
+- **Lines deleted from the package history are high, and the whole of it gone is medium** (John,
+  2027-01-01; `CHECKS_VERSION` 72). Root can delete the line for a fix, and the server then looks
+  exposed for less time. The lines earlier checks stored are put back before the exposure is worked
+  out. Where no check's history covers some time in between, a fix is dated "at the latest". A line
+  counts as there only if it says the same: the change, the version and the one it replaced. Checks
+  from before the baseline count only if they share a line with it, so a server made anew under the
+  same name isn't dated by the one before it.
+  Rotation never takes a line from among others. Someone freeing space may delete the whole record, or
+  empty every log and leave the rotated copies: all the lines of one file gone at once are medium
+  too.
+- **A boot loader or kernel that differs from its package is high** (John, 2027-01-01;
+  `CHECKS_VERSION` 72), and the file it is copied from. It was low, as any file outside the program
+  folders, though it runs before everything else. That others can read one is no more than before. An update changes the package's record with it. On AlmaLinux 9 and 10 a replaced
+  boot loader was low, where Ubuntu's, which no package owns, was high.
+- **The same lines in another order count as an added one does** (John, 2026-12-31; `CHECKS_VERSION`
+  72): high in sudoers and PAM's files, and as strong as the setting in sshd's configuration. What
+  applies depends on the order there, so the same lines can give an account more rights. An order
+  that changes nothing gives no finding.
+- **Three more places where something can start by itself** (John, 2027-01-01; `CHECKS_VERSION` 72).
+  Units in memory for a signed-in account count as other systemd files do (medium when new). A folder
+  that systemd was told to load services from is high when new, and medium when nothing tells whether
+  it was there before: none of the systems tried has one. A start-up program that isn't a package's
+  is high where all were at the baseline. It is medium where servers build their own, as an
+  administrator can do that by hand, and low after an update that builds them again.
+- **A fix older than the package history is dated to its start** (John, 2026-12-31; `CHECKS_VERSION`
+  71; issue #555). If the first change the history has of a package replaced a fixed version, the
+  fix was dated to that change, as an exact time. On ordinary servers that is a routine update,
+  often weeks later, so the exposure and the estimate came out too high. The start is used only if
+  nothing shows that the history lacks lines. If something does, a package that is gone now, and was
+  fixed already at its first change, counts until that change; it counted only after a release
+  upgrade. Of 20,000 simulated Ubuntu servers with known dates and whole logs, the days counted that
+  shouldn't be went from 2,090 to 435. With a stretch of one to 21 days missing from the logs, no
+  more dates came out too early than before. Each server had up to two of a pack's packages and six
+  others, changed at random times over two months, four in ten had a release upgrade, and its logs
+  started at a random time.
+- **A fix keeps its date through an upgrade from 9 to 10 on the RHEL family** (John, 2026-12-31;
+  `CHECKS_VERSION` 70; issue #553), as on Ubuntu since `CHECKS_VERSION` 62. An AlmaLinux 9 server
+  upgraded with ELevate had nothing of it in dnf's history, so a fix from before it was dated to
+  the upgrade. An exposure can come out longer too: a package fixed and then removed now counts, and
+  so does a vulnerable one that went with no line in dnf's history, or that was left from 9 and the
+  pack doesn't name for 10.
+- **A vulnerable package an Ubuntu release upgrade left behind counts as exposed** (John, 2026-12-30;
+  `CHECKS_VERSION` 65; issue #554). On 26.04, a `php8.3-fpm` still there from 24.04 read as not
+  affected when a pack named it for 24.04 only, though nothing fixes it any more. It now can't be
+  judged, which counts as exposed, until it is removed.
 - **A process with something mounted over its folder in `/proc` is critical** (John, 2026-12-30;
   `CHECKS_VERSION` 64), as other hidden processes are. It takes root, attackers are known to do
   it, and no ordinary software is known to.

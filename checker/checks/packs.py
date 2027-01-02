@@ -311,6 +311,14 @@ def _was_exposed(item, named: str, pack: str, collected_at: str | None) -> Findi
                 else f"until it was fixed or removed, by {item.exposed_until[:16]} at the latest"
                 " (before the package history says when)"
             )
+        elif item.fix_source == "unseen":
+            ending = (
+                f"until the window closed at {item.exposed_until[:16]} at the latest (it was"
+                " replaced or removed, and the package history doesn't say when)"
+                if closed
+                else f"until it was replaced or removed, by {item.exposed_until[:16]} at the"
+                " latest (the package history doesn't say when)"
+            )
         else:
             ending = (
                 f"until the window closed at {item.exposed_until[:16]} (the fix was installed"

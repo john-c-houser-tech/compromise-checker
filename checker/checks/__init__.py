@@ -98,7 +98,30 @@ from checker.snapshot import Snapshot
 # links lead to; what each start applies (tmpfiles.d and the like) is judged
 # (plans/systemd-folders-2026-12-26.md)
 # 64: a process with something mounted over its folder in /proc is hidden (John, 2026-12-30)
-CHECKS_VERSION = 64
+# 65: a package left from the Ubuntu release before, which its entries call vulnerable and those
+# for the release now don't name, can't be judged; it read as not affected (issue #554)
+# 66: packages that rpm dates before a baseline whose collector couldn't read rpm's log are said
+# apart from those installed since (low, as before)
+# 67: a start-up or systemd file under /run (or a link to one), in a place the baseline's collector
+# didn't read, no longer says that it changed after the baseline
+# 68: systemd's own link of /etc/xdg/systemd/user to /etc/systemd/user, which every baseline's
+# collector read, isn't a new file when an update made it again, and Ubuntu's of modules.conf to
+# /etc/modules is as old as that file, also with no result of package checking
+# 69: a PAM link that an update's signed package added counts into that update's finding (John,
+# 2026-12-31)
+# 70: on the RHEL family a package's fix keeps its date through an upgrade from 9 to 10, and one
+# fixed and then removed, or gone with no line in dnf's history, counts until then (#553)
+# 71: a package whose first change in the package history replaced a fixed version was fixed by the
+# history's start, at the latest, unless it lacks lines; not at that change, exactly (#555)
+# 72: a mount over the system's folders or the kernel's lists is a finding (files.covered), and
+# makes only findings about files under it count for half, if it is a high finding
+# (John, 2026-12-31). Also units in memory for signed-in accounts (persistence.changes and
+# .homes), folders systemd was told to load services from (persistence.unit_folders) and start-up
+# programs that no package owns (persistence.start_programs; John, 2027-01-01). Also lines of
+# sudoers, sshd's configuration and PAM's files in another order, and PAM files that others than
+# root can write (John, 2026-12-31); lines gone from the package history since an earlier check
+# (logs.cleared), which are put back to work out the exposure (John, 2027-01-01)
+CHECKS_VERSION = 72
 
 COMPROMISE = "compromise indicator"
 HYGIENE = "hygiene"
@@ -163,6 +186,10 @@ class Context:
     since_previous: dict[str, dict[str, Any]] | None = None
     # Earlier bundles' events, oldest first, loaded only if a check asks.
     earlier_events: Callable[[], list[list[Event]]] = lambda: []
+    # When each of those was collected (controller clock), in the same order.
+    earlier_times: Callable[[], list[str]] = lambda: []
+    # The same bundles, for the package history (checker/package_log.py).
+    earlier_checks: Callable[[], list[Any]] = lambda: []
     # The baseline bundle's own events, loaded only if a check asks (none without one).
     baseline_events: Callable[[], list[Event]] = lambda: []
     scanner: str | None = None  # the account the tool logs in as
@@ -290,12 +317,14 @@ def load_checks() -> dict[str, Check]:
         integrity,
         kernel,
         mail,
+        mounts,
         network,
         packs,
         persistence,
         processes,
         reboots,
         software,
+        start_programs,
         web,
     )
 
@@ -306,6 +335,8 @@ def run_checks(context: Context) -> tuple[list[Finding], list[dict[str, Any]]]:
     """Every check's findings, most serious first, and a line per check:
     whether it ran, was skipped (no baseline yet) or failed."""
     load_checks()
+    from checker.checks.mounts import doubt_under_mounts  # it imports this module
+
     findings: list[Finding] = []
     ran: list[dict[str, Any]] = []
     # By id: the registry's order is whatever order the modules happened to
@@ -321,6 +352,7 @@ def run_checks(context: Context) -> tuple[list[Finding], list[dict[str, Any]]]:
             continue
         ran.append({"check": item.id, "status": "ran", "findings": len(found)})
         findings += found
+    doubt_under_mounts(context, findings)
     previous = parse_time(context.previous_time)
     for finding in findings:
         # A finding from the logs alone is new when its latest event came

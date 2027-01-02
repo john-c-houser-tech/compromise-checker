@@ -511,11 +511,12 @@ version, are on until you turn them off):
   asked on that press, never on its own. Otherwise the address is filled in from this machine's own routing table,
   which contacts nothing. For a server given by name, opening that step first asks this machine's DNS resolver
   for the name's address, the same question every check of that server asks.
-- a request to GitHub once a day for the public list of this tool's releases, and for the newest one's signed
-  description, from the web interface when someone with full access opens a page. It carries nothing about your
-  machine or servers beyond what any download does: the address it comes from. The setting `updates.check`
-  turns it off; the Updates page can still ask when you choose. Installing an update then downloads that
-  release and its dependencies from GitHub and PyPI.
+- a request to GitHub once a day for the public list of this tool's releases, and for the signed descriptions of
+  the newest one and of those you skipped, from the web interface when someone with full access opens a page,
+  and from `checker update` when you run it. It carries nothing about your machine or servers beyond what any
+  download does: the address it comes from. Which descriptions it asks for can show GitHub about which version
+  you run. The setting `updates.check` turns it off; the Updates page can still ask when you choose. Installing
+  an update then downloads that release and its dependencies from GitHub and PyPI.
 
 The tool has no telemetry, usage reporting or licence check, and it never
 contacts NouriLoop LLC on its own. The daily check for a newer version and the package downloads above are the

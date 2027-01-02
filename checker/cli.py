@@ -2009,8 +2009,8 @@ def cmd_update(args: argparse.Namespace) -> int:
         if found is None:
             print(f"This is version {running['version']}, and nothing newer is published.")
         else:
-            fix = ", which fixes a security problem" if found["security_fix"] else ""
-            print(f"Version {found['version']} is available, published {found['published']}{fix}.")
+            fix = " Updating to it fixes a security problem." if found["security_fix"] else ""
+            print(f"Version {found['version']} is available, published {found['published']}.{fix}")
         return 0
     version = args.version
     if version is None and args.source is None:

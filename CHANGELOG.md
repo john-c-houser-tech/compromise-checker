@@ -10,6 +10,94 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
+## 0.3.14 (2027-01-02)
+
+- Security fix: someone with root could mount a folder over one of the system's own, such as a
+  folder in `/usr/lib`, and hide the files there. The report didn't name the mount. It said that the
+  search left out folders, and then counted other findings for less. Such a mount is now a finding
+  (`files.covered`), and so is one over the kernel's own lists, which could hide a kernel module. A
+  disk added since the baseline where servers do have one, such as `/usr/local`, is a low finding,
+  and so is one set to connect only when it's used. The check covers the logs in `/var/log` too. In
+  the folders it covers, only findings about files under the mount count for less, and only if the
+  mount is a high finding itself. Btrfs subvolumes in them are searched now. With a baseline from an
+  earlier version, the first report says that the baseline didn't look at mounts.
+- Security fix: three places where something can start by itself weren't checked. A service in memory
+  for a signed-in account, in `/run/user`, is now judged as other services are. A folder that systemd
+  was told to load services from is a finding (`persistence.unit_folders`), and its files are checked.
+  So is a new or changed program on the start-up disk that isn't from an installed package
+  (`persistence.start_programs`), such as a replaced boot loader on Ubuntu. That one needs a baseline
+  from this version on. To see which folders systemd uses, the collector now also runs
+  `systemctl show --property=UnitPath`, which only reads.
+- Security fix: putting lines of sudoers, sshd's configuration or a PAM file in another order can
+  give an account more rights, or let someone log in, with no new line. That wasn't reported. Now it
+  counts as an added line does (`sudo.rules`, `sshd.config`, `pam.changes`), where the order matters.
+- Security fix: setting an rpm package's own install time back made a server look fixed earlier than
+  it was. A fix or a removal is no longer dated before the last time the package history, or an
+  earlier check, shows that the package was vulnerable. An install time in year 1 no longer stops the analysis.
+- Security fix: on Ubuntu, a program replaced with a link to another file wasn't reported. Now it's
+  a changed file (`package.changed`), critical for the programs intruders replace most.
+- Security fix: deleting a fix's line from the server's record of package changes made the server
+  look exposed for less time, which lowered the estimate. On Rocky Linux, AlmaLinux and RHEL that
+  wasn't reported, and elsewhere only as a shorter log. Lines that an earlier check read and that
+  are gone are now a high finding, or medium if the whole record is (`logs.cleared`). The estimate
+  uses the lines and the package lists that the server's earlier checks stored.
+- Arch Linux's signing keys are refreshed. Three packagers' keys ran out on 2026-12-31 in the
+  versions before this one, which since then can't check the packages they signed.
+- The image library that comes with the PDF reports is updated to Pillow 13.1.0, which fixes many
+  security problems in reading image files. The reports don't open image files from your servers.
+- After an Ubuntu release upgrade, a vulnerable package left from the old release no longer reads as
+  "not affected" when a threat pack names it only for that release. The check now says that it can't
+  judge the package, why, and counts the server as exposed. Removing the package settles it, if
+  nothing needs it.
+- The notice of a newer version now stays marked as a security fix when a release you skipped was
+  one. Before, an ordinary release soon after a security fix took that warning away.
+- On a server made from AlmaLinux 10's cloud image, with a baseline from before 0.3.12, 20 of the
+  image's own packages could be reported as installed since the baseline. Older versions couldn't
+  see them. The report now says that the baseline couldn't show them. They count as before, until
+  you accept a new baseline. With such a baseline, an update that replaces PAM modules reports each
+  one as "its version not compared". Once you've looked through the report, accept a new baseline,
+  and later updates are compared as usual.
+- A start-up or systemd file under `/run`, in a folder that versions before 0.3.12 didn't read, no
+  longer says that it changed after the baseline, and neither does a link to one. The report now
+  says it isn't known whether it was there.
+- With a baseline from before 0.3.12, an update of systemd could leave one of systemd's own links as
+  a new systemd file: `/etc/xdg/systemd/user` on AlmaLinux 10, and with package checking turned off,
+  also on Rocky Linux and Arch, and `/etc/modules-load.d/modules.conf` on Ubuntu. They're no longer
+  reported for the update. The files they lead to are checked as before.
+- An update that adds a PAM link of its package's own, as systemd 263 does on Arch, no longer gives a
+  medium finding. It counts into the low finding for that update when the signed package has the same
+  link, and the file it leads to is unchanged or is the update's too.
+- On Rocky Linux, AlmaLinux and RHEL, an upgrade from 9 to 10 no longer moves the date of an earlier
+  fix. Before, a threat fixed within days could read as open until the upgrade, which raised the
+  estimate. To date later updates rightly too, the collector now also sends the version each
+  update replaced, from dnf's history. It already read that file.
+- On the same systems, a package that was fixed and later removed now counts as exposed until its
+  fix. A vulnerable one that was replaced or removed with no record of it in dnf's history, as an
+  upgrade from 9 to 10 or `rpm` by itself does, counts until the latest it can have been there.
+  Before, these weren't counted, so an exposure could read as shorter than it was.
+- On the same systems, a vulnerable version 9 package still installed on 10, which a threat pack
+  names only for 9, no longer reads as "not affected". It can't be judged, which counts as exposed.
+- If a threat pack's package was fixed before the server's package history starts, the fix is now
+  dated to that start, "at the latest". After an upgrade from 9 to 10 on Rocky Linux, AlmaLinux or
+  RHEL, it is dated to the upgrade if that is what brought the fixed version. Before, the package's
+  first routine update was taken for the fix, and said as an exact time, so the exposure and the
+  estimate came out too high. The later date stays, "at the latest", if something shows that the
+  history lacks lines, or if an earlier check shows the package vulnerable after the history starts.
+  A package that is gone now, and was fixed already at its first change, counts until that change in
+  those cases too; before, it could read as "not affected".
+- The report says when a part of the package history wasn't read: a copy of dpkg's log in zstd, a
+  package log that is a link, or an update that dnf didn't finish. The history then counts as
+  incomplete.
+- A PAM file that others than root can write is now a high finding, at the first check too.
+- GnuPG's own programs, in `/usr/lib/gnupg`, are now compared with their package. They were left out
+  with the folders that hold people's keys. So are programs that share one file under two names and
+  that their package lists in `/bin`, such as `bzip2` on Ubuntu 22.04.
+- On Ubuntu, a package that another one replaced completely now counts as removed then.
+- A boot loader or kernel in `/boot` that differs from its package, or is missing, is now a high
+  finding. It was low. On Rocky Linux, AlmaLinux, RHEL and Arch a replaced kernel gave no finding at all.
+- Settings that systemd holds in memory for a service, in `/run/systemd/transient`, are now judged.
+  They were taken for those of a login.
+
 ## 0.3.13 (2026-12-31)
 
 - 0.3.12 took the lines of `/run/tmpfiles.d/static-nodes.conf` and `kmod.conf`, which list the

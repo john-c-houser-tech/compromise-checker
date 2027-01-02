@@ -201,6 +201,10 @@ def test_rpm_history_by_name():
     fields = {"name": "php-fpm", "arch": "x86_64", "version": "8.3.15-1.el9_6"}
     history = [{"type": "package.upgrade", "time": "2026-10-21T00:00:00+00:00", "fields": fields}]
     found = judge(PACK, ROCKY, rocky, [], NOW, True, history)
+    # Before 0.3.14 the collection didn't say which version an update replaced.
+    assert not found.fix_time_exact and found.exposed_until.startswith("2026-10-21")
+    fields["previous"] = "8.3.14-1.el9_6"
+    found = judge(PACK, ROCKY, rocky, [], NOW, True, history)
     assert found.fix_time_exact and found.exposed_until.startswith("2026-10-21")
 
 

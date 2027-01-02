@@ -537,7 +537,8 @@ Gaps in the journal timeline. Truncated or missing log files that should
 exist. Cleared `wtmp`/`btmp`. Shell history disabled or linked to
 `/dev/null`. auditd, rsyslog or journald stopped, or audit rules changed.
 SELinux switched to permissive or disabled; AppArmor profiles unloaded.
-Security agents stopped (EDR, fail2ban). Clock jumps.
+Security agents stopped (EDR, fail2ban). Clock jumps. Lines gone from the
+package history since an earlier check.
 
 ### 8.11 Software changes
 

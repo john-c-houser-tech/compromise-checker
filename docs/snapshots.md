@@ -35,10 +35,13 @@ added.
 | `sshd_config` | file, Match block, keyword and value: each sshd setting | `ssh` |
 | `ssh_files` | path: sshd configuration files, key files and `.ssh` directories | `ssh` |
 | `pam`, `cron`, `systemd`, `startup`, `hooks`, `crash_dumps` | path: file facts, and the SHA-256 of any text sent | those modules |
+| `unit_folders` | folder that systemd was told to load units from: whose systemd was, and by which variable (`told`) (from 0.3.14 on) | `systemd` |
 | `kernel_modules` | module name: size and taint flags | `kernel_modules` |
+| `mounts` | mount point (`#2` after one whose name was masked alike): what is seen on, in or over the system's folders and the kernel's lists: its folder there (`root`), file system type, whether it is a local disk's own file system (`own`) or a loop device (`loop`), how many are mounted there, and whether it is connected when it's used (`auto`). Without folders mounted over themselves. Absent if the collector is from before 0.3.14 | `processes` |
 | `package_changes` | path: package files that differ from their package | `package_verify` |
 | `checksum_store` | path: the package managers' own checksum lists | `package_verify` |
 | `privileged_files` | path: set-user-ID, set-group-ID, capability and device files, in system directories and elsewhere (`/home`, `/var`, `/tmp`…) | `system_files`, `unusual_files` |
+| `start_programs` | path: programs the firmware starts, and each `grub.cfg` beside them, that no package owns: size, SHA-256, and whether an installed package has the same file (from 0.3.14 on) | `system_files` |
 | `unowned_executables` | path: executables in system directories that no package installed | `system_files` |
 | `unusual_files` | path: unusual files in writable and web directories | `unusual_files` |
 | `web_files` | path: executable and script files in web roots | `unusual_files` |
@@ -79,7 +82,9 @@ Omarchy's signed packages, and what pacman packages declare about their files' m
 (`declared_states`: each systemd-tmpfiles file under `/usr/lib/tmpfiles.d` and Postfix's
 `/etc/postfix/postfix-files`, sent only when its SHA-256 is the one pacman's database on the
 server lists for it, with its package and its lines), and what the services of an rpm package with
-a changed folder say of their folders (`package_services`, the same way). The
+a changed folder say of their folders (`package_services`, the same way), and
+the lines of sudoers, sshd's configuration and PAM's files in their order
+(`line_order`, from 0.3.14 on), which the sections above hold without one. The
 checks read it (DESIGN.md §8.5, §8.7); it is never compared. Logins are
 events.
 
@@ -104,6 +109,14 @@ walk or listing cut off, or a directory not entered (too deep, or another
 filesystem mounted on it — except in the walks of writable places, which
 leave other filesystems by design; from 0.3.12 also a directory that
 couldn't be listed); not every home directory examined.
+
+From 0.3.14 on, a folder that wasn't entered because something is mounted
+there is no gap if the mount is in `mounts`. The check `files.covered` and the
+coverage say what it hides, and only findings about files under it are marked
+uncertain, if the mount is a high finding. Nor is it one if the list of mounts
+wasn't read whole, which is a finding itself. One in the system's folders that
+the list doesn't show is a finding too, and no gap. Any other folder left out
+with no such mount to explain it stays a gap.
 
 A gap counts only against the sections it touches, judged by what reported
 it: an unreadable `/etc/shadow` leaves `accounts` incomplete, not `groups`;

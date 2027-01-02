@@ -178,7 +178,7 @@ def test_what_the_upgrade_took_away_has_no_part_in_a_later_install():
     earlier = [(datetime(2026, 10, 24, tzinfo=UTC), listing, "rhel:9")]
     history = [change("install", "2-1.el9", on(1), name="libs"), change("install", NEW, on(29))]
     assert judged(history, NEW, pack=two).exposed_until == on(28, 1)
-    assert judged(history[1:], NEW, pack=two, earlier=earlier).share == 0
+    assert judged(history[1:], NEW, pack=two, earlier=earlier).exposed_until == on(28, 1)
     history[1] = change("install", NEW, on(27))
     assert judged(history[1:], NEW, pack=two, earlier=earlier).exposed_until == on(27)
 
@@ -465,7 +465,8 @@ def test_when_the_upgrade_was_is_by_its_first_sign():
     assert judged([*history, other]).exposed_until == on(28, 1)
     earlier = [(datetime(2026, 10, 24, tzinfo=UTC), {}, "rhel:10")]
     assert judged(history, earlier=earlier).exposed_until == on(24)
-    assert judged(history, earlier=[(*earlier[0][:2], "rhel:9")]).exposed_until == on(28, 1)
+    there = {"brotli x86_64": {"manager": "rpm", "version": OLD}}
+    assert judged(history, earlier=[(earlier[0][0], there, "rhel:9")]).exposed_until == on(28, 1)
 
 
 def test_the_package_that_names_the_release_is_an_rpm():
@@ -757,3 +758,45 @@ def test_a_fix_between_two_builds_for_different_releases_is_dated_by_the_second(
     history = [change("install", "0.5-1.el8", on(21)), change("upgrade", LAST, on(25), FIX)]
     found = judge(some, NINE, items, [], NOW, True, history, [], True)
     assert (found.exposed_until, found.fix_time_exact) == (on(25), False)
+
+
+# --- A package's own install time, which root can set -------------------------------------------
+
+
+def set_back(history, to, earlier=(), host=NINE):
+    """The fixed version is installed, with no line for it, and says that it came at `to`."""
+    when = datetime.fromisoformat(to).timestamp()
+    items = {"brotli x86_64": {"manager": "rpm", "version": FIX, "installed": when}}
+    return judge(BROTLI, host, items, [], NOW, True, history, list(earlier), True)
+
+
+def test_a_fix_isn_t_dated_before_the_last_vulnerable_version():
+    history = [change("install", "0:1-1.el9", on(1), name="zz"), change("install", OLD, on(22))]
+    assert set_back(history, on(25)).exposed_until == on(25)
+    found = set_back(history, on(2))
+    assert (found.exposed_until, found.fix_time_exact) == (NOW.isoformat(), False)
+    # By the first collection since that has the fixed version; not by one from before.
+    listing = {"brotli x86_64": {"manager": "rpm", "version": FIX}}
+    seen = [(datetime.fromisoformat(on(day)), listing, "rhel:9") for day in (5, 27)]
+    assert set_back(history, on(2), seen).exposed_until == on(27)
+    # A line that says when it was fixed, if not to the version there now.
+    history.append(change("upgrade", LAST, on(23), OLD))
+    assert set_back(history, on(2)).exposed_until == on(23)
+
+
+def test_a_release_package_s_install_time_in_year_1_doesn_t_stop_the_analysis():
+    first = datetime(1, 1, 1, tzinfo=UTC).timestamp()
+    items = {
+        "brotli x86_64": {"manager": "rpm", "version": NEW, "installed": first},
+        "almalinux-release x86_64": {
+            "manager": "rpm",
+            "version": "10.3-15.el10",
+            "installed": first,
+        },
+    }
+    history = [change("install", OLD, on(1)), change("upgrade", FIX, on(22))]
+    assert judge(BROTLI, TEN, items, [], NOW, True, history, [], True).status == FIXED
+    # One of the release before, which nothing says was taken away.
+    del items["brotli x86_64"]
+    found = judge(BROTLI, TEN, items, [], NOW, True, [change("install", OLD, on(22))], [], True)
+    assert found.exposed_until is not None

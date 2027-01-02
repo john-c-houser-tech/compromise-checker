@@ -140,6 +140,10 @@ WORDS = {
         "A program can run with administrator power whoever starts it. It's a way back in if an attacker left it.",
         "Check that it belongs to software you know.",
     ),
+    "files.covered": (
+        "Something was laid over one of the system's own folders or lists, so what was there can't be seen. Attackers do this to hide files and programs.",
+        "Find out who did this and why. Have someone look at what is underneath before restarting the server.",
+    ),
     "files.unowned": (
         "A program is in a system folder, but no installed software put it there.",
         "Find out where it came from.",
@@ -272,6 +276,14 @@ WORDS = {
         "A user's account has something set to start by itself.",
         "Check that it belongs to something you know.",
     ),
+    "persistence.unit_folders": (
+        "The part of this server that starts services was told to look for them in an unusual folder too. Attackers can keep a service there, out of sight.",
+        "Find out who set this up and why, and look at what is in that folder.",
+    ),
+    "persistence.start_programs": (
+        "A program that runs before the operating system starts was added or changed, and it isn't from any installed software. Attackers can use one to control the server from the moment it starts.",
+        "Treat this as serious unless someone you know changed how this server starts.",
+    ),
     "system.reboot": (
         "This server restarted. Usually that's routine, but an unexplained restart is worth a question.",
         "Check that you know why it restarted.",
@@ -295,6 +307,34 @@ WORDS = {
 }
 # Where one kind of finding from a check means something different.
 BY_VARIANT = {
+    ("persistence.start_programs", "own"): (
+        "A program that runs before the operating system starts was added or changed. This server builds such programs itself, but none of the software it builds them with was updated.",
+        "Check whether someone you know rebuilt it.",
+    ),
+    ("persistence.start_programs", "updated"): (
+        "This server builds the programs that start it, and it built them again after an update, which is normal.",
+        "Nothing to do, unless you didn't expect an update.",
+    ),
+    ("persistence.start_programs", "settings"): (
+        "The settings that say what this server starts were changed. An update or a reinstall can do that, and so can an attacker.",
+        "Check that someone you know changed them, or that the server's start-up software was updated.",
+    ),
+    ("files.covered", "automount"): (
+        "A disk on this server now connects only when something uses it, so the checker may not have seen what is on it. Administrators set this up, but it can also hide files.",
+        "Check that someone you know set it up. If so, accept a new baseline.",
+    ),
+    ("files.covered", "disk"): (
+        "A disk was added to this server in place of a folder, so what was in that folder before can't be seen. Administrators do this to make room, but it can also hide files.",
+        "Check that someone you know added it. If so, accept a new baseline.",
+    ),
+    ("files.covered", "unlisted"): (
+        "The search found something mounted over a system folder, but the kernel's own list of mounts doesn't show it. A rootkit can hide a mount that way, and so can someone who mounts it only for moments. It also happens if a disk was mounted or unmounted during the check.",
+        "Run the check again. If the finding comes back, treat the server as compromised until you know what is mounted there.",
+    ),
+    ("files.covered", "unread"): (
+        "The checker couldn't look at everything that is laid over this server's folders, so something may be hidden there. Ordinary servers have far less of it than the checker can read.",
+        "Have someone find out what put so much there, and when.",
+    ),
     ("software.packages", "unseen"): (
         "The server's own records say these packages were installed before the baseline. The version of the checker that made the baseline couldn't read rpm's newest changes, so the checker can't confirm that.",
         "Look through them, and accept a new baseline if they belong here.",
@@ -322,6 +362,26 @@ BY_VARIANT = {
     ("software.repository", "signatures"): (
         "This server's package manager, pacman, was set to install software from a repository without a valid signature. Anyone who can change what that repository serves could then install anything.",
         "Find out who changed pacman.conf, and put the signature check back.",
+    ),
+    ("logs.cleared", "package_lines"): (
+        "Lines are gone from the server's record of installed updates. Someone may have deleted them to hide when a security hole was closed.",
+        "Find out who did this. A server put back from an older backup can look the same.",
+    ),
+    ("logs.cleared", "package_record"): (
+        "The server's record of installed updates, or a part of it, is gone. Someone freeing space may have deleted it, or someone hiding when a security hole was closed.",
+        "Find out who did this and why.",
+    ),
+    ("sudo.rules", "order"): (
+        "The rules for administrator rights were put in another order. The last one that fits is the one that counts, so this can give an account more rights with no new rule.",
+        "Check that someone you know did this, and why.",
+    ),
+    ("pam.changes", "order"): (
+        "The steps that check passwords were put in another order. That can let someone in without the right password.",
+        "Unless an update you know about explains it, treat this as serious.",
+    ),
+    ("pam.changes", "writable"): (
+        "The settings that decide who can log in can be changed by someone who isn't an administrator.",
+        "Treat this as serious, and find out who changed the file's owner or permissions.",
     ),
     ("pam.changes", "authselect_config"): (
         "The settings authselect uses to write this server's login rules changed: another profile, or features turned on or off. Some features weaken how logins are checked, such as turning off the lock after failed passwords.",

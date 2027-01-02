@@ -191,6 +191,39 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "members": TEXTS,
         "line": OPT_WHOLE,
     },
+    ("systemd", "unit_folder"): {  # 0.3.14 on
+        "path": TEXT,
+        "variable": TEXT,
+        "uid": OPT_WHOLE,
+        "system": _flag,
+    },
+    ("systemd", "unit_folders_summary"): {
+        "named": WHOLE,
+        "complete": _flag,
+        "unclear": TEXTS,
+        "command": _shaped({"argv": TEXTS, "executable_sha256": OPT_TEXT, "problem": OPT_TEXT}),
+        "running": _flag,
+    },
+    ("systemd", "file"): {
+        "made_from": OPT_TEXT,
+        "made_from_file": OPT_TEXT,
+        "runtime_uid": OPT_WHOLE,
+        "resolved": OPT_TEXT,
+    },
+    ("system_files", "start_program"): {  # 0.3.14 on
+        "path": TEXT,
+        "size": OPT_WHOLE,
+        "sha256": OPT_TEXT,
+        "settings": _flag,
+        "packaged": _or_none(_flag),
+    },
+    ("system_files", "start_programs_summary"): {
+        "looked": TEXTS,
+        "mounted": TEXTS,
+        "compared": _flag,
+    },
+    ("system_files", "start_programs_done"): {"complete": _flag},
+    ("system_files", "dbus_services"): {"unowned": TEXTS, "complete": _flag},
     ("accounts", "password_status"): {
         "name": TEXT,
         "status": OPT_TEXT,
@@ -216,6 +249,16 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
     },
     ("processes", "process"): _PROCESS,
     ("processes", "hidden_process"): _PROCESS,
+    ("processes", "system_mount"): {  # 0.3.14 on
+        "mounts": OPT_WHOLE,
+        "own": _or_none(_flag),
+        "loop": _or_none(_flag),
+        "auto": _or_none(_flag),
+        "other": _or_none(_flag),
+        "point": TEXT,
+        "root": OPT_TEXT,
+        "fstype": OPT_TEXT,
+    },
     ("processes", "socket"): {
         "protocol": TEXT,
         "netns": OPT_TEXT,
@@ -332,6 +375,9 @@ SHAPES: dict[tuple[str, str], dict[str, Check]] = {
         "not_descended": _or_none(_dict_of(OPT_WHOLE)),
         "entered": OPT_WHOLE,
         "unseen": OPT_WHOLE,
+        "unseen_mounts": OPT_WHOLE,
+        "left_mounts": _or_none(TEXTS),
+        "left_system_mounts": _or_none(TEXTS),
     },
 }
 

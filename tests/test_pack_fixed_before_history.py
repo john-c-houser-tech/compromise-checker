@@ -80,15 +80,19 @@ def test_the_last_change_isnt_to_the_version_installed():
 @pytest.mark.parametrize("name", [f"{FPM} amd64", f"{FPM} i386", "other amd64"])
 @pytest.mark.parametrize(("day", "until"), [(20, 21), (24, 26), (27, 21)])
 def test_an_earlier_collection_that_shows_it_vulnerable_is_believed(name, day, until):
-    """Between the history's start and the change. Before, the fix came by the start; after, it
-    says nothing of the change."""
+    """Between the history's start and the change. Before, the fix came by the start; after, the
+    line can't be true: then it's by the install time, or by now for one that is gone."""
     earlier = [(datetime(2026, 10, day, tzinfo=UTC), {name: {"manager": "dpkg", "version": V5}},
                 "ubuntu:24.04")]  # fmt: skip
-    until = 21 if name.startswith("other") else until
+    until = on(21 if name.startswith("other") else until)
+    if day == 20 and name.endswith("i386"):
+        until = on(26)  # gone with no line, and the install time shows that the history lacks one
+    if day == 27 and not name.startswith("other"):
+        until = "2026-10-28T12:30:00+00:00" if name.endswith("amd64") else NOW.isoformat()
     found = judged(PHP, FPM, V7, [START, UPDATE], NOBLE, earlier)
-    assert (found.exposed_until, found.fix_time_exact) == (on(until), False)
+    assert (found.exposed_until, found.fix_time_exact) == (until, False)
     earlier[0][1][name]["version"] = "8.3.6-0 odd"  # can't be judged
-    assert judged(PHP, FPM, V7, [START, UPDATE], NOBLE, earlier).exposed_until == on(until)
+    assert judged(PHP, FPM, V7, [START, UPDATE], NOBLE, earlier).exposed_until == until
     earlier[0][1][name]["version"] = V6
     assert judged(PHP, FPM, V7, [START, UPDATE], NOBLE, earlier).exposed_until == on(21)
 
@@ -487,3 +491,93 @@ def test_a_hole_from_before_an_upgrade_to_ten():
     assert until(*back) == on(21)
     versions["curl"] = ("8-1.el9", on(22, 12))  # by rpm itself
     assert until() == on(26)
+
+
+def test_a_history_that_was_emptied_says_only_by_when():
+    """Lines put back from an earlier check say nothing of the time until the new record starts
+    (checker/package_log.py)."""
+    replaced = event("upgrade", V6, on(24), V5)
+    later = event("upgrade", V7, on(26), V6)
+    made = [START, replaced, later]
+
+    def found(history, unread=None):
+        listing = {FPM: {"manager": "dpkg", "version": V7, "installed": on(26)}}
+        return judge(
+            PHP, NOBLE, listing, [], NOW, True, history, [], True, unread={"dpkg": unread or []}
+        )
+
+    whole, less = found(made), found([made[0], later])
+    assert (whole.exposed_until, whole.fix_time_exact) == (on(24), True)
+    assert less.exposed_until < whole.exposed_until  # what deleting the fix's line gained
+    hole = [(datetime(2026, 10, 22, tzinfo=UTC), datetime(2026, 10, 25, tzinfo=UTC))]
+    assert found([made[0], later], hole).fix_time_exact is False
+
+
+def test_a_time_no_check_read_ends_where_the_history_goes_on():
+    """Fixed before the history starts; of a time before that no check's history covers, the end is
+    known: not the package's next line, much later. And another manager's says nothing here."""
+    hole = [(datetime(2026, 10, 22, tzinfo=UTC), datetime(2026, 10, 23, tzinfo=UTC))]
+    later = event("upgrade", V7, on(26), V6)
+    listing = {FPM: {"manager": "dpkg", "version": V7, "installed": on(26)}}
+    for manager, by in (("dpkg", on(23)), ("pacman", START["time"])):
+        found = judge(
+            PHP, NOBLE, listing, [], NOW, True, [START, later], [], True, unread={manager: hole}
+        )
+        assert (found.status, found.exposed_until) == ("fixed", by), manager
+
+
+def test_an_install_time_set_back_before_a_check_that_saw_it_vulnerable():
+    """The fix's own line, which no check had read yet, is gone too."""
+    listing = {FPM: {"manager": "dpkg", "version": V6, "installed": on(3)}}
+    seen = [
+        (
+            datetime(2026, 10, 24, tzinfo=UTC),
+            {FPM: {"manager": "dpkg", "version": V5}},
+            "ubuntu:24.04",
+        )
+    ]
+    found = judge(PHP, NOBLE, listing, [], NOW, True, [START], seen, True)
+    assert (found.exposed_until, found.fix_time_exact) == (NOW.isoformat(), False)
+
+
+def listed(version, day=24, name=FPM):
+    return (
+        datetime(2026, 10, day, tzinfo=UTC),
+        {name: {"manager": "dpkg", "version": version}},
+        "ubuntu:24.04",
+    )
+
+
+def test_a_line_that_says_fixed_before_a_check_saw_it_vulnerable():
+    """The real line, which no check had read, was deleted, and another written in its place."""
+
+    def found(day, installed=26, seen=None):
+        item = {FPM: {"manager": "dpkg", "version": V6, "installed": on(installed)}}
+        history = [START, event("upgrade", V6, on(day), V5)]
+        return judge(PHP, NOBLE, item, [], NOW, True, history, seen or [listed(V5)], True)
+
+    honest = found(26)
+    assert (honest.exposed_until, honest.fix_time_exact) == (on(26), True)
+    forged = found(22)
+    assert (forged.exposed_until, forged.fix_time_exact) == (on(26), False)  # by its install time
+    forged = found(22, installed=22)  # set back too
+    assert (forged.exposed_until, forged.fix_time_exact) == (NOW.isoformat(), False)
+    assert found(22, 22, [listed(V5), listed(V6, 27)]).exposed_until == on(27)
+
+
+def test_a_removed_package_that_a_check_saw_after_its_removal():
+    def found(history, seen):
+        return judge(PHP, NOBLE, {}, [], NOW, True, [START, *history], seen, True)
+
+    seen = [listed(V5)]
+    honest = found([event("remove", None, on(27), V5)], seen)
+    assert (honest.exposed_until, honest.fix_time_exact) == (on(27), True)
+    for history in ([event("remove", None, on(22), V5)], []):  # dated earlier; or no line at all
+        forged = found(history, seen)
+        assert (forged.exposed_until, forged.fix_time_exact) == (NOW.isoformat(), False)
+        gone = (datetime(2026, 10, 28, tzinfo=UTC), {}, "ubuntu:24.04")  # it was gone at this one
+        assert found(history, [*seen, gone]).exposed_until == on(28)
+    assert found([], [listed(V6)]).share == 0.0  # fixed already
+    # Its fix has a line, and its removal too.
+    fixed = [event("upgrade", V6, on(25), V5), event("remove", None, on(27), V6)]
+    assert found(fixed, seen).exposed_until == on(25)

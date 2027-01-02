@@ -655,7 +655,8 @@ def test_a_removal_keeps_the_date_only_with_the_whole_history():
     assert judged(good, "php8.3-fpm", V7, history, NOBLE, whole=False).exposed_until == on(28)
     # Another package an earlier collection had, vulnerable, and that nothing says was changed.
     listed = [(datetime(2026, 10, 21, 12, tzinfo=UTC), installed(MOD, V5), "ubuntu:24.04")]
-    assert judged(good, "php8.3-fpm", V7, history, NOBLE, listed).exposed_until == on(28)
+    gone = judged(good, "php8.3-fpm", V7, history, NOBLE, listed)
+    assert (gone.exposed_until, gone.fix_time_exact) == (NOW.isoformat(), False)
     changed = [*history[:2], event("upgrade", V6, on(23), V5, name=MOD), history[2]]
     assert judged(good, "php8.3-fpm", V7, changed, NOBLE, listed).exposed_until == on(23)
 

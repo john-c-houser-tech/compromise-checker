@@ -16,7 +16,7 @@ import json
 import re
 import shlex
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,7 +26,7 @@ from checker.record_shapes import misshapen, misshapen_meta
 
 # 12: PHP settings, package history; 13: sites' .user.ini, .htaccess; 14: nft blocks read
 # whole, fail2ban's banned addresses; 15: nft's JSON beside its text
-SNAPSHOT_VERSION = 40
+SNAPSHOT_VERSION = 41
 # 5: network; 6: logging, history flags; 7: software; 8: mail; 9: web; 10: containers;
 # 11: the folders web servers serve; 16: a /run file's content no longer brings back its
 # inode and times; 17: PAM modules' owners (#189); 18: packages listed twice marked;
@@ -53,7 +53,10 @@ SNAPSHOT_VERSION = 40
 # 38: what rpm packages' own services say of their folders (live "package_services"); 39: every
 # place systemd reads, and which those are (live "systemd_scope"), where links out of them lead,
 # and vendor files there no package owns (live "unowned_boot_files"); 40: kmod's device lists
-# (_KMOD_LISTS) aren't SSH settings
+# (_KMOD_LISTS) aren't SSH settings; 41: mounts over the system's folders and the kernel's lists
+# (mounts), which no longer make a whole search incomplete; units in memory for signed-in
+# accounts, folders systemd was told to load units from (unit_folders), and the start-up disk's
+# programs that no package owns (start_programs); the order of sudoers', sshd's and PAM's lines
 
 WTMPDB = "/var/lib/wtmpdb/wtmp.db"  # where newer systems keep logins and boots, in SQLite
 MAX_DECLARED_FILES = 2000  # pacman packages' declaration files, and their lines in all (A.6)
@@ -99,10 +102,12 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "authselect": ("authselect's profile and features", ("pam",)),
     "cron": ("cron and at files", ("cron",)),
     "systemd": ("systemd units, drop-ins and generators", ("systemd",)),
+    "unit_folders": ("folders systemd was told to load units from", ("systemd",)),
     "startup": ("start-up scripts and shell start-up files", ("startup",)),
     "hooks": ("package-manager hooks and udev rules", ("hooks",)),
     "crash_dumps": ("crash dumps", ("crash_dumps",)),
     "kernel_modules": ("loaded kernel modules", ("kernel_modules",)),
+    "mounts": ("mounts over the system's folders and the kernel's lists", ("processes",)),
     "package_changes": ("package files that differ from their package", ("package_verify",)),
     "checksum_store": ("the package managers' own checksum lists", ("package_verify",)),
     "privileged_files": (
@@ -114,6 +119,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
         "executables in system directories that no package installed",
         ("system_files",),
     ),
+    "start_programs": ("start-up programs that no package owns", ("system_files",)),
     "unusual_files": ("unusual files in writable and web directories", ("unusual_files",)),
     "web_files": ("executable or script files in web roots", ("unusual_files",)),
     "listeners": ("listening and raw sockets, with their programs", ("processes",)),
@@ -1418,6 +1424,29 @@ def php_settings(
     return found
 
 
+# Why the collector leaves a path alone: a network drive, or one connected when it's looked at.
+_MOUNT_REASONS = ("network_filesystem", "automount")
+
+
+def under(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip("/") + "/")
+
+
+# Folders that are links into /usr on today's systems: a path through one is given as it was read,
+# a mount point with the link followed.
+_USR_LINKS = ("/bin/", "/sbin/", "/lib/", "/lib32/", "/lib64/", "/libx32/")
+
+
+def under_any(path: str, points: Container[str]) -> str | None:
+    """The deepest of `points` that is `path` or a folder it is in."""
+    for name in (path, "/usr" + path) if path.startswith(_USR_LINKS) else (path,):
+        while name.startswith("/") and name != "/":
+            if name in points:
+                return name
+            name = name.rpartition("/")[0]
+    return None
+
+
 def _gap_sections(module: str, name: str, data: dict[str, Any]) -> set[str] | None:
     """The sections a gap leaves incomplete, where a module feeds several,
     judged by what kind of record reported it; None: all of them (a gap
@@ -1782,6 +1811,8 @@ class SnapshotBuilder:
         self._text: dict[int, tuple[Any, list[str] | None]] = {}
         self._processes: dict[int, str] = {}
         self.live: dict[str, Any] = {"processes": [], "sockets": []}
+        # What each search or file left out: for another reason, and for a mount (_settle_mounts)
+        self._by_mounts: list[tuple[str, str, dict[str, Any], int, int]] = []
         self._sockets: list[dict[str, Any]] = []
         self._password: dict[str, dict[str, Any]] = {}
         self._gaps: dict[str, list[tuple[str, set[str] | None]]] = {}
@@ -1863,23 +1894,29 @@ class SnapshotBuilder:
             self._unread.append((module, data))  # settled once every file is listed
         elif name in _GAPS:
             where = data.get("path") or data.get("phase") or ""
-            self._module_gap(module, f"{name}: {where}", name, data)
+            if name == "not_examined" and data.get("reason") in _MOUNT_REASONS:
+                self._by_mounts.append((module, name, data, 0, 1))
+            elif module == "processes" and where == "mounts":
+                pass  # the table of mounts: in the summary too (_settle_mounts)
+            else:
+                self._module_gap(module, f"{name}: {where}", name, data)
         elif name == "walk_summary":
             if data.get("truncated"):
                 self._module_gap(module, f"walk of {data.get('top')} cut short", name, data)
             skipped = data.get("not_descended") or {}
+            by_mounts = 0
             # Walks of writable places cross into other filesystems by design
             # (DESIGN.md §8.6); anywhere else, a mount on top hides what's under it.
             deeper = skipped.get("depth") or 0
             if module != "unusual_files":
-                deeper += skipped.get("other_filesystem") or 0
                 # A network mount, or a folder that couldn't be listed (0.3.12 on).
-                deeper += data.get("unseen") or 0
+                by_mounts = data.get("unseen_mounts") or 0  # 0.3.14 on
+                deeper += max(0, (data.get("unseen") or 0) - by_mounts)
+                by_mounts += skipped.get("other_filesystem") or 0
             if module == "system_files" and data.get("top") == "/boot" and "entered" in data:
                 self.live["boot_disk_entered"] = bool(data["entered"])
-            if deeper:
-                why = f"walk of {data.get('top')}: {deeper} directories not entered"
-                self._module_gap(module, why, name, data)
+            if deeper or by_mounts:
+                self._by_mounts.append((module, name, data, deeper, by_mounts))
         elif name == "homes" and data.get("complete") is False:
             self._module_gap(module, "not every home directory was examined", name, data)
         elif data.get("truncated") is True and name in (
@@ -1928,6 +1965,17 @@ class SnapshotBuilder:
                         for key in ("linked", "linked_unowned")
                     },
                 }
+        if module == "systemd" and name == "unit_folder" and data.get("path"):
+            # Each of whose systemd was told so, by which variable: one doesn't stand for another.
+            uid = data.get("uid")
+            whose = (
+                "server" if data.get("system") else "every account" if uid in (None, -1) else uid
+            )
+            told = self.section("unit_folders").items.setdefault(data["path"], {"told": []})["told"]
+            if [whose, data.get("variable")] not in told:
+                told.append([whose, data.get("variable")])
+        if module == "systemd" and name == "unit_folders_summary":
+            self._unit_folders_summary(data)
         if module == "pam":
             self._pam_refusal(name, data)
         if (
@@ -1953,6 +2001,17 @@ class SnapshotBuilder:
             item.update(_meta(data))
             item.setdefault("record", name)
             _forget_boot_facts(data["path"], item)
+
+    def _unit_folders_summary(self, data: dict[str, Any]) -> None:
+        self.live["unit_folders_sent"] = True
+        section = self.section("unit_folders")
+        if data.get("complete") is False:
+            section.gap("more folders than this tool looks at")
+        if data.get("unclear"):
+            named = ", ".join(data["unclear"][:3])
+            section.gap(f"which ones its settings name can't be told from {named}")
+        if data.get("running") and (data.get("command") or {}).get("problem"):
+            section.gap("systemd couldn't be asked which it uses")
 
     def _pam_refusal(self, name: str, data: dict[str, Any]) -> None:
         """/etc/pam.d, or a service's file in it (or what its link leads to), that the collector
@@ -2212,8 +2271,11 @@ class SnapshotBuilder:
             rules = self.section("sudo_rules")
             # Keyed by text: a line moved within its file isn't a change; the
             # same line twice is one rule.
+            # Their order is kept apart, in `live`: the last that applies wins (line_order).
+            order = self._line_order("sudoers", start.name)
             for text in sudoers_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
+                order.append(text)
         elif start.module == "pam" and start.name == AUTHSELECT_CONF:
             # Not PAM lines: the profile, then one feature a line (#250), read as authselect
             # reads it (a C string: to the first NUL; C's whitespace trimmed; blank and "#"
@@ -2239,11 +2301,15 @@ class SnapshotBuilder:
             # PAM lines; authselect's two files (its settings; nsswitch maps, P.5b) only when
             # a pam.d link leads to one, for PAM then reads it (#269's reviews).
             rules = self.section("pam_rules")
+            order = self._line_order("pam", start.name)
             for text in pam_lines(lines):
                 rules.items[f"{start.name}: {text}"] = {"path": start.name}
+                order.append(text)
         elif start.module == "ssh":  # the others' lines were read above
             config = self.section("sshd_config")
+            order = self._line_order("ssh", start.name)
             for block, key, value in sshd_lines(lines):
+                order.append([block, key, value])
                 where = f" [Match {block}]" if block else ""
                 config.items[f"{start.name}{where}: {key} {value}"] = {
                     "path": start.name,
@@ -2251,6 +2317,13 @@ class SnapshotBuilder:
                     "keyword": key,
                     "value": value,
                 }
+
+    def _line_order(self, module: str, path: str) -> list:
+        """An empty list for a file's lines in their order, kept in `live`: an added line moves
+        every other, so it is compared by the checks that know what an order means."""
+        order: list = []
+        self.live.setdefault("line_order", {}).setdefault(module, {})[path] = order
+        return order
 
     # Records, by module
     def _on_host_facts(self, name: str, data: dict[str, Any]) -> None:
@@ -2382,6 +2455,12 @@ class SnapshotBuilder:
                 self._module_gap("pam", f"{data['path']} cut short", name, data)
             if data.get("present") is None:
                 self._module_gap("pam", f"{data['path']} not read", name, data)
+        if name == "pam_folder" and isinstance(data.get("path"), str):
+            self.live.setdefault("pam_folders", {})[data["path"]] = {
+                k: data.get(k) for k in ("mode", "uid", "gid", "access_list")
+            }
+        if name == "access_lists" and isinstance(data.get("paths"), list):
+            self.live["pam_access_lists"] = [p for p in data["paths"] if isinstance(p, str)]
         if name == "module_dir_elsewhere" and isinstance(data.get("path"), str):
             found = self.live.setdefault("pam_dirs_elsewhere", {})
             if len(found) < 20:
@@ -2392,6 +2471,19 @@ class SnapshotBuilder:
             self.section("privileged_files").items[data["path"]] = _meta(data)
         elif name == "unowned_executable" and data.get("path"):
             self.section("unowned_executables").items[data["path"]] = _meta(data)
+        elif name == "start_program" and data.get("path"):
+            # Not when it was written: a start-up program is often put there again, the same.
+            kept = ("sha256", "size", "settings", "packaged", "hash_skipped", "starts")
+            self.section("start_programs").items[data["path"]] = {
+                k: data[k] for k in kept if k in data
+            }
+        elif name == "start_programs_summary":
+            kept = {k: data.get(k) for k in ("looked", "mounted", "compared")}
+            self.live["start_programs"] = kept | {"complete": False}
+        elif name == "start_programs_done":
+            self.live.setdefault("start_programs", {})["complete"] = data.get("complete") is True
+        elif name == "dbus_services":
+            self.live["dbus_services"] = {k: data.get(k) for k in ("unowned", "complete")}
         elif name == "system_files_summary":
             self.live["system_files_summary"] = data
         elif name in _OWNER_RECORDS and isinstance(data.get("path"), str):
@@ -2511,6 +2603,7 @@ class SnapshotBuilder:
 
     def _on_software(self, name: str, data: dict[str, Any]) -> None:
         if name == "package_history_absent":
+            self.live["package_history_absent"] = True
             self._module_gap(
                 "software", "no package history (dpkg's or pacman's log, or dnf's)", name, data
             )
@@ -2809,8 +2902,19 @@ class SnapshotBuilder:
                 self._module_gap("processes", "socket list cut short")
             if data.get("listing_complete") is False:
                 self._module_gap("processes", "process list incomplete")
-            if data.get("mounts_complete") is False:  # an older collector doesn't say
+            if data.get("mounts_complete") is False and "system_mounts_complete" not in data:
+                # 0.3.12 and 0.3.13. Later ones' is a finding itself (files.covered), as a gap
+                # would make every finding about processes count for half.
                 self._module_gap("processes", "mounts over processes' folders not all read")
+        elif name == "system_mount" and data.get("point"):
+            fields = ("point", "root", "fstype", "own", "loop", "auto", "mounts")
+            items, key, n = self.section("mounts").items, data["point"], 1
+            while key in items:  # two whose names are masked alike
+                n += 1
+                key = f"{data['point']} #{n}"
+            items[key] = {k: data.get(k) for k in fields}
+            if data.get("other"):  # a proc or sysfs that isn't the server's own
+                items[key]["other"] = True
 
     # The end
     def _listeners(self) -> None:
@@ -2927,6 +3031,35 @@ class SnapshotBuilder:
                 why = f"what it sent couldn't be put together ({type(exc).__name__})"
                 self._set_aside(module, why, exc)
 
+    def _settle_mounts(self) -> None:
+        """What a search left out because something is mounted there. A gap would make every
+        finding of its sections count for half, so that anyone with root could weaken the report
+        with a mount. So the mount stands for itself (files.covered, which also says if the list of
+        mounts wasn't read whole, and a note in the coverage), and only the findings under it can be
+        doubted (doubt_under_mounts). An older collector didn't send mounts: a gap, as before."""
+        summary = self.live.get("process_summary") or {}
+        unread = summary.get("system_mounts_complete") is False  # a finding, so nothing is a gap
+        points = {item["point"] for item in self.section("mounts").items.values()}
+        for module, name, data, others, by_mounts in self._by_mounts:
+            if name == "walk_summary":
+                named = data.get("left_mounts") or []
+                told = sum(under_any(where, points) is not None for where in named)
+                if summary.get("system_mounts_complete"):
+                    # Mounted, by what the search saw, but not by the kernel's list: hidden from
+                    # it, or not there for long. A finding too, and no gap (John, 2027-01-01).
+                    unlisted = [
+                        where for where in data.get("left_system_mounts") or []
+                        if under_any(where, points) is None
+                    ]  # fmt: skip
+                    told += len(unlisted)
+                    self.live.setdefault("unlisted_mounts", []).extend(unlisted)
+                left = others + (0 if unread else max(0, by_mounts - told))
+                if left:
+                    why = f"walk of {data.get('top')}: {left} directories not entered"
+                    self._module_gap(module, why, name, data)
+            elif not unread and under_any(str(data.get("path") or ""), points) is None:
+                self._module_gap(module, f"{name}: {data.get('path') or ''}", name, data)
+
     def finish(self) -> Snapshot:
         self._finish_step(self._settle_unread, sorted(_FILE_SECTIONS))
         result = (self.trailer_data.modules if self.trailer_data else {}).get("unusual_files")
@@ -2945,14 +3078,21 @@ class SnapshotBuilder:
         if self._authselect_unsaid:
             # An older collector never looked for authselect.conf: absent here says nothing.
             self.section("authselect").gap("authselect.conf wasn't looked for (an older collector)")
+        self._finish_step(self._settle_mounts, sorted({m for m, *_ in self._by_mounts}))
         self._finish_step(self._listeners, ["processes"])
         self._finish_step(self._peers, ["processes"])
         self._finish_step(self._logging, ["logging_state"])
         self._finish_step(self._mail, ["mail"])
         planned = self._planned()
         results = self.trailer_data.modules if self.trailer_data else {}
+        unsent = {  # an older collector's: before 0.3.14
+            "mounts": "system_mounts_complete" not in (self.live.get("process_summary") or {}),
+            "unit_folders": "unit_folders_sent" not in self.live
+            and "/run/user" not in ((self.live.get("systemd_scope") or {}).get("system") or []),
+            "start_programs": "start_programs" not in self.live,
+        }
         for section_name, (_, modules) in SECTIONS.items():
-            if not any(m in planned for m in modules):
+            if not any(m in planned for m in modules) or unsent.get(section_name):
                 self.sections.pop(section_name, None)  # not collected this time
                 continue
             section = self.section(section_name)
@@ -2970,6 +3110,9 @@ class SnapshotBuilder:
                 for why, sections in self._gaps.get(module, []):
                     if sections is None or section_name in sections:
                         section.gap(why)
+        if self.live.get("start_programs", {}).get("complete") is False:
+            if "start_programs" in self.sections:
+                self.section("start_programs").gap("not every start-up program was looked at")
         manifest = self.manifest_data
         meta = {
             "snapshot_version": SNAPSHOT_VERSION,

@@ -63,6 +63,7 @@ OWNER_PLACEHOLDER = "proposal"  # only for validating; the file leaves it empty
 #   a refused scan would hide a later answered one from the same network.
 CRITICAL_CHECKS = {
     "account.uid0",
+    "files.covered",
     "kernel.taint",
     "net.hidden_listener",
     "package.changed",

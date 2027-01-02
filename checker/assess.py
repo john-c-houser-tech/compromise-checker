@@ -9,13 +9,14 @@ import hashlib
 import json
 import os
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pyrage
 from pyrage import x25519
 
-from checker import attack, family, record_shapes
+from checker import attack, family, package_log, record_shapes
 from checker.analysis import (
     load_events,
     load_official,
@@ -27,6 +28,7 @@ from checker.analysis import (
 from checker.baseline import changes, usable_bundles
 from checker.checks import CHECKS_VERSION, Context, parse_time, run_checks
 from checker.checks.containers import uninventoried
+from checker.checks.mounts import notes as mount_notes
 from checker.correlate import find_chains
 from checker.events import PARSER_VERSION, Event
 from checker.evidence import Config, EvidenceError, Store, open_text, seal_text
@@ -129,6 +131,7 @@ def coverage(
         gaps.append(
             f"login database not read ({WTMPDB}): logins and boots kept only there aren't seen"
         )
+    gaps += mount_notes(snapshot)
     gaps += web_gaps(snapshot)
     others = (snapshot.live.get("containers_summary") or {}).get("not_inventoried") or []
     if others:
@@ -329,7 +332,6 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
         UNKNOWN_RELEASE,
         judge,
         prior_raise,
-        release_of,
     )
     from checker.packs.format import MAX_LR
     from checker.packs.mitigation import judge as judge_mitigations
@@ -345,15 +347,11 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
         {"time": e.corrected or e.time, "type": e.type, "fields": e.fields}
         for _, e in context.of("package.")
     ]
-    earlier = []
-    for when, snap in (
-        (context.previous_time, context.previous_snapshot),
-        (context.baseline_time, context.baseline_snapshot),
-    ):
-        collected = parse_time(when) if when else None
-        if collected is not None and snap is not None and "packages" in snap.sections:
-            host = snap.sections["host"].items if "host" in snap.sections else {}
-            earlier.append((collected, snap.sections["packages"].items, release_of(host)[0]))
+    earlier, partial = _earlier_listings(context)
+    missing, unread = _put_back(context)
+    history += [
+        {"time": e.corrected or e.time, "type": e.type, "fields": e.fields} for e in missing
+    ]
     whole = context.snapshot.sections.get("package_history")
     history_complete = whole is not None and whole.complete
     php = context.snapshot.sections.get("php_settings")
@@ -369,7 +367,7 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
     for pack in context.packs:
         found = judge(
             pack, context.items("host"), context.items("packages"), processes, now, complete,
-            history, earlier, history_complete, web, origins,
+            history, earlier, history_complete, web, origins, unread, partial,
         )  # fmt: skip
         if found.status not in (NOT_AFFECTED, NOT_COVERED, UNKNOWN_RELEASE):
             found.mitigations = judge_mitigations(
@@ -385,6 +383,56 @@ def _exposures(context: Context) -> tuple[float, list[dict[str, Any]]]:
         if e.share > 0
     ]  # fmt: skip
     return raised, raised_by
+
+
+def _earlier_listings(context: Context) -> tuple[list[tuple[datetime, dict, Any]], list[datetime]]:
+    """The package listings of this server's earlier checks (package_log.of_this_server), each with
+    when it was collected and the release it had then, and when those were collected that aren't
+    whole. Of other checks than the previous one and the baseline's, only what a pack names."""
+    from checker.packs.exposure import release_of
+
+    names = {n for pack in context.packs for e in pack.exposure.packages for n in e.binary_names}
+    found, partial = {}, []
+
+    def add(collected: datetime | None, snap: Snapshot | None, every: bool) -> None:
+        if collected is None or snap is None or "packages" not in snap.sections:
+            return
+        section = snap.sections["packages"]
+        items = {
+            key: item for key, item in section.items.items()
+            if every or key.partition(" ")[0] in names
+        }  # fmt: skip
+        host = snap.sections["host"].items if "host" in snap.sections else {}
+        found[collected] = collected, items, release_of(host)[0]
+        if not section.complete:
+            partial.append(collected)
+
+    for when, snap in (
+        (context.previous_time, context.previous_snapshot),
+        (context.baseline_time, context.baseline_snapshot),
+    ):
+        add(parse_time(when) if when else None, snap, True)
+    for check in _of_this_server(context):
+        if check.collected not in found:
+            add(check.collected, check.snapshot(), False)
+    return list(found.values()), partial
+
+
+def _of_this_server(context: Context) -> list[package_log.Check]:
+    baseline = parse_time(context.baseline_time) if context.baseline_time else None
+    return package_log.of_this_server(context.earlier_checks(), baseline)
+
+
+def _put_back(
+    context: Context,
+) -> tuple[list[Event], dict[str, list[tuple[datetime, datetime]]]]:
+    """The package history's lines that earlier checks read and this one didn't find, whatever
+    took them away, and the times that no check's history covers, by package manager (John,
+    2027-01-01): deleting the line for a fix mustn't make a server look exposed for less time."""
+    checks = _of_this_server(context)
+    gone = package_log.lost(context.events, [c.events for c in checks])
+    lines = [e for one in gone.values() for e in (*one.early, *one.emptied, *one.holes)]
+    return lines, package_log.unread(gone, context.events, checks)
 
 
 def _web_evidence(context: Context) -> Any:
@@ -678,6 +726,36 @@ def analyze(
             loaded.append([events_of(store, r, identity, recipients) for r in rows])
         return loaded[0]
 
+    def earlier_times() -> list[str]:
+        """When each of earlier()'s bundles was collected."""
+        rows = usable_bundles(store, host)
+        return [r["started_at"] for r in rows if r["started_at"] < row["started_at"]]
+
+    def earlier_checks() -> list[package_log.Check]:
+        """Each of earlier()'s bundles, with when it was collected and whether it read the
+        package history whole."""
+
+        def whole(bundle: Any) -> bool:
+            if bundle["id"] not in read_whole:
+                seen = snapshot_of(store, bundle, identity, recipients)
+                section = seen.sections.get("package_history") if seen is not None else None
+                read_whole[bundle["id"]] = section is not None and section.complete
+            return read_whole[bundle["id"]]
+
+        rows = [r for r in usable_bundles(store, host) if r["started_at"] < row["started_at"]]
+        return [
+            package_log.Check(
+                events,
+                collected,
+                partial(whole, r),
+                partial(snapshot_of, store, r, identity, recipients),
+            )
+            for r, events in zip(rows, earlier(), strict=True)
+            if (collected := parse_time(r["started_at"])) is not None
+        ]
+
+    read_whole: dict[str, bool] = {}
+
     official = official_results(
         store, row, identity, recipients, snapshot, baseline_snapshot, since_baseline,
         found.baseline_id, verifier, previous_snapshot, previous_id, packs,
@@ -700,6 +778,8 @@ def analyze(
         since_baseline=since_baseline,
         since_previous=since_previous,
         earlier_events=earlier,
+        earlier_times=earlier_times,
+        earlier_checks=earlier_checks,
         baseline_events=baseline_events,
         scanner=scanner,
         scanner_new=session.get("account") == "new",

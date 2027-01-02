@@ -10,8 +10,12 @@ may change behaviour and output without notice, although the golden reports in
 `tests/golden/` pin findings and scores, so any such change is visible and
 reviewed.
 
-## Unreleased
+## 0.3.14 (2027-01-03)
 
+- Arch Linux's signing keys are refreshed. Three packagers' keys ran out on 2026-12-31 in the
+  versions before this one, which since then can't check the packages they signed.
+- The image library that comes with the PDF reports is updated to Pillow 13.1.0, which fixes many
+  security problems in reading image files. The reports don't open image files from your servers.
 - After an Ubuntu release upgrade, a vulnerable package left from the old release no longer reads as
   "not affected" when a threat pack names it only for that release. The check now says that it can't
   judge the package, why, and counts the server as exposed. Removing the package settles it, if
